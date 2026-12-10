@@ -211,9 +211,9 @@ _PRINTED_FORMS = [
 # Printed shapes that are not separators: a label word, a reordering. Same
 # content, but held apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
-    # "**Language** Common" -> "**Languages** Common" (Hill Giant)
+    # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
     ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
-    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra)
+    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra; PZO2102 pdf 211, printed 210)
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
 ]
 
@@ -226,7 +226,8 @@ def _printed_to_aon(line, counts):
 
 
 def _languages_first(lines, counts):
-    """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls);
+    """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls,
+    pdf 179-180, printed 178-179);
     AoN and the parser want Languages first."""
     keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
     if "Skills" in keys and "Languages" in keys:
