@@ -111,7 +111,12 @@ def _link_trait_list(traits, trait_aonid):
 
 
 def _link_strike_traits(line, trait_aonid):
-    """A Strike's traits sit in the parentheses before its Damage."""
+    """A Strike's traits sit in the parentheses before its Damage.
+
+    The book ends some with a cross-reference ("sweep; page 313"); AoN does
+    not print it, and it is navigation, not a trait.
+    """
+    line = re.sub(r"; page \d+\)(?=, <b>Damage</b>)", ")", line, count=1)
     return re.sub(
         r"\(([^)]*)\)(?=, <b>Damage</b>)",
         lambda m: f"({_link_trait_list(m[1], trait_aonid)})",
@@ -195,7 +200,13 @@ def _join_wrapped(lines):
         # A line ending on a bare label ("... **Cantrips**") wrapped before
         # its value, even when the value opens bold ("**(1st)** *light*").
         bare_label = out and re.search(r"[;,] \*\*[^*]+\*\*$", out[-1])
-        if out and (bare_label or not re.match(r"\*\*|---$|- |\||\[", line)):
+        # a spell list wraps onto a line opening with its next rank
+        next_rank = (
+            out
+            and re.match(r"\*\*[\w ]*(Spells|Rituals)\*\*", out[-1])
+            and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
+        )
+        if out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:
             out.append(line)
