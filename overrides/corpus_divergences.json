@@ -1,0 +1,16 @@
+{
+  "standing_rules": [
+    {
+      "id": "pzo2102-skill-names-2019",
+      "book": "PZO2102",
+      "field": "statistics.skills[].name",
+      "printed_to_aon": {
+        "Craft": "Crafting",
+        "Intimidate": "Intimidation"
+      },
+      "evidence": "PZO2102 PDF (created 2019-04-16, modified 2019-06-07; printing unknown, printings.tsv) prints 'Craft' and 'Intimidate' on Skills lines; AoN's Bestiary pages print Crafting and Intimidation, the skills' names. AoN lists no Bestiary errata, so the change is undated.",
+      "encoding": "The printed name is kept; it links to the AoN skill. The creatures covered are computed by each run."
+    }
+  ],
+  "entries": []
+}

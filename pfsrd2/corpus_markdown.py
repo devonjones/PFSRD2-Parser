@@ -6,6 +6,7 @@ writes each block in AoN's shape and hands it to the same pipeline, schema
 and validation as every AoN page.
 """
 
+import collections
 import html
 import re
 
@@ -75,13 +76,23 @@ def _trait(word):
     return f'<span class="{cls}">{html.escape(label)}</span>'
 
 
-def _link_skills(line):
-    """Link each skill name on a **Skills** line to its AoN page."""
+def _link_skills(line, skill_names, counts):
+    """Link each skill name on a **Skills** line to its AoN page.
+
+    `skill_names` maps a printed name to the AoN skill it is (a ledger
+    standing rule, e.g. PZO2102's "Craft"); the printed name is kept.
+    """
 
     def link(m):
         name = m[2]
         lore = name.endswith(" Lore") or name.startswith("Lore (")
-        aonid = 8 if lore else _SKILLS.get(name)
+        if name in skill_names:
+            rule, aon_name = skill_names[name]
+            counts[rule] += 1
+            name_for_id = aon_name
+        else:
+            name_for_id = name
+        aonid = 8 if lore else _SKILLS.get(name_for_id)
         assert aonid, f"unknown skill: {name!r}"
         return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
 
@@ -180,33 +191,41 @@ def _add_spell_ranks(line, spell_rank):
 
 
 # The book's printed punctuation, mapped onto the form AoN prints for the same
-# field. Same words, same order; only the separators move. Each rule names a
-# printed form seen in a book, with an example.
+# field. Parsing only: the words and values are unchanged, so reconciliation
+# never sees these. Each entry is one printed separator form, with an example;
+# nothing here repairs whitespace inside a token (those are corpus defects,
+# pfsrd2-mxf, and must keep failing). Firings are counted per book.
 _PRINTED_FORMS = [
     # "**Perception** +18, darkvision" -> "+18; darkvision" (Sphinx, PZO2102)
-    (r"^(\*\*Perception\*\* [+-]\d+), ", r"\1; "),
+    ("perception-comma", r"^(\*\*Perception\*\* [+-]\d+), ", r"\1; "),
     # "**AC** 22, **Fort**" / "**AC** 10 **Fort**" -> "22; **Fort**" (Dero Magister, Gelatinous Cube)
-    (r"^(\*\*AC\*\* \d+(?: \([^)]*\))?),? (\*\*Fort\*\*)", r"\1; \2"),
+    ("ac-comma", r"^(\*\*AC\*\* \d+(?: \([^)]*\))?),? (\*\*Fort\*\*)", r"\1; \2"),
     # "**Will** +24, +1 status to all saves" -> "+24; +1 status" (Ancient White Dragon)
-    (r"(\*\*Will\*\* [+-]\d+), ([+-]\d+ \w+ to )", r"\1; \2"),
+    ("will-comma", r"(\*\*Will\*\* [+-]\d+), ([+-]\d+ \w+ to )", r"\1; \2"),
     # "**Speed** 30 feet, fly 80 feet; ice climb 30 feet" -> ", ice climb" (Young White Dragon)
-    (r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
-    # "**Language** Common" -> "**Languages** Common" (Hill Giant)
-    (r"^\*\*Language\*\* ", "**Languages** "),
+    ("speed-semicolon", r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
     # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard)
-    (r"^(\*\*(?:Melee|Ranged)\*\* .*\)); (\*\*Damage\*\*)", r"\1, \2"),
+    ("strike-semicolon", r"^(\*\*(?:Melee|Ranged)\*\* .*\)); (\*\*Damage\*\*)", r"\1, \2"),
+]
+
+# Printed shapes that are not separators: a label word, a reordering. Same
+# content, but held apart from _PRINTED_FORMS so the PM can rule on them.
+_PRINTED_SHAPES = [
+    # "**Language** Common" -> "**Languages** Common" (Hill Giant)
+    ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
     # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra)
-    (r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
+    ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
 ]
 
 
-def _printed_to_aon(line):
-    for pattern, repl in _PRINTED_FORMS:
-        line = re.sub(pattern, repl, line)
+def _printed_to_aon(line, counts):
+    for name, pattern, repl in _PRINTED_FORMS + _PRINTED_SHAPES:
+        line, n = re.subn(pattern, repl, line)
+        counts[name] += n
     return line
 
 
-def _languages_first(lines):
+def _languages_first(lines, counts):
     """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls);
     AoN and the parser want Languages first."""
     keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
@@ -214,6 +233,7 @@ def _languages_first(lines):
         s, g = keys.index("Skills"), keys.index("Languages")
         if s + 1 == g:
             lines[s], lines[g] = lines[g], lines[s]
+            counts["languages-before-skills"] += 1
     return lines
 
 
@@ -251,13 +271,27 @@ def _join_wrapped(lines):
     return out
 
 
-def statblock_html(block, source, source_aonid, page, edition, trait_aonid, spell_rank):
+def statblock_html(
+    block,
+    source,
+    source_aonid,
+    page,
+    edition,
+    trait_aonid,
+    spell_rank,
+    skill_names=None,
+    counts=None,
+):
     """AoN-shaped HTML for one statblock fence body (continuations joined).
 
     `edition` is the book's: legacy books get AoN's "Legacy Content" marker.
     `trait_aonid` maps a trait name to its AoN id, or None.
     `spell_rank(name, ritual)` gives a spell's or ritual's rank, or None.
+    `skill_names` maps a printed skill name to (ledger rule id, AoN skill).
+    `counts` (a Counter) tallies each printed-form rewrite and ledger rule.
     """
+    skill_names = skill_names or {}
+    counts = counts if counts is not None else collections.Counter()
     assert edition in ("legacy", "remastered"), edition
     lines = _join_wrapped([line for line in block.split("\n") if line.strip()])
     m = _HEAD.match(lines[0])
@@ -277,7 +311,7 @@ def statblock_html(block, source, source_aonid, page, edition, trait_aonid, spel
         f'<b>Source</b> <a href="Sources.aspx?ID={source_aonid}">'
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
-    rest = _languages_first([_printed_to_aon(line) for line in rest])
+    rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     for line in rest:
         line = _add_spell_ranks(line, spell_rank)
         if line == "---":
@@ -292,7 +326,7 @@ def statblock_html(block, source, source_aonid, page, edition, trait_aonid, spel
                 body = _link_ability_traits(body, trait_aonid)
             out.append(f'<span class="hanging-indent">{body}</span>')
         elif line.startswith("**Skills**"):
-            out.append(_link_skills(_inline(line)) + "<br>")
+            out.append(_link_skills(_inline(line), skill_names, counts) + "<br>")
         else:
             out.append(_inline(line) + "<br>")
     return '<div class="main" id="main"><hr><span>' + "".join(out) + "</span></div>"
