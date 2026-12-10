@@ -22,7 +22,26 @@
       },
       "evidence": "PZO2102 PDF prints '(concentration, divine, polymorph, transmutation)' (Voidworm, Naunet) and 'staff +6 (two-handed d8)' (Dhampir Wizard; 'two-handed 1d8', Tiefling Adept). The trait names are Concentrate and Two-Hand, as AoN prints them. AoN lists no Bestiary errata.",
       "encoding": "The AoN trait name is written, because the trait object comes from the trait DB by name; the trait's value (d8) is kept. The creatures covered are computed by each run."
+    },
+    {
+      "id": "pzo2102-unprinted-ranks",
+      "book": "PZO2102",
+      "field": "spells[].spell_list[].level",
+      "printed_to_aon": {},
+      "evidence": "PZO2102 prints ritual lists and constant spells with no rank ('Divine Rituals DC 32; geas', Kolyarut; 'Constant speak with plants', Arboreal Regent). AoN prints a rank for both ('3rd geas'; 'Constant (4th) speak with plants'). AoN lists no Bestiary errata.",
+      "encoding": "As printed: level is left unset (constant stays true). 48e never imports AoN's rank; the 5wt reconciliation pass picks between them."
     }
   ],
-  "entries": []
+  "entries": [
+    {
+      "id": "pzo2102-adult-green-dragon-at-will",
+      "book": "PZO2102",
+      "creature": "Adult Green Dragon",
+      "field": "spells[].spell_list[]",
+      "printed": "**At Will** *charm*",
+      "aon": "<b>1st</b> <i>charm</i> (at will)",
+      "evidence": "PZO2102 pdf text: 'Arcane Innate Spells DC 32; 4th suggestion; 2nd entangle (x2); At Will charm'. AoN gives charm a rank of 1st and moves 'at will' into a parenthetical.",
+      "encoding": "As printed: a spell list with level_text 'At Will' and no level."
+    }
+  ]
 }

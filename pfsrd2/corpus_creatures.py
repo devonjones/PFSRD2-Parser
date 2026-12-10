@@ -7,7 +7,6 @@ The object carries a `corpus` citation in place of an aonid.
 
 import collections
 import csv
-import glob
 import json
 import os
 import re
@@ -38,25 +37,6 @@ def book_meta(code, corpus_dir, data_dir):
     }
 
 
-def spell_ranks(data_dir, web_dir):
-    """(name, ritual) -> {edition: rank}, from the spells data and AoN ritual pages."""
-    ranks = collections.defaultdict(dict)
-    for f in glob.glob(os.path.join(data_dir, "spells", "*", "*.json")):
-        with open(f) as fp:
-            d = json.load(fp)
-        ranks[(d["name"].lower(), False)][d["edition"]] = d["spell"]["rank"]
-    for f in glob.glob(os.path.join(web_dir, "Rituals", "Rituals.aspx.ID_*")):
-        with open(f) as fp:
-            h = fp.read().replace("\n", "")
-        edition = "legacy" if "Legacy Content" in h else "remastered"
-        for m in re.finditer(r'<h1 class="title">(.*?)</h1>', h):
-            title = re.sub(r"\s+", " ", re.sub("<[^>]+>", "|", m[1]))
-            r = re.search(r"\|([^|]+)\|\s*\|?Ritual (\d+)", title)
-            if r:
-                ranks[(r[1].strip().lower(), True)][edition] = int(r[2])
-    return ranks
-
-
 def ledger_names(ledger, code, field):
     """Printed name -> (rule id, AoN name), from the book's standing rules on `field`."""
     names = {}
@@ -77,7 +57,7 @@ def _slug(name):
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
-def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
+def convert_book(code, corpus_dir, data_dir, out_dir):
     """Write out_dir/<slug>.json per creature block.
 
     Returns ([(name, error)], Counter of printed-form rewrites and ledger rules).
@@ -85,7 +65,6 @@ def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
     meta = book_meta(code, corpus_dir, data_dir)
     edition = meta["edition"]
     curs = get_db_connection(get_db_path("pfsrd2.db")).cursor()
-    ranks = spell_ranks(data_dir, web_dir)
     ledger = load_ledger()
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
@@ -94,10 +73,6 @@ def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
     def trait_aonid(name):
         row = fetch_trait_by_name_preferring_edition(curs, name, edition)
         return row and json.loads(row["trait"])["aonid"]
-
-    def spell_rank(name, ritual):
-        r = ranks.get((name.lower(), ritual), {})
-        return r.get(edition) or (next(iter(r.values())) if len(set(r.values())) == 1 else None)
 
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
@@ -122,7 +97,6 @@ def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
                             page,
                             edition,
                             trait_aonid,
-                            spell_rank,
                             skills,
                             counts,
                             traits,

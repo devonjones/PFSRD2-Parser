@@ -166,40 +166,6 @@ def _add_map(line):
     return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end():]}'
 
 
-def _ordinal(n):
-    return f"{n}" + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
-
-
-def _add_spell_ranks(line, spell_rank, counts):
-    """Print the ranks AoN prints and the book leaves out.
-
-    The book lists rituals bare ("**Divine Rituals** DC 32; *geas*") and a
-    constant spell without its rank ("**Constant** *speak with plants*"); AoN
-    prints "**3rd** *geas*" and "**Constant** **(4th)**", and the parser needs
-    the rank. `spell_rank(name, ritual)` gives the book edition's rank.
-    """
-    if re.match(r"\*\*[\w ]*Rituals\*\*", line):
-        parts = line.split("; ")
-        for k, part in enumerate(parts[1:], 1):
-            if re.fullmatch(r"[a-z][\w' -]*", part):
-                # printed in roman, not italics ("**Rituals** DC 26; infernal pact", Erinys)
-                counts["ritual-in-roman"] += 1
-                part = f"*{part}*"
-            m = re.match(r"\*([^*]+)\*", part)
-            if m:
-                rank = spell_rank(m[1], ritual=True)
-                assert rank, f"unknown ritual: {m[1]!r}"
-                parts[k] = f"**{_ordinal(rank)}** {part}"
-        return "; ".join(parts)
-
-    def constant(m):
-        rank = spell_rank(m[1], ritual=False)
-        assert rank, f"unknown constant spell: {m[1]!r}"
-        return f"**Constant** **({_ordinal(rank)})** *{m[1]}*"
-
-    return re.sub(r"\*\*Constant\*\* \*([^*]+)\*(?![^;]*\*[^*;]+\*)", constant, line)
-
-
 # The book's printed punctuation, mapped onto the form AoN prints for the same
 # field. Parsing only: the words and values are unchanged, so reconciliation
 # never sees these. Each entry is one printed separator form, with an example;
@@ -334,7 +300,6 @@ def statblock_html(
     page,
     edition,
     trait_aonid,
-    spell_rank,
     skill_names=None,
     counts=None,
     trait_names=None,
@@ -343,7 +308,6 @@ def statblock_html(
 
     `edition` is the book's: legacy books get AoN's "Legacy Content" marker.
     `trait_aonid` maps a trait name to its AoN id, or None.
-    `spell_rank(name, ritual)` gives a spell's or ritual's rank, or None.
     `skill_names` / `trait_names` map a printed name to (ledger rule id, AoN name).
     `counts` (a Counter) tallies each printed-form rewrite and ledger rule.
     """
@@ -375,7 +339,6 @@ def statblock_html(
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     for line in rest:
-        line = _add_spell_ranks(line, spell_rank, counts)
         if line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]

@@ -21,17 +21,12 @@ def main():
     parser.add_argument(
         "--data", default=os.environ.get("PF2_DATA_DIR"), help="pfsrd2-data (default $PF2_DATA_DIR)"
     )
-    parser.add_argument(
-        "--web",
-        default=os.environ.get("PF2_WEB_DIR"),
-        help="pfsrd2-web/2e.aonprd.com (default $PF2_WEB_DIR)",
-    )
     args = parser.parse_args()
-    assert args.data and args.web, "set --data/--web or source bin/dir.conf"
+    assert args.data, "set --data or source bin/dir.conf"
     failed = 0
     for code in args.codes:
         failures, counts = convert_book(
-            code, args.corpus, args.data, args.web, os.path.join(args.output, code)
+            code, args.corpus, args.data, os.path.join(args.output, code)
         )
         for name, err in failures:
             print(f"{code}\t{name}\t{err.splitlines()[-1][:200]}")
