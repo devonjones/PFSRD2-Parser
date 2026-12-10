@@ -1386,10 +1386,9 @@
       "note": "can't gain mythic resilience (checked against MonsterTemplates 32; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Titanic",
-      "text": "Might A mythic brute ignores size limitations when performing actions like Grapple or Trip.",
-      "ability_category": "offensive",
-      "note": "ignores size limits on Grapple/Trip (checked against MonsterTemplates 32; PFSRD2-Parser-aiub)"
+      "name": "Titanic Might",
+      "ability_category": "interaction",
+      "note": "ignores size limits on Grapple/Trip; the published Mythic Ogre Boss lists it under interaction abilities (MonsterTemplates 32; PFSRD2-Parser-aiub, -83y1)"
     },
     {
       "name": "Devastating Magic",
