@@ -42,6 +42,16 @@
       "aon": "<b>1st</b> <i>charm</i> (at will)",
       "evidence": "PZO2102 pdf text: 'Arcane Innate Spells DC 32; 4th suggestion; 2nd entangle (x2); At Will charm'. AoN gives charm a rank of 1st and moves 'at will' into a parenthetical.",
       "encoding": "As printed: a spell list with level_text 'At Will' and no level."
+    },
+    {
+      "id": "pzo2102-storm-giant-sense-motive",
+      "book": "PZO2102",
+      "creature": "Storm Giant",
+      "field": "statistics.skills[].name",
+      "printed": "Sense Motive",
+      "aon": null,
+      "evidence": "PZO2102 pdf text: 'Skills ... Intimidation +24, Perform +22, Sense Motive +24'. Sense Motive is a PF1 skill with no PF2 page; AoN's Storm Giant drops it.",
+      "encoding": "As printed: an unlinked skill 'Sense Motive' +24. Perform is handled by the pzo2102-skill-names-2019 standing rule."
     }
   ]
 }

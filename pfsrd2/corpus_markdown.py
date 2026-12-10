@@ -76,11 +76,13 @@ def _trait(word):
     return f'<span class="{cls}">{html.escape(label)}</span>'
 
 
-def _link_skills(line, skill_names, counts):
+def _link_skills(line, skill_names, unlinked, counts):
     """Link each skill name on a **Skills** line to its AoN page.
 
     `skill_names` maps a printed name to the AoN skill it is (a ledger
     standing rule, e.g. PZO2102's "Craft"); the printed name is kept.
+    `unlinked` maps a printed name with no PF2 skill to its ledger entry id;
+    it is written unlinked. Any other unknown name fails.
     """
 
     def link(m):
@@ -93,6 +95,9 @@ def _link_skills(line, skill_names, counts):
         else:
             name_for_id = name
         aonid = 8 if lore else _SKILLS.get(name_for_id)
+        if not aonid and name in unlinked:
+            counts[unlinked[name]] += 1
+            return f"{m[1]}{name} {m[3]}"
         assert aonid, f"unknown skill: {name!r}"
         return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
 
@@ -311,6 +316,7 @@ def statblock_html(
     skill_names=None,
     counts=None,
     trait_names=None,
+    unlinked_skills=None,
 ):
     """AoN-shaped HTML for one statblock fence body (continuations joined).
 
@@ -321,6 +327,7 @@ def statblock_html(
     """
     skill_names = skill_names or {}
     trait_names = trait_names or {}
+    unlinked_skills = unlinked_skills or {}
     counts = counts if counts is not None else collections.Counter()
 
     def link_traits(traits):
@@ -359,7 +366,7 @@ def statblock_html(
                 body = _link_ability_traits(body, link_traits)
             out.append(f'<span class="hanging-indent">{body}</span>')
         elif line.startswith("**Skills**"):
-            out.append(_link_skills(_inline(line), skill_names, counts) + "<br>")
+            out.append(_link_skills(_inline(line), skill_names, unlinked_skills, counts) + "<br>")
         else:
             out.append(_inline(line) + "<br>")
     return '<div class="main" id="main"><hr><span>' + "".join(out) + "</span></div>"

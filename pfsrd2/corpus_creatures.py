@@ -47,6 +47,15 @@ def ledger_names(ledger, code, field):
     return names
 
 
+def ledger_unlinked_skills(ledger, code):
+    """Printed skill name with no PF2 skill -> ledger entry id (per-entry, as printed)."""
+    return {
+        e["printed"]: e["id"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "statistics.skills[].name" and e["aon"] is None
+    }
+
+
 def load_ledger():
     path = os.path.join(os.path.dirname(__file__), "..", "overrides", "corpus_divergences.json")
     with open(path) as fp:
@@ -68,6 +77,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     ledger = load_ledger()
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
+    unlinked = ledger_unlinked_skills(ledger, code)
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -100,6 +110,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                             skills,
                             counts,
                             traits,
+                            unlinked,
                         )
                     )
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}
