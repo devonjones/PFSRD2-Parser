@@ -206,8 +206,9 @@ _PRINTED_FORMS = [
     ("perception-comma", r"^(\*\*Perception\*\* [+-]\d+), ", r"\1; "),
     # "**AC** 22, **Fort**" / "**AC** 10 **Fort**" -> "22; **Fort**" (Dero Magister, Gelatinous Cube)
     ("ac-comma", r"^(\*\*AC\*\* \d+(?: \([^)]*\))?),? (\*\*Fort\*\*)", r"\1; \2"),
-    # "**Will** +24, +1 status to all saves" -> "+24; +1 status" (Ancient White Dragon)
-    ("will-comma", r"(\*\*Will\*\* [+-]\d+), ([+-]\d+ \w+ to )", r"\1; \2"),
+    # "**Will** +24, +1 status to all saves" -> "+24; +1 status" (Ancient White Dragon);
+    # once with a colon, "**Will** +11: +1 status" (Aasimar Redeemer, PZO2102 pdf text)
+    ("will-comma", r"(\*\*Will\*\* [+-]\d+)[,:] ([+-]\d+ \w+ to )", r"\1; \2"),
     # "**Speed** 30 feet, fly 80 feet; ice climb 30 feet" -> ", ice climb" (Young White Dragon)
     ("speed-semicolon", r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
     # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard);
