@@ -210,8 +210,21 @@ _PRINTED_FORMS = [
     ("will-comma", r"(\*\*Will\*\* [+-]\d+), ([+-]\d+ \w+ to )", r"\1; \2"),
     # "**Speed** 30 feet, fly 80 feet; ice climb 30 feet" -> ", ice climb" (Young White Dragon)
     ("speed-semicolon", r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
-    # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard)
-    ("strike-semicolon", r"^(\*\*(?:Melee|Ranged)\*\* .*\)); (\*\*Damage\*\*)", r"\1, \2"),
+    # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard);
+    # also with no traits ("pseudopod +9; **Damage**", Sewer Ooze) and before
+    # **Effect** ("(magical, range increment 30 feet); **Effect**", Ether Spider)
+    (
+        "strike-semicolon",
+        r"^(\*\*(?:Melee|Ranged)\*\* [^;]*(?:\)|[+-]\d+)); (\*\*(?:Damage|Effect)\*\*)",
+        r"\1, \2",
+    ),
+    # "plus 1d6 evil, Improved Grab, and whip" -> "plus 1d6 evil and Improved Grab and whip"
+    # (Balor, Phistophilus, Black Pudding): the book lists riders with an Oxford comma
+    (
+        "damage-rider-list",
+        r"^(\*\*(?:Melee|Ranged)\*\* .*\*\*Damage\*\* [^,;]*), ([^,;]+), and ([^,;]+)$",
+        r"\1 and \2 and \3",
+    ),
 ]
 
 # Printed shapes that are not separators: a label word, a reordering. Same
@@ -225,6 +238,14 @@ _PRINTED_SHAPES = [
         "rank-in-constant-label",
         r"\*\*Constant \((\d+(?:st|nd|rd|th))\)\*\*",
         r"**Constant** **(\1)**",
+    ),
+    # "**Melee** wave +24 [one-action] (reach" / "**Melee** jaws [one-action] +21":
+    # the glyph is printed after the name (Elemental Tsunami pdf 9264-line page,
+    # Dragon Turtle); AoN and the parser want it first
+    (
+        "strike-glyph-after-name",
+        r"^(\*\*(?:Melee|Ranged)\*\*) ([^\[(]*?) (\[one-action\]) ",
+        r"\1 \3 \2 ",
     ),
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
 ]
@@ -277,7 +298,17 @@ def _join_wrapped(lines):
             and re.match(r"\*\*[\w ]*(Spells|Rituals)\*\*", out[-1])
             and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
         )
-        if out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
+        # a Strike wraps before its Damage/Effect; the book prints no comma
+        # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
+        strike_tail = (
+            out
+            and re.match(r"\*\*(Melee|Ranged)\*\*", out[-1])
+            and not re.search(r"\*\*(Damage|Effect)\*\*", out[-1])
+            and re.match(r"\*\*(Damage|Effect)\*\* ", line)
+        )
+        if strike_tail:
+            out[-1] += ", " + line
+        elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:
             out.append(line)
