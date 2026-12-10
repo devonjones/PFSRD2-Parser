@@ -192,7 +192,10 @@ def _join_wrapped(lines):
     """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
     out = []
     for line in lines:
-        if out and not re.match(r"\*\*|---$|- |\||\[", line):
+        # A line ending on a bare label ("... **Cantrips**") wrapped before
+        # its value, even when the value opens bold ("**(1st)** *light*").
+        bare_label = out and re.search(r"[;,] \*\*[^*]+\*\*$", out[-1])
+        if out and (bare_label or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:
             out.append(line)
