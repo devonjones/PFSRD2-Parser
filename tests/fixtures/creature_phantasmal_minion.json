@@ -57,7 +57,7 @@
     "subtype": "pfs",
     "type": "stat_block_section"
   },
-  "schema_version": 1.4,
+  "schema_version": 1.5,
   "sections": [
     {
       "name": "Phantasmal Minion",

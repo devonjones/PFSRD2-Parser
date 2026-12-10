@@ -15,9 +15,7 @@ CITATION = {"book": "PZO2102", "page": 56, "printing": "unknown"}
 
 @pytest.fixture
 def creature():
-    data = json.loads(FIXTURE.read_text())
-    data["schema_version"] = 1.5
-    return data
+    return json.loads(FIXTURE.read_text())
 
 
 def test_aonid_only_passes(creature):
@@ -47,6 +45,27 @@ def test_citation_needs_every_field(creature, missing):
     del creature["aonid"]
     creature["corpus"] = copy.deepcopy(CITATION)
     del creature["corpus"][missing]
+    with pytest.raises(ValidationError):
+        validate_against_schema(creature, "creature.schema.json")
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        {**CITATION, "book": "Bestiary"},  # not a product code
+        {**CITATION, "page": "56"},  # page is an integer
+        {**CITATION, "isbn": "x"},  # no other keys
+    ],
+)
+def test_citation_shape_is_strict(creature, citation):
+    del creature["aonid"]
+    creature["corpus"] = citation
+    with pytest.raises(ValidationError):
+        validate_against_schema(creature, "creature.schema.json")
+
+
+def test_version_1_4_is_rejected(creature):
+    creature["schema_version"] = 1.4
     with pytest.raises(ValidationError):
         validate_against_schema(creature, "creature.schema.json")
 
