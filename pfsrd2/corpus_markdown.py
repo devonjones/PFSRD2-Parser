@@ -170,7 +170,7 @@ def _ordinal(n):
     return f"{n}" + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
 
-def _add_spell_ranks(line, spell_rank):
+def _add_spell_ranks(line, spell_rank, counts):
     """Print the ranks AoN prints and the book leaves out.
 
     The book lists rituals bare ("**Divine Rituals** DC 32; *geas*") and a
@@ -181,6 +181,10 @@ def _add_spell_ranks(line, spell_rank):
     if re.match(r"\*\*[\w ]*Rituals\*\*", line):
         parts = line.split("; ")
         for k, part in enumerate(parts[1:], 1):
+            if re.fullmatch(r"[a-z][\w' -]*", part):
+                # printed in roman, not italics ("**Rituals** DC 26; infernal pact", Erinys)
+                counts["ritual-in-roman"] += 1
+                part = f"*{part}*"
             m = re.match(r"\*([^*]+)\*", part)
             if m:
                 rank = spell_rank(m[1], ritual=True)
@@ -231,6 +235,13 @@ _PRINTED_FORMS = [
 # Printed shapes that are not separators: a label word, a reordering. Same
 # content, but held apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
+    # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
+    # book sometimes drops the semicolon between ranks (Balisse, Succubus, Marid)
+    (
+        "spell-rank-semicolon",
+        r"(?<=[)*]) (?=\*\*(?:\d+(?:st|nd|rd|th)|Cantrips|Constant)\b)",
+        "; ",
+    ),
     # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
     ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
     # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra; PZO2102 pdf 211, printed 210)
@@ -364,7 +375,7 @@ def statblock_html(
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     for line in rest:
-        line = _add_spell_ranks(line, spell_rank)
+        line = _add_spell_ranks(line, spell_rank, counts)
         if line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]
