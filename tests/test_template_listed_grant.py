@@ -43,3 +43,11 @@ def test_a_pool_without_the_grant_stays_a_pool():
     mt = _mt(f"{PROSE}<br/><b>Twin Bond</b> The twins share a bond.")
     assert "changes" not in mt
     assert [a["name"] for a in mt["abilities"]] == ["Twin Bond"]
+
+
+def test_prose_before_the_grant_stays_in_the_stat_block():
+    # The grant is matched from "Add", so unpunctuated prose ahead of it is
+    # neither swallowed into the change text nor dropped from the stat block.
+    mt = _mt(f"Lead-in prose {GRANT}<br/><b>Titanic Might</b> It ignores size limits.")
+    assert mt["changes"][0]["text"].startswith("Add the listed")
+    assert "Lead-in prose" in mt["text"]

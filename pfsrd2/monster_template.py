@@ -50,7 +50,7 @@ _GRANTS_ABILITIES = re.compile(
 # A template whose own stat block says to add its listed abilities ("Add the
 # listed mythic abilities up to the creature's level.") grants that pool: the
 # sentence is the change, as a section's "gains the following abilities" is.
-_ADDS_LISTED = re.compile(r"[^.>]*\badd the listed\b[^.]*\babilit[^.]*\.", re.IGNORECASE)
+_ADDS_LISTED = re.compile(r"\badd the listed\b[^.]*\babilit[^.]*\.", re.IGNORECASE)
 
 
 def parse_monster_template(filename, options):
