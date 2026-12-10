@@ -2086,10 +2086,15 @@
    "source_name": "Mythic Ambusher",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Ambush Excellence (applied as extreme Stealth), Mythic Resilience (saves: out of scope).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Ambush Excellence (applied as extreme Stealth), Mythic Resilience (saves: out of scope). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
+     {
+      "name": "Mythic",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
      {
       "item": {
        "name": "Stealth",
@@ -2123,10 +2128,15 @@
    "source_name": "Mythic Brute",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Brutish Athleticism (applied as extreme Athletics), Mythic Resistance (stat directive).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Brutish Athleticism (applied as extreme Athletics), Mythic Resistance (stat directive). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
+     {
+      "name": "Mythic",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
      {
       "item": {
        "name": "Athletics",
@@ -2168,10 +2178,15 @@
    "source_name": "Mythic Caster",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Devastating Magic and Mythic Knowledge (stat directives with no engine operation yet).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Devastating Magic and Mythic Knowledge (stat directives with no engine operation yet). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
+     {
+      "name": "Mythic",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
      {
       "names": [
        "Mythic Power (Recharge Spell)"
@@ -2195,10 +2210,15 @@
    "source_name": "Mythic Striker",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Mythic Mobility (applied as extreme Acrobatics).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Mythic Mobility (applied as extreme Acrobatics). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
+     {
+      "name": "Mythic",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
      {
       "item": {
        "name": "Acrobatics",
