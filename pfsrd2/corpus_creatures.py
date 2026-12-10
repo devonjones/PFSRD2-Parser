@@ -57,11 +57,11 @@ def spell_ranks(data_dir, web_dir):
     return ranks
 
 
-def skill_names(ledger, code):
-    """Printed skill name -> (rule id, AoN skill), from the book's standing rules."""
+def ledger_names(ledger, code, field):
+    """Printed name -> (rule id, AoN name), from the book's standing rules on `field`."""
     names = {}
     for rule in ledger["standing_rules"]:
-        if rule["book"] == code and rule["field"] == "statistics.skills[].name":
+        if rule["book"] == code and rule["field"] == field:
             for printed, aon in rule["printed_to_aon"].items():
                 names[printed] = (rule["id"], aon)
     return names
@@ -86,7 +86,9 @@ def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
     edition = meta["edition"]
     curs = get_db_connection(get_db_path("pfsrd2.db")).cursor()
     ranks = spell_ranks(data_dir, web_dir)
-    skills = skill_names(load_ledger(), code)
+    ledger = load_ledger()
+    skills = ledger_names(ledger, code, "statistics.skills[].name")
+    traits = ledger_names(ledger, code, "traits[].name")
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -123,6 +125,7 @@ def convert_book(code, corpus_dir, data_dir, web_dir, out_dir):
                             spell_rank,
                             skills,
                             counts,
+                            traits,
                         )
                     )
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}

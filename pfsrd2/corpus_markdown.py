@@ -103,15 +103,21 @@ def _link_skills(line, skill_names, counts):
     return re.sub(r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?) ([+-]\d)", link, line)
 
 
-def _link_trait_list(traits, trait_aonid):
+def _link_trait_list(traits, trait_aonid, trait_names, counts):
     """Link each comma-separated trait to its AoN page, as AoN does.
 
     The trait name is the longest leading run of words the trait table knows:
-    "thrown 20 feet" is Thrown, "deadly d10" is Deadly.
+    "thrown 20 feet" is Thrown, "deadly d10" is Deadly. `trait_names` maps a
+    printed trait word to (ledger rule id, AoN trait word); the AoN word is
+    written, since the trait object comes from the trait DB by name.
     """
 
     def link_one(item):
         words = item.split()
+        if words and words[0] in trait_names:
+            rule, words[0] = trait_names[words[0]]
+            counts[rule] += 1
+            item = " ".join(words)
         for n in range(len(words), 0, -1):
             aonid = trait_aonid(" ".join(words[:n]))
             if aonid:
@@ -121,7 +127,7 @@ def _link_trait_list(traits, trait_aonid):
     return ", ".join(link_one(i.strip()) for i in traits.split(","))
 
 
-def _link_strike_traits(line, trait_aonid):
+def _link_strike_traits(line, link_traits):
     """A Strike's traits sit in the parentheses before its Damage.
 
     The book ends some with a cross-reference ("sweep; page 313"); AoN does
@@ -130,17 +136,17 @@ def _link_strike_traits(line, trait_aonid):
     line = re.sub(r"; page \d+\)(?=, <b>Damage</b>)", ")", line, count=1)
     return re.sub(
         r"\(([^)]*)\)(?=, <b>Damage</b>)",
-        lambda m: f"({_link_trait_list(m[1], trait_aonid)})",
+        lambda m: f"({link_traits(m[1])})",
         line,
         count=1,
     )
 
 
-def _link_ability_traits(line, trait_aonid):
+def _link_ability_traits(line, link_traits):
     """An ability's traits sit in the parentheses right after its name and glyph."""
     return re.sub(
         r"^(<b>[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
-        lambda m: f"{m[1]}({_link_trait_list(m[2], trait_aonid)})",
+        lambda m: f"{m[1]}({link_traits(m[2])})",
         line,
         count=1,
     )
@@ -214,6 +220,12 @@ _PRINTED_SHAPES = [
     # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
     ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
     # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra; PZO2102 pdf 211, printed 210)
+    # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*" (Succubus)
+    (
+        "rank-in-constant-label",
+        r"\*\*Constant \((\d+(?:st|nd|rd|th))\)\*\*",
+        r"**Constant** **(\1)**",
+    ),
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
 ]
 
@@ -282,17 +294,23 @@ def statblock_html(
     spell_rank,
     skill_names=None,
     counts=None,
+    trait_names=None,
 ):
     """AoN-shaped HTML for one statblock fence body (continuations joined).
 
     `edition` is the book's: legacy books get AoN's "Legacy Content" marker.
     `trait_aonid` maps a trait name to its AoN id, or None.
     `spell_rank(name, ritual)` gives a spell's or ritual's rank, or None.
-    `skill_names` maps a printed skill name to (ledger rule id, AoN skill).
+    `skill_names` / `trait_names` map a printed name to (ledger rule id, AoN name).
     `counts` (a Counter) tallies each printed-form rewrite and ledger rule.
     """
     skill_names = skill_names or {}
+    trait_names = trait_names or {}
     counts = counts if counts is not None else collections.Counter()
+
+    def link_traits(traits):
+        return _link_trait_list(traits, trait_aonid, trait_names, counts)
+
     assert edition in ("legacy", "remastered"), edition
     lines = _join_wrapped([line for line in block.split("\n") if line.strip()])
     m = _HEAD.match(lines[0])
@@ -322,9 +340,9 @@ def statblock_html(
         elif _is_hanging(line):
             body = _inline(line)
             if re.match(r"\*\*(Melee|Ranged)\*\*", line):
-                body = _link_strike_traits(_add_map(body), trait_aonid)
+                body = _link_strike_traits(_add_map(body), link_traits)
             else:
-                body = _link_ability_traits(body, trait_aonid)
+                body = _link_ability_traits(body, link_traits)
             out.append(f'<span class="hanging-indent">{body}</span>')
         elif line.startswith("**Skills**"):
             out.append(_link_skills(_inline(line), skill_names, counts) + "<br>")
