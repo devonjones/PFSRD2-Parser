@@ -2905,28 +2905,34 @@
       "type": "object"
     }
   },
+  "oneOf": [
+    {
+      "required": [
+        "aonid"
+      ]
+    },
+    {
+      "required": [
+        "corpus"
+      ]
+    }
+  ],
   "properties": {
     "alternate_link": {
       "$ref": "#/definitions/alternate_link"
     },
     "aonid": {
-      "type": "integer",
-      "description": "Archives of Nethys id. Exactly one of aonid and corpus is present."
+      "description": "Archives of Nethys id. Exactly one of aonid and corpus is present.",
+      "type": "integer"
     },
     "corpus": {
-      "description": "Citation for a creature converted from the book itself rather than from Archives of Nethys. Exactly one of aonid and corpus is present.",
-      "type": "object",
       "additionalProperties": false,
-      "required": [
-        "book",
-        "page",
-        "printing"
-      ],
+      "description": "Citation for a creature converted from the book itself rather than from Archives of Nethys. Exactly one of aonid and corpus is present.",
       "properties": {
         "book": {
           "description": "Paizo product code, e.g. PZO2102.",
-          "type": "string",
-          "pattern": "^PZO\\d+$"
+          "pattern": "^PZO\\d+$",
+          "type": "string"
         },
         "page": {
           "description": "Printed page number of the stat block.",
@@ -2936,7 +2942,13 @@
           "description": "The book's printing as recorded in the corpus printings.tsv, or \"unknown\".",
           "type": "string"
         }
-      }
+      },
+      "required": [
+        "book",
+        "page",
+        "printing"
+      ],
+      "type": "object"
     },
     "edition": {
       "enum": [
@@ -2989,18 +3001,6 @@
     "pfs",
     "license",
     "schema_version"
-  ],
-  "oneOf": [
-    {
-      "required": [
-        "aonid"
-      ]
-    },
-    {
-      "required": [
-        "corpus"
-      ]
-    }
   ],
   "type": "object"
 }
