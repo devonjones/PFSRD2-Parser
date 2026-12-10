@@ -47,6 +47,11 @@ _GRANTS_ABILITIES = re.compile(
     re.IGNORECASE,
 )
 
+# A template whose own stat block says to add its listed abilities ("Add the
+# listed mythic abilities up to the creature's level.") grants that pool: the
+# sentence is the change, as a section's "gains the following abilities" is.
+_ADDS_LISTED = re.compile(r"\badd the listed\b[^.]*\babilit[^.]*\.", re.IGNORECASE)
+
 
 def parse_monster_template(filename, options):
     basename = os.path.basename(filename)
@@ -243,17 +248,26 @@ def _try_extract_changes(source_section, mt):
         # the engine only auto-applies those when the template has no
         # changes at all, which is exactly the ability-only case.
         section_text = get_text(bs)
-        if source_section is not mt and (
-            _GRANTS_ABILITIES.search(section_text) or choice_bounds(section_text) is not None
+        listed = source_section is mt and _ADDS_LISTED.search(section_text)
+        if listed or (
+            source_section is not mt
+            and (_GRANTS_ABILITIES.search(section_text) or choice_bounds(section_text) is not None)
         ):
             # Mirror parse_change: links must be extracted before the text
             # is captured — raw <a> in change text fails markdown validation.
             links = get_links(bs, unwrap=True)
             remaining = str(bs).strip()
-            source_section["text"] = remaining
             change = build_object("stat_block_section", "change", "")
             del change["name"]
-            change["text"] = remaining
+            if listed:
+                # the stat block keeps its prose; only the grant is the change
+                sentence = _ADDS_LISTED.search(remaining)
+                assert sentence, f"grant sentence lost its markup: {remaining[:200]!r}"
+                change["text"] = sentence[0].strip()
+                remaining = (remaining[: sentence.start()] + remaining[sentence.end() :]).strip()
+            else:
+                change["text"] = remaining
+            source_section["text"] = remaining
             if links:
                 change["links"] = links
             change["abilities"] = abilities

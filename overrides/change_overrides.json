@@ -2081,6 +2081,160 @@
      }
     ]
    }
+  },
+  {
+   "source_name": "Mythic Ambusher",
+   "source_type": "monster_template",
+   "change_text": "Add the listed mythic abilities up to the creature's level.",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Ambush Excellence (applied as extreme Stealth), Mythic Resilience (saves: out of scope).",
+   "enriched": {
+    "change_category": "abilities",
+    "effects": [
+     {
+      "item": {
+       "name": "Stealth",
+       "subtype": "skill",
+       "type": "stat_block_section"
+      },
+      "operation": "add_item",
+      "target": "$.statistics.skills",
+      "value_from": "$.statistics.skills | extreme_for_level"
+     },
+     {
+      "names": [
+       "Hazard Immunity"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Hazard Immunity')]",
+      "target": "$.defense.automatic_abilities"
+     },
+     {
+      "names": [
+       "Mythic Weakness (Frailty)"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Weakness (Frailty)')]",
+      "target": "$.defense.automatic_abilities"
+     }
+    ]
+   }
+  },
+  {
+   "source_name": "Mythic Brute",
+   "source_type": "monster_template",
+   "change_text": "Add the listed mythic abilities up to the creature's level.",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Brutish Athleticism (applied as extreme Athletics), Mythic Resistance (stat directive).",
+   "enriched": {
+    "change_category": "abilities",
+    "effects": [
+     {
+      "item": {
+       "name": "Athletics",
+       "subtype": "skill",
+       "type": "stat_block_section"
+      },
+      "operation": "add_item",
+      "target": "$.statistics.skills",
+      "value_from": "$.statistics.skills | extreme_for_level"
+     },
+     {
+      "names": [
+       "Mythic Ferocity"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Ferocity')]",
+      "target": "$.defense.reactive_abilities"
+     },
+     {
+      "names": [
+       "Mythic Weakness (Weak-Willed)"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Weakness (Weak-Willed)')]",
+      "target": "$.defense.automatic_abilities"
+     },
+     {
+      "names": [
+       "Titanic Might"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Titanic Might')]",
+      "target": "$.interaction_abilities"
+     }
+    ]
+   }
+  },
+  {
+   "source_name": "Mythic Caster",
+   "source_type": "monster_template",
+   "change_text": "Add the listed mythic abilities up to the creature's level.",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Devastating Magic and Mythic Knowledge (stat directives with no engine operation yet).",
+   "enriched": {
+    "change_category": "abilities",
+    "effects": [
+     {
+      "names": [
+       "Mythic Power (Recharge Spell)"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Power (Recharge Spell)')]",
+      "target": "$.offense.offensive_actions"
+     },
+     {
+      "names": [
+       "Mythic Weakness (Extreme Frailty)"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Weakness (Extreme Frailty)')]",
+      "target": "$.defense.automatic_abilities"
+     }
+    ]
+   }
+  },
+  {
+   "source_name": "Mythic Striker",
+   "source_type": "monster_template",
+   "change_text": "Add the listed mythic abilities up to the creature's level.",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Mythic Mobility (applied as extreme Acrobatics).",
+   "enriched": {
+    "change_category": "abilities",
+    "effects": [
+     {
+      "item": {
+       "name": "Acrobatics",
+       "subtype": "skill",
+       "type": "stat_block_section"
+      },
+      "operation": "add_item",
+      "target": "$.statistics.skills",
+      "value_from": "$.statistics.skills | extreme_for_level"
+     },
+     {
+      "names": [
+       "Deadly Striker"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Deadly Striker')]",
+      "target": "$.offense.offensive_actions"
+     },
+     {
+      "names": [
+       "Unimpeded"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Unimpeded')]",
+      "target": "$.offense.offensive_actions"
+     },
+     {
+      "names": [
+       "Mythic Weakness (Infirmity)"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Weakness (Infirmity)')]",
+      "target": "$.defense.automatic_abilities"
+     }
+    ]
+   }
   }
  ],
  "quarantines": [

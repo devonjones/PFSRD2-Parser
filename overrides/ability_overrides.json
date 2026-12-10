@@ -1368,8 +1368,8 @@
       "note": "skill value (checked against MonsterTemplates 31; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Mythic Weakness",
-      "text": "(Frailty) A mythic ambusher relies on stealth and subterfuge. It can't gain mythic immunity to Strikes or mythic resistance.",
+      "name": "Mythic Weakness (Frailty)",
+      "text": "A mythic ambusher relies on stealth and subterfuge. It can't gain mythic immunity to Strikes or mythic resistance.",
       "ability_category": "automatic",
       "note": "can't gain mythic immunity/resilience, rubric example (checked against MonsterTemplates 31; PFSRD2-Parser-aiub)"
     },
