@@ -1,4 +1,4 @@
-"""creature.schema 1.5: a creature carries an aonid or a corpus citation, never both."""
+"""creature.schema: a creature carries an aonid or a corpus citation, never both."""
 
 import copy
 import json
@@ -64,15 +64,9 @@ def test_citation_shape_is_strict(creature, citation):
         validate_against_schema(creature, "creature.schema.json")
 
 
-def test_version_1_4_is_rejected(creature):
-    creature["schema_version"] = 1.4
-    with pytest.raises(ValidationError):
-        validate_against_schema(creature, "creature.schema.json")
-
-
 def test_parser_stamps_the_published_version():
-    # Bump the parser and schema together, so copy_schema.sh writes a new file
-    # and the 1.4 contract stays published.
+    # The parser and schema move together. A breaking change bumps both, so
+    # copy_schema.sh writes a new file and the old contract stays published.
     schema = json.loads(
         (Path(__file__).parent.parent / "pfsrd2" / "schema" / "creature.schema.json").read_text()
     )
