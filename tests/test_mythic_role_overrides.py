@@ -31,3 +31,10 @@ def test_each_role_adds_the_mythic_trait(role):
 def test_each_role_keeps_its_mythic_weakness(role):
     names = [n for e in _effects(role) for n in e.get("names", [])]
     assert any(n.startswith("Mythic Weakness (") for n in names), names
+
+
+def test_brute_adds_mythic_resistance_as_an_ability():
+    # Devon (dvjq): keep the template text; it is not turned into a number.
+    (effect,) = [e for e in _effects("Mythic Brute") if e.get("names") == ["Mythic Resistance"]]
+    assert effect["operation"] == "add_items"
+    assert effect["target"] == "$.defense.automatic_abilities"

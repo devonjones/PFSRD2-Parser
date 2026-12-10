@@ -2128,7 +2128,7 @@
    "source_name": "Mythic Brute",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Brutish Athleticism (applied as extreme Athletics), Mythic Resistance (stat directive). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Brutish Athleticism (applied as extreme Athletics). Mythic Resistance is added as an ability with its template text (Devon, PFSRD2-Parser-dvjq: KEEP TEMPLATE TEXT). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
@@ -2170,6 +2170,14 @@
       "operation": "add_items",
       "source": "$.changes[*].abilities[?(@.name=='Titanic Might')]",
       "target": "$.interaction_abilities"
+     },
+     {
+      "names": [
+       "Mythic Resistance"
+      ],
+      "operation": "add_items",
+      "source": "$.changes[*].abilities[?(@.name=='Mythic Resistance')]",
+      "target": "$.defense.automatic_abilities"
      }
     ]
    }
