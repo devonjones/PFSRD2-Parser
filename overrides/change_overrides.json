@@ -2235,6 +2235,103 @@
      }
     ]
    }
+  },
+  {
+   "source_name": "Skeleton",
+   "source_type": "monster_template",
+   "change_text": "- Add the skeleton and undead traits and, optionally, the mindless trait.",
+   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself.",
+   "enriched": {
+    "change_category": "traits",
+    "effects": [
+     {
+      "name": "Skeleton",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
+     {
+      "name": "Undead",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
+     {
+      "operation": "select",
+      "target": "$.creature_type.creature_types",
+      "selection": {
+       "description": "optionally add Mindless",
+       "max": 1,
+       "min": 0,
+       "options": [
+        {
+         "effects": [
+          {
+           "name": "Mindless",
+           "operation": "add_item",
+           "target": "$.creature_type.creature_types"
+          },
+          {
+           "item": {
+            "name": "mental",
+            "subtype": "immunity",
+            "type": "stat_block_section"
+           },
+           "operation": "add_item",
+           "target": "$.defense.hitpoints[*].immunities"
+          }
+         ]
+        }
+       ],
+       "type": "select"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "source_name": "Undead",
+   "source_type": "monster_template",
+   "change_text": "- Add the undead trait and optionally the mindless trait.",
+   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself.",
+   "enriched": {
+    "change_category": "traits",
+    "effects": [
+     {
+      "name": "Undead",
+      "operation": "add_item",
+      "target": "$.creature_type.creature_types"
+     },
+     {
+      "operation": "select",
+      "target": "$.creature_type.creature_types",
+      "selection": {
+       "description": "optionally add Mindless",
+       "max": 1,
+       "min": 0,
+       "options": [
+        {
+         "effects": [
+          {
+           "name": "Mindless",
+           "operation": "add_item",
+           "target": "$.creature_type.creature_types"
+          },
+          {
+           "item": {
+            "name": "mental",
+            "subtype": "immunity",
+            "type": "stat_block_section"
+           },
+           "operation": "add_item",
+           "target": "$.defense.hitpoints[*].immunities"
+          }
+         ]
+        }
+       ],
+       "type": "select"
+      }
+     }
+    ]
+   }
   }
  ],
  "quarantines": [
