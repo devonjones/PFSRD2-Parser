@@ -179,6 +179,44 @@ def _add_spell_ranks(line, spell_rank):
     return re.sub(r"\*\*Constant\*\* \*([^*]+)\*(?![^;]*\*[^*;]+\*)", constant, line)
 
 
+# The book's printed punctuation, mapped onto the form AoN prints for the same
+# field. Same words, same order; only the separators move. Each rule names a
+# printed form seen in a book, with an example.
+_PRINTED_FORMS = [
+    # "**Perception** +18, darkvision" -> "+18; darkvision" (Sphinx, PZO2102)
+    (r"^(\*\*Perception\*\* [+-]\d+), ", r"\1; "),
+    # "**AC** 22, **Fort**" / "**AC** 10 **Fort**" -> "22; **Fort**" (Dero Magister, Gelatinous Cube)
+    (r"^(\*\*AC\*\* \d+(?: \([^)]*\))?),? (\*\*Fort\*\*)", r"\1; \2"),
+    # "**Will** +24, +1 status to all saves" -> "+24; +1 status" (Ancient White Dragon)
+    (r"(\*\*Will\*\* [+-]\d+), ([+-]\d+ \w+ to )", r"\1; \2"),
+    # "**Speed** 30 feet, fly 80 feet; ice climb 30 feet" -> ", ice climb" (Young White Dragon)
+    (r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
+    # "**Language** Common" -> "**Languages** Common" (Hill Giant)
+    (r"^\*\*Language\*\* ", "**Languages** "),
+    # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard)
+    (r"^(\*\*(?:Melee|Ranged)\*\* .*\)); (\*\*Damage\*\*)", r"\1, \2"),
+    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra)
+    (r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
+]
+
+
+def _printed_to_aon(line):
+    for pattern, repl in _PRINTED_FORMS:
+        line = re.sub(pattern, repl, line)
+    return line
+
+
+def _languages_first(lines):
+    """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls);
+    AoN and the parser want Languages first."""
+    keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
+    if "Skills" in keys and "Languages" in keys:
+        s, g = keys.index("Skills"), keys.index("Languages")
+        if s + 1 == g:
+            lines[s], lines[g] = lines[g], lines[s]
+    return lines
+
+
 def _titlecase(name):
     return " ".join(w.capitalize() for w in name.split())
 
@@ -239,6 +277,7 @@ def statblock_html(block, source, source_aonid, page, edition, trait_aonid, spel
         f'<b>Source</b> <a href="Sources.aspx?ID={source_aonid}">'
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
+    rest = _languages_first([_printed_to_aon(line) for line in rest])
     for line in rest:
         line = _add_spell_ranks(line, spell_rank)
         if line == "---":
