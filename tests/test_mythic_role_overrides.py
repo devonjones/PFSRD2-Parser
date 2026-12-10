@@ -37,4 +37,5 @@ def test_brute_adds_mythic_resistance_as_an_ability():
     # Devon (dvjq): keep the template text; it is not turned into a number.
     (effect,) = [e for e in _effects("Mythic Brute") if e.get("names") == ["Mythic Resistance"]]
     assert effect["operation"] == "add_items"
+    assert effect["source"] == "$.changes[*].abilities[?(@.name=='Mythic Resistance')]"
     assert effect["target"] == "$.defense.automatic_abilities"
