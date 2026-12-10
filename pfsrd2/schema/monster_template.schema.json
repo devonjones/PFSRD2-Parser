@@ -579,19 +579,20 @@
         },
         "operation": {
           "enum": [
-            "adjustment",
             "add_item",
             "add_items",
             "add_modifier",
             "add_strike",
+            "adjustment",
             "no_op",
-            "replace",
             "remove_all_except",
             "remove_item",
+            "replace",
             "replace_highest_with",
             "replace_one_die",
             "select",
             "set_reach",
+            "set_tradition_skill",
             "size_increment"
           ]
         },

@@ -2186,7 +2186,7 @@
    "source_name": "Mythic Caster",
    "source_type": "monster_template",
    "change_text": "Add the listed mythic abilities up to the creature's level.",
-   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Not added: Devastating Magic and Mythic Knowledge (stat directives with no engine operation yet). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
+   "note": "PFSRD2-Parser-1k7d (521 e1fw, Devon: MATCH, KEEP WEAKNESS): add the actionable pool abilities and the Mythic Weakness constraint; the extreme-skill line is applied as a number. Mythic Knowledge is set_tradition_skill at extreme_for_level (Devon GO, PFSRD2-Parser-5eva; the engine maps each tradition to its skill). Not added: Devastating Magic (HOLD: max(base, table) op pending in pfsrd2-api). The Mythic trait is inferred from the published mythic creatures (every one carries it); the template text does not print it (Devon, PFSRD2-Parser-ae8l).",
    "enriched": {
     "change_category": "abilities",
     "effects": [
@@ -2210,6 +2210,11 @@
       "operation": "add_items",
       "source": "$.changes[*].abilities[?(@.name=='Mythic Weakness (Extreme Frailty)')]",
       "target": "$.defense.automatic_abilities"
+     },
+     {
+      "operation": "set_tradition_skill",
+      "target": "$.statistics.skills",
+      "value_from": "$.creature_type.level | extreme_for_level"
      }
     ]
    }
@@ -2268,7 +2273,7 @@
    "source_name": "Skeleton",
    "source_type": "monster_template",
    "change_text": "- Add the skeleton and undead traits and, optionally, the mindless trait.",
-   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself.",
+   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself. Necril (Devon GO, PFSRD2-Parser-s0xm): the select is now Mindless (the bundle above) or Not mindless (adds Necril), exactly one (min 1, max 1); the languages line's unconditional Necril add is removed. The option default flag (unanswered = Not mindless) waits on its pfsrd2-api name.",
    "enriched": {
     "change_category": "traits",
     "effects": [
@@ -2286,9 +2291,9 @@
       "operation": "select",
       "target": "$.creature_type.creature_types",
       "selection": {
-       "description": "optionally add Mindless",
+       "description": "Mindless, or not mindless (adds Necril)",
        "max": 1,
-       "min": 0,
+       "min": 1,
        "options": [
         {
          "effects": [
@@ -2305,6 +2310,19 @@
            },
            "operation": "add_item",
            "target": "$.defense.hitpoints[*].immunities"
+          }
+         ]
+        },
+        {
+         "effects": [
+          {
+           "item": {
+            "name": "Necril",
+            "subtype": "language",
+            "type": "stat_block_section"
+           },
+           "operation": "add_item",
+           "target": "$.statistics.languages.languages"
           }
          ]
         }
@@ -2319,7 +2337,7 @@
    "source_name": "Undead",
    "source_type": "monster_template",
    "change_text": "- Add the undead trait and optionally the mindless trait.",
-   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself.",
+   "note": "PFSRD2-Parser-qeii (521 guwr): the immunities line says \"If it's mindless, add mental as well\", and selections apply after every change, so a conditional on the immunities change never sees Mindless. The Mindless option carries the mental immunity itself. Necril (Devon GO, PFSRD2-Parser-s0xm): the select is now Mindless (the bundle above) or Not mindless (adds Necril), exactly one (min 1, max 1); the languages line's unconditional Necril add is removed. The option default flag (unanswered = Not mindless) waits on its pfsrd2-api name.",
    "enriched": {
     "change_category": "traits",
     "effects": [
@@ -2332,9 +2350,9 @@
       "operation": "select",
       "target": "$.creature_type.creature_types",
       "selection": {
-       "description": "optionally add Mindless",
+       "description": "Mindless, or not mindless (adds Necril)",
        "max": 1,
-       "min": 0,
+       "min": 1,
        "options": [
         {
          "effects": [
@@ -2353,12 +2371,45 @@
            "target": "$.defense.hitpoints[*].immunities"
           }
          ]
+        },
+        {
+         "effects": [
+          {
+           "item": {
+            "name": "Necril",
+            "subtype": "language",
+            "type": "stat_block_section"
+           },
+           "operation": "add_item",
+           "target": "$.statistics.languages.languages"
+          }
+         ]
         }
        ],
        "type": "select"
       }
      }
     ]
+   }
+  },
+  {
+   "source_name": "Skeleton",
+   "source_type": "monster_template",
+   "change_text": "- Add the Necril language if it isn't mindless.",
+   "note": "PFSRD2-Parser-s0xm: deliberately effect-less. Necril is added by the Not mindless option of the traits change's select; adding it here too would add it unconditionally.",
+   "enriched": {
+    "change_category": "languages",
+    "effects": []
+   }
+  },
+  {
+   "source_name": "Undead",
+   "source_type": "monster_template",
+   "change_text": "- Add the Necril language if it isn't mindless.",
+   "note": "PFSRD2-Parser-s0xm: deliberately effect-less. Necril is added by the Not mindless option of the traits change's select; adding it here too would add it unconditionally.",
+   "enriched": {
+    "change_category": "languages",
+    "effects": []
    }
   }
  ],

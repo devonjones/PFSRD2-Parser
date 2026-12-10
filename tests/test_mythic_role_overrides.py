@@ -39,3 +39,12 @@ def test_brute_adds_mythic_resistance_as_an_ability():
     assert effect["operation"] == "add_items"
     assert effect["source"] == "$.changes[*].abilities[?(@.name=='Mythic Resistance')]"
     assert effect["target"] == "$.defense.automatic_abilities"
+
+
+def test_caster_sets_its_tradition_skill_to_extreme():
+    # Devon GO (5eva): the engine maps the tradition to its skill.
+    assert {
+        "operation": "set_tradition_skill",
+        "target": "$.statistics.skills",
+        "value_from": "$.creature_type.level | extreme_for_level",
+    } in _effects("Mythic Caster")
