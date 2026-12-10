@@ -2973,7 +2973,7 @@
     },
     "schema_version": {
       "enum": [
-        1.5
+        1.4
       ]
     },
     "sections": {

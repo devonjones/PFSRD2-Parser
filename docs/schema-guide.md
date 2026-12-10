@@ -255,7 +255,7 @@ Every content type schema should have these top-level properties (order matters 
 
 **Note:** Not all content types have `alternate_link` - only include if the content type has legacy/remastered variants.
 
-**Note:** creature.schema (from 1.5) is the one exception to a required `aonid`. A creature converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead, and a top-level `"oneOf": [{"required": ["aonid"]}, {"required": ["corpus"]}]` requires exactly one of the two. Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
+**Note:** creature.schema is the one exception to a required `aonid`. A creature converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead, and a top-level `"oneOf": [{"required": ["aonid"]}, {"required": ["corpus"]}]` requires exactly one of the two. Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
 
 ## Content-Specific Definitions
 
