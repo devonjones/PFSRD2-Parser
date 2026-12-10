@@ -48,3 +48,13 @@ def test_caster_sets_its_tradition_skill_to_extreme():
         "target": "$.statistics.skills",
         "value_from": "$.creature_type.level | extreme_for_level",
     } in _effects("Mythic Caster")
+
+
+@pytest.mark.parametrize("schema", ["monster_template.schema.json", "monster_family.schema.json"])
+def test_the_schemas_accept_set_tradition_skill(schema):
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "pfsrd2" / "schema" / schema
+    ops = json.loads(path.read_text())["definitions"]["effect"]["properties"]["operation"]["enum"]
+    assert "set_tradition_skill" in ops
