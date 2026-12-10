@@ -80,14 +80,16 @@ def _link_skills(line):
 
     def link(m):
         name = m[2]
-        aonid = 8 if name.endswith(" Lore") else _SKILLS.get(name)
+        lore = name.endswith(" Lore") or name.startswith("Lore (")
+        aonid = 8 if lore else _SKILLS.get(name)
         assert aonid, f"unknown skill: {name!r}"
         return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
 
     # The 2019 books sometimes drop the comma ("Diplomacy +26 Nature +23");
     # AoN restores it, and the parser splits on it.
     line = re.sub(r"(\d|\)) (?=[A-Z][\w' -]*? [+-]\d)", r"\1, ", line)
-    return re.sub(r"(</b> |, )([A-Z][\w' -]*?) ([+-]\d)", link, line)
+    # "Lore (any one subcategory) +14" carries its parenthetical in the name
+    return re.sub(r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?) ([+-]\d)", link, line)
 
 
 def _link_trait_list(traits, trait_aonid):
@@ -142,6 +144,36 @@ def _add_map(line):
     return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end():]}'
 
 
+def _ordinal(n):
+    return f"{n}" + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+
+
+def _add_spell_ranks(line, spell_rank):
+    """Print the ranks AoN prints and the book leaves out.
+
+    The book lists rituals bare ("**Divine Rituals** DC 32; *geas*") and a
+    constant spell without its rank ("**Constant** *speak with plants*"); AoN
+    prints "**3rd** *geas*" and "**Constant** **(4th)**", and the parser needs
+    the rank. `spell_rank(name, ritual)` gives the book edition's rank.
+    """
+    if re.match(r"\*\*[\w ]*Rituals\*\*", line):
+        parts = line.split("; ")
+        for k, part in enumerate(parts[1:], 1):
+            m = re.match(r"\*([^*]+)\*", part)
+            if m:
+                rank = spell_rank(m[1], ritual=True)
+                assert rank, f"unknown ritual: {m[1]!r}"
+                parts[k] = f"**{_ordinal(rank)}** {part}"
+        return "; ".join(parts)
+
+    def constant(m):
+        rank = spell_rank(m[1], ritual=False)
+        assert rank, f"unknown constant spell: {m[1]!r}"
+        return f"**Constant** **({_ordinal(rank)})** *{m[1]}*"
+
+    return re.sub(r"\*\*Constant\*\* \*([^*]+)\*(?![^;]*\*[^*;]+\*)", constant, line)
+
+
 def _titlecase(name):
     return " ".join(w.capitalize() for w in name.split())
 
@@ -167,11 +199,12 @@ def _join_wrapped(lines):
     return out
 
 
-def statblock_html(block, source, source_aonid, page, edition, trait_aonid):
+def statblock_html(block, source, source_aonid, page, edition, trait_aonid, spell_rank):
     """AoN-shaped HTML for one statblock fence body (continuations joined).
 
     `edition` is the book's: legacy books get AoN's "Legacy Content" marker.
     `trait_aonid` maps a trait name to its AoN id, or None.
+    `spell_rank(name, ritual)` gives a spell's or ritual's rank, or None.
     """
     assert edition in ("legacy", "remastered"), edition
     lines = _join_wrapped([line for line in block.split("\n") if line.strip()])
@@ -193,6 +226,7 @@ def statblock_html(block, source, source_aonid, page, edition, trait_aonid):
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
     for line in rest:
+        line = _add_spell_ranks(line, spell_rank)
         if line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]
