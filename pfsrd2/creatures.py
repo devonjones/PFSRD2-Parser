@@ -171,7 +171,7 @@ def parse_creature(filename, options):
         struct["sections"] = []
     basename.split("_")
     if not options.skip_schema:
-        struct["schema_version"] = 1.4
+        struct["schema_version"] = 1.5
         validate_against_schema(struct, "creature.schema.json")
     if not options.dryrun:
         output = options.output
