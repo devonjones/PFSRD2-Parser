@@ -225,6 +225,14 @@ _PRINTED_SHAPES = [
         r"^(\*\*(?:Melee|Ranged)\*\*) ([^\[(]*?) (\[one-action\]) ",
         r"\1 \3 \2 ",
     ),
+    # "(arcane, aura, evocation, fire); 5 feet, 3d6 fire damage (DC 30 basic Reflex)"
+    # -> "5 feet, DC 30 basic Reflex, 3d6 fire damage": the DC is printed after the
+    # damage (Adult Red Dragon, PZO2102 pdf text); AoN and the parser want it first
+    (
+        "aura-dc-after-damage",
+        r"(\); \d+ feet), (\d+d\d+ \w+ damage) \((DC \d+ basic \w+)\)",
+        r"\1, \3, \2",
+    ),
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
 ]
 
