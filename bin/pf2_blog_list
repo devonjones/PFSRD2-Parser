@@ -1,0 +1,47 @@
+#!/usr/bin/env python
+"""List every Paizo blog post (slug, date, title) via Kontent's delivery API (PFSRD2-Parser-ncr7).
+
+usage: pf2_blog_list OUT_JSON [DATA_DIR] [WEB_ROOT]
+Uses the delivery key paizo.com ships in its own JS bundle (Devon approved,
+2026-12-11), read at run time and never written or printed. 10 s between
+requests. Writes OUT_JSON (no key in it) and prints, per year, how many
+posts are neither pass-1 sidecar posts nor already crawled.
+"""
+import collections
+import glob
+import json
+import os
+import sys
+
+from pfsrd2.blog_listing import find_key, list_posts
+
+
+def main():
+    out = sys.argv[1]
+    data_dir = sys.argv[2] if len(sys.argv) > 2 else os.environ["PF2_DATA_DIR"]
+    web_root = (
+        sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.environ["PF2_WEB_DIR"].rstrip("/"))
+    )
+    project, key = find_key()
+    posts = list_posts(project, key)
+    del key
+    with open(out, "w") as fp:
+        json.dump(posts, fp, indent=1, ensure_ascii=False)
+    known = set()
+    for path in glob.glob(os.path.join(data_dir, "blog_images", "**", "*.json"), recursive=True):
+        with open(path) as fp:
+            known.add(json.load(fp)["provenance"]["post_slug"])
+    state = os.path.join(web_root, "paizo.com", "blog", "state.json")
+    if os.path.exists(state):
+        with open(state) as fp:
+            known |= set(json.load(fp))
+    missing = collections.Counter(
+        (p["date"] or "")[:4] or "undated" for p in posts if p["slug"] not in known
+    )
+    print(f"{len(posts)} posts listed; {sum(missing.values())} not yet crawled:")
+    for year, n in sorted(missing.items()):
+        print(f"  {year}: {n}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

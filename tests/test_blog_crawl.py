@@ -162,3 +162,52 @@ def test_any_error_reading_a_page_is_recorded_not_fatal(tmp_path):
     )
     assert state["broken"]["status"].startswith("unparsed: TypeError")
     assert not (tmp_path / "broken.json").exists()
+
+
+def test_the_listing_finds_the_key_in_the_bundle_and_pages_every_post():
+    from pfsrd2 import blog_listing
+
+    project = "00000000-0000-0000-0000-000000000000"
+    bundle = f'x={{blog:{{projectID:"{project}",previewAPI:"p",productionAPI:"invented-key"}},faqs:{{}}}}'
+    pages = {
+        "https://paizo.com/blog": '<script src="/_nuxt/aa.js"></script><script src="/_nuxt/bb.js"></script>',
+        "https://paizo.com/_nuxt/aa.js": "nothing here",
+        "https://paizo.com/_nuxt/bb.js": bundle,
+    }
+    assert blog_listing.find_key(fetch=pages.__getitem__, sleep=lambda s: None) == (
+        project,
+        "invented-key",
+    )
+
+    def item(n):
+        return {
+            "system": {"name": f"Post {n}", "codename": f"post_{n}"},
+            "elements": {
+                "url_slug": {"value": f"post-{n}"},
+                "post_date": {"value": f"200{n}-01-01T00:00:00Z"},
+            },
+        }
+
+    seen = []
+
+    def fetch(url, headers):
+        seen.append((url, headers))
+        skip = int(url.split("skip=")[1].split("&")[0])
+        items = [item(1), item(2)] if skip == 0 else [item(3)]
+        return json.dumps({"items": items, "pagination": {"total_count": 3}})
+
+    blog_listing.PAGE, old = 2, blog_listing.PAGE
+    try:
+        posts = blog_listing.list_posts(
+            project, "invented-key", fetch=fetch, sleep=lambda s: None, log=lambda *_: None
+        )
+    finally:
+        blog_listing.PAGE = old
+    assert [p["slug"] for p in posts] == ["post-1", "post-2", "post-3"]
+    assert posts[0] == {
+        "slug": "post-1",
+        "date": "2001-01-01T00:00:00Z",
+        "title": "Post 1",
+        "codename": "post_1",
+    }
+    assert all(h == {"Authorization": "Bearer invented-key"} for _, h in seen) and len(seen) == 2
