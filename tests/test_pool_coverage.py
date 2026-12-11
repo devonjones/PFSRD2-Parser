@@ -127,3 +127,22 @@ def test_a_change_that_gains_abilities_is_restaled():
     assert not _adjustments_changed(same, {"text": "t", "abilities": [_ability("Darkvision")]})
     verified = dict(existing, human_verified=1)
     assert not _adjustments_changed(verified, {"text": "t", "abilities": [_ability("Darkvision")]})
+
+
+def test_abilities_after_the_list_go_to_its_adding_change_and_a_later_section_stays_pooled():
+    from pfsrd2.monster_template import _try_extract_changes
+
+    ability = "<b>Darkvision</b> The creature can see in darkness.<br/>"
+    mt = {
+        "name": "Dwarf",
+        "text": "<ul><li>Add the Dwarven language.</li><li>Add the following abilities.</li></ul>"
+        + ability,
+    }
+    _try_extract_changes(mt, mt)
+    owner = [c for c in mt["changes"] if "abilities" in c]
+    assert [a["name"] for a in owner[0]["abilities"]] == ["Darkvision"]
+    assert "abilities" not in mt
+    # a later section with abilities and no list of its own stays in the pool
+    later = {"name": "Extra", "text": "<b>Keen Eyes</b> The creature notices things.<br/>"}
+    _try_extract_changes(later, mt)
+    assert [a["name"] for a in mt["abilities"]] == ["Keen Eyes"]
