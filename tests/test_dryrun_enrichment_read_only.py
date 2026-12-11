@@ -88,3 +88,20 @@ def test_read_only_connections_refuse_writes(tmp_path, monkeypatch):
         conn.close()
     finally:
         set_enrichment_read_only(False)
+
+
+@needs_corpus
+def test_a_real_parse_after_a_dryrun_in_the_same_process_writes(temp_store, tmp_path):
+    # The switch is process-global; each parse sets it both ways, so a dry
+    # parse can't leave a later real one read-only.
+    from pfsrd2.creatures import parse_creature
+
+    _parse(dryrun=True)
+    before = _rows(temp_store)
+    out = tmp_path / "out"
+    options = SimpleNamespace(
+        stdout=True, dryrun=False, skip_schema=True, subtype="creature", output=str(out)
+    )
+    parse_creature(str(_PAGE), options)
+    assert _rows(temp_store)["ability_records"] > before["ability_records"]
+    assert any(out.rglob("*.json"))
