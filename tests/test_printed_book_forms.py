@@ -17,7 +17,7 @@ from universal.spells import _parse_spell_list
 
 
 def test_an_unlinked_skill_keeps_its_printed_name_and_value():
-    line = '<a aonid="15" game-obj="Skills">Stealth</a> +12, <span data-unlinked>Sense Motive</span> +24'
+    line = '<a aonid="15" game-obj="Skills">Stealth</a> +12, <i data-unlinked>Sense Motive</i> +24'
     skills = process_skills(("Skills", line, None, None))
     assert [(s["name"], s["value"], "link" in s) for s in skills] == [
         ("Stealth", 12, True),
@@ -149,3 +149,8 @@ def test_prose_auras_with_an_or_the_keep_their_text(text):
     _handle_aura(ability)
     assert ability["text"] == text
     assert "range" not in ability
+
+
+def test_a_plain_italic_skill_is_not_taken_for_unlinked():
+    with pytest.raises(AssertionError):
+        process_skills(("Skills", "<i>Sense Motive</i> +24", None, None))
