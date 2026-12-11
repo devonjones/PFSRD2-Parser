@@ -52,6 +52,26 @@
       "aon": null,
       "evidence": "PZO2102 pdf text: 'Skills ... Intimidation +24, Perform +22, Sense Motive +24'. Sense Motive is a PF1 skill with no PF2 page; AoN's Storm Giant drops it.",
       "encoding": "As printed: an unlinked skill 'Sense Motive' +24. Perform is handled by the pzo2102-skill-names-2019 standing rule."
+    },
+    {
+      "id": "pzo2102-vampire-spawn-rogue-identity",
+      "book": "PZO2102",
+      "creature": "Vampire Spawn Rogue",
+      "field": "identity.name",
+      "printed": "Vampire Spawn Rogue",
+      "aon": "Vampire Spawn",
+      "evidence": "PZO2102 printed 320: the entry heading is 'Vampire Spawn' and the stat block is titled 'VAMPIRE SPAWN ROGUE'. AoN (Bestiary pg. 320, aonid 399) names the creature 'Vampire Spawn', after the heading; elsewhere (Veiled Master) AoN takes the block title over the heading, so no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity (Devon: game-id is source-independent)."
+    },
+    {
+      "id": "pzo2102-veiled-master-identity-page",
+      "book": "PZO2102",
+      "creature": "Veiled Master",
+      "field": "identity.page",
+      "printed": "15",
+      "aon": "14",
+      "evidence": "PZO2102: the entry heading 'Veiled Master (Vidileth)' is on printed 14 and the stat block on printed 15. AoN (Bestiary pg. 14) cites the heading page here, but in every other heading/block page split in Bestiary 1 (Choral, Balisse, all the dragons) AoN cites the block page, so no print rule derives it.",
+      "encoding": "The record's sources[].page stays as printed (15); game-id is computed with the AoN page so both sources share one identity."
     }
   ]
 }

@@ -18,6 +18,7 @@ from pfsrd2.corpus_markdown import statblock_html, statblocks
 from pfsrd2.creatures import parse_creature
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
+from universal.universal import game_id_pass
 
 _CREATURE = re.compile(r".+ CREATURE [–-]?\d+$")
 
@@ -56,6 +57,36 @@ def ledger_unlinked_skills(ledger, code):
     }
 
 
+def ledger_identity_aliases(ledger, code):
+    """Creature -> {"name"|"page": AoN value, "ids": [entry ids]}, for game-id only."""
+    aliases = {}
+    for e in ledger["entries"]:
+        if e["book"] == code and e["field"] in ("identity.name", "identity.page"):
+            alias = aliases.setdefault(e["creature"], {"ids": []})
+            alias[e["field"].split(".")[1]] = e["aon"]
+            alias["ids"].append(e["id"])
+    return aliases
+
+
+def identity_pass(struct, aliases, counts):
+    """game-id from the AoN identity when the ledger aliases the printed one.
+
+    The record keeps its printed name and page; only the id follows the
+    identity, so a corpus record and the AoN record of a creature share it.
+    """
+    alias = aliases.get(struct["name"])
+    if not alias:
+        return
+    source = dict(struct["sources"][0])
+    if "page" in alias:
+        source["page"] = int(alias["page"])
+    probe = {"name": alias.get("name", struct["name"]), "sources": [source]}
+    game_id_pass(probe)
+    struct["game-id"] = probe["game-id"]
+    for entry in alias["ids"]:
+        counts[entry] += 1
+
+
 def load_ledger():
     path = os.path.join(os.path.dirname(__file__), "..", "overrides", "corpus_divergences.json")
     with open(path) as fp:
@@ -78,6 +109,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
     unlinked = ledger_unlinked_skills(ledger, code)
+    aliases = ledger_identity_aliases(ledger, code)
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -116,6 +148,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}
                 options.stdout = False
                 struct = parse_creature(html, options)
+                identity_pass(struct, aliases, counts)
             except (
                 Exception
             ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
