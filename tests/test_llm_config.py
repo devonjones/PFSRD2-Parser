@@ -157,6 +157,25 @@ class TestStructuredDamageExtraction:
         assert got[0]["damage_type"] == "bleed"
         assert got[0]["persistent"] is True
 
+    def test_persistent_needs_the_word_in_the_text(self, monkeypatch):
+        # Squirming Embrace (PFSRD2-Parser-axyg).
+        got = self._extract(
+            monkeypatch,
+            {"damage": [{"formula": "1d8", "damage_type": "piercing", "persistent": True}]},
+            text="deals piercing damage equal to 1d8 plus an additional 1d8 for every 3 levels",
+        )
+        assert "persistent" not in got[0]
+
+    def test_persistent_printed_elsewhere_in_the_text_is_kept(self, monkeypatch):
+        # Tearing Clutch: "persistent" is a sentence before the 1d4.
+        got = self._extract(
+            monkeypatch,
+            {"damage": [{"formula": "1d4", "damage_type": "bleed", "persistent": True}]},
+            text="the target takes 1 persistent bleed damage. This bleed damage "
+            "increases to 1d4 on a critical hit.",
+        )
+        assert got[0]["persistent"] is True
+
     def test_duplicates_are_dropped(self, monkeypatch):
         # One ability came back with the same formula four times. Harmless in
         # itself, and it must not reach the data.
@@ -667,6 +686,12 @@ class TestDiceGrounding:
             "increasing the damage die from 1d8 to 1d10 and gaining a +2 bonus",
             "increase the size of his damage die with fist attacks to 1d6. If he does so",
             "a randomly determined alchemical effect, roll 1d6 and consult the following",
+            # Wallow, Defend the Friends and Power Dive (PFSRD2-Parser-axyg).
+            "The war pig gains 1d8 temporary Hit Points for 1 minute",
+            "Reduce the damage dealt to the animal by an amount equal to 1d10 + the "
+            "animal's weakness to the effect",
+            "the Strike's damage is increases by one die, such as increasing falchion "
+            "damage to 2d10+7.",
         ],
     )
     def test_dice_that_are_not_damage(self, text):
@@ -686,6 +711,13 @@ class TestDiceGrounding:
             ("the weapon deals an extra 2d6 damage. Roll 1d20 to determine the type", {"2d6"}),
             # Damage and healing of the same dice in one sentence.
             ("either deal 3d10 points of damage or heal 3d10 Hit Points", {"3d10"}),
+            # Killing Shake: "such as" that is not an example value.
+            (
+                "adjacent to a solid surface, such as a stone wall, it takes an "
+                "additional 2d6 bludgeoning damage",
+                {"2d6"},
+            ),
+            ("reduce its Speed by 10 feet and it takes 2d6 fire damage", {"2d6"}),
         ],
     )
     def test_damage_beside_those_words_survives(self, text, dice):

@@ -199,7 +199,7 @@ def _dice_in(text):
         for m in _DICE.finditer(text)
         if not _DURATION_AFTER.match(text, m.end())
         and not _NOT_DAMAGE_AFTER.match(text, m.end())
-        and not _NOT_DAMAGE_BEFORE.search(text[max(0, m.start() - 40) : m.start()])
+        and not _NOT_DAMAGE_BEFORE.search(text[max(0, m.start() - 80) : m.start()])
     }
 
 
@@ -212,14 +212,18 @@ _DURATION_AFTER = re.compile(
 # Dice that are not damage, by the words around them (PFSRD2-Parser-4pw0). Each
 # one reached the data as an untyped damage entry:
 #   healing    Absorb the Bloom "healing 4d6 points", Wound Thief "restores 2d6 Hit Points"
+#   temp HP    Wallow "gains 1d8 temporary Hit Points"
 #   die size   Calculated Reload "damage die from 1d8 to 1d10",
 #              Brutal Brawler "damage die with fist attacks to 1d6"
+#   example    Power Dive "such as increasing falchion damage to 2d10+7"
+#   reduction  Defend the Friends "Reduce the damage dealt ... by an amount equal to 1d10"
 #   table      Alchemical Chambers "roll 1d6 and consult the following"
-_NOT_DAMAGE_AFTER = re.compile(r"\s*(?:Hit Points|HP)\b", re.I)
+_NOT_DAMAGE_AFTER = re.compile(r"\s*(?:temporary\s+)?(?:Hit Points|HP)\b", re.I)
 _NOT_DAMAGE_BEFORE = re.compile(
     # "die ... to/from" and not bare "die": Volcanic Hammer's "one extra weapon
     # die of damage and 2d6 persistent fire damage" is real damage.
-    r"(?:\b(?:healing|heals?|regains?|restores?|roll)\s+$)|(?:\bdie\b[^.]{0,30}\b(?:to|from)\s+$)",
+    r"(?:\b(?:healing|heals?|regains?|restores?|roll)\s+$)|(?:\bdie\b[^.]{0,30}\b(?:to|from)\s+$)"
+    r"|(?:\bsuch as\b[^.;]{0,40}\bto\s+$)|(?:\breduc\w*\b[^.;]{0,60}?\bby\s+(?:an amount equal to\s+)?$)",
     re.I,
 )
 
@@ -490,6 +494,10 @@ def extract_damage_structured(name, text, model=None):
         if damage_type and damage_type.startswith("persistent "):
             damage_type = damage_type[len("persistent ") :].strip() or None
             persistent = True
+        # Squirming Embrace's "1d8 plus an additional 1d8 for every 3 levels"
+        # came back persistent. Not tied to the formula's position: Tearing
+        # Clutch prints "persistent" a sentence before its 1d4.
+        persistent = persistent and "persistent" in text.lower()
         taken = {t for f, t, _ in seen if f == formula}
         damage_type = _grounded_damage_type(damage_type, formula, text, printed, taken)
         key = (formula, damage_type, persistent)
