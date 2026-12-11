@@ -153,6 +153,7 @@ def parse_creature(filename, options):
     elite_pass(struct)
     index_pass(struct, find_stat_block(struct))
     aon_pass(struct, basename)
+    corpus_pass(struct, options)
     restructure_pass(struct, "stat_block", find_stat_block)
     recall_knowledge_pass(struct)
     trait_pass(struct)
@@ -181,6 +182,16 @@ def parse_creature(filename, options):
             write_creature(jsondir, struct, name)
     elif options.stdout:
         print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
+
+
+def corpus_pass(struct, options):
+    """A block converted from the book, not AoN: the file's ID is a placeholder
+    and the book citation stands in for it (the schema takes one or the other)."""
+    corpus = getattr(options, "corpus", None)
+    if corpus:
+        del struct["aonid"]
+        struct["corpus"] = corpus
 
 
 def section_pass(struct):
@@ -922,6 +933,13 @@ def validate_dict_pass(top, struct, parent, field):
         raise e
 
 
+def _process_irw(hp, defense):
+    """Immunities, Resistances, Weaknesses in any order: AoN prints them in that
+    order, the 2019 books print Weaknesses before Resistances."""
+    while len(defense) > 0 and defense[0][0] in ("Immunities", "Resistances", "Weaknesses"):
+        process_defense(hp, defense.pop(0))
+
+
 def process_stat_block(sb, sections):
     def _process_component(sb, defense):
         comp = process_hp(defense.pop(0), "hp")
@@ -983,12 +1001,7 @@ def process_stat_block(sb, sections):
             raise AssertionError(f"Hardness has automatic abilities: {hardness}")
     if len(defense) > 0 and defense[0][0] == "Thresholds":
         process_threshold(hp, defense.pop(0))
-    if len(defense) > 0 and defense[0][0] == "Immunities":
-        process_defense(hp, defense.pop(0))
-    if len(defense) > 0 and defense[0][0] == "Resistances":
-        process_defense(hp, defense.pop(0))
-    if len(defense) > 0 and defense[0][0] == "Weaknesses":
-        process_defense(hp, defense.pop(0))
+    _process_irw(hp, defense)
     if len(defense) > 0 and defense[0][0] == "HP":
         _process_component(sb, defense)
 
@@ -1243,16 +1256,25 @@ def process_skills(section):
     for part in parts:
         children = list(BeautifulSoup(part, "html.parser").children)
         a = children.pop(0)
-        name, link = extract_link(a)
-        value, modifier = extract_modifier("".join([str(c) for c in children]))
+        if a.name == "a":
+            name, link = extract_link(a)
+            rest = "".join([str(c) for c in children])
+        else:
+            # A skill the book prints with no PF2 page to link ("Sense Motive
+            # +24", Storm Giant, PZO2102). AoN links every skill.
+            m = re.match(r"^\s*(.+?) ([+-]\d.*)$", "".join([str(c) for c in [a] + children]), re.S)
+            assert m, f"Unlinked skill without a value: {part}"
+            name, link, rest = m[1], None, m[2]
+        value, modifier = extract_modifier(rest)
         value = int(value.replace("+", ""))
         skill = {
             "type": "stat_block_section",
             "subtype": "skill",
             "name": name,
-            "link": link,
             "value": value,
         }
+        if link:
+            skill["link"] = link
         if modifier:
             # TODO: fix []
             skill["modifiers"] = link_modifiers(

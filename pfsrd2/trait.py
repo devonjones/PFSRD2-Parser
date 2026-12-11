@@ -132,7 +132,8 @@ def trait_parse(span):
         if align == "Any Alignment":
             align = "Any"
         trait["name"] = align
-        trait["link"]["alt"] = align
+        if "link" in trait:  # corpus markdown traits carry no link
+            trait["link"]["alt"] = align
 
     name = "".join(get_text(span)).replace(" Trait", "")
     trait_class = "".join(span["class"])
