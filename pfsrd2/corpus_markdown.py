@@ -244,6 +244,14 @@ _PRINTED_SHAPES = [
         r"\1, \3, \2",
     ),
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
+    # "Athletics + 15", "wing + 30", "mandibles + 12": a space printed between a
+    # bonus's sign and its digits (corpus checked each by eye, mxf). PZO2102:
+    # Greater Barghest pdf 38 / printed 37, Ancient Brass Dragon pdf 119 / 118,
+    # Giant Mantis pdf 234 / 233, Wendigo pdf 328 / 327. Only after a word.
+    ("sign-space-digits", r"(?<=[A-Za-z] )([+\-\u2013]) (?=\d)", r"\1"),
+    # "**Damage** 1d4 +3 piercing": a space printed between the dice and their
+    # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284.
+    ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
 ]
 
 
