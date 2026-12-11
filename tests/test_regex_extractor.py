@@ -183,6 +183,13 @@ class TestNonSaveDCs:
             "must succeed at a Fortitude save DC 30 or Seek cover",
             "must attempt a Will saving throw DC 19 or Escape",
             "must attempt a DC 20 saving throw to Escape",
+            "must attempt a DC 25 save to Escape",
+            "must attempt a DC 25 flat check to Escape",
+            "must succeed at a Reflex DC 25 or the creature Swims in place",
+            "must succeed at a Fortitude DC 25 or the creature Swims in place",
+            "must succeed at a Will DC 25 or the creature Swims in place",
+            "must succeed at a DC 25 Fortitude or Escape",
+            "must succeed at a DC 25 Will or Escape",
         ],
     )
     def test_save_word_beside_a_skill_keeps_the_dc(self, text):
