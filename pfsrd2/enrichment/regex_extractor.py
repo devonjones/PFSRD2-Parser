@@ -167,6 +167,9 @@ _NON_SAVE_DC_PATTERNS = [
         rf"\bDC\s+(?:to|for)\b[^.;]{{0,40}}?\b{_SKILL_WORDS}\b[^.;\d]{{0,60}}?(\d+)\b", re.I
     ),
 ]
+# "Fortitude DC 26 or the creature Swims in place": the save name before the
+# DC makes it a save, whatever skill word follows.
+_TYPED_SAVE_DC = re.compile(r"\b(?:Fortitude|Reflex|Will)\s+DC\s+(\d+)", re.I)
 
 
 def non_save_dcs(text):
@@ -175,11 +178,12 @@ def non_save_dcs(text):
     A number printed both ways ("DC 25 Reflex save ... Escape DC 25") stays a
     save: it is dropped only when no other occurrence of it is left.
     """
-    text = text or ""
+    typed = {m.start(1) for m in _TYPED_SAVE_DC.finditer(text)}
     skill = {}  # position of the number -> its value
     for pat in _NON_SAVE_DC_PATTERNS:
         for m in pat.finditer(text):
-            skill[m.start(1)] = int(m.group(1))
+            if m.start(1) not in typed:
+                skill[m.start(1)] = int(m.group(1))
     other = {
         int(m.group(1))
         for m in re.finditer(r"\bDC\s+(?:of\s+|is\s+)?(\d+)", text, re.I)
@@ -189,9 +193,8 @@ def non_save_dcs(text):
 
 
 def drop_non_save_dcs(saves, text):
-    """saves without the entries whose DC is a skill DC in text."""
     skill = non_save_dcs(text)
-    return [s for s in saves or [] if s.get("dc") not in skill]
+    return [s for s in saves if s["dc"] not in skill]
 
 
 def extract_save_dc(text):
@@ -202,7 +205,6 @@ def extract_save_dc(text):
 
 
 def _extract_save_dc(text):
-
     results = []
     seen_dcs = set()  # track (dc, save_type) to avoid duplicates
 

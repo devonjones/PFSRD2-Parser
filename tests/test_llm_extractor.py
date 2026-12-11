@@ -224,7 +224,6 @@ class TestDCLLM:
             "Hurl Net",
             "On a hit, the target is flat-footed. " "The DC to Escape the net is 16.",
         )
-        # A skill/Escape/First Aid DC is never a saving throw (Devon, 2026-12-11).
         assert result is None
 
     def test_skill_check_dc_is_not_a_save(self):
@@ -232,7 +231,6 @@ class TestDCLLM:
             "Belly Grease",
             "The DC to Balance across the slime is 18.",
         )
-        # A skill/Escape/First Aid DC is never a saving throw (Devon, 2026-12-11).
         assert result is None
 
     def test_athletics_dc_of_is_not_a_save(self):
@@ -241,7 +239,6 @@ class TestDCLLM:
             "must succeed at an Athletics check with a DC of 30 "
             "or the pilot's Sailing Lore DC, whichever is higher.",
         )
-        # A skill/Escape/First Aid DC is never a saving throw (Devon, 2026-12-11).
         assert result is None
 
     def test_conditional_dc_not_extracted(self):
@@ -265,7 +262,6 @@ class TestDCLLM:
             "It takes 2d6 persistent bleed damage. The DC to stop the "
             "bleeding using Administer First Aid is 35.",
         )
-        # A skill/Escape/First Aid DC is never a saving throw (Devon, 2026-12-11).
         assert result is None
 
 
@@ -468,6 +464,16 @@ class TestParseDCResponse:
 
         text = "The DC to Balance across the slime is 18."
         assert _parse_dc_response(["DC 18"], text) is None
+
+    def test_structured_path_drops_skill_dc(self, monkeypatch):
+        from pfsrd2.enrichment import llm_extractor
+
+        monkeypatch.setattr(llm_extractor, "_structured", lambda *a: {"saves": [{"dc": 30}]})
+        text = (
+            "must succeed at an Athletics check with a DC of 30 or the pilot's "
+            "Sailing Lore DC, whichever is higher."
+        )
+        assert llm_extractor.extract_dc_structured("Capsize", text) is None
 
     def test_deduplicates(self):
         from pfsrd2.enrichment.llm_extractor import _parse_dc_response

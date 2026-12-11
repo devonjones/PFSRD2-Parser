@@ -164,6 +164,17 @@ class TestNonSaveDCs:
         assert non_save_dcs(text) == set()
         assert [s["dc"] for s in extract_save_dc(text)] == [22]
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "must succeed at a Fortitude DC 26 or the creature Swims in place",
+            "must succeed at a Will DC 30 or Escapes the dream",
+        ],
+    )
+    def test_save_name_before_the_dc_keeps_it(self, text):
+        assert non_save_dcs(text) == set()
+        assert extract_save_dc(text)
+
     def test_save_word_after_the_dc_blocks(self):
         text = "attempts to Climb, but must succeed at a DC 25 Reflex save or fall"
         assert non_save_dcs(text) == set()

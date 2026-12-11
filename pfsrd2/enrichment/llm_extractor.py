@@ -642,7 +642,7 @@ def _parse_area_response(parts):
     return areas if areas else None
 
 
-def _parse_dc_response(parts, original_text=""):
+def _parse_dc_response(parts, original_text):
     """Parse DC response parts into structured save_dc objects.
 
     Validates extracted DCs against the original text to prevent
