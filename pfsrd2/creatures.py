@@ -13,7 +13,11 @@ from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
-from pfsrd2.sql.enrichment import get_enrichment_db_connection, upsert_creature_type
+from pfsrd2.sql.enrichment import (
+    enrichment_read_only,
+    get_enrichment_db_connection,
+    upsert_creature_type,
+)
 from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_aonid,
     fetch_monster_family_by_link,
@@ -124,6 +128,12 @@ def _content_filter(soup):
 
 
 def parse_creature(filename, options):
+    # A dryrun (so every corpus conversion) never writes the enrichment store
+    with enrichment_read_only(options.dryrun):
+        return _parse_creature(filename, options)
+
+
+def _parse_creature(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")

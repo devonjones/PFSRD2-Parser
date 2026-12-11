@@ -500,7 +500,7 @@ def test_the_pass_reaches_subtypes():
 
 
 @pytest.mark.parametrize(
-    "module", [monster_template.parse_monster_template, monster_family.parse_monster_family]
+    "module", [monster_template._parse_monster_template, monster_family._parse_monster_family]
 )
 def test_parsers_run_the_pass_after_ability_enrichment(module):
     # a full parse needs the enrichment DBs, which CI lacks; pin the wiring:

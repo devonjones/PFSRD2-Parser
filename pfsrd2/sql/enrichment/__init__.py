@@ -7,6 +7,7 @@ main DB rebuilds. It has its own migration chain.
 import os
 import sqlite3
 import sys
+from contextlib import contextmanager
 
 # Re-export queries for convenient access
 from pfsrd2.sql.enrichment.queries import (  # noqa: F401
@@ -200,19 +201,85 @@ def _create_db_v_6(conn, curs, ver):
 # --- Connection ---
 
 
-def get_enrichment_db_connection(db_path=None):
-    """Get a connection to the enrichment database.
+class _DryRunConnection(sqlite3.Connection):
+    """The one connection a dry run shares: commit and close do nothing.
 
-    Creates the DB and runs migrations if needed.
-    Uses WAL mode and a busy timeout so concurrent processes wait
-    instead of failing with "database is locked".
-    Pass db_path=":memory:" for testing.
+    Every write lands in a single open transaction that the scope rolls back.
     """
-    if db_path is None:
-        db_path = _get_db_path()
-    conn = sqlite3.connect(db_path, timeout=30)
-    conn.execute("PRAGMA journal_mode=WAL")
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+    def rollback(self):
+        pass  # only the scope ends the transaction
+
+    def __exit__(self, *exc):
+        return False  # `with conn:` would otherwise commit at C level
+
+    def discard(self):
+        self.set_authorizer(None)
+        sqlite3.Connection.rollback(self)
+        sqlite3.Connection.close(self)
+
+
+def _deny_transaction_control(action, *_args):
+    # COMMIT, ROLLBACK, BEGIN and SAVEPOINT from anyone but the scope (a raw
+    # "COMMIT", executescript's implicit commit) fail loudly instead of
+    # ending the dry transaction and autocommitting to disk.
+    if action in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT):
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
+_DRY = None  # the shared _DryRunConnection while enrichment_read_only(True) is active
+
+
+@contextmanager
+def enrichment_read_only(flag):
+    """Within the block, no enrichment write reaches disk if `flag` is set.
+
+    A --dryrun parse (and so every corpus conversion) runs inside this
+    (PFSRD2-Parser-adc2). Every get_enrichment_db_connection() in the block
+    returns one shared connection to the real store, inside a transaction
+    that is always rolled back on exit: every writer still works, and reads
+    see the block's own writes. Ending the transaction any other way (a raw
+    COMMIT, executescript, `with conn:`) is refused. The store is
+    write-locked for the whole block. Nested blocks keep the outer setting.
+    """
+    global _DRY
+    if not flag or _DRY is not None:
+        yield
+        return
+    _DRY = _open_dry_connection(_get_db_path())
+    try:
+        yield
+    finally:
+        dry, _DRY = _DRY, None
+        dry.discard()
+
+
+def _open_dry_connection(db_path):
+    # A missing store is not created: an empty in-memory one stands in.
+    target = db_path if os.path.exists(db_path) else ":memory:"
+    conn = sqlite3.connect(target, timeout=30, factory=_DryRunConnection, isolation_level=None)
     conn.execute("PRAGMA busy_timeout=30000")
+    # IMMEDIATE: take the write lock now (waiting on busy_timeout), not at the
+    # first write, where a writer committing in between fails it at once
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _migrate(conn)
+    except BaseException:
+        conn.discard()  # don't hold the write lock until gc
+        raise
+    conn.set_authorizer(_deny_transaction_control)
+    conn.row_factory = _dict_factory
+    return conn
+
+
+def _migrate(conn):
     curs = conn.cursor()
     try:
         ver = _create_db_v_1(conn, curs)
@@ -223,5 +290,29 @@ def get_enrichment_db_connection(db_path=None):
         ver = _create_db_v_6(conn, curs, ver)
     finally:
         curs.close()
+
+
+def get_enrichment_db_connection(db_path=None):
+    """Get a connection to the enrichment database.
+
+    Creates the DB and runs migrations if needed.
+    Uses WAL mode and a busy timeout so concurrent processes wait
+    instead of failing with "database is locked".
+    Pass db_path=":memory:" for testing.
+    Inside enrichment_read_only(True) and with no db_path, returns the dry
+    run's shared connection instead, whose writes are rolled back (see
+    there); an explicit db_path is the caller's own store and is not
+    intercepted.
+    """
+    if _DRY is not None and db_path is None:
+        # a write outside the transaction would autocommit to disk
+        assert _DRY.in_transaction, "dry-run enrichment transaction ended early"
+        return _DRY
+    if db_path is None:
+        db_path = _get_db_path()
+    conn = sqlite3.connect(db_path, timeout=30)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
+    _migrate(conn)
     conn.row_factory = _dict_factory
     return conn

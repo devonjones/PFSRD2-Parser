@@ -18,6 +18,7 @@ from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import prose_changes_from_text
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.files import char_replace, makedirs
@@ -54,6 +55,12 @@ _ADDS_LISTED = re.compile(r"\badd the listed\b[^.]*\babilit[^.]*\.", re.IGNORECA
 
 
 def parse_monster_template(filename, options):
+    # A dryrun never writes the enrichment store
+    with enrichment_read_only(options.dryrun):
+        return _parse_monster_template(filename, options)
+
+
+def _parse_monster_template(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
