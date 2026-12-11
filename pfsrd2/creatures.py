@@ -1267,7 +1267,9 @@ def process_skills(section):
             # +24", Storm Giant, PZO2102). AoN links every skill, so only the
             # corpus converter's explicit marker is accepted: an AoN skill
             # that lost its <a> still fails.
-            assert a.name == "span" and a.has_attr("data-unlinked"), f"Unlinked skill: {part}"
+            # An <i>, not a <span>: subtitle_pass turns a bare top-level span
+            # into a heading, which drops the skill.
+            assert a.name == "i" and a.has_attr("data-unlinked"), f"Unlinked skill: {part}"
             name, link = get_text(a).strip(), None
             rest = "".join([str(c) for c in children])
         value, modifier = extract_modifier(rest)
