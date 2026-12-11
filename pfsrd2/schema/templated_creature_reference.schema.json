@@ -36,7 +36,7 @@
     "game-id": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$",
-      "description": "md5 over stable inputs only, salted with the record type: md5(\"templated_creature_reference:{corpus.book}:{corpus.page}:{name}:{n}\"), where name is as printed and n is the 1-based occurrence of that name on that printed page. corpus.location is NOT an input: markdown anchors move on every corpus recommit. The printed page is the one input that can still move (a page-marker fix, like 8181 -> 81); if that happens it will be handled then. The id can never equal a creature game-id and is never a creature key: it never appears in game_id_aliases.json."
+      "description": "md5(\"templated_creature_reference:{corpus.book}:{corpus.page}:{name}:{corpus.occurrence}\"): stable inputs only, salted with the record type, so it is recomputable from the record alone. corpus.location is not an input (markdown anchors move on every corpus recommit). The printed page is the one input that can still move (a page-marker fix, like 8181 -> 81); that will be handled if it happens. Never a creature key: it never appears in game_id_aliases.json."
     },
     "base": {
       "$ref": "#/definitions/base"
@@ -219,13 +219,19 @@
         },
         "location": {
           "type": "string",
-          "description": "Anchor of the fence or paragraph in the corpus markdown, for finding the printed text. It moves when corpus recommits, so it is not part of game-id."
+          "description": "Trace pointer: the anchor of the fence or paragraph in the corpus markdown. Not part of game-id; it moves when corpus recommits."
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based occurrence of this name on this printed page; a game-id input."
         }
       },
       "required": [
         "book",
         "page",
         "printing",
+        "occurrence",
         "location"
       ],
       "type": "object"
@@ -248,11 +254,8 @@
           "description": "The base creature's game-id: its AoN record's, or the corpus record's for a corpus-only creature. Absent only when unresolved."
         },
         "unresolved": {
-          "type": "boolean",
-          "enum": [
-            true
-          ],
-          "description": "Present (true) when no game-id resolved; the record is kept and counted in the run summary. Absent game-id with no unresolved flag never happens."
+          "const": true,
+          "description": "Present when no game-id resolved; the record is kept and counted in the run summary. Exactly one of game-id and unresolved is present."
         },
         "edition": {
           "enum": [
@@ -265,7 +268,29 @@
           "$ref": "#/definitions/link",
           "description": "AoN provenance only (Monsters or NPCs); absent when the base is not on AoN. Absent is not an error; key lookups on game-id."
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "game-id"
+          ],
+          "not": {
+            "required": [
+              "unresolved"
+            ]
+          }
+        },
+        {
+          "required": [
+            "unresolved"
+          ],
+          "not": {
+            "required": [
+              "game-id"
+            ]
+          }
+        }
+      ]
     },
     "adjustment": {
       "type": "object",
@@ -293,11 +318,8 @@
           "description": "The template's game-id (Elite and Weak are template objects too), preferring the reference's edition. Absent only when unresolved."
         },
         "unresolved": {
-          "type": "boolean",
-          "enum": [
-            true
-          ],
-          "description": "Present (true) when no game-id resolved; the record is kept and counted in the run summary. Absent game-id with no unresolved flag never happens."
+          "const": true,
+          "description": "Present when no game-id resolved; the record is kept and counted in the run summary. Exactly one of game-id and unresolved is present."
         },
         "link": {
           "$ref": "#/definitions/link",
@@ -325,7 +347,29 @@
           },
           "description": "Choices the template asks for, with its printed labels, not engine ids; [] when none is printed."
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "game-id"
+          ],
+          "not": {
+            "required": [
+              "unresolved"
+            ]
+          }
+        },
+        {
+          "required": [
+            "unresolved"
+          ],
+          "not": {
+            "required": [
+              "game-id"
+            ]
+          }
+        }
+      ]
     },
     "printed": {
       "type": "object",
