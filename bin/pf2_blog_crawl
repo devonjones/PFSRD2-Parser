@@ -1,0 +1,26 @@
+#!/usr/bin/env python
+"""Crawl Paizo blog post bodies into pfsrd2-web/paizo.com/blog/<slug>.json (PFSRD2-Parser-ncr7).
+
+usage: pf2_blog_crawl [DATA_DIR [WEB_ROOT]]
+  DATA_DIR  pfsrd2-data (default $PF2_DATA_DIR): slugs come from blog_images/ sidecars
+  WEB_ROOT  pfsrd2-web (default: the parent of $PF2_WEB_DIR)
+Slugs of cached <slug>.html pages are crawled too; each .html is deleted once
+its .json is written (full HTML is never kept). Resumable: rerun to continue.
+"""
+import os
+import sys
+
+from pfsrd2.blog_crawl import run
+
+
+def main():
+    data_dir = sys.argv[1] if len(sys.argv) > 1 else os.environ["PF2_DATA_DIR"]
+    web_root = (
+        sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.environ["PF2_WEB_DIR"].rstrip("/"))
+    )
+    out_dir = os.path.join(web_root, "paizo.com", "blog")
+    return run(data_dir, out_dir, log=lambda m: print(m, flush=True))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

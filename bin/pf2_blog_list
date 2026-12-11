@@ -1,0 +1,41 @@
+#!/usr/bin/env python
+"""List every Paizo blog post (slug, date, title) via Kontent's delivery API (PFSRD2-Parser-ncr7).
+
+usage: pf2_blog_list OUT_JSON [DATA_DIR] [WEB_ROOT]
+Uses the delivery key paizo.com ships in its own JS bundle (Devon approved,
+2026-12-11), read at run time and never written or printed. 10 s between
+requests. Writes OUT_JSON (no key in it) and prints, per year, how many
+posts are outside the crawl set: neither pass-1 sidecar posts nor in state.json.
+"""
+import json
+import os
+import sys
+
+from pfsrd2.blog_crawl import sidecar_slugs
+from pfsrd2.blog_listing import by_year, find_key, list_posts
+
+
+def main():
+    out = sys.argv[1]
+    data_dir = sys.argv[2] if len(sys.argv) > 2 else os.environ["PF2_DATA_DIR"]
+    web_root = (
+        sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.environ["PF2_WEB_DIR"].rstrip("/"))
+    )
+    project, key = find_key()
+    posts = list_posts(project, key)
+    del key
+    with open(out, "w") as fp:
+        json.dump(posts, fp, indent=1, ensure_ascii=False)
+    known = sidecar_slugs(data_dir)
+    state = os.path.join(web_root, "paizo.com", "blog", "state.json")
+    if os.path.exists(state):
+        with open(state) as fp:
+            known |= set(json.load(fp))  # attempted, ok or not: failures are retried by the crawl
+    extra = by_year(posts, known)
+    print(f"{len(posts)} posts listed; {sum(extra.values())} outside the crawl set:")
+    for year, n in sorted(extra.items()):
+        print(f"  {year}: {n}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
