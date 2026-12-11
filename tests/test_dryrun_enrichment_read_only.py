@@ -177,3 +177,15 @@ def test_migrating_an_old_store_in_a_dry_run_leaves_it_as_it_was(tmp_path, monke
         }
         assert "ability_records" in tables  # migrated inside the transaction
     assert set(_rows(str(path))) == {"unrelated"}
+
+
+def test_an_error_after_a_dry_write_rolls_it_back_and_frees_the_lock(store):
+    before = _rows(store)
+    with pytest.raises(RuntimeError), enrichment_read_only(True):
+        upsert_creature_type(get_enrichment_db_connection().cursor(), "doomed")
+        raise RuntimeError("parse failed")
+    assert _rows(store) == before
+    conn = get_enrichment_db_connection()  # the lock is free: a real write goes through
+    upsert_creature_type(conn.cursor(), "real")
+    conn.commit()
+    assert _rows(store) != before

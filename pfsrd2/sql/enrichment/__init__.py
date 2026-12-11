@@ -268,8 +268,12 @@ def _open_dry_connection(db_path):
     conn.execute("PRAGMA busy_timeout=30000")
     # IMMEDIATE: take the write lock now (waiting on busy_timeout), not at the
     # first write, where a writer committing in between fails it at once
-    conn.execute("BEGIN IMMEDIATE")
-    _migrate(conn)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _migrate(conn)
+    except BaseException:
+        conn.discard()  # don't hold the write lock until gc
+        raise
     conn.set_authorizer(_deny_transaction_control)
     conn.row_factory = _dict_factory
     return conn
