@@ -137,7 +137,7 @@ def _apply_trailing_modifier(result, text, match_end):
 
 
 # A DC for a skill check or a skill action is not a saving throw, and the
-# schema has nowhere else to put it, so it is omitted (Devon, 2026-12-11).
+# schema has nowhere else to put it, so it is omitted.
 # "Escape DC 19", "a DC 35 Athletics check", "the DC to Balance across the
 # slime is 18", "The DC to stop the bleeding using Administer First Aid is 41".
 _SKILL_WORDS = (
@@ -149,7 +149,7 @@ _SKILL_WORDS = (
     # A counteract check is not a saving throw either.
     r"counteract(?:s|ed|ing)?)"
 )
-_SAVE_WORD = r"\b(?:Fortitude|Reflex|Will|basic|save|flat)\b"
+_SAVE_WORD = r"\b(?:Fortitude|Reflex|Will|basic|saves?|saving|flat)\b"
 _NOT_A_SAVE_AFTER = rf"(?!\s+{_SAVE_WORD})"
 _NON_SAVE_DC_PATTERNS = [
     # "DC 41 Acrobatics check", "DC 22 check to Escape", "a DC 26 check to
@@ -169,7 +169,7 @@ _NON_SAVE_DC_PATTERNS = [
 ]
 # "Fortitude DC 26 or the creature Swims in place": the save name before the
 # DC makes it a save, whatever skill word follows.
-_TYPED_SAVE_DC = re.compile(r"\b(?:Fortitude|Reflex|Will)\s+DC\s+(\d+)", re.I)
+_TYPED_SAVE_DC = re.compile(r"\b(?:Fortitude|Reflex|Will|save|saving throw)\s+DC\s+(\d+)", re.I)
 
 
 def non_save_dcs(text):

@@ -101,7 +101,6 @@ class TestExtractSaveDC:
         assert len(results) == 1  # same DC+type = deduplicated
 
     def test_escape_dc_is_not_a_save(self):
-        # An Escape DC is a check DC, never a saving throw (Devon, 2026-12-11).
         text = "Escape DC 36. The dragon can't use Breath Weapon again."
         assert extract_save_dc(text) == []
 
@@ -174,6 +173,20 @@ class TestNonSaveDCs:
     def test_save_name_before_the_dc_keeps_it(self, text):
         assert non_save_dcs(text) == set()
         assert extract_save_dc(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "must succeed at a DC 25 Reflex save or Climb away",
+            "Anyone who tries to Climb out must attempt a basic Reflex save, DC 25",
+            "A creature that Climbs must attempt a Reflex save with a DC of 25.",
+            "must succeed at a Fortitude save DC 30 or Seek cover",
+            "must attempt a Will saving throw DC 19 or Escape",
+            "must attempt a DC 20 saving throw to Escape",
+        ],
+    )
+    def test_save_word_beside_a_skill_keeps_the_dc(self, text):
+        assert non_save_dcs(text) == set()
 
     def test_save_word_after_the_dc_blocks(self):
         text = "attempts to Climb, but must succeed at a DC 25 Reflex save or fall"

@@ -660,9 +660,7 @@ def _parse_dc_response(parts, original_text):
         "flat": "Flat Check",
     }
 
-    # An empty set rejects everything. It used to mean "skip the check", so
-    # Fan Bolt's "a DC Athletics check", which prints no number, let the model
-    # invent DC 10 from the "-10-foot" penalty beside it.
+    # An empty set rejects everything.
     valid_dcs = _dcs_in(original_text)
 
     for part in parts:
