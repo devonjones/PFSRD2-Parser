@@ -89,14 +89,14 @@ def test_a_real_parse_after_a_dryrun_in_the_same_process_writes(store, tmp_path)
     assert any(out.rglob("*.json"))
 
 
-def test_read_only_writes_go_to_a_copy_and_the_file_is_untouched(store):
+def test_dry_writes_are_visible_in_the_run_and_rolled_back_after(store):
     before = _rows(store)
     with enrichment_read_only(True):
         conn = get_enrichment_db_connection()
         upsert_creature_type(conn.cursor(), "scratch-only")
         conn.commit()
         conn.close()
-        again = get_enrichment_db_connection()  # same process, same copy
+        again = get_enrichment_db_connection()  # the same shared transaction
         assert again.execute("SELECT COUNT(*) AS n FROM creature_types").fetchone()["n"] == 1
         again.close()
     assert _rows(store) == before
@@ -118,3 +118,17 @@ def test_the_scope_is_restored_even_after_an_error(store):
     conn.commit()
     conn.close()
     assert _rows(store)["creature_types"] == 1
+
+
+def test_a_writer_committing_or_closing_cannot_end_the_dry_transaction(store):
+    before = _rows(store)
+    with enrichment_read_only(True):
+        conn = get_enrichment_db_connection()
+        upsert_creature_type(conn.cursor(), "first")
+        conn.commit()
+        conn.rollback()
+        conn.close()
+        conn = get_enrichment_db_connection()
+        upsert_creature_type(conn.cursor(), "second")
+        conn.commit()
+    assert _rows(store) == before
