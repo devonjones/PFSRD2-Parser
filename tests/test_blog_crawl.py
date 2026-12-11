@@ -66,6 +66,58 @@ def test_a_kontent_post_yields_header_and_component_images_and_follows_nested_co
     assert body["article"]["elements"]["content"]["value"] == "<p>hi</p>"
 
 
+def test_legacy_img_variants_take_the_biggest_rendition_unescaped_with_alt():
+    legacy = (
+        '<p><img src=/image/a.jpg alt=\\"An A\\"></p>'  # unquoted src
+        "<img data-src='//cdn.example/b.png?w=1&amp;h=2' src='data:,'>"  # lazy, &amp;
+        "<img srcset='/c-300.jpg 300w, /c-900.jpg 900w, /c-600.jpg 600w' src='/c-300.jpg'>"
+        "<a href='/image/d-full.jpg'><img src='/image/d-thumb.jpg' alt=''></a>"  # linked full size
+        "<a href='/blog/other-post'><img src='/image/e.gif'></a>"  # a link that isn't an image
+        "<img alt='no source'>"
+    )
+    body = extract(_page(_post("old", legacy=legacy)), "old")
+    assert [(i["url"], i["alt"]) for i in images(body)] == [
+        ("https://cdn.paizo.com/image/a.jpg", "An A"),
+        ("https://cdn.example/b.png?w=1&h=2", None),
+        ("https://cdn.paizo.com/c-900.jpg", None),
+        ("https://cdn.paizo.com/image/d-full.jpg", None),
+        ("https://cdn.paizo.com/image/e.gif", None),
+    ]
+
+
+def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
+    nested = '[{name:"Deep.jpg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
+    inline = (
+        'images:{"img-1":{image_id:"img-1",url:"https://assets.example/Inline.png",'
+        'description:"inline"}},'
+    )
+    post = (
+        _post("n", components='"comp_1"')
+        .replace(
+            'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}}',
+            f'comp_2:{{_raw:{{system:{{type:"para"}},elements:{{image:{{type:"asset",value:{nested}}}}}}}}}',
+        )
+        .replace('content:{type:"rich_text",', "content:{" + inline + 'type:"rich_text",')
+    )
+    assert [
+        (i["role"], i["url"].rsplit("/", 1)[-1]) for i in images(extract(_page(post), "n"))
+    ] == [
+        ("body", "Wyrm.jpg"),
+        ("body", "Deep.jpg"),
+        ("body", "Inline.png"),
+    ]
+
+
+def test_a_second_crawl_of_the_same_directory_refuses_to_start(tmp_path):
+    def nested_crawl(url):
+        with pytest.raises(SystemExit, match="another crawl"):
+            crawl(["b"], str(tmp_path), fetch=None, sleep=None, log=lambda *_: None)
+        return _page(_post("a"))
+
+    state = crawl(["a"], str(tmp_path), fetch=nested_crawl, sleep=None, log=lambda *_: None)
+    assert state["a"]["status"] == "ok"
+
+
 def test_a_payload_for_a_different_post_fails():
     with pytest.raises(AssertionError, match="payload is for 'other'"):
         extract(_page(_post("other")), "asked-for")
@@ -85,6 +137,19 @@ def test_the_payload_parser_handles_nuxt_data_forms():
         "n": -150.0,
         "t": True,
         "b": "v",
+    }
+
+
+def test_the_payload_parser_reads_js_escapes_and_finds_the_arguments_past_tricky_strings():
+    script = (
+        'window.__NUXT__=(function(a,b){a[1]="}(";'
+        'return {s:"\\x41\\u{1F409}\\uD83D\\uDC09\\v\\\'",t:"}(1)",a,b}}({},"x"))'
+    )
+    assert parse(script) == {
+        "s": "A\U0001F409\U0001F409\v'",
+        "t": "}(1)",
+        "a": {"1": "}("},  # JS object keys are strings
+        "b": "x",
     }
 
 
@@ -151,7 +216,7 @@ def test_a_slug_that_is_a_title_is_url_encoded():
 
 def test_any_error_reading_a_page_is_recorded_not_fatal(tmp_path):
     bad_list_key = (
-        "window.__NUXT__=(function(a){a.k=1;return {data:[]}}([]))"  # TypeError inside the parser
+        "window.__NUXT__=(function(a){a.k=1;return {data:[]}}([]))"  # a list given a string key
     )
     state = crawl(
         ["broken"],
@@ -160,7 +225,7 @@ def test_any_error_reading_a_page_is_recorded_not_fatal(tmp_path):
         sleep=lambda s: None,
         log=lambda *_: None,
     )
-    assert state["broken"]["status"].startswith("unparsed: TypeError")
+    assert state["broken"]["status"].startswith("unparsed: AssertionError: a: list given key 'k'")
     assert not (tmp_path / "broken.json").exists()
 
 

@@ -9,6 +9,7 @@ Pacing is robots.txt's Crawl-delay: 10. state.json makes a run resumable:
 it records each slug's outcome, and a rerun skips slugs already done.
 """
 
+import fcntl
 import http.client
 import json
 import os
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 from pfsrd2.nuxt_payload import parse
 
@@ -26,7 +28,7 @@ USER_AGENT = "pfsrd2-blog-indexer/1.0"
 DELAY = 10  # seconds; robots.txt Crawl-delay
 
 _NUXT = re.compile(r"<script>(window\.__NUXT__=.*?)</script>", re.S)
-_IMG = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+_IMAGE_FILE = re.compile(r"\.(?:jpe?g|png|gif|webp)(?:[?#]|$)", re.I)
 
 
 def extract(html, slug):
@@ -69,33 +71,81 @@ def _linked(element):
 
 def images(body):
     """[{era, role, url, alt}] in page order: the thumbnail (role header),
-    then body images: legacy <img> tags, Kontent component assets, inline
-    rich-text images."""
+    then body images: legacy <img> tags, Kontent component assets (nested
+    components included), inline rich-text images."""
     elements = body["article"]["elements"]
-    out = [
-        {"era": "kontent", "role": "header", "url": a["url"], "alt": a.get("description")}
-        for a in elements.get("thumbnail", {}).get("value", [])
+    out = [_asset("header", a) for a in elements.get("thumbnail", {}).get("value", [])]
+    out += [
+        {"era": "legacy", "role": "body", "url": url, "alt": alt}
+        for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
     ]
-    for src in _IMG.findall(elements.get("legacy_content", {}).get("value", "")):
-        url = (
-            "https://cdn.paizo.com" + src
-            if src.startswith("/") and not src.startswith("//")
-            else src
-        )
-        url = "https:" + url if url.startswith("//") else url
-        out.append({"era": "legacy", "role": "body", "url": url, "alt": None})
-    for name in elements.get("content", {}).get("modular_content", []):
-        for element in body["components"][name]["elements"].values():
+    for component in body["components"].values():  # extract() already closed over nesting
+        for element in component["elements"].values():
             if element["type"] == "asset":
-                out += [
-                    {"era": "kontent", "role": "body", "url": a["url"], "alt": a.get("description")}
-                    for a in element["value"]
-                ]
-    for image in elements.get("content", {}).get("images", {}).values():
-        out.append(
-            {"era": "kontent", "role": "body", "url": image["url"], "alt": image.get("description")}
-        )
+                out += [_asset("body", a) for a in element["value"]]
+    out += [_asset("body", i) for i in elements.get("content", {}).get("images", {}).values()]
     return out
+
+
+def _asset(role, asset):
+    return {"era": "kontent", "role": role, "url": asset["url"], "alt": asset.get("description")}
+
+
+class _ImgParser(HTMLParser):
+    """Collects (url, alt) per <img>. The url is the biggest rendition offered:
+    a wrapping <a href> to an image file (the linked full size), else the widest
+    srcset candidate, else data-src (lazy loading), else src."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)  # attribute values arrive unescaped (&amp;)
+        self.found, self._href = [], None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a":
+            href = (attrs.get("href") or "").strip()
+            self._href = href if _IMAGE_FILE.search(href) else None
+        elif tag == "img":
+            url = (
+                self._href
+                or _widest(attrs.get("srcset"))
+                or (attrs.get("data-src") or "").strip()
+                or (attrs.get("src") or "").strip()
+            )
+            if url:
+                self.found.append((_absolute(url), (attrs.get("alt") or "").strip() or None))
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self._href = None
+
+
+def _widest(srcset):
+    """The candidate with the largest w/x descriptor; a bare url counts as 1x."""
+    best, size = None, -1.0
+    for candidate in (srcset or "").split(","):
+        parts = candidate.split()
+        if not parts:
+            continue
+        n = float(parts[1][:-1]) if len(parts) > 1 and parts[1][-1] in "wx" else 1.0
+        if n > size:
+            best, size = parts[0], n
+    return best
+
+
+def _legacy_images(html):
+    parser = _ImgParser()
+    parser.feed(html)
+    parser.close()
+    return parser.found
+
+
+def _absolute(src):
+    if src.startswith("//"):
+        return "https:" + src
+    if src.startswith("/"):
+        return "https://cdn.paizo.com" + src
+    return src
 
 
 def url_for(slug):
@@ -115,8 +165,18 @@ def fetch(url):
 
 
 def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
-    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json."""
+    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json.
+    A second crawl of the same out_dir fails at once rather than clobber state.json."""
     state_path = os.path.join(out_dir, "state.json")
+    with open(state_path + ".lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the process dies
+        except BlockingIOError:
+            raise SystemExit(f"another crawl holds {state_path}.lock") from None
+        return _crawl(slugs, out_dir, state_path, fetch, sleep, log)
+
+
+def _crawl(slugs, out_dir, state_path, fetch, sleep, log):
     state = {}
     if os.path.exists(state_path):
         with open(state_path) as fp:

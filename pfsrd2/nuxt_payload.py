@@ -2,7 +2,6 @@
 as data. Nothing is executed: only literals, parameter names, arrays and objects are
 accepted; anything else fails."""
 
-import json
 import re
 
 _TOKEN = re.compile(
@@ -12,7 +11,43 @@ _TOKEN = re.compile(
 )
 
 
+_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]+\}|u[0-9A-Fa-f]{4}|\r\n|[\s\S])")
+_SIMPLE = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+_CONTINUATION = ("\n", "\r", "\r\n", "\u2028", "\u2029")
+
+
+def _js_string(tok):
+    """A double-quoted JS string literal as text: JSON escapes plus \\xHH,
+    \\u{...}, \\v, \\0, \\' and line continuations, which json.loads rejects."""
+
+    def unescape(m):
+        e = m[1]
+        if e[0] in "xu" and len(e) > 1:
+            return chr(int(e[1:].strip("{}"), 16))
+        if e in _CONTINUATION:
+            return ""
+        return _SIMPLE.get(e, e)
+
+    text = _ESCAPE.sub(unescape, tok[1:-1])
+    return text.encode("utf-16", "surrogatepass").decode("utf-16")  # rejoin \\uD83D\\uDE00 pairs
+
+
+def _function_end(text, pos):
+    """Position just past the `}` closing a function body whose `{` ends before pos.
+    Counting tokens, not characters, so a brace inside a string can't end it."""
+    depth = 1
+    while depth:
+        m = _TOKEN.match(text, pos)
+        assert m, f"unexpected text at {pos}: {text[pos:pos + 40]!r}"
+        pos = m.end()
+        tok = m.group(m.lastgroup)
+        depth += {"{": 1, "}": -1}.get(tok, 0) if m.lastgroup == "punct" else 0
+    return pos
+
+
 class _Parser:
+    """Reads values and assignments from a payload; names resolve through env."""
+
     def __init__(self, text):
         self.text, self.pos, self.env = text, 0, {}
 
@@ -46,72 +81,88 @@ class _Parser:
                 key = self._take()[1]
             else:
                 kkind, key = self._take()
-                key = json.loads(key) if kkind == "str" else int(key)
+                key = _js_string(key) if kkind == "str" else int(key)
                 self._take("]")
         assert key is not None, f"assignment to bare name {name!r}"
         self._take("=")
         value = self.value()
         if isinstance(target, list):
+            assert isinstance(key, int), f"{name}: list given key {key!r}"
             target.extend([None] * (key + 1 - len(target)))
+        else:
+            key = str(key)  # JS object keys are strings: a[0] and a["0"] are one key
         target[key] = value
         self._take(";")
 
     def value(self):
+        """One value: a literal, a known name, Date/Array/void data forms, [...] or {...}."""
         kind, tok = self._take()
         if kind == "str":
-            return json.loads(tok)
+            return _js_string(tok)
         if kind == "num":
             return float(tok) if re.search(r"[.eE]", tok) else int(tok)
         if kind == "name":
-            if tok in ("true", "false", "null"):
-                return {"true": True, "false": False, "null": None}[tok]
-            if tok == "new":  # only new Date(<ms>) is data
-                self._take("Date")
-                self._take("(")
-                _, ms = self._take()
-                self._take(")")
-                return {"$date": int(ms)}
-            if tok == "Array":  # Array(n): n empty slots
-                self._take("(")
-                _, n = self._take()
-                self._take(")")
-                return [None] * int(n)
-            if tok == "void":
-                self._take("0")
-                return None
-            assert tok in self.env, f"unknown name {tok!r}"
-            return self.env[tok]
+            return self._named(tok)
         if tok == "[":
-            out = []
-            while self._peek()[1] != "]":
-                out.append(self.value())
-                if not self._comma("]"):
-                    break
-            self._take("]")
-            return out
+            return self._array()
         if tok == "{":
-            out = {}
-            while self._peek()[1] != "}":
-                kkind, key = self._take()
-                key = json.loads(key) if kkind == "str" else key
-                if self._peek()[1] == ":":
-                    self._take(":")
-                    out[key] = self.value()
-                else:  # shorthand {a}
-                    out[key] = self.env[key]
-                if not self._comma("}"):
-                    break
-            self._take("}")
-            return out
+            return self._object()
         raise AssertionError(f"unexpected token {tok!r}")
+
+    def _named(self, tok):
+        if tok in ("true", "false", "null"):
+            return {"true": True, "false": False, "null": None}[tok]
+        if tok == "new":  # only new Date(<ms>) is data
+            self._take("Date")
+            self._take("(")
+            _, ms = self._take()
+            self._take(")")
+            return {"$date": int(ms)}
+        if tok == "Array":  # Array(n): n empty slots
+            self._take("(")
+            _, n = self._take()
+            self._take(")")
+            return [None] * int(n)
+        if tok == "void":
+            self._take("0")
+            return None
+        assert tok in self.env, f"unknown name {tok!r}"
+        return self.env[tok]
+
+    def _array(self):
+        out = []
+        while self._peek()[1] != "]":
+            out.append(self.value())
+            if not self._comma("]"):
+                break
+        self._take("]")
+        return out
+
+    def _object(self):
+        out = {}
+        while self._peek()[1] != "}":
+            kkind, key = self._take()
+            key = _js_string(key) if kkind == "str" else key  # a number key is its text
+            if self._peek()[1] == ":":
+                self._take(":")
+                out[key] = self.value()
+            else:  # shorthand {a}
+                assert key in self.env, f"unknown name {key!r}"
+                out[key] = self.env[key]
+            if not self._comma("}"):
+                break
+        self._take("}")
+        return out
 
 
 def parse(script):
+    """The object a window.__NUXT__=(function(...){...}(...)) script returns."""
     m = re.match(r"window\.__NUXT__=\(function\(([\w$,]*)\)\{", script)
     assert m, "not a Nuxt 2 payload"
     params = m[1].split(",") if m[1] else []
     p = _Parser(script)
-    p.pos = script.rindex("}(") + 2  # the arguments follow the function body
+    p.pos = _function_end(script, m.end())  # the arguments follow the function body
+    p._take("(")
     args = []
     while p._peek()[1] != ")":
         args.append(p.value())
