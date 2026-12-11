@@ -225,6 +225,15 @@ def _handle_bloodline(section):
             section["spell_type"] = " ".join(parts)
 
 
+def _strip_ritual_dc(section, bs):
+    """Move a ritual list's leading "DC 29;" onto the section's saving throw."""
+    remaining = get_text(bs).strip()
+    if not remaining.startswith("DC"):
+        return bs
+    section["saving_throw"] = universal_handle_save_dc(remaining.split(";")[0].strip())
+    return BeautifulSoup(str(bs).partition(";")[2], "html.parser")
+
+
 def _parse_spell_list(section, part):
     """Parse a single spell level (e.g., '3rd <spell>, <spell>')."""
     try:
@@ -232,6 +241,10 @@ def _parse_spell_list(section, part):
         bs = BeautifulSoup(part, "html.parser")
         if not bs.b and section["name"] == "Alchemical Formulas":
             pass
+        elif not bs.b and section["name"].endswith("Rituals"):
+            # A book prints a ritual list with no rank ("Divine Rituals DC 32;
+            # geas"); AoN always prints one. Rank stays unset, as printed.
+            bs = _strip_ritual_dc(section, bs)
         elif not bs.b:
             # No <b> tag — may be a bare level like "8th spell, spell"
             # after "as X, plus 8th ..." reference prefix stripping
@@ -259,14 +272,7 @@ def _parse_spell_list(section, part):
             if level_text == "Rituals":
                 # Rituals have no level — just DC and spell names.
                 # DC may be in the remaining text: "DC 29; <a>plant growth</a>"
-                remaining = get_text(bs).strip()
-                if remaining.startswith("DC"):
-                    dc_text = remaining.split(";")[0].strip()
-                    section["saving_throw"] = universal_handle_save_dc(dc_text)
-                    # Remove DC text from bs
-                    bs_str = str(bs)
-                    bs_str = bs_str.partition(";")[2]
-                    bs = BeautifulSoup(bs_str, "html.parser")
+                bs = _strip_ritual_dc(section, bs)
                 spell_list["level"] = 0
                 spell_list["level_text"] = "Rituals"
             else:
@@ -299,7 +305,12 @@ def _parse_spell_list(section, part):
                 # Extract primary level from variant formats like
                 # "(2nd, 1st for bosun)" — store variants as note
                 m = re.match(r"^\(?(\d+)[snrt][tdh]\)?$", level_text)
-                if not m:
+                if level_text == "At Will" or (spell_list.get("constant") and not level_text):
+                    # Printed without a rank: a book's "Constant speak with
+                    # plants" or "At Will charm" (AoN prints a rank for both).
+                    if level_text:
+                        spell_list["level_text"] = level_text
+                elif not m:
                     m_variant = re.match(r"^\((\d+)[snrt][tdh](,.+)\)$", level_text)
                     assert m_variant, f"Failed to parse spells: {part}"
                     spell_list["level_text"] = level_text

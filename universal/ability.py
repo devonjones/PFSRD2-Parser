@@ -848,6 +848,11 @@ def _handle_aura(ability):
     # Only process if the first sentence has aura-like stats
     if not _is_aura_stats(first_sentence):
         return
+    # A book can print an aura with no stats line: prose ("A kraken reshapes
+    # the weather within 2 miles of it") or a cross-reference ("As horned
+    # archon, but DC 23"). AoN always leads with stats. Keep the text as printed.
+    if re.match(r"(As|A|An|The) ", first_sentence.strip()):
+        return
 
     # Clean leading/trailing semicolons
     stats_text = first_sentence.strip()
