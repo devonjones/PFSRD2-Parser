@@ -11,6 +11,7 @@ from pfsrd2.ability_enrichment import ability_enrichment_pass
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.monster_family import _extract_section_abilities
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
@@ -234,6 +235,7 @@ def _parse_creature(filename, options):
     recall_knowledge_pass(struct)
     trait_pass(struct)
     creature_type_db_pass(struct)
+    stub_body_pass(struct)
     section_pass(struct)
     monster_family_db_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
@@ -500,6 +502,129 @@ def _creature_trait_pre_process(trait, parent, curs):
         _creature_handle_alignment(trait, parent, curs)
         return True
     return False
+
+
+# Fields that make an ability more than its name.
+_ABILITY_BODY_FIELDS = (
+    "text",
+    "trigger",
+    "effect",
+    "requirement",
+    "frequency",
+    "prerequisite",
+    "duration",
+    "critical_success",
+    "success",
+    "failure",
+    "critical_failure",
+    "cost",
+    "range",
+    "damage",
+    "saving_throw",
+    "affliction",
+    "spell",
+    "area",
+)
+_STUB_SKIP_FIELDS = {"type", "subtype", "ability_type", "name"}
+
+
+def _has_body(ability):
+    return any(ability.get(field) for field in _ABILITY_BODY_FIELDS)
+
+
+def _stat_block_abilities(sb):
+    """Offense, defense and interaction abilities: the ones printed with a body.
+
+    HP-line and languages-line abilities are left out: the stat block prints
+    only their name there, and the body elsewhere in the same stat block.
+    """
+    defense = sb.get("defense", {})
+    yield from defense.get("automatic_abilities", [])
+    yield from defense.get("reactive_abilities", [])
+    yield from sb.get("interaction_abilities", [])
+    for action in sb.get("offense", {}).get("offensive_actions", []):
+        if "ability" in action:
+            yield action["ability"]
+
+
+def _is_reference(ability):
+    """A name whose body lives on a linked page: a universal monster ability, a feat."""
+    return any(ability.get(k) for k in ("universal_monster_ability", "link", "links"))
+
+
+def _inline_family_bodies(struct, family_name, names):
+    """Abilities, listed by lowercased name, from the family block printed on this page.
+
+    Only subsections that bold one of names are parsed: the rest of the block
+    is the family's business, and the family parser validates it.
+    """
+    alternatives = "|".join(map(re.escape, names))
+    bolded = re.compile(rf"<b>\s*(?:{alternatives})\s*</b>", re.I)
+    sections = []
+
+    def gather(section):
+        if bolded.search(section.get("text", "")):
+            sections.append({"text": section["text"]})
+        for sub in section.get("sections", []):
+            gather(sub)
+
+    for section in struct.get("sections", []):
+        if get_text(BeautifulSoup(section.get("name", ""), "html.parser")).strip() == family_name:
+            gather(section)
+    _extract_section_abilities({"sections": sections})
+    bodies = {}
+    for section in sections:
+        for ability in section.get("abilities", []):
+            bodies.setdefault(ability["name"].lower(), []).append(ability)
+    return bodies
+
+
+def _fill_stub(stub, body):
+    """Copy body fields the stub lacks; a field both carry must agree."""
+    for key, value in body.items():
+        if key in _STUB_SKIP_FIELDS:
+            continue
+        if key == "traits" and key in stub:
+            # Same page, two link IDs for one trait (Create Servitor: divine 48
+            # and 579); trait_db_pass resolves traits by name.
+            mine, theirs = ([t["name"] for t in ts] for ts in (stub[key], value))
+            assert mine == theirs, f"{stub['name']}: stub traits {mine} != {theirs}"
+        elif key in stub:
+            assert stub[key] == value, f"{stub['name']}: stub {key} {stub[key]!r} != {value!r}"
+        else:
+            stub[key] = value
+
+
+def stub_body_pass(struct):
+    """Give stat-block ability stubs the body printed in this page's family block.
+
+    A stat block can print just an ability's name and glyph (Shadow Escape on
+    Strigoi Progenitor) when the family block on the same page holds the text.
+    The DB family is never used: the body must come from this page.
+    """
+    sb = struct["stat_block"]
+    family = sb.get("creature_type", {}).get("family")
+    if not family:
+        return
+    stubs = [a for a in _stat_block_abilities(sb) if not _has_body(a) and not _is_reference(a)]
+    if not stubs:
+        return
+    bodies = _inline_family_bodies(struct, family.get("name", ""), [a["name"] for a in stubs])
+    for stub in stubs:
+        found = bodies.get(stub["name"].lower())
+        if found:
+            assert len(found) == 1, f"{stub['name']}: {len(found)} bodies in the family block"
+            _fill_stub(stub, found[0])
+    defense = sb.get("defense", {})
+    automatic = defense.get("automatic_abilities", [])
+    for ability in list(automatic):
+        # Same rule process_defensive_ability applies (PFSRD2-Parser-m2bo).
+        if deterministic_ability_category(ability) == "reactive":
+            automatic.remove(ability)
+            ability["ability_type"] = "reactive"
+            defense.setdefault("reactive_abilities", []).append(ability)
+    if "automatic_abilities" in defense and not automatic:
+        del defense["automatic_abilities"]
 
 
 def monster_family_db_pass(struct):
