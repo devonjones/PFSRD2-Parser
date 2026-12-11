@@ -138,34 +138,34 @@ def _content_filter(soup):
 _ACTION_GLYPH_RE = re.compile(r"\[(reaction|free-action|one-action|two-actions|three-actions)")
 
 
-_GLYPH_CHECKED_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
+_ABILITY_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
+
+
+def _is_ability(obj):
+    return isinstance(obj, dict) and obj.get("subtype") in _ABILITY_SUBTYPES
 
 
 def action_glyph_pass(struct):
     """Fail on an ability whose name swallowed an action glyph or whose text is a lone ']'."""
-
-    def _is_checked(obj):
-        return isinstance(obj, dict) and obj.get("subtype") in _GLYPH_CHECKED_SUBTYPES
 
     def _check(ability, _parent):
         name = ability.get("name", "")
         assert not _ACTION_GLYPH_RE.search(name), f"Action glyph in ability name: {name}"
         assert ability.get("text", "").strip() != "]", f"Ability text is a lone ']': {name}"
 
-    walk(struct, _is_checked, _check)
+    walk(struct, _is_ability, _check)
 
 
 _ADDON_LEAK_FIELDS = ("trigger", "requirement", "frequency", "prerequisite")
-_UNBOLDED_EFFECT_RE = re.compile(r"(?:^|;)\s*Effect\s+(?=\S)")
-_UNBOLDED_LABEL_RE = re.compile(r";\s*(?:Effect|Trigger|Requirements?|Frequency)\s+[A-Z]")
+_UNBOLDED_EFFECT_RE = re.compile(r";\s*Effect\s+")
+_UNBOLDED_LABEL_RE = re.compile(r";\s*(?:Effect|Trigger|Requirements?|Frequency)\s+\w")
 
 
 def unbolded_effect_pass(struct):
     """Move an unbolded '; Effect <text>' out of an addon field into effect.
 
     AoN often prints 'Trigger X; Effect Y' with only the first label bolded, so
-    the bold-label split leaves the effect inside the trigger, requirement or
-    frequency.
+    the bold-label split leaves the effect inside the previous addon field.
     """
 
     def _split(ability, _parent):
@@ -176,20 +176,15 @@ def unbolded_effect_pass(struct):
             before, *after = _UNBOLDED_EFFECT_RE.split(value, maxsplit=1)
             if after:
                 assert "effect" not in ability, f"Two effects on {ability['name']}"
-                ability["effect"] = after[0].strip()
-                if not before.strip():
-                    del ability[field]
-                    continue
                 ability[field] = before.strip()
-            assert not _UNBOLDED_LABEL_RE.search(
-                ability[field]
-            ), f"Unbolded addon label in {ability['name']} {field}: {ability[field]}"
+                ability["effect"] = after[0]
+        for field in (*_ADDON_LEAK_FIELDS, "effect"):
+            value = ability.get(field)
+            assert not (
+                isinstance(value, str) and _UNBOLDED_LABEL_RE.search(value)
+            ), f"Unbolded addon label in {ability['name']} {field}: {value}"
 
-    walk(
-        struct,
-        lambda o: isinstance(o, dict) and o.get("subtype") in _GLYPH_CHECKED_SUBTYPES,
-        _split,
-    )
+    walk(struct, _is_ability, _split)
 
 
 def parse_creature(filename, options):

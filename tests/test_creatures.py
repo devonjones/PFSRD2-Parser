@@ -3,6 +3,7 @@
 import pytest
 from bs4 import BeautifulSoup
 
+import pfsrd2.creatures as creatures
 from pfsrd2.creatures import (
     _content_filter,
     _creature_handle_value,
@@ -333,8 +334,6 @@ class TestContentFilterActionGlyphInLink:
 @needs_site
 @pytest.mark.usefixtures("store")
 def test_parse_creature_runs_action_glyph_pass(monkeypatch):
-    import pfsrd2.creatures as creatures
-
     seen = []
     monkeypatch.setattr(creatures, "action_glyph_pass", seen.append)
     struct = creatures.parse_creature(str(_CREATURE), _options(True))
@@ -365,11 +364,15 @@ class TestUnboldedEffectPass:
         unbolded_effect_pass(_creature(ability))
         assert (ability[field], ability["effect"]) == ("once per round", "It acts.")
 
-    def test_a_leading_effect_empties_the_field(self):
-        ability = _with("A", requirement="Effect It acts.")
+    def test_prose_starting_with_effect_is_untouched(self):
+        ability = _with("A", requirement="Effect of the curse lingers")
         unbolded_effect_pass(_creature(ability))
-        assert "requirement" not in ability
-        assert ability["effect"] == "It acts."
+        assert ability == _with("A", requirement="Effect of the curse lingers")
+
+    def test_a_non_ability_is_untouched(self):
+        attack = {"type": "stat_block_section", "subtype": "attack", "trigger": "X; Effect Y"}
+        unbolded_effect_pass(_creature(attack))
+        assert attack["trigger"] == "X; Effect Y"
 
     def test_a_clean_ability_is_untouched(self):
         ability = _with("A", trigger="A foe moves.", effect="It acts.")
@@ -381,18 +384,22 @@ class TestUnboldedEffectPass:
         with pytest.raises(AssertionError, match="Two effects"):
             unbolded_effect_pass(_creature(ability))
 
-    @pytest.mark.parametrize("label", ["Trigger", "Requirements", "Frequency"])
+    @pytest.mark.parametrize("label", ["Trigger", "Requirement", "Requirements", "Frequency"])
     def test_another_unbolded_label_fails(self, label):
         ability = _with("A", requirement=f"It is grabbing; {label} Something happens")
         with pytest.raises(AssertionError, match="Unbolded addon label"):
+            unbolded_effect_pass(_creature(ability))
+
+    @pytest.mark.parametrize("rest", ["Effect It bites", "Frequency once per day"])
+    def test_a_label_left_in_the_moved_effect_fails(self, rest):
+        ability = _with("A", trigger=f"A foe moves; Effect It acts; {rest}")
+        with pytest.raises(AssertionError, match="Unbolded addon label in A effect"):
             unbolded_effect_pass(_creature(ability))
 
 
 @needs_site
 @pytest.mark.usefixtures("store")
 def test_parse_creature_runs_unbolded_effect_pass(monkeypatch):
-    import pfsrd2.creatures as creatures
-
     seen = []
     monkeypatch.setattr(creatures, "unbolded_effect_pass", seen.append)
     struct = creatures.parse_creature(str(_CREATURE), _options(True))
