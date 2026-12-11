@@ -73,7 +73,9 @@ def _trait(word):
     else:
         cls = "trait"
     label = up if cls == "traitalignment" else word.title()
-    return f'<span class="{cls}">{html.escape(label)}</span>'
+    # The parser accepts a link-less alignment trait only with this marker.
+    mark = " data-unlinked" if cls == "traitalignment" else ""
+    return f'<span class="{cls}"{mark}>{html.escape(label)}</span>'
 
 
 def _link_skills(line, skill_names, unlinked, counts):
@@ -97,7 +99,7 @@ def _link_skills(line, skill_names, unlinked, counts):
         aonid = 8 if lore else _SKILLS.get(name_for_id)
         if not aonid and name in unlinked:
             counts[unlinked[name]] += 1
-            return f"{m[1]}{name} {m[3]}"
+            return f"{m[1]}<span data-unlinked>{name}</span> {m[3]}"
         assert aonid, f"unknown skill: {name!r}"
         return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
 
