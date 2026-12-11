@@ -1,0 +1,141 @@
+"""blog_crawl and nuxt_payload on invented payloads (no Paizo text)."""
+
+import json
+import urllib.error
+
+import pytest
+
+from pfsrd2 import blog_crawl
+from pfsrd2.blog_crawl import crawl, extract, images
+from pfsrd2.nuxt_payload import parse
+
+
+def _page(payload):
+    return f"<html><body><script>{payload}</script></body></html>"
+
+
+def _post(slug, *, legacy="", components="", author="", thumbnail="[]", extra=""):
+    return (
+        "window.__NUXT__=(function(a,b,c){"
+        + extra
+        + "return {data:[{article:{_raw:{system:{type:a},elements:{"
+        f'url_slug:{{type:"url_slug",value:"{slug}"}},'
+        f'legacy_content:{{type:"text",value:"{legacy}"}},'
+        f'thumbnail:{{type:"asset",value:{thumbnail}}},'
+        f'content:{{type:"rich_text",value:b,modular_content:[{components}]}},'
+        f'author:{{type:"modular_content",value:[{author}]}}'
+        "}}},modular_content:{"
+        'comp_1:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:['
+        '{name:"Wyrm.jpg",url:"https://assets.example/Wyrm.jpg",description:"a wyrm"}]},'
+        'more:{type:"modular_content",value:["comp_2"]}}}},'
+        'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}},'
+        'jane:{_raw:{system:{type:"blog_author"},elements:{avatar:{type:"asset",value:['
+        '{name:"JaneDoe.jpg",url:"https://assets.example/JaneDoe.jpg"}]}}}}'
+        "}}]}"
+        '}("blog_entry","\\u003Cp\\u003Ehi\\u003C\\u002Fp\\u003E",void 0))'
+    )
+
+
+def test_a_legacy_post_yields_its_body_images_with_absolute_urls():
+    body = extract(
+        _page(_post("old-post", legacy="<p><img src='/image/content/Wyrm_180.jpeg'></p>")),
+        "old-post",
+    )
+    assert images(body) == [
+        {
+            "era": "legacy",
+            "role": "body",
+            "url": "https://cdn.paizo.com/image/content/Wyrm_180.jpeg",
+            "alt": None,
+        }
+    ]
+
+
+def test_a_kontent_post_yields_header_and_component_images_and_follows_nested_components():
+    thumb = '[{name:"Head.jpg",url:"https://assets.example/Head.jpg",description:"a header"}]'
+    body = extract(
+        _page(_post("new-post", components='"comp_1"', author='"jane"', thumbnail=thumb)),
+        "new-post",
+    )
+    assert sorted(body["components"]) == ["comp_1", "comp_2"]
+    assert [(i["role"], i["url"].rsplit("/", 1)[-1], i["alt"]) for i in images(body)] == [
+        ("header", "Head.jpg", "a header"),
+        ("body", "Wyrm.jpg", "a wyrm"),
+    ]
+    assert body["avatars"] == ["JaneDoe.jpg"]  # kept for classifying, never an image of the post
+    assert body["article"]["elements"]["content"]["value"] == "<p>hi</p>"
+
+
+def test_a_payload_for_a_different_post_fails():
+    with pytest.raises(AssertionError, match="payload is for 'other'"):
+        extract(_page(_post("other")), "asked-for")
+
+
+def test_the_payload_parser_handles_nuxt_data_forms():
+    script = (
+        "window.__NUXT__=(function(a,b,c){a[0]={x:b};c.k=Array(2);"
+        'return {list:a,obj:c,when:new Date(5),none:void 0,s:"\\u002F",n:-1.5e2,t:true,b}}([],"v",{}))'
+    )
+    assert parse(script) == {
+        "list": [{"x": "v"}],
+        "obj": {"k": [None, None]},
+        "when": {"$date": 5},
+        "none": None,
+        "s": "/",
+        "n": -150.0,
+        "t": True,
+        "b": "v",
+    }
+
+
+def test_the_payload_parser_rejects_anything_but_data():
+    with pytest.raises(AssertionError):
+        parse("window.__NUXT__=(function(a){return {x:alert(1)}}(1))")  # a call
+    with pytest.raises(AssertionError):
+        parse("window.__NUXT__=(function(a){return {x:a}}(1,2))")  # more arguments than parameters
+    with pytest.raises(AssertionError):
+        parse("window.__NUXT__=(function(a){a=1;return {x:a}}(1))")  # rebinding a name
+
+
+def test_the_crawl_resumes_records_gone_posts_and_paces_itself(tmp_path):
+    pages = {"a": _page(_post("a")), "b": _page(_post("b"))}
+    fetched, slept = [], []
+
+    def fetch(url):
+        slug = url.rsplit("/", 1)[-1]
+        fetched.append(slug)
+        if slug == "gone":
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        if slug == "flaky":
+            raise urllib.error.URLError("timed out")
+        if slug == "odd":
+            return "<html>no payload</html>"
+        return pages[slug]
+
+    state = crawl(
+        ["a", "gone", "flaky", "odd", "b"],
+        str(tmp_path),
+        fetch=fetch,
+        sleep=slept.append,
+        log=lambda *_: None,
+    )
+    assert state == {
+        "a": {"status": "ok", "images": 0},
+        "gone": {"status": "http 404"},
+        "flaky": {"status": "network: <urlopen error timed out>"},
+        "odd": {"status": "unparsed: odd: no Nuxt payload"},
+        "b": {"status": "ok", "images": 0},
+    }
+    assert slept == [blog_crawl.DELAY] * 4
+    saved = json.loads((tmp_path / "a.json").read_text())
+    assert saved["slug"] == "a" and saved["url"] == blog_crawl.BASE + "a" and "article" in saved
+    assert not list(tmp_path.glob("*.html"))  # full HTML is never kept
+    fetched.clear()
+    crawl(
+        ["a", "gone", "flaky", "odd", "b"],
+        str(tmp_path),
+        fetch=fetch,
+        sleep=slept.append,
+        log=lambda *_: None,
+    )
+    assert fetched == ["gone", "flaky", "odd"]  # done posts are skipped; the rest are retried
