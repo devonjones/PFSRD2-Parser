@@ -51,6 +51,7 @@ from universal.universal import (
     extract_link,
     extract_links,
     extract_source,
+    game_id_pass,
     get_links,
     handle_alternate_link,
     is_trait,
@@ -155,6 +156,10 @@ def parse_creature(filename, options):
     aon_pass(struct, basename)
     corpus_pass(struct, options)
     restructure_pass(struct, "stat_block", find_stat_block)
+    # md5("{source}: {page}: {name}") from sources[0], as every game object.
+    # A corpus block cites the AoN source name, so it shares the id of the
+    # same creature on AoN (PFSRD2-Parser-odnx).
+    game_id_pass(struct)
     recall_knowledge_pass(struct)
     trait_pass(struct)
     creature_type_db_pass(struct)

@@ -2956,6 +2956,9 @@
         "remastered"
       ]
     },
+    "game-id": {
+      "type": "string"
+    },
     "game-obj": {
       "enum": [
         "Monsters",
@@ -3000,7 +3003,8 @@
     "sections",
     "pfs",
     "license",
-    "schema_version"
+    "schema_version",
+    "game-id"
   ],
   "type": "object"
 }
