@@ -1427,24 +1427,9 @@ def _consume_addon_sections(sections):
     """Consume addon sections from the lookahead list.
 
     Creature stat blocks have addon fields (Frequency, Trigger, etc.) as
-    separate tuples in the sections list. This consumes them and returns
-    a dict of {field_name: (value_html, links)} pairs.
+    separate tuples in the sections list. This consumes them.
     """
-    addon_names = {
-        "Frequency",
-        "Trigger",
-        "Effect",
-        "Duration",
-        "Requirement",
-        "Requirements",
-        # Pathfinder #154's mounted xulgaths print "Prerequisite"; unlisted, it split off as its own ability
-        "Prerequisite",
-        "Critical Success",
-        "Success",
-        "Failure",
-        "Critical Failure",
-        "Cost",
-    }
+    addon_names = constants.CREATURE_ABILITY_ADDON_NAMES
     addons = {}
     while len(sections) > 0 and sections[0][0] in addon_names:
         addon = sections.pop(0)
@@ -1457,7 +1442,11 @@ def _consume_addon_sections(sections):
             value = value[:-1]
         bs = BeautifulSoup(value, "html.parser")
         links = get_links(bs, unwrap=True)
-        addons[field_name] = (str(bs), links)
+        value = str(bs)
+        if field_name == "range":
+            value = universal_handle_range(value)
+            assert value, f"Unparseable range: {addon[1]}"
+        addons[field_name] = (value, links)
     return addons
 
 
