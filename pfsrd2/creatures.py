@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
 from pfsrd2.ability_enrichment import ability_enrichment_pass
+from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
@@ -99,7 +100,6 @@ from universal.utils import (
 # TODO: 333
 # TODO: I think we might be missing focus points not at the front of spell lists
 # TODO: actions in the title bar for sections are probably getting lost
-# TODO: why is attack of opportunity not a reactive ability: bestiary_2/aapoph_serpentfolk.json
 # TODO: Fix Counteflora (518) The toxin's traits are not parsed correctly
 
 
@@ -1605,10 +1605,14 @@ def process_defensive_ability(section, sections, sb):
     # Apply pre-consumed addons
     _apply_addons(ability, addons)
 
-    # Determine placement: if action found in description, it's reactive
+    # The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
+    # Abilities apart from Automatic Abilities: "free actions or reactions that
+    # are usually triggered when it's not the creature's turn". What the ability
+    # is decides its place, not whether its glyph sits in the title or the
+    # description (PFSRD2-Parser-m2bo).
     sb_key = "automatic_abilities"
-    if "action_type" in ability and not title_action:
-        # Action was extracted from description (not title) — reactive ability
+    # A reaction, or a free action with a trigger: the enrichment rule, shared.
+    if deterministic_ability_category(ability) == "reactive":
         ability["ability_type"] = "reactive"
         sb_key = "reactive_abilities"
 
