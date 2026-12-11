@@ -14,9 +14,15 @@ inferred beyond what is printed. Anything unresolvable is kept and marked
 unresolved, never dropped.
 """
 
+import collections
+import csv
+import glob
 import hashlib
+import json
+import os
 import re
 
+from pfsrd2.corpus_markdown import statblocks, titlecase
 from universal.universal import source_name_for_label
 
 TYPE = "templated_creature_reference"
@@ -117,6 +123,57 @@ def split_base(printed, candidates):
     return None, shown
 
 
+_JOINING = {
+    "a",
+    "an",
+    "and",
+    "at",
+    "by",
+    "for",
+    "from",
+    "in",
+    "into",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+}
+
+
+def printed_name(text):
+    """The name as printed, normalised only for spacing and capitals.
+
+    A name printed in capitals (a stat block header) takes title case with
+    joining words lower case ("FA AND KUEN" -> "Fa and Kuen"); any other name
+    keeps its printed letters ("apprentice magician clique").
+    """
+
+    text = " ".join(text.replace("\u00a0", " ").split())
+    if text != text.upper():
+        return text
+    words = titlecase(text).split()
+    return " ".join([words[0]] + [w.lower() if w.lower() in _JOINING else w for w in words[1:]])
+
+
+def parse_count(text):
+    """(count, count_options) from a printed count: "3" -> (3, None);
+    "6, 8, OR 12" -> (None, [6, 8, 12]); "2–4" -> (None, [2, 3, 4])."""
+    if not text:
+        return None, None
+    if isinstance(text, int):
+        return text, None
+    m = re.fullmatch(r"\s*(\d+)\s*[–-]\s*(\d+)\s*", text)
+    numbers = (
+        list(range(int(m[1]), int(m[2]) + 1)) if m else [int(n) for n in re.findall(r"\d+", text)]
+    )
+    assert numbers and re.fullmatch(
+        r"[\d,\s–-]*(?:or|OR)?[\d,\s]*", text
+    ), f"unparsed count: {text!r}"
+    return (numbers[0], None) if len(numbers) == 1 else (None, numbers)
+
+
 # ---------------------------------------------------------------- blocks
 
 _REF_LINE = re.compile(
@@ -142,13 +199,13 @@ def parse_reference_block(lines):
     descriptor, _, cites = cite_line.partition("(")
     if not cites:  # "*Pathfinder Bestiary* 340": no descriptor
         descriptor, cites = "", cite_line
-    cites = cites.split(";")[0].rstrip(") ")
+    cites = cites.rstrip(") ")
     return {
         "name": name,
-        "count": int(count) if count and count.isdigit() else None,
+        "count": count,
         "level": level,
         "descriptor": descriptor.strip(),
-        "citations": parse_citations(cites),
+        "citations": parse_citations(cites.split(";")[0]),  # after ";" is a printed change
         "cited_label_text": cites.strip(),
         "printed": _printed_stats(lines[2:], level),
     }
@@ -178,6 +235,7 @@ class Index:
     """pfsrd2-data lookups: creatures by (source, page), templates and sources by name."""
 
     def __init__(self, creatures, templates, sources):
+        self.all = list(creatures)
         self.by_page = {}
         self.by_book = {}
         for rec in creatures:
@@ -228,6 +286,13 @@ def _candidates(citations, citing, index):
     return out
 
 
+# words printed before a base that describe the NPC, not adjust it
+# ("Male", "CN female human tiefling"); anything else unruled fails
+_DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
+    a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
+}
+
+
 def adjustments_for(words, ruled, edition, index):
     """Adjustments from the words printed before the base, innermost first.
 
@@ -258,6 +323,11 @@ def adjustments_for(words, ruled, edition, index):
             other.append(word)
     if other and ruled:
         out.append(_template(" ".join(other), edition, index))
+    elif other:  # unruled: must be description, never a silently dropped template
+        unknown = [w for w in other if w.lower() not in _DESCRIPTION]
+        assert (
+            not unknown
+        ), f"unruled words before the base, neither description nor adjustment: {unknown}"
     return list(reversed(out))  # printed outermost-first; the schema wants innermost first
 
 
@@ -307,6 +377,10 @@ def build_reference(raw, shape, ctx, index):
             found = (book, page, rec, lead)
             break
     ruled = not raw["descriptor"] or self_cited
+    inferred = False
+    if not found:
+        found = _unique_by_name(phrase, index)
+        inferred = found is not None
     if found:
         book, page, rec, lead = found
         # cite where the base record is; the printed citation is cited_label
@@ -314,11 +388,13 @@ def build_reference(raw, shape, ctx, index):
         page = next(src["page"] for src in rec["sources"] if src["name"] == book)
         base = {"name": rec["name"], "edition": rec["edition"]}
         _resolved(base, rec)
+        if inferred:
+            base["inferred"] = True
     else:
         lead, rest = _peel(phrase.split(), self_cited)
         book, pages = _first_citation(raw["citations"], ctx)
         page = pages[0] if pages else ctx["page"]
-        base = {"name": _norm_title(rest)}
+        base = {"name": printed_name(" ".join(rest))}
         _resolved(base, None)
     record = {
         "type": TYPE,
@@ -336,9 +412,27 @@ def build_reference(raw, shape, ctx, index):
         "shape": shape,
         "corpus": {k: ctx[k] for k in ("book", "page", "printing", "occurrence", "location")},
     }
-    if raw.get("count"):
-        record["count"] = raw["count"]
+    count, options = parse_count(raw.get("count"))
+    if count is not None:
+        record["count"] = count
+    if options:
+        record["count_options"] = options
     return record
+
+
+def _unique_by_name(phrase, index):
+    """(book, None, record, lead) when exactly one record anywhere has the
+    name, with only adjustment words before it; otherwise None (ambiguous or
+    absent stays unresolved)."""
+    matches = {}
+    for rec in index.all:
+        found, lead = split_base(phrase, [rec])
+        if found and all(w.lower() in (*_ADJUST, "variant") for w in lead):
+            matches[rec["game-id"]] = (rec, lead)
+    if len(matches) != 1:
+        return None
+    ((rec, lead),) = matches.values()
+    return rec["sources"][0]["name"], None, rec, lead
 
 
 def _peel(words, self_cited):
@@ -356,30 +450,14 @@ def _first_citation(citations, ctx):
     return ctx["source"], []
 
 
-def _norm_title(words):
-    from pfsrd2.corpus_markdown import titlecase
-
-    words = list(words)
-    if words and words[-1].lower().endswith("s"):  # the base is one creature
-        words[-1] = (
-            re.sub(r"(?i)ies$", "y", words[-1])
-            if words[-1].lower().endswith("ies")
-            else words[-1][:-1]
-        )
-    return titlecase(" ".join(words))
-
-
 # ---------------------------------------------------------------- driver
 
 
 def load_index(data_dir):
-    import glob
-    import json
-    import os
 
     def load(sub):
         out = []
-        for path in glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True):
+        for path in sorted(glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True)):
             with open(path) as fp:
                 out.append(json.load(fp))
         return out
@@ -389,7 +467,6 @@ def load_index(data_dir):
 
 def book_blocks(code, md, ctx_base, index, seen=None):
     """Records for every reference block in one book's markdown."""
-    from pfsrd2.corpus_markdown import statblocks, titlecase
 
     seen, out = seen if seen is not None else {}, []
     for k, (body, page) in enumerate(statblocks(md)):
@@ -397,7 +474,7 @@ def book_blocks(code, md, ctx_base, index, seen=None):
         if not is_reference_block(lines):
             continue
         raw = parse_reference_block(lines)
-        name = titlecase(raw["name"])
+        name = printed_name(raw["name"])
         key = (page, name)
         seen[key] = seen.get(key, 0) + 1
         ctx = dict(
@@ -462,15 +539,14 @@ def book_prose(code, md, ctx_base, ledger, index, seen=None):
         )
         used.add(key)
         for ref in entries[key].get("refs", []):
-            from pfsrd2.corpus_markdown import titlecase
 
-            ref = dict(ref, name=titlecase(ref["name"]))  # cased as the block names are
+            ref = dict(ref, name=printed_name(ref["name"]))
             raw = {
                 "descriptor": ref["phrase"],
                 "citations": parse_citations(ref.get("citations", "")),
                 "cited_label_text": ref.get("citations", ""),
                 "printed": dict(ref.get("printed", {})),
-                "count": ref.get("count"),
+                "count": str(ref["count"]) if ref.get("count") else None,
             }
             seen[(page, ref["name"])] = seen.get((page, ref["name"]), 0) + 1
             ctx = dict(
@@ -511,7 +587,6 @@ def parse_threat_line(line):
 
 
 def book_encounters(code, md, ctx_base, index, seen=None):
-    from pfsrd2.corpus_markdown import titlecase
 
     seen, out, page = seen if seen is not None else {}, [], None
     for n, line in enumerate(md.split("\n"), 1):
@@ -521,7 +596,7 @@ def book_encounters(code, md, ctx_base, index, seen=None):
         if not line.startswith("**Threat**"):
             continue
         for count, name, tag in parse_threat_line(line):
-            name = titlecase(name)
+            name = printed_name(name)
             seen[(page, name)] = seen.get((page, name), 0) + 1
             raw = {
                 "descriptor": name,
@@ -543,10 +618,6 @@ def book_encounters(code, md, ctx_base, index, seen=None):
 
 def generate(corpus_dir, data_dir, ledger):
     """(records, summary) for every corpus book."""
-    import collections
-    import csv
-    import json
-    import os
 
     index = load_index(data_dir)
     records = []

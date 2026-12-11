@@ -12,6 +12,8 @@ from pfsrd2.templated_references import (
     book_blocks,
     book_encounters,
     book_prose,
+    parse_count,
+    printed_name,
     reference_game_id,
     sentence_key,
 )
@@ -163,9 +165,10 @@ def test_an_encounter_line_lists_its_references():
     for ref in refs:
         _valid(ref)
     lurkers, hag = refs
-    assert (
-        lurkers["count"] == 2 and lurkers["base"]["unresolved"]
-    )  # untagged: the citing book, which lacks it
+    assert lurkers["name"] == "mire lurkers"  # printed lower case, kept
+    # untagged and not in the citing book, but one record anywhere has the name
+    assert lurkers["count"] == 2 and lurkers["base"]["inferred"]
+    assert lurkers["base"]["game-id"] == "a" * 32
     assert hag["base"]["game-id"] == "b" * 32 and [a["name"] for a in hag["adjustments"]] == [
         "Elite"
     ]
@@ -187,3 +190,65 @@ def test_a_reference_id_in_the_alias_file_fails():
         assert_not_creature_keys(
             [ref], [{"alias": ref["game-id"], "game-id": "x", "reason": "aon_typo"}]
         )
+
+
+def test_a_capitalised_name_keeps_its_joining_words_lower_case():
+    assert printed_name("FA AND KUEN") == "Fa and Kuen"
+    assert printed_name("LURKER IN THE  MIRE") == "Lurker in the Mire"
+    assert printed_name("apprentice\u00a0magician clique") == "apprentice magician clique"
+    md = _BLOCK.replace("ELITE ZOMBIE MIRE LURKERS (2)", "LORD OF THE MIRE LURKERS (2)")
+    (ref,) = book_blocks("PZO99999", md, _CTX, _INDEX)
+    assert ref["name"] == "Lord of the Mire Lurkers"
+
+
+def test_printed_counts():
+    assert parse_count("3") == (3, None)
+    assert parse_count("6, 8, OR 12") == (None, [6, 8, 12])
+    assert parse_count("2–4") == (None, [2, 3, 4])
+    with pytest.raises(AssertionError, match="unparsed count"):
+        parse_count("a few")
+
+
+def test_count_and_count_options_are_exclusive_in_the_schema():
+    (ref,) = book_blocks("PZO99999", _BLOCK.replace("(2)", "(6, 8, OR 12)"), _CTX, _INDEX)
+    assert ref["count_options"] == [6, 8, 12] and "count" not in _valid(ref)
+    (ref,) = book_blocks("PZO99999", _BLOCK.replace("(2)", "(2–4)"), _CTX, _INDEX)
+    assert _valid(ref)["count_options"] == [2, 3, 4]
+    with pytest.raises(jsonschema.ValidationError):
+        _valid(dict(ref, count=2))
+
+
+def test_an_unruled_word_that_is_not_description_fails():
+    # a descriptor with a template word, citing another book: not silently dropped
+    md = _BLOCK.replace(
+        "*Pathfinder Bestiary* 6, 999", "Spectral mire lurker (*Pathfinder Bestiary* 999)"
+    )
+    with pytest.raises(AssertionError, match="neither description nor adjustment"):
+        book_blocks("PZO99999", md, _CTX, _INDEX)
+    md = _BLOCK.replace(
+        "*Pathfinder Bestiary* 6, 999", "Male mire lurker (*Pathfinder Bestiary* 999)"
+    )
+    (ref,) = book_blocks("PZO99999", md, _CTX, _INDEX)
+    assert ref["adjustments"] == [] and ref["base"]["game-id"] == "a" * 32
+
+
+def test_a_printed_change_after_a_semicolon_stays_in_cited_label():
+    md = _BLOCK.replace(
+        "*Pathfinder Bestiary* 6, 999", "*Pathfinder Bestiary* 999; replace Bite with Claw"
+    )
+    (ref,) = book_blocks("PZO99999", md, _CTX, _INDEX)
+    assert ref["cited_label"] == "*Pathfinder Bestiary* 999; replace Bite with Claw"
+    assert ref["cited_source"]["page"] == 999
+
+
+def test_an_ambiguous_name_stays_unresolved():
+    index = Index(
+        [
+            _creature("Mire Lurker", "a" * 32, 9001),
+            _creature("Mire Lurker", "d" * 32, 9003, book="Monster Core"),
+        ],
+        [],
+        _INDEX.sources.values(),
+    )
+    (ref,) = book_encounters("PZO99999", _THREAT.split("**Enemy")[0] + "\n", _CTX, index)
+    assert ref["base"] == {"name": "mire lurkers", "unresolved": True}

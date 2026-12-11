@@ -161,7 +161,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Gargantuan Zombie",
+        "name": "Gargantuan zombie",
         "phrase": "elite zombie hulk",
         "citations": "(page 6)"
       }
@@ -174,7 +174,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Gargantuan Zombie",
+        "name": "Gargantuan zombie",
         "phrase": "elite zombie hulk",
         "citations": ""
       }
@@ -187,7 +187,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Multiheaded Creature",
+        "name": "multiheaded creature",
         "phrase": "tarn linnorm",
         "citations": "*Monster Core* 221"
       }
@@ -212,7 +212,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Ambush Copse",
+        "name": "ambush copse",
         "phrase": "weak ambush copse",
         "citations": ""
       }
@@ -225,7 +225,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Stray Pieces",
+        "name": "stray pieces",
         "phrase": "twigjack",
         "citations": "(*Monster Core* 332)"
       }
@@ -263,12 +263,12 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "6-Foot and 8-Foot Matryoshkas",
+        "name": "6-foot and 8-foot matryoshkas",
         "phrase": "variant weak animated furnaces",
         "citations": "(*Pathfinder Monster Core 2* 32), (*Monster Core 2* 6)"
       },
       {
-        "name": "10-Foot Matryoshka",
+        "name": "10-foot matryoshka",
         "phrase": "variant animated furnace",
         "citations": "(*Pathfinder Monster Core 2* 32)"
       }
@@ -281,12 +281,12 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "6-Foot and 8-Foot Matryoshkas",
+        "name": "6-foot and 8-foot matryoshkas",
         "phrase": "variant weak animated furnaces",
         "citations": "(*Pathfinder Bestiary 3* 18)"
       },
       {
-        "name": "10-Foot Matryoshka",
+        "name": "10-foot matryoshka",
         "phrase": "variant animated furnace",
         "citations": "(*Pathfinder Bestiary 3* 18)"
       }
@@ -345,12 +345,12 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Bandits",
+        "name": "bandits",
         "phrase": "bandit gang",
         "citations": "(*NPC Core* 22)"
       },
       {
-        "name": "Bandits",
+        "name": "bandits",
         "phrase": "burglar",
         "citations": "(*NPC Core* 20)"
       }
@@ -379,7 +379,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Corgi Mount",
+        "name": "corgi mount",
         "phrase": "guard dog",
         "citations": "(*Monster Core* 102)"
       }
@@ -392,7 +392,7 @@
     "verdict": "reference",
     "refs": [
       {
-        "name": "Green Harvest Regiment",
+        "name": "green regiment",
         "phrase": "weak harvest regiment",
         "citations": "(*Pathfinder Bestiary 1* 6)",
         "printed": {
@@ -400,7 +400,7 @@
         }
       },
       {
-        "name": "Overripe Harvest Regiment",
+        "name": "overripe regiment",
         "phrase": "weak harvest regiment",
         "citations": "(*Pathfinder Bestiary 1* 6)",
         "printed": {
