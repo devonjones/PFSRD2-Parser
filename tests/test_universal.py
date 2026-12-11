@@ -1192,3 +1192,25 @@ class TestTheAlarmsSurviveDashO:
         )
         out = subprocess.run([sys.executable, "-O", "-c", script], capture_output=True, text=True)
         assert out.stdout.strip() == "FIRED", out.stdout + out.stderr
+
+
+class TestExtractBoldFieldsSkipListItems:
+    _HTML = "<b>Trigger</b> A foe moves. <ul><li><b>Effect</b> Bite.</li></ul>"
+
+    def test_list_item_labels_are_skipped(self):
+        section = {}
+        extract_bold_fields(
+            section,
+            BeautifulSoup(self._HTML, "html.parser"),
+            {"Trigger", "Effect"},
+            skip_list_items=True,
+        )
+        assert "effect" not in section
+        assert section["trigger"].endswith("<li><b>Effect</b> Bite.</li></ul>")
+
+    def test_list_item_labels_are_taken_by_default(self):
+        section = {}
+        extract_bold_fields(
+            section, BeautifulSoup(self._HTML, "html.parser"), {"Trigger", "Effect"}
+        )
+        assert section["effect"] == "Bite."

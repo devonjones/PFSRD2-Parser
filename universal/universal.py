@@ -1092,7 +1092,9 @@ _KEY_OVERRIDES = {
 }
 
 
-def extract_bold_fields(section, bs, labels, decompose=False, stop_at_br=False):
+def extract_bold_fields(
+    section, bs, labels, *, decompose=False, stop_at_br=False, skip_list_items=False
+):
     """Extract bold-labeled fields from a BeautifulSoup object.
 
     Finds <b>Label</b> followed by value text, extracts each recognized
@@ -1111,10 +1113,15 @@ def extract_bold_fields(section, bs, labels, decompose=False, stop_at_br=False):
             a field's value never spans a break, so the last field in a block
             stops absorbing the prose that follows it and that prose falls out
             as residual description.
+        skip_list_items: If True, leave labels inside an <li> alone: in a list
+            of option abilities each option's Trigger or Effect is its own,
+            not the parent's (Greater Barghest Mutations, PFSRD2-Parser-dqhe).
     """
     for bold in list(bs.find_all("b")):
         label = get_text(bold).strip()
         if label not in labels:
+            continue
+        if skip_list_items and bold.find_parent("li"):
             continue
         # The third and last inlined copy of the walk. It was byte-for-byte
         # the loop _extract_stage_fields lost, including the `while node:`

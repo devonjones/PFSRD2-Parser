@@ -132,7 +132,7 @@ def seed_ability_field_overrides(curs, overrides):
     Hurl's "nonlethal bludgeoning", Ekriathe's Breath's chosen save). Keyed on
     name AND exact ability text, as change overrides key on their text: an AoN
     errata makes the entry a miss to re-review, never a silent apply to text
-    nobody checked. Only the listed fields are replaced.
+    nobody checked. Only the listed fields are replaced; a null removes one.
     Returns (seeded_count, misses).
     """
     seeded = 0
@@ -154,7 +154,12 @@ def seed_ability_field_overrides(curs, overrides):
             continue
         for row in rows:
             enriched = json.loads(row["enriched_json"] or row["raw_json"])
-            enriched.update(fields)
+            for field, value in fields.items():
+                # null: the ability has no such field, whatever the text implies
+                if value is None:
+                    enriched.pop(field, None)
+                else:
+                    enriched[field] = value
             update_enriched_json(
                 curs,
                 row["ability_id"],
