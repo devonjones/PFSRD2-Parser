@@ -48,3 +48,12 @@ def test_an_untriggered_free_action_is_automatic():
 def test_a_passive_ability_is_automatic():
     place, _ = _place("Ferocity", "It keeps fighting.")
     assert place == "automatic_abilities"
+
+
+def test_a_triggered_one_action_ability_is_automatic():
+    # Only reactions and free actions are reactive; a trigger alone is not enough.
+    one = '<span class="action" title="Single Action" role="img" aria-label="Single Action"></span>'
+    place, ability = _place("Shake It Off", "", one, trigger=True)
+    assert ability["action_type"]["name"] == "One Action"
+    assert "trigger" in ability
+    assert place == "automatic_abilities"
