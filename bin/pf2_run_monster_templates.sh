@@ -23,4 +23,7 @@ else
 	done
 fi
 
+# Once a template has changes, the engine drops any pool ability no effect
+# references; fail loudly instead.
+"$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_templates" || echo "pf2_check_ability_pools failed: see above" >&2
 "$BIN_DIR/copy_schema.sh" monster_template

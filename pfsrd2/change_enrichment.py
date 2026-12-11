@@ -106,10 +106,23 @@ def _process_changes(curs, changes, source_name, source_type, adjustments=None):
 
 
 def _adjustments_changed(existing, store_obj):
+    """Did an enrichment input outside the identity hash change?
+
+    The adjustments table, or which abilities the change owns: the extractor
+    builds one add_items per owned ability, so a change that gains its
+    abilities (ancestry templates, which print them after the list) must be
+    re-enriched. Names only: ability objects carry per-parse enrichment.
+    """
     if existing["human_verified"]:
         return False
-    old = json.loads(existing["raw_json"]).get("_adjustments")
-    return old != store_obj.get("_adjustments")
+    old = json.loads(existing["raw_json"])
+    return old.get("_adjustments") != store_obj.get("_adjustments") or _ability_names(
+        old
+    ) != _ability_names(store_obj)
+
+
+def _ability_names(change):
+    return [a.get("name") for a in change.get("abilities") or []]
 
 
 def _merge_enrichment(change, enriched_json_str):
