@@ -1093,7 +1093,7 @@ _KEY_OVERRIDES = {
 
 
 def extract_bold_fields(
-    section, bs, labels, decompose=False, stop_at_br=False, skip_list_items=False
+    section, bs, labels, *, decompose=False, stop_at_br=False, skip_list_items=False
 ):
     """Extract bold-labeled fields from a BeautifulSoup object.
 

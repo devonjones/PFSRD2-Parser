@@ -3,6 +3,7 @@
 import pytest
 from bs4 import BeautifulSoup
 
+import pfsrd2.creatures as creatures
 from pfsrd2.action import extract_action_type
 from pfsrd2.change_extraction import collect_ability_nodes
 from pfsrd2.enrichment.overrides import load_overrides
@@ -502,6 +503,17 @@ class TestOptionListAddons:
             assert key not in ability
         assert "<b>Trigger</b> The barghest completes a Strike." in ability["text"]
 
+    def test_option_damage_stays_with_the_option(self):
+        # Quasit Change Shape (ID_97): each form's Damage used to be stripped
+        # from its option, and only the last one survived on the parent.
+        html = (
+            "Forms: <ul><li><b>Bat</b> <b>Melee</b> fangs +7, <b>Damage</b> 1d4-1 piercing</li>"
+            "<li><b>Wolf</b> <b>Melee</b> jaws +7, <b>Damage</b> 1d10-1 piercing</li></ul>"
+        )
+        ability = parse_ability_from_html("Change Shape", html, "offensive")
+        assert "<b>Damage</b> 1d4-1 piercing" in ability["text"]
+        assert "<b>Damage</b> 1d10-1 piercing" in ability["text"]
+
     def test_parent_addons_are_still_extracted(self):
         html = "<b>Trigger</b> A foe moves. <b>Effect</b> Choose one: <ul><li>Bite.</li></ul>"
         ability = parse_ability_from_html("Pick", html, "reactive")
@@ -513,8 +525,6 @@ class TestOptionListAddons:
 @pytest.mark.usefixtures("store")
 def test_greater_barghest_mutations_override_matches_the_parse(monkeypatch):
     """The 'no frequency' override only applies while its text matches the parse."""
-    import pfsrd2.creatures as creatures
-
     texts = []
 
     def spy(struct):
