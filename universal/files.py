@@ -93,3 +93,23 @@ def disambiguated_filename(jsondir, struct, label):
     # Move the squatter aside under its own aonid, then take a suffix too.
     os.rename(base, f"{stem}_{existing['aonid']}.json")
     return suffixed
+
+
+def duplicate_game_ids(paths):
+    """({game-id: identities} shared by more than one object, [paths with no game-id]).
+
+    An object is its aonid, or its corpus citation. A reprint writes one object
+    under two file names, which is designed and not a duplicate; two objects
+    sharing a game-id is a parser bug (PFSRD2-Parser-odnx). After a full run
+    a file with no game-id was not regenerated: a page that no longer exists.
+    """
+    seen, missing = {}, []
+    for path in paths:
+        with open(path) as fp:
+            obj = json.load(fp)
+        if "game-id" not in obj:
+            missing.append(path)
+            continue
+        identity = obj.get("aonid") or json.dumps(obj["corpus"], sort_keys=True)
+        seen.setdefault(obj["game-id"], set()).add(identity)
+    return {gid: ids for gid, ids in seen.items() if len(ids) > 1}, missing

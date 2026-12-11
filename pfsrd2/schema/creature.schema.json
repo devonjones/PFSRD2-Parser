@@ -2956,6 +2956,9 @@
         "remastered"
       ]
     },
+    "game-id": {
+      "type": "string"
+    },
     "game-obj": {
       "enum": [
         "Monsters",
