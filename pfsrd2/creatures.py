@@ -827,11 +827,12 @@ def creature_stat_block_pass(struct):
         elif obj.name == "b":
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
+            if obj.span:
+                # Taken out before the key is read, or '[free-action]' joins the name
+                _, action = extract_action_type(str(obj.span.extract()))
             key = get_text(obj)
             if obj.a:
                 _, link = extract_link(obj.a)
-            if obj.span:
-                _, action = extract_action_type(str(obj.span))
         else:
             value.append(obj)
     if key:
