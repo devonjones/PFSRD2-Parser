@@ -13,7 +13,12 @@ from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
-from pfsrd2.sql.enrichment import get_enrichment_db_connection, upsert_creature_type
+from pfsrd2.sql.enrichment import (
+    enrichment_read_only,
+    get_enrichment_db_connection,
+    set_enrichment_read_only,
+    upsert_creature_type,
+)
 from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_aonid,
     fetch_monster_family_by_link,
@@ -127,6 +132,9 @@ def parse_creature(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    # A dryrun (and every corpus conversion, which runs dry) reads the
+    # enrichment store but never writes it (PFSRD2-Parser-adc2).
+    set_enrichment_read_only(options.dryrun or getattr(options, "corpus", None))
     details = parse_universal(
         filename,
         subtitle_text=True,
@@ -640,7 +648,7 @@ def creature_type_db_pass(struct):
     """
     sb = struct["stat_block"]
     names = sb.get("creature_type", {}).get("creature_types", [])
-    if not names:
+    if not names or enrichment_read_only():
         return
     conn = get_enrichment_db_connection()
     try:

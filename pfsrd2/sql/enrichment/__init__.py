@@ -200,6 +200,21 @@ def _create_db_v_6(conn, curs, ver):
 # --- Connection ---
 
 
+# Set by a parse run with --dryrun (or a corpus conversion): every connection
+# this process opens is then read-only, so no caller can write the shared store
+# from a run that promised not to write (PFSRD2-Parser-adc2).
+_READ_ONLY = False
+
+
+def set_enrichment_read_only(flag):
+    global _READ_ONLY
+    _READ_ONLY = bool(flag)
+
+
+def enrichment_read_only():
+    return _READ_ONLY
+
+
 def get_enrichment_db_connection(db_path=None):
     """Get a connection to the enrichment database.
 
@@ -210,6 +225,12 @@ def get_enrichment_db_connection(db_path=None):
     """
     if db_path is None:
         db_path = _get_db_path()
+    if _READ_ONLY and db_path != ":memory:":
+        # mode=ro: sqlite refuses any write; no migrations (they write)
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+        conn.execute("PRAGMA busy_timeout=30000")
+        conn.row_factory = _dict_factory
+        return conn
     conn = sqlite3.connect(db_path, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=30000")
