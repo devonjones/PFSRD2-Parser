@@ -13,7 +13,11 @@ import sys
 def main():
     paths = glob.glob(os.path.join(sys.argv[1], "sources", "**", "*.json"), recursive=True)
     assert paths, f"no sources under {sys.argv[1]}"
-    names = sorted({json.load(open(p))["name"] for p in paths})
+    names = set()
+    for path in paths:
+        with open(path) as fp:
+            names.add(json.load(fp)["name"])
+    names = sorted(names)
     out = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "data", "source_names.json")
     with open(out, "w") as fp:
         json.dump(names, fp, indent=1, ensure_ascii=False)

@@ -10,6 +10,7 @@ from pfsrd2.constants import (
     DEGREE_CONTINUES_PAST_A_PARAGRAPH_BREAK,
     DEGREE_EFFECT_NOT_THE_SUBJECTS,
 )
+from pfsrd2.data import get_data
 from pfsrd2.enrichment.regex_extractor import extract_all
 from universal.utils import (
     clear_end_whitespace,
@@ -1201,12 +1202,12 @@ def canonical_source_name(name):
     """
     global _SOURCE_NAMES
     if _SOURCE_NAMES is None:
-        from pfsrd2.data import get_data
-
         _SOURCE_NAMES = frozenset(get_data("source_names.json"))
-    assert (
-        name in _SOURCE_NAMES
-    ), f"Unregistered source name {name!r}: not in pfsrd2/data/source_names.json"
+    assert name in _SOURCE_NAMES, (
+        f"Unregistered source name {name!r}: if it is a new book, run"
+        " bin/pf2_run_sources.sh to register it (rebuilds pfsrd2/data/source_names.json;"
+        " don't edit that file by hand)"
+    )
     return name
 
 
