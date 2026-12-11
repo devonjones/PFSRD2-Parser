@@ -684,6 +684,21 @@ class TestFillStub:
         assert stub["text"] == "t"
         assert stub["ability_type"] == "automatic"
 
+    def test_name_is_matched_literally(self):
+        stub = _stub("Feed+Flee", "offensive")
+        text = "<b>Feed+Flee</b> The strigoi feeds, then flees."
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                    }
+                },
+                text,
+            )
+        )
+        assert stub["text"] == "The strigoi feeds, then flees."
+
     def test_traits_are_copied_when_stub_has_none(self):
         stub = _stub("X")
         _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
@@ -695,7 +710,29 @@ class TestFillStub:
         _fill_stub(stub, body)
         assert stub["links"] == body["links"] and stub["links"] is not body["links"]
 
-    @pytest.mark.parametrize("field", ["trigger", "effect", "frequency", "saving_throw", "area"])
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "text",
+            "trigger",
+            "effect",
+            "requirement",
+            "frequency",
+            "prerequisite",
+            "duration",
+            "critical_success",
+            "success",
+            "failure",
+            "critical_failure",
+            "cost",
+            "range",
+            "damage",
+            "saving_throw",
+            "affliction",
+            "spell",
+            "area",
+        ],
+    )
     def test_any_body_field_counts_as_a_body(self, field):
         own = _stub("Shadow Escape", "offensive", **{field: "x"})
         stub_body_pass(

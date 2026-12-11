@@ -550,7 +550,7 @@ def _inline_family_bodies(struct, family_name, names):
     is the family's business, and the family parser validates it.
     """
     alternatives = "|".join(map(re.escape, names))
-    bolded = re.compile(rf"<b>\s*(?:{alternatives})\s*</b>", re.I)
+    bolded = re.compile(rf"<b>\s*(?:{alternatives})\s*</b>")
     sections = []
 
     def gather(section):
@@ -560,7 +560,7 @@ def _inline_family_bodies(struct, family_name, names):
             gather(sub)
 
     for section in struct.get("sections", []):
-        if get_text(BeautifulSoup(section["name"], "html.parser")).strip() == family_name:
+        if get_text(BeautifulSoup(section["name"], "html.parser")) == family_name:
             gather(section)
     _extract_section_abilities({"sections": sections})
     bodies = {}
