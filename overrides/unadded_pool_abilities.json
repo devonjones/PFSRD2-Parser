@@ -1,0 +1,11 @@
+{
+ "description": "Template/family pool abilities deliberately not added as abilities. Each is consumed by an op on another effect, or left out under a recorded ruling (521 e1fw: stat directives get no ability add). Checked by bin/pf2_check_ability_pools: any other pool ability no effect references fails.",
+ "exemptions": [
+  {"source_type": "monster_template", "source_name": "Mythic Ambusher", "ability": "Ambush Excellence", "reason": "consumed: extreme Stealth, applied as a number (add_item value_from extreme_for_level), 1k7d / 521 e1fw"},
+  {"source_type": "monster_template", "source_name": "Mythic Ambusher", "ability": "Mythic Resilience", "reason": "not added: saves are out of scope for 1k7d (521 e1fw)"},
+  {"source_type": "monster_template", "source_name": "Mythic Brute", "ability": "Brutish Athleticism", "reason": "consumed: extreme Athletics, applied as a number (add_item value_from extreme_for_level), 1k7d / 521 e1fw"},
+  {"source_type": "monster_template", "source_name": "Mythic Caster", "ability": "Devastating Magic", "reason": "consumed: raise_to on spell DC and spell attack (pfsrd2-api #91), PFSRD2-Parser #204"},
+  {"source_type": "monster_template", "source_name": "Mythic Caster", "ability": "Mythic Knowledge", "reason": "consumed: set_tradition_skill at extreme_for_level, PFSRD2-Parser-5eva"},
+  {"source_type": "monster_template", "source_name": "Mythic Striker", "ability": "Mythic Mobility", "reason": "consumed: extreme Acrobatics, applied as a number (add_item value_from extreme_for_level), 1k7d / 521 e1fw"}
+ ]
+}

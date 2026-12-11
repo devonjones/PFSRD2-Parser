@@ -214,8 +214,8 @@ def _try_extract_changes(source_section, mt):
     bs = BeautifulSoup(source_section["text"], "html.parser")
     found = False
     ul = bs.find("ul")
+    changes = []
     if ul and not mt.get("_ul_changes_extracted"):
-        changes = []
         for li in ul.find_all("li", recursive=False):
             if not get_text(li).strip():
                 continue
@@ -272,10 +272,32 @@ def _try_extract_changes(source_section, mt):
                 change["links"] = links
             change["abilities"] = abilities
             mt.setdefault("changes", []).append(change)
+        elif owner := _adding_change(changes):
+            # Ancestry templates list "- Add the following abilities." in the
+            # <ul> and print the abilities after it: they belong to that
+            # change. Pooled instead, the change's add_items selects nothing
+            # and the engine, which only auto-adds a pool when a template has
+            # no changes, would drop them.
+            owner["abilities"] = abilities
         else:
             mt.setdefault("abilities", []).extend(abilities)
         found = True
     return found
+
+
+_ADD_FOLLOWING = re.compile(r"^\W*add the following abilit", re.IGNORECASE)
+
+
+def _adding_change(changes):
+    """The one change in this <ul> that adds 'the following abilities', if any."""
+    owners = [
+        c
+        for c in changes
+        if "abilities" not in c
+        and _ADD_FOLLOWING.search(get_text(BeautifulSoup(c.get("text", ""), "html.parser")))
+    ]
+    assert len(owners) <= 1, f"two changes add the following abilities: {owners}"
+    return owners[0] if owners else None
 
 
 def _assert_only_separators_were_unclaimed(nodes, consumed):
