@@ -55,6 +55,7 @@ def test_necril_is_the_not_mindless_option(name):
     sel = select["selection"]
     assert (sel["min"], sel["max"]) == (1, 1)
     assert all(option["effects"] for option in sel["options"])
+    assert [o.get("default", False) for o in sel["options"]] == [False, True]
     mindless, not_mindless = sel["options"]
     assert any(e.get("name") == "Mindless" for e in mindless["effects"])
     assert not_mindless["effects"] == [
