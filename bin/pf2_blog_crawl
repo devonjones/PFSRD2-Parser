@@ -33,9 +33,12 @@ def main():
     state = crawl(sorted(slugs | cached), out_dir, log=lambda m: print(m, flush=True))
     for slug in cached:
         if state.get(slug, {}).get("status") == "ok":
-            os.remove(os.path.join(out_dir, slug + ".html"))
+            os.remove(os.path.join(out_dir, slug + ".html"))  # its .json now exists
     failed = {s: v["status"] for s, v in state.items() if v["status"] != "ok"}
-    print(f"{len(state) - len(failed)} ok, {len(failed)} not: {failed}", flush=True)
+    print(f"{len(state) - len(failed)} ok, {len(failed)} not", flush=True)
+    for slug, status in sorted(failed.items()):
+        print(f"  {slug!r}: {status}", flush=True)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

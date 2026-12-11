@@ -103,6 +103,11 @@ def url_for(slug):
     return BASE + urllib.parse.quote(slug, safe="")
 
 
+def file_for(slug):
+    """<slug>.json; title-shaped slugs are encoded so "/" can't make a path."""
+    return urllib.parse.quote(slug, safe="") + ".json"
+
+
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -125,21 +130,21 @@ def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
             log(f"{n}/{len(todo)} {_now()}")
         try:
             body = extract(fetch(url_for(slug)), slug)
+            count = len(images(body))
         except urllib.error.HTTPError as e:  # a gone post is an outcome to record, not a crash
             state[slug] = {"status": f"http {e.code}"}
-            log(f"{slug}: http {e.code}")
         except (OSError, http.client.HTTPException) as e:  # transport: recorded, retried on rerun
-            state[slug] = {"status": f"network: {e}"}
-            log(f"{slug}: network: {e}")
-        except (
-            AssertionError
-        ) as e:  # a page we can't read: recorded and reported, never skipped silently
-            state[slug] = {"status": f"unparsed: {e}"}
-            log(f"{slug}: unparsed: {e}")
+            state[slug] = {"status": f"network: {type(e).__name__}: {e}"}
+        except Exception as e:  # noqa: BLE001 - an unreadable page is recorded with its type,
+            # reported in the summary and retried on rerun; one odd page must not stop
+            # a multi-hour crawl or block every slug sorted after it
+            state[slug] = {"status": f"unparsed: {type(e).__name__}: {e}"}
         else:
             body = {"slug": slug, "url": url_for(slug), "fetched_at": _now(), **body}
-            _write_json(os.path.join(out_dir, slug + ".json"), body)
-            state[slug] = {"status": "ok", "images": len(images(body))}
+            _write_json(os.path.join(out_dir, file_for(slug)), body)
+            state[slug] = {"status": "ok", "images": count}
+        if state[slug]["status"] != "ok":
+            log(f"{slug}: {state[slug]['status']}")
         _write_json(state_path, state)  # after every post: a kill loses at most one
     return state
 

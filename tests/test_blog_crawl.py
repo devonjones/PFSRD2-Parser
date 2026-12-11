@@ -122,8 +122,8 @@ def test_the_crawl_resumes_records_gone_posts_and_paces_itself(tmp_path):
     assert state == {
         "a": {"status": "ok", "images": 0},
         "gone": {"status": "http 404"},
-        "flaky": {"status": "network: <urlopen error timed out>"},
-        "odd": {"status": "unparsed: odd: no Nuxt payload"},
+        "flaky": {"status": "network: URLError: <urlopen error timed out>"},
+        "odd": {"status": "unparsed: AssertionError: odd: no Nuxt payload"},
         "b": {"status": "ok", "images": 0},
     }
     assert slept == [blog_crawl.DELAY] * 4
@@ -147,3 +147,18 @@ def test_a_slug_that_is_a_title_is_url_encoded():
         == blog_crawl.BASE + "Sale%20-%20Save%2025%25%20Now"
     )
     assert blog_crawl.url_for("plain-slug") == blog_crawl.BASE + "plain-slug"
+
+
+def test_any_error_reading_a_page_is_recorded_not_fatal(tmp_path):
+    bad_list_key = (
+        "window.__NUXT__=(function(a){a.k=1;return {data:[]}}([]))"  # TypeError inside the parser
+    )
+    state = crawl(
+        ["broken"],
+        str(tmp_path),
+        fetch=lambda url: _page(bad_list_key),
+        sleep=lambda s: None,
+        log=lambda *_: None,
+    )
+    assert state["broken"]["status"].startswith("unparsed: TypeError")
+    assert not (tmp_path / "broken.json").exists()
