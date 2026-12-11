@@ -3003,8 +3003,7 @@
     "sections",
     "pfs",
     "license",
-    "schema_version",
-    "game-id"
+    "schema_version"
   ],
   "type": "object"
 }
