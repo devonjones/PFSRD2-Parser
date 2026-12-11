@@ -132,8 +132,11 @@ def trait_parse(span):
         if align == "Any Alignment":
             align = "Any"
         trait["name"] = align
-        if "link" in trait:  # corpus markdown traits carry no link
+        if "link" in trait:
             trait["link"]["alt"] = align
+        else:
+            # Only the corpus converter's explicit marker may lack a link.
+            assert span.has_attr("data-unlinked"), f"Alignment trait without a link: {span}"
 
     name = "".join(get_text(span)).replace(" Trait", "")
     trait_class = "".join(span["class"])

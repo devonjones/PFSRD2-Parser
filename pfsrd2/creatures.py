@@ -936,7 +936,10 @@ def validate_dict_pass(top, struct, parent, field):
 def _process_irw(hp, defense):
     """Immunities, Resistances, Weaknesses in any order: AoN prints them in that
     order, the 2019 books print Weaknesses before Resistances."""
+    seen = set()
     while len(defense) > 0 and defense[0][0] in ("Immunities", "Resistances", "Weaknesses"):
+        assert defense[0][0] not in seen, f"{defense[0][0]} printed twice"
+        seen.add(defense[0][0])
         process_defense(hp, defense.pop(0))
 
 
@@ -1261,10 +1264,12 @@ def process_skills(section):
             rest = "".join([str(c) for c in children])
         else:
             # A skill the book prints with no PF2 page to link ("Sense Motive
-            # +24", Storm Giant, PZO2102). AoN links every skill.
-            m = re.match(r"^\s*(.+?) ([+-]\d.*)$", "".join([str(c) for c in [a] + children]), re.S)
-            assert m, f"Unlinked skill without a value: {part}"
-            name, link, rest = m[1], None, m[2]
+            # +24", Storm Giant, PZO2102). AoN links every skill, so only the
+            # corpus converter's explicit marker is accepted: an AoN skill
+            # that lost its <a> still fails.
+            assert a.name == "span" and a.has_attr("data-unlinked"), f"Unlinked skill: {part}"
+            name, link = get_text(a).strip(), None
+            rest = "".join([str(c) for c in children])
         value, modifier = extract_modifier(rest)
         value = int(value.replace("+", ""))
         skill = {

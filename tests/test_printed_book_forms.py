@@ -7,6 +7,7 @@ prints Resistances before Weaknesses.
 
 from types import SimpleNamespace
 
+import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.creatures import _process_irw, corpus_pass, process_skills
@@ -16,7 +17,7 @@ from universal.spells import _parse_spell_list
 
 
 def test_an_unlinked_skill_keeps_its_printed_name_and_value():
-    line = '<a aonid="15" game-obj="Skills">Stealth</a> +12, Sense Motive +24'
+    line = '<a aonid="15" game-obj="Skills">Stealth</a> +12, <span data-unlinked>Sense Motive</span> +24'
     skills = process_skills(("Skills", line, None, None))
     assert [(s["name"], s["value"], "link" in s) for s in skills] == [
         ("Stealth", 12, True),
@@ -32,7 +33,7 @@ def test_a_linked_skill_is_unchanged():
 
 
 def test_an_alignment_trait_without_a_link_parses():
-    span = BeautifulSoup('<span class="traitalignment">CE</span>', "html.parser").span
+    span = BeautifulSoup('<span class="traitalignment" data-unlinked>CE</span>', "html.parser").span
     trait = trait_parse(span)
     assert trait["name"] == "Chaotic Evil"
     assert "link" not in trait
@@ -114,3 +115,37 @@ def test_an_aon_page_keeps_its_aonid():
     struct = {"aonid": 1}
     corpus_pass(struct, SimpleNamespace())
     assert struct == {"aonid": 1}
+
+
+def test_an_aon_skill_that_lost_its_link_still_fails():
+    with pytest.raises(AssertionError):
+        process_skills(("Skills", "Sense Motive +24", None, None))
+
+
+def test_an_aon_alignment_trait_that_lost_its_link_still_fails():
+    span = BeautifulSoup('<span class="traitalignment">CE</span>', "html.parser").span
+    with pytest.raises(AssertionError):
+        trait_parse(span)
+
+
+def test_a_ritual_list_without_a_rank_keeps_its_dc():
+    section = {"name": "Divine Rituals"}
+    spell_list = _parse_spell_list(section, "DC 32; <i>geas</i>")
+    assert section["saving_throw"]["dc"] == 32
+    assert [s["name"] for s in spell_list["spells"]] == ["geas"]
+
+
+def test_a_defense_line_printed_twice_fails():
+    defense = [("Resistances", "fire 5", None, None), ("Resistances", "cold 5", None, None)]
+    with pytest.raises(AssertionError):
+        _process_irw({}, defense)
+
+
+@pytest.mark.parametrize(
+    "text", ["An aura of dread rolls out from it.", "The air around it chills."]
+)
+def test_prose_auras_with_an_or_the_keep_their_text(text):
+    ability = _aura(text)
+    _handle_aura(ability)
+    assert ability["text"] == text
+    assert "range" not in ability
