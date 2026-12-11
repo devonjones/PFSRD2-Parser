@@ -212,7 +212,8 @@ _PRINTED_FORMS = [
 # content, but held apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
     # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
-    # book sometimes drops the semicolon between ranks (Balisse, Succubus, Marid)
+    # book sometimes drops the semicolon between ranks (PZO12003 Phistophilus
+    # pdf 91 / printed 90, PZO12009 Hesperid pdf 238 / printed 237)
     (
         "spell-rank-semicolon",
         r"(?<=[)*]) (?=\*\*(?:\d+(?:st|nd|rd|th)|Cantrips|Constant)\b)",
@@ -220,16 +221,17 @@ _PRINTED_SHAPES = [
     ),
     # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
     ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
-    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)" (Hydra; PZO2102 pdf 211, printed 210)
-    # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*" (Succubus)
+    # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*"
+    # (PZO12003 Balisse pdf 17 / printed 16, Pleroma pdf 12 / printed 11)
     (
         "rank-in-constant-label",
         r"\*\*Constant \((\d+(?:st|nd|rd|th))\)\*\*",
         r"**Constant** **(\1)**",
     ),
     # "**Melee** wave +24 [one-action] (reach" / "**Melee** jaws [one-action] +21":
-    # the glyph is printed after the name (Elemental Tsunami pdf 9264-line page,
-    # Dragon Turtle); AoN and the parser want it first
+    # the glyph is printed after the name (PZO2102 Dragon Turtle pdf 129 / printed
+    # 128, Elemental Tsunami pdf 154 / printed 153; PZO12003 Quai Dau To pdf 285 /
+    # printed 284); AoN and the parser want it first
     (
         "strike-glyph-after-name",
         r"^(\*\*(?:Melee|Ranged)\*\*) ([^\[(]*?) (\[one-action\]) ",
@@ -237,12 +239,15 @@ _PRINTED_SHAPES = [
     ),
     # "(arcane, aura, evocation, fire); 5 feet, 3d6 fire damage (DC 30 basic Reflex)"
     # -> "5 feet, DC 30 basic Reflex, 3d6 fire damage": the DC is printed after the
-    # damage (Adult Red Dragon, PZO2102 pdf text); AoN and the parser want it first
+    # damage (PZO2102 Adult Red Dragon pdf 113 / printed 112, Adult White Dragon
+    # pdf 115 / printed 114); AoN and the parser want it first
     (
         "aura-dc-after-damage",
         r"(\); \d+ feet), (\d+d\d+ \w+ damage) \((DC \d+ basic \w+)\)",
         r"\1, \3, \2",
     ),
+    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)"
+    # (PZO12003 Hydra pdf 205 / printed 204, PZO12005 Stargut Hydra pdf 165 / printed 164)
     ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
     # "Athletics + 15", "wing + 30", "mandibles + 12": a space printed between a
     # bonus's sign and its digits (corpus checked each by eye, mxf). PZO2102:
@@ -250,7 +255,8 @@ _PRINTED_SHAPES = [
     # Giant Mantis pdf 234 / 233, Wendigo pdf 328 / 327. Only after a word.
     ("sign-space-digits", r"(?<=[A-Za-z] )([+\-\u2013]) (?=\d)", r"\1"),
     # "**Damage** 1d4 +3 piercing": a space printed between the dice and their
-    # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284.
+    # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
+    # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
 ]
 
