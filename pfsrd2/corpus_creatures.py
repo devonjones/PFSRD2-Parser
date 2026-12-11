@@ -14,7 +14,7 @@ import tempfile
 import traceback
 from types import SimpleNamespace
 
-from pfsrd2.corpus_markdown import _HEAD, _join_wrapped, _titlecase, statblock_html, statblocks
+from pfsrd2.corpus_markdown import HEAD, join_wrapped, statblock_html, statblocks, titlecase
 from pfsrd2.creatures import parse_creature
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
@@ -117,10 +117,10 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
         md = fp.read()
     out = []
     for body, page in statblocks(md):
-        head = _HEAD.match(_join_wrapped([line for line in body.split("\n") if line.strip()])[0])
+        head = HEAD.match(join_wrapped([line for line in body.split("\n") if line.strip()])[0])
         if not head:
             continue
-        struct = {"name": _titlecase(head[1]), "sources": [{"name": source, "page": int(page)}]}
+        struct = {"name": titlecase(head[1]), "sources": [{"name": source, "page": int(page)}]}
         identity_pass(struct, aliases, collections.Counter())
         out.append((struct["name"], page, struct["game-id"]))
     return out
@@ -143,7 +143,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     """
     meta = book_meta(code, corpus_dir, data_dir)
     edition = meta["edition"]
-    curs = get_db_connection(get_db_path("pfsrd2.db")).cursor()
+    db = get_db_connection(get_db_path("pfsrd2.db"))
+    curs = db.cursor()
     ledger = load_ledger()
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
@@ -159,7 +160,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
         md = fp.read()
     os.makedirs(out_dir, exist_ok=True)
     written, failures = set(), []
-    options = SimpleNamespace(stdout=True, dryrun=True, skip_schema=False, subtype="creature")
+    options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
     with tempfile.TemporaryDirectory() as tmp:
         for k, (body, page) in enumerate(statblocks(md)):
             head = body.split("\n", 1)[0]
@@ -185,13 +186,12 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                         )
                     )
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}
-                options.stdout = False
                 struct = parse_creature(html, options)
                 identity_pass(struct, aliases, counts)
             except (
                 Exception
             ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
-                failures.append((name, "".join(traceback.format_exception_only(e)).strip()))
+                failures.append((name, "".join(traceback.format_exception(e)).strip()))
                 continue
             slug = _slug(struct["name"])
             assert slug not in written, f"{code}: two creatures named {struct['name']!r}"
@@ -199,4 +199,5 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
+    db.close()
     return failures, counts

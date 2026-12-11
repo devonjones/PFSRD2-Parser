@@ -1,9 +1,12 @@
 """game_id_aliases.json: corpus pairs regenerate; aon_id_changed entries are permanent."""
 
+import json
+import os
+
 import pytest
 
 from pfsrd2.corpus_aliases import corpus_aliases, merge
-from universal.files import vanished_game_ids
+from universal.files import load_game_id_aliases, vanished_game_ids
 
 _AON = {3308: ("aon-id", "Heliocoprion")}
 
@@ -44,3 +47,35 @@ def test_regenerating_keeps_aon_id_changed_entries_and_drops_old_corpus_pairs():
 def test_an_id_that_vanishes_without_an_alias_is_reported():
     aliases = [{"alias": "renamed", "game-id": "new", "reason": "aon_id_changed"}]
     assert vanished_game_ids({"kept", "renamed", "lost"}, {"kept", "new"}, aliases) == ["lost"]
+
+
+def test_a_missing_alias_file_is_no_aliases(tmp_path):
+    assert load_game_id_aliases(str(tmp_path / "none.json")) == []
+
+
+def _check(*args):
+    import runpy
+    import sys
+
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_check_game_ids")
+    saved = sys.argv
+    sys.argv = [script, *args]
+    try:
+        with pytest.raises(SystemExit) as done:
+            runpy.run_path(script, run_name="__main__")
+    finally:
+        sys.argv = saved
+    return done.value.code
+
+
+def test_the_run_gate_fails_on_a_vanished_id_and_passes_when_aliased(tmp_path):
+    data = tmp_path / "monsters"
+    data.mkdir()
+    (data / "a.json").write_text(json.dumps({"game-id": "kept", "aonid": 1}))
+    (data / "b.json").write_text(json.dumps({"game-id": "old", "aonid": 2}))
+    before, aliases = tmp_path / "before", tmp_path / "aliases.json"
+    assert _check("--save", str(before), str(data)) == 0
+    (data / "b.json").write_text(json.dumps({"game-id": "new", "aonid": 2}))  # a rename
+    assert _check("--before", str(before), "--aliases", str(aliases), str(data)) == 1
+    aliases.write_text(json.dumps([{"alias": "old", "game-id": "new", "reason": "aon_id_changed"}]))
+    assert _check("--before", str(before), "--aliases", str(aliases), str(data)) == 0

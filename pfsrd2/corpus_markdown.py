@@ -45,7 +45,7 @@ _SKILLS = {
         ]
     )
 }
-_HEAD = re.compile(r"(.+?) (CREATURE) ([–-]?\d+)$")
+HEAD = re.compile(r"(.+?) (CREATURE) ([–-]?\d+)$")
 
 
 def _inline(text):
@@ -106,8 +106,8 @@ def _link_skills(line, skill_names, unlinked, counts):
     # The 2019 books sometimes drop the comma ("Diplomacy +26 Nature +23");
     # AoN restores it, and the parser splits on it.
     line = re.sub(r"(\d|\)) (?=[A-Z][\w' -]*? [+-]\d)", r"\1, ", line)
-    # "Lore (any one subcategory) +14" carries its parenthetical in the name
-    # "any one Lore +18" (Great Cyclops) starts lower case; AoN links it to Lore
+    # A name may carry a parenthetical ("Lore (any one subcategory) +14"), or
+    # start lower case ("any one Lore +18", Great Cyclops); AoN links both to Lore.
     return re.sub(
         r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?|[a-z][\w' -]*? Lore) ([+-]\d)", link, line
     )
@@ -285,7 +285,7 @@ def _languages_first(lines, counts):
 # choose: title case, each part after a space, hyphen or "(" ("Will-O’-Wisp").
 # AoN capitalises particles about as often as not ("Weaver Of Webs", "Mage for
 # Hire"), so no convention matches it; its casing is a ledger identity alias.
-def _titlecase(name):
+def titlecase(name):
     return re.sub(r"(^|[\s(-])(\w)", lambda m: m[1] + m[2].upper(), " ".join(name.lower().split()))
 
 
@@ -299,7 +299,7 @@ def _is_hanging(line):
     )
 
 
-def _join_wrapped(lines):
+def join_wrapped(lines):
     """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
     out = []
     for line in lines:
@@ -357,12 +357,12 @@ def statblock_html(
         return _link_trait_list(traits, trait_aonid, trait_names, counts)
 
     assert edition in ("legacy", "remastered"), edition
-    lines = _join_wrapped([line for line in block.split("\n") if line.strip()])
-    m = _HEAD.match(lines[0])
+    lines = join_wrapped([line for line in block.split("\n") if line.strip()])
+    m = HEAD.match(lines[0])
     assert m, f"not a creature header: {lines[0]!r}"
     name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")
     out = [
-        f'<h1 class="title">{html.escape(_titlecase(name))}' f"<span>{kind} {level}</span></h1>",
+        f'<h1 class="title">{html.escape(titlecase(name))}' f"<span>{kind} {level}</span></h1>",
     ]
     if edition == "legacy":
         out.append('<h3 class="title">Legacy Content</h3>')
@@ -416,7 +416,9 @@ def statblocks(md):
         if cont and out:
             if name:
                 owners = [n for n, (b, _) in enumerate(out) if b.split("\n", 1)[0] == name]
-                last = owners[-1] if owners else last
+                # a named owner that isn't found would merge into the wrong block
+                assert owners, f"continuation names no earlier block: {name!r}"
+                last = owners[-1]
             out[last] = (out[last][0] + "\n" + body, out[last][1])
         else:
             out.append((body, page))

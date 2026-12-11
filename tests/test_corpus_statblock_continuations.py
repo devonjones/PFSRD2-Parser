@@ -1,5 +1,7 @@
 """Stitching "statblock continued" fences (pfsrd2-corpus docs/dialect.md rows 30-32)."""
 
+import pytest
+
 from pfsrd2.corpus_markdown import statblocks
 
 _PAGE = "<!-- page pdf={pdf} printed={printed} -->\n"
@@ -33,3 +35,11 @@ def test_a_named_continuation_joins_its_owner_not_the_nearest_block():
     (hill, _), (stone, _) = statblocks(md)
     assert hill.endswith("**Speed** 35 feet")
     assert "Speed" not in stone
+
+
+def test_a_named_continuation_whose_owner_is_missing_fails():
+    md = _fence("HILL GIANT CREATURE 7\n**Perception** +13") + _fence(
+        "**Speed** 35 feet", " continued STONE GIANT CREATURE 8"
+    )
+    with pytest.raises(AssertionError, match="names no earlier block"):
+        statblocks(md)

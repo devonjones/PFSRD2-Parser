@@ -10,7 +10,7 @@ from pfsrd2.corpus_creatures import (
     ledger_identity_aliases,
     load_ledger,
 )
-from pfsrd2.corpus_markdown import _titlecase
+from pfsrd2.corpus_markdown import titlecase
 from universal.universal import game_id_pass
 
 
@@ -24,7 +24,7 @@ from universal.universal import game_id_pass
     ],
 )
 def test_titlecase(printed, expected):
-    assert _titlecase(printed) == expected
+    assert titlecase(printed) == expected
 
 
 def test_identity_rules_straighten_apostrophes_and_drop_parentheticals():
