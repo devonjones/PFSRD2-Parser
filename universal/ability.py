@@ -244,7 +244,7 @@ def parse_ability_from_html(
             bs = BeautifulSoup(text, "html.parser")
 
     # Extract bold fields (addons)
-    extract_bold_fields(ability, bs, labels, decompose=True)
+    extract_bold_fields(ability, bs, labels, decompose=True, skip_list_items=True)
     # Also extract Stage N fields
     _extract_stage_fields(ability, bs)
 

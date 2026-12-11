@@ -1,13 +1,22 @@
 """Tests for the unified ability parser in universal/ability.py."""
 
+import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import extract_action_type
 from pfsrd2.change_extraction import collect_ability_nodes
+from pfsrd2.enrichment.overrides import load_overrides
+from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
+    _SITE,
+    _options,
+    needs_site,
+    store,
+)
 from universal.ability import (
     parse_abilities_from_nodes,
     parse_ability_from_html,
 )
+from universal.universal import walk
 
 
 def _make_nodes(html):
@@ -473,3 +482,54 @@ class TestCollectAbilityNodes:
         text = "".join(str(n) for n in nodes)
         assert "Linked" in text
         assert "<a" in text  # The <a> tag should be included
+
+
+class TestOptionListAddons:
+    """PFSRD2-Parser-dqhe: an <li> option's addons are its own, not the parent's."""
+
+    _MUTATIONS = (
+        "A greater barghest has one mutation. <ul>"
+        "<li><b>Wings</b> It gains a fly Speed of 25 feet.</li>"
+        '<li><b>Vestigial Arm Strike</b> <span class="action" title="Free Action">'
+        "[free-action]</span> <b>Frequency</b> once per round; <b>Trigger</b> "
+        "The barghest completes a Strike. <b>Effect</b> The barghest makes a claw "
+        "Strike.</li></ul>"
+    )
+
+    def test_option_addons_stay_with_the_option(self):
+        ability = parse_ability_from_html("Mutations", self._MUTATIONS, "offensive")
+        for key in ("frequency", "trigger", "effect"):
+            assert key not in ability
+        assert "<b>Trigger</b> The barghest completes a Strike." in ability["text"]
+
+    def test_parent_addons_are_still_extracted(self):
+        html = "<b>Trigger</b> A foe moves. <b>Effect</b> Choose one: <ul><li>Bite.</li></ul>"
+        ability = parse_ability_from_html("Pick", html, "reactive")
+        assert ability["trigger"] == "A foe moves."
+        assert ability["effect"].startswith("Choose one:")
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_greater_barghest_mutations_override_matches_the_parse(monkeypatch):
+    """The 'no frequency' override only applies while its text matches the parse."""
+    import pfsrd2.creatures as creatures
+
+    texts = []
+
+    def spy(struct):
+        walk(
+            struct,
+            lambda o: isinstance(o, dict) and o.get("name") == "Mutations" and "text" in o,
+            lambda o, _p: texts.append(o["text"]),
+        )
+
+    monkeypatch.setattr(creatures, "ability_enrichment_pass", spy)
+    creatures.parse_creature(str(_SITE / "Monsters" / "Monsters.aspx.ID_43.html"), _options(True))
+    (override,) = [
+        f
+        for f in load_overrides("ability_overrides.json", key="fields")
+        if f["name"] == "Mutations"
+    ]
+    assert override["enriched"] == {"frequency": None}
+    assert texts == [override["text"]]

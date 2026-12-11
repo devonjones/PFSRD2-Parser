@@ -281,6 +281,21 @@ class TestSeedAbilityFieldOverrides:
         assert row["human_verified"] == 1
         assert row["extraction_method"] == "manual"
 
+    def test_a_null_field_removes_it(self, db):
+        curs = db.cursor()
+        ability_id = self._record(
+            curs, enriched={"name": "Bola Hurl", "frequency": "1d4 rounds", "damage": self.DAMAGE}
+        )
+
+        seeded, _ = seed_ability_field_overrides(
+            curs, [self._override(enriched={"frequency": None})]
+        )
+
+        enriched = json.loads(fetch_ability_by_id(curs, ability_id)["enriched_json"])
+        assert seeded == 1
+        assert "frequency" not in enriched
+        assert enriched["damage"] == self.DAMAGE
+
     def test_changed_text_is_a_miss_not_a_silent_apply(self, db):
         # AoN errata: the override was verified against text that no longer
         # exists, so it must be re-reviewed rather than applied.
