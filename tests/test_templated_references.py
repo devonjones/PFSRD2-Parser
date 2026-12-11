@@ -206,7 +206,7 @@ def test_printed_counts():
     assert parse_count("6, 8, OR 12") == (None, [6, 8, 12])
     assert parse_count("2–4") == (None, [2, 3, 4])
     assert parse_count("5 or 6") == (None, [5, 6])
-    for bad in ("a few", "1,000", "2-4-6", "12-", "OR 5", "5 OR", ", 3", "3–1", "2 OR 4 OR 6"):
+    for bad in ("a few", "1,000", "2-4-6", "12-", "OR 5", "5 OR", ", 3", "3–1", "2 OR 4 OR 6", "\uff11\uff12"):
         with pytest.raises(AssertionError, match="unparsed count"):
             parse_count(bad)
 

@@ -166,16 +166,16 @@ def parse_count(text):
     if isinstance(text, int):
         return text, None
     text = text.strip()
-    m = re.fullmatch(r"(\d+)\s*[–-]\s*(\d+)", text)
+    m = re.fullmatch(r"([0-9]+)\s*[–-]\s*([0-9]+)", text)
     if m:
         low, high = int(m[1]), int(m[2])
         assert low < high, f"unparsed count: {text!r}"
         return None, list(range(low, high + 1))
-    m = re.fullmatch(r"(\d+(?:,\s*\d+)*),?\s+(?:or|OR)\s+(\d+)|(\d+)", text)
+    m = re.fullmatch(r"([0-9]+(?:,\s*[0-9]+)*),?\s+(?:or|OR)\s+([0-9]+)|([0-9]+)", text)
     assert m, f"unparsed count: {text!r}"
     if m[3]:
         return int(m[3]), None
-    return None, [int(n) for n in re.findall(r"\d+", text)]
+    return None, [int(n) for n in re.findall(r"[0-9]+", text)]
 
 
 # ---------------------------------------------------------------- blocks
