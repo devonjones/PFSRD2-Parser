@@ -99,7 +99,7 @@ def _link_skills(line, skill_names, unlinked, counts):
         aonid = 8 if lore else _SKILLS.get(name_for_id)
         if not aonid and name in unlinked:
             counts[unlinked[name]] += 1
-            return f"{m[1]}<span data-unlinked>{name}</span> {m[3]}"
+            return f"{m[1]}<i data-unlinked>{name}</i> {m[3]}"
         assert aonid, f"unknown skill: {name!r}"
         return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
 
@@ -107,7 +107,10 @@ def _link_skills(line, skill_names, unlinked, counts):
     # AoN restores it, and the parser splits on it.
     line = re.sub(r"(\d|\)) (?=[A-Z][\w' -]*? [+-]\d)", r"\1, ", line)
     # "Lore (any one subcategory) +14" carries its parenthetical in the name
-    return re.sub(r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?) ([+-]\d)", link, line)
+    # "any one Lore +18" (Great Cyclops) starts lower case; AoN links it to Lore
+    return re.sub(
+        r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?|[a-z][\w' -]*? Lore) ([+-]\d)", link, line
+    )
 
 
 def _link_trait_list(traits, trait_aonid, trait_names, counts):
