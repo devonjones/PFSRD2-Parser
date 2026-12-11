@@ -11,6 +11,7 @@ from pfsrd2.enrichment.regex_extractor import (
     extract_frequency,
     extract_range,
     extract_save_dc,
+    non_save_dcs,
 )
 
 
@@ -99,11 +100,73 @@ class TestExtractSaveDC:
         results = extract_save_dc(text)
         assert len(results) == 1  # same DC+type = deduplicated
 
-    def test_escape_dc_as_bare(self):
+    def test_escape_dc_is_not_a_save(self):
+        # An Escape DC is a check DC, never a saving throw (Devon, 2026-12-11).
         text = "Escape DC 36. The dragon can't use Breath Weapon again."
-        results = extract_save_dc(text)
-        assert len(results) == 1
-        assert results[0]["dc"] == 36
+        assert extract_save_dc(text) == []
+
+
+class TestNonSaveDCs:
+    """Skill, Escape, Balance, First Aid and counteract DCs are not saves.
+
+    Every text here is verbatim ability text from the enrichment DB.
+    """
+
+    @pytest.mark.parametrize(
+        "text, dc",
+        [
+            # sea serpent Capsize
+            (
+                "It must succeed at an Athletics check with a DC of 35 or the "
+                "pilot\u2019s Sailing Lore DC, whichever is higher.",
+                35,
+            ),
+            # slurk Belly Grease
+            ("The DC to Balance across the slime is 18.", 18),
+            # gokeki Barbed Filament
+            ("The filament has AC 17, and its Escape DC is 19.", 19),
+            # the keeper Bloodbird
+            (
+                "The DC to stop the bleeding using Administer First Aid is 41, and "
+                "healing the creature to full HP doesn't automatically end the bleeding.",
+                41,
+            ),
+            # dragon turtle Capsize: the regex path's bare "DC 35"
+            ("The turtle must succeed at a DC 35 Athletics check (reduced by 5 for each size", 35),
+            ("immobilized and stuck to the nearest surface until it Escapes (DC 17).", 17),
+            (
+                "Removing the tooth safely requires a successful DC 26 check to Administer First Aid.",
+                26,
+            ),
+            ("The vault's <i>Pick Lock</i> DC is 29 and Force Open DC is 33.", 29),
+            (
+                "must succeed at a DC 21 counteract check or the magic fails to heal the creature",
+                21,
+            ),
+            ("She attempts a DC 24 Fortune-Telling Lore or Occultism check.", 24),
+        ],
+    )
+    def test_dropped(self, text, dc):
+        assert dc in non_save_dcs(text)
+        assert all(s["dc"] != dc for s in extract_save_dc(text))
+
+    def test_save_and_escape_with_different_dcs(self):
+        # Stone Clutch: the save stays, the Escape DC goes.
+        text = (
+            "The target must succeed at a DC 30 Reflex save or become grabbed by "
+            "the surface (Escape DC 36)."
+        )
+        assert [(s["dc"], s.get("save_type")) for s in extract_save_dc(text)] == [(30, "Ref")]
+
+    def test_number_printed_as_save_too_is_kept(self):
+        # Engulf stat line: DC 22 is the save, Escape DC 22 is the same number.
+        text = "DC 22, 3d8 piercing, Escape DC 22, Rupture 8"
+        assert non_save_dcs(text) == set()
+        assert [s["dc"] for s in extract_save_dc(text)] == [22]
+
+    def test_save_word_after_the_dc_blocks(self):
+        text = "attempts to Climb, but must succeed at a DC 25 Reflex save or fall"
+        assert non_save_dcs(text) == set()
 
 
 class TestExtractArea:

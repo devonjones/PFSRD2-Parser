@@ -78,10 +78,12 @@ def llm_extractors():
         # per day" -> "five readings per day"). See PFSRD2-Parser-awee.
         "frequency": extract_frequency_llm,
         # dc stays on the free-text path too. Constrained decoding was wired
-        # in #179 and measured worse over the full corpus: asked for "the save
-        # it belongs to", it dropped every DC that is not a save (Web Tether's
-        # "DC to Escape ... is 30", Bloodbird's First Aid DC 35),
-        # and invented save types for "a basic save of a type indicated below".
+        # in #179 and measured worse over the full corpus: it invented save
+        # types for "a basic save of a type indicated below".
+        # (It also dropped skill DCs such as Web Tether's "DC to Escape ... is
+        # 30", which was then counted as a loss. Devon has since ruled those
+        # are never saving_throw; both paths now drop them via
+        # drop_non_save_dcs.)
         # It also looped without bound on Capsize. See PFSRD2-Parser-4pw0.
         "dc": extract_dc_llm,
         # Deterministic, no model. Against the cached areas it missed

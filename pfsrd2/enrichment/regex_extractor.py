@@ -136,10 +136,72 @@ def _apply_trailing_modifier(result, text, match_end):
         result["modifiers"] = modifiers
 
 
+# A DC for a skill check or a skill action is not a saving throw, and the
+# schema has nowhere else to put it, so it is omitted (Devon, 2026-12-11).
+# "Escape DC 19", "a DC 35 Athletics check", "the DC to Balance across the
+# slime is 18", "The DC to stop the bleeding using Administer First Aid is 41".
+_SKILL_WORDS = (
+    r"(?:Acrobatics|Arcana|Athletics|Crafting|Deception|Diplomacy|Intimidation|"
+    r"Lore|Medicine|Nature|Occultism|Perception|Performance|Religion|Society|"
+    r"Stealth|Survival|Thievery|Escape[sd]?|Balanc(?:e|es|ing)|First Aid|"
+    r"Treat Wounds|Climbs?|Swims?|(?:Force|Forces|Forced|Break|Breaks) Open|Disable|"
+    r"Pick (?:a )?Lock|Maneuver in Flight|Tumble Through|Recall Knowledge|Seek|"
+    # A counteract check is not a saving throw either.
+    r"counteract(?:s|ed|ing)?)"
+)
+_SAVE_WORD = r"\b(?:Fortitude|Reflex|Will|basic|save|flat)\b"
+_NOT_A_SAVE_AFTER = rf"(?!\s+{_SAVE_WORD})"
+_NON_SAVE_DC_PATTERNS = [
+    # "DC 41 Acrobatics check", "DC 22 check to Escape", "a DC 26 check to
+    # Administer First Aid", "DC 24 (expert) Nature check"
+    re.compile(rf"\bDC\s+(\d+)\s+(?:(?!{_SAVE_WORD})[\w()'-]+\s+){{0,3}}?{_SKILL_WORDS}\b", re.I),
+    # "Escape DC 19", "its Escape DC is 19", "Athletics check with a DC of 35",
+    # "until it Escapes (DC 17)". No save word between the skill and the DC.
+    re.compile(
+        rf"\b{_SKILL_WORDS}\b(?:(?!{_SAVE_WORD})[^.;]){{0,40}}?"
+        rf"\bDC\s+(?:of\s+|is\s+)?(\d+)\b{_NOT_A_SAVE_AFTER}",
+        re.I,
+    ),
+    # "The DC to Balance across the slime is 18"
+    re.compile(
+        rf"\bDC\s+(?:to|for)\b[^.;]{{0,40}}?\b{_SKILL_WORDS}\b[^.;\d]{{0,60}}?(\d+)\b", re.I
+    ),
+]
+
+
+def non_save_dcs(text):
+    """DCs the text prints ONLY as skill-check or skill-action DCs.
+
+    A number printed both ways ("DC 25 Reflex save ... Escape DC 25") stays a
+    save: it is dropped only when no other occurrence of it is left.
+    """
+    text = text or ""
+    skill = {}  # position of the number -> its value
+    for pat in _NON_SAVE_DC_PATTERNS:
+        for m in pat.finditer(text):
+            skill[m.start(1)] = int(m.group(1))
+    other = {
+        int(m.group(1))
+        for m in re.finditer(r"\bDC\s+(?:of\s+|is\s+)?(\d+)", text, re.I)
+        if m.start(1) not in skill
+    }
+    return set(skill.values()) - other
+
+
+def drop_non_save_dcs(saves, text):
+    """saves without the entries whose DC is a skill DC in text."""
+    skill = non_save_dcs(text)
+    return [s for s in saves or [] if s.get("dc") not in skill]
+
+
 def extract_save_dc(text):
     """Extract all save DCs from ability text. Returns a list of save_dc objects."""
     if not text or "DC" not in text:
         return []
+    return drop_non_save_dcs(_extract_save_dc(text), text)
+
+
+def _extract_save_dc(text):
 
     results = []
     seen_dcs = set()  # track (dc, save_type) to avoid duplicates
