@@ -1,4 +1,4 @@
-"""A --dryrun parse never writes the enrichment store (PFSRD2-Parser-adc2)."""
+"""A --dryrun parse never writes the enrichment store on disk (PFSRD2-Parser-adc2)."""
 
 import os
 import sqlite3
@@ -10,22 +10,25 @@ import pytest
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import (
     DB_PATH_ENV_VAR,
+    enrichment_read_only,
     get_enrichment_db_connection,
-    set_enrichment_read_only,
+    upsert_creature_type,
 )
 
 # pfsrd2-web sits beside the parser checkout (or above a worktree of it)
-_WEB = next(
+_SITE = next(
     (
-        p / "pfsrd2-web" / "2e.aonprd.com" / "Monsters"
+        p / "pfsrd2-web" / "2e.aonprd.com"
         for p in Path(__file__).resolve().parents
         if (p / "pfsrd2-web").is_dir()
     ),
     Path("/nonexistent"),
 )
-_PAGE = _WEB / "Monsters.aspx.ID_1.html"
-needs_corpus = pytest.mark.skipif(
-    not _PAGE.exists() or not os.path.exists(get_db_path("pfsrd2.db")),
+_CREATURE = _SITE / "Monsters" / "Monsters.aspx.ID_1.html"
+_TEMPLATE = _SITE / "MonsterTemplates" / "MonsterTemplates.aspx.ID_1.html"
+_FAMILY = _SITE / "MonsterFamilies" / "MonsterFamilies.aspx.ID_1.html"
+needs_site = pytest.mark.skipif(
+    not _CREATURE.exists() or not os.path.exists(get_db_path("pfsrd2.db")),
     reason="needs pfsrd2-web beside the parser and the pfsrd2.db trait DB",
 )
 
@@ -39,69 +42,79 @@ def _rows(path):
 
 
 @pytest.fixture
-def temp_store(tmp_path, monkeypatch):
+def store(tmp_path, monkeypatch):
     path = str(tmp_path / "enrichment.db")
     monkeypatch.setenv(DB_PATH_ENV_VAR, path)
     get_enrichment_db_connection().close()  # create + migrate, as a real store
-    yield path
-    set_enrichment_read_only(False)
+    return path
 
 
-def _parse(dryrun):
-    from pfsrd2.creatures import parse_creature
-
-    options = SimpleNamespace(
-        stdout=True, dryrun=dryrun, skip_schema=True, subtype="creature", output=None
+def _options(dryrun, out=None):
+    return SimpleNamespace(
+        stdout=True, dryrun=dryrun, skip_schema=True, subtype="creature", output=out
     )
-    return parse_creature(str(_PAGE), options)
 
 
-@needs_corpus
-def test_a_dryrun_parse_writes_no_rows(temp_store):
-    before = _rows(temp_store)
-    _parse(dryrun=True)
-    assert _rows(temp_store) == before
-
-
-@needs_corpus
-def test_control_a_real_parse_does_write(temp_store):
-    # The same parsed creature through the writing pass: proves _rows sees writes.
-    from pfsrd2.ability_enrichment import ability_enrichment_pass
-
-    before = _rows(temp_store)
-
-    struct = _parse(dryrun=True)
-    set_enrichment_read_only(False)
-    ability_enrichment_pass(struct)
-    assert _rows(temp_store)["ability_records"] > before["ability_records"]
-
-
-def test_read_only_connections_refuse_writes(tmp_path, monkeypatch):
-    path = str(tmp_path / "enrichment.db")
-    monkeypatch.setenv(DB_PATH_ENV_VAR, path)
-    get_enrichment_db_connection().close()
-    set_enrichment_read_only(True)
-    try:
-        conn = get_enrichment_db_connection()
-        with pytest.raises(sqlite3.OperationalError, match="readonly"):
-            conn.execute("DELETE FROM ability_records")
-        conn.close()
-    finally:
-        set_enrichment_read_only(False)
-
-
-@needs_corpus
-def test_a_real_parse_after_a_dryrun_in_the_same_process_writes(temp_store, tmp_path):
-    # The switch is process-global; each parse sets it both ways, so a dry
-    # parse can't leave a later real one read-only.
+@needs_site
+def test_a_dryrun_creature_parse_writes_no_rows(store):
     from pfsrd2.creatures import parse_creature
 
-    _parse(dryrun=True)
-    before = _rows(temp_store)
+    before = _rows(store)
+    parse_creature(str(_CREATURE), _options(True))
+    assert _rows(store) == before
+
+
+@needs_site
+def test_dryrun_template_and_family_parses_run_and_write_no_rows(store):
+    # Their change and ability passes write too; in a dry run they write the
+    # in-memory copy instead of failing or touching disk.
+    from pfsrd2.monster_family import parse_monster_family
+    from pfsrd2.monster_template import parse_monster_template
+
+    before = _rows(store)
+    parse_monster_template(str(_TEMPLATE), _options(True))
+    parse_monster_family(str(_FAMILY), _options(True))
+    assert _rows(store) == before
+
+
+@needs_site
+def test_a_real_parse_after_a_dryrun_in_the_same_process_writes(store, tmp_path):
+    from pfsrd2.creatures import parse_creature
+
+    parse_creature(str(_CREATURE), _options(True))
+    before = _rows(store)
     out = tmp_path / "out"
-    options = SimpleNamespace(
-        stdout=True, dryrun=False, skip_schema=True, subtype="creature", output=str(out)
-    )
-    parse_creature(str(_PAGE), options)
-    assert _rows(temp_store)["ability_records"] > before["ability_records"]
+    parse_creature(str(_CREATURE), _options(False, str(out)))
+    assert _rows(store)["ability_records"] > before["ability_records"]
     assert any(out.rglob("*.json"))
+
+
+def test_read_only_writes_go_to_a_copy_and_the_file_is_untouched(store):
+    before = _rows(store)
+    with enrichment_read_only(True):
+        conn = get_enrichment_db_connection()
+        upsert_creature_type(conn.cursor(), "scratch-only")
+        conn.commit()
+        conn.close()
+        again = get_enrichment_db_connection()  # same process, same copy
+        assert again.execute("SELECT COUNT(*) AS n FROM creature_types").fetchone()["n"] == 1
+        again.close()
+    assert _rows(store) == before
+
+
+def test_a_missing_store_is_not_created_by_a_dry_run(tmp_path, monkeypatch):
+    path = tmp_path / "absent.db"
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(path))
+    with enrichment_read_only(True):
+        get_enrichment_db_connection().close()
+    assert not path.exists()
+
+
+def test_the_scope_is_restored_even_after_an_error(store):
+    with pytest.raises(RuntimeError), enrichment_read_only(True):
+        raise RuntimeError
+    conn = get_enrichment_db_connection()
+    upsert_creature_type(conn.cursor(), "on-disk")
+    conn.commit()
+    conn.close()
+    assert _rows(store)["creature_types"] == 1

@@ -17,7 +17,6 @@ from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, extract_all
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
     add_review_reason,
-    enrichment_read_only,
     fetch_ability_by_hash,
     get_enrichment_db_connection,
     insert_ability_record,
@@ -691,34 +690,6 @@ def _enrich_abilities(abilities, conn, edition=None):
             main_conn.close()
 
 
-def ability_enrichment_read_only_pass(struct):
-    """Apply stored enrichment to a creature's abilities without writing the DB.
-
-    Used when the run is read-only (--dryrun, corpus conversions;
-    PFSRD2-Parser-adc2): the store is keyed on AoN abilities and AoN creature
-    ids, so such a run must never insert, refresh, stale or link. An ability
-    with no current enrichment is left as parsed.
-    """
-    conn = get_enrichment_db_connection()
-    main_conn = None
-    try:
-        curs = conn.cursor()
-        for _category, ability in _walk_abilities(struct):
-            existing = fetch_ability_by_hash(curs, compute_identity_hash(ability))
-            if existing is None:
-                continue
-            if existing["enriched_json"] and not existing["stale"]:
-                _merge_enrichment(ability, existing["enriched_json"])
-            if existing.get("is_uma"):
-                if main_conn is None:
-                    main_conn = get_db_connection(get_db_path("pfsrd2.db"))
-                _apply_uma_from_db(ability, main_conn.cursor(), edition=struct.get("edition"))
-    finally:
-        if main_conn is not None:
-            main_conn.close()
-        conn.close()
-
-
 def ability_enrichment_pass(struct, conn=None):
     """Populate the enrichment DB and apply enrichments to abilities.
 
@@ -729,8 +700,6 @@ def ability_enrichment_pass(struct, conn=None):
     If conn is provided, uses it (caller manages lifecycle).
     Otherwise opens and closes its own connection.
     """
-    if enrichment_read_only():
-        return ability_enrichment_read_only_pass(struct)
     meta = _get_creature_metadata(struct)
     owns_conn = conn is None
     if owns_conn:

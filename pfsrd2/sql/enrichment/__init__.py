@@ -7,6 +7,7 @@ main DB rebuilds. It has its own migration chain.
 import os
 import sqlite3
 import sys
+from contextlib import contextmanager
 
 # Re-export queries for convenient access
 from pfsrd2.sql.enrichment.queries import (  # noqa: F401
@@ -204,15 +205,39 @@ def _create_db_v_6(conn, curs, ver):
 # this process opens is then read-only, so no caller can write the shared store
 # from a run that promised not to write (PFSRD2-Parser-adc2).
 _READ_ONLY = False
+# While read-only, connections go to a process-private in-memory copy of the
+# store, made once per store path: every writer keeps working, and nothing
+# reaches the file on disk.
+_SCRATCH = {}
 
 
-def set_enrichment_read_only(flag):
+@contextmanager
+def enrichment_read_only(flag):
+    """Within the block, no enrichment write reaches disk if `flag` is set.
+
+    A --dryrun parse (and so every corpus conversion) runs inside this
+    (PFSRD2-Parser-adc2). The previous setting is restored afterwards, so it
+    can't leak into a later parse or a direct caller in the same process.
+    """
     global _READ_ONLY
-    _READ_ONLY = bool(flag)
+    previous, _READ_ONLY = _READ_ONLY, bool(flag)
+    try:
+        yield
+    finally:
+        _READ_ONLY = previous
 
 
-def enrichment_read_only():
-    return _READ_ONLY
+def _scratch_uri(db_path):
+    """Shared-cache in-memory copy of the store at db_path (empty if absent)."""
+    if db_path not in _SCRATCH:
+        uri = f"file:enrichment_scratch_{len(_SCRATCH)}?mode=memory&cache=shared"
+        anchor = sqlite3.connect(uri, uri=True)  # kept open: the copy lives while it does
+        if os.path.exists(db_path):
+            source = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+            source.backup(anchor)
+            source.close()
+        _SCRATCH[db_path] = (uri, anchor)
+    return _SCRATCH[db_path][0]
 
 
 def get_enrichment_db_connection(db_path=None):
@@ -222,17 +247,16 @@ def get_enrichment_db_connection(db_path=None):
     Uses WAL mode and a busy timeout so concurrent processes wait
     instead of failing with "database is locked".
     Pass db_path=":memory:" for testing.
+    Inside enrichment_read_only(True), returns a connection to an in-memory
+    copy instead, so writes never reach disk.
     """
     if db_path is None:
         db_path = _get_db_path()
     if _READ_ONLY and db_path != ":memory:":
-        # mode=ro: sqlite refuses any write; no migrations (they write)
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
-        conn.execute("PRAGMA busy_timeout=30000")
-        conn.row_factory = _dict_factory
-        return conn
-    conn = sqlite3.connect(db_path, timeout=30)
-    conn.execute("PRAGMA journal_mode=WAL")
+        conn = sqlite3.connect(_scratch_uri(db_path), uri=True, timeout=30)
+    else:
+        conn = sqlite3.connect(db_path, timeout=30)
+        conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=30000")
     curs = conn.cursor()
     try:

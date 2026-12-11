@@ -18,7 +18,7 @@ from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.enrichment import set_enrichment_read_only
+from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.files import char_replace, makedirs
@@ -41,10 +41,15 @@ from universal.utils import get_text, normalize_dashes, remove_empty_fields, str
 
 
 def parse_monster_family(filename, options):
+    # A dryrun never writes the enrichment store
+    with enrichment_read_only(options.dryrun):
+        return _parse_monster_family(filename, options)
+
+
+def _parse_monster_family(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
-    set_enrichment_read_only(getattr(options, "dryrun", False))  # PFSRD2-Parser-adc2
     details = parse_universal(
         filename,
         max_title=4,
