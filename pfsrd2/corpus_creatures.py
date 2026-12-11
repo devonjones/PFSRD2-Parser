@@ -68,22 +68,41 @@ def ledger_identity_aliases(ledger, code):
     return aliases
 
 
+# Standing identity rules: AoN's names use the straight apostrophe (36 of 37
+# names) and drop a block title's parenthetical ("Yamah (Spelldrinker
+# Azata)" -> "Yamah", every parenthetical title in wave 0). One-offs are
+# ledger aliases instead.
+_IDENTITY_RULES = [
+    ("identity-straight-apostrophe", "’", "'"),
+    ("identity-drop-parenthetical", r"\s*\([^)]*\)", ""),
+]
+
+
+def identity_name(name, counts):
+    for rule, pattern, repl in _IDENTITY_RULES:
+        new = re.sub(pattern, repl, name)
+        if new != name:
+            counts[rule] += 1
+            name = new
+    return name
+
+
 def identity_pass(struct, aliases, counts):
-    """game-id from the AoN identity when the ledger aliases the printed one.
+    """game-id from the creature's AoN identity, not its printed name/page.
 
     The record keeps its printed name and page; only the id follows the
-    identity, so a corpus record and the AoN record of a creature share it.
+    identity (standing rules, then any ledger alias), so a corpus record and
+    the AoN record of a creature share it.
     """
-    alias = aliases.get(struct["name"])
-    if not alias:
-        return
+    alias = aliases.get(struct["name"], {})
     source = dict(struct["sources"][0])
     if "page" in alias:
         source["page"] = int(alias["page"])
-    probe = {"name": alias.get("name", struct["name"]), "sources": [source]}
+    name = alias.get("name") or identity_name(struct["name"], counts)
+    probe = {"name": name, "sources": [source]}
     game_id_pass(probe)
     struct["game-id"] = probe["game-id"]
-    for entry in alias["ids"]:
+    for entry in alias.get("ids", []):
         counts[entry] += 1
 
 

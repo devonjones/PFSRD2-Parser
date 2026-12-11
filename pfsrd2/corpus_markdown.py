@@ -276,26 +276,11 @@ def _languages_first(lines, counts):
 
 
 # The book prints creature names in capitals, so their casing is ours to
-# choose: AoN's house style capitalises every space- or hyphen-separated part
-# except these particles ("Will-o'-Wisp", "Lord of the Dead"). A name the
-# convention gets wrong is a ledger alias, not a case here.
-_LOWER_PARTICLES = {"o", "of", "the", "and", "in"}
-
-
+# choose: title case, each part after a space, hyphen or "(" ("Will-O’-Wisp").
+# AoN capitalises particles about as often as not ("Weaver Of Webs", "Mage for
+# Hire"), so no convention matches it; its casing is a ledger identity alias.
 def _titlecase(name):
-    def part(word, first):
-        low = word.lower()
-        if not first and low.strip("’'") in _LOWER_PARTICLES:
-            return low
-        return low[:1].upper() + low[1:]
-
-    words = []
-    for i, word in enumerate(name.split()):
-        bits = re.split(r"(-)", word)
-        words.append(
-            "".join(b if b == "-" else part(b, i == 0 and k == 0) for k, b in enumerate(bits))
-        )
-    return " ".join(words)
+    return re.sub(r"(^|[\s(-])(\w)", lambda m: m[1] + m[2].upper(), " ".join(name.lower().split()))
 
 
 def _is_hanging(line):
