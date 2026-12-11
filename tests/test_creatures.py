@@ -11,6 +11,12 @@ from pfsrd2.creatures import (
     process_defense,
     split_stat_block_line,
 )
+from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
+    _CREATURE,
+    _options,
+    needs_site,
+    store,
+)
 from universal.attack import parse_attack_damage
 from universal.utils import parse_defense_line
 
@@ -285,6 +291,13 @@ class TestActionGlyphPass:
         # draconic_codex dragons carry '[Magical Tradition]' legitimately
         action_glyph_pass(_creature(_ability("[Magical Tradition] Breath", "text")))
 
+    @pytest.mark.parametrize("subtype", ["mythic_ability", "mythic_activation"])
+    def test_mythic_names_are_checked(self, subtype):
+        ability = _ability("Recall [reaction]")
+        ability["subtype"] = subtype
+        with pytest.raises(AssertionError, match="Action glyph in ability name"):
+            action_glyph_pass(_creature(ability))
+
     def test_nested_ability_is_checked(self):
         parent = _ability("Mutations", "text")
         parent["abilities"] = [_ability("Arm [free-action]")]
@@ -314,3 +327,14 @@ class TestContentFilterActionGlyphInLink:
             '(<a href="Traits.aspx?ID=654">occult</a>)'
         )
         _content_filter(soup)
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_parse_creature_runs_action_glyph_pass(monkeypatch):
+    import pfsrd2.creatures as creatures
+
+    seen = []
+    monkeypatch.setattr(creatures, "action_glyph_pass", seen.append)
+    struct = creatures.parse_creature(str(_CREATURE), _options(True))
+    assert seen == [struct]

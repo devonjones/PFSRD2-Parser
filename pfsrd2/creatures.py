@@ -69,7 +69,6 @@ from universal.universal import (
     source_pass,
     string_with_modifiers,
     string_with_modifiers_from_string_list,
-    test_key_is_value,
     walk,
 )
 from universal.utils import (
@@ -139,20 +138,21 @@ def _content_filter(soup):
 _ACTION_GLYPH_RE = re.compile(r"\[(reaction|free-action|one-action|two-actions|three-actions)")
 
 
-def action_glyph_pass(struct):
-    """Fail on an ability whose name swallowed an action glyph.
+_GLYPH_CHECKED_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
 
-    Ember Fox's '<b>Cloak in Embers [reaction</b> ]' parsed with no error into
-    an ability named 'Cloak in Embers [reaction' with text ']'
-    (PFSRD2-Parser-nq5j).
-    """
+
+def action_glyph_pass(struct):
+    """Fail on an ability whose name swallowed an action glyph or whose text is a lone ']'."""
+
+    def _is_checked(obj):
+        return isinstance(obj, dict) and obj.get("subtype") in _GLYPH_CHECKED_SUBTYPES
 
     def _check(ability, _parent):
         name = ability.get("name", "")
         assert not _ACTION_GLYPH_RE.search(name), f"Action glyph in ability name: {name}"
         assert ability.get("text", "").strip() != "]", f"Ability text is a lone ']': {name}"
 
-    walk(struct, test_key_is_value("subtype", "ability"), _check)
+    walk(struct, _is_checked, _check)
 
 
 def parse_creature(filename, options):
