@@ -22,4 +22,6 @@ else
 		fi
 	done
 fi
+# game_id_pass checks every source name against this registry (pfsrd2-2gs)
+"$BIN_DIR/pf2_build_source_registry" "$PF2_DATA_DIR"
 "$BIN_DIR/copy_schema.sh" source

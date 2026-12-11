@@ -1189,8 +1189,30 @@ def test_key_is_value(k, v):
     return test
 
 
+_SOURCE_NAMES = None
+
+
+def canonical_source_name(name):
+    """`name` if it is a registered source name; fails on anything else.
+
+    The registry is AoN's book names (pfsrd2/data/source_names.json, rebuilt
+    by pf2_run_sources.sh). game-id hashes the name, so a variant spelling
+    would silently mint a different id; it must fail here instead.
+    """
+    global _SOURCE_NAMES
+    if _SOURCE_NAMES is None:
+        from pfsrd2.data import get_data
+
+        _SOURCE_NAMES = frozenset(get_data("source_names.json"))
+    assert (
+        name in _SOURCE_NAMES
+    ), f"Unregistered source name {name!r}: not in pfsrd2/data/source_names.json"
+    return name
+
+
 def game_id_pass(struct):
     source = struct["sources"][0]
+    canonical_source_name(source["name"])
     name = struct["name"]
     pre_id = "{}: {}: {}".format(source["name"], source.get("page"), name)
     struct["game-id"] = md5(str.encode(pre_id)).hexdigest()
