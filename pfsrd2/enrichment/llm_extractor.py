@@ -22,6 +22,7 @@ from pfsrd2.enrichment.llm_cache import cache_get, cache_put, compute_prompt_has
 from pfsrd2.enrichment.regex_extractor import (
     _SHAPE_MAP,
     _resolve_damage_type,
+    drop_non_save_dcs,
     extract_damage,
     without_typical_totals,
 )
@@ -341,7 +342,7 @@ def extract_dc_structured(name, text, model=None):
         if entry.get("basic"):
             obj["basic"] = True
         out.append(obj)
-    return out or None
+    return drop_non_save_dcs(out, text) or None
 
 
 # Shapes the area schema accepts. "radius" is how the source usually writes a
@@ -641,7 +642,7 @@ def _parse_area_response(parts):
     return areas if areas else None
 
 
-def _parse_dc_response(parts, original_text=""):
+def _parse_dc_response(parts, original_text):
     """Parse DC response parts into structured save_dc objects.
 
     Validates extracted DCs against the original text to prevent
@@ -659,14 +660,8 @@ def _parse_dc_response(parts, original_text=""):
         "flat": "Flat Check",
     }
 
-    # Build set of DCs actually present in original text
-    valid_dcs = set()
-    if original_text:
-        for m in re.finditer(r"\bDC\s+(\d+)", original_text, re.I):
-            valid_dcs.add(int(m.group(1)))
-        # Also "DC to X is Y" and "DC of Y"
-        for m in re.finditer(r"\bDC\b.{0,50}?\b(\d+)\b", original_text, re.I):
-            valid_dcs.add(int(m.group(1)))
+    # An empty set rejects everything.
+    valid_dcs = _dcs_in(original_text)
 
     for part in parts:
         m = re.search(r"DC\s+(\d+)", part, re.I)
@@ -674,8 +669,7 @@ def _parse_dc_response(parts, original_text=""):
             continue
         dc_val = int(m.group(1))
 
-        # Validate against original text if available
-        if valid_dcs and dc_val not in valid_dcs:
+        if dc_val not in valid_dcs:
             continue
 
         lower = part.lower()
@@ -700,7 +694,7 @@ def _parse_dc_response(parts, original_text=""):
         if is_basic:
             result["basic"] = True
         saves.append(result)
-    return saves if saves else None
+    return drop_non_save_dcs(saves, original_text) or None
 
 
 def _parse_damage_response(parts):

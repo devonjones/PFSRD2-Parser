@@ -219,30 +219,27 @@ class TestDCLLM:
 
         return extract_dc_llm(name, text)
 
-    def test_escape_dc_from_text(self):
+    def test_escape_dc_is_not_a_save(self):
         result = self._extract(
             "Hurl Net",
             "On a hit, the target is flat-footed. " "The DC to Escape the net is 16.",
         )
-        assert result is not None
-        assert any(s["dc"] == 16 for s in result)
+        assert result is None
 
-    def test_skill_check_dc(self):
+    def test_skill_check_dc_is_not_a_save(self):
         result = self._extract(
             "Belly Grease",
             "The DC to Balance across the slime is 18.",
         )
-        assert result is not None
-        assert any(s["dc"] == 18 for s in result)
+        assert result is None
 
-    def test_dc_of_pattern(self):
+    def test_athletics_dc_of_is_not_a_save(self):
         result = self._extract(
             "Capsize",
             "must succeed at an Athletics check with a DC of 30 "
             "or the pilot's Sailing Lore DC, whichever is higher.",
         )
-        assert result is not None
-        assert any(s["dc"] == 30 for s in result)
+        assert result is None
 
     def test_conditional_dc_not_extracted(self):
         result = self._extract(
@@ -259,14 +256,13 @@ class TestDCLLM:
         )
         assert result is None
 
-    def test_administer_first_aid_dc(self):
+    def test_administer_first_aid_dc_is_not_a_save(self):
         result = self._extract(
             "Bloodbird",
             "It takes 2d6 persistent bleed damage. The DC to stop the "
             "bleeding using Administer First Aid is 35.",
         )
-        assert result is not None
-        assert any(s["dc"] == 35 for s in result)
+        assert result is None
 
 
 @skip_no_ollama
@@ -449,6 +445,35 @@ class TestParseDCResponse:
 
         result = _parse_dc_response(["DC 60"], "60-foot line (DC 26 basic Reflex)")
         assert result is None or not any(s["dc"] == 60 for s in result)
+
+    def test_no_printed_number_grounds_nothing(self):
+        # Fan Bolt prints "a DC Athletics check" with no number. An empty set
+        # of printed DCs used to skip the check, and the model's DC 10 (from
+        # the "-10-foot" penalty) went through.
+        from pfsrd2.enrichment.llm_extractor import _parse_dc_response
+
+        text = (
+            "The target takes a \u201310-foot status penalty to its swim Speed. A "
+            "creature can Interact to attempt a DC Athletics check, removing the "
+            "bolt on a success."
+        )
+        assert _parse_dc_response(["DC 10"], text) is None
+
+    def test_drops_skill_dc(self):
+        from pfsrd2.enrichment.llm_extractor import _parse_dc_response
+
+        text = "The DC to Balance across the slime is 18."
+        assert _parse_dc_response(["DC 18"], text) is None
+
+    def test_structured_path_drops_skill_dc(self, monkeypatch):
+        from pfsrd2.enrichment import llm_extractor
+
+        monkeypatch.setattr(llm_extractor, "_structured", lambda *a: {"saves": [{"dc": 30}]})
+        text = (
+            "must succeed at an Athletics check with a DC of 30 or the pilot's "
+            "Sailing Lore DC, whichever is higher."
+        )
+        assert llm_extractor.extract_dc_structured("Capsize", text) is None
 
     def test_deduplicates(self):
         from pfsrd2.enrichment.llm_extractor import _parse_dc_response
