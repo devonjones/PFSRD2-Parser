@@ -1,0 +1,1785 @@
+{
+  "standing_rules": [
+    {
+      "id": "pzo2102-skill-names-2019",
+      "book": "PZO2102",
+      "field": "statistics.skills[].name",
+      "printed_to_aon": {
+        "Craft": "Crafting",
+        "Intimidate": "Intimidation",
+        "Perform": "Performance"
+      },
+      "evidence": "PZO2102 PDF (created 2019-04-16, modified 2019-06-07; printing unknown, printings.tsv) prints 'Craft', 'Intimidate' and 'Perform' on Skills lines (e.g. Storm Giant: 'Perform +22'); AoN's Bestiary pages print Crafting, Intimidation and Performance, the skills' names. AoN lists no Bestiary errata, so the change is undated.",
+      "encoding": "The printed name is kept; it links to the AoN skill. The creatures covered are computed by each run."
+    },
+    {
+      "id": "pzo2102-trait-names-2019",
+      "book": "PZO2102",
+      "field": "traits[].name",
+      "printed_to_aon": {
+        "concentration": "concentrate",
+        "two-handed": "two-hand"
+      },
+      "evidence": "PZO2102 PDF prints '(concentration, divine, polymorph, transmutation)' (Voidworm, Naunet) and 'staff +6 (two-handed d8)' (Dhampir Wizard; 'two-handed 1d8', Tiefling Adept). The trait names are Concentrate and Two-Hand, as AoN prints them. AoN lists no Bestiary errata.",
+      "encoding": "The AoN trait name is written, because the trait object comes from the trait DB by name; the trait's value (d8) is kept. The creatures covered are computed by each run."
+    },
+    {
+      "id": "pzo2102-unprinted-ranks",
+      "book": "PZO2102",
+      "field": "spells[].spell_list[].level",
+      "printed_to_aon": {},
+      "evidence": "PZO2102 prints ritual lists and constant spells with no rank ('Divine Rituals DC 32; geas', Kolyarut; 'Constant speak with plants', Arboreal Regent). AoN prints a rank for both ('3rd geas'; 'Constant (4th) speak with plants'). AoN lists no Bestiary errata.",
+      "encoding": "As printed: level is left unset (constant stays true). 48e never imports AoN's rank; the 5wt reconciliation pass picks between them."
+    }
+  ],
+  "entries": [
+    {
+      "id": "pzo2102-adult-green-dragon-at-will",
+      "book": "PZO2102",
+      "creature": "Adult Green Dragon",
+      "field": "spells[].spell_list[]",
+      "printed": "**At Will** *charm*",
+      "aon": "<b>1st</b> <i>charm</i> (at will)",
+      "evidence": "PZO2102 pdf text: 'Arcane Innate Spells DC 32; 4th suggestion; 2nd entangle (x2); At Will charm'. AoN gives charm a rank of 1st and moves 'at will' into a parenthetical.",
+      "encoding": "As printed: a spell list with level_text 'At Will' and no level."
+    },
+    {
+      "id": "pzo2102-storm-giant-sense-motive",
+      "book": "PZO2102",
+      "creature": "Storm Giant",
+      "field": "statistics.skills[].name",
+      "printed": "Sense Motive",
+      "aon": null,
+      "evidence": "PZO2102 pdf text: 'Skills ... Intimidation +24, Perform +22, Sense Motive +24'. Sense Motive is a PF1 skill with no PF2 page; AoN's Storm Giant drops it.",
+      "encoding": "As printed: an unlinked skill 'Sense Motive' +24. Perform is handled by the pzo2102-skill-names-2019 standing rule."
+    },
+    {
+      "id": "pzo2102-vampire-spawn-rogue-identity",
+      "book": "PZO2102",
+      "creature": "Vampire Spawn Rogue",
+      "field": "identity.name",
+      "printed": "Vampire Spawn Rogue",
+      "aon": "Vampire Spawn",
+      "evidence": "PZO2102 printed 320: the entry heading is 'Vampire Spawn' and the stat block is titled 'VAMPIRE SPAWN ROGUE'. AoN (Bestiary pg. 320, aonid 399) names the creature 'Vampire Spawn', after the heading; elsewhere (Veiled Master) AoN takes the block title over the heading, so no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity (Devon: game-id is source-independent)."
+    },
+    {
+      "id": "pzo2102-veiled-master-identity-page",
+      "book": "PZO2102",
+      "creature": "Veiled Master",
+      "field": "identity.page",
+      "printed": "15",
+      "aon": "14",
+      "evidence": "PZO2102: the entry heading 'Veiled Master (Vidileth)' is on printed 14 and the stat block on printed 15. AoN (Bestiary pg. 14) cites the heading page here, but in every other heading/block page split in Bestiary 1 (Choral, Balisse, all the dragons) AoN cites the block page, so no print rule derives it.",
+      "encoding": "The record's sources[].page stays as printed (15); game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-vidileth-identity-page",
+      "book": "PZO12003",
+      "creature": "Vidileth",
+      "field": "identity.page",
+      "printed": "13",
+      "aon": "12",
+      "evidence": "PZO12003: the stat block is on printed 13. AoN (Monster Core pg. 12, aonid 2813) cites page 12. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-balisse-identity-page",
+      "book": "PZO12003",
+      "creature": "Balisse",
+      "field": "identity.page",
+      "printed": "16",
+      "aon": "15",
+      "evidence": "PZO12003: the stat block is on printed 16. AoN (Monster Core pg. 15, aonid 2816) cites page 15. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-tabellia-identity-page",
+      "book": "PZO12003",
+      "creature": "Tabellia",
+      "field": "identity.page",
+      "printed": "17",
+      "aon": "16",
+      "evidence": "PZO12003: the stat block is on printed 17. AoN (Monster Core pg. 16, aonid 2817) cites page 16. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-aesra-identity-page",
+      "book": "PZO12003",
+      "creature": "Aesra",
+      "field": "identity.page",
+      "printed": "28",
+      "aon": "27",
+      "evidence": "PZO12003: the stat block is on printed 28. AoN (Monster Core pg. 27, aonid 2834) cites page 27. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-dero-strangler-identity-page",
+      "book": "PZO12003",
+      "creature": "Dero Strangler",
+      "field": "identity.page",
+      "printed": "85",
+      "aon": "84",
+      "evidence": "PZO12003: the stat block is on printed 85. AoN (Monster Core pg. 84, aonid 2903) cites page 84. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-triceratops-identity-page",
+      "book": "PZO12003",
+      "creature": "Triceratops",
+      "field": "identity.page",
+      "printed": "100",
+      "aon": "99",
+      "evidence": "PZO12003: the stat block is on printed 100. AoN (Monster Core pg. 99, aonid 2921) cites page 99. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-brontosaurus-identity-page",
+      "book": "PZO12003",
+      "creature": "Brontosaurus",
+      "field": "identity.page",
+      "printed": "101",
+      "aon": "100",
+      "evidence": "PZO12003: the stat block is on printed 101. AoN (Monster Core pg. 100, aonid 2922) cites page 100. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-young-fortune-dragon-identity-page",
+      "book": "PZO12003",
+      "creature": "Young Fortune Dragon",
+      "field": "identity.page",
+      "printed": "117",
+      "aon": "116",
+      "evidence": "PZO12003: the stat block is on printed 117. AoN (Monster Core pg. 116, aonid 2944) cites page 116. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-phade-identity-page",
+      "book": "PZO12003",
+      "creature": "Phade",
+      "field": "identity.page",
+      "printed": "141",
+      "aon": "140",
+      "evidence": "PZO12003: the stat block is on printed 141. AoN (Monster Core pg. 140, aonid 2975) cites page 140. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-stone-mauler-identity-page",
+      "book": "PZO12003",
+      "creature": "Stone Mauler",
+      "field": "identity.page",
+      "printed": "143",
+      "aon": "142",
+      "evidence": "PZO12003: the stat block is on printed 143. AoN (Monster Core pg. 142, aonid 2979) cites page 142. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-firewyrm-identity-page",
+      "book": "PZO12003",
+      "creature": "Firewyrm",
+      "field": "identity.page",
+      "printed": "145",
+      "aon": "144",
+      "evidence": "PZO12003: the stat block is on printed 145. AoN (Monster Core pg. 144, aonid 2983) cites page 144. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-quatoid-identity-page",
+      "book": "PZO12003",
+      "creature": "Quatoid",
+      "field": "identity.page",
+      "printed": "149",
+      "aon": "148",
+      "evidence": "PZO12003: the stat block is on printed 149. AoN (Monster Core pg. 148, aonid 2991) cites page 148. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-stone-giant-identity-page",
+      "book": "PZO12003",
+      "creature": "Stone Giant",
+      "field": "identity.page",
+      "printed": "165",
+      "aon": "164",
+      "evidence": "PZO12003: the stat block is on printed 165. AoN (Monster Core pg. 164, aonid 3012) cites page 164. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-frost-giant-identity-page",
+      "book": "PZO12003",
+      "creature": "Frost Giant",
+      "field": "identity.page",
+      "printed": "166",
+      "aon": "165",
+      "evidence": "PZO12003: the stat block is on printed 166. AoN (Monster Core pg. 165, aonid 3013) cites page 165. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-pugwampi-identity-page",
+      "book": "PZO12003",
+      "creature": "Pugwampi",
+      "field": "identity.page",
+      "printed": "181",
+      "aon": "180",
+      "evidence": "PZO12003: the stat block is on printed 181. AoN (Monster Core pg. 180, aonid 3032) cites page 180. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-hryngar-bombardier-identity-page",
+      "book": "PZO12003",
+      "creature": "Hryngar Bombardier",
+      "field": "identity.page",
+      "printed": "203",
+      "aon": "202",
+      "evidence": "PZO12003: the stat block is on printed 203. AoN (Monster Core pg. 202, aonid 3062) cites page 202. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-kobold-scout-identity-page",
+      "book": "PZO12003",
+      "creature": "Kobold Scout",
+      "field": "identity.page",
+      "printed": "211",
+      "aon": "210",
+      "evidence": "PZO12003: the stat block is on printed 211. AoN (Monster Core pg. 210, aonid 3073) cites page 210. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-giant-monitor-lizard-identity-page",
+      "book": "PZO12003",
+      "creature": "Giant Monitor Lizard",
+      "field": "identity.page",
+      "printed": "225",
+      "aon": "224",
+      "evidence": "PZO12003: the stat block is on printed 225. AoN (Monster Core pg. 224, aonid 3088) cites page 224. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-norn-identity-page",
+      "book": "PZO12003",
+      "creature": "Norn",
+      "field": "identity.page",
+      "printed": "241",
+      "aon": "240",
+      "evidence": "PZO12003: the stat block is on printed 241. AoN (Monster Core pg. 240, aonid 3108) cites page 240. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-dryad-identity-page",
+      "book": "PZO12003",
+      "creature": "Dryad",
+      "field": "identity.page",
+      "printed": "245",
+      "aon": "244",
+      "evidence": "PZO12003: the stat block is on printed 245. AoN (Monster Core pg. 244, aonid 3112) cites page 244. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-ogre-glutton-identity-page",
+      "book": "PZO12003",
+      "creature": "Ogre Glutton",
+      "field": "identity.page",
+      "printed": "251",
+      "aon": "250",
+      "evidence": "PZO12003: the stat block is on printed 251. AoN (Monster Core pg. 250, aonid 3119) cites page 250. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-island-oni-identity-page",
+      "book": "PZO12003",
+      "creature": "Island Oni",
+      "field": "identity.page",
+      "printed": "255",
+      "aon": "254",
+      "evidence": "PZO12003: the stat block is on printed 255. AoN (Monster Core pg. 254, aonid 3124) cites page 254. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-pitborn-adept-identity-page",
+      "book": "PZO12003",
+      "creature": "Pitborn Adept",
+      "field": "identity.page",
+      "printed": "267",
+      "aon": "266",
+      "evidence": "PZO12003: the stat block is on printed 267. AoN (Monster Core pg. 266, aonid 3140) cites page 266. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-keketar-identity-page",
+      "book": "PZO12003",
+      "creature": "Keketar",
+      "field": "identity.page",
+      "printed": "273",
+      "aon": "272",
+      "evidence": "PZO12003: the stat block is on printed 273. AoN (Monster Core pg. 272, aonid 3146) cites page 272. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-augnagar-identity-page",
+      "book": "PZO12003",
+      "creature": "Augnagar",
+      "field": "identity.page",
+      "printed": "282",
+      "aon": "281",
+      "evidence": "PZO12003: the stat block is on printed 282. AoN (Monster Core pg. 281, aonid 3156) cites page 281. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-zyss-serpentfolk-identity-page",
+      "book": "PZO12003",
+      "creature": "Zyss Serpentfolk",
+      "field": "identity.page",
+      "printed": "303",
+      "aon": "302",
+      "evidence": "PZO12003: the stat block is on printed 303. AoN (Monster Core pg. 302, aonid 3181) cites page 302. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12005-warden-of-caverns-and-burrows-identity-name",
+      "book": "PZO12005",
+      "creature": "Warden Of Caverns And Burrows",
+      "field": "identity.name",
+      "printed": "Warden Of Caverns And Burrows",
+      "aon": "Warden of Caverns and Burrows",
+      "evidence": "PZO12005 printed 203: the stat block is titled 'WARDEN OF CAVERNS AND BURROWS'. AoN (Howl of the Wild pg. 203, aonid 3325) names it 'Warden of Caverns and Burrows': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12005-warden-of-forests-and-meadows-identity-name",
+      "book": "PZO12005",
+      "creature": "Warden Of Forests And Meadows",
+      "field": "identity.name",
+      "printed": "Warden Of Forests And Meadows",
+      "aon": "Warden of Forests and Meadows",
+      "evidence": "PZO12005 printed 205: the stat block is titled 'WARDEN OF FORESTS AND MEADOWS'. AoN (Howl of the Wild pg. 205, aonid 3326) names it 'Warden of Forests and Meadows': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12005-warden-of-ocean-and-rivers-identity-name",
+      "book": "PZO12005",
+      "creature": "Warden Of Ocean And Rivers",
+      "field": "identity.name",
+      "printed": "Warden Of Ocean And Rivers",
+      "aon": "Warden of Ocean and Rivers",
+      "evidence": "PZO12005 printed 207: the stat block is titled 'WARDEN OF OCEAN AND RIVERS'. AoN (Howl of the Wild pg. 207, aonid 3327) names it 'Warden of Ocean and Rivers': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12005-warden-of-peaks-and-skies-identity-name",
+      "book": "PZO12005",
+      "creature": "Warden Of Peaks And Skies",
+      "field": "identity.name",
+      "printed": "Warden Of Peaks And Skies",
+      "aon": "Warden of Peaks and Skies",
+      "evidence": "PZO12005 printed 209: the stat block is titled 'WARDEN OF PEAKS AND SKIES'. AoN (Howl of the Wild pg. 209, aonid 3328) names it 'Warden of Peaks and Skies': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12006-oliphaunt-of-jandelay-identity-name",
+      "book": "PZO12006",
+      "creature": "Oliphaunt Of Jandelay",
+      "field": "identity.name",
+      "printed": "Oliphaunt Of Jandelay",
+      "aon": "Oliphaunt of Jandelay",
+      "evidence": "PZO12006 printed 195: the stat block is titled 'OLIPHAUNT OF JANDELAY'. AoN (War of Immortals pg. 195, aonid 3407) names it 'Oliphaunt of Jandelay': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-master-of-disguise-identity-page",
+      "book": "PZO12007",
+      "creature": "Master Of Disguise",
+      "field": "identity.page",
+      "printed": "23",
+      "aon": "22",
+      "evidence": "PZO12007: the stat block is on printed 23. AoN (NPC Core pg. 22, aonid 3433) cites page 22. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-pilgrim-of-irori-identity-name",
+      "book": "PZO12007",
+      "creature": "Pilgrim Of Irori",
+      "field": "identity.name",
+      "printed": "Pilgrim Of Irori",
+      "aon": "Pilgrim of Irori",
+      "evidence": "PZO12007 printed 28: the stat block is titled 'PILGRIM OF IRORI'. AoN (NPC Core pg. 28, aonid 3437) names it 'Pilgrim of Irori': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-abbot-of-abadar-identity-name",
+      "book": "PZO12007",
+      "creature": "Abbot Of Abadar",
+      "field": "identity.name",
+      "printed": "Abbot Of Abadar",
+      "aon": "Abbot of Abadar",
+      "evidence": "PZO12007 printed 29: the stat block is titled 'ABBOT OF ABADAR'. AoN (NPC Core pg. 28, aonid 3439) names it 'Abbot of Abadar': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-abbot-of-abadar-identity-page",
+      "book": "PZO12007",
+      "creature": "Abbot Of Abadar",
+      "field": "identity.page",
+      "printed": "29",
+      "aon": "28",
+      "evidence": "PZO12007: the stat block is on printed 29. AoN (NPC Core pg. 28, aonid 3439) cites page 28. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-acolyte-of-iomedae-identity-name",
+      "book": "PZO12007",
+      "creature": "Acolyte Of Iomedae",
+      "field": "identity.name",
+      "printed": "Acolyte Of Iomedae",
+      "aon": "Acolyte of Iomedae",
+      "evidence": "PZO12007 printed 29: the stat block is titled 'ACOLYTE OF IOMEDAE'. AoN (NPC Core pg. 29, aonid 3440) names it 'Acolyte of Iomedae': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-blasphemer-of-zon-kuthon-identity-name",
+      "book": "PZO12007",
+      "creature": "Blasphemer Of Zon-Kuthon",
+      "field": "identity.name",
+      "printed": "Blasphemer Of Zon-Kuthon",
+      "aon": "Blasphemer of Zon-Kuthon",
+      "evidence": "PZO12007 printed 29: the stat block is titled 'BLASPHEMER OF ZON-KUTHON'. AoN (NPC Core pg. 29, aonid 3441) names it 'Blasphemer of Zon-Kuthon': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-sibyl-identity-page",
+      "book": "PZO12007",
+      "creature": "Sibyl",
+      "field": "identity.page",
+      "printed": "31",
+      "aon": "30",
+      "evidence": "PZO12007: the stat block is on printed 31. AoN (NPC Core pg. 30, aonid 3443) cites page 30. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-zealot-of-asmodeus-identity-name",
+      "book": "PZO12007",
+      "creature": "Zealot Of Asmodeus",
+      "field": "identity.name",
+      "printed": "Zealot Of Asmodeus",
+      "aon": "Zealot of Asmodeus",
+      "evidence": "PZO12007 printed 31: the stat block is titled 'ZEALOT OF ASMODEUS'. AoN (NPC Core pg. 31, aonid 3444) names it 'Zealot of Asmodeus': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-priest-of-sarenrae-identity-name",
+      "book": "PZO12007",
+      "creature": "Priest Of Sarenrae",
+      "field": "identity.name",
+      "printed": "Priest Of Sarenrae",
+      "aon": "Priest of Sarenrae",
+      "evidence": "PZO12007 printed 32: the stat block is titled 'PRIEST OF SARENRAE'. AoN (NPC Core pg. 32, aonid 3445) names it 'Priest of Sarenrae': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-champion-of-shelyn-identity-name",
+      "book": "PZO12007",
+      "creature": "Champion Of Shelyn",
+      "field": "identity.name",
+      "printed": "Champion Of Shelyn",
+      "aon": "Champion of Shelyn",
+      "evidence": "PZO12007 printed 33: the stat block is titled 'CHAMPION OF SHELYN'. AoN (NPC Core pg. 32, aonid 3446) names it 'Champion of Shelyn': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-high-priest-of-pharasma-identity-name",
+      "book": "PZO12007",
+      "creature": "High Priest Of Pharasma",
+      "field": "identity.name",
+      "printed": "High Priest Of Pharasma",
+      "aon": "High Priest of Pharasma",
+      "evidence": "PZO12007 printed 33: the stat block is titled 'HIGH PRIEST OF PHARASMA'. AoN (NPC Core pg. 33, aonid 3447) names it 'High Priest of Pharasma': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-traveling-priest-of-desna-identity-name",
+      "book": "PZO12007",
+      "creature": "Traveling Priest Of Desna",
+      "field": "identity.name",
+      "printed": "Traveling Priest Of Desna",
+      "aon": "Traveling Priest of Desna",
+      "evidence": "PZO12007 printed 34: the stat block is titled 'TRAVELING PRIEST OF DESNA'. AoN (NPC Core pg. 34, aonid 3448) names it 'Traveling Priest of Desna': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-deific-champion-of-iomedae-identity-name",
+      "book": "PZO12007",
+      "creature": "Deific Champion Of Iomedae",
+      "field": "identity.name",
+      "printed": "Deific Champion Of Iomedae",
+      "aon": "Deific Champion of Iomedae",
+      "evidence": "PZO12007 printed 36: the stat block is titled 'DEIFIC CHAMPION OF IOMEDAE'. AoN (NPC Core pg. 36, aonid 3450) names it 'Deific Champion of Iomedae': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-deific-vessel-of-urgathoa-identity-name",
+      "book": "PZO12007",
+      "creature": "Deific Vessel Of Urgathoa",
+      "field": "identity.name",
+      "printed": "Deific Vessel Of Urgathoa",
+      "aon": "Deific Vessel of Urgathoa",
+      "evidence": "PZO12007 printed 37: the stat block is titled 'DEIFIC VESSEL OF URGATHOA'. AoN (NPC Core pg. 37, aonid 3451) names it 'Deific Vessel of Urgathoa': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-prisoner-identity-page",
+      "book": "PZO12007",
+      "creature": "Prisoner",
+      "field": "identity.page",
+      "printed": "41",
+      "aon": "40",
+      "evidence": "PZO12007: the stat block is on printed 41. AoN (NPC Core pg. 40, aonid 3454) cites page 40. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-local-herbalist-identity-page",
+      "book": "PZO12007",
+      "creature": "Local Herbalist",
+      "field": "identity.page",
+      "printed": "61",
+      "aon": "60",
+      "evidence": "PZO12007: the stat block is on printed 61. AoN (NPC Core pg. 60, aonid 3481) cites page 60. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-construction-worker-identity-page",
+      "book": "PZO12007",
+      "creature": "Construction Worker",
+      "field": "identity.page",
+      "printed": "71",
+      "aon": "70",
+      "evidence": "PZO12007: the stat block is on printed 71. AoN (NPC Core pg. 70, aonid 3498) cites page 70. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-bounty-hunter-identity-page",
+      "book": "PZO12007",
+      "creature": "Bounty Hunter",
+      "field": "identity.page",
+      "printed": "83",
+      "aon": "82",
+      "evidence": "PZO12007: the stat block is on printed 83. AoN (NPC Core pg. 82, aonid 3515) cites page 82. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-line-infantry-identity-page",
+      "book": "PZO12007",
+      "creature": "Line Infantry",
+      "field": "identity.page",
+      "printed": "91",
+      "aon": "90",
+      "evidence": "PZO12007: the stat block is on printed 91. AoN (NPC Core pg. 90, aonid 3526) cites page 90. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-captain-of-the-guard-identity-name",
+      "book": "PZO12007",
+      "creature": "Captain Of The Guard",
+      "field": "identity.name",
+      "printed": "Captain Of The Guard",
+      "aon": "Captain of the Guard",
+      "evidence": "PZO12007 printed 115: the stat block is titled 'CAPTAIN OF THE GUARD'. AoN (NPC Core pg. 115, aonid 3560) names it 'Captain of the Guard': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-druid-initiate-identity-page",
+      "book": "PZO12007",
+      "creature": "Druid Initiate",
+      "field": "identity.page",
+      "printed": "132",
+      "aon": "547",
+      "evidence": "PZO12007: the stat block is on printed 132. AoN (NPC Core pg. 547, aonid 3580) cites page 547. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-champion-of-rovagug-identity-name",
+      "book": "PZO12007",
+      "creature": "Champion Of Rovagug",
+      "field": "identity.name",
+      "printed": "Champion Of Rovagug",
+      "aon": "Champion of Rovagug",
+      "evidence": "PZO12007 printed 156: the stat block is titled 'CHAMPION OF ROVAGUG'. AoN (NPC Core pg. 156, aonid 3613) names it 'Champion of Rovagug': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12008-deinonychus-pack-identity-page",
+      "book": "PZO12008",
+      "creature": "Deinonychus Pack",
+      "field": "identity.page",
+      "printed": "177",
+      "aon": "175",
+      "evidence": "PZO12008: the stat block is on printed 177. AoN (Battlecry! pg. 175, aonid 3909) cites page 175. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12008-omox-slime-pool-identity-page",
+      "book": "PZO12008",
+      "creature": "Omox Slime Pool",
+      "field": "identity.page",
+      "printed": "187",
+      "aon": "186",
+      "evidence": "PZO12008: the stat block is on printed 187. AoN (Battlecry! pg. 186, aonid 3930) cites page 186. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-venator-identity-page",
+      "book": "PZO12009",
+      "creature": "Venator",
+      "field": "identity.page",
+      "printed": "12",
+      "aon": "11",
+      "evidence": "PZO12009: the stat block is on printed 12. AoN (Monster Core 2 pg. 11, aonid 4014) cites page 11. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-bythos-identity-page",
+      "book": "PZO12009",
+      "creature": "Bythos",
+      "field": "identity.page",
+      "printed": "13",
+      "aon": "12",
+      "evidence": "PZO12009: the stat block is on printed 13. AoN (Monster Core 2 pg. 12, aonid 4015) cites page 12. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-draconal-identity-page",
+      "book": "PZO12009",
+      "creature": "Draconal",
+      "field": "identity.page",
+      "printed": "19",
+      "aon": "18",
+      "evidence": "PZO12009: the stat block is on printed 19. AoN (Monster Core 2 pg. 18, aonid 4021) cites page 18. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-tennin-identity-page",
+      "book": "PZO12009",
+      "creature": "Tennin",
+      "field": "identity.page",
+      "printed": "27",
+      "aon": "26",
+      "evidence": "PZO12009: the stat block is on printed 27. AoN (Monster Core 2 pg. 26, aonid 4029) cites page 26. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-arboreal-archive-identity-page",
+      "book": "PZO12009",
+      "creature": "Arboreal Archive",
+      "field": "identity.page",
+      "printed": "35",
+      "aon": "34",
+      "evidence": "PZO12009: the stat block is on printed 35. AoN (Monster Core 2 pg. 34, aonid 4063) cites page 34. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-phasmadaemon-identity-page",
+      "book": "PZO12009",
+      "creature": "Phasmadaemon",
+      "field": "identity.page",
+      "printed": "82",
+      "aon": "81",
+      "evidence": "PZO12009: the stat block is on printed 82. AoN (Monster Core 2 pg. 81, aonid 4308) cites page 81. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-obcisidaemon-identity-page",
+      "book": "PZO12009",
+      "creature": "Obcisidaemon",
+      "field": "identity.page",
+      "printed": "83",
+      "aon": "82",
+      "evidence": "PZO12009: the stat block is on printed 83. AoN (Monster Core 2 pg. 82, aonid 4309) cites page 82. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-vloriak-identity-page",
+      "book": "PZO12009",
+      "creature": "Vloriak",
+      "field": "identity.page",
+      "printed": "92",
+      "aon": "91",
+      "evidence": "PZO12009: the stat block is on printed 92. AoN (Monster Core 2 pg. 91, aonid 4319) cites page 91. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-kithangian-identity-page",
+      "book": "PZO12009",
+      "creature": "Kithangian",
+      "field": "identity.page",
+      "printed": "93",
+      "aon": "92",
+      "evidence": "PZO12009: the stat block is on printed 93. AoN (Monster Core 2 pg. 92, aonid 4320) cites page 92. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-katpaskir-identity-page",
+      "book": "PZO12009",
+      "creature": "Katpaskir",
+      "field": "identity.page",
+      "printed": "95",
+      "aon": "94",
+      "evidence": "PZO12009: the stat block is on printed 95. AoN (Monster Core 2 pg. 94, aonid 4322) cites page 94. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-ayngavhaul-identity-page",
+      "book": "PZO12009",
+      "creature": "Ayngavhaul",
+      "field": "identity.page",
+      "printed": "102",
+      "aon": "101",
+      "evidence": "PZO12009: the stat block is on printed 102. AoN (Monster Core 2 pg. 101, aonid 4329) cites page 101. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-velociraptor-pack-identity-page",
+      "book": "PZO12009",
+      "creature": "Velociraptor Pack",
+      "field": "identity.page",
+      "printed": "107",
+      "aon": "106",
+      "evidence": "PZO12009: the stat block is on printed 107. AoN (Monster Core 2 pg. 106, aonid 4334) cites page 106. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-spinosaurus-identity-page",
+      "book": "PZO12009",
+      "creature": "Spinosaurus",
+      "field": "identity.page",
+      "printed": "109",
+      "aon": "108",
+      "evidence": "PZO12009: the stat block is on printed 109. AoN (Monster Core 2 pg. 108, aonid 4337) cites page 108. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-young-whisper-dragon-identity-page",
+      "book": "PZO12009",
+      "creature": "Young Whisper Dragon",
+      "field": "identity.page",
+      "printed": "134",
+      "aon": "133",
+      "evidence": "PZO12009: the stat block is on printed 134. AoN (Monster Core 2 pg. 133, aonid 4366) cites page 133. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-sand-sentry-identity-page",
+      "book": "PZO12009",
+      "creature": "Sand Sentry",
+      "field": "identity.page",
+      "printed": "147",
+      "aon": "146",
+      "evidence": "PZO12009: the stat block is on printed 147. AoN (Monster Core 2 pg. 146, aonid 4384) cites page 146. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-earth-wisp-identity-page",
+      "book": "PZO12009",
+      "creature": "Earth Wisp",
+      "field": "identity.page",
+      "printed": "153",
+      "aon": "152",
+      "evidence": "PZO12009: the stat block is on printed 153. AoN (Monster Core 2 pg. 152, aonid 4395) cites page 152. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-desert-giant-identity-page",
+      "book": "PZO12009",
+      "creature": "Desert Giant",
+      "field": "identity.page",
+      "printed": "163",
+      "aon": "162",
+      "evidence": "PZO12009: the stat block is on printed 163. AoN (Monster Core 2 pg. 162, aonid 4409) cites page 162. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-grioth-scout-identity-page",
+      "book": "PZO12009",
+      "creature": "Grioth Scout",
+      "field": "identity.page",
+      "printed": "178",
+      "aon": "179",
+      "evidence": "PZO12009: the stat block is on printed 178. AoN (Monster Core 2 pg. 179, aonid 4425) cites page 179. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-stone-lion-cub-identity-page",
+      "book": "PZO12009",
+      "creature": "Stone Lion Cub",
+      "field": "identity.page",
+      "printed": "182",
+      "aon": "2",
+      "evidence": "PZO12009: the stat block is on printed 182. AoN (Monster Core 2 pg. 2, aonid 4429) cites page 2. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-hound-of-tindalos-identity-page",
+      "book": "PZO12009",
+      "creature": "Hound Of Tindalos",
+      "field": "identity.page",
+      "printed": "193",
+      "aon": "183",
+      "evidence": "PZO12009: the stat block is on printed 193. AoN (Monster Core 2 pg. 183, aonid 4623) cites page 183. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-dvorovoi-identity-page",
+      "book": "PZO12009",
+      "creature": "Dvorovoi",
+      "field": "identity.page",
+      "printed": "195",
+      "aon": "194",
+      "evidence": "PZO12009: the stat block is on printed 195. AoN (Monster Core 2 pg. 194, aonid 4442) cites page 194. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-tiger-topiary-identity-page",
+      "book": "PZO12009",
+      "creature": "Tiger Topiary",
+      "field": "identity.page",
+      "printed": "215",
+      "aon": "214",
+      "evidence": "PZO12009: the stat block is on printed 215. AoN (Monster Core 2 pg. 214, aonid 4465) cites page 214. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-hesperid-identity-page",
+      "book": "PZO12009",
+      "creature": "Hesperid",
+      "field": "identity.page",
+      "printed": "237",
+      "aon": "236",
+      "evidence": "PZO12009: the stat block is on printed 237. AoN (Monster Core 2 pg. 236, aonid 4491) cites page 236. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-slime-mold-identity-page",
+      "book": "PZO12009",
+      "creature": "Slime Mold",
+      "field": "identity.page",
+      "printed": "242",
+      "aon": "241",
+      "evidence": "PZO12009: the stat block is on printed 242. AoN (Monster Core 2 pg. 241, aonid 4497) cites page 241. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-wihsaak-identity-page",
+      "book": "PZO12009",
+      "creature": "Wihsaak",
+      "field": "identity.page",
+      "printed": "276",
+      "aon": "275",
+      "evidence": "PZO12009: the stat block is on printed 276. AoN (Monster Core 2 pg. 275, aonid 4535) cites page 275. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-viper-swarm-identity-page",
+      "book": "PZO12009",
+      "creature": "Viper Swarm",
+      "field": "identity.page",
+      "printed": "295",
+      "aon": "294",
+      "evidence": "PZO12009: the stat block is on printed 295. AoN (Monster Core 2 pg. 294, aonid 4555) cites page 294. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-thanatotic-titan-identity-page",
+      "book": "PZO12009",
+      "creature": "Thanatotic Titan",
+      "field": "identity.page",
+      "printed": "321",
+      "aon": "320",
+      "evidence": "PZO12009: the stat block is on printed 321. AoN (Monster Core 2 pg. 320, aonid 4582) cites page 320. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-danava-titan-identity-page",
+      "book": "PZO12009",
+      "creature": "Danava Titan",
+      "field": "identity.page",
+      "printed": "322",
+      "aon": "321",
+      "evidence": "PZO12009: the stat block is on printed 322. AoN (Monster Core 2 pg. 321, aonid 4583) cites page 321. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-hekatonkheires-titan-identity-page",
+      "book": "PZO12009",
+      "creature": "Hekatonkheires Titan",
+      "field": "identity.page",
+      "printed": "323",
+      "aon": "322",
+      "evidence": "PZO12009: the stat block is on printed 323. AoN (Monster Core 2 pg. 322, aonid 4584) cites page 322. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-cavern-troll-identity-page",
+      "book": "PZO12009",
+      "creature": "Cavern Troll",
+      "field": "identity.page",
+      "printed": "329",
+      "aon": "328",
+      "evidence": "PZO12009: the stat block is on printed 329. AoN (Monster Core 2 pg. 328, aonid 4592) cites page 328. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-two-headed-troll-identity-page",
+      "book": "PZO12009",
+      "creature": "Two-Headed Troll",
+      "field": "identity.page",
+      "printed": "330",
+      "aon": "329",
+      "evidence": "PZO12009: the stat block is on printed 330. AoN (Monster Core 2 pg. 329, aonid 4593) cites page 329. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-jotund-troll-identity-page",
+      "book": "PZO12009",
+      "creature": "Jotund Troll",
+      "field": "identity.page",
+      "printed": "331",
+      "aon": "330",
+      "evidence": "PZO12009: the stat block is on printed 331. AoN (Monster Core 2 pg. 330, aonid 4594) cites page 330. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-interlocutor-identity-page",
+      "book": "PZO12009",
+      "creature": "Interlocutor",
+      "field": "identity.page",
+      "printed": "348",
+      "aon": "347",
+      "evidence": "PZO12009: the stat block is on printed 348. AoN (Monster Core 2 pg. 347, aonid 4610) cites page 347. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-eremite-identity-page",
+      "book": "PZO12009",
+      "creature": "Eremite",
+      "field": "identity.page",
+      "printed": "349",
+      "aon": "348",
+      "evidence": "PZO12009: the stat block is on printed 349. AoN (Monster Core 2 pg. 348, aonid 4611) cites page 348. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-vishkanya-infiltrator-identity-page",
+      "book": "PZO12009",
+      "creature": "Vishkanya Infiltrator",
+      "field": "identity.page",
+      "printed": "351",
+      "aon": "3",
+      "evidence": "PZO12009: the stat block is on printed 351. AoN (Monster Core 2 pg. 3, aonid 4613) cites page 3. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12009-sulfur-zombie-identity-page",
+      "book": "PZO12009",
+      "creature": "Sulfur Zombie",
+      "field": "identity.page",
+      "printed": "359",
+      "aon": "358",
+      "evidence": "PZO12009: the stat block is on printed 359. AoN (Monster Core 2 pg. 358, aonid 4621) cites page 358. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12012-the-morrowkin-identity-name",
+      "book": "PZO12012",
+      "creature": "The Morrowkin",
+      "field": "identity.name",
+      "printed": "The Morrowkin",
+      "aon": "Morrowkin",
+      "evidence": "PZO12012 printed 192: the stat block is titled 'THE MORROWKIN'. AoN (Dark Archive pg. 192, aonid 2038) names it 'Morrowkin': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12012-k-h-w-s-echo-identity-name",
+      "book": "PZO12012",
+      "creature": "K.h.w.’s Echo",
+      "field": "identity.name",
+      "printed": "K.h.w.’s Echo",
+      "aon": "K.H.W.'s Echo",
+      "evidence": "PZO12012 printed 214: the stat block is titled 'K.H.W.’S ECHO'. AoN (Dark Archive pg. 214, aonid 2039) names it 'K.H.W.'s Echo': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2102-will-o-wisp-identity-name",
+      "book": "PZO2102",
+      "creature": "Will-O’-Wisp",
+      "field": "identity.name",
+      "printed": "Will-O’-Wisp",
+      "aon": "Will-o’-Wisp",
+      "evidence": "PZO2102 printed 333: the stat block is titled 'WILL-O’-WISP'. AoN (Bestiary pg. 333, aonid 414) names it 'Will-o’-Wisp': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2103-acolyte-of-nethys-identity-name",
+      "book": "PZO2103",
+      "creature": "Acolyte Of Nethys",
+      "field": "identity.name",
+      "printed": "Acolyte Of Nethys",
+      "aon": "Acolyte of Nethys",
+      "evidence": "PZO2103 printed 212: the stat block is titled 'ACOLYTE OF NETHYS'. AoN (Gamemastery Guide pg. 212, aonid 893) names it 'Acolyte of Nethys': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2103-zealot-of-asmodeus-identity-name",
+      "book": "PZO2103",
+      "creature": "Zealot Of Asmodeus",
+      "field": "identity.name",
+      "printed": "Zealot Of Asmodeus",
+      "aon": "Zealot of Asmodeus",
+      "evidence": "PZO2103 printed 213: the stat block is titled 'ZEALOT OF ASMODEUS'. AoN (Gamemastery Guide pg. 213, aonid 895) names it 'Zealot of Asmodeus': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2103-priest-of-pharasma-identity-name",
+      "book": "PZO2103",
+      "creature": "Priest Of Pharasma",
+      "field": "identity.name",
+      "printed": "Priest Of Pharasma",
+      "aon": "Priest of Pharasma",
+      "evidence": "PZO2103 printed 213: the stat block is titled 'PRIEST OF PHARASMA'. AoN (Gamemastery Guide pg. 213, aonid 896) names it 'Priest of Pharasma': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2103-mage-for-hire-identity-name",
+      "book": "PZO2103",
+      "creature": "Mage For Hire",
+      "field": "identity.name",
+      "printed": "Mage For Hire",
+      "aon": "Mage for Hire",
+      "evidence": "PZO2103 printed 226: the stat block is titled 'MAGE FOR HIRE'. AoN (Gamemastery Guide pg. 226, aonid 922) names it 'Mage for Hire': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2103-captain-of-the-guard-identity-name",
+      "book": "PZO2103",
+      "creature": "Captain Of The Guard",
+      "field": "identity.name",
+      "printed": "Captain Of The Guard",
+      "aon": "Captain of the Guard",
+      "evidence": "PZO2103 printed 234: the stat block is titled 'CAPTAIN OF THE GUARD'. AoN (Gamemastery Guide pg. 234, aonid 937) names it 'Captain of the Guard': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-planetar-identity-page",
+      "book": "PZO2104",
+      "creature": "Planetar",
+      "field": "identity.page",
+      "printed": "16",
+      "aon": "15",
+      "evidence": "PZO2104: the stat block is on printed 16. AoN (Bestiary 2 pg. 15, aonid 544) cites page 15. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-star-archon-identity-page",
+      "book": "PZO2104",
+      "creature": "Star Archon",
+      "field": "identity.page",
+      "printed": "24",
+      "aon": "23",
+      "evidence": "PZO2104: the stat block is on printed 24. AoN (Bestiary 2 pg. 23, aonid 553) cites page 23. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-bastion-archon-identity-page",
+      "book": "PZO2104",
+      "creature": "Bastion Archon",
+      "field": "identity.page",
+      "printed": "25",
+      "aon": "24",
+      "evidence": "PZO2104: the stat block is on printed 25. AoN (Bestiary 2 pg. 24, aonid 554) cites page 24. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-meladaemon-identity-page",
+      "book": "PZO2104",
+      "creature": "Meladaemon",
+      "field": "identity.page",
+      "printed": "59",
+      "aon": "58",
+      "evidence": "PZO2104: the stat block is on printed 59. AoN (Bestiary 2 pg. 58, aonid 593) cites page 58. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-derghodaemon-identity-page",
+      "book": "PZO2104",
+      "creature": "Derghodaemon",
+      "field": "identity.page",
+      "printed": "60",
+      "aon": "59",
+      "evidence": "PZO2104: the stat block is on printed 60. AoN (Bestiary 2 pg. 59, aonid 594) cites page 59. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-thanadaemon-identity-page",
+      "book": "PZO2104",
+      "creature": "Thanadaemon",
+      "field": "identity.page",
+      "printed": "61",
+      "aon": "60",
+      "evidence": "PZO2104: the stat block is on printed 61. AoN (Bestiary 2 pg. 60, aonid 595) cites page 60. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-purrodaemon-identity-page",
+      "book": "PZO2104",
+      "creature": "Purrodaemon",
+      "field": "identity.page",
+      "printed": "62",
+      "aon": "61",
+      "evidence": "PZO2104: the stat block is on printed 62. AoN (Bestiary 2 pg. 61, aonid 596) cites page 61. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-vrolikai-identity-page",
+      "book": "PZO2104",
+      "creature": "Vrolikai",
+      "field": "identity.page",
+      "printed": "69",
+      "aon": "68",
+      "evidence": "PZO2104: the stat block is on printed 69. AoN (Bestiary 2 pg. 68, aonid 603) cites page 68. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-denizen-of-leng-identity-name",
+      "book": "PZO2104",
+      "creature": "Denizen Of Leng",
+      "field": "identity.name",
+      "printed": "Denizen Of Leng",
+      "aon": "Denizen of Leng",
+      "evidence": "PZO2104 printed 70: the stat block is titled 'DENIZEN OF LENG'. AoN (Bestiary 2 pg. 70, aonid 604) names it 'Denizen of Leng': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-sarglagon-identity-page",
+      "book": "PZO2104",
+      "creature": "Sarglagon",
+      "field": "identity.page",
+      "printed": "73",
+      "aon": "72",
+      "evidence": "PZO2104: the stat block is on printed 73. AoN (Bestiary 2 pg. 72, aonid 607) cites page 72. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-osyluth-identity-page",
+      "book": "PZO2104",
+      "creature": "Osyluth",
+      "field": "identity.page",
+      "printed": "74",
+      "aon": "73",
+      "evidence": "PZO2104: the stat block is on printed 74. AoN (Bestiary 2 pg. 73, aonid 608) cites page 73. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-gylou-identity-page",
+      "book": "PZO2104",
+      "creature": "Gylou",
+      "field": "identity.page",
+      "printed": "76",
+      "aon": "75",
+      "evidence": "PZO2104: the stat block is on printed 76. AoN (Bestiary 2 pg. 75, aonid 610) cites page 75. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-pachycephalosaurus-identity-page",
+      "book": "PZO2104",
+      "creature": "Pachycephalosaurus",
+      "field": "identity.page",
+      "printed": "81",
+      "aon": "80",
+      "evidence": "PZO2104: the stat block is on printed 81. AoN (Bestiary 2 pg. 80, aonid 614) cites page 80. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-hadrosaurid-identity-page",
+      "book": "PZO2104",
+      "creature": "Hadrosaurid",
+      "field": "identity.page",
+      "printed": "82",
+      "aon": "81",
+      "evidence": "PZO2104: the stat block is on printed 82. AoN (Bestiary 2 pg. 81, aonid 615) cites page 81. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-spinosaurus-identity-page",
+      "book": "PZO2104",
+      "creature": "Spinosaurus",
+      "field": "identity.page",
+      "printed": "83",
+      "aon": "82",
+      "evidence": "PZO2104: the stat block is on printed 83. AoN (Bestiary 2 pg. 82, aonid 617) cites page 82. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-hound-of-tindalos-identity-name",
+      "book": "PZO2104",
+      "creature": "Hound Of Tindalos",
+      "field": "identity.name",
+      "printed": "Hound Of Tindalos",
+      "aon": "Hound of Tindalos",
+      "evidence": "PZO2104 printed 146: the stat block is titled 'HOUND OF TINDALOS'. AoN (Bestiary 2 pg. 146, aonid 702) names it 'Hound of Tindalos': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-jabberwock-identity-page",
+      "book": "PZO2104",
+      "creature": "Jabberwock",
+      "field": "identity.page",
+      "printed": "151",
+      "aon": "150",
+      "evidence": "PZO2104: the stat block is on printed 151. AoN (Bestiary 2 pg. 150, aonid 652) cites page 150. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-azuretzi-identity-page",
+      "book": "PZO2104",
+      "creature": "Azuretzi",
+      "field": "identity.page",
+      "printed": "206",
+      "aon": "205",
+      "evidence": "PZO2104: the stat block is on printed 206. AoN (Bestiary 2 pg. 205, aonid 765) cites page 205. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-interlocutor-identity-page",
+      "book": "PZO2104",
+      "creature": "Interlocutor",
+      "field": "identity.page",
+      "printed": "284",
+      "aon": "285",
+      "evidence": "PZO2104: the stat block is on printed 284. AoN (Bestiary 2 pg. 285, aonid 851) cites page 285. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-procyal-identity-page",
+      "book": "PZO2107",
+      "creature": "Procyal",
+      "field": "identity.page",
+      "printed": "12",
+      "aon": "11",
+      "evidence": "PZO2107: the stat block is on printed 12. AoN (Bestiary 3 pg. 11, aonid 1057) cites page 11. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-draconal-identity-page",
+      "book": "PZO2107",
+      "creature": "Draconal",
+      "field": "identity.page",
+      "printed": "13",
+      "aon": "12",
+      "evidence": "PZO2107: the stat block is on printed 13. AoN (Bestiary 3 pg. 12, aonid 1058) cites page 12. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-adhukait-identity-page",
+      "book": "PZO2107",
+      "creature": "Adhukait",
+      "field": "identity.page",
+      "printed": "23",
+      "aon": "22",
+      "evidence": "PZO2107: the stat block is on printed 23. AoN (Bestiary 3 pg. 22, aonid 1070) cites page 22. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-nikaramsa-identity-page",
+      "book": "PZO2107",
+      "creature": "Nikaramsa",
+      "field": "identity.page",
+      "printed": "25",
+      "aon": "24",
+      "evidence": "PZO2107: the stat block is on printed 25. AoN (Bestiary 3 pg. 24, aonid 1072) cites page 24. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-buso-farmer-identity-name",
+      "book": "PZO2107",
+      "creature": "Buso Farmer",
+      "field": "identity.name",
+      "printed": "Buso Farmer",
+      "aon": "Buso",
+      "evidence": "PZO2107 printed 39: the stat block is titled 'BUSO FARMER'. AoN (Bestiary 3 pg. 39, aonid 1086) names it 'Buso': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-caligni-caller-identity-page",
+      "book": "PZO2107",
+      "creature": "Caligni Caller",
+      "field": "identity.page",
+      "printed": "41",
+      "aon": "40",
+      "evidence": "PZO2107: the stat block is on printed 41. AoN (Bestiary 3 pg. 40, aonid 1088) cites page 40. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-giant-hermit-crab-identity-page",
+      "book": "PZO2107",
+      "creature": "Giant Hermit Crab",
+      "field": "identity.page",
+      "printed": "58",
+      "aon": "57",
+      "evidence": "PZO2107: the stat block is on printed 58. AoN (Bestiary 3 pg. 57, aonid 1107) cites page 57. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-earth-wisp-identity-page",
+      "book": "PZO2107",
+      "creature": "Earth Wisp",
+      "field": "identity.page",
+      "printed": "91",
+      "aon": "90",
+      "evidence": "PZO2107: the stat block is on printed 91. AoN (Bestiary 3 pg. 90, aonid 1143) cites page 90. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-girtablilu-seer-identity-page",
+      "book": "PZO2107",
+      "creature": "Girtablilu Seer",
+      "field": "identity.page",
+      "printed": "113",
+      "aon": "112",
+      "evidence": "PZO2107: the stat block is on printed 113. AoN (Bestiary 3 pg. 112, aonid 1171) cites page 112. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-hesperid-identity-page",
+      "book": "PZO2107",
+      "creature": "Hesperid",
+      "field": "identity.page",
+      "printed": "189",
+      "aon": "188",
+      "evidence": "PZO2107: the stat block is on printed 189. AoN (Bestiary 3 pg. 188, aonid 1250) cites page 188. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-ouroboros-identity-page",
+      "book": "PZO2107",
+      "creature": "Ouroboros",
+      "field": "identity.page",
+      "printed": "194",
+      "aon": "195",
+      "evidence": "PZO2107: the stat block is on printed 194. AoN (Bestiary 3 pg. 195, aonid 1256) cites page 195. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-love-siktempora-identity-page",
+      "book": "PZO2107",
+      "creature": "Love Siktempora",
+      "field": "identity.page",
+      "printed": "234",
+      "aon": "233",
+      "evidence": "PZO2107: the stat block is on printed 234. AoN (Bestiary 3 pg. 233, aonid 1296) cites page 233. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-tyrannosaurus-skeleton-identity-page",
+      "book": "PZO2107",
+      "creature": "Tyrannosaurus Skeleton",
+      "field": "identity.page",
+      "printed": "236",
+      "aon": "237",
+      "evidence": "PZO2107: the stat block is on printed 236. AoN (Bestiary 3 pg. 237, aonid 1299) cites page 237. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-melixie-identity-page",
+      "book": "PZO2107",
+      "creature": "Melixie",
+      "field": "identity.page",
+      "printed": "255",
+      "aon": "254",
+      "evidence": "PZO2107: the stat block is on printed 255. AoN (Bestiary 3 pg. 254, aonid 1322) cites page 254. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-thanatotic-titan-identity-page",
+      "book": "PZO2107",
+      "creature": "Thanatotic Titan",
+      "field": "identity.page",
+      "printed": "269",
+      "aon": "268",
+      "evidence": "PZO2107: the stat block is on printed 269. AoN (Bestiary 3 pg. 268, aonid 1340) cites page 268. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-danava-titan-identity-page",
+      "book": "PZO2107",
+      "creature": "Danava Titan",
+      "field": "identity.page",
+      "printed": "270",
+      "aon": "269",
+      "evidence": "PZO2107: the stat block is on printed 270. AoN (Bestiary 3 pg. 269, aonid 1341) cites page 269. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-hekatonkheires-titan-identity-page",
+      "book": "PZO2107",
+      "creature": "Hekatonkheires Titan",
+      "field": "identity.page",
+      "printed": "271",
+      "aon": "270",
+      "evidence": "PZO2107: the stat block is on printed 271. AoN (Bestiary 3 pg. 270, aonid 1342) cites page 270. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-kasa-obake-identity-page",
+      "book": "PZO2107",
+      "creature": "Kasa-Obake",
+      "field": "identity.page",
+      "printed": "277",
+      "aon": "276",
+      "evidence": "PZO2107: the stat block is on printed 277. AoN (Bestiary 3 pg. 276, aonid 1350) cites page 276. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-nosferatu-malefactor-identity-page",
+      "book": "PZO2107",
+      "creature": "Nosferatu Malefactor",
+      "field": "identity.page",
+      "printed": "285",
+      "aon": "284",
+      "evidence": "PZO2107: the stat block is on printed 285. AoN (Bestiary 3 pg. 284, aonid 1357) cites page 284. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2107-werebat-identity-page",
+      "book": "PZO2107",
+      "creature": "Werebat",
+      "field": "identity.page",
+      "printed": "293",
+      "aon": "292",
+      "evidence": "PZO2107: the stat block is on printed 293. AoN (Bestiary 3 pg. 292, aonid 1366) cites page 292. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-child-of-urgathoa-identity-name",
+      "book": "PZO2110",
+      "creature": "Child Of Urgathoa",
+      "field": "identity.name",
+      "printed": "Child Of Urgathoa",
+      "aon": "Child of Urgathoa",
+      "evidence": "PZO2110 printed 79: the stat block is titled 'CHILD OF URGATHOA'. AoN (Book of the Dead pg. 79, aonid 1845) names it 'Child of Urgathoa': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-death-coach-identity-page",
+      "book": "PZO2110",
+      "creature": "Death Coach",
+      "field": "identity.page",
+      "printed": "87",
+      "aon": "86",
+      "evidence": "PZO2110: the stat block is on printed 87. AoN (Book of the Dead pg. 86, aonid 1852) cites page 86. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-deathless-acolyte-of-urgathoa-identity-name",
+      "book": "PZO2110",
+      "creature": "Deathless Acolyte Of Urgathoa",
+      "field": "identity.name",
+      "printed": "Deathless Acolyte Of Urgathoa",
+      "aon": "Deathless Acolyte of Urgathoa",
+      "evidence": "PZO2110 printed 88: the stat block is titled 'DEATHLESS ACOLYTE OF URGATHOA'. AoN (Book of the Dead pg. 88, aonid 1853) names it 'Deathless Acolyte of Urgathoa': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-deathless-hierophant-of-urgathoa-identity-name",
+      "book": "PZO2110",
+      "creature": "Deathless Hierophant Of Urgathoa",
+      "field": "identity.name",
+      "printed": "Deathless Hierophant Of Urgathoa",
+      "aon": "Deathless Hierophant of Urgathoa",
+      "evidence": "PZO2110 printed 88: the stat block is titled 'DEATHLESS HIEROPHANT OF URGATHOA'. AoN (Book of the Dead pg. 88, aonid 1854) names it 'Deathless Hierophant of Urgathoa': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-priest-of-kabriri-identity-name",
+      "book": "PZO2110",
+      "creature": "Priest Of Kabriri",
+      "field": "identity.name",
+      "printed": "Priest Of Kabriri",
+      "aon": "Priest of Kabriri",
+      "evidence": "PZO2110 printed 105: the stat block is titled 'PRIEST OF KABRIRI'. AoN (Book of the Dead pg. 105, aonid 1866) names it 'Priest of Kabriri': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-little-man-in-the-woods-identity-name",
+      "book": "PZO2110",
+      "creature": "Little Man In The Woods",
+      "field": "identity.name",
+      "printed": "Little Man In The Woods",
+      "aon": "Little Man in the Woods",
+      "evidence": "PZO2110 printed 124: the stat block is titled 'LITTLE MAN IN THE WOODS'. AoN (Book of the Dead pg. 124, aonid 1878) names it 'Little Man in the Woods': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-mummy-prophet-of-set-identity-name",
+      "book": "PZO2110",
+      "creature": "Mummy Prophet Of Set",
+      "field": "identity.name",
+      "printed": "Mummy Prophet Of Set",
+      "aon": "Mummy Prophet of Set",
+      "evidence": "PZO2110 printed 132: the stat block is titled 'MUMMY PROPHET OF SET'. AoN (Book of the Dead pg. 132, aonid 1887) names it 'Mummy Prophet of Set': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-drake-skeleton-identity-page",
+      "book": "PZO2110",
+      "creature": "Drake Skeleton",
+      "field": "identity.page",
+      "printed": "149",
+      "aon": "148",
+      "evidence": "PZO2110: the stat block is on printed 149. AoN (Book of the Dead pg. 148, aonid 1903) cites page 148. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2110-husk-zombie-identity-page",
+      "book": "PZO2110",
+      "creature": "Husk Zombie",
+      "field": "identity.page",
+      "printed": "171",
+      "aon": "170",
+      "evidence": "PZO2110: the stat block is on printed 171. AoN (Book of the Dead pg. 170, aonid 1919) cites page 170. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2111-the-morrowkin-identity-name",
+      "book": "PZO2111",
+      "creature": "The Morrowkin",
+      "field": "identity.name",
+      "printed": "The Morrowkin",
+      "aon": "Morrowkin",
+      "evidence": "PZO2111 printed 192: the stat block is titled 'THE MORROWKIN'. AoN (Dark Archive pg. 192, aonid 2038) names it 'Morrowkin': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2111-k-h-w-s-echo-identity-name",
+      "book": "PZO2111",
+      "creature": "K.h.w.’s Echo",
+      "field": "identity.name",
+      "printed": "K.h.w.’s Echo",
+      "aon": "K.H.W.'s Echo",
+      "evidence": "PZO2111 printed 214: the stat block is titled 'K.H.W.’S ECHO'. AoN (Dark Archive pg. 214, aonid 2039) names it 'K.H.W.'s Echo': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-picture-in-clouds-identity-name",
+      "book": "PZO2113",
+      "creature": "Picture-In-Clouds",
+      "field": "identity.name",
+      "printed": "Picture-In-Clouds",
+      "aon": "Picture-in-Cloud",
+      "evidence": "PZO2113 printed 83: the stat block is titled 'PICTURE-IN-CLOUDS'. AoN (Rage of Elements pg. 83, aonid 2619) names it 'Picture-in-Cloud': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-crysmal-identity-name",
+      "book": "PZO2113",
+      "creature": "Crysmal",
+      "field": "identity.name",
+      "printed": "Crysmal",
+      "aon": "Cullitox",
+      "evidence": "PZO2113 printed 103: the stat block is titled 'CRYSMAL'. AoN (Rage of Elements pg. 103, aonid 2623) names it 'Cullitox': a human naming divergence; no print rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-lava-otter-identity-page",
+      "book": "PZO2113",
+      "creature": "Lava Otter",
+      "field": "identity.page",
+      "printed": "128",
+      "aon": "129",
+      "evidence": "PZO2113: the stat block is on printed 128. AoN (Rage of Elements pg. 129, aonid 2633) cites page 129. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-ifrit-shuyookh-identity-page",
+      "book": "PZO2113",
+      "creature": "Ifrit Shuyookh",
+      "field": "identity.page",
+      "printed": "130",
+      "aon": "129",
+      "evidence": "PZO2113: the stat block is on printed 130. AoN (Rage of Elements pg. 129, aonid 2636) cites page 129. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-vegetable-lamb-identity-page",
+      "book": "PZO2113",
+      "creature": "Vegetable Lamb",
+      "field": "identity.page",
+      "printed": "205",
+      "aon": "204",
+      "evidence": "PZO2113: the stat block is on printed 205. AoN (Rage of Elements pg. 204, aonid 2669) cites page 204. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2113-twins-of-rowan-identity-name",
+      "book": "PZO2113",
+      "creature": "Twins Of Rowan",
+      "field": "identity.name",
+      "printed": "Twins Of Rowan",
+      "aon": "Twins of Rowan",
+      "evidence": "PZO2113 printed 211: the stat block is titled 'TWINS OF ROWAN'. AoN (Rage of Elements pg. 211, aonid 2680) names it 'Twins of Rowan': casing only: AoN capitalises particles inconsistently, so no casing rule derives it.",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-pleroma-identity-page",
+      "book": "PZO12003",
+      "creature": "Pleroma",
+      "field": "identity.page",
+      "printed": "11",
+      "aon": "10",
+      "evidence": "PZO12003: the stat block is on printed 11. AoN (Monster Core pg. 10, aonid 2811) cites page 10. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-gancanagh-identity-page",
+      "book": "PZO12003",
+      "creature": "Gancanagh",
+      "field": "identity.page",
+      "printed": "33",
+      "aon": "32",
+      "evidence": "PZO12003: the stat block is on printed 33. AoN (Monster Core pg. 32, aonid 2841) cites page 32. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-coarti-identity-page",
+      "book": "PZO12003",
+      "creature": "Coarti",
+      "field": "identity.page",
+      "printed": "88",
+      "aon": "87",
+      "evidence": "PZO12003: the stat block is on printed 88. AoN (Monster Core pg. 87, aonid 2907) cites page 87. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-ankylosaurus-identity-page",
+      "book": "PZO12003",
+      "creature": "Ankylosaurus",
+      "field": "identity.page",
+      "printed": "99",
+      "aon": "98",
+      "evidence": "PZO12003: the stat block is on printed 99. AoN (Monster Core pg. 98, aonid 2919) cites page 98. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12007-champion-of-shelyn-identity-page",
+      "book": "PZO12007",
+      "creature": "Champion Of Shelyn",
+      "field": "identity.page",
+      "printed": "33",
+      "aon": "32",
+      "evidence": "PZO12007: the stat block is on printed 33. AoN (NPC Core pg. 32, aonid 3446) cites page 32. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-bythos-identity-page",
+      "book": "PZO2104",
+      "creature": "Bythos",
+      "field": "identity.page",
+      "printed": "11",
+      "aon": "10",
+      "evidence": "PZO2104: the stat block is on printed 11. AoN (Bestiary 2 pg. 10, aonid 539) cites page 10. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo2104-cornugon-identity-page",
+      "book": "PZO2104",
+      "creature": "Cornugon",
+      "field": "identity.page",
+      "printed": "77",
+      "aon": "76",
+      "evidence": "PZO2104: the stat block is on printed 77. AoN (Bestiary 2 pg. 76, aonid 611) cites page 76. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
+      "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-boggard-scout-unmatched",
+      "book": "PZO12003",
+      "creature": "Boggard Scout",
+      "field": "identity.unmatched",
+      "printed": "Boggard Scout",
+      "aon": 4000,
+      "reason": "reprint_override",
+      "evidence": "AoN's Monster Core object (aonid 2856) is superseded by the Dawn of the Frogs reprint (aonid 4000, Monster Core in its sources): newer AoN ID wins (CLAUDE.md, PFSRD2-Parser-q389). Permanent.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12005-helicoprion-unmatched",
+      "book": "PZO12005",
+      "creature": "Helicoprion",
+      "field": "identity.unmatched",
+      "printed": "Helicoprion",
+      "aon": 3308,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Helicoprion'; AoN (aonid 3308) has 'Heliocoprion'. HTML fix pending (PFSRD2-Parser-rajn); when it lands this entry goes and an aon_id_changed alias records the AoN id change.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12007-woolly-wrangler-unmatched",
+      "book": "PZO12007",
+      "creature": "Woolly Wrangler",
+      "field": "identity.unmatched",
+      "printed": "Woolly Wrangler",
+      "aon": 3477,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Woolly Wrangler'; AoN (aonid 3477) has 'Wooly Wrangler'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12009-girtablilu-sentry-unmatched",
+      "book": "PZO12009",
+      "creature": "Girtablilu Sentry",
+      "field": "identity.unmatched",
+      "printed": "Girtablilu Sentry",
+      "aon": 4413,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Girtablilu Sentry'; AoN (aonid 4413) has 'Girtabliu Sentry'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12009-h--arakasura-unmatched",
+      "book": "PZO12009",
+      "creature": "H ¯arakasura",
+      "field": "identity.unmatched",
+      "printed": "H ¯arakasura",
+      "aon": 4086,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus markdown splits the macron ('H ¯arakasura'); AoN has 'Hārakasura' (aonid 4086). Corpus fix pending (pfsrd2-91b); then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo2110-corpseroot-unmatched",
+      "book": "PZO2110",
+      "creature": "Corpseroot",
+      "field": "identity.unmatched",
+      "printed": "Corpseroot",
+      "aon": 1847,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus page marker reads printed=8181 for page 81. Corpus fix pending; then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo2110-excorion-unmatched",
+      "book": "PZO2110",
+      "creature": "Excorion",
+      "field": "identity.unmatched",
+      "printed": "Excorion",
+      "aon": 1856,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus page marker reads printed=9191 for page 91. Corpus fix pending; then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12012-verdure-s-moonflower-unmatched",
+      "book": "PZO12012",
+      "creature": "Verdure’s Moonflower",
+      "field": "identity.unmatched",
+      "printed": "Verdure’s Moonflower",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN page for this creature (none in the pfsrd2-web snapshot), so its corpus id is its only id. No alias.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    }
+  ]
+}

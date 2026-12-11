@@ -1,0 +1,426 @@
+"""Render a corpus markdown stat block as AoN-shaped HTML.
+
+pfsrd2-48e: the corpus (pfsrd2-corpus, docs/dialect.md) holds stat blocks as
+```statblock fences. The creature parser reads AoN HTML, so this front end
+writes each block in AoN's shape and hands it to the same pipeline, schema
+and validation as every AoN page.
+"""
+
+import collections
+import html
+import re
+
+_ALIGNMENTS = {"LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE"}
+_SIZES = {"TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN"}
+_RARITIES = {"UNCOMMON", "RARE", "UNIQUE"}
+_ACTIONS = {
+    "one-action": "Single Action",
+    "two-actions": "Two Actions",
+    "three-actions": "Three Actions",
+    "reaction": "Reaction",
+    "free-action": "Free Action",
+}
+# AoN's skill pages; every Lore links to Lore (8), as AoN does.
+_SKILLS = {
+    name: k + 1
+    for k, name in enumerate(
+        [
+            "Acrobatics",
+            "Arcana",
+            "Athletics",
+            "Crafting",
+            "Deception",
+            "Diplomacy",
+            "Intimidation",
+            "Lore",
+            "Medicine",
+            "Nature",
+            "Occultism",
+            "Performance",
+            "Religion",
+            "Society",
+            "Stealth",
+            "Survival",
+            "Thievery",
+        ]
+    )
+}
+HEAD = re.compile(r"(.+?) (CREATURE) ([–-]?\d+)$")
+
+
+def _inline(text):
+    text = html.escape(text, quote=False)
+    # The book prints minus as an en dash; AoN prints a hyphen. A range's dash
+    # (1–4) follows a digit and stays.
+    text = re.sub(r"(?<!\w)–(?=\d)", "-", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
+    return re.sub(
+        r"\[(" + "|".join(_ACTIONS) + r")\]",
+        lambda m: f'<span class="action" title="{_ACTIONS[m[1]]}">[{m[1]}]</span>',
+        text,
+    )
+
+
+def _trait(word):
+    up = word.upper()
+    if up in _ALIGNMENTS:
+        cls = "traitalignment"
+    elif up in _SIZES:
+        cls = "traitsize"
+    elif up in _RARITIES:
+        cls = "trait" + up.lower()
+    else:
+        cls = "trait"
+    label = up if cls == "traitalignment" else word.title()
+    # The parser accepts a link-less alignment trait only with this marker.
+    mark = " data-unlinked" if cls == "traitalignment" else ""
+    return f'<span class="{cls}"{mark}>{html.escape(label)}</span>'
+
+
+def _link_skills(line, skill_names, unlinked, counts):
+    """Link each skill name on a **Skills** line to its AoN page.
+
+    `skill_names` maps a printed name to the AoN skill it is (a ledger
+    standing rule, e.g. PZO2102's "Craft"); the printed name is kept.
+    `unlinked` maps a printed name with no PF2 skill to its ledger entry id;
+    it is written unlinked. Any other unknown name fails.
+    """
+
+    def link(m):
+        name = m[2]
+        lore = name.endswith(" Lore") or name.startswith("Lore (")
+        if name in skill_names:
+            rule, aon_name = skill_names[name]
+            counts[rule] += 1
+            name_for_id = aon_name
+        else:
+            name_for_id = name
+        aonid = 8 if lore else _SKILLS.get(name_for_id)
+        if not aonid and name in unlinked:
+            counts[unlinked[name]] += 1
+            return f"{m[1]}<i data-unlinked>{name}</i> {m[3]}"
+        assert aonid, f"unknown skill: {name!r}"
+        return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
+
+    # The 2019 books sometimes drop the comma ("Diplomacy +26 Nature +23");
+    # AoN restores it, and the parser splits on it.
+    line = re.sub(r"(\d|\)) (?=[A-Z][\w' -]*? [+-]\d)", r"\1, ", line)
+    # A name may carry a parenthetical ("Lore (any one subcategory) +14"), or
+    # start lower case ("any one Lore +18", Great Cyclops); AoN links both to Lore.
+    return re.sub(
+        r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?|[a-z][\w' -]*? Lore) ([+-]\d)", link, line
+    )
+
+
+def _link_trait_list(traits, trait_aonid, trait_names, counts):
+    """Link each comma-separated trait to its AoN page, as AoN does.
+
+    The trait name is the longest leading run of words the trait table knows:
+    "thrown 20 feet" is Thrown, "deadly d10" is Deadly. `trait_names` maps a
+    printed trait word to (ledger rule id, AoN trait word); the AoN word is
+    written, since the trait object comes from the trait DB by name.
+    """
+
+    def link_one(item):
+        words = item.split()
+        if words and words[0] in trait_names:
+            rule, words[0] = trait_names[words[0]]
+            counts[rule] += 1
+            item = " ".join(words)
+        for n in range(len(words), 0, -1):
+            aonid = trait_aonid(" ".join(words[:n]))
+            if aonid:
+                return f'<a href="Traits.aspx?ID={aonid}">{item}</a>'
+        raise AssertionError(f"unknown trait: {item!r}")
+
+    return ", ".join(link_one(i.strip()) for i in traits.split(","))
+
+
+def _link_strike_traits(line, link_traits):
+    """A Strike's traits sit in the parentheses before its Damage.
+
+    The book ends some with a cross-reference ("sweep; page 313"); AoN does
+    not print it, and it is navigation, not a trait.
+    """
+    line = re.sub(r"; page \d+\)(?=, <b>Damage</b>)", ")", line, count=1)
+    return re.sub(
+        r"\(([^)]*)\)(?=, <b>Damage</b>)",
+        lambda m: f"({link_traits(m[1])})",
+        line,
+        count=1,
+    )
+
+
+def _link_ability_traits(line, link_traits):
+    """An ability's traits sit in the parentheses right after its name and glyph."""
+    return re.sub(
+        r"^(<b>[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        lambda m: f"{m[1]}({link_traits(m[2])})",
+        line,
+        count=1,
+    )
+
+
+def _add_map(line):
+    """Add AoN's multiple attack penalty column to a Strike, which the book omits.
+
+    AoN prints "trait +10 [+5/+0]"; the penalty is -5/-10, or -4/-8 when the
+    weapon is agile (Core Rulebook, Multiple Attack Penalty).
+    """
+    m = re.match(r"(<b>(?:Melee|Ranged)</b> (?:<span[^>]*>[^<]*</span> )?[^,(]*? )([+-]\d+)", line)
+    assert m, f"strike has no attack bonus: {line!r}"
+    step = 4 if re.search(r"\(([^)]*\b)?agile\b", line) else 5
+    bonus = int(m[2])
+    maps = "/".join(f"{bonus - step * k:+d}" for k in (1, 2))
+    return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end():]}'
+
+
+# The book's printed punctuation, mapped onto the form AoN prints for the same
+# field. Parsing only: the words and values are unchanged, so reconciliation
+# never sees these. Each entry is one printed separator form, with an example;
+# nothing here repairs whitespace inside a token (those are corpus defects,
+# pfsrd2-mxf, and must keep failing). Firings are counted per book.
+_PRINTED_FORMS = [
+    # "**Perception** +18, darkvision" -> "+18; darkvision" (Sphinx, PZO2102)
+    ("perception-comma", r"^(\*\*Perception\*\* [+-]\d+), ", r"\1; "),
+    # "**AC** 22, **Fort**" / "**AC** 10 **Fort**" -> "22; **Fort**" (Dero Magister, Gelatinous Cube)
+    ("ac-comma", r"^(\*\*AC\*\* \d+(?: \([^)]*\))?),? (\*\*Fort\*\*)", r"\1; \2"),
+    # "**Will** +24, +1 status to all saves" -> "+24; +1 status" (Ancient White Dragon);
+    # once with a colon, "**Will** +11: +1 status" (Aasimar Redeemer, PZO2102 pdf text)
+    ("will-comma", r"(\*\*Will\*\* [+-]\d+)[,:] ([+-]\d+ \w+ to )", r"\1; \2"),
+    # "**Speed** 30 feet, fly 80 feet; ice climb 30 feet" -> ", ice climb" (Young White Dragon)
+    ("speed-semicolon", r"^(\*\*Speed\*\* [^;]*); (?=[a-z][\w ]* \d+ feet$)", r"\1, "),
+    # "(agile, finesse); **Damage**" -> "(agile, finesse), **Damage**" (Leopard);
+    # also with no traits ("pseudopod +9; **Damage**", Sewer Ooze) and before
+    # **Effect** ("(magical, range increment 30 feet); **Effect**", Ether Spider)
+    (
+        "strike-semicolon",
+        r"^(\*\*(?:Melee|Ranged)\*\* [^;]*(?:\)|[+-]\d+)); (\*\*(?:Damage|Effect)\*\*)",
+        r"\1, \2",
+    ),
+    # "plus 1d6 evil, Improved Grab, and whip" -> "plus 1d6 evil and Improved Grab and whip"
+    # (Balor, Phistophilus, Black Pudding): the book lists riders with an Oxford comma
+    (
+        "damage-rider-list",
+        r"^(\*\*(?:Melee|Ranged)\*\* .*\*\*Damage\*\* [^,;]*), ([^,;]+), and ([^,;]+)$",
+        r"\1 and \2 and \3",
+    ),
+]
+
+# Printed shapes that are not separators: a label word, a reordering. Same
+# content, but held apart from _PRINTED_FORMS so the PM can rule on them.
+_PRINTED_SHAPES = [
+    # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
+    # book sometimes drops the semicolon between ranks (PZO12003 Phistophilus
+    # pdf 91 / printed 90, PZO12009 Hesperid pdf 238 / printed 237)
+    (
+        "spell-rank-semicolon",
+        r"(?<=[)*]) (?=\*\*(?:\d+(?:st|nd|rd|th)|Cantrips|Constant)\b)",
+        "; ",
+    ),
+    # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
+    ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
+    # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*"
+    # (PZO12003 Balisse pdf 17 / printed 16, Pleroma pdf 12 / printed 11)
+    (
+        "rank-in-constant-label",
+        r"\*\*Constant \((\d+(?:st|nd|rd|th))\)\*\*",
+        r"**Constant** **(\1)**",
+    ),
+    # "**Melee** wave +24 [one-action] (reach" / "**Melee** jaws [one-action] +21":
+    # the glyph is printed after the name (PZO2102 Dragon Turtle pdf 129 / printed
+    # 128, Elemental Tsunami pdf 154 / printed 153; PZO12003 Quai Dau To pdf 285 /
+    # printed 284); AoN and the parser want it first
+    (
+        "strike-glyph-after-name",
+        r"^(\*\*(?:Melee|Ranged)\*\*) ([^\[(]*?) (\[one-action\]) ",
+        r"\1 \3 \2 ",
+    ),
+    # "(arcane, aura, evocation, fire); 5 feet, 3d6 fire damage (DC 30 basic Reflex)"
+    # -> "5 feet, DC 30 basic Reflex, 3d6 fire damage": the DC is printed after the
+    # damage (PZO2102 Adult Red Dragon pdf 113 / printed 112, Adult White Dragon
+    # pdf 115 / printed 114); AoN and the parser want it first
+    (
+        "aura-dc-after-damage",
+        r"(\); \d+ feet), (\d+d\d+ \w+ damage) \((DC \d+ basic \w+)\)",
+        r"\1, \3, \2",
+    ),
+    # "**HP** (body) 90, hydra regeneration" -> "**HP** 90 ([body], hydra regeneration)"
+    # (PZO12003 Hydra pdf 205 / printed 204, PZO12005 Stargut Hydra pdf 165 / printed 164)
+    ("hp-part-first", r"^\*\*HP\*\* \((\w+)\) (\d+), ([^;]*)", r"**HP** \2 ([\1], \3)"),
+    # "Athletics + 15", "wing + 30", "mandibles + 12": a space printed between a
+    # bonus's sign and its digits (corpus checked each by eye, mxf). PZO2102:
+    # Greater Barghest pdf 38 / printed 37, Ancient Brass Dragon pdf 119 / 118,
+    # Giant Mantis pdf 234 / 233, Wendigo pdf 328 / 327. Only after a word.
+    ("sign-space-digits", r"(?<=[A-Za-z] )([+\-\u2013]) (?=\d)", r"\1"),
+    # "**Damage** 1d4 +3 piercing": a space printed between the dice and their
+    # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
+    # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
+    ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
+]
+
+
+def _printed_to_aon(line, counts):
+    for name, pattern, repl in _PRINTED_FORMS + _PRINTED_SHAPES:
+        line, n = re.subn(pattern, repl, line)
+        counts[name] += n
+    return line
+
+
+def _languages_first(lines, counts):
+    """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls,
+    pdf 179-180, printed 178-179);
+    AoN and the parser want Languages first."""
+    keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
+    if "Skills" in keys and "Languages" in keys:
+        s, g = keys.index("Skills"), keys.index("Languages")
+        if s + 1 == g:
+            lines[s], lines[g] = lines[g], lines[s]
+            counts["languages-before-skills"] += 1
+    return lines
+
+
+# The book prints creature names in capitals, so their casing is ours to
+# choose: title case, each part after a space, hyphen or "(" ("Will-O’-Wisp").
+# AoN capitalises particles about as often as not ("Weaver Of Webs", "Mage for
+# Hire"), so no convention matches it; its casing is a ledger identity alias.
+def titlecase(name):
+    return re.sub(r"(^|[\s(-])(\w)", lambda m: m[1] + m[2].upper(), " ".join(name.lower().split()))
+
+
+def _is_hanging(line):
+    """A line AoN sets as a hanging-indent entry: a strike or a named ability."""
+    m = re.match(r"\*\*(.+?)\*\*", line)
+    return (
+        bool(m)
+        and m.end() < len(line)
+        and not re.match(r"\*\*(Perception|Languages|Skills|Str|Items|AC|HP|Speed)\*\*", line)
+    )
+
+
+def join_wrapped(lines):
+    """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
+    out = []
+    for line in lines:
+        # A line ending on a bare label ("... **Cantrips**") wrapped before
+        # its value, even when the value opens bold ("**(1st)** *light*").
+        bare_label = out and re.search(r"[;,] \*\*[^*]+\*\*$", out[-1])
+        # a spell list wraps onto a line opening with its next rank
+        next_rank = (
+            out
+            and re.match(r"\*\*[\w ]*(Spells|Rituals)\*\*", out[-1])
+            and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
+        )
+        # a Strike wraps before its Damage/Effect; the book prints no comma
+        # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
+        strike_tail = (
+            out
+            and re.match(r"\*\*(Melee|Ranged)\*\*", out[-1])
+            and not re.search(r"\*\*(Damage|Effect)\*\*", out[-1])
+            and re.match(r"\*\*(Damage|Effect)\*\* ", line)
+        )
+        if strike_tail:
+            out[-1] += ", " + line
+        elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
+            out[-1] += " " + line
+        else:
+            out.append(line)
+    return out
+
+
+def statblock_html(
+    block,
+    source,
+    source_aonid,
+    page,
+    edition,
+    trait_aonid,
+    skill_names=None,
+    counts=None,
+    trait_names=None,
+    unlinked_skills=None,
+):
+    """AoN-shaped HTML for one statblock fence body (continuations joined).
+
+    `edition` is the book's: legacy books get AoN's "Legacy Content" marker.
+    `trait_aonid` maps a trait name to its AoN id, or None.
+    `skill_names` / `trait_names` map a printed name to (ledger rule id, AoN name).
+    `counts` (a Counter) tallies each printed-form rewrite and ledger rule.
+    """
+    skill_names = skill_names or {}
+    trait_names = trait_names or {}
+    unlinked_skills = unlinked_skills or {}
+    counts = counts if counts is not None else collections.Counter()
+
+    def link_traits(traits):
+        return _link_trait_list(traits, trait_aonid, trait_names, counts)
+
+    assert edition in ("legacy", "remastered"), edition
+    lines = join_wrapped([line for line in block.split("\n") if line.strip()])
+    m = HEAD.match(lines[0])
+    assert m, f"not a creature header: {lines[0]!r}"
+    name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")
+    out = [
+        f'<h1 class="title">{html.escape(titlecase(name))}' f"<span>{kind} {level}</span></h1>",
+    ]
+    if edition == "legacy":
+        out.append('<h3 class="title">Legacy Content</h3>')
+    rest = lines[1:]
+    if rest and rest[0].startswith("["):
+        out.append("".join(_trait(t) for t in re.findall(r"\[([^\]]+)\]", rest[0])))
+        out.append("<br>")
+        rest = rest[1:]
+    out.append(
+        f'<b>Source</b> <a href="Sources.aspx?ID={source_aonid}">'
+        f"<i>{html.escape(source)} pg. {page}</i></a><br>"
+    )
+    rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
+    for line in rest:
+        if line == "---":
+            if out[-1].endswith("<br>"):
+                out[-1] = out[-1][: -len("<br>")]
+            out.append("<hr>")
+        elif _is_hanging(line):
+            body = _inline(line)
+            if re.match(r"\*\*(Melee|Ranged)\*\*", line):
+                body = _link_strike_traits(_add_map(body), link_traits)
+            else:
+                body = _link_ability_traits(body, link_traits)
+            out.append(f'<span class="hanging-indent">{body}</span>')
+        elif line.startswith("**Skills**"):
+            out.append(_link_skills(_inline(line), skill_names, unlinked_skills, counts) + "<br>")
+        else:
+            out.append(_inline(line) + "<br>")
+    return '<div class="main" id="main"><hr><span>' + "".join(out) + "</span></div>"
+
+
+_FENCE = re.compile(
+    r"<!-- page pdf=\d+ printed=([^ ]*) -->|```statblock( continued(?: ([^\n]+))?)?\n(.*?)\n```",
+    re.S,
+)
+
+
+def statblocks(md):
+    """[(body, printed page)] with "continued" fences joined to their owner.
+
+    A named continuation ("continued GIANT CR 9") goes to the block it names;
+    an unnamed one to the block the previous fence went into (a page break).
+    """
+    out, last, page = [], -1, None
+    for m in _FENCE.finditer(md):
+        if m[4] is None:
+            page = m[1]
+            continue
+        cont, name, body = m[2], m[3], m[4]
+        if cont and out:
+            if name:
+                owners = [n for n, (b, _) in enumerate(out) if b.split("\n", 1)[0] == name]
+                # a named owner that isn't found would merge into the wrong block
+                assert owners, f"continuation names no earlier block: {name!r}"
+                last = owners[-1]
+            out[last] = (out[last][0] + "\n" + body, out[last][1])
+        else:
+            out.append((body, page))
+            last = len(out) - 1
+    return out

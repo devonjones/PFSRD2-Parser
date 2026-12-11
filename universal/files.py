@@ -113,3 +113,31 @@ def duplicate_game_ids(paths):
         identity = obj.get("aonid") or json.dumps(obj["corpus"], sort_keys=True)
         seen.setdefault(obj["game-id"], set()).add(identity)
     return {gid: ids for gid, ids in seen.items() if len(ids) > 1}, missing
+
+
+def game_ids(paths):
+    """The top-level game-ids of the JSON files at `paths`."""
+    ids = set()
+    for path in paths:
+        with open(path) as fp:
+            gid = json.load(fp).get("game-id")
+        if gid:
+            ids.add(gid)
+    return ids
+
+
+def vanished_game_ids(before, after, aliases):
+    """Ids published before a run, gone after it, with no alias saying where they went.
+
+    A game-id is stored by consumers (lets-roll, EB, pfsrd2-api), so one may
+    only change if game_id_aliases.json records old -> new ("aon_id_changed").
+    """
+    return sorted(set(before) - set(after) - {a["alias"] for a in aliases})
+
+
+def load_game_id_aliases(path):
+    """The alias list at `path`; [] if the file doesn't exist yet."""
+    if not os.path.exists(path):
+        return []
+    with open(path) as fp:
+        return json.load(fp)
