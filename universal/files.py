@@ -136,6 +136,7 @@ def vanished_game_ids(before, after, aliases):
 
 
 def load_game_id_aliases(path):
+    """The alias list at `path`; [] if the file doesn't exist yet."""
     if not os.path.exists(path):
         return []
     with open(path) as fp:

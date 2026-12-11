@@ -6,6 +6,7 @@ The object carries a `corpus` citation in place of an aonid.
 """
 
 import collections
+import contextlib
 import csv
 import json
 import os
@@ -143,8 +144,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     """
     meta = book_meta(code, corpus_dir, data_dir)
     edition = meta["edition"]
-    db = get_db_connection(get_db_path("pfsrd2.db"))
-    curs = db.cursor()
+    db = contextlib.closing(get_db_connection(get_db_path("pfsrd2.db")))
+    curs = db.thing.cursor()
     ledger = load_ledger()
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
@@ -161,7 +162,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     written, failures = set(), []
     options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
-    with tempfile.TemporaryDirectory() as tmp:
+    with db, tempfile.TemporaryDirectory() as tmp:
         for k, (body, page) in enumerate(statblocks(md)):
             head = body.split("\n", 1)[0]
             if not _CREATURE.match(head):
@@ -199,5 +200,4 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
-    db.close()
     return failures, counts

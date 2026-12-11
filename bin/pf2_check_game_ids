@@ -31,6 +31,8 @@ def main():
         p for d in args.dirs for p in glob.glob(os.path.join(d, "**", "*.json"), recursive=True)
     ]
     if args.save:
+        # an empty snapshot would let every later id vanish unchecked
+        assert paths, f"no JSON under {args.dirs}"
         with open(args.save, "w") as fp:
             fp.write("".join(f"{gid}\n" for gid in sorted(game_ids(paths))))
         return 0
