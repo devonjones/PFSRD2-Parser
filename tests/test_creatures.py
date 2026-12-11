@@ -1,12 +1,21 @@
 """Unit tests for creatures.py helper functions."""
 
 import pytest
+from bs4 import BeautifulSoup
 
 from pfsrd2.creatures import (
+    _content_filter,
     _creature_handle_value,
     _creature_trait_pre_process,
+    action_glyph_pass,
     process_defense,
     split_stat_block_line,
+)
+from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
+    _CREATURE,
+    _options,
+    needs_site,
+    store,
 )
 from universal.attack import parse_attack_damage
 from universal.utils import parse_defense_line
@@ -242,3 +251,90 @@ class TestProcessDefense:
         assert damage["notes"] == (
             "on a critical hit, the target is enfeebled 1; this has the poison trait"
         )
+
+
+def _ability(name, text=None):
+    ability = {"type": "stat_block_section", "subtype": "ability", "name": name}
+    if text is not None:
+        ability["text"] = text
+    return ability
+
+
+def _creature(*abilities):
+    return {
+        "type": "creature",
+        "name": "Test",
+        "stat_block": {"type": "stat_block", "defense": {"automatic_abilities": list(abilities)}},
+    }
+
+
+class TestActionGlyphPass:
+    """PFSRD2-Parser-nq5j: a glyph typed into an ability name must fail."""
+
+    def test_ember_fox_split_glyph_fails(self):
+        # Pre-fix Ember Fox: '<b>Cloak in Embers [reaction</b> ]'
+        with pytest.raises(AssertionError, match="Action glyph in ability name"):
+            action_glyph_pass(_creature(_ability("Cloak in Embers [reaction", "]")))
+
+    @pytest.mark.parametrize(
+        "glyph", ["reaction", "free-action", "one-action", "two-actions", "three-actions"]
+    )
+    def test_every_glyph_word_fails(self, glyph):
+        with pytest.raises(AssertionError, match="Action glyph in ability name"):
+            action_glyph_pass(_creature(_ability(f"Thing [{glyph}]")))
+
+    def test_lone_bracket_text_fails(self):
+        with pytest.raises(AssertionError, match="lone"):
+            action_glyph_pass(_creature(_ability("Cloak in Embers", " ] ")))
+
+    def test_bracketed_non_glyph_name_passes(self):
+        # draconic_codex dragons carry '[Magical Tradition]' legitimately
+        action_glyph_pass(_creature(_ability("[Magical Tradition] Breath", "text")))
+
+    @pytest.mark.parametrize("subtype", ["mythic_ability", "mythic_activation"])
+    def test_mythic_names_are_checked(self, subtype):
+        ability = _ability("Recall [reaction]")
+        ability["subtype"] = subtype
+        with pytest.raises(AssertionError, match="Action glyph in ability name"):
+            action_glyph_pass(_creature(ability))
+
+    def test_nested_ability_is_checked(self):
+        parent = _ability("Mutations", "text")
+        parent["abilities"] = [_ability("Arm [free-action]")]
+        with pytest.raises(AssertionError):
+            action_glyph_pass(_creature(parent))
+
+
+class TestContentFilterActionGlyphInLink:
+    """PFSRD2-Parser-nq5j: an action span nested in a link must fail."""
+
+    @staticmethod
+    def _soup(body):
+        return BeautifulSoup(f'<div id="main"><hr/>{body}</div>', "html.parser")
+
+    def test_glyph_inside_trait_link_fails(self):
+        # Pre-fix Chained Norn ID_3849 'occult [reaction]'
+        soup = self._soup(
+            '(<a href="Traits.aspx?ID=654">occult <span class="action" title="Reaction">'
+            "[reaction]</span></a>)"
+        )
+        with pytest.raises(AssertionError, match="Action glyph inside a link"):
+            _content_filter(soup)
+
+    def test_glyph_beside_link_passes(self):
+        soup = self._soup(
+            '<span class="action" title="Reaction">[reaction]</span> '
+            '(<a href="Traits.aspx?ID=654">occult</a>)'
+        )
+        _content_filter(soup)
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_parse_creature_runs_action_glyph_pass(monkeypatch):
+    import pfsrd2.creatures as creatures
+
+    seen = []
+    monkeypatch.setattr(creatures, "action_glyph_pass", seen.append)
+    struct = creatures.parse_creature(str(_CREATURE), _options(True))
+    assert seen == [struct]

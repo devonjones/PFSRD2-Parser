@@ -69,6 +69,7 @@ from universal.universal import (
     source_pass,
     string_with_modifiers,
     string_with_modifiers_from_string_list,
+    walk,
 )
 from universal.utils import (
     clear_garbage,
@@ -125,6 +126,33 @@ def _content_filter(soup):
         if span.find("h1"):
             span.unwrap()
             break
+    # An action glyph nested in a link parses silently: the link's name takes
+    # the glyph text and the ability loses its action (PFSRD2-Parser-nq5j).
+    nested = main.select("a span.action")
+    assert not nested, f"Action glyph inside a link: {nested[0].parent}"
+
+
+# An action glyph typed as text. AoN prints "[reaction]" inside its action
+# span, so in an ability name it means the glyph markup broke. Glyph words
+# only: bracketed names such as "[Magical Tradition]" are legitimate.
+_ACTION_GLYPH_RE = re.compile(r"\[(reaction|free-action|one-action|two-actions|three-actions)")
+
+
+_GLYPH_CHECKED_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
+
+
+def action_glyph_pass(struct):
+    """Fail on an ability whose name swallowed an action glyph or whose text is a lone ']'."""
+
+    def _is_checked(obj):
+        return isinstance(obj, dict) and obj.get("subtype") in _GLYPH_CHECKED_SUBTYPES
+
+    def _check(ability, _parent):
+        name = ability.get("name", "")
+        assert not _ACTION_GLYPH_RE.search(name), f"Action glyph in ability name: {name}"
+        assert ability.get("text", "").strip() != "]", f"Ability text is a lone ']': {name}"
+
+    walk(struct, _is_checked, _check)
 
 
 def parse_creature(filename, options):
@@ -181,6 +209,7 @@ def _parse_creature(filename, options):
     ability_enrichment_pass(struct)
     license_pass(struct)
     license_consolidation_pass(struct)
+    action_glyph_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
