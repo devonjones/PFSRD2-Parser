@@ -369,6 +369,16 @@ class TestUnboldedEffectPass:
         unbolded_effect_pass(_creature(ability))
         assert ability == _with("A", requirement="Effect of the curse lingers")
 
+    def test_effects_plural_is_not_a_label(self):
+        ability = _with("A", trigger="X; Effects of the curse linger")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", trigger="X; Effects of the curse linger")
+
+    def test_space_before_the_semicolon_is_stripped(self):
+        ability = _with("A", trigger="X ; Effect Y")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", trigger="X", effect="Y")
+
     def test_a_non_ability_is_untouched(self):
         attack = {"type": "stat_block_section", "subtype": "attack", "trigger": "X; Effect Y"}
         unbolded_effect_pass(_creature(attack))
