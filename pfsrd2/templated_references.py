@@ -1,0 +1,670 @@
+"""Templated-creature references in the corpus -> templated_creature_reference records.
+
+pfsrd2-5y3. A reference is a printed pointer to a creature plus adjustments
+("Elite Zombie Hill Giant (Bestiary 6, 340)"), not a creature. Three printed
+shapes (wave 0 survey; APs/modules/Lost Omens are pfsrd2-4ua):
+
+- reference_block: a statblock fence with a CREATURE header, no AC, and a
+  citation line ("Elite fetchling scouts (*Pathfinder Monster Core 2* 6, 156)").
+- use_statistics_prose: prose that points at a creature's statistics.
+- encounter_line: Battlecry's "**Threat** ... **PC Troops** ..." lists.
+
+Every record is grounded in printed text with its location; nothing is
+inferred beyond what is printed. Anything unresolvable is kept and marked
+unresolved, never dropped.
+"""
+
+import collections
+import csv
+import glob
+import hashlib
+import json
+import os
+import re
+
+from pfsrd2.corpus_markdown import statblocks, titlecase
+from universal.universal import source_name_for_label
+
+TYPE = "templated_creature_reference"
+_ADJUST = {"elite": "elite", "weak": "weak"}
+
+
+def reference_game_id(book, page, name, occurrence):
+    """The reference's id: stable inputs only, salted with the record type.
+
+    The corpus location is not an input: anchors move on every corpus
+    recommit. The printed page is the one input that can still move.
+    """
+    key = f"{TYPE}:{book}:{page}:{name}:{occurrence}"
+    return hashlib.md5(key.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------- citations
+
+
+def parse_citations(text):
+    """[(label or None, [pages])] from a printed citation run; None = this book.
+
+    Italic spans are book labels; adjacent spans are one label ("*Pathfinder
+    Monster* *Core*"); a page number printed inside the span is split off
+    ("*Pathfinder Monster Core 349*"). "page N" and "see sidebar" cite the
+    citing book itself.
+    """
+    text = re.sub(r"\*\s+\*", " ", text.replace(" ", " "))
+    out = []
+    for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
+        if m[1] is not None:
+            label, pages = m[1].strip(), _pages(m[2])
+            if not pages:
+                label, _, tail = label.rpartition(" ")
+                assert tail.isdigit(), f"citation with no page: {m[0]!r}"
+                pages = [int(tail)]
+            out.append((label, pages))
+        elif m[3] is not None:
+            out.append((None, [int(m[3])]))
+        else:
+            out.append((None, []))
+    return out
+
+
+def _pages(run):
+    return [int(p) for p in re.findall(r"\d+", run.split("–")[0] if "–" in run else run)]
+
+
+# ---------------------------------------------------------------- names
+
+
+def _words(name):
+    """Lower-case words, curly apostrophes straightened."""
+    return name.lower().replace("’", "'").split()
+
+
+def _same_word(printed, name):
+    """A printed word matches a record's word, allowing the plural."""
+    return printed in (name, name + "s", name + "es") or (
+        name.endswith("y") and printed == name[:-1] + "ies"
+    )
+
+
+def _tail_match(words, cand):
+    return len(cand) <= len(words) and all(
+        _same_word(w, c) for w, c in zip(words[len(words) - len(cand) :], cand, strict=True)
+    )
+
+
+def _reordered(words, cand):
+    """Same words, another order ("Owlbear Zombie" printed, AoN "Zombie Owlbear")."""
+    return (
+        len(words) == len(cand)
+        and words != cand
+        and all(any(_same_word(w, c) for c in cand) for w in words)
+        and all(any(_same_word(w, c) for w in words) for c in cand)
+    )
+
+
+def split_base(printed, candidates):
+    """(candidate, leading words) for the record `printed` names; (None, words) if none.
+
+    `printed` is a printed creature phrase ("weak living wildfires"); the
+    record's name must end it (plurals allowed), longest name winning
+    ("ankhrav hive mother" over "ankhrav"), or be the whole phrase reordered.
+    """
+    words, shown = _words(printed), printed.split()
+    best = None
+    for cand in candidates:
+        cw = _words(cand["name"])
+        if _tail_match(words, cw) and (best is None or len(cw) > len(_words(best["name"]))):
+            best = cand
+    if best is not None:
+        return best, shown[: len(shown) - len(_words(best["name"]))]
+    for cand in candidates:
+        if _reordered(words, _words(cand["name"])):
+            return cand, []
+    return None, shown
+
+
+_JOINING = {
+    "a",
+    "an",
+    "and",
+    "at",
+    "by",
+    "for",
+    "from",
+    "in",
+    "into",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+}
+
+
+def printed_name(text):
+    """The name as printed, normalised only for spacing and capitals.
+
+    A name printed in capitals (a stat block header) takes title case with
+    joining words lower case ("FA AND KUEN" -> "Fa and Kuen"); any other name
+    keeps its printed letters ("apprentice magician clique").
+    """
+
+    text = " ".join(text.replace("\u00a0", " ").split())
+    if text != text.upper():
+        return text
+    words = titlecase(text).split()
+    return " ".join([words[0]] + [w.lower() if w.lower() in _JOINING else w for w in words[1:]])
+
+
+def parse_count(text):
+    """(count, count_options) from a printed count: "3" -> (3, None);
+    "6, 8, OR 12" -> (None, [6, 8, 12]); "2–4" -> (None, [2, 3, 4]).
+    Any other shape fails."""
+    if not text:
+        return None, None
+    if isinstance(text, int):
+        return text, None
+    text = text.strip()
+    m = re.fullmatch(r"([0-9]+)\s*[–-]\s*([0-9]+)", text)
+    if m:
+        low, high = int(m[1]), int(m[2])
+        assert low < high, f"unparsed count: {text!r}"
+        return None, list(range(low, high + 1))
+    m = re.fullmatch(r"([0-9]+(?:,\s*[0-9]+)*),?\s+(?:or|OR)\s+([0-9]+)|([0-9]+)", text)
+    assert m, f"unparsed count: {text!r}"
+    if m[3]:
+        return int(m[3]), None
+    return None, [int(n) for n in re.findall(r"[0-9]+", text)]
+
+
+# ---------------------------------------------------------------- blocks
+
+_REF_LINE = re.compile(
+    r"^(?!\*\*)(.*(\bpage \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
+)  # pfsrd2-corpus tools/health.py REFERENCE: the citation line of a reference block
+_HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
+
+
+def is_reference_block(lines):
+    return (
+        bool(_HEADER.match(lines[0]))
+        and not any(line.startswith("**AC**") for line in lines)
+        and len(lines) > 1
+        and bool(_REF_LINE.match(lines[1]))
+    )
+
+
+def parse_reference_block(lines):
+    """The printed parts of a reference block, unresolved."""
+    head = _HEADER.match(lines[0])
+    name, count, level = head[1], head[2], int(head[3].replace("–", "-"))
+    cite_line = lines[1]
+    descriptor, _, cites = cite_line.partition("(")
+    if not cites:  # "*Pathfinder Bestiary* 340": no descriptor
+        descriptor, cites = "", cite_line
+    cites = cites.rstrip(") ")
+    return {
+        "name": name,
+        "count": count,
+        "level": level,
+        "descriptor": descriptor.strip(),
+        "citations": parse_citations(cites.split(";")[0]),  # after ";" is a printed change
+        "cited_label_text": cites.strip(),
+        "printed": _printed_stats(lines[2:], level),
+    }
+
+
+def _printed_stats(lines, level):
+    printed = {"level": level}
+    for line in lines:
+        m = re.match(r"\*\*Initiative\*\* \w+ ([+-]\d+)", line)
+        if m:
+            printed["initiative"] = int(m[1])
+        m = re.match(r"\*\*Perception\*\* ([+-]\d+)", line)
+        if m:
+            printed["perception"] = int(m[1])
+    return printed
+
+
+def cited_book(label, citing_source):
+    """Registered source name for a citation label; None means the citing book."""
+    return citing_source if label is None else source_name_for_label(label)
+
+
+# ---------------------------------------------------------------- resolution
+
+
+class Index:
+    """pfsrd2-data lookups: creatures by (source, page), templates and sources by name."""
+
+    def __init__(self, creatures, templates, sources):
+        self.all = list(creatures)
+        self.by_page = {}
+        self.by_book = {}
+        for rec in creatures:
+            for src in rec["sources"]:
+                self.by_page.setdefault((src["name"], src.get("page")), []).append(rec)
+                self.by_book.setdefault(src["name"], []).append(rec)
+        self.templates = {}
+        for rec in templates:
+            self.templates.setdefault(rec["name"].lower(), []).append(rec)
+        self.sources = {s["name"]: s for s in sources}
+
+    def template(self, name, edition):
+        recs = self.templates.get(name.lower(), [])
+        recs = sorted(recs, key=lambda r: r["edition"] != edition)  # the reference's edition first
+        return recs[0] if recs else None
+
+
+def _link(rec):
+    return {
+        "type": "link",
+        "name": rec["name"],
+        "alt": rec["name"],
+        "game-obj": rec["game-obj"],
+        "aonid": rec["aonid"],
+    }
+
+
+def _resolved(obj, rec):
+    if rec is None:
+        obj["unresolved"] = True
+    else:
+        obj["game-id"] = rec["game-id"]
+        if "aonid" in rec:
+            obj["link"] = _link(rec)
+    return obj
+
+
+def _candidates(citations, citing, index):
+    """[(book, page, records)] for each cited page; a pageless self-citation
+    (a sidebar) searches the whole citing book."""
+    out = []
+    for label, pages in citations:
+        book = cited_book(label, citing)
+        if not pages:
+            out.append((book, None, index.by_book.get(book, [])))
+        for page in pages:
+            out.append((book, page, index.by_page.get((book, page), [])))
+    return out
+
+
+# words printed before a base that describe the NPC, not adjust it
+# ("Male", "CN female human tiefling"); anything else unruled fails
+_DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
+    a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
+}
+
+
+def adjustments_for(words, ruled, edition, index):
+    """Adjustments from the words printed before the base, innermost first.
+
+    "elite"/"weak" are always adjustments. Other words are one template
+    adjustment when `ruled` (the header names the variant, or the book cites
+    its own rules for it: "Rumored ... (page 61, ...)"); otherwise they are
+    description ("Male", "Female human nephilim") and not adjustments.
+    """
+    out, other = [], []
+    for word in words:
+        kind = _ADJUST.get(word.lower())
+        if word.lower() == "variant":  # printed as an adjustment, with or without rules cited
+            if other and ruled:
+                out.append(_template(" ".join(other), edition, index))
+            other = []
+            out.append(_template("Variant", edition, index))
+        elif kind:
+            if other and ruled:
+                out.append(_template(" ".join(other), edition, index))
+            other = []
+            out.append(
+                _resolved(
+                    {"kind": kind, "name": kind.capitalize(), "selections": []},
+                    index.template(kind, edition),
+                )
+            )
+        elif re.search(
+            r"['’]s$", word
+        ):  # a possessive names an owner ("Verdure's Moonflower"), not a variant
+            assert not other, f"possessive after variant words: {other + [word]}"
+        else:
+            other.append(word)
+    if other and ruled:
+        out.append(_template(" ".join(other), edition, index))
+    elif other:  # unruled: must be description, never a silently dropped template
+        unknown = [w for w in other if w.lower() not in _DESCRIPTION]
+        assert (
+            not unknown
+        ), f"unruled words before the base, neither description nor adjustment: {unknown}"
+    return list(reversed(out))  # printed outermost-first; the schema wants innermost first
+
+
+def _template(name, edition, index):
+    return _resolved(
+        {"kind": "template", "name": name, "selections": []}, index.template(name, edition)
+    )
+
+
+def _source(book, page, index):
+    src = index.sources.get(book)
+    assert src, f"cited book {book!r} has no pfsrd2-data source (not on AoN?)"
+    return {
+        "type": "source",
+        "name": book,
+        "page": page,
+        "link": {
+            "type": "link",
+            "name": book,
+            "alt": book,
+            "game-obj": "Sources",
+            "aonid": src["aonid"],
+        },
+    }
+
+
+def build_reference(raw, shape, ctx, index):
+    """A schema record from a parsed reference and its citing context.
+
+    ctx: name, book (PZO code), source (registered name of the citing book,
+    or None if it is not on AoN), edition, printing, page, occurrence,
+    location.
+    """
+    phrase = raw["descriptor"] or ctx["name"]
+    self_cited = any(label is None for label, _ in raw["citations"])
+    found = None
+    cands = _candidates(raw["citations"], ctx["source"], index)
+    # the cited pages first; then the cited books by name, because a book's
+    # page can differ from AoN's by one (Wihsaak: printed 276, AoN 275)
+    tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
+    # an uncited base defaults to the citing book (PM, 2026-12-11)
+    if ctx["source"]:
+        tries.append((ctx["source"], None, index.by_book.get(ctx["source"], [])))
+    for book, page, recs in tries:
+        rec, lead = split_base(phrase, recs)
+        if rec:
+            found = (book, page, rec, lead)
+            break
+    ruled = not raw["descriptor"] or self_cited
+    inferred = False
+    if not found:
+        found = _unique_by_name(phrase, index)
+        inferred = found is not None
+    if found:
+        book, page, rec, lead = found
+        # cite where the base record is; the printed citation is cited_label
+        # (a print page can differ from AoN's, or cite the elite rules page)
+        page = next(src["page"] for src in rec["sources"] if src["name"] == book)
+        base = {"name": rec["name"], "edition": rec["edition"]}
+        _resolved(base, rec)
+        if inferred:
+            base["inferred"] = True
+    else:
+        lead, rest = _peel(phrase.split(), self_cited)
+        book, pages = _first_citation(raw["citations"], ctx)
+        page = pages[0] if pages else ctx["page"]
+        base = {"name": printed_name(" ".join(rest))}
+        _resolved(base, None)
+    record = {
+        "type": TYPE,
+        "schema_version": 1.0,
+        "name": ctx["name"],
+        "game-id": reference_game_id(ctx["book"], ctx["page"], ctx["name"], ctx["occurrence"]),
+        "base": base,
+        "adjustments": adjustments_for(lead, ruled, ctx["edition"], index),
+        "cited_source": _source(
+            book or ctx["source"], page if page is not None else ctx["page"], index
+        ),
+        "cited_label": raw["cited_label_text"],
+        "printed": raw["printed"],
+        "edition": ctx["edition"],
+        "shape": shape,
+        "corpus": {k: ctx[k] for k in ("book", "page", "printing", "occurrence", "location")},
+    }
+    count, options = parse_count(raw.get("count"))
+    if count is not None:
+        record["count"] = count
+    if options:
+        record["count_options"] = options
+    return record
+
+
+def _unique_by_name(phrase, index):
+    """(book, None, record, lead) when exactly one record anywhere has the
+    name, with only adjustment words before it; otherwise None (ambiguous or
+    absent stays unresolved)."""
+    matches = {}
+    for rec in index.all:
+        found, lead = split_base(phrase, [rec])
+        if found and all(w.lower() in (*_ADJUST, "variant") for w in lead):
+            matches[rec["game-id"]] = (rec, lead)
+    if len(matches) != 1:
+        return None
+    ((rec, lead),) = matches.values()
+    return rec["sources"][0]["name"], None, rec, lead
+
+
+def _peel(words, self_cited):
+    """(adjustment words, base words) when the base didn't resolve: leading
+    elite/weak, and one self-cited variant word ("Variant"), come off."""
+    lead = []
+    while words and (words[0].lower() in (*_ADJUST, "variant") or (self_cited and not lead)):
+        lead.append(words.pop(0))
+    return lead, words
+
+
+def _first_citation(citations, ctx):
+    for label, pages in citations:
+        return cited_book(label, ctx["source"]), pages
+    return ctx["source"], []
+
+
+# ---------------------------------------------------------------- driver
+
+
+def load_index(data_dir):
+
+    def load(sub):
+        out = []
+        for path in sorted(glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True)):
+            with open(path) as fp:
+                out.append(json.load(fp))
+        return out
+
+    return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
+
+
+def book_blocks(code, md, ctx_base, index, seen=None):
+    """Records for every reference block in one book's markdown."""
+
+    seen, out = seen if seen is not None else {}, []
+    for k, (body, page) in enumerate(statblocks(md)):
+        lines = [line for line in body.split("\n") if line.strip()]
+        if not is_reference_block(lines):
+            continue
+        raw = parse_reference_block(lines)
+        name = printed_name(raw["name"])
+        key = (page, name)
+        seen[key] = seen.get(key, 0) + 1
+        ctx = dict(
+            ctx_base, name=name, page=int(page), occurrence=seen[key], location=f"statblock {k}"
+        )
+        out.append(build_reference(raw, "reference_block", ctx, index))
+    return out
+
+
+# ---------------------------------------------------------------- prose
+
+_PROSE_TRIGGER = re.compile(
+    r"use[sd]? the stat(?:istic)?s (?:for|of)|as (?:the )?stat(?:istic)?s for"
+    r"|apply the (?:elite|weak) adjustment"
+    r"|\b(?:elite|weak) adjustments?\b.*\(\*|\(\*[^)]*\d[^)]*\).*\b(?:elite|weak) adjustments?\b",
+    re.I,
+)
+_PAGE = re.compile(r"<!-- page pdf=\d+ printed=(\S+) -->")
+_FENCE_SPAN = re.compile(r"```statblock.*?```", re.S)
+
+
+def sentence_key(sentence):
+    """Stable key for a prose sentence: survives anchor moves, not rewording."""
+    norm = " ".join(sentence.replace(" ", " ").split())
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
+
+
+def prose_triggers(md):
+    """[(printed page, line number, sentence)] for prose that may cite a
+    creature's statistics. Statblock fences are not prose."""
+    md = _FENCE_SPAN.sub(lambda m: "\n" * m[0].count("\n"), md)
+    page, out = None, []
+    for n, line in enumerate(md.split("\n"), 1):
+        m = _PAGE.search(line)
+        if m:
+            page = m[1]
+            continue
+        text = line[2:] if line.startswith("> ") else line
+        if text.startswith("**"):
+            continue  # glossary/index entries and labelled rules, not prose
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text):
+            if _PROSE_TRIGGER.search(sentence):
+                out.append((page, n, sentence))
+    return out
+
+
+def book_prose(code, md, ctx_base, ledger, index, seen=None):
+    """Records for the prose references in one book.
+
+    Every trigger sentence must be classified in the ledger (overrides/
+    templated_reference_prose.json): either not a reference, with a reason,
+    or the printed parts of each reference it makes. An unclassified
+    sentence fails, so a new or reworded one is read by a person, not guessed.
+    """
+    entries = {(e["book"], e["sentence"]): e for e in ledger if e["book"] == code}
+    seen, out, used = seen if seen is not None else {}, [], set()
+    for page, line, sentence in prose_triggers(md):
+        key = (code, sentence_key(sentence))
+        assert key in entries, (
+            f"{code} printed {page} line {line}: unclassified prose sentence"
+            f" {key[1]}: add it to overrides/templated_reference_prose.json"
+        )
+        used.add(key)
+        for ref in entries[key].get("refs", []):
+
+            ref = dict(ref, name=printed_name(ref["name"]))
+            raw = {
+                "descriptor": ref["phrase"],
+                "citations": parse_citations(ref.get("citations", "")),
+                "cited_label_text": ref.get("citations", ""),
+                "printed": dict(ref.get("printed", {})),
+                "count": str(ref["count"]) if ref.get("count") else None,
+            }
+            seen[(page, ref["name"])] = seen.get((page, ref["name"]), 0) + 1
+            ctx = dict(
+                ctx_base,
+                name=ref["name"],
+                page=int(page),
+                location=f"line {line}",
+                occurrence=seen[(page, ref["name"])],
+            )
+            out.append(build_reference(raw, "use_statistics_prose", ctx, index))
+    stale = sorted(k[1] for k in set(entries) - used)
+    assert not stale, f"{code}: ledger sentences no longer in the book: {stale}"
+    return out
+
+
+# ---------------------------------------------------------------- encounter lines
+
+_THREAT = re.compile(r"^\*\*Threat\*\* (\w+) \(\d+ XP\)")
+_ENTRY = re.compile(r"^(?:(\d+) )?(.+?)(?: ([A-Z][A-Z0-9]+))? \(\d+ XP(?: each)?\)$")
+
+
+def parse_threat_line(line):
+    """[(count, name, tag)] from a Battlecry "**Threat** ..." line.
+
+    Sections are "**PC Troops**", "**Enemy Commanders**", "**Enemy Troops**";
+    entries are "[count] name [book tag] (N XP [each])". Untagged entries are
+    the citing book's own. An entry that doesn't fit fails, not guessed.
+    """
+    line = re.sub(r"[\u00a0\u2009\u200a\u202f]", " ", line)  # print spacing, not separators
+    assert _THREAT.match(line), f"not a threat line: {line[:60]!r}"
+    out = []
+    for section in re.split(r"\*\*[^*]+\*\*", line)[2:]:
+        for entry in re.split(r",\s*", section.strip(" ;")):
+            m = _ENTRY.match(entry.strip())
+            assert m, f"unparsed encounter entry: {entry!r}"
+            out.append((int(m[1]) if m[1] else None, m[2], m[3]))
+    return out
+
+
+def book_encounters(code, md, ctx_base, index, seen=None):
+
+    seen, out, page = seen if seen is not None else {}, [], None
+    for n, line in enumerate(md.split("\n"), 1):
+        m = _PAGE.search(line)
+        if m:
+            page = m[1]
+        if not line.startswith("**Threat**"):
+            continue
+        for count, name, tag in parse_threat_line(line):
+            name = printed_name(name)
+            seen[(page, name)] = seen.get((page, name), 0) + 1
+            raw = {
+                "descriptor": name,
+                "citations": [(tag, [])] if tag else [],
+                "cited_label_text": tag or "",
+                "printed": {},
+                "count": count,
+            }
+            ctx = dict(
+                ctx_base,
+                name=name,
+                page=int(page),
+                location=f"line {n}",
+                occurrence=seen[(page, name)],
+            )
+            out.append(build_reference(raw, "encounter_line", ctx, index))
+    return out
+
+
+def generate(corpus_dir, data_dir, ledger):
+    """(records, summary) for every corpus book."""
+
+    index = load_index(data_dir)
+    records = []
+    with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
+        books = list(csv.DictReader(fp, delimiter="\t"))
+    for row in books:
+        code = row["code"]
+        path = os.path.join(corpus_dir, code, code + ".md")
+        if not os.path.exists(path):
+            continue
+        source = None
+        if row["aon_source"] != "not on AoN":
+            with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
+                source = json.load(fp)["name"]
+        ctx = {
+            "book": code,
+            "source": source,
+            "edition": row["book_edition"],
+            "printing": row["printing"],
+        }
+        with open(path) as fp:
+            md = fp.read()
+        seen = {}  # occurrence counts are per page and name, across shapes
+        records += book_blocks(code, md, ctx, index, seen)
+        records += book_prose(code, md, ctx, ledger, index, seen)
+        records += book_encounters(code, md, ctx, index, seen)
+    ids = [r["game-id"] for r in records]
+    assert len(ids) == len(set(ids)), "two references share a game-id"
+    summary = {
+        "records": len(records),
+        "by_shape": dict(collections.Counter(r["shape"] for r in records)),
+        "base_unresolved": sum("unresolved" in r["base"] for r in records),
+        "adjustments_unresolved": sum("unresolved" in a for r in records for a in r["adjustments"]),
+    }
+    return records, summary
+
+
+def assert_not_creature_keys(records, aliases):
+    """A reference id is never a creature key (pfsrd2-api): never in the alias file."""
+    ids = {r["game-id"] for r in records}
+    clash = sorted(ids & ({a["alias"] for a in aliases} | {a["game-id"] for a in aliases}))
+    assert not clash, f"reference game-ids in game_id_aliases.json: {clash}"

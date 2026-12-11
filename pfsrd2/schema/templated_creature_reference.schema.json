@@ -1,0 +1,434 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "adjustment": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "not": {
+            "required": [
+              "unresolved"
+            ]
+          },
+          "required": [
+            "game-id"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "game-id"
+            ]
+          },
+          "required": [
+            "unresolved"
+          ]
+        }
+      ],
+      "properties": {
+        "game-id": {
+          "description": "The template's game-id (Elite and Weak are template objects too), preferring the reference's edition. Absent only when unresolved.",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "elite",
+            "weak",
+            "template"
+          ]
+        },
+        "link": {
+          "$ref": "#/definitions/link",
+          "description": "AoN provenance only (MonsterTemplates); absent when not on AoN. Absent is not an error."
+        },
+        "name": {
+          "description": "\"Elite\", \"Weak\", or the template's name as printed.",
+          "type": "string"
+        },
+        "selections": {
+          "description": "Choices the template asks for, with its printed labels, not engine ids; [] when none is printed.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "choice": {
+                "description": "The printed choice, e.g. \"cold iron\".",
+                "type": "string"
+              },
+              "prompt": {
+                "description": "The template's printed option label, e.g. \"material\".",
+                "type": "string"
+              }
+            },
+            "required": [
+              "prompt",
+              "choice"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unresolved": {
+          "const": true,
+          "description": "Present when no game-id resolved; the record is kept and counted in the run summary. Exactly one of game-id and unresolved is present."
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "selections"
+      ],
+      "type": "object"
+    },
+    "base": {
+      "additionalProperties": false,
+      "description": "The creature the reference starts from.",
+      "oneOf": [
+        {
+          "not": {
+            "required": [
+              "unresolved"
+            ]
+          },
+          "required": [
+            "game-id"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "game-id"
+            ]
+          },
+          "required": [
+            "unresolved"
+          ]
+        }
+      ],
+      "properties": {
+        "edition": {
+          "description": "The base record's edition; a remastered book can reference a legacy base.",
+          "enum": [
+            "legacy",
+            "remastered"
+          ]
+        },
+        "game-id": {
+          "description": "The base creature's game-id: its AoN record's, or the corpus record's for a corpus-only creature. Absent only when unresolved.",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "inferred": {
+          "const": true,
+          "description": "Present when the base was resolved by name alone (the print cites no page that holds it, but exactly one AoN record across all books and editions has the name). Absent when resolved from a citation."
+        },
+        "link": {
+          "$ref": "#/definitions/link",
+          "description": "AoN provenance only (Monsters or NPCs); absent when the base is not on AoN. Absent is not an error; key lookups on game-id."
+        },
+        "name": {
+          "description": "As printed.",
+          "type": "string"
+        },
+        "unresolved": {
+          "const": true,
+          "description": "Present when no game-id resolved; the record is kept and counted in the run summary. Exactly one of game-id and unresolved is present."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "corpus": {
+      "additionalProperties": false,
+      "description": "Where the reference is printed: the corpus citation used by corpus creatures, plus its location in the corpus markdown.",
+      "properties": {
+        "book": {
+          "description": "Paizo product code, e.g. PZO2102.",
+          "pattern": "^PZO\\d+$",
+          "type": "string"
+        },
+        "location": {
+          "description": "Trace pointer: the anchor of the fence or paragraph in the corpus markdown. Not part of game-id; it moves when corpus recommits.",
+          "type": "string"
+        },
+        "occurrence": {
+          "description": "1-based occurrence of this name on this printed page; a game-id input.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "page": {
+          "description": "Printed page number of the reference.",
+          "type": "integer"
+        },
+        "printing": {
+          "description": "The book's printing as recorded in the corpus printings.tsv, or \"unknown\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "book",
+        "page",
+        "printing",
+        "occurrence",
+        "location"
+      ],
+      "type": "object"
+    },
+    "link": {
+      "additionalProperties": false,
+      "properties": {
+        "alt": {
+          "type": "string"
+        },
+        "aonid": {
+          "type": "integer"
+        },
+        "game-obj": {
+          "enum": [
+            "Actions",
+            "Ancestries",
+            "AnimalCompanions",
+            "Archetypes",
+            "Armor",
+            "Backgrounds",
+            "Bloodlines",
+            "Causes",
+            "Classes",
+            "Conditions",
+            "Curses",
+            "Deities",
+            "DeityCategories",
+            "Diseases",
+            "Doctrines",
+            "Domains",
+            "DruidicOrders",
+            "Equipment",
+            "Familiars",
+            "Feats",
+            "Hazards",
+            "Heritages",
+            "HuntersEdge",
+            "HybridStudies",
+            "Innovations",
+            "Instincts",
+            "Languages",
+            "MonsterAbilities",
+            "MonsterFamilies",
+            "MonsterTemplates",
+            "Monsters",
+            "Muses",
+            "Mysteries",
+            "NPCs",
+            "Patrons",
+            "Planes",
+            "Rackets",
+            "Relics",
+            "ResearchFields",
+            "Rituals",
+            "Rules",
+            "Shields",
+            "Skills",
+            "Sources",
+            "Spells",
+            "Traits",
+            "WeaponGroups",
+            "Weapons",
+            "WeatherHazards"
+          ]
+        },
+        "href": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "$ref": "#/definitions/link"
+        },
+        "type": {
+          "enum": [
+            "link"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "printed": {
+      "additionalProperties": false,
+      "description": "Values printed with the reference. Every field is optional and nothing is inferred.",
+      "properties": {
+        "ac": {
+          "type": "integer"
+        },
+        "fort": {
+          "type": "integer"
+        },
+        "hp": {
+          "type": "integer"
+        },
+        "initiative": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "perception": {
+          "type": "integer"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "string"
+        },
+        "traits": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "will": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "errata": {
+          "$ref": "#/definitions/link"
+        },
+        "link": {
+          "$ref": "#/definitions/link"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "$ref": "#/definitions/link"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "source"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "link",
+        "page"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "One printed reference to a creature with adjustments (elite, weak, templates), extracted from the corpus (pfsrd2-5y3). A reference is not a creature.",
+  "not": {
+    "required": [
+      "count",
+      "count_options"
+    ]
+  },
+  "properties": {
+    "adjustments": {
+      "description": "In application order, innermost first: \"Elite Zombie Hill Giant\" is [Zombie, Elite]. [] for none.",
+      "items": {
+        "$ref": "#/definitions/adjustment"
+      },
+      "type": "array"
+    },
+    "base": {
+      "$ref": "#/definitions/base"
+    },
+    "cited_label": {
+      "description": "The book label exactly as printed, before mapping (e.g. \"Pathfinder Bestiary 6\").",
+      "type": "string"
+    },
+    "cited_source": {
+      "$ref": "#/definitions/source",
+      "description": "The book the reference cites, by its canonical (AoN-registered) name."
+    },
+    "corpus": {
+      "$ref": "#/definitions/corpus"
+    },
+    "count": {
+      "description": "How many, when one number is printed (\"3 elite skeletons\"). Never with count_options.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "count_options": {
+      "description": "A choice of counts, in printed order: \"(6, 8, OR 12)\" is [6, 8, 12]; a printed range \"2–4\" is [2, 3, 4]. Never with count.",
+      "items": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "minItems": 2,
+      "type": "array"
+    },
+    "edition": {
+      "description": "The citing book's edition.",
+      "enum": [
+        "legacy",
+        "remastered"
+      ]
+    },
+    "game-id": {
+      "description": "md5(\"templated_creature_reference:{corpus.book}:{corpus.page}:{name}:{corpus.occurrence}\"): stable inputs only, salted with the record type, so it is recomputable from the record alone. corpus.location is not an input (markdown anchors move on every corpus recommit). The printed page is the one input that can still move (a page-marker fix, like 8181 -> 81); that will be handled if it happens. Never a creature key: it never appears in game_id_aliases.json.",
+      "pattern": "^[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "name": {
+      "description": "The output name as printed, normalised only for spacing, hyphenation and line breaks. A name the book prints in capitals (a stat block header) is given in title case with joining words lower case (\"Fa and Kuen\"); a name printed in lower case (an encounter entry) stays lower case. A game-id input.",
+      "type": "string"
+    },
+    "printed": {
+      "$ref": "#/definitions/printed"
+    },
+    "schema_version": {
+      "enum": [
+        1.0
+      ]
+    },
+    "shape": {
+      "description": "Which printed form the reference came from.",
+      "enum": [
+        "reference_block",
+        "use_statistics_prose",
+        "encounter_line"
+      ]
+    },
+    "type": {
+      "enum": [
+        "templated_creature_reference"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "schema_version",
+    "name",
+    "game-id",
+    "base",
+    "adjustments",
+    "cited_source",
+    "cited_label",
+    "printed",
+    "edition",
+    "shape",
+    "corpus"
+  ],
+  "title": "Templated creature reference",
+  "type": "object"
+}

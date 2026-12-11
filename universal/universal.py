@@ -1211,6 +1211,34 @@ def canonical_source_name(name):
     return name
 
 
+_SOURCE_LABELS = None
+
+
+def source_name_for_label(label):
+    """The registered source name a printed book label cites; fails if none.
+
+    Rules, in order: italics markers and non-breaking spaces are printing,
+    not the label; a registered name is itself; a "Pathfinder " prefix is
+    dropped when what remains is registered (AoN names drop it). Anything
+    else must be in pfsrd2/data/source_labels.json (printed label ->
+    registered name), so a new label is added there, never guessed.
+    """
+    global _SOURCE_LABELS
+    if _SOURCE_LABELS is None:
+        _SOURCE_LABELS = get_data("source_labels.json")
+    label = " ".join(label.replace("\u00a0", " ").replace("*", " ").split())
+    if label in _SOURCE_LABELS:
+        return canonical_source_name(_SOURCE_LABELS[label])
+    names = _SOURCE_NAMES if _SOURCE_NAMES is not None else frozenset(get_data("source_names.json"))
+    for candidate in (label, label.removeprefix("Pathfinder ")):
+        if candidate in names:
+            return canonical_source_name(candidate)
+    raise AssertionError(
+        f"Unknown book label {label!r}: add it to pfsrd2/data/source_labels.json"
+        " (printed label -> registered source name)"
+    )
+
+
 def game_id_pass(struct):
     source = struct["sources"][0]
     canonical_source_name(source["name"])
