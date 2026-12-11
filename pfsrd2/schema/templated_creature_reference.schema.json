@@ -369,7 +369,7 @@
       "type": "integer"
     },
     "count_options": {
-      "description": "A choice of counts, in printed order: \"(6, 8, OR 12)\" is [6, 8, 12]; a printed range \"2\u20134\" is [2, 3, 4]. Never with count.",
+      "description": "A choice of counts, in printed order: \"(6, 8, OR 12)\" is [6, 8, 12]; a printed range \"2–4\" is [2, 3, 4]. Never with count.",
       "items": {
         "minimum": 0,
         "type": "integer"
