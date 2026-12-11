@@ -414,3 +414,25 @@ def test_parse_creature_runs_unbolded_effect_pass(monkeypatch):
     monkeypatch.setattr(creatures, "unbolded_effect_pass", seen.append)
     struct = creatures.parse_creature(str(_CREATURE), _options(True))
     assert seen == [struct]
+
+
+def _abilities(struct, name):
+    found = []
+
+    def _keep(ability, _parent):
+        if ability["name"].startswith(name):
+            found.append(ability)
+
+    creatures.walk(struct, creatures._is_ability, _keep)
+    return found
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_top_block_ability_glyph_is_not_part_of_the_name():
+    # PFSRD2-Parser-ke1h: name and action glyph share one <b> above Items
+    page = _CREATURE.parent / "Monsters.aspx.ID_3850.html"
+    struct = creatures.parse_creature(str(page), _options(True))
+    [quick_change] = _abilities(struct, "Quick Change")
+    assert quick_change["name"] == "Quick Change"
+    assert quick_change["action_type"]["name"] == "Free Action"
