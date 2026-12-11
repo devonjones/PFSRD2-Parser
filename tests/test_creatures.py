@@ -462,7 +462,10 @@ class TestConsumeAddonSections:
     """PFSRD2-Parser-0yc6: the lookahead claims every label in CREATURE_ABILITY_ADDON_NAMES."""
 
     def test_every_constant_label_is_claimed(self):
-        sections = [(label, "x", None, None) for label in constants.CREATURE_ABILITY_ADDON_NAMES]
+        sections = [
+            (label, "60 feet" if label == "Range" else "x", None, None)
+            for label in constants.CREATURE_ABILITY_ADDON_NAMES
+        ]
         sections.append(("Bite", "next ability", None, None))
         _consume_addon_sections(sections)
         assert sections == [("Bite", "next ability", None, None)]
@@ -471,6 +474,14 @@ class TestConsumeAddonSections:
         sections = [("Range", "60 feet;", None, None)]
         value, _links = _consume_addon_sections(sections)["range"]
         assert value["range"] == 60 and value["unit"] == "feet"
+
+    def test_unparseable_range_fails(self):
+        with pytest.raises(AssertionError, match="Unparseable range"):
+            _consume_addon_sections([("Range", "touch", None, None)])
+
+    def test_multi_word_label_becomes_snake_case(self):
+        sections = [("Critical Success", "It wins", None, None)]
+        assert "critical_success" in _consume_addon_sections(sections)
 
     def test_requirements_is_singular(self):
         sections = [("Requirements", "It is flying", None, None)]
