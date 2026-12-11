@@ -25,9 +25,10 @@ else
 			echo $i >> "$BIN_DIR/errors.pf2.creatures.log"
 		fi
 	done
+	# Full runs only: a seeded run leaves older files without game-id.
+	# Two objects with one game-id is a parser bug (PFSRD2-Parser-odnx).
+	"$BIN_DIR/pf2_check_game_ids" "$PF2_DATA_DIR/monsters" || echo "pf2_check_game_ids failed: see above" >&2
 fi
 
 
-# Two objects with one game-id is a parser bug (PFSRD2-Parser-odnx).
-"$BIN_DIR/pf2_check_game_ids" "$PF2_DATA_DIR/monsters" || echo "duplicate game-ids: see above" >> "$BIN_DIR/errors.pf2.creatures.log"
 "$BIN_DIR/copy_schema.sh" creature
