@@ -410,7 +410,8 @@ def book_blocks(code, md, ctx_base, index, seen=None):
 # ---------------------------------------------------------------- prose
 
 _PROSE_TRIGGER = re.compile(
-    r"use[sd]? the stat(?:istic)?s (?:for|of)|apply the (?:elite|weak) adjustment"
+    r"use[sd]? the stat(?:istic)?s (?:for|of)|as (?:the )?stat(?:istic)?s for"
+    r"|apply the (?:elite|weak) adjustment"
     r"|\b(?:elite|weak) adjustments?\b.*\(\*|\(\*[^)]*\d[^)]*\).*\b(?:elite|weak) adjustments?\b",
     re.I,
 )
@@ -483,3 +484,108 @@ def book_prose(code, md, ctx_base, ledger, index, seen=None):
     stale = sorted(k[1] for k in set(entries) - used)
     assert not stale, f"{code}: ledger sentences no longer in the book: {stale}"
     return out
+
+
+# ---------------------------------------------------------------- encounter lines
+
+_THREAT = re.compile(r"^\*\*Threat\*\* (\w+) \(\d+ XP\)")
+_ENTRY = re.compile(r"^(?:(\d+) )?(.+?)(?: ([A-Z][A-Z0-9]+))? \(\d+ XP(?: each)?\)$")
+
+
+def parse_threat_line(line):
+    """[(count, name, tag)] from a Battlecry "**Threat** ..." line.
+
+    Sections are "**PC Troops**", "**Enemy Commanders**", "**Enemy Troops**";
+    entries are "[count] name [book tag] (N XP [each])". Untagged entries are
+    the citing book's own. An entry that doesn't fit fails, not guessed.
+    """
+    line = re.sub(r"[\u00a0\u2009\u200a\u202f]", " ", line)  # print spacing, not separators
+    assert _THREAT.match(line), f"not a threat line: {line[:60]!r}"
+    out = []
+    for section in re.split(r"\*\*[^*]+\*\*", line)[2:]:
+        for entry in re.split(r",\s*", section.strip(" ;")):
+            m = _ENTRY.match(entry.strip())
+            assert m, f"unparsed encounter entry: {entry!r}"
+            out.append((int(m[1]) if m[1] else None, m[2], m[3]))
+    return out
+
+
+def book_encounters(code, md, ctx_base, index, seen=None):
+    from pfsrd2.corpus_markdown import titlecase
+
+    seen, out, page = seen if seen is not None else {}, [], None
+    for n, line in enumerate(md.split("\n"), 1):
+        m = _PAGE.search(line)
+        if m:
+            page = m[1]
+        if not line.startswith("**Threat**"):
+            continue
+        for count, name, tag in parse_threat_line(line):
+            name = titlecase(name)
+            seen[(page, name)] = seen.get((page, name), 0) + 1
+            raw = {
+                "descriptor": name,
+                "citations": [(tag, [])] if tag else [],
+                "cited_label_text": tag or "",
+                "printed": {},
+                "count": count,
+            }
+            ctx = dict(
+                ctx_base,
+                name=name,
+                page=int(page),
+                location=f"line {n}",
+                occurrence=seen[(page, name)],
+            )
+            out.append(build_reference(raw, "encounter_line", ctx, index))
+    return out
+
+
+def generate(corpus_dir, data_dir, ledger):
+    """(records, summary) for every corpus book."""
+    import collections
+    import csv
+    import json
+    import os
+
+    index = load_index(data_dir)
+    records = []
+    with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
+        books = list(csv.DictReader(fp, delimiter="\t"))
+    for row in books:
+        code = row["code"]
+        path = os.path.join(corpus_dir, code, code + ".md")
+        if not os.path.exists(path):
+            continue
+        source = None
+        if row["aon_source"] != "not on AoN":
+            with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
+                source = json.load(fp)["name"]
+        ctx = {
+            "book": code,
+            "source": source,
+            "edition": row["book_edition"],
+            "printing": row["printing"],
+        }
+        with open(path) as fp:
+            md = fp.read()
+        seen = {}  # occurrence counts are per page and name, across shapes
+        records += book_blocks(code, md, ctx, index, seen)
+        records += book_prose(code, md, ctx, ledger, index, seen)
+        records += book_encounters(code, md, ctx, index, seen)
+    ids = [r["game-id"] for r in records]
+    assert len(ids) == len(set(ids)), "two references share a game-id"
+    summary = {
+        "records": len(records),
+        "by_shape": dict(collections.Counter(r["shape"] for r in records)),
+        "base_unresolved": sum("unresolved" in r["base"] for r in records),
+        "adjustments_unresolved": sum("unresolved" in a for r in records for a in r["adjustments"]),
+    }
+    return records, summary
+
+
+def assert_not_creature_keys(records, aliases):
+    """A reference id is never a creature key (pfsrd2-api): never in the alias file."""
+    ids = {r["game-id"] for r in records}
+    clash = sorted(ids & ({a["alias"] for a in aliases} | {a["game-id"] for a in aliases}))
+    assert not clash, f"reference game-ids in game_id_aliases.json: {clash}"

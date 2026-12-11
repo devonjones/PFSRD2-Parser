@@ -409,5 +409,17 @@
       }
     ],
     "note": "Both have 126 HP with thresholds 84 and 42."
+  },
+  {
+    "book": "PZO12001",
+    "sentence": "f1db01bb51ea0aa8",
+    "verdict": "not_a_reference",
+    "reason": "Weapon table statistics, not a creature."
+  },
+  {
+    "book": "PZO2101",
+    "sentence": "502aee511083427d",
+    "verdict": "not_a_reference",
+    "reason": "Weapon table statistics, not a creature."
   }
 ]

@@ -1,0 +1,43 @@
+#!/usr/bin/env python
+"""Write $PF2_DATA_DIR/templated_references/wave0.jsonl from the corpus (pfsrd2-5y3).
+
+usage: pf2_templated_references CORPUS_DATA_DIR [PF2_DATA_DIR]
+Reads the committed corpus markdown read-only. Every record is validated
+against templated_creature_reference.schema.json; the summary goes to stderr.
+"""
+import json
+import os
+import sys
+
+import jsonschema
+
+from pfsrd2.templated_references import assert_not_creature_keys, generate
+from universal.files import load_game_id_aliases
+
+
+def main():
+    corpus_dir = sys.argv[1]
+    data_dir = sys.argv[2] if len(sys.argv) > 2 else os.environ["PF2_DATA_DIR"]
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "overrides", "templated_reference_prose.json")) as fp:
+        ledger = json.load(fp)
+    with open(
+        os.path.join(here, "..", "pfsrd2", "schema", "templated_creature_reference.schema.json")
+    ) as fp:
+        validator = jsonschema.Draft7Validator(json.load(fp))
+    records, summary = generate(corpus_dir, data_dir, ledger)
+    for record in records:
+        validator.validate(record)
+    assert_not_creature_keys(
+        records, load_game_id_aliases(os.path.join(data_dir, "game_id_aliases.json"))
+    )
+    out_dir = os.path.join(data_dir, "templated_references")
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "wave0.jsonl"), "w") as fp:
+        for record in records:
+            fp.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    print(json.dumps(summary, indent=1), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
