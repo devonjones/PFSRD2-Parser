@@ -1367,6 +1367,8 @@ def _consume_addon_sections(sections):
         "Duration",
         "Requirement",
         "Requirements",
+        # Pathfinder #154's mounted xulgaths print "Prerequisite"; unlisted, it split off as its own ability
+        "Prerequisite",
         "Critical Success",
         "Success",
         "Failure",

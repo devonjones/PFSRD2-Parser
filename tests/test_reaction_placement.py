@@ -57,3 +57,21 @@ def test_a_triggered_one_action_ability_is_automatic():
     assert ability["action_type"]["name"] == "One Action"
     assert "trigger" in ability
     assert place == "automatic_abilities"
+
+
+def test_a_prerequisite_stays_on_its_reaction():
+    # Pathfinder #154 prints "Mounted Defense [reaction] Prerequisite ...; Trigger ..."
+    # (PFSRD2-Parser-pmkn). Unrecognised, "Prerequisite" split off as its own ability.
+    title_action = extract_action_type(REACTION)[1]
+    sections = [
+        ("Prerequisite", "The herd-tender is mounted;", None, None),
+        ("Trigger", "The herd-tender is targeted with an attack;", None, None),
+        ("Effect", "The herd-tender gains a +2 circumstance bonus to AC.", None, None),
+    ]
+    sb = {"defense": {}}
+    process_defensive_ability(("Mounted Defense", "", None, title_action), sections, sb)
+    assert sections == []
+    (ability,) = sb["defense"]["reactive_abilities"]
+    assert ability["action_type"]["name"] == "Reaction"
+    assert ability["prerequisite"] == "The herd-tender is mounted"
+    assert ability["trigger"] == "The herd-tender is targeted with an attack"
