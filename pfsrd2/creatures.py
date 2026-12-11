@@ -99,7 +99,6 @@ from universal.utils import (
 # TODO: 333
 # TODO: I think we might be missing focus points not at the front of spell lists
 # TODO: actions in the title bar for sections are probably getting lost
-# TODO: why is attack of opportunity not a reactive ability: bestiary_2/aapoph_serpentfolk.json
 # TODO: Fix Counteflora (518) The toxin's traits are not parsed correctly
 
 
@@ -1583,6 +1582,12 @@ def process_defense(hp, section, ret=False):
 # Merlokrep) were HTML bugs that have been fixed.
 
 
+def _is_reactive(ability):
+    """A reaction, or a free action with a trigger."""
+    action = (ability.get("action_type") or {}).get("name")
+    return action == "Reaction" or (action == "Free Action" and "trigger" in ability)
+
+
 def process_defensive_ability(section, sections, sb):
     assert section[0].strip() not in ["Immunities", "Resistances", "Weaknesses"], section[0]
     description = section[1]
@@ -1605,10 +1610,13 @@ def process_defensive_ability(section, sections, sb):
     # Apply pre-consumed addons
     _apply_addons(ability, addons)
 
-    # Determine placement: if action found in description, it's reactive
+    # The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
+    # Abilities apart from Automatic Abilities: "free actions or reactions that
+    # are usually triggered when it's not the creature's turn". What the ability
+    # is decides its place, not whether its glyph sits in the title or the
+    # description (PFSRD2-Parser-m2bo).
     sb_key = "automatic_abilities"
-    if "action_type" in ability and not title_action:
-        # Action was extracted from description (not title) — reactive ability
+    if _is_reactive(ability):
         ability["ability_type"] = "reactive"
         sb_key = "reactive_abilities"
 

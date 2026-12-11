@@ -1,0 +1,50 @@
+"""Reactions go in defense.reactive_abilities, as the books' stat block anatomy
+lists them: "free actions or reactions that are usually triggered when it's
+not the creature's turn" (PFSRD2-Parser-m2bo). What the ability is decides its
+place, not whether its glyph sits in the title or the description.
+"""
+
+import pytest
+
+from pfsrd2.action import extract_action_type
+from pfsrd2.creatures import process_defensive_ability
+
+REACTION = '<span class="action" title="Reaction" role="img" aria-label="Reaction"></span>'
+FREE = '<span class="action" title="Free Action" role="img" aria-label="Free Action"></span>'
+
+
+def _place(name, description="", title_glyph=None, trigger=False):
+    title_action = extract_action_type(title_glyph)[1] if title_glyph else None
+    sections = [("Trigger", "An enemy moves.", None, None)] if trigger else []
+    sb = {"defense": {}}
+    process_defensive_ability((name, description, None, title_action), sections, sb)
+    (place,) = sb["defense"]
+    (ability,) = sb["defense"][place]
+    return place, ability
+
+
+@pytest.mark.parametrize(
+    "description, title_glyph",
+    [(REACTION, None), ("", REACTION)],
+    ids=["glyph-in-description", "glyph-in-title"],
+)
+def test_a_reaction_is_reactive_wherever_its_glyph_sits(description, title_glyph):
+    place, ability = _place("Attack of Opportunity", description, title_glyph)
+    assert place == "reactive_abilities"
+    assert ability["ability_type"] == "reactive"
+
+
+def test_a_triggered_free_action_is_reactive():
+    place, _ = _place("Master of Clouds", "", FREE, trigger=True)
+    assert place == "reactive_abilities"
+
+
+def test_an_untriggered_free_action_is_automatic():
+    place, ability = _place("Shadow Escape", "", FREE)
+    assert place == "automatic_abilities"
+    assert ability["ability_type"] == "automatic"
+
+
+def test_a_passive_ability_is_automatic():
+    place, _ = _place("Ferocity", "It keeps fighting.")
+    assert place == "automatic_abilities"
