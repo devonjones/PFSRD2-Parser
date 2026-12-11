@@ -57,4 +57,17 @@ def test_the_schemas_accept_set_tradition_skill(schema):
 
     path = Path(__file__).resolve().parent.parent / "pfsrd2" / "schema" / schema
     ops = json.loads(path.read_text())["definitions"]["effect"]["properties"]["operation"]["enum"]
-    assert "set_tradition_skill" in ops
+    assert {"set_tradition_skill", "raise_to"} <= set(ops)
+
+
+def test_caster_raises_spell_dc_and_attack_to_extreme_from_11th_level():
+    raises = [e for e in _effects("Mythic Caster") if e["operation"] == "raise_to"]
+    assert {
+        (e["target"].rsplit(".", 1)[-1], e["value_from"].split()[-1], e["conditional"])
+        for e in raises
+    } == {
+        ("dc", "extreme_spell_dc_for_level", "$.creature_type.level >= 11"),
+        ("dc", "high_spell_dc_for_level", "default"),
+        ("spell_attack", "extreme_spell_attack_for_level", "$.creature_type.level >= 11"),
+        ("spell_attack", "high_spell_attack_for_level", "default"),
+    }

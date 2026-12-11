@@ -593,7 +593,8 @@
             "select",
             "set_reach",
             "size_increment",
-            "set_tradition_skill"
+            "set_tradition_skill",
+            "raise_to"
           ]
         },
         "selection": {
