@@ -10,10 +10,12 @@ from pfsrd2.creatures import (
     _content_filter,
     _creature_handle_value,
     _creature_trait_pre_process,
+    _fill_stub,
     _take_action_glyph,
     action_glyph_pass,
     process_defense,
     split_stat_block_line,
+    stub_body_pass,
     unbolded_effect_pass,
 )
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
@@ -486,3 +488,304 @@ class TestConsumeAddonSections:
     def test_requirements_is_singular(self):
         sections = [("Requirements", "It is flying", None, None)]
         assert "requirement" in _consume_addon_sections(sections)
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_stub_takes_its_body_from_the_family_block_on_the_page():
+    # PFSRD2-Parser-yeh7: Strigoi Progenitor prints Shadow Escape as a name and glyph
+    page = _CREATURE.parent / "Monsters.aspx.ID_3894.html"
+    sb = creatures.parse_creature(str(page), _options(True))["stat_block"]
+    [escape] = [a for a in sb["defense"]["reactive_abilities"] if a["name"] == "Shadow Escape"]
+    assert escape["trigger"] == "The strigoi is reduced to 0 HP"
+    assert escape["effect"].startswith("The strigoi uses Shadow Form.")
+    assert "Shadow Escape" not in [a["name"] for a in sb["defense"].get("automatic_abilities", [])]
+
+
+def _stub(name, ability_type="automatic", **fields):
+    return {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": name,
+        "ability_type": ability_type,
+        **fields,
+    }
+
+
+def _trait(name, aonid):
+    return {"name": name, "link": {"aonid": aonid}}
+
+
+def _family_struct(stat_block, family_text):
+    stat_block["creature_type"] = {"family": {"name": "Vampire, Strigoi"}}
+    family = {
+        "name": '<a aonid="564" game-obj="MonsterFamilies">Vampire, Strigoi</a>',
+        "type": "section",
+        "text": family_text,
+        "sections": [],
+    }
+    return {"stat_block": stat_block, "sections": [family]}
+
+
+_ESCAPE = (
+    '<b>Shadow Escape</b> <span class="action" title="Free Action">[free-action]</span> '
+    "<b>Trigger</b> The strigoi is reduced to 0 HP; <b>Effect</b> The strigoi uses Shadow Form."
+)
+
+
+class TestStubBodyPass:
+    """PFSRD2-Parser-yeh7: a stat-block name stub takes the same page's family body."""
+
+    def test_stub_is_filled_and_moves_to_reactive(self):
+        stub = _stub("Shadow Escape")
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
+        stub_body_pass(struct)
+        defense = struct["stat_block"]["defense"]
+        assert defense == {"reactive_abilities": [stub]}
+        assert stub["ability_type"] == "reactive"
+        assert stub["trigger"] == "The strigoi is reduced to 0 HP"
+
+    def test_offensive_stub_is_filled(self):
+        stub = _stub("Shadow Escape", "offensive")
+        sb = {
+            "offense": {
+                "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+            }
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert stub["effect"] == "The strigoi uses Shadow Form."
+
+    def test_ability_with_a_body_is_left_alone(self):
+        own = _stub("Shadow Escape", "offensive", text="Its own text.")
+        sb = {
+            "offense": {"offensive_actions": [{"offensive_action_type": "ability", "ability": own}]}
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert "trigger" not in own
+
+    def test_name_with_two_bodies_fails(self):
+        sb = {
+            "offense": {
+                "offensive_actions": [
+                    {
+                        "offensive_action_type": "ability",
+                        "ability": _stub("Shadow Escape", "offensive"),
+                    }
+                ]
+            }
+        }
+        with pytest.raises(AssertionError, match="2 bodies"):
+            stub_body_pass(_family_struct(sb, _ESCAPE + "<br/><br/>" + _ESCAPE))
+
+    def test_other_section_is_not_a_source(self):
+        stub = _stub("Shadow Escape", "offensive")
+        struct = _family_struct(
+            {
+                "offense": {
+                    "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                }
+            },
+            _ESCAPE,
+        )
+        struct["sections"][0]["name"] = "Strigoi Progenitor"
+        stub_body_pass(struct)
+        assert "trigger" not in stub
+
+    def test_reference_is_not_filled(self):
+        # Change Shape on Monsters 3113/3114 links its universal monster ability
+        linked = _stub("Shadow Escape", "offensive", link={"aonid": 55})
+        listed = _stub("Shadow Escape", "offensive", links=[{"aonid": 55}])
+        sb = {
+            "offense": {
+                "offensive_actions": [
+                    {"offensive_action_type": "ability", "ability": linked},
+                    {"offensive_action_type": "ability", "ability": listed},
+                ]
+            }
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert "trigger" not in linked and "trigger" not in listed
+
+    def test_interaction_and_reactive_stubs_are_filled(self):
+        interaction, reactive = _stub("Shadow Escape", "interaction"), _stub(
+            "Shadow Escape", "reactive"
+        )
+        for sb in (
+            {"interaction_abilities": [interaction]},
+            {"defense": {"reactive_abilities": [reactive]}},
+        ):
+            stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert interaction["effect"] == reactive["effect"] == "The strigoi uses Shadow Form."
+
+    def test_hp_and_language_lines_are_left_alone(self):
+        hp, language = _stub("Shadow Escape"), _stub("Shadow Escape", "communication")
+        sb = {
+            "defense": {"hitpoints": [{"automatic_abilities": [hp]}]},
+            "statistics": {"languages": {"communication_abilities": [language]}},
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert "trigger" not in hp and "trigger" not in language
+
+    def test_filled_ability_without_a_trigger_stays_automatic(self):
+        stub = _stub("Sunlight Weakness")
+        text = "<b>Sunlight Weakness</b> The strigoi falls unconscious in sunlight."
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, text)
+        stub_body_pass(struct)
+        assert struct["stat_block"]["defense"] == {"automatic_abilities": [stub]}
+        assert stub["ability_type"] == "automatic"
+
+    def test_moved_ability_joins_existing_reactive_list(self):
+        own, stub = _stub("Attack of Opportunity", "reactive", text="t"), _stub("Shadow Escape")
+        sb = {"defense": {"automatic_abilities": [stub], "reactive_abilities": [own]}}
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert sb["defense"] == {"reactive_abilities": [own, stub]}
+
+    def test_section_whose_name_only_contains_the_family_is_not_a_source(self):
+        stub = _stub("Shadow Escape")
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
+        struct["sections"][0]["name"] = "Vampire, Strigoi Progenitor"
+        stub_body_pass(struct)
+        assert "trigger" not in stub
+
+    def test_no_family_changes_nothing(self):
+        stub = _stub("Shadow Escape")
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
+        del struct["stat_block"]["creature_type"]["family"]
+        stub_body_pass(struct)
+        assert stub == _stub("Shadow Escape")
+
+    def test_family_without_a_name_fails(self):
+        struct = _family_struct(
+            {"defense": {"automatic_abilities": [_stub("Shadow Escape")]}}, _ESCAPE
+        )
+        struct["stat_block"]["creature_type"]["family"] = {"link": {"aonid": 564}}
+        with pytest.raises(KeyError):
+            stub_body_pass(struct)
+
+    def test_subsection_without_a_stub_name_is_not_parsed(self):
+        # Its unlinked "(divine, void)" would fail the family extractor
+        stub = _stub("Shadow Escape", "offensive")
+        struct = _family_struct(
+            {
+                "offense": {
+                    "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                }
+            },
+            _ESCAPE,
+        )
+        struct["sections"][0]["sections"] = [
+            {
+                "name": "Basic",
+                "text": "<b>Coffin Restoration</b> (divine, void) It rests.",
+                "sections": [],
+            }
+        ]
+        stub_body_pass(struct)
+        assert stub["effect"] == "The strigoi uses Shadow Form."
+
+
+class TestFillStub:
+    def test_fills_only_missing_fields(self):
+        stub = _stub("X", action_type={"name": "Free Action"})
+        _fill_stub(stub, _stub("X", "ability", action_type={"name": "Free Action"}, text="t"))
+        assert stub["text"] == "t"
+        assert stub["ability_type"] == "automatic"
+
+    def test_name_is_matched_literally(self):
+        stub = _stub("Feed+Flee", "offensive")
+        text = "<b>Feed+Flee</b> The strigoi feeds, then flees."
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                    }
+                },
+                text,
+            )
+        )
+        assert stub["text"] == "The strigoi feeds, then flees."
+
+    def test_empty_field_is_not_a_body(self):
+        stub = _stub("Shadow Escape", "offensive", text="")
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                    }
+                },
+                _ESCAPE,
+            )
+        )
+        assert stub["effect"] == "The strigoi uses Shadow Form."
+
+    def test_traits_are_copied_when_stub_has_none(self):
+        stub = _stub("X")
+        _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
+        assert stub["traits"] == [_trait("divine", 579)]
+
+    def test_filled_values_are_copies(self):
+        body = _stub("X", links=[{"aonid": 1}], text="t")
+        stub = _stub("X")
+        _fill_stub(stub, body)
+        assert stub["links"] == body["links"] and stub["links"] is not body["links"]
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "text",
+            "trigger",
+            "effect",
+            "requirement",
+            "frequency",
+            "prerequisite",
+            "duration",
+            "critical_success",
+            "success",
+            "failure",
+            "critical_failure",
+            "cost",
+            "range",
+            "damage",
+            "saving_throw",
+            "affliction",
+            "spell",
+            "area",
+        ],
+    )
+    def test_any_body_field_counts_as_a_body(self, field):
+        own = _stub("Shadow Escape", "offensive", **{field: "x"})
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": own}]
+                    }
+                },
+                _ESCAPE,
+            )
+        )
+        assert own == _stub("Shadow Escape", "offensive", **{field: "x"})
+
+    def test_conflicting_field_fails(self):
+        stub = _stub("X", action_type={"name": "Free Action"})
+        with pytest.raises(AssertionError, match="stub action_type"):
+            _fill_stub(stub, _stub("X", action_type={"name": "Reaction"}, text="t"))
+
+    def test_traits_agree_by_name(self):
+        stub = _stub("X", traits=[_trait("divine", 48)])
+        _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
+        assert stub["traits"] == [_trait("divine", 48)]
+
+    def test_traits_that_only_overlap_fail(self):
+        stub = _stub("X", traits=[_trait("primal", 134)])
+        with pytest.raises(AssertionError, match="stub traits"):
+            _fill_stub(
+                stub, _stub("X", traits=[_trait("polymorph", 127), _trait("primal", 134)], text="t")
+            )
+
+    def test_traits_with_other_names_fail(self):
+        stub = _stub("X", traits=[_trait("divine", 48)])
+        with pytest.raises(AssertionError, match="stub traits"):
+            _fill_stub(stub, _stub("X", traits=[_trait("occult", 50)], text="t"))

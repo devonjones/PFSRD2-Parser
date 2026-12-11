@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import re
@@ -7,10 +8,11 @@ from pprint import pprint
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
-from pfsrd2.ability_enrichment import ability_enrichment_pass
+from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.monster_family import _extract_section_abilities
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
@@ -234,6 +236,7 @@ def _parse_creature(filename, options):
     recall_knowledge_pass(struct)
     trait_pass(struct)
     creature_type_db_pass(struct)
+    stub_body_pass(struct)
     section_pass(struct)
     monster_family_db_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
@@ -500,6 +503,138 @@ def _creature_trait_pre_process(trait, parent, curs):
         _creature_handle_alignment(trait, parent, curs)
         return True
     return False
+
+
+# Fields that make an ability more than its name.
+_ABILITY_BODY_FIELDS = (
+    "text",
+    "trigger",
+    "effect",
+    "requirement",
+    "frequency",
+    "prerequisite",
+    "duration",
+    "critical_success",
+    "success",
+    "failure",
+    "critical_failure",
+    "cost",
+    "range",
+    "damage",
+    "saving_throw",
+    "affliction",
+    "spell",
+    "area",
+)
+_STUB_SKIP_FIELDS = {"type", "subtype", "ability_type", "name"}
+
+
+def _has_body(ability):
+    return any(ability.get(field) for field in _ABILITY_BODY_FIELDS)
+
+
+# Where a stat block prints an ability with its body. The HP line and the
+# languages line print only a name, with the body elsewhere in the stat block.
+_STUB_CATEGORIES = {"automatic", "reactive", "interaction", "offensive"}
+
+
+def _is_reference(ability):
+    """A name whose body lives on a linked page."""
+    return bool(ability.get("link") or ability.get("links"))
+
+
+def _inline_family_bodies(struct, family_name, names):
+    """Abilities, listed by lowercased name, from the family block printed on this page.
+
+    Only subsections that bold one of names are parsed: the rest of the block
+    is the family's business, and the family parser validates it.
+    """
+    alternatives = "|".join(map(re.escape, names))
+    bolded = re.compile(rf"<b>\s*(?:{alternatives})\s*</b>")
+    sections = []
+
+    def gather(section):
+        if bolded.search(section.get("text", "")):
+            sections.append({"text": section["text"]})
+        for sub in section.get("sections", []):
+            gather(sub)
+
+    for section in struct.get("sections", []):
+        if get_text(BeautifulSoup(section["name"], "html.parser")) == family_name:
+            gather(section)
+    _extract_section_abilities({"sections": sections})
+    bodies = {}
+    for section in sections:
+        for ability in section.get("abilities", []):
+            bodies.setdefault(ability["name"].lower(), []).append(ability)
+    return bodies
+
+
+def _fill_stub(stub, body):
+    """Copy body fields the stub lacks; a field both carry must agree."""
+    for key, value in body.items():
+        if key in _STUB_SKIP_FIELDS:
+            continue
+        if key == "traits" and key in stub:
+            # Same page, two link IDs for one trait (Create Servitor: divine 48
+            # and 579); trait_db_pass resolves traits by name.
+            mine, theirs = ([t["name"] for t in ts] for ts in (stub[key], value))
+            assert mine == theirs, f"{stub['name']}: stub traits {mine} != {theirs}"
+        elif key in stub:
+            assert stub[key] == value, f"{stub['name']}: stub {key} {stub[key]!r} != {value!r}"
+        else:
+            stub[key] = copy.deepcopy(value)
+
+
+def _defense_list(ability):
+    """automatic_abilities or reactive_abilities, setting a reactive ability's type.
+
+    The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
+    Abilities apart from Automatic Abilities: "free actions or reactions that
+    are usually triggered when it's not the creature's turn". What the ability
+    is decides its place, not whether its glyph sits in the title or the
+    description (PFSRD2-Parser-m2bo).
+    """
+    # A reaction, or a free action with a trigger: the enrichment rule, shared.
+    if deterministic_ability_category(ability) == "reactive":
+        ability["ability_type"] = "reactive"
+        return "reactive_abilities"
+    return "automatic_abilities"
+
+
+def stub_body_pass(struct):
+    """Give stat-block ability stubs the body printed in this page's family block.
+
+    A stat block can print just an ability's name and glyph (Shadow Escape on
+    Strigoi Progenitor) when the family block on the same page holds the text.
+    The DB family is never used: the body must come from this page.
+    """
+    sb = struct["stat_block"]
+    family = sb.get("creature_type", {}).get("family")
+    if not family:
+        return
+    stubs = [
+        a
+        for category, a in _walk_abilities(struct)
+        if category in _STUB_CATEGORIES and not _has_body(a) and not _is_reference(a)
+    ]
+    if not stubs:
+        return
+    bodies = _inline_family_bodies(struct, family["name"], [a["name"] for a in stubs])
+    for stub in stubs:
+        found = bodies.get(stub["name"].lower())
+        if found:
+            assert len(found) == 1, f"{stub['name']}: {len(found)} bodies in the family block"
+            _fill_stub(stub, found[0])
+    defense = sb.get("defense", {})
+    automatic = defense.get("automatic_abilities", [])
+    for ability in list(automatic):
+        key = _defense_list(ability)
+        if key != "automatic_abilities":
+            automatic.remove(ability)
+            defense.setdefault(key, []).append(ability)
+    if "automatic_abilities" in defense and not automatic:
+        del defense["automatic_abilities"]
 
 
 def monster_family_db_pass(struct):
@@ -1710,16 +1845,7 @@ def process_defensive_ability(section, sections, sb):
     # Apply pre-consumed addons
     _apply_addons(ability, addons)
 
-    # The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
-    # Abilities apart from Automatic Abilities: "free actions or reactions that
-    # are usually triggered when it's not the creature's turn". What the ability
-    # is decides its place, not whether its glyph sits in the title or the
-    # description (PFSRD2-Parser-m2bo).
-    sb_key = "automatic_abilities"
-    # A reaction, or a free action with a trigger: the enrichment rule, shared.
-    if deterministic_ability_category(ability) == "reactive":
-        ability["ability_type"] = "reactive"
-        sb_key = "reactive_abilities"
+    sb_key = _defense_list(ability)
 
     # Add title link
     if link:
