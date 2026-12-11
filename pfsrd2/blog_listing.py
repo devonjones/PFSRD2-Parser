@@ -6,6 +6,7 @@ JavaScript bundle (2026-12-11). The key is read at run time from that bundle
 and held in memory only: never logged, written, committed or put in data.
 """
 
+import collections
 import json
 import re
 import time
@@ -78,3 +79,10 @@ def list_posts(project, key, fetch=_get, sleep=time.sleep, log=print):
         skip += PAGE
     assert len(posts) == total, f"listed {len(posts)} of {total} blog posts"
     return posts
+
+
+def by_year(posts, known):
+    """Counter of year (or "undated") for posts whose slug isn't in known."""
+    return collections.Counter(
+        (p["date"] or "")[:4] or "undated" for p in posts if p["slug"] not in known
+    )

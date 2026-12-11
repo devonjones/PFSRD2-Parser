@@ -7,12 +7,10 @@ usage: pf2_blog_crawl [DATA_DIR [WEB_ROOT]]
 Slugs of cached <slug>.html pages are crawled too; each .html is deleted once
 its .json is written (full HTML is never kept). Resumable: rerun to continue.
 """
-import glob
-import json
 import os
 import sys
 
-from pfsrd2.blog_crawl import crawl
+from pfsrd2.blog_crawl import run
 
 
 def main():
@@ -21,24 +19,7 @@ def main():
         sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.environ["PF2_WEB_DIR"].rstrip("/"))
     )
     out_dir = os.path.join(web_root, "paizo.com", "blog")
-    os.makedirs(out_dir, exist_ok=True)
-    slugs = set()
-    for path in glob.glob(os.path.join(data_dir, "blog_images", "**", "*.json"), recursive=True):
-        with open(path) as fp:
-            slugs.add(json.load(fp)["provenance"]["post_slug"])
-    cached = {
-        os.path.basename(p)[: -len(".html")] for p in glob.glob(os.path.join(out_dir, "*.html"))
-    }
-    assert slugs, f"no blog_images sidecars under {data_dir}"
-    state = crawl(sorted(slugs | cached), out_dir, log=lambda m: print(m, flush=True))
-    for slug in cached:
-        if state.get(slug, {}).get("status") == "ok":
-            os.remove(os.path.join(out_dir, slug + ".html"))  # its .json now exists
-    failed = {s: v["status"] for s, v in state.items() if v["status"] != "ok"}
-    print(f"{len(state) - len(failed)} ok, {len(failed)} not", flush=True)
-    for slug, status in sorted(failed.items()):
-        print(f"  {slug!r}: {status}", flush=True)
-    return 1 if failed else 0
+    return run(data_dir, out_dir, log=lambda m: print(m, flush=True))
 
 
 if __name__ == "__main__":

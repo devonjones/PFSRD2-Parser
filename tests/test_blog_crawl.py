@@ -5,7 +5,7 @@ import urllib.error
 
 import pytest
 
-from pfsrd2 import blog_crawl
+from pfsrd2 import blog_crawl, blog_listing
 from pfsrd2.blog_crawl import crawl, extract, images
 from pfsrd2.nuxt_payload import parse
 
@@ -73,7 +73,6 @@ def test_legacy_img_variants_take_the_biggest_rendition_unescaped_with_alt():
         "<img srcset='/c-300.jpg 300w, /c-900.jpg 900w, /c-600.jpg 600w' src='/c-300.jpg'>"
         "<a href='/image/d-full.jpg'><img src='/image/d-thumb.jpg' alt=''></a>"  # linked full size
         "<a href='/blog/other-post'><img src='/image/e.gif'></a>"  # a link that isn't an image
-        "<img alt='no source'>"
     )
     body = extract(_page(_post("old", legacy=legacy)), "old")
     assert [(i["url"], i["alt"]) for i in images(body)] == [
@@ -118,6 +117,116 @@ def test_a_second_crawl_of_the_same_directory_refuses_to_start(tmp_path):
     assert state["a"]["status"] == "ok"
 
 
+def test_img_links_belong_to_their_first_image_and_x_descriptors_rank():
+    legacy = (
+        "<a href='/full.jpg'><img src='/t1.jpg'><img src='/t2.jpg'></a>"  # one link, two images
+        "<a href='/other.png'>text only</a><img src='/after.jpg'>"  # </a> closes the link
+        "<img srcset='/a.jpg 1x, /b.jpg 2x' alt='  spaced  '>"
+    )
+    body = extract(_page(_post("o", legacy=legacy)), "o")
+    assert [(i["url"].rsplit("/", 1)[-1], i["alt"]) for i in images(body)] == [
+        ("full.jpg", None),
+        ("t2.jpg", None),
+        ("after.jpg", None),
+        ("b.jpg", "spaced"),
+    ]
+
+
+def test_an_img_with_no_source_fails_rather_than_vanishing():
+    body = extract(_page(_post("o", legacy="<img alt='lost'>")), "o")
+    with pytest.raises(AssertionError, match="<img> with no source"):
+        images(body)
+
+
+def test_extract_fails_on_payloads_that_are_not_one_whole_post():
+    with pytest.raises(AssertionError, match="0 articles"):
+        extract(_page("window.__NUXT__=(function(){return {data:[{}]}}())"), "x")
+    two = _post("x").replace("return {data:[{article", "return {data:[{article:{}},{article")
+    with pytest.raises(AssertionError, match="2 articles"):
+        extract(_page(two), "x")
+    with pytest.raises(AssertionError, match="component nope not in payload"):
+        extract(_page(_post("x", components='"nope"')), "x")
+    with pytest.raises(AssertionError, match="author nobody not in payload"):
+        extract(_page(_post("x", author='"nobody"')), "x")
+    bare = _post("x").replace('legacy_content:{type:"text",value:""},', "")
+    bare = bare.replace('content:{type:"rich_text",value:b,modular_content:[]},', "")
+    with pytest.raises(AssertionError, match="neither content nor legacy_content"):
+        extract(_page(bare), "x")
+
+
+def test_components_that_link_each_other_are_kept_once():
+    loop = _post("x", components='"comp_1","comp_1"').replace(
+        'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}}',
+        'comp_2:{_raw:{system:{type:"para"},elements:{back:{type:"modular_content",value:["comp_1"]}}}}',
+    )
+    body = extract(_page(loop), "x")
+    assert sorted(body["components"]) == ["comp_1", "comp_2"]
+
+
+def test_a_slug_with_a_slash_cannot_make_a_path():
+    assert blog_crawl.file_for("a/../b") == "a%2F..%2Fb.json"
+
+
+def test_run_crawls_sidecar_and_cached_slugs_and_deletes_html_only_when_ok(tmp_path):
+    sidecar = tmp_path / "data" / "blog_images" / "2020"
+    sidecar.mkdir(parents=True)
+    (sidecar / "x.json").write_text(json.dumps({"provenance": {"post_slug": "side"}}))
+    out = tmp_path / "web"
+    out.mkdir()
+    (out / "cached-ok.html").write_text("<html/>")
+    (out / "cached-bad.html").write_text("<html/>")
+    seen, lines = [], []
+
+    def fake_crawl(slugs, out_dir, log):
+        seen.extend(slugs)
+        return {s: {"status": "http 500" if s == "cached-bad" else "ok"} for s in slugs}
+
+    status = blog_crawl.run(str(tmp_path / "data"), str(out), crawl=fake_crawl, log=lines.append)
+    assert seen == ["cached-bad", "cached-ok", "side"]
+    assert sorted(p.name for p in out.iterdir()) == ["cached-bad.html"]
+    assert status == 1 and lines[0] == "2 ok, 1 not"
+    with pytest.raises(AssertionError, match="no blog_images sidecars"):
+        blog_crawl.run(str(tmp_path / "empty"), str(out), crawl=fake_crawl, log=lines.append)
+
+
+def test_the_listing_counts_posts_outside_the_crawl_set_by_year():
+    posts = [
+        {"slug": "a", "date": "2008-03-01T00:00:00Z"},
+        {"slug": "b", "date": "2008-07-01T00:00:00Z"},
+        {"slug": "c", "date": None},
+        {"slug": "known", "date": "2021-01-01T00:00:00Z"},
+    ]
+    assert blog_listing.by_year(posts, {"known"}) == {"2008": 2, "undated": 1}
+
+
+def test_the_listing_wants_exactly_one_key_and_stops_on_an_empty_page():
+    def bundles(*texts):
+        pages = {
+            "https://paizo.com/blog": "".join(
+                f'<script src="/_nuxt/{i}a.js"></script>' for i in range(len(texts))
+            )
+        }
+        pages.update({f"https://paizo.com/_nuxt/{i}a.js": t for i, t in enumerate(texts)})
+        return pages.__getitem__
+
+    def key(n):
+        return f'blog:{{projectID:"{"0" * 36}",previewAPI:"p",productionAPI:"k{n}"}}'
+
+    with pytest.raises(AssertionError, match="found 0"):
+        blog_listing.find_key(fetch=bundles("none", "none"), sleep=lambda s: None)
+    with pytest.raises(AssertionError, match="found 2"):
+        blog_listing.find_key(fetch=bundles(key(1) + key(2)), sleep=lambda s: None)
+    calls = []
+
+    def empty(url, headers):
+        calls.append(url)
+        return json.dumps({"items": [], "pagination": {"total_count": 5}})
+
+    with pytest.raises(AssertionError, match="listed 0 of 5"):
+        blog_listing.list_posts("p", "k", fetch=empty, sleep=lambda s: None, log=lambda *_: None)
+    assert len(calls) == 1  # an empty page ends the listing instead of paging forever
+
+
 def test_a_payload_for_a_different_post_fails():
     with pytest.raises(AssertionError, match="payload is for 'other'"):
         extract(_page(_post("other")), "asked-for")
@@ -154,12 +263,31 @@ def test_the_payload_parser_reads_js_escapes_and_finds_the_arguments_past_tricky
 
 
 def test_the_payload_parser_rejects_anything_but_data():
-    with pytest.raises(AssertionError):
-        parse("window.__NUXT__=(function(a){return {x:alert(1)}}(1))")  # a call
-    with pytest.raises(AssertionError):
-        parse("window.__NUXT__=(function(a){return {x:a}}(1,2))")  # more arguments than parameters
-    with pytest.raises(AssertionError):
-        parse("window.__NUXT__=(function(a){a=1;return {x:a}}(1))")  # rebinding a name
+    with pytest.raises(AssertionError, match="unknown name 'alert'"):
+        parse("window.__NUXT__=(function(a){return {x:alert(1)}}(1))")
+    with pytest.raises(AssertionError, match="more arguments than parameters"):
+        parse("window.__NUXT__=(function(a){return {x:a}}(1,2))")
+    with pytest.raises(AssertionError, match="assignment to bare name"):
+        parse("window.__NUXT__=(function(a){a=1;return {x:a}}(1))")
+    with pytest.raises(AssertionError, match="expected ','"):
+        parse("window.__NUXT__=(function(a){return {x:[1 2]}}(1))")  # a missing separator
+    with pytest.raises(AssertionError, match="expected ','"):
+        parse("window.__NUXT__=(function(a){return {x:1 y:2}}(1))")
+
+
+def test_assignments_chain_through_lists_and_objects_and_missing_arguments_are_undefined():
+    script = (
+        'window.__NUXT__=(function(a,b,c){a[0].x=1;b.k.j=2;b["q"]=3;b[7]=a;'
+        'return {a,b,c,s:"one\\\ntwo"}}([{}],{k:{}}))'  # c: no argument; "\<newline>" continues
+    )
+    out = parse(script)
+    assert out["a"] == [{"x": 1}]
+    assert out["b"] == {"k": {"j": 2}, "q": 3, "7": [{"x": 1}]}
+    assert out["c"] is None and out["s"] == "onetwo"
+    chained = parse(
+        "window.__NUXT__=(function(a){a[0]={};a[0].y=1;return {a}}({}))"  # a dict reached by [0]
+    )
+    assert chained == {"a": {"0": {"y": 1}}}
 
 
 def test_the_crawl_resumes_records_gone_posts_and_paces_itself(tmp_path):
@@ -230,8 +358,6 @@ def test_any_error_reading_a_page_is_recorded_not_fatal(tmp_path):
 
 
 def test_the_listing_finds_the_key_in_the_bundle_and_pages_every_post():
-    from pfsrd2 import blog_listing
-
     project = "00000000-0000-0000-0000-000000000000"
     bundle = f'x={{blog:{{projectID:"{project}",previewAPI:"p",productionAPI:"invented-key"}},faqs:{{}}}}'
     pages = {

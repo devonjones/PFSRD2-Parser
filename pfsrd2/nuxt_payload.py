@@ -1,6 +1,5 @@
 """Read a Nuxt 2 payload, window.__NUXT__=(function(a,b,...){return {...}}(1,"x",...)),
-as data. Nothing is executed: only literals, parameter names, arrays and objects are
-accepted; anything else fails."""
+as data. Nothing is executed; anything but data fails."""
 
 import re
 
@@ -40,9 +39,20 @@ def _function_end(text, pos):
         m = _TOKEN.match(text, pos)
         assert m, f"unexpected text at {pos}: {text[pos:pos + 40]!r}"
         pos = m.end()
-        tok = m.group(m.lastgroup)
-        depth += {"{": 1, "}": -1}.get(tok, 0) if m.lastgroup == "punct" else 0
+        if m.lastgroup == "punct" and m["punct"] == "{":
+            depth += 1
+        elif m.lastgroup == "punct" and m["punct"] == "}":
+            depth -= 1
     return pos
+
+
+def _key(name, target, key):
+    """key as target holds it: lists take ints; JS object keys are strings,
+    so a[0] and a["0"] are one key."""
+    if isinstance(target, list):
+        assert isinstance(key, int), f"{name}: list given key {key!r}"
+        return key
+    return str(key)
 
 
 class _Parser:
@@ -65,7 +75,10 @@ class _Parser:
         return m.lastgroup, tok
 
     def _comma(self, close):
-        if self._peek()[1] == ",":
+        """After an item: a comma (more may follow) or the closing bracket."""
+        tok = self._peek()[1]
+        assert tok in (",", close), f"expected ',' or {close!r} at {self.pos}, got {tok!r}"
+        if tok == ",":
             self._take(",")
         return self._peek()[1] != close
 
@@ -76,7 +89,7 @@ class _Parser:
         target, key = self.env[name], None
         while self._peek()[1] in (".", "["):
             if key is not None:
-                target = target[key]
+                target = target[_key(name, target, key)]
             if self._take()[1] == ".":
                 key = self._take()[1]
             else:
@@ -86,11 +99,9 @@ class _Parser:
         assert key is not None, f"assignment to bare name {name!r}"
         self._take("=")
         value = self.value()
+        key = _key(name, target, key)
         if isinstance(target, list):
-            assert isinstance(key, int), f"{name}: list given key {key!r}"
             target.extend([None] * (key + 1 - len(target)))
-        else:
-            key = str(key)  # JS object keys are strings: a[0] and a["0"] are one key
         target[key] = value
         self._take(";")
 

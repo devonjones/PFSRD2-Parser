@@ -10,6 +10,7 @@ it records each slug's outcome, and a rerun skips slugs already done.
 """
 
 import fcntl
+import glob
 import http.client
 import json
 import os
@@ -42,6 +43,9 @@ def extract(html, slug):
     article = post["article"]["_raw"]
     found = article["elements"].get("url_slug", {}).get("value")
     assert found == slug, f"{slug}: payload is for {found!r}"
+    assert (
+        "content" in article["elements"] or "legacy_content" in article["elements"]
+    ), f"{slug}: post has neither content nor legacy_content"
     components = {}
     pending = list(article["elements"].get("content", {}).get("modular_content", []))
     while pending:  # components can nest
@@ -112,8 +116,9 @@ class _ImgParser(HTMLParser):
                 or (attrs.get("data-src") or "").strip()
                 or (attrs.get("src") or "").strip()
             )
-            if url:
-                self.found.append((_absolute(url), (attrs.get("alt") or "").strip() or None))
+            assert url, f"<img> with no source: {self.get_starttag_text()}"
+            self._href = None  # a link's full size belongs to its first image only
+            self.found.append((_absolute(url), (attrs.get("alt") or "").strip() or None))
 
     def handle_endtag(self, tag):
         if tag == "a":
@@ -173,10 +178,11 @@ def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the process dies
         except BlockingIOError:
             raise SystemExit(f"another crawl holds {state_path}.lock") from None
-        return _crawl(slugs, out_dir, state_path, fetch, sleep, log)
+        return _crawl(slugs, out_dir, fetch, sleep, log)
 
 
-def _crawl(slugs, out_dir, state_path, fetch, sleep, log):
+def _crawl(slugs, out_dir, fetch, sleep, log):
+    state_path = os.path.join(out_dir, "state.json")
     state = {}
     if os.path.exists(state_path):
         with open(state_path) as fp:
@@ -207,6 +213,35 @@ def _crawl(slugs, out_dir, state_path, fetch, sleep, log):
             log(f"{slug}: {state[slug]['status']}")
         _write_json(state_path, state)  # after every post: a kill loses at most one
     return state
+
+
+def sidecar_slugs(data_dir):
+    """Post slugs named by pass-1 blog_images sidecars."""
+    slugs = set()
+    for path in glob.glob(os.path.join(data_dir, "blog_images", "**", "*.json"), recursive=True):
+        with open(path) as fp:
+            slugs.add(json.load(fp)["provenance"]["post_slug"])
+    return slugs
+
+
+def run(data_dir, out_dir, crawl=crawl, log=print):
+    """bin/pf2_blog_crawl: crawl sidecar slugs plus cached <slug>.html pages, delete
+    each .html once its post is ok, report failures. Returns the exit status."""
+    os.makedirs(out_dir, exist_ok=True)
+    slugs = sidecar_slugs(data_dir)
+    assert slugs, f"no blog_images sidecars under {data_dir}"
+    cached = {
+        os.path.basename(p)[: -len(".html")] for p in glob.glob(os.path.join(out_dir, "*.html"))
+    }
+    state = crawl(sorted(slugs | cached), out_dir, log=log)
+    for slug in cached:
+        if state.get(slug, {}).get("status") == "ok":
+            os.remove(os.path.join(out_dir, slug + ".html"))  # its .json now exists
+    failed = {s: v["status"] for s, v in state.items() if v["status"] != "ok"}
+    log(f"{len(state) - len(failed)} ok, {len(failed)} not")
+    for slug, status in sorted(failed.items()):
+        log(f"  {slug!r}: {status}")
+    return 1 if failed else 0
 
 
 def _now():
