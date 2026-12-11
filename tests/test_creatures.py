@@ -547,27 +547,134 @@ class TestStubBodyPass:
 
     def test_offensive_stub_is_filled(self):
         stub = _stub("Shadow Escape", "offensive")
-        sb = {"offense": {"offensive_actions": [{"ability": stub}]}}
+        sb = {
+            "offense": {
+                "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+            }
+        }
         stub_body_pass(_family_struct(sb, _ESCAPE))
         assert stub["effect"] == "The strigoi uses Shadow Form."
 
     def test_ability_with_a_body_is_left_alone(self):
         own = _stub("Shadow Escape", "offensive", text="Its own text.")
-        sb = {"offense": {"offensive_actions": [{"ability": own}]}}
+        sb = {
+            "offense": {"offensive_actions": [{"offensive_action_type": "ability", "ability": own}]}
+        }
         stub_body_pass(_family_struct(sb, _ESCAPE))
         assert "trigger" not in own
 
     def test_name_with_two_bodies_fails(self):
-        sb = {"offense": {"offensive_actions": [{"ability": _stub("Shadow Escape", "offensive")}]}}
+        sb = {
+            "offense": {
+                "offensive_actions": [
+                    {
+                        "offensive_action_type": "ability",
+                        "ability": _stub("Shadow Escape", "offensive"),
+                    }
+                ]
+            }
+        }
         with pytest.raises(AssertionError, match="2 bodies"):
             stub_body_pass(_family_struct(sb, _ESCAPE + "<br/><br/>" + _ESCAPE))
 
     def test_other_section_is_not_a_source(self):
         stub = _stub("Shadow Escape", "offensive")
-        struct = _family_struct({"offense": {"offensive_actions": [{"ability": stub}]}}, _ESCAPE)
+        struct = _family_struct(
+            {
+                "offense": {
+                    "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                }
+            },
+            _ESCAPE,
+        )
         struct["sections"][0]["name"] = "Strigoi Progenitor"
         stub_body_pass(struct)
         assert "trigger" not in stub
+
+    def test_reference_is_not_filled(self):
+        # Change Shape on Monsters 3113/3114 links its universal monster ability
+        linked = _stub("Shadow Escape", "offensive", link={"aonid": 55})
+        listed = _stub("Shadow Escape", "offensive", links=[{"aonid": 55}])
+        sb = {
+            "offense": {
+                "offensive_actions": [
+                    {"offensive_action_type": "ability", "ability": linked},
+                    {"offensive_action_type": "ability", "ability": listed},
+                ]
+            }
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert "trigger" not in linked and "trigger" not in listed
+
+    def test_interaction_and_reactive_stubs_are_filled(self):
+        interaction, reactive = _stub("Shadow Escape", "interaction"), _stub(
+            "Shadow Escape", "reactive"
+        )
+        for sb in (
+            {"interaction_abilities": [interaction]},
+            {"defense": {"reactive_abilities": [reactive]}},
+        ):
+            stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert interaction["effect"] == reactive["effect"] == "The strigoi uses Shadow Form."
+
+    def test_hp_and_language_lines_are_left_alone(self):
+        hp, language = _stub("Shadow Escape"), _stub("Shadow Escape", "communication")
+        sb = {
+            "defense": {"hitpoints": [{"automatic_abilities": [hp]}]},
+            "statistics": {"languages": {"communication_abilities": [language]}},
+        }
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert "trigger" not in hp and "trigger" not in language
+
+    def test_filled_ability_without_a_trigger_stays_automatic(self):
+        stub = _stub("Sunlight Weakness")
+        text = "<b>Sunlight Weakness</b> The strigoi falls unconscious in sunlight."
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, text)
+        stub_body_pass(struct)
+        assert struct["stat_block"]["defense"] == {"automatic_abilities": [stub]}
+        assert stub["ability_type"] == "automatic"
+
+    def test_moved_ability_joins_existing_reactive_list(self):
+        own, stub = _stub("Attack of Opportunity", "reactive", text="t"), _stub("Shadow Escape")
+        sb = {"defense": {"automatic_abilities": [stub], "reactive_abilities": [own]}}
+        stub_body_pass(_family_struct(sb, _ESCAPE))
+        assert sb["defense"] == {"reactive_abilities": [own, stub]}
+
+    def test_no_family_changes_nothing(self):
+        stub = _stub("Shadow Escape")
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
+        del struct["stat_block"]["creature_type"]["family"]
+        stub_body_pass(struct)
+        assert stub == _stub("Shadow Escape")
+
+    def test_family_without_a_name_fails(self):
+        struct = _family_struct(
+            {"defense": {"automatic_abilities": [_stub("Shadow Escape")]}}, _ESCAPE
+        )
+        struct["stat_block"]["creature_type"]["family"] = {"link": {"aonid": 564}}
+        with pytest.raises(KeyError):
+            stub_body_pass(struct)
+
+    def test_subsection_without_a_stub_name_is_not_parsed(self):
+        # Its unlinked "(divine, void)" would fail the family extractor
+        stub = _stub("Shadow Escape", "offensive")
+        struct = _family_struct(
+            {
+                "offense": {
+                    "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                }
+            },
+            _ESCAPE,
+        )
+        struct["sections"][0]["sections"] = [
+            {
+                "name": "Basic",
+                "text": "<b>Coffin Restoration</b> (divine, void) It rests.",
+                "sections": [],
+            }
+        ]
+        stub_body_pass(struct)
+        assert stub["effect"] == "The strigoi uses Shadow Form."
 
 
 class TestFillStub:
@@ -576,6 +683,32 @@ class TestFillStub:
         _fill_stub(stub, _stub("X", "ability", action_type={"name": "Free Action"}, text="t"))
         assert stub["text"] == "t"
         assert stub["ability_type"] == "automatic"
+
+    def test_traits_are_copied_when_stub_has_none(self):
+        stub = _stub("X")
+        _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
+        assert stub["traits"] == [_trait("divine", 579)]
+
+    def test_filled_values_are_copies(self):
+        body = _stub("X", links=[{"aonid": 1}], text="t")
+        stub = _stub("X")
+        _fill_stub(stub, body)
+        assert stub["links"] == body["links"] and stub["links"] is not body["links"]
+
+    @pytest.mark.parametrize("field", ["trigger", "effect", "frequency", "saving_throw", "area"])
+    def test_any_body_field_counts_as_a_body(self, field):
+        own = _stub("Shadow Escape", "offensive", **{field: "x"})
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": own}]
+                    }
+                },
+                _ESCAPE,
+            )
+        )
+        assert own == _stub("Shadow Escape", "offensive", **{field: "x"})
 
     def test_conflicting_field_fails(self):
         stub = _stub("X", action_type={"name": "Free Action"})

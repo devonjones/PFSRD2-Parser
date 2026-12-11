@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import re
@@ -7,7 +8,7 @@ from pprint import pprint
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
-from pfsrd2.ability_enrichment import ability_enrichment_pass
+from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -532,24 +533,14 @@ def _has_body(ability):
     return any(ability.get(field) for field in _ABILITY_BODY_FIELDS)
 
 
-def _stat_block_abilities(sb):
-    """Offense, defense and interaction abilities: the ones printed with a body.
-
-    HP-line and languages-line abilities are left out: the stat block prints
-    only their name there, and the body elsewhere in the same stat block.
-    """
-    defense = sb.get("defense", {})
-    yield from defense.get("automatic_abilities", [])
-    yield from defense.get("reactive_abilities", [])
-    yield from sb.get("interaction_abilities", [])
-    for action in sb.get("offense", {}).get("offensive_actions", []):
-        if "ability" in action:
-            yield action["ability"]
+# Where a stat block prints an ability with its body. The HP line and the
+# languages line print only a name, with the body elsewhere in the stat block.
+_STUB_CATEGORIES = {"automatic", "reactive", "interaction", "offensive"}
 
 
 def _is_reference(ability):
-    """A name whose body lives on a linked page: a universal monster ability, a feat."""
-    return any(ability.get(k) for k in ("universal_monster_ability", "link", "links"))
+    """A name whose body lives on a linked page."""
+    return bool(ability.get("link") or ability.get("links"))
 
 
 def _inline_family_bodies(struct, family_name, names):
@@ -569,7 +560,7 @@ def _inline_family_bodies(struct, family_name, names):
             gather(sub)
 
     for section in struct.get("sections", []):
-        if get_text(BeautifulSoup(section.get("name", ""), "html.parser")).strip() == family_name:
+        if get_text(BeautifulSoup(section["name"], "html.parser")).strip() == family_name:
             gather(section)
     _extract_section_abilities({"sections": sections})
     bodies = {}
@@ -592,7 +583,23 @@ def _fill_stub(stub, body):
         elif key in stub:
             assert stub[key] == value, f"{stub['name']}: stub {key} {stub[key]!r} != {value!r}"
         else:
-            stub[key] = value
+            stub[key] = copy.deepcopy(value)
+
+
+def _defense_list(ability):
+    """automatic_abilities or reactive_abilities, setting a reactive ability's type.
+
+    The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
+    Abilities apart from Automatic Abilities: "free actions or reactions that
+    are usually triggered when it's not the creature's turn". What the ability
+    is decides its place, not whether its glyph sits in the title or the
+    description (PFSRD2-Parser-m2bo).
+    """
+    # A reaction, or a free action with a trigger: the enrichment rule, shared.
+    if deterministic_ability_category(ability) == "reactive":
+        ability["ability_type"] = "reactive"
+        return "reactive_abilities"
+    return "automatic_abilities"
 
 
 def stub_body_pass(struct):
@@ -606,10 +613,14 @@ def stub_body_pass(struct):
     family = sb.get("creature_type", {}).get("family")
     if not family:
         return
-    stubs = [a for a in _stat_block_abilities(sb) if not _has_body(a) and not _is_reference(a)]
+    stubs = [
+        a
+        for category, a in _walk_abilities(struct)
+        if category in _STUB_CATEGORIES and not _has_body(a) and not _is_reference(a)
+    ]
     if not stubs:
         return
-    bodies = _inline_family_bodies(struct, family.get("name", ""), [a["name"] for a in stubs])
+    bodies = _inline_family_bodies(struct, family["name"], [a["name"] for a in stubs])
     for stub in stubs:
         found = bodies.get(stub["name"].lower())
         if found:
@@ -618,11 +629,10 @@ def stub_body_pass(struct):
     defense = sb.get("defense", {})
     automatic = defense.get("automatic_abilities", [])
     for ability in list(automatic):
-        # Same rule process_defensive_ability applies (PFSRD2-Parser-m2bo).
-        if deterministic_ability_category(ability) == "reactive":
+        key = _defense_list(ability)
+        if key != "automatic_abilities":
             automatic.remove(ability)
-            ability["ability_type"] = "reactive"
-            defense.setdefault("reactive_abilities", []).append(ability)
+            defense.setdefault(key, []).append(ability)
     if "automatic_abilities" in defense and not automatic:
         del defense["automatic_abilities"]
 
@@ -1835,16 +1845,7 @@ def process_defensive_ability(section, sections, sb):
     # Apply pre-consumed addons
     _apply_addons(ability, addons)
 
-    # The books' stat block anatomy (Bestiary 1, Monster Core) lists Reactive
-    # Abilities apart from Automatic Abilities: "free actions or reactions that
-    # are usually triggered when it's not the creature's turn". What the ability
-    # is decides its place, not whether its glyph sits in the title or the
-    # description (PFSRD2-Parser-m2bo).
-    sb_key = "automatic_abilities"
-    # A reaction, or a free action with a trigger: the enrichment rule, shared.
-    if deterministic_ability_category(ability) == "reactive":
-        ability["ability_type"] = "reactive"
-        sb_key = "reactive_abilities"
+    sb_key = _defense_list(ability)
 
     # Add title link
     if link:
