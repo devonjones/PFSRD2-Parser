@@ -139,3 +139,11 @@ def test_the_crawl_resumes_records_gone_posts_and_paces_itself(tmp_path):
         log=lambda *_: None,
     )
     assert fetched == ["gone", "flaky", "odd"]  # done posts are skipped; the rest are retried
+
+
+def test_a_slug_that_is_a_title_is_url_encoded():
+    assert (
+        blog_crawl.url_for("Sale - Save 25% Now")
+        == blog_crawl.BASE + "Sale%20-%20Save%2025%25%20Now"
+    )
+    assert blog_crawl.url_for("plain-slug") == blog_crawl.BASE + "plain-slug"

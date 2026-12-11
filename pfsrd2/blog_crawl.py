@@ -9,11 +9,13 @@ Pacing is robots.txt's Crawl-delay: 10. state.json makes a run resumable:
 it records each slug's outcome, and a rerun skips slugs already done.
 """
 
+import http.client
 import json
 import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
@@ -96,6 +98,11 @@ def images(body):
     return out
 
 
+def url_for(slug):
+    """Some pass-1 slugs are titles ("Black Friday Sale - Save 25% ..."): encode them."""
+    return BASE + urllib.parse.quote(slug, safe="")
+
+
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -117,11 +124,11 @@ def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
         if n % 100 == 0:
             log(f"{n}/{len(todo)} {_now()}")
         try:
-            body = extract(fetch(BASE + slug), slug)
+            body = extract(fetch(url_for(slug)), slug)
         except urllib.error.HTTPError as e:  # a gone post is an outcome to record, not a crash
             state[slug] = {"status": f"http {e.code}"}
             log(f"{slug}: http {e.code}")
-        except (urllib.error.URLError, TimeoutError) as e:  # transient: recorded, retried on rerun
+        except (OSError, http.client.HTTPException) as e:  # transport: recorded, retried on rerun
             state[slug] = {"status": f"network: {e}"}
             log(f"{slug}: network: {e}")
         except (
@@ -130,7 +137,7 @@ def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
             state[slug] = {"status": f"unparsed: {e}"}
             log(f"{slug}: unparsed: {e}")
         else:
-            body = {"slug": slug, "url": BASE + slug, "fetched_at": _now(), **body}
+            body = {"slug": slug, "url": url_for(slug), "fetched_at": _now(), **body}
             _write_json(os.path.join(out_dir, slug + ".json"), body)
             state[slug] = {"status": "ok", "images": len(images(body))}
         _write_json(state_path, state)  # after every post: a kill loses at most one
