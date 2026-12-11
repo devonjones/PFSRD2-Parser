@@ -3,6 +3,7 @@
 import pytest
 from bs4 import BeautifulSoup
 
+import pfsrd2.creatures as creatures
 from pfsrd2.creatures import (
     _content_filter,
     _creature_handle_value,
@@ -10,6 +11,7 @@ from pfsrd2.creatures import (
     action_glyph_pass,
     process_defense,
     split_stat_block_line,
+    unbolded_effect_pass,
 )
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _CREATURE,
@@ -332,9 +334,83 @@ class TestContentFilterActionGlyphInLink:
 @needs_site
 @pytest.mark.usefixtures("store")
 def test_parse_creature_runs_action_glyph_pass(monkeypatch):
-    import pfsrd2.creatures as creatures
-
     seen = []
     monkeypatch.setattr(creatures, "action_glyph_pass", seen.append)
+    struct = creatures.parse_creature(str(_CREATURE), _options(True))
+    assert seen == [struct]
+
+
+def _with(name, **fields):
+    ability = _ability(name)
+    ability.update(fields)
+    return ability
+
+
+class TestUnboldedEffectPass:
+    """PFSRD2-Parser-fnzu: an unbolded '; Effect' belongs in effect."""
+
+    def test_trigger_effect_is_split(self):
+        # Xulgath Herd-Tender (ID_2112) Mounted Defense
+        ability = _with(
+            "Mounted Defense", trigger="The herd-tender is targeted; Effect It gains +2 AC."
+        )
+        unbolded_effect_pass(_creature(ability))
+        assert ability["trigger"] == "The herd-tender is targeted"
+        assert ability["effect"] == "It gains +2 AC."
+
+    @pytest.mark.parametrize("field", ["requirement", "frequency", "prerequisite"])
+    def test_other_addon_fields_are_split(self, field):
+        ability = _with("A", **{field: "once per round; Effect It acts."})
+        unbolded_effect_pass(_creature(ability))
+        assert (ability[field], ability["effect"]) == ("once per round", "It acts.")
+
+    def test_prose_starting_with_effect_is_untouched(self):
+        ability = _with("A", requirement="Effect of the curse lingers")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", requirement="Effect of the curse lingers")
+
+    def test_effects_plural_is_not_a_label(self):
+        ability = _with("A", trigger="X; Effects of the curse linger")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", trigger="X; Effects of the curse linger")
+
+    def test_space_before_the_semicolon_is_stripped(self):
+        ability = _with("A", trigger="X ; Effect Y")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", trigger="X", effect="Y")
+
+    def test_a_non_ability_is_untouched(self):
+        attack = {"type": "stat_block_section", "subtype": "attack", "trigger": "X; Effect Y"}
+        unbolded_effect_pass(_creature(attack))
+        assert attack["trigger"] == "X; Effect Y"
+
+    def test_a_clean_ability_is_untouched(self):
+        ability = _with("A", trigger="A foe moves.", effect="It acts.")
+        unbolded_effect_pass(_creature(ability))
+        assert ability == _with("A", trigger="A foe moves.", effect="It acts.")
+
+    def test_a_second_effect_fails(self):
+        ability = _with("A", trigger="A foe moves; Effect It acts.", effect="Other.")
+        with pytest.raises(AssertionError, match="Two effects"):
+            unbolded_effect_pass(_creature(ability))
+
+    @pytest.mark.parametrize("label", ["Trigger", "Requirement", "Requirements", "Frequency"])
+    def test_another_unbolded_label_fails(self, label):
+        ability = _with("A", requirement=f"It is grabbing; {label} Something happens")
+        with pytest.raises(AssertionError, match="Unbolded addon label"):
+            unbolded_effect_pass(_creature(ability))
+
+    @pytest.mark.parametrize("rest", ["Effect It bites", "Frequency once per day"])
+    def test_a_label_left_in_the_moved_effect_fails(self, rest):
+        ability = _with("A", trigger=f"A foe moves; Effect It acts; {rest}")
+        with pytest.raises(AssertionError, match="Unbolded addon label in A effect"):
+            unbolded_effect_pass(_creature(ability))
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_parse_creature_runs_unbolded_effect_pass(monkeypatch):
+    seen = []
+    monkeypatch.setattr(creatures, "unbolded_effect_pass", seen.append)
     struct = creatures.parse_creature(str(_CREATURE), _options(True))
     assert seen == [struct]
