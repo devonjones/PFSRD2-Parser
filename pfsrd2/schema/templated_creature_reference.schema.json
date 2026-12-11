@@ -36,7 +36,7 @@
     "game-id": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$",
-      "description": "md5 salted with the record type: md5(\"templated_creature_reference: {corpus.book}: {corpus.page}: {name}: {corpus.location}\"). It can never equal a creature game-id and is never a creature key: it never appears in game_id_aliases.json."
+      "description": "md5 over stable inputs only, salted with the record type: md5(\"templated_creature_reference:{corpus.book}:{corpus.page}:{name}:{n}\"), where name is as printed and n is the 1-based occurrence of that name on that printed page. corpus.location is NOT an input: markdown anchors move on every corpus recommit. The printed page is the one input that can still move (a page-marker fix, like 8181 -> 81); if that happens it will be handled then. The id can never equal a creature game-id and is never a creature key: it never appears in game_id_aliases.json."
     },
     "base": {
       "$ref": "#/definitions/base"
@@ -219,7 +219,7 @@
         },
         "location": {
           "type": "string",
-          "description": "Anchor of the fence or paragraph in the corpus markdown, so the record can be traced to its printed text."
+          "description": "Anchor of the fence or paragraph in the corpus markdown, for finding the printed text. It moves when corpus recommits, so it is not part of game-id."
         }
       },
       "required": [
