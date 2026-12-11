@@ -8,6 +8,7 @@ from pfsrd2.creatures import (
     _content_filter,
     _creature_handle_value,
     _creature_trait_pre_process,
+    _take_action_glyph,
     action_glyph_pass,
     process_defense,
     split_stat_block_line,
@@ -436,3 +437,20 @@ def test_top_block_ability_glyph_is_not_part_of_the_name():
     [quick_change] = _abilities(struct, "Quick Change")
     assert quick_change["name"] == "Quick Change"
     assert quick_change["action_type"]["name"] == "Free Action"
+
+
+class TestTakeActionGlyph:
+    """PFSRD2-Parser-ke1h: the glyph span leaves the <b>; anything else fails."""
+
+    def test_glyph_is_removed_and_returned(self):
+        bold = BeautifulSoup(
+            '<b>Quick Change <span class="action" title="Free Action">[free-action]</span></b>',
+            "html.parser",
+        ).b
+        assert _take_action_glyph(bold)["name"] == "Free Action"
+        assert bold.get_text().strip() == "Quick Change"
+
+    def test_non_glyph_span_fails(self):
+        bold = BeautifulSoup('<b>Bite <span class="trait">Fire</span></b>', "html.parser").b
+        with pytest.raises(AssertionError, match="Non-glyph span"):
+            _take_action_glyph(bold)

@@ -726,6 +726,14 @@ def creature_type_db_pass(struct):
         conn.close()
 
 
+def _take_action_glyph(bold):
+    """Remove the action-glyph span from a <b> so its text stays out of the name."""
+    span = bold.span.extract()
+    rest, action = extract_action_type(str(span))
+    assert action and not rest, f"Non-glyph span in bold label: {span}"
+    return action
+
+
 def creature_stat_block_pass(struct):
     def add_to_data(key, value, data, link, action):
         if key:
@@ -828,8 +836,7 @@ def creature_stat_block_pass(struct):
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
             if obj.span:
-                # Taken out before the key is read, or '[free-action]' joins the name
-                _, action = extract_action_type(str(obj.span.extract()))
+                action = _take_action_glyph(obj)
             key = get_text(obj)
             if obj.a:
                 _, link = extract_link(obj.a)
