@@ -132,3 +132,48 @@ def test_a_writer_committing_or_closing_cannot_end_the_dry_transaction(store):
         upsert_creature_type(conn.cursor(), "second")
         conn.commit()
     assert _rows(store) == before
+
+
+@pytest.mark.parametrize(
+    "escape",
+    [
+        lambda conn: conn.execute("COMMIT"),
+        lambda conn: conn.executescript("SELECT 1;"),
+        lambda conn: conn.execute("SAVEPOINT x"),
+    ],
+    ids=["raw COMMIT", "executescript", "savepoint"],
+)
+def test_ending_the_dry_transaction_any_other_way_is_refused(store, escape):
+    before = _rows(store)
+    with enrichment_read_only(True):
+        conn = get_enrichment_db_connection()
+        upsert_creature_type(conn.cursor(), "written-in-dry-run")
+        with pytest.raises(sqlite3.DatabaseError):
+            escape(conn)
+        upsert_creature_type(conn.cursor(), "after-the-attempt")
+    assert _rows(store) == before
+
+
+def test_with_conn_does_not_commit_a_dry_run(store):
+    before = _rows(store)
+    with enrichment_read_only(True):
+        with get_enrichment_db_connection() as conn:
+            upsert_creature_type(conn.cursor(), "inside-with")
+        upsert_creature_type(get_enrichment_db_connection().cursor(), "after-with")
+    assert _rows(store) == before
+
+
+def test_migrating_an_old_store_in_a_dry_run_leaves_it_as_it_was(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE unrelated (x)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(path))
+    with enrichment_read_only(True):
+        dry = get_enrichment_db_connection()
+        tables = {
+            r["name"] for r in dry.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "ability_records" in tables  # migrated inside the transaction
+    assert set(_rows(str(path))) == {"unrelated"}
