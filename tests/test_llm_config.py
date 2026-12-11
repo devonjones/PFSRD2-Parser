@@ -166,13 +166,20 @@ class TestStructuredDamageExtraction:
         )
         assert "persistent" not in got[0]
 
-    def test_persistent_printed_elsewhere_in_the_text_is_kept(self, monkeypatch):
-        # Tearing Clutch: "persistent" is a sentence before the 1d4.
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Tearing Clutch: "persistent" is a sentence before the 1d4.
+            "the target takes 1 persistent bleed damage. This bleed damage "
+            "increases to 1d4 on a critical hit.",
+            "Persistent bleed damage of 1d4 applies on a critical hit.",
+        ],
+    )
+    def test_persistent_printed_elsewhere_in_the_text_is_kept(self, monkeypatch, text):
         got = self._extract(
             monkeypatch,
             {"damage": [{"formula": "1d4", "damage_type": "bleed", "persistent": True}]},
-            text="the target takes 1 persistent bleed damage. This bleed damage "
-            "increases to 1d4 on a critical hit.",
+            text=text,
         )
         assert got[0]["persistent"] is True
 
