@@ -205,8 +205,10 @@ def test_printed_counts():
     assert parse_count("3") == (3, None)
     assert parse_count("6, 8, OR 12") == (None, [6, 8, 12])
     assert parse_count("2–4") == (None, [2, 3, 4])
-    with pytest.raises(AssertionError, match="unparsed count"):
-        parse_count("a few")
+    assert parse_count("5 or 6") == (None, [5, 6])
+    for bad in ("a few", "1,000", "2-4-6", "12-", "OR 5", "5 OR", ", 3", "3–1", "2 OR 4 OR 6"):
+        with pytest.raises(AssertionError, match="unparsed count"):
+            parse_count(bad)
 
 
 def test_count_and_count_options_are_exclusive_in_the_schema():
@@ -252,3 +254,11 @@ def test_an_ambiguous_name_stays_unresolved():
     )
     (ref,) = book_encounters("PZO99999", _THREAT.split("**Enemy")[0] + "\n", _CTX, index)
     assert ref["base"] == {"name": "mire lurkers", "unresolved": True}
+
+
+def test_a_possessive_in_a_header_names_an_owner_not_an_adjustment():
+    md = _BLOCK.replace("ELITE ZOMBIE MIRE LURKERS (2)", "VERDANT’S MIRE LURKER").replace(
+        "*Pathfinder Bestiary* 6, 999", "*Pathfinder Bestiary* 999"
+    )
+    (ref,) = book_blocks("PZO99999", md, _CTX, _INDEX)
+    assert ref["adjustments"] == [] and ref["base"]["game-id"] == "a" * 32

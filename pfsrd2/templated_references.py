@@ -159,19 +159,23 @@ def printed_name(text):
 
 def parse_count(text):
     """(count, count_options) from a printed count: "3" -> (3, None);
-    "6, 8, OR 12" -> (None, [6, 8, 12]); "2–4" -> (None, [2, 3, 4])."""
+    "6, 8, OR 12" -> (None, [6, 8, 12]); "2–4" -> (None, [2, 3, 4]).
+    Any other shape fails."""
     if not text:
         return None, None
     if isinstance(text, int):
         return text, None
-    m = re.fullmatch(r"\s*(\d+)\s*[–-]\s*(\d+)\s*", text)
-    numbers = (
-        list(range(int(m[1]), int(m[2]) + 1)) if m else [int(n) for n in re.findall(r"\d+", text)]
-    )
-    assert numbers and re.fullmatch(
-        r"[\d,\s–-]*(?:or|OR)?[\d,\s]*", text
-    ), f"unparsed count: {text!r}"
-    return (numbers[0], None) if len(numbers) == 1 else (None, numbers)
+    text = text.strip()
+    m = re.fullmatch(r"(\d+)\s*[–-]\s*(\d+)", text)
+    if m:
+        low, high = int(m[1]), int(m[2])
+        assert low < high, f"unparsed count: {text!r}"
+        return None, list(range(low, high + 1))
+    m = re.fullmatch(r"(\d+(?:,\s*\d+)*),?\s+(?:or|OR)\s+(\d+)|(\d+)", text)
+    assert m, f"unparsed count: {text!r}"
+    if m[3]:
+        return int(m[3]), None
+    return None, [int(n) for n in re.findall(r"\d+", text)]
 
 
 # ---------------------------------------------------------------- blocks
@@ -319,6 +323,10 @@ def adjustments_for(words, ruled, edition, index):
                     index.template(kind, edition),
                 )
             )
+        elif re.search(
+            r"['’]s$", word
+        ):  # a possessive names an owner ("Verdure's Moonflower"), not a variant
+            assert not other, f"possessive after variant words: {other + [word]}"
         else:
             other.append(word)
     if other and ruled:
