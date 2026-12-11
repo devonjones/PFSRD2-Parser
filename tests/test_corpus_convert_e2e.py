@@ -1,6 +1,6 @@
 """convert_book end to end on a made-up block: markdown -> schema-valid creature JSON.
 
-The block is invented (no book text in this repo); it carries four printed
+The block is invented (no book prose in this repo); it carries four printed
 shapes and a continuation fence past a sidebar.
 """
 
