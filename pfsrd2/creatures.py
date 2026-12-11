@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
 from pfsrd2.ability_enrichment import ability_enrichment_pass
+from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
@@ -1582,12 +1583,6 @@ def process_defense(hp, section, ret=False):
 # Merlokrep) were HTML bugs that have been fixed.
 
 
-def _is_reactive(ability):
-    """A reaction, or a free action with a trigger."""
-    action = (ability.get("action_type") or {}).get("name")
-    return action == "Reaction" or (action == "Free Action" and "trigger" in ability)
-
-
 def process_defensive_ability(section, sections, sb):
     assert section[0].strip() not in ["Immunities", "Resistances", "Weaknesses"], section[0]
     description = section[1]
@@ -1616,7 +1611,8 @@ def process_defensive_ability(section, sections, sb):
     # is decides its place, not whether its glyph sits in the title or the
     # description (PFSRD2-Parser-m2bo).
     sb_key = "automatic_abilities"
-    if _is_reactive(ability):
+    # A reaction, or a free action with a trigger: the enrichment rule, shared.
+    if deterministic_ability_category(ability) == "reactive":
         ability["ability_type"] = "reactive"
         sb_key = "reactive_abilities"
 
