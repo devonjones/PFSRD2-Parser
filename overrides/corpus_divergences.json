@@ -1692,6 +1692,94 @@
       "aon": "76",
       "evidence": "PZO2104: the stat block is on printed 77. AoN (Bestiary 2 pg. 76, aonid 611) cites page 76. AoN's page choice follows no print rule (heading page and block page each win about half the time in Monster Core; measured 2026-12-11).",
       "encoding": "The record's sources[].page stays as printed; game-id is computed with the AoN page so both sources share one identity."
+    },
+    {
+      "id": "pzo12003-boggard-scout-unmatched",
+      "book": "PZO12003",
+      "creature": "Boggard Scout",
+      "field": "identity.unmatched",
+      "printed": "Boggard Scout",
+      "aon": 4000,
+      "reason": "reprint_override",
+      "evidence": "AoN's Monster Core object (aonid 2856) is superseded by the Dawn of the Frogs reprint (aonid 4000, Monster Core in its sources): newer AoN ID wins (CLAUDE.md, PFSRD2-Parser-q389). Permanent.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12005-helicoprion-unmatched",
+      "book": "PZO12005",
+      "creature": "Helicoprion",
+      "field": "identity.unmatched",
+      "printed": "Helicoprion",
+      "aon": 3308,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Helicoprion'; AoN (aonid 3308) has 'Heliocoprion'. HTML fix pending (PFSRD2-Parser-rajn); when it lands this entry goes and an aon_id_changed alias records the AoN id change.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12007-woolly-wrangler-unmatched",
+      "book": "PZO12007",
+      "creature": "Woolly Wrangler",
+      "field": "identity.unmatched",
+      "printed": "Woolly Wrangler",
+      "aon": 3477,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Woolly Wrangler'; AoN (aonid 3477) has 'Wooly Wrangler'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12009-girtablilu-sentry-unmatched",
+      "book": "PZO12009",
+      "creature": "Girtablilu Sentry",
+      "field": "identity.unmatched",
+      "printed": "Girtablilu Sentry",
+      "aon": 4413,
+      "reason": "aon_typo",
+      "evidence": "Print names it 'Girtablilu Sentry'; AoN (aonid 4413) has 'Girtabliu Sentry'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12009-h--arakasura-unmatched",
+      "book": "PZO12009",
+      "creature": "H ¯arakasura",
+      "field": "identity.unmatched",
+      "printed": "H ¯arakasura",
+      "aon": 4086,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus markdown splits the macron ('H ¯arakasura'); AoN has 'Hārakasura' (aonid 4086). Corpus fix pending (pfsrd2-91b); then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo2110-corpseroot-unmatched",
+      "book": "PZO2110",
+      "creature": "Corpseroot",
+      "field": "identity.unmatched",
+      "printed": "Corpseroot",
+      "aon": 1847,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus page marker reads printed=8181 for page 81. Corpus fix pending; then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo2110-excorion-unmatched",
+      "book": "PZO2110",
+      "creature": "Excorion",
+      "field": "identity.unmatched",
+      "printed": "Excorion",
+      "aon": 1856,
+      "reason": "corpus_extraction",
+      "evidence": "The corpus page marker reads printed=9191 for page 91. Corpus fix pending; then this entry goes.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12012-verdure-s-moonflower-unmatched",
+      "book": "PZO12012",
+      "creature": "Verdure’s Moonflower",
+      "field": "identity.unmatched",
+      "printed": "Verdure’s Moonflower",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN page for this creature (none in the pfsrd2-web snapshot), so its corpus id is its only id. No alias.",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     }
   ]
 }

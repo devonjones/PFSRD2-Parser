@@ -65,12 +65,21 @@ def test_no_alias_hashes_the_printed_identity():
     assert struct["game-id"] == _aon_id("Goblin Warrior", "Bestiary", 184)
 
 
+_UNMATCHED_REASONS = {"aon_typo", "corpus_extraction", "reprint_override", "not_on_aon"}
+
+
 def test_every_identity_alias_is_well_formed_and_unique():
     entries = [e for e in load_ledger()["entries"] if e["field"].startswith("identity.")]
     keys = [(e["book"], e["creature"], e["field"]) for e in entries]
     assert len(keys) == len(set(keys))
     for e in entries:
-        assert e["field"] in ("identity.name", "identity.page") and e["aon"] and e["evidence"]
+        assert e["evidence"]
+        if e["field"] == "identity.unmatched":
+            # target aonid, None only when the creature has no AoN page
+            assert e["reason"] in _UNMATCHED_REASONS
+            assert (e["aon"] is None) == (e["reason"] == "not_on_aon")
+            continue
+        assert e["field"] in ("identity.name", "identity.page") and e["aon"]
         if e["field"] == "identity.page":
             assert int(e["aon"]) != int(e["printed"])
 

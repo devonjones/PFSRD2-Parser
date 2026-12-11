@@ -14,7 +14,7 @@ import tempfile
 import traceback
 from types import SimpleNamespace
 
-from pfsrd2.corpus_markdown import statblock_html, statblocks
+from pfsrd2.corpus_markdown import _HEAD, _join_wrapped, _titlecase, statblock_html, statblocks
 from pfsrd2.creatures import parse_creature
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
@@ -104,6 +104,26 @@ def identity_pass(struct, aliases, counts):
     struct["game-id"] = probe["game-id"]
     for entry in alias.get("ids", []):
         counts[entry] += 1
+
+
+def corpus_game_ids(code, corpus_dir, data_dir, ledger):
+    """[(name, page, game-id)] per creature block, as convert_book ids it.
+
+    Header-only: no parse, so it is cheap enough to rerun as a gate.
+    """
+    source = book_meta(code, corpus_dir, data_dir)["source"]
+    aliases = ledger_identity_aliases(ledger, code)
+    with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
+        md = fp.read()
+    out = []
+    for body, page in statblocks(md):
+        head = _HEAD.match(_join_wrapped([line for line in body.split("\n") if line.strip()])[0])
+        if not head:
+            continue
+        struct = {"name": _titlecase(head[1]), "sources": [{"name": source, "page": int(page)}]}
+        identity_pass(struct, aliases, collections.Counter())
+        out.append((struct["name"], page, struct["game-id"]))
+    return out
 
 
 def load_ledger():

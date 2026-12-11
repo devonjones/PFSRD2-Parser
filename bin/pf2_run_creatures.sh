@@ -19,6 +19,8 @@ if test -f "$BIN_DIR/errors.pf2.creatures"; then
 		fi
 	done
 else
+	# ids before the run: one that vanishes needs an alias (checked below)
+	"$BIN_DIR/pf2_check_game_ids" --save "$BIN_DIR/game_ids.before.creatures" "$PF2_DATA_DIR/monsters"
 	for i in `ls $PF2_WEB_DIR/Monsters/Monsters.aspx.ID_*.html | msort -j -q -l -n 1 -c hybrid`
 	do
 		if ! "$BIN_DIR/pf2_creature_parse" -o $PF2_DATA_DIR "$@" $i ; then
@@ -27,7 +29,7 @@ else
 	done
 	# Full runs only: a seeded run leaves older files without game-id.
 	# Two objects with one game-id is a parser bug (PFSRD2-Parser-odnx).
-	"$BIN_DIR/pf2_check_game_ids" "$PF2_DATA_DIR/monsters" || echo "pf2_check_game_ids failed: see above" >&2
+	"$BIN_DIR/pf2_check_game_ids" --before "$BIN_DIR/game_ids.before.creatures" --aliases "$PF2_DATA_DIR/game_id_aliases.json" "$PF2_DATA_DIR/monsters" || echo "pf2_check_game_ids failed: see above" >&2
 fi
 
 
