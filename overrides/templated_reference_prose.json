@@ -1,0 +1,413 @@
+[
+  {
+    "book": "PZO12001",
+    "sentence": "8ad65002f73172e3",
+    "verdict": "not_a_reference",
+    "reason": "Barding statistics, not a creature."
+  },
+  {
+    "book": "PZO12002",
+    "sentence": "433ed7f1d0340f96",
+    "verdict": "not_a_reference",
+    "reason": "Material statistics, not a creature."
+  },
+  {
+    "book": "PZO2101",
+    "sentence": "433ed7f1d0340f96",
+    "verdict": "not_a_reference",
+    "reason": "Material statistics, not a creature."
+  },
+  {
+    "book": "PZO12003",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12005",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12007",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12009",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2102",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2104",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2107",
+    "sentence": "d9cb60142cc232e7",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the elite adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12003",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12005",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12007",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12009",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2102",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2104",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO2107",
+    "sentence": "4837aedb9d99d1ad",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: how to apply the weak adjustments in general; names no creature."
+  },
+  {
+    "book": "PZO12003",
+    "sentence": "b8a383503d6ce93e",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: a creature's fist Strike statistics; not a creature."
+  },
+  {
+    "book": "PZO12009",
+    "sentence": "b8a383503d6ce93e",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: a creature's fist Strike statistics; not a creature."
+  },
+  {
+    "book": "PZO2102",
+    "sentence": "4e19a8a65f07cc9c",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: a creature's fist Strike statistics; not a creature."
+  },
+  {
+    "book": "PZO2104",
+    "sentence": "4e19a8a65f07cc9c",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: a creature's fist Strike statistics; not a creature."
+  },
+  {
+    "book": "PZO2107",
+    "sentence": "4e19a8a65f07cc9c",
+    "verdict": "not_a_reference",
+    "reason": "Rules text: a creature's fist Strike statistics; not a creature."
+  },
+  {
+    "book": "PZO12010",
+    "sentence": "7a372c1ef2371de7",
+    "verdict": "not_a_reference",
+    "reason": "Weapon statistics, not a creature."
+  },
+  {
+    "book": "PZO2109",
+    "sentence": "dc1fb90315c34c90",
+    "verdict": "not_a_reference",
+    "reason": "Weapon statistics, not a creature."
+  },
+  {
+    "book": "PZO12007",
+    "sentence": "9c835b7a3f0d6cb0",
+    "verdict": "not_a_reference",
+    "reason": "Advice on using the elite adjustments for a levelling NPC; names no creature."
+  },
+  {
+    "book": "PZO12008",
+    "sentence": "e0191563248ff0b1",
+    "verdict": "not_a_reference",
+    "reason": "Advice on using elite and weak adjustments for troops; names no creature."
+  },
+  {
+    "book": "PZO12003",
+    "sentence": "c08e7922b87c0ba9",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Gargantuan Zombie",
+        "phrase": "elite zombie hulk",
+        "citations": "(page 6)"
+      }
+    ],
+    "note": "Then: size Gargantuan, reach +5 feet (printed changes, not templates)."
+  },
+  {
+    "book": "PZO2102",
+    "sentence": "b0ae452b88d7a164",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Gargantuan Zombie",
+        "phrase": "elite zombie hulk",
+        "citations": ""
+      }
+    ],
+    "note": "Then: size Gargantuan, reach +5 feet."
+  },
+  {
+    "book": "PZO12006",
+    "sentence": "c35cb9d48985e4a0",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Multiheaded Creature",
+        "phrase": "tarn linnorm",
+        "citations": "*Monster Core* 221"
+      }
+    ]
+  },
+  {
+    "book": "PZO12006",
+    "sentence": "228d2cf424fabe33",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Gimmel",
+        "phrase": "elite shemhazian",
+        "citations": "(*Monster Core* 81)"
+      }
+    ],
+    "note": "Plus innate spells of the GM's choice."
+  },
+  {
+    "book": "PZO12009",
+    "sentence": "061e18243d524800",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Ambush Copse",
+        "phrase": "weak ambush copse",
+        "citations": ""
+      }
+    ],
+    "note": "Plus weakness 10 to bludgeoning."
+  },
+  {
+    "book": "PZO12009",
+    "sentence": "b6bc560e33e525bc",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Stray Pieces",
+        "phrase": "twigjack",
+        "citations": "(*Monster Core* 332)"
+      }
+    ]
+  },
+  {
+    "book": "PZO12012",
+    "sentence": "9b239753abaac489",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Ogkrix",
+        "phrase": "weak blood painter",
+        "citations": "(*Monster* *Core* 7)"
+      }
+    ],
+    "note": "The print cites only the weak adjustment page; the blood painter is not in the cited book."
+  },
+  {
+    "book": "PZO2111",
+    "sentence": "3a4aec3b24f750ac",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Ogkrix",
+        "phrase": "weak blood painter",
+        "citations": "(*Bestiary* 6)"
+      }
+    ],
+    "note": "The print cites only the weak adjustment page; the blood painter is not in the cited book."
+  },
+  {
+    "book": "PZO12012",
+    "sentence": "e7f35540311e857f",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "6-Foot and 8-Foot Matryoshkas",
+        "phrase": "variant weak animated furnaces",
+        "citations": "(*Pathfinder Monster Core 2* 32), (*Monster Core 2* 6)"
+      },
+      {
+        "name": "10-Foot Matryoshka",
+        "phrase": "variant animated furnace",
+        "citations": "(*Pathfinder Monster Core 2* 32)"
+      }
+    ],
+    "note": "The sidebar the matryoshka reference blocks cite; it names their base."
+  },
+  {
+    "book": "PZO2111",
+    "sentence": "306a5c40a2e0b22b",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "6-Foot and 8-Foot Matryoshkas",
+        "phrase": "variant weak animated furnaces",
+        "citations": "(*Pathfinder Bestiary 3* 18)"
+      },
+      {
+        "name": "10-Foot Matryoshka",
+        "phrase": "variant animated furnace",
+        "citations": "(*Pathfinder Bestiary 3* 18)"
+      }
+    ],
+    "note": "The sidebar the matryoshka reference blocks cite; it names their base."
+  },
+  {
+    "book": "PZO12012",
+    "sentence": "a80521a1bf2b2944",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Ded Bolota",
+        "phrase": "rusalka",
+        "citations": "(*Monster Core 2* 272)"
+      },
+      {
+        "name": "Ded Bereza",
+        "phrase": "arboreal archive",
+        "citations": "(*Monster Core 2* 35)",
+        "printed": {
+          "traits": [
+            "fey"
+          ]
+        }
+      }
+    ],
+    "note": "With suitable cosmetic alterations."
+  },
+  {
+    "book": "PZO2111",
+    "sentence": "fa9913772884ec31",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Ded Bolota",
+        "phrase": "rusalka",
+        "citations": "(*Pathfinder* *Bestiary 2* 229)"
+      },
+      {
+        "name": "Ded Bereza",
+        "phrase": "arboreal archive",
+        "citations": "(*Bestiary 3* 21)",
+        "printed": {
+          "traits": [
+            "fey"
+          ]
+        }
+      }
+    ],
+    "note": "With suitable cosmetic alterations."
+  },
+  {
+    "book": "PZO12015",
+    "sentence": "5f63ce6f221169d2",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Bandits",
+        "phrase": "bandit gang",
+        "citations": "(*NPC Core* 22)"
+      },
+      {
+        "name": "Bandits",
+        "phrase": "burglar",
+        "citations": "(*NPC Core* 20)"
+      }
+    ]
+  },
+  {
+    "book": "PZO12015",
+    "sentence": "2caa26e512c60cac",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Pennyfarthing",
+        "phrase": "weak millindemalion",
+        "citations": "(*Monster Core* *2* 7, 222)"
+      },
+      {
+        "name": "Beans",
+        "phrase": "gourd leshy witch",
+        "citations": "(*NPC Core* 202)"
+      }
+    ]
+  },
+  {
+    "book": "PZO12015",
+    "sentence": "c1790b43febb6605",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Corgi Mount",
+        "phrase": "guard dog",
+        "citations": "(*Monster Core* 102)"
+      }
+    ],
+    "note": "Elite adjustments are printed as optional (\"often ... if they're needed\"), so not recorded as applied."
+  },
+  {
+    "book": "PZO2113",
+    "sentence": "a37939e3a2e6bf12",
+    "verdict": "reference",
+    "refs": [
+      {
+        "name": "Green Harvest Regiment",
+        "phrase": "weak harvest regiment",
+        "citations": "(*Pathfinder Bestiary 1* 6)",
+        "printed": {
+          "hp": 126
+        }
+      },
+      {
+        "name": "Overripe Harvest Regiment",
+        "phrase": "weak harvest regiment",
+        "citations": "(*Pathfinder Bestiary 1* 6)",
+        "printed": {
+          "hp": 126
+        }
+      }
+    ],
+    "note": "Both have 126 HP with thresholds 84 and 42."
+  }
+]

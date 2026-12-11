@@ -239,7 +239,12 @@ def adjustments_for(words, ruled, edition, index):
     out, other = [], []
     for word in words:
         kind = _ADJUST.get(word.lower())
-        if kind:
+        if word.lower() == "variant":  # printed as an adjustment, with or without rules cited
+            if other and ruled:
+                out.append(_template(" ".join(other), edition, index))
+            other = []
+            out.append(_template("Variant", edition, index))
+        elif kind:
             if other and ruled:
                 out.append(_template(" ".join(other), edition, index))
             other = []
@@ -293,6 +298,9 @@ def build_reference(raw, shape, ctx, index):
     # the cited pages first; then the cited books by name, because a book's
     # page can differ from AoN's by one (Wihsaak: printed 276, AoN 275)
     tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
+    # an uncited base defaults to the citing book (PM, 2026-12-11)
+    if ctx["source"]:
+        tries.append((ctx["source"], None, index.by_book.get(ctx["source"], [])))
     for book, page, recs in tries:
         rec, lead = split_base(phrase, recs)
         if rec:
@@ -301,6 +309,9 @@ def build_reference(raw, shape, ctx, index):
     ruled = not raw["descriptor"] or self_cited
     if found:
         book, page, rec, lead = found
+        # cite where the base record is; the printed citation is cited_label
+        # (a print page can differ from AoN's, or cite the elite rules page)
+        page = next(src["page"] for src in rec["sources"] if src["name"] == book)
         base = {"name": rec["name"], "edition": rec["edition"]}
         _resolved(base, rec)
     else:
@@ -334,7 +345,7 @@ def _peel(words, self_cited):
     """(adjustment words, base words) when the base didn't resolve: leading
     elite/weak, and one self-cited variant word ("Variant"), come off."""
     lead = []
-    while words and (words[0].lower() in _ADJUST or (self_cited and not lead)):
+    while words and (words[0].lower() in (*_ADJUST, "variant") or (self_cited and not lead)):
         lead.append(words.pop(0))
     return lead, words
 
@@ -376,11 +387,11 @@ def load_index(data_dir):
     return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
 
 
-def book_blocks(code, md, ctx_base, index):
+def book_blocks(code, md, ctx_base, index, seen=None):
     """Records for every reference block in one book's markdown."""
     from pfsrd2.corpus_markdown import statblocks, titlecase
 
-    seen, out = {}, []
+    seen, out = seen if seen is not None else {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = [line for line in body.split("\n") if line.strip()]
         if not is_reference_block(lines):
@@ -393,4 +404,82 @@ def book_blocks(code, md, ctx_base, index):
             ctx_base, name=name, page=int(page), occurrence=seen[key], location=f"statblock {k}"
         )
         out.append(build_reference(raw, "reference_block", ctx, index))
+    return out
+
+
+# ---------------------------------------------------------------- prose
+
+_PROSE_TRIGGER = re.compile(
+    r"use[sd]? the stat(?:istic)?s (?:for|of)|apply the (?:elite|weak) adjustment"
+    r"|\b(?:elite|weak) adjustments?\b.*\(\*|\(\*[^)]*\d[^)]*\).*\b(?:elite|weak) adjustments?\b",
+    re.I,
+)
+_PAGE = re.compile(r"<!-- page pdf=\d+ printed=(\S+) -->")
+_FENCE_SPAN = re.compile(r"```statblock.*?```", re.S)
+
+
+def sentence_key(sentence):
+    """Stable key for a prose sentence: survives anchor moves, not rewording."""
+    norm = " ".join(sentence.replace(" ", " ").split())
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
+
+
+def prose_triggers(md):
+    """[(printed page, line number, sentence)] for prose that may cite a
+    creature's statistics. Statblock fences are not prose."""
+    md = _FENCE_SPAN.sub(lambda m: "\n" * m[0].count("\n"), md)
+    page, out = None, []
+    for n, line in enumerate(md.split("\n"), 1):
+        m = _PAGE.search(line)
+        if m:
+            page = m[1]
+            continue
+        text = line[2:] if line.startswith("> ") else line
+        if text.startswith("**"):
+            continue  # glossary/index entries and labelled rules, not prose
+        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text):
+            if _PROSE_TRIGGER.search(sentence):
+                out.append((page, n, sentence))
+    return out
+
+
+def book_prose(code, md, ctx_base, ledger, index, seen=None):
+    """Records for the prose references in one book.
+
+    Every trigger sentence must be classified in the ledger (overrides/
+    templated_reference_prose.json): either not a reference, with a reason,
+    or the printed parts of each reference it makes. An unclassified
+    sentence fails, so a new or reworded one is read by a person, not guessed.
+    """
+    entries = {(e["book"], e["sentence"]): e for e in ledger if e["book"] == code}
+    seen, out, used = seen if seen is not None else {}, [], set()
+    for page, line, sentence in prose_triggers(md):
+        key = (code, sentence_key(sentence))
+        assert key in entries, (
+            f"{code} printed {page} line {line}: unclassified prose sentence"
+            f" {key[1]}: add it to overrides/templated_reference_prose.json"
+        )
+        used.add(key)
+        for ref in entries[key].get("refs", []):
+            from pfsrd2.corpus_markdown import titlecase
+
+            ref = dict(ref, name=titlecase(ref["name"]))  # cased as the block names are
+            raw = {
+                "descriptor": ref["phrase"],
+                "citations": parse_citations(ref.get("citations", "")),
+                "cited_label_text": ref.get("citations", ""),
+                "printed": dict(ref.get("printed", {})),
+                "count": ref.get("count"),
+            }
+            seen[(page, ref["name"])] = seen.get((page, ref["name"]), 0) + 1
+            ctx = dict(
+                ctx_base,
+                name=ref["name"],
+                page=int(page),
+                location=f"line {line}",
+                occurrence=seen[(page, ref["name"])],
+            )
+            out.append(build_reference(raw, "use_statistics_prose", ctx, index))
+    stale = sorted(k[1] for k in set(entries) - used)
+    assert not stale, f"{code}: ledger sentences no longer in the book: {stale}"
     return out
