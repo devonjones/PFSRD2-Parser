@@ -699,6 +699,20 @@ class TestFillStub:
         )
         assert stub["text"] == "The strigoi feeds, then flees."
 
+    def test_empty_field_is_not_a_body(self):
+        stub = _stub("Shadow Escape", "offensive", text="")
+        stub_body_pass(
+            _family_struct(
+                {
+                    "offense": {
+                        "offensive_actions": [{"offensive_action_type": "ability", "ability": stub}]
+                    }
+                },
+                _ESCAPE,
+            )
+        )
+        assert stub["effect"] == "The strigoi uses Shadow Form."
+
     def test_traits_are_copied_when_stub_has_none(self):
         stub = _stub("X")
         _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
