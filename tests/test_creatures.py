@@ -640,6 +640,13 @@ class TestStubBodyPass:
         stub_body_pass(_family_struct(sb, _ESCAPE))
         assert sb["defense"] == {"reactive_abilities": [own, stub]}
 
+    def test_section_whose_name_only_contains_the_family_is_not_a_source(self):
+        stub = _stub("Shadow Escape")
+        struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
+        struct["sections"][0]["name"] = "Vampire, Strigoi Progenitor"
+        stub_body_pass(struct)
+        assert "trigger" not in stub
+
     def test_no_family_changes_nothing(self):
         stub = _stub("Shadow Escape")
         struct = _family_struct({"defense": {"automatic_abilities": [stub]}}, _ESCAPE)
@@ -770,6 +777,13 @@ class TestFillStub:
         stub = _stub("X", traits=[_trait("divine", 48)])
         _fill_stub(stub, _stub("X", traits=[_trait("divine", 579)], text="t"))
         assert stub["traits"] == [_trait("divine", 48)]
+
+    def test_traits_that_only_overlap_fail(self):
+        stub = _stub("X", traits=[_trait("primal", 134)])
+        with pytest.raises(AssertionError, match="stub traits"):
+            _fill_stub(
+                stub, _stub("X", traits=[_trait("polymorph", 127), _trait("primal", 134)], text="t")
+            )
 
     def test_traits_with_other_names_fail(self):
         stub = _stub("X", traits=[_trait("divine", 48)])
