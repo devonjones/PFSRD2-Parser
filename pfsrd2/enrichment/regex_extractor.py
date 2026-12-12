@@ -336,12 +336,16 @@ _TYPICAL_TOTAL = re.compile(r"\(typically [^)]*\)", re.IGNORECASE)
 # Paizo prints a dice penalty with an en dash or minus sign ("1d10–1"). The
 # dice patterns only know "-", so they stopped at "1d10" and lost the penalty
 # (PFSRD2-Parser-7z0t).
-_DICE_MINUS = re.compile(r"(\d+d\d+\s*)[\u2013\u2212](\s*\d)")
+# A dash between two dice ("2d6–3d6") is a range, not a penalty: left alone.
+_DICE_MINUS = re.compile(r"(\d+d\d+\s*)[\u2013\u2212](\s*\d+)(?![\dd])")
+
+
+def dice_minus(text):
+    return _DICE_MINUS.sub(r"\1-\2", text or "")
 
 
 def damage_text(text):
-    text = _TYPICAL_TOTAL.sub("", text or "")
-    return _DICE_MINUS.sub(r"\1-\2", text)
+    return dice_minus(_TYPICAL_TOTAL.sub("", text or ""))
 
 
 _DICE = r"(\d+d\d+(?:\s*[+\-]\s*\d+)?)"

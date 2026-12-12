@@ -202,6 +202,12 @@ def test_merge_marks_scaling_on_enriched_damage():
     assert [s["min_level"] for s in dmg["level_scaling"]["steps"]] == [9, 15, 18]
 
 
+def test_merge_reads_scaling_printed_with_an_en_dash():
+    text = "deals 1d10\u20131 damage, increasing to 2d10\u20131 at 5th level."
+    (dmg,) = _merged({"name": "X", "text": text}, _damage("1d10-1"))
+    assert dmg["level_scaling"]["steps"] == [{"min_level": 5, "formula": "2d10-1"}]
+
+
 SHOCKWAVE = (
     "Creatures on the ground within 30 feet of the primeval cryptid take 1d6 bludgeoning "
     "damage per level of the primeval cryptid (minimum 2d6 damage), with a basic Reflex save."

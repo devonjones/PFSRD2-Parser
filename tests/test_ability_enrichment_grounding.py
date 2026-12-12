@@ -249,6 +249,9 @@ class TestTheNumberIsMatchedWhole:
         # invented and the guard rejected real data.
         assert ungrounded({"damage": "4d6+2"}, "takes 4d6 + 2 slashing") is None
 
+    def test_an_en_dash_penalty_grounds_its_ascii_formula(self):
+        assert ungrounded({"damage": "1d10-1"}, "Damage 1d10\u20131 piercing") is None
+
     def test_a_non_ascii_character_is_not_read_as_digits(self):
         # json.dumps escapes non-ASCII unless ensure_ascii=False, and an en-dash
         # becomes \u2013 -- whose digits the number regex then reads as "20132",

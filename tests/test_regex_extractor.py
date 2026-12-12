@@ -4,6 +4,7 @@ import pytest
 
 from pfsrd2.enrichment.regex_extractor import (
     _apply_trailing_modifier,
+    damage_text,
     detect_keywords,
     extract_all,
     extract_area,
@@ -320,6 +321,9 @@ class TestExtractDamage:
     def test_minus_sign_and_spaced_penalty_kept(self):
         text = "deals 1d4 \u2212 1 poison damage"
         assert [d["formula"] for d in extract_damage(text)] == ["1d4-1"]
+
+    def test_dash_between_dice_is_a_range_not_a_penalty(self):
+        assert damage_text("2d6\u20133d6 fire") == "2d6\u20133d6 fire"
 
     def test_multiple_damage_types(self):
         text = "10d6 fire damage and 5d12 bludgeoning damage"

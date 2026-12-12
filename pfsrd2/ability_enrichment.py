@@ -13,7 +13,7 @@ from typing import NamedTuple
 from pfsrd2.ability_identity import ability_to_raw_json, compute_identity_hash
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
-from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, extract_all
+from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, dice_minus, extract_all
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
     add_review_reason,
@@ -280,7 +280,7 @@ def a_number_the_source_never_published(llm_result, source):
     # the real character.
     # "4d6 + 2" in the source grounds "4d6+2" in the answer; a model normalising
     # spacing is not fabricating.
-    source = re.sub(r"\s*([+-])\s*", r"\1", source)
+    source = re.sub(r"\s*([+-])\s*", r"\1", dice_minus(source))
     for number in _A_NUMBER.findall(json.dumps(llm_result, ensure_ascii=False)):
         # BOTH branches need the boundary. The dice branch used to be a bare
         # substring, so "1d6" was satisfied by a source containing only "11d6"
@@ -517,7 +517,7 @@ def _annotate_level_scaling(ability):
     Read from the text at merge time rather than stored by re-enrichment:
     re-running regex enrichment would overwrite LLM-extracted fields.
     """
-    text = f"{ability.get('text', '')} {ability.get('effect', '')}"
+    text = dice_minus(f"{ability.get('text', '')} {ability.get('effect', '')}")
     for dmg in ability.get("damage", []):
         if "level_scaling" not in dmg:
             scaling = extract_level_scaling(text, dmg.get("formula"))
