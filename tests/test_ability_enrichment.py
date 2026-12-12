@@ -568,6 +568,90 @@ class TestDriftClassification:
         finally:
             conn.close()
 
+    def _errata(self):
+        ab = self._struct([])["abilities_holder"]
+        ab[0]["saving_throw"] = [
+            {"dc": 26, "save_type": "Will", "subtype": "save_dc", "type": "stat_block_section"}
+        ]
+        return ab
+
+    def test_mechanics_drift_on_unenriched_record_does_not_stale(self, monkeypatch):
+        """PFSRD2-Parser-xr73: creatures sharing a never-enriched record with
+        different mechanics flipped it stale on every parse. With no
+        enriched_json there is nothing to invalidate: refresh the raw only."""
+        from pfsrd2 import ability_enrichment as ae
+        from pfsrd2.ability_identity import ability_to_raw_json, compute_identity_hash
+        from pfsrd2.sql.enrichment import fetch_ability_by_hash, get_enrichment_db_connection
+
+        monkeypatch.setattr(ae, "_inline_enrich", False)
+        conn = get_enrichment_db_connection(db_path=":memory:")
+        try:
+            curs = conn.cursor()
+            base = self._struct([])["abilities_holder"]
+            h = compute_identity_hash(base[0])
+            ae._enrich_abilities(list(base), conn)
+            assert fetch_ability_by_hash(curs, h)["enriched_json"] is None
+
+            errata = self._errata()
+            ae._enrich_abilities(list(errata), conn)
+            row = fetch_ability_by_hash(curs, h)
+            assert row["stale"] == 0
+            assert row["raw_json"] == ability_to_raw_json(errata[0])
+
+            # and back again: the old oscillation, still no stale
+            ae._enrich_abilities(list(self._struct([])["abilities_holder"]), conn)
+            assert fetch_ability_by_hash(curs, h)["stale"] == 0
+        finally:
+            conn.close()
+
+    def test_unenriched_record_keeps_existing_stale_flag(self, monkeypatch):
+        """The guard only stops NEW staling; a flag already set is not cleared."""
+        from pfsrd2 import ability_enrichment as ae
+        from pfsrd2.ability_identity import compute_identity_hash
+        from pfsrd2.sql.enrichment import (
+            fetch_ability_by_hash,
+            get_enrichment_db_connection,
+            mark_stale,
+        )
+
+        monkeypatch.setattr(ae, "_inline_enrich", False)
+        conn = get_enrichment_db_connection(db_path=":memory:")
+        try:
+            curs = conn.cursor()
+            base = self._struct([])["abilities_holder"]
+            h = compute_identity_hash(base[0])
+            ae._enrich_abilities(list(base), conn)
+            row = fetch_ability_by_hash(curs, h)
+            mark_stale(curs, row["ability_id"], row["raw_json"])
+
+            ae._enrich_abilities(list(self._errata()), conn)
+            assert fetch_ability_by_hash(curs, h)["stale"] == 1
+        finally:
+            conn.close()
+
+    def test_creature_pass_unenriched_mechanics_drift_does_not_stale(self, monkeypatch):
+        """Same guard on the creature path (ability_enrichment_pass)."""
+        from pfsrd2 import ability_enrichment as ae
+        from pfsrd2.sql.enrichment import get_enrichment_db_connection
+
+        monkeypatch.setattr(ae, "_inline_enrich", False)
+        conn = get_enrichment_db_connection(db_path=":memory:")
+        try:
+            a = _make_ability("Venom Spit", text="The creature spits venom.")
+            ability_enrichment_pass(
+                _make_creature("Snake", 1, 3, [], "Bestiary", [("offensive", a)]), conn=conn
+            )
+            b = _make_ability("Venom Spit", text="The creature spits venom.")
+            b["saving_throw"] = [{"dc": 19, "save_type": "Fort"}]
+            ability_enrichment_pass(
+                _make_creature("Viper", 2, 5, [], "Bestiary", [("offensive", b)]), conn=conn
+            )
+            row = fetch_ability_by_hash(conn.cursor(), compute_identity_hash(a))
+            assert row["enriched_json"] is None
+            assert row["stale"] == 0
+        finally:
+            conn.close()
+
     def test_mechanics_drift_still_stales(self, monkeypatch):
         from pfsrd2 import ability_enrichment as ae
         from pfsrd2.ability_identity import compute_identity_hash
