@@ -1,0 +1,332 @@
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R5, the tables and the CLI."""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sqlite3
+import sys
+
+import pytest
+
+from pfsrd2.ability_identity import ability_prose
+from pfsrd2.identity_builder import build
+from pfsrd2.sql.enrichment.identity import TABLES, replace_identity_tables
+
+FAM = frozenset({"dragon", "graveknight", "clockwork"})
+CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_build_identities")
+
+
+def usage(creature, name, text, aonid, edition="remastered", family=None, **ab):
+    ab = {"name": name, "type": "stat_block_section", "subtype": "ability", "text": text, **ab}
+    return {
+        "creature": creature,
+        "creature_game_id": f"gid-{creature}",
+        "aonid": aonid,
+        "edition": edition,
+        "level": 5,
+        "family_aonid": family,
+        "slot": "0:automatic",
+        "name": name.lower(),
+        "ab": ab,
+        "prose": ability_prose(ab),
+    }
+
+
+def family(name, aonid, abilities, edition="remastered", alternate=None):
+    return {
+        aonid: {
+            "name": name,
+            "edition": edition,
+            "alternate_aonid": alternate,
+            "abilities": {
+                n.lower(): {"name": n, "subtype": "ability", "text": t}
+                for n, t in abilities.items()
+            },
+        }
+    }
+
+
+def identity_of(plan, creature, name):
+    vid = next(
+        u["variant_id"] for u in plan["usages"] if u["creature"] == creature and u["name"] == name
+    )
+    iid = next(v["identity_id"] for v in plan["variants"] if v["id"] == vid)
+    return next(i for i in plan["identities"] if i["id"] == iid)
+
+
+def canonical_prose(plan, ident):
+    return next(v["prose"] for v in plan["variants"] if v["id"] == ident["canonical_variant_id"])
+
+
+WIND_UP = "For a clockwork to act, it must be wound with a unique key by another creature."
+
+
+class TestCanonicalRules:
+    def test_r5_r3_short_form_joins_its_family_and_takes_family_text(self):
+        fams = family("Clockwork", 10, {"Wind-Up": WIND_UP})
+        us = [usage("Clockwork Mage", "Wind-Up", "24 hours, DC 26, standby", 1, family=10)]
+        plan = build(us, fams, FAM, {})
+        ident = identity_of(plan, "Clockwork Mage", "wind-up")
+        assert ident["canonical_source"] == "family"
+        assert canonical_prose(plan, ident) == WIND_UP
+        assert not plan["usages"][0]["needs_review"]
+
+    def test_r1_legacy_and_remastered_family_copies_are_one_identity_remastered_wins(self):
+        # the legacy copy has the HIGHER id: edition, not id, must decide
+        fams = {
+            **family("Graveknight", 500, {"Rejuvenation": "Legacy text."}, "legacy", 423),
+            **family("Graveknight", 423, {"Rejuvenation": "Remastered text."}, "remastered", 500),
+        }
+        us = [
+            usage("Korog", "Rejuvenation", "", 5, "legacy", family=500),
+            usage("Graveknight Warmaster", "Rejuvenation", "", 6, family=423),
+        ]
+        plan = build(us, fams, FAM, {})
+        a = identity_of(plan, "Korog", "rejuvenation")
+        assert a == identity_of(plan, "Graveknight Warmaster", "rejuvenation")
+        assert canonical_prose(plan, a) == "Remastered text."
+
+    def test_r3_short_form_without_family_needs_review(self):
+        plan = build([usage("Lich", "Siphon Life", "DC 34", 1)], {}, FAM, {})
+        assert plan["usages"][0]["needs_review"]
+        assert plan["counts"]["needs_review"] == 1
+
+    def test_r4_newest_remastered_instance_is_canonical(self):
+        us = [
+            usage(
+                "Hodag", "Trackless", "The DCs of checks to Track a hodag are increased by 10.", 900
+            ),
+            usage(
+                "Kaava",
+                "Trackless",
+                "The DCs of checks to Track a kaava are increased by 10 now.",
+                50,
+            ),
+            usage(
+                "Old",
+                "Trackless",
+                "The DCs of checks to Track an old are increased by 10 again.",
+                999,
+                "legacy",
+            ),
+        ]
+        plan = build(us, {}, FAM, {})
+        ident = identity_of(plan, "Hodag", "trackless")
+        assert (
+            ident
+            == identity_of(plan, "Old", "trackless")
+            == identity_of(plan, "Kaava", "trackless")
+        )
+        assert ident["canonical_source"] == "instance"
+        assert "hodag" in canonical_prose(plan, ident)  # remastered beats the higher legacy id
+
+
+GAZE = "The hag gazes upon a creature, afflicting it with doom, with a result depending on its Will save."
+DEMORALIZE = "The griffon turns its head to stare down the triggering creature and attempts to Demoralize it."
+
+
+class TestJudgedPairs:
+    def _plan(self, verdicts):
+        us = [
+            usage("Sea Hag", "Dread Gaze", GAZE, 1),
+            usage("Griffon", "Dread Gaze", DEMORALIZE, 2),
+        ]
+        return build(us, {}, FAM, verdicts)
+
+    def _key(self, plan):
+        return ("dread gaze", frozenset(v["norm_key"] for v in plan["variants"]))
+
+    def test_unjudged_pair_is_queued_and_left_apart(self):
+        plan = self._plan({})
+        assert plan["counts"]["queued"] == 2
+        assert identity_of(plan, "Sea Hag", "dread gaze") != identity_of(
+            plan, "Griffon", "dread gaze"
+        )
+
+    def test_split_verdict_keeps_two_identities_and_logs_reason(self):
+        key = self._key(self._plan({}))
+        plan = self._plan({key: ("split", "gaze curse vs Demoralize", "claude-sonnet-5-5")})
+        assert identity_of(plan, "Sea Hag", "dread gaze") != identity_of(
+            plan, "Griffon", "dread gaze"
+        )
+        assert {m["reason"] for m in plan["merge_log"]} == {"gaze curse vs Demoralize"}
+
+    def test_merge_verdict_joins_them(self):
+        key = self._key(self._plan({}))
+        plan = self._plan({key: ("merge", "same", "claude-sonnet-5-5")})
+        assert identity_of(plan, "Sea Hag", "dread gaze") == identity_of(
+            plan, "Griffon", "dread gaze"
+        )
+
+
+class TestNameOnly:
+    def test_joins_the_names_single_identity(self):
+        us = [
+            usage("A", "Smoke Vision", "Smoke doesn't impair the creature's vision.", 1),
+            usage("B", "Smoke Vision", "", 2),
+        ]
+        plan = build(us, {}, FAM, {})
+        assert identity_of(plan, "A", "smoke vision") == identity_of(plan, "B", "smoke vision")
+        assert not any(u["needs_review"] for u in plan["usages"])
+
+    def test_stands_alone_when_the_name_has_no_text_anywhere(self):
+        plan = build([usage("A", "Tongues", "", 1), usage("B", "Tongues", "", 2)], {}, FAM, {})
+        assert len(plan["identities"]) == 1 and not any(u["needs_review"] for u in plan["usages"])
+
+    def test_review_when_the_name_has_several_identities(self):
+        us = [
+            usage("Sea Hag", "Dread Gaze", GAZE, 1),
+            usage("Griffon", "Dread Gaze", DEMORALIZE, 2),
+            usage("C", "Dread Gaze", "", 3),
+        ]
+        plan = build(us, {}, FAM, {})
+        assert next(u for u in plan["usages"] if u["creature"] == "C")["needs_review"]
+
+
+def test_uma_usages_share_the_uma_identity():
+    uma = {"game-id": "uma-grab"}
+    us = [
+        usage("A", "Grab", "1d6 piercing, DC 20", 1, universal_monster_ability=uma),
+        usage(
+            "B", "Grab", "Totally different words entirely here.", 2, universal_monster_ability=uma
+        ),
+    ]
+    plan = build(us, {}, FAM, {})
+    ident = identity_of(plan, "A", "grab")
+    assert ident == identity_of(plan, "B", "grab")
+    assert (
+        ident["is_uma"]
+        and ident["uma_game_id"] == "uma-grab"
+        and ident["canonical_source"] == "uma"
+    )
+
+
+def _rows(conn):
+    return {
+        t: conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in TABLES
+    }  # noqa: S608
+
+
+def test_replacing_twice_gives_identical_rows():
+    plan = build([usage("A", "Trackless", "The DCs to Track it rise by 10.", 1)], {}, FAM, {})
+    conn = sqlite3.connect(":memory:")
+    replace_identity_tables(conn, plan)
+    first = _rows(conn)
+    replace_identity_tables(conn, plan)
+    assert _rows(conn) == first and first["ability_usage"]
+
+
+# --- CLI ---
+
+
+def _load_cli():
+    loader = importlib.machinery.SourceFileLoader("pf2_build_identities", CLI)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def data_dir(tmp_path):
+    creature = {
+        "type": "creature",
+        "name": "Hodag",
+        "game-id": "g1",
+        "aonid": 7,
+        "edition": "remastered",
+        "stat_block": {
+            "creature_type": {"level": 3},
+            "defense": {
+                "automatic_abilities": [
+                    {
+                        "name": "Trackless",
+                        "subtype": "ability",
+                        "text": "The DCs to Track a hodag rise by 10.",
+                    }
+                ]
+            },
+        },
+    }
+    (tmp_path / "data" / "monsters" / "b").mkdir(parents=True)
+    (tmp_path / "data" / "monsters" / "b" / "hodag.json").write_text(json.dumps(creature))
+    (tmp_path / "verdicts.json").write_text("[]")
+    return tmp_path
+
+
+def _run(monkeypatch, tmp, *extra):
+    argv = [
+        "pf2_build_identities",
+        "--data-dir",
+        str(tmp / "data"),
+        "--verdicts",
+        str(tmp / "verdicts.json"),
+        "--db",
+        str(tmp / "e.db"),
+        *extra,
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    _load_cli().main()
+
+
+def test_cli_dry_run_opens_no_database(data_dir, monkeypatch, capsys):
+    _run(monkeypatch, data_dir, "--dry-run")
+    assert not (data_dir / "e.db").exists()
+    assert json.loads(capsys.readouterr().out)["usages"] == 1
+
+
+def test_cli_backs_up_then_writes_and_is_rerunnable(data_dir, monkeypatch):
+    sqlite3.connect(data_dir / "e.db").close()
+    _run(monkeypatch, data_dir)
+    _run(monkeypatch, data_dir)
+    backups = sorted(p.name for p in data_dir.iterdir() if p.name.startswith("e.db.bak-"))
+    assert backups
+    conn = sqlite3.connect(data_dir / "e.db")
+    assert conn.execute("SELECT count(*) FROM ability_usage").fetchone()[0] == 1
+    assert conn.execute("SELECT count(*) FROM ability_identity").fetchone()[0] == 1
+
+
+def test_cli_refuses_a_store_failing_integrity_check(data_dir, monkeypatch):
+    sqlite3.connect(data_dir / "e.db").close()
+    cli = _load_cli()
+    real_connect = cli.sqlite3.connect
+
+    class Failing:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, *a):
+            if sql.startswith("PRAGMA integrity_check"):
+                return real_connect(":memory:").execute("SELECT '*** page 3: btree damaged'")
+            return self.conn.execute(sql, *a)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    monkeypatch.setattr(cli.sqlite3, "connect", lambda *a, **k: Failing(real_connect(*a, **k)))
+    argv = [
+        "x",
+        "--data-dir",
+        str(data_dir / "data"),
+        "--verdicts",
+        str(data_dir / "verdicts.json"),
+        "--db",
+        str(data_dir / "e.db"),
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="integrity_check failed"):
+        cli.main()
+    assert not any(p.name.startswith("e.db.bak-") for p in data_dir.iterdir())
+    assert (
+        real_connect(data_dir / "e.db")
+        .execute("SELECT count(*) FROM sqlite_master WHERE name='ability_usage'")
+        .fetchone()[0]
+        == 0
+    )
+
+
+def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):
+    (data_dir / "e.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 100)
+    with pytest.raises((SystemExit, sqlite3.DatabaseError)):
+        _run(monkeypatch, data_dir)
+    assert not any(p.name.startswith("e.db.bak-") for p in data_dir.iterdir())

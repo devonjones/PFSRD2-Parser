@@ -1,0 +1,67 @@
+#!/usr/bin/env python
+"""Build the ability identity tables (identity, variant, usage, merge_log).
+
+Reads pfsrd2-data JSON read-only plus a judge verdicts file; never calls an LLM.
+--dry-run prints counts and opens no database. A real run checks the store's
+integrity, backs it up with a timestamp, then replaces the four tables in one
+transaction, so running it twice gives the same rows (PFSRD2-Parser-xr73).
+"""
+
+import argparse
+import datetime
+import json
+import sqlite3
+import sys
+
+from pfsrd2.identity_builder import build_from_disk, default_data_dir
+from pfsrd2.sql.enrichment import _get_db_path
+from pfsrd2.sql.enrichment.identity import replace_identity_tables
+
+
+def backup_after_integrity_check(db_path):
+    conn = sqlite3.connect(db_path)
+    try:
+        result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            sys.exit(f"integrity_check failed on {db_path}: {result}; nothing written")
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = f"{db_path}.bak-{stamp}"
+        dest = sqlite3.connect(backup_path)
+        with dest:
+            conn.backup(dest)
+        dest.close()
+    finally:
+        conn.close()
+    return backup_path
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument(
+        "--data-dir", default=default_data_dir(), help="pfsrd2-data checkout ($PF2_DATA_DIR)"
+    )
+    p.add_argument(
+        "--verdicts",
+        required=True,
+        help="judge verdicts JSON (see docs in pfsrd2/identity_builder.py)",
+    )
+    p.add_argument("--db", default=None, help="enrichment DB (default ~/.pfsrd2/enrichment.db)")
+    p.add_argument("--dry-run", action="store_true", help="print counts only; open no database")
+    args = p.parse_args()
+    if not args.data_dir:
+        sys.exit("no --data-dir and PF2_DATA_DIR is unset")
+    plan = build_from_disk(args.data_dir, args.verdicts)
+    print(json.dumps(plan["counts"], indent=1, sort_keys=True))
+    if args.dry_run:
+        return
+    db_path = args.db or _get_db_path()
+    print(f"backup: {backup_after_integrity_check(db_path)}")
+    conn = sqlite3.connect(db_path, timeout=30)
+    conn.execute("PRAGMA busy_timeout=30000")
+    replace_identity_tables(conn, plan)
+    conn.close()
+    print(f"wrote identity tables to {db_path}")
+
+
+if __name__ == "__main__":
+    main()

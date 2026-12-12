@@ -160,3 +160,136 @@ class TestAbilityToRawJson:
         ability = {"name": "Test", "text": "can\u2019t use"}
         result = ability_to_raw_json(ability)
         assert "\u2019" in result
+
+
+# --- Same-name identity scoring (PFSRD2-Parser-xr73) ---------------------------
+
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from pfsrd2.ability_identity import (  # noqa: E402
+    is_short_form,
+    jaccard,
+    mechanics_veto,
+    normalise_prose,
+    route,
+)
+
+PAIRS = json.loads((Path(__file__).parent / "fixtures" / "xr73_identity_pairs.json").read_text())
+FAM = frozenset(PAIRS["family_words"])
+
+
+def _side(creature, prose, **ab):
+    return {"creature": creature, "prose": prose, "ab": ab}
+
+
+class TestNormaliseProse:
+    def test_masks_own_name_numbers_damage_type_and_strike_part(self):
+        a = normalise_prose(
+            "The red dragon's jaws deal 4d6 fire damage (DC 30).", "Red Dragon", FAM
+        )
+        b = normalise_prose(
+            "The blue dragon's claw deals 3d8 electricity damage (DC 25).", "Blue Dragon", FAM
+        )
+        assert "fire" not in a and "30" not in a and "red" not in a
+        assert a.split()[:3] == b.split()[:3]  # "the <self> <atk>"
+
+    def test_elite_prefix_is_still_self(self):
+        assert "<self>" in normalise_prose("The ogre roars.", "Elite Ogre", FAM)
+
+    def test_markdown_links_and_tags_keep_their_words(self):
+        assert (
+            normalise_prose("[frightened](/Conditions.aspx?ID=1) <b>2</b>", "X", FAM)
+            == "frightened #"
+        )
+
+
+class TestShortForm:
+    def test_parameter_only_forms(self):
+        assert is_short_form("DC 34")
+        assert is_short_form("24 hours, DC 26, standby")
+        assert is_short_form("")
+
+    def test_one_sentence_ability_is_not_short(self):
+        assert not is_short_form("A stygira in an area of bright light is sickened 1.")
+
+
+class TestMechanicsVeto:
+    def test_damage_type_alone_is_a_parameter(self):
+        a = _side("A", "Deals 4d6 fire damage in a 30-foot cone (DC 30 basic Reflex save).")
+        b = _side("B", "Deals 6d6 cold damage in a 60-foot cone (DC 34 basic Reflex save).")
+        assert mechanics_veto(a, b) == []
+
+    def test_action_save_and_area_shape_differ(self):
+        a = _side(
+            "A",
+            "Deals 4d6 fire damage in a cone (DC 30 Reflex).",
+            action_type={"name": "Two Actions"},
+        )
+        b = _side(
+            "B", "Creatures in the aura take 2d6 fire damage.", action_type={"name": "Reaction"}
+        )
+        assert set(mechanics_veto(a, b)) == {"act", "save", "dmg"}
+
+
+class TestRoute:
+    def test_overlapping_wording_merges(self):
+        a = _side("Hodag", "The DCs of checks to Track a hodag are increased by 10.")
+        b = _side("Kaava", "The DCs of checks to Track a kaava are increased by 10.")
+        assert route(a, b, FAM)[0] == "merge"
+
+    def test_same_wording_with_different_action_type_goes_to_judge(self):
+        text = "The creature makes a tail Strike against each enemy within its reach."
+        a = _side("A", text, action_type={"name": "Two Actions"})
+        b = _side("B", text, action_type={"name": "Reaction"})
+        decision, j, veto = route(a, b, FAM)
+        assert (decision, j, veto) == ("judge", 1.0, ["act"])
+
+    def test_unrelated_wording_goes_to_judge(self):
+        a = _side("A", "The creature gazes upon a foe, who must attempt a Will save or be doomed.")
+        b = _side("B", "The creature turns its head and attempts to Demoralize the triggering foe.")
+        assert route(a, b, FAM)[0] == "judge"
+
+    def test_short_form_goes_to_review(self):
+        assert (
+            route(_side("Lich", "DC 34"), _side("B", "A long sentence about magic."), FAM)[0]
+            == "needs_review"
+        )
+
+    def test_jaccard_of_two_empty_sets_is_one(self):
+        assert jaccard(set(), set()) == 1.0
+
+
+class TestLabelledPairs:
+    """120 hand-labelled same-name pairs (80 gold + 40 held out, labelled before any
+    verdict was seen) with the judge verdicts recorded when the pipeline was measured.
+    The pipeline must never merge a pair labelled different: a wrong merge corrupts
+    an identity, while a false split only leaves two identities, as before."""
+
+    def _outcome(self, p):
+        decision = route(p["a"], p["b"], FAM)[0]
+        if decision != "judge":
+            assert p["judge_verdict"] is None, f"#{p['set']}{p['id']} {p['name']}: routing drifted"
+            return decision
+        assert p[
+            "judge_verdict"
+        ], f"#{p['set']}{p['id']} {p['name']}: routing drifted, no recorded verdict"
+        return p["judge_verdict"]
+
+    def test_no_pair_labelled_different_is_merged(self):
+        wrong = [
+            p["name"]
+            for p in PAIRS["pairs"]
+            if p["label"] == "different" and self._outcome(p) == "merge"
+        ]
+        assert wrong == []
+
+    def test_both_sets_are_present_and_cover_both_labels(self):
+        sets = {(p["set"], p["label"]) for p in PAIRS["pairs"]}
+        assert sets == {
+            ("gold", "same"),
+            ("gold", "different"),
+            ("heldout", "same"),
+            ("heldout", "different"),
+        }
+        assert len(PAIRS["pairs"]) == 120
