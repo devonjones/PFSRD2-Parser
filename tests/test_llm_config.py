@@ -744,6 +744,15 @@ class TestDiceGrounding:
         )
         assert _dice_in(text) == {"2d6"}
 
+    def test_en_dash_penalty_is_grounded_whole(self):
+        """Imp's "1d10\u20131" grounded as "1d10" and dropped the -1; Bugul Noz's
+        "1d4 \u2013 1 rounds" duration slipped past the duration filter as "1d4"
+        (PFSRD2-Parser-7z0t)."""
+        from pfsrd2.enrichment.llm_extractor import _dice_in
+
+        assert _dice_in("tusk +9 (finesse), <b>Damage </b>1d10\u20131 piercing") == {"1d10-1"}
+        assert _dice_in("confused for 1d4 \u2013 1 rounds (minimum 1 round)") == set()
+
     def test_a_distance_is_not_dice(self):
         """Breath Weapon: '30-foot cone of poison' became 30d6."""
         from pfsrd2.enrichment.llm_extractor import _dice_in
