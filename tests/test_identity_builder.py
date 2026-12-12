@@ -438,6 +438,22 @@ def test_build_from_disk_loads_a_named_verdicts_file_instead(data_dir, monkeypat
     assert loaded == [[{"name": "other"}]]
 
 
+def test_loading_and_merging_refuse_a_pair_listed_twice():
+    a = {"name": "n", "a": "1", "b": "2", "verdict": "merge", "reason": "r", "model": "m"}
+    twice = [a, {**a, "a": "2", "b": "1"}]
+    with pytest.raises(AssertionError, match="listed twice"):
+        load_verdicts(twice)
+    with pytest.raises(AssertionError, match="listed twice"):
+        _load_compactor().merge(twice, [])
+
+
+def test_compactor_rewrites_the_committed_file_byte_for_byte():
+    cli = _load_compactor()
+    committed = [dict(reversed(c.items())) for c in get_data(VERDICTS_FILE)]
+    with open(cli.COMMITTED) as f:
+        assert cli.dumps(cli.merge(committed[::-1], [])) == f.read()
+
+
 def test_compactor_refuses_contradictory_verdicts_in_one_batch():
     cli = _load_compactor()
     a = {"name": "n", "a": "1", "b": "2", "verdict": "merge"}

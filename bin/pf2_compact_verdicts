@@ -26,7 +26,9 @@ def _key(c):
 
 def merge(committed, new):
     """New verdicts replace committed ones; two new verdicts on one pair must agree."""
-    by_key = {_key(c): c for c in committed}
+    by_key = {}
+    for c in committed:
+        assert by_key.setdefault(_key(c), c) is c, f"committed pair listed twice: {c!r}"
     fresh = {}
     for c in new:
         seen = fresh.setdefault(_key(c), c)

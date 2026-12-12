@@ -135,7 +135,9 @@ def load_verdicts(entries):
     out = {}
     for c in entries:
         assert c["verdict"] in ("merge", "split"), f"unknown verdict: {c!r}"
-        out[(c["name"], frozenset((c["a"], c["b"])))] = (c["verdict"], c["reason"], c["model"])
+        key = (c["name"], frozenset((c["a"], c["b"])))
+        assert key not in out, f"pair listed twice: {c!r}"
+        out[key] = (c["verdict"], c["reason"], c["model"])
     return out
 
 
