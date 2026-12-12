@@ -444,7 +444,7 @@ def parse_section_value(section, key):
         text, value = m.groups()
     if value:
         section["value"] = int(value)
-    section[key] = text
+    section[key] = text.strip()  # "regeneration absolute  25" has two spaces
     return section
 
 

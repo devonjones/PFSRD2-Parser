@@ -98,10 +98,11 @@ def _pick_best_ability(abilities, target_edition):
         if ability_json.get("edition") == target_edition:
             return ability_row
 
-    # No exact match — warn and return first one
-    names = [json.loads(a["monster_ability"]).get("name", "?") for a in abilities]
-    sys.stderr.write(
-        f"WARNING: _pick_best_ability: no edition match for {names[0]} "
-        f"(target={target_edition}), using first of {len(abilities)}\n"
+    # Several pages and none in this edition: the first row is whatever the DB
+    # returns first, which picked Rage of Elements' remastered Grab for legacy
+    # creatures while the legacy UMA pages had no edition (PFSRD2-Parser-xr73).
+    editions = [json.loads(a["monster_ability"]).get("edition") for a in abilities]
+    raise AssertionError(
+        f"_pick_best_ability: no {target_edition!r} page among {len(abilities)} "
+        f"(editions {editions})"
     )
-    return abilities[0]

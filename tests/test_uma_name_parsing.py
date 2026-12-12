@@ -1,0 +1,67 @@
+"""Stat-line abilities keep the bare UMA name, so the UMA lookup by name finds
+them (PFSRD2-Parser-xr73): parameters go to range/value, never into the name."""
+
+from pfsrd2.creatures import process_hp, process_languages
+from universal.utils import parse_section_value
+
+# anchors as the parser sees them, after href_filter
+A = '<a aonid="{}" game-obj="MonsterAbilities">{}</a>'
+
+
+def _names(hp):
+    return [(a["name"], a.get("value")) for a in hp["automatic_abilities"]]
+
+
+def test_hp_healing_in_parens_then_regeneration():
+    # Necrohulk Flailer (2364): the text both starts with ( and ends with )
+    text = f" 295 ({A.format(42, 'negative healing')}), regeneration 15 (deactivated by acid); "
+    hp = process_hp(("HP", text, None, None), "hitpoints")
+    assert hp["hp"] == 295
+    names = _names(hp)
+    assert names[0] == ("negative healing", None)
+    assert names[1] == ("regeneration", 15)
+    assert hp["automatic_abilities"][1]["modifiers"][0]["name"] == "deactivated by acid"
+
+
+def test_hp_segments_then_regeneration():
+    text = " 270 (4 segments), regeneration 30 (deactivated by fire); "
+    hp = process_hp(("HP", text, None, None), "hitpoints")
+    assert hp["segments"] == 4
+    assert _names(hp) == [("regeneration", 30)]
+
+
+def test_hp_single_wrapped_group_still_unwraps():
+    hp = process_hp(("HP", f" 30 ({A.format(83, 'void healing')})", None, None), "hitpoints")
+    assert _names(hp) == [("void healing", None)]
+
+
+def test_parse_section_value_strips_the_name():
+    assert parse_section_value({"name": "regeneration absolute  25"}, "name") == {
+        "name": "regeneration absolute",
+        "value": 25,
+    }
+
+
+def _comm(text):
+    return process_languages(("Languages", text, None, None))["communication_abilities"]
+
+
+def test_linked_telepathy_keeps_its_range():
+    (ab,) = _comm(f"Common; {A.format(79, 'telepathy')} 100 feet")
+    assert ab["name"] == "telepathy"
+    assert (ab["range"]["range"], ab["range"]["unit"]) == (100, "feet")
+    assert ab["links"][0]["aonid"] == 79
+
+
+def test_unlinked_telepathy_range_leaves_the_name():
+    (ab,) = _comm("Common; telepathy 300 ft.")
+    assert ab["name"] == "telepathy"
+    assert (ab["range"]["range"], ab["range"]["unit"]) == (300, "feet")
+    (ab,) = _comm("Common; telepathy 1 mile")
+    assert (ab["name"], ab["range"]["unit"]) == ("telepathy", "miles")
+
+
+def test_communication_without_range_is_unchanged():
+    (ab,) = _comm(f"Common; {A.format(79, 'telepathy')} (touch)")
+    assert ab["name"] == "telepathy" and "range" not in ab
+    assert ab["modifiers"][0]["name"] == "touch"

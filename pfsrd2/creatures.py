@@ -1405,13 +1405,22 @@ def process_languages(section):
                 bs = BeautifulSoup(newtext, "html.parser")
                 link = None
                 if bs.a:
-                    newtext, link = extract_link(bs.a)
+                    _, link = extract_link(bs.a)
+                    bs.a.unwrap()
+                    newtext = " ".join(get_text(bs).split())
+                # "<a>telepathy</a> 100 feet": the range is a parameter, not part
+                # of the name, which must match the UMA's (PFSRD2-Parser-xr73)
+                newtext, rng = re.match(
+                    r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", newtext.strip()
+                ).groups()
                 ability = build_object(
                     "stat_block_section",
                     "ability",
                     newtext,
                     {"ability_type": "communication"},
                 )
+                if rng:
+                    ability["range"] = universal_handle_range(rng)
                 if link:
                     # TODO: fix []
                     ability["links"] = [link]
@@ -1760,11 +1769,14 @@ def process_hp(section, subtype):
     if text.endswith(";"):
         text = text[:-1]
     text = text.strip()
+    # "(4 segments), regeneration 30 (deactivated by fire)": unwrap only a group
+    # that is one whole part, so the two parens here are not taken as a pair.
     specials = []
-    if text.startswith("(") and text.endswith(")"):
-        specials.extend([t.strip() for t in text[1:-1].split(",")])
-    elif len(text.strip()) > 0:
-        specials.extend([t.strip() for t in text.split(",")])
+    for part in split_maintain_parens(text, ","):
+        if part.startswith("(") and part.endswith(")"):
+            specials.extend(split_maintain_parens(part[1:-1], ","))
+        elif part:
+            specials.append(part)
     hp = {"type": "stat_block_section", "subtype": subtype, name.lower(): value}
     _handle_squares()
     _handle_component()
