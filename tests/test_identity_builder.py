@@ -1,4 +1,4 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R5, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R6, the tables and the CLI."""
 
 import importlib.machinery
 import importlib.util
@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+import pfsrd2.identity_builder as ib
 from pfsrd2.ability_identity import ability_prose
 from pfsrd2.data import get_data
 from pfsrd2.identity_builder import (
@@ -416,13 +417,33 @@ def test_committed_hashes_are_sha256_prefixes():
     assert norm_hash("claws rend") == "5ddeb2c33ed85039"
 
 
-def test_build_from_disk_applies_the_committed_verdicts_by_default(data_dir, monkeypatch):
-    import pfsrd2.identity_builder as ib
+def _spy_on_loaded_verdicts(monkeypatch):
+    loaded = []
+    monkeypatch.setattr(ib, "load_verdicts", lambda entries: loaded.append(entries) or {})
+    return loaded
 
-    asked = []
-    monkeypatch.setattr(ib, "get_data", lambda name: asked.append(name) or [])
+
+def test_build_from_disk_loads_the_committed_verdicts_by_default(data_dir, monkeypatch):
+    committed = [{"name": "committed"}]
+    monkeypatch.setattr(ib, "get_data", {VERDICTS_FILE: committed}.__getitem__)
+    loaded = _spy_on_loaded_verdicts(monkeypatch)
     ib.build_from_disk(str(data_dir / "data"))
-    assert asked == [VERDICTS_FILE]
+    assert loaded == [committed]
+
+
+def test_build_from_disk_loads_a_named_verdicts_file_instead(data_dir, monkeypatch):
+    _write(data_dir / "other.json", [{"name": "other"}])
+    loaded = _spy_on_loaded_verdicts(monkeypatch)
+    ib.build_from_disk(str(data_dir / "data"), str(data_dir / "other.json"))
+    assert loaded == [[{"name": "other"}]]
+
+
+def test_compactor_refuses_contradictory_verdicts_in_one_batch():
+    cli = _load_compactor()
+    a = {"name": "n", "a": "1", "b": "2", "verdict": "merge"}
+    assert cli.merge([], [a, {**a}]) == [a]  # agreeing duplicates are fine
+    with pytest.raises(AssertionError, match="contradictory"):
+        cli.merge([], [a, {**a, "a": "2", "b": "1", "verdict": "split"}])
 
 
 def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, monkeypatch):
@@ -457,7 +478,7 @@ def test_compactor_replaces_a_rejudged_pair_and_keeps_the_rest(data_dir, monkeyp
     out = data_dir / "committed.json"
     old = {"name": "a", "a": "1", "b": "2", "verdict": "merge", "reason": "old", "model": "m"}
     (out).write_text(cli.dumps([old]))
-    _write(data_dir / "judged1.json", [_judged("merge", "first")])
+    _write(data_dir / "judged1.json", [_judged("split", "first")])
     _write(data_dir / "judged2.json", [_judged("split", "second")])
     argv = ["x", str(data_dir / "judged1.json"), str(data_dir / "judged2.json")]
     argv += ["--data-dir", str(data_dir / "data"), "--out", str(out), "--date", "d"]

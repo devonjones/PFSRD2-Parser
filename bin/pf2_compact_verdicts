@@ -20,8 +20,19 @@ COMMITTED = os.path.join(
 )
 
 
+def _key(c):
+    return (c["name"], frozenset((c["a"], c["b"])))
+
+
 def merge(committed, new):
-    by_key = {(c["name"], frozenset((c["a"], c["b"]))): c for c in committed + new}
+    """New verdicts replace committed ones; two new verdicts on one pair must agree."""
+    by_key = {_key(c): c for c in committed}
+    fresh = {}
+    for c in new:
+        seen = fresh.setdefault(_key(c), c)
+        assert seen["verdict"] == c["verdict"], f"contradictory verdicts: {seen!r} vs {c!r}"
+        fresh[_key(c)] = c
+    by_key.update(fresh)
     return sorted(by_key.values(), key=lambda c: (c["name"], c["a"], c["b"]))
 
 
