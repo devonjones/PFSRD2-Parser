@@ -161,6 +161,24 @@ def test_r1_links_family_copies_even_with_no_creature_using_them():
 TRACKLESS = "The DCs of checks to Track the creature are increased by 10."
 
 
+def test_real_text_still_merges_across_families_that_do_not_define_it():
+    # Draconic Frenzy: dragons of two families, neither family lists the ability
+    fams = {**family("Arcane Dragons", 10, {"Other": "x."}), **family("Primal Dragons", 20, {})}
+    frenzy = "The dragon makes two Claw Strikes and one Wing Strike in any order."
+    us = [
+        usage("A", "Draconic Frenzy", frenzy, 1, family=10),
+        usage("B", "Draconic Frenzy", frenzy + " Truly.", 2, family=20),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "A", "draconic frenzy") == identity_of(plan, "B", "draconic frenzy")
+    assert plan["counts"]["auto_merge"] == 2
+
+
+def test_a_usage_naming_a_missing_family_fails_loudly():
+    with pytest.raises(KeyError):
+        build([usage("A", "Trackless", TRACKLESS, 1, family=99)], {}, FAM, {})
+
+
 def test_a_dangling_alternate_link_fails_loudly():
     with pytest.raises(KeyError):
         build([], family("Graveknight", 500, {"Rejuvenation": "t."}, alternate=423), FAM, {})

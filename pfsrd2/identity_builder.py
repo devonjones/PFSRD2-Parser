@@ -42,7 +42,7 @@ def _load(path):
 
 def load_corpus(data_dir):
     """(usages, families, names): usages from creature and NPC JSON, abilities from
-    family JSON, and every page name (for family_words)."""
+    family JSON, and the creature and NPC page names (for family_words)."""
     usages, names = [], []
     for f in sorted(glob.glob(f"{data_dir}/monsters/**/*.json", recursive=True)) + sorted(
         glob.glob(f"{data_dir}/npcs/**/*.json", recursive=True)
@@ -119,7 +119,8 @@ class _UnionFind(dict):
 
 
 def _variants(usages, families, fam_words):
-    """key -> variant. Keys: (name, "creature", norm, family aonid or None),
+    """key -> variant. Keys: (name, "creature", norm, aonid of the usage's family if
+    that family defines the ability, else None),
     (name, "uma", game-id, norm), (name, "family", aonid)."""
     variants = {}
     for u in usages:
@@ -129,8 +130,8 @@ def _variants(usages, families, fam_words):
             key = (u["name"], "uma", uma["game-id"], norm)
         else:
             # one wording used in two families must not join the two families' abilities
-            fam = families.get(u["family_aonid"])
-            own = u["family_aonid"] if fam and u["name"] in fam["abilities"] else None
+            fid = u["family_aonid"]
+            own = fid if fid is not None and u["name"] in families[fid]["abilities"] else None
             key = (u["name"], "creature", norm, own)
         v = variants.setdefault(
             key,
