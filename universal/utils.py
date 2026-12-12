@@ -207,6 +207,10 @@ def content_filter(soup, hr_recursive=True):
     main = soup.find(id="main")
     if not main:
         return
+    # Site banner added to AoN pages in late 2026; it carries its own <hr>,
+    # which would otherwise be taken for the end of the nav.
+    for banner in main.find_all("div", class_="agreement-banner-wrapper"):
+        banner.decompose()
     hr = main.find("hr", recursive=hr_recursive)
     if hr:
         for sibling in list(hr.previous_siblings):
