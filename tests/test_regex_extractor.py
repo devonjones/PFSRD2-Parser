@@ -324,6 +324,7 @@ class TestExtractDamage:
 
     def test_dash_between_dice_is_a_range_not_a_penalty(self):
         assert damage_text("2d6\u20133d6 fire") == "2d6\u20133d6 fire"
+        assert damage_text("2d6\u201313d6 fire") == "2d6\u201313d6 fire"
 
     def test_multiple_damage_types(self):
         text = "10d6 fire damage and 5d12 bludgeoning damage"
