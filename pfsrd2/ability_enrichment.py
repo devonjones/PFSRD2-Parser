@@ -600,6 +600,32 @@ def _is_stage_name(name):
     return bool(re.match(r"^Stage \d+$", name))
 
 
+def _reconcile_raw_drift(curs, existing, raw_json):
+    """Store a parse's raw on its existing record; return whether it is stale.
+
+    Links/whitespace-only drift: identity AND mechanics unchanged, enrichment
+    stays valid. Refresh without staling — two sources sharing a record
+    (legacy + remastered family files with different link targets) otherwise
+    re-stale it on every parse, permanently disabling the merge for both
+    (ghost/skeleton/nosferatu lost frequency/range).
+
+    Hash-excluded mechanics drift (e.g. errata to an addon-line saving throw
+    DC): an enriched copy is genuinely outdated — stale it. A record with no
+    enriched_json has nothing to invalidate, so it is only refreshed: creatures
+    sharing one record with different mechanics (PFSRD2-Parser-xr73) used to
+    flip such records stale on every parse, inflating the stale queue with
+    records that could never settle. The parse path re-tries inline enrichment
+    on any record without enriched_json whatever its stale flag.
+    """
+    if existing["raw_json"] == raw_json:
+        return existing["stale"]
+    if existing["enriched_json"] is None or _raws_equivalent(existing["raw_json"], raw_json):
+        refresh_raw_json(curs, existing["ability_id"], raw_json)
+        return existing["stale"]
+    mark_stale(curs, existing["ability_id"], raw_json)
+    return True
+
+
 def _enrich_abilities(abilities, conn, edition=None):
     """Core enrichment loop: insert/update records and merge enriched data.
 
@@ -641,23 +667,7 @@ def _enrich_abilities(abilities, conn, edition=None):
                     _merge_enrichment(ability, enriched)
             else:
                 ability_id = existing["ability_id"]
-                now_stale = existing["stale"]
-                if existing["raw_json"] != raw_json:
-                    if _raws_equivalent(existing["raw_json"], raw_json):
-                        # Links/whitespace-only drift: identity AND mechanics
-                        # unchanged, enrichment stays valid. Refresh without
-                        # staling — two sources sharing a record (legacy +
-                        # remastered family files with different link
-                        # targets) otherwise re-stale it on every parse,
-                        # permanently disabling the merge for both
-                        # (ghost/skeleton/nosferatu lost frequency/range).
-                        refresh_raw_json(curs, ability_id, raw_json)
-                    else:
-                        # Hash-excluded mechanics drifted (e.g. errata to an
-                        # addon-line saving throw DC): the enriched copy is
-                        # genuinely outdated — stale it for re-enrichment.
-                        mark_stale(curs, ability_id, raw_json)
-                        now_stale = True
+                now_stale = _reconcile_raw_drift(curs, existing, raw_json)
 
                 # Apply enrichment
                 if existing["enriched_json"] and not now_stale:
@@ -724,23 +734,7 @@ def ability_enrichment_pass(struct, conn=None):
                     _merge_enrichment(ability, enriched)
             else:
                 ability_id = existing["ability_id"]
-                now_stale = existing["stale"]
-                if existing["raw_json"] != raw_json:
-                    if _raws_equivalent(existing["raw_json"], raw_json):
-                        # Links/whitespace-only drift: identity AND mechanics
-                        # unchanged, enrichment stays valid. Refresh without
-                        # staling — two sources sharing a record (legacy +
-                        # remastered family files with different link
-                        # targets) otherwise re-stale it on every parse,
-                        # permanently disabling the merge for both
-                        # (ghost/skeleton/nosferatu lost frequency/range).
-                        refresh_raw_json(curs, ability_id, raw_json)
-                    else:
-                        # Hash-excluded mechanics drifted (e.g. errata to an
-                        # addon-line saving throw DC): the enriched copy is
-                        # genuinely outdated — stale it for re-enrichment.
-                        mark_stale(curs, ability_id, raw_json)
-                        now_stale = True
+                now_stale = _reconcile_raw_drift(curs, existing, raw_json)
 
                 # Apply enrichment
                 if existing["enriched_json"] and not now_stale:
