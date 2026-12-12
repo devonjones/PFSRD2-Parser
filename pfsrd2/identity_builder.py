@@ -13,10 +13,13 @@ R4  With no family (and no UMA), canonical prose is the newest remastered
     instance: the highest AoN id wins, as with reprints.
 R5  A creature's ability joins its family's ability of the same name through the
     creature's family link, without similarity scoring. Scoring and the judge
-    only decide same-name abilities across unrelated creatures.
+    only decide same-name abilities across unrelated creatures (and R7 families).
 R6  An ability with no text at all joins its name's identity when the texted
     variants of that name form exactly one; with none it stands alone; with
     several it is flagged needs_review (follows from R3).
+R7  A family ability is scored against the same-name abilities of other families,
+    one copy per family (remastered first), as creature variants are. Family
+    stat-line grants and parse noise (NOT_FAMILY_ABILITIES) are not scored.
 """
 
 import collections
@@ -38,6 +41,25 @@ from pfsrd2.ability_identity import (
 from pfsrd2.data import get_data
 
 VERDICTS_FILE = "identity_verdicts.json"
+
+# Family-page entries R7 must not score. Stat-line grants are template parameters,
+# not abilities (PFSRD2-Parser-s4r5); the dragon names are lore the family parser
+# mistakes for abilities (PFSRD2-Parser-tgks). Applies to family-defined entries only.
+NOT_FAMILY_ABILITIES = frozenset(
+    {
+        "immunities",
+        "resistances",
+        "weaknesses",
+        "speed",
+        "senses",
+        "saving throws",
+        "arcane dragons",
+        "divine dragons",
+        "occult dragons",
+        "primal dragons",
+        "draconic families",
+    }
+)
 
 
 def _load(path):
@@ -222,11 +244,12 @@ def build(usages, families, fam_words, verdicts):
     for key in variants:
         uf.find(key)
     _fixed_unions(variants, families, uf)
+    ctx = {"variants": variants, "verdicts": verdicts, "fam_words": fam_words}
+    _place_families(variants, ctx, uf, log, counts)
     by_name = collections.defaultdict(list)
     for key, v in variants.items():
         if key[1] == "creature":
             by_name[v["name"]].append(v)
-    ctx = {"variants": variants, "verdicts": verdicts, "fam_words": fam_words}
     name_only = []
     for vs in by_name.values():
         pool = [v for v in vs if not is_short_form(v["side"]["prose"])]
@@ -257,6 +280,31 @@ def _place(v, pool, words, ctx, uf, log):
     others = [o for o in pool if o is not v]
     if not others:
         return None
+    return _score(v, others, words, ctx, uf, log)
+
+
+def _place_families(variants, ctx, uf, log, counts):
+    """R7: one copy per family (after R1) against the other families' copies."""
+    by_name = collections.defaultdict(list)
+    for key, v in variants.items():
+        excluded = v["name"] in NOT_FAMILY_ABILITIES or is_short_form(v["side"]["prose"])
+        if key[1] == "family" and not excluded:
+            by_name[v["name"]].append(v)
+    for vs in by_name.values():
+        group = {id(v): uf.find(v["key"]) for v in vs}
+        firsts = {}
+        for v in sorted(vs, key=lambda v: (v["editions"] != {"remastered"}, -v["side"]["aonid"])):
+            firsts.setdefault(group[id(v)], v)
+        words = {id(v): content_words(v["norm_key"]) for v in vs}
+        for v in sorted(firsts.values(), key=lambda v: v["key"]):
+            others = [o for o in vs if uf.find(o["key"]) != uf.find(v["key"])]
+            if others:
+                counts["family_" + _score(v, others, words, ctx, uf, log)] += 1
+
+
+def _score(v, others, words, ctx, uf, log):
+    """Route v against its nearest same-name variant; return the count it falls under."""
+    name = v["name"]
     near = _nearest(v, others, words, ctx["verdicts"])
     decision, j, _veto = route(v["side"], near["side"], ctx["fam_words"])
     if decision == "merge":

@@ -1,0 +1,51 @@
+#!/usr/bin/env python
+"""Cut the identity-evaluation corpus slice for the tests (PFSRD2-Parser-xr73).
+
+Every usage and family ability whose name appears in tests/data/identity_gold_pairs.json,
+plus all page names (they feed family_words). The builder only unions within one name,
+so the slice builds those names exactly as the whole corpus would. Rerun after a reparse.
+"""
+
+import argparse
+import gzip
+import json
+import os
+import sys
+
+from pfsrd2.identity_builder import default_data_dir, load_corpus
+
+TESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "data")
+PAIRS = os.path.join(TESTS, "identity_gold_pairs.json")
+SLICE = os.path.join(TESTS, "identity_gold_corpus.json.gz")
+
+
+def cut(usages, families, names, wanted):
+    """The corpus restricted to the wanted ability names; families come back keyed by str aonid."""
+    used = [u for u in usages if u["name"] in wanted]
+    keep = {a for a, f in families.items() if wanted & set(f["abilities"])}
+    keep |= {u["family_aonid"] for u in used if u["family_aonid"] is not None}
+    fams = {}
+    for a in keep:
+        f = families[a]
+        alt = f["alternate_aonid"] if f["alternate_aonid"] in keep else None
+        abilities = {n: ab for n, ab in f["abilities"].items() if n in wanted}
+        fams[str(a)] = {**f, "alternate_aonid": alt, "abilities": abilities}
+    return {"usages": used, "families": fams, "names": names}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--data-dir", default=default_data_dir(), help="pfsrd2-data checkout")
+    args = p.parse_args()
+    if not args.data_dir:
+        sys.exit("no --data-dir and PF2_DATA_DIR is unset")
+    with open(PAIRS) as fp:
+        wanted = {pair["name"] for pair in json.load(fp)}
+    out = cut(*load_corpus(args.data_dir), wanted)
+    with open(SLICE, "wb") as fp:
+        fp.write(gzip.compress(json.dumps(out, sort_keys=True).encode(), 9, mtime=0))
+    print(f"{len(out['usages'])} usages, {len(out['families'])} families -> {SLICE}")
+
+
+if __name__ == "__main__":
+    main()
