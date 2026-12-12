@@ -1,7 +1,8 @@
 """Build ability identities from parsed creature JSON (PFSRD2-Parser-xr73, stage 0).
 
-Reads pfsrd2-data (creatures, NPCs, monster families) read-only and an LLM
-verdicts file; never calls an LLM. Canonical-text rules (Devon, 2026-12-12):
+Reads pfsrd2-data (creatures, NPCs, monster families) read-only and the judge
+verdicts committed in pfsrd2/data/identity_verdicts.json; never calls an LLM.
+Canonical-text rules (Devon, 2026-12-12):
 
 R1  An ability a monster family defines takes the family text as its canonical
     prose, edition-matched (legacy and remastered family copies are one identity).
@@ -20,6 +21,7 @@ R6  An ability with no text at all joins its name's identity when the texted
 
 import collections
 import glob
+import hashlib
 import json
 import os
 
@@ -33,6 +35,9 @@ from pfsrd2.ability_identity import (
     normalise_prose,
     route,
 )
+from pfsrd2.data import get_data
+
+VERDICTS_FILE = "identity_verdicts.json"
 
 
 def _load(path):
@@ -85,24 +90,54 @@ def load_corpus(data_dir):
     return usages, families, names
 
 
-def load_verdicts(path, fam_words):
-    """Judge verdicts keyed by (ability name, {normalised a, normalised b}).
+def norm_hash(norm):
+    return hashlib.sha256(norm.encode()).hexdigest()[:16]
 
-    The file is a JSON list; each judged entry is
-      {"name": <ability name, lowercase>, "verdict": "merge" | "split",
-       "reason": <one sentence>, "model": <model id>,
-       "a": {"creature": ..., "prose": ...}, "nearest": {"creature": ..., "prose": ...}}
-    Entries without a reason were automatic decisions and are ignored. Keys use
-    the normalised prose, so verdicts survive a change of representative usage.
+
+def _pair_key(name, a, b):
+    return (name, frozenset((norm_hash(a["norm_key"]), norm_hash(b["norm_key"]))))
+
+
+def compact_verdicts(judged, fam_words, date):
+    """Judge output -> committed entries, one per judged pair, sorted.
+
+    Judge output is a JSON list of {"name", "verdict", "reason", "model", "prompt",
+    "a": {"creature", "prose"}, "nearest": {"creature", "prose"}}. Entries without
+    a reason were automatic decisions and are dropped: the builder recomputes them.
+    The pair is keyed by hashes of the normalised prose, so a verdict survives a
+    change of representative usage but not a change to normalise_prose.
     """
-    out = {}
-    for o in _load(path):
-        if not o.get("reason"):  # automatic decisions are recomputed, not imported
+    out = []
+    for o in judged:
+        if not o.get("reason"):
             continue
         assert o["verdict"] in ("merge", "split"), f"unknown verdict: {o!r}"
-        ka = normalise_prose(o["a"]["prose"], o["a"]["creature"], fam_words)
-        kb = normalise_prose(o["nearest"]["prose"], o["nearest"]["creature"], fam_words)
-        out[(o["name"], frozenset((ka, kb)))] = (o["verdict"], o["reason"], o.get("model"))
+        a, b = o["a"], o["nearest"]
+        out.append(
+            {
+                "name": o["name"],
+                "a": norm_hash(normalise_prose(a["prose"], a["creature"], fam_words)),
+                "b": norm_hash(normalise_prose(b["prose"], b["creature"], fam_words)),
+                "a_creature": a["creature"],
+                "b_creature": b["creature"],
+                "verdict": o["verdict"],
+                "reason": o["reason"],
+                "model": o["model"],
+                "prompt": o["prompt"],
+                "date": date,
+            }
+        )
+    return sorted(out, key=lambda c: (c["name"], c["a"], c["b"]))
+
+
+def load_verdicts(entries):
+    """Committed entries -> {(name, {hash a, hash b}): (verdict, reason, model)}."""
+    out = {}
+    for c in entries:
+        assert c["verdict"] in ("merge", "split"), f"unknown verdict: {c!r}"
+        key = (c["name"], frozenset((c["a"], c["b"])))
+        assert key not in out, f"pair listed twice: {c!r}"
+        out[key] = (c["verdict"], c["reason"], c["model"])
     return out
 
 
@@ -228,7 +263,7 @@ def _place(v, pool, words, ctx, uf, log):
         uf.union(v["key"], near["key"])
         log.append(_entry(v["key"], near["key"], j, "auto", "merge"))
         return "auto_merge"
-    got = ctx["verdicts"].get((name, frozenset((v["norm_key"], near["norm_key"]))))
+    got = ctx["verdicts"].get(_pair_key(name, v, near))
     if got is None:
         log.append(_entry(v["key"], near["key"], j, "llm", "queued"))
         return "queued"
@@ -246,7 +281,7 @@ def _nearest(v, others, words, verdicts):
     best = max(score.values())
     tied = sorted((o for o in others if score[id(o)] == best), key=lambda o: o["norm_key"])
     return next(
-        (o for o in tied if (v["name"], frozenset((v["norm_key"], o["norm_key"]))) in verdicts),
+        (o for o in tied if _pair_key(v["name"], v, o) in verdicts),
         tied[0],
     )
 
@@ -356,10 +391,11 @@ def _assemble(variants, uf, log, counts):
     }
 
 
-def build_from_disk(data_dir, verdicts_path):
+def build_from_disk(data_dir, verdicts_path=None):
+    """verdicts_path None reads the committed verdicts."""
     usages, families, names = load_corpus(data_dir)
-    fam_words = family_words(names)
-    return build(usages, families, fam_words, load_verdicts(verdicts_path, fam_words))
+    entries = get_data(VERDICTS_FILE) if verdicts_path is None else _load(verdicts_path)
+    return build(usages, families, family_words(names), load_verdicts(entries))
 
 
 def default_data_dir():

@@ -1,0 +1,73 @@
+#!/usr/bin/env python
+"""Fold judge output into the committed identity verdicts (PFSRD2-Parser-xr73).
+
+Reads one or more judge output files (format: compact_verdicts in
+pfsrd2/identity_builder.py) and pfsrd2-data page names, and rewrites
+pfsrd2/data/identity_verdicts.json. A newly judged pair replaces a committed one.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+
+from pfsrd2.ability_identity import family_words
+from pfsrd2.identity_builder import compact_verdicts, default_data_dir, load_corpus
+
+COMMITTED = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "pfsrd2", "data", "identity_verdicts.json"
+)
+
+
+def _key(c):
+    return (c["name"], frozenset((c["a"], c["b"])))
+
+
+def merge(committed, new):
+    """New verdicts replace committed ones; two new verdicts on one pair must agree."""
+    by_key = {}
+    for c in committed:
+        assert by_key.setdefault(_key(c), c) is c, f"committed pair listed twice: {c!r}"
+    fresh = {}
+    for c in new:
+        seen = fresh.setdefault(_key(c), c)
+        assert seen["verdict"] == c["verdict"], f"contradictory verdicts: {seen!r} vs {c!r}"
+        fresh[_key(c)] = c
+    by_key.update(fresh)
+    return sorted(by_key.values(), key=lambda c: (c["name"], c["a"], c["b"]))
+
+
+def dumps(entries):
+    """One entry per line, so a diff shows exactly the verdicts that changed."""
+    return "[\n" + ",\n".join(json.dumps(c, sort_keys=True) for c in entries) + "\n]\n"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("judged", nargs="+", help="judge output JSON files")
+    p.add_argument(
+        "--data-dir", default=default_data_dir(), help="pfsrd2-data checkout ($PF2_DATA_DIR)"
+    )
+    p.add_argument("--date", default=datetime.date.today().isoformat(), help="judged on")
+    p.add_argument("--out", default=COMMITTED, help="verdicts file to update")
+    args = p.parse_args()
+    if not args.data_dir:
+        sys.exit("no --data-dir and PF2_DATA_DIR is unset")
+    fam_words = family_words(load_corpus(args.data_dir)[2])
+    new = []
+    for path in args.judged:
+        with open(path) as fp:
+            new += compact_verdicts(json.load(fp), fam_words, args.date)
+    committed = []
+    if os.path.exists(args.out):
+        with open(args.out) as fp:
+            committed = json.load(fp)
+    out = merge(committed, new)
+    with open(args.out, "w") as fp:
+        fp.write(dumps(out))
+    print(f"{len(new)} judged, {len(out)} committed in {args.out}")
+
+
+if __name__ == "__main__":
+    main()

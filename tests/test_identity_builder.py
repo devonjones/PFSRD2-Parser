@@ -1,4 +1,4 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R5, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R6, the tables and the CLI."""
 
 import importlib.machinery
 import importlib.util
@@ -9,12 +9,22 @@ import sys
 
 import pytest
 
+import pfsrd2.identity_builder as ib
 from pfsrd2.ability_identity import ability_prose
-from pfsrd2.identity_builder import build, load_corpus, load_verdicts
+from pfsrd2.data import get_data
+from pfsrd2.identity_builder import (
+    VERDICTS_FILE,
+    build,
+    compact_verdicts,
+    load_corpus,
+    load_verdicts,
+    norm_hash,
+)
 from pfsrd2.sql.enrichment.identity import TABLES, replace_identity_tables
 
 FAM = frozenset({"dragon", "graveknight", "clockwork"})
 CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_build_identities")
+COMPACTOR = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_compact_verdicts")
 
 
 def usage(creature, name, text, aonid, edition="remastered", family=None, **ab):
@@ -212,7 +222,7 @@ def test_tied_nearest_prefers_the_candidate_with_a_verdict():
     by_prose = {v["prose"]: v["norm_key"] for v in build(us, {}, FAM, {})["variants"]}
     norm = {u["creature"]: by_prose[u["prose"]] for u in us}
     assert norm["B"] < norm["C"]
-    verdicts = {("odd", frozenset((norm["A"], norm["C"]))): ("merge", "same", "m")}
+    verdicts = {("odd", frozenset(map(norm_hash, (norm["A"], norm["C"])))): ("merge", "same", "m")}
     plan = build(us, {}, FAM, verdicts)
     assert identity_of(plan, "A", "odd") == identity_of(plan, "C", "odd")
     assert "queued" not in plan["counts"] and plan["counts"]["llm_merge"] == 1
@@ -227,7 +237,7 @@ class TestJudgedPairs:
         return build(us, {}, FAM, verdicts)
 
     def _key(self, plan):
-        return ("dread gaze", frozenset(v["norm_key"] for v in plan["variants"]))
+        return ("dread gaze", frozenset(norm_hash(v["norm_key"]) for v in plan["variants"]))
 
     def test_unjudged_pair_is_queued_and_left_apart(self):
         plan = self._plan({})
@@ -349,36 +359,165 @@ def test_load_corpus_refuses_an_empty_tree(tmp_path):
         load_corpus(str(tmp_path))
 
 
-def _verdict(verdict, reason="r"):
+def _judged(verdict, reason="r"):
     return {
         "name": "dread gaze",
         "verdict": verdict,
         "reason": reason,
         "model": "m",
+        "prompt": "v2",
         "a": {"creature": "Sea Hag", "prose": GAZE},
         "nearest": {"creature": "Griffon", "prose": DEMORALIZE},
     }
 
 
-def test_load_verdicts_keys_both_sides_and_skips_automatic_entries(tmp_path):
-    path = tmp_path / "v.json"
-    _write(path, [_verdict("split", "gaze vs Demoralize"), _verdict("merge", reason=None)])
-    got = load_verdicts(str(path), FAM)
-    plan = build(
-        [usage("Sea Hag", "Dread Gaze", GAZE, 1), usage("Griffon", "Dread Gaze", DEMORALIZE, 2)],
-        {},
-        FAM,
-        {},
-    )
-    key = ("dread gaze", frozenset(v["norm_key"] for v in plan["variants"]))
-    assert got == {key: ("split", "gaze vs Demoralize", "m")}
+def _gaze_pair_key():
+    us = [usage("Sea Hag", "Dread Gaze", GAZE, 1), usage("Griffon", "Dread Gaze", DEMORALIZE, 2)]
+    plan = build(us, {}, FAM, {})
+    return ("dread gaze", frozenset(norm_hash(v["norm_key"]) for v in plan["variants"]))
 
 
-def test_load_verdicts_refuses_an_unknown_verdict(tmp_path):
-    path = tmp_path / "v.json"
-    _write(path, [_verdict("Merge")])
+def test_compacted_verdicts_key_both_sides_and_skip_automatic_entries():
+    judged = [_judged("split", "gaze vs Demoralize"), _judged("merge", reason=None)]
+    compact = compact_verdicts(judged, FAM, "2026-12-12")
+    assert [(c["a_creature"], c["b_creature"], c["prompt"], c["date"]) for c in compact] == [
+        ("Sea Hag", "Griffon", "v2", "2026-12-12")
+    ]
+    assert load_verdicts(compact) == {_gaze_pair_key(): ("split", "gaze vs Demoralize", "m")}
+
+
+def test_compacting_refuses_an_unknown_verdict():
     with pytest.raises(AssertionError, match="unknown verdict"):
-        load_verdicts(str(path), FAM)
+        compact_verdicts([_judged("Merge")], FAM, "d")
+
+
+def test_loading_refuses_an_unknown_verdict():
+    entry = {"name": "n", "a": "x", "b": "y", "verdict": "Merge", "reason": "r", "model": "m"}
+    with pytest.raises(AssertionError, match="unknown verdict"):
+        load_verdicts([entry])
+
+
+def test_committed_verdicts_are_one_judged_pair_each():
+    entries = get_data(VERDICTS_FILE)
+    keys = [(c["name"], c["a"], c["b"]) for c in entries]
+    assert keys == sorted(keys)
+    assert len(load_verdicts(entries)) == len(entries)
+    assert all(c["reason"] and c["model"] and c["prompt"] and c["date"] for c in entries)
+
+
+def _load_compactor():
+    loader = importlib.machinery.SourceFileLoader("pf2_compact_verdicts", COMPACTOR)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def test_committed_hashes_are_sha256_prefixes():
+    # changing the hash invalidates every committed verdict
+    assert norm_hash("claws rend") == "5ddeb2c33ed85039"
+
+
+def _spy_on_loaded_verdicts(monkeypatch):
+    loaded = []
+    monkeypatch.setattr(ib, "load_verdicts", lambda entries: loaded.append(entries) or {})
+    return loaded
+
+
+def test_build_from_disk_loads_the_committed_verdicts_by_default(data_dir, monkeypatch):
+    committed = [{"name": "committed"}]
+    monkeypatch.setattr(ib, "get_data", {VERDICTS_FILE: committed}.__getitem__)
+    loaded = _spy_on_loaded_verdicts(monkeypatch)
+    ib.build_from_disk(str(data_dir / "data"))
+    assert loaded == [committed]
+
+
+def test_build_from_disk_loads_a_named_verdicts_file_instead(data_dir, monkeypatch):
+    _write(data_dir / "other.json", [{"name": "other"}])
+    loaded = _spy_on_loaded_verdicts(monkeypatch)
+    ib.build_from_disk(str(data_dir / "data"), str(data_dir / "other.json"))
+    assert loaded == [[{"name": "other"}]]
+
+
+def test_loading_and_merging_refuse_a_pair_listed_twice():
+    a = {"name": "n", "a": "1", "b": "2", "verdict": "merge", "reason": "r", "model": "m"}
+    twice = [a, {**a, "a": "2", "b": "1"}]
+    with pytest.raises(AssertionError, match="listed twice"):
+        load_verdicts(twice)
+    with pytest.raises(AssertionError, match="listed twice"):
+        _load_compactor().merge(twice, [])
+
+
+def test_compactor_rewrites_the_committed_file_byte_for_byte():
+    cli = _load_compactor()
+    committed = [dict(reversed(c.items())) for c in get_data(VERDICTS_FILE)]
+    with open(cli.COMMITTED) as f:
+        assert cli.dumps(cli.merge(committed[::-1], [])) == f.read()
+
+
+def test_compactor_refuses_contradictory_verdicts_in_one_batch():
+    cli = _load_compactor()
+    a = {"name": "n", "a": "1", "b": "2", "verdict": "merge"}
+    assert cli.merge([], [a, {**a}]) == [a]  # agreeing duplicates are fine
+    with pytest.raises(AssertionError, match="contradictory"):
+        cli.merge([], [a, {**a, "a": "2", "b": "1", "verdict": "split"}])
+
+
+def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "committed.json"
+
+    def run(reason):
+        _write(data_dir / "judged.json", [_judged("split", reason)])
+        argv = ["x", str(data_dir / "judged.json"), "--data-dir", str(data_dir / "data")]
+        monkeypatch.setattr(sys, "argv", argv + ["--out", str(out), "--date", "d"])
+        cli.main()
+
+    run("first")
+    [c] = json.loads(out.read_text())
+    out.write_text(cli.dumps([{**c, "a": c["b"], "b": c["a"]}]))
+    run("second")
+    assert [c["reason"] for c in json.loads(out.read_text())] == ["second"]
+
+
+def test_compactor_folds_every_judged_file_and_stamps_the_date(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "committed.json"
+    _write(data_dir / "j1.json", [_judged("split")])
+    _write(data_dir / "j2.json", [{**_judged("merge"), "name": "other"}])
+    files = [str(data_dir / "j1.json"), str(data_dir / "j2.json")]
+    argv = ["x", *files, "--data-dir", str(data_dir / "data"), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-01-02"])
+    cli.main()
+    assert [(c["name"], c["date"]) for c in json.loads(out.read_text())] == [
+        ("dread gaze", "2026-01-02"),
+        ("other", "2026-01-02"),
+    ]
+
+
+def test_compactor_starts_a_missing_verdicts_file(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "new.json"
+    _write(data_dir / "judged.json", [_judged("split", "first")])
+    argv = ["x", str(data_dir / "judged.json"), "--data-dir", str(data_dir / "data")]
+    monkeypatch.setattr(sys, "argv", argv + ["--out", str(out), "--date", "d"])
+    cli.main()
+    assert [c["reason"] for c in json.loads(out.read_text())] == ["first"]
+
+
+def test_compactor_replaces_a_rejudged_pair_and_keeps_the_rest(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "committed.json"
+    old = {"name": "a", "a": "1", "b": "2", "verdict": "merge", "reason": "old", "model": "m"}
+    (out).write_text(cli.dumps([old]))
+    _write(data_dir / "judged1.json", [_judged("split", "first")])
+    _write(data_dir / "judged2.json", [_judged("split", "second")])
+    argv = ["x", str(data_dir / "judged1.json"), str(data_dir / "judged2.json")]
+    argv += ["--data-dir", str(data_dir / "data"), "--out", str(out), "--date", "d"]
+    monkeypatch.setattr(sys, "argv", argv)
+    cli.main()
+    got = json.loads(out.read_text())
+    assert [(c["name"], c["reason"]) for c in got] == [("a", "old"), ("dread gaze", "second")]
+    assert len(out.read_text().splitlines()) == 4  # brackets plus one line per verdict
 
 
 def test_rows_land_in_the_right_columns():
@@ -597,11 +736,25 @@ def test_cli_reads_the_data_dir_from_the_environment(data_dir, monkeypatch, caps
     assert json.loads(capsys.readouterr().out)["usages"] == 1
 
 
+def test_cli_reads_the_committed_verdicts_by_default(data_dir, monkeypatch, capsys):
+    argv = ["x", "--data-dir", str(data_dir / "data"), "--dry-run"]
+    monkeypatch.setattr(sys, "argv", argv)
+    _load_cli().main()
+    assert json.loads(capsys.readouterr().out)["usages"] == 1
+
+
 def test_cli_needs_a_data_dir(monkeypatch):
     monkeypatch.delenv("PF2_DATA_DIR", raising=False)
     monkeypatch.setattr(sys, "argv", ["x", "--verdicts", "v.json", "--dry-run"])
     with pytest.raises(SystemExit, match="PF2_DATA_DIR is unset"):
         _load_cli().main()
+
+
+def test_compactor_needs_a_data_dir(monkeypatch):
+    monkeypatch.delenv("PF2_DATA_DIR", raising=False)
+    monkeypatch.setattr(sys, "argv", ["x", "judged.json"])
+    with pytest.raises(SystemExit, match="PF2_DATA_DIR is unset"):
+        _load_compactor().main()
 
 
 def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):

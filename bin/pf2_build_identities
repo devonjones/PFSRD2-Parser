@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Build the ability identity tables (identity, variant, usage, merge_log).
 
-Reads pfsrd2-data JSON read-only plus a judge verdicts file; never calls an LLM.
+Reads pfsrd2-data JSON read-only plus the committed judge verdicts; never calls an LLM.
 --dry-run prints counts and opens no database. A real run checks the store's
 integrity, backs it up with a timestamp, then replaces the four tables in one
 transaction, so running it twice gives the same rows (PFSRD2-Parser-xr73).
@@ -45,8 +45,8 @@ def main():
     )
     p.add_argument(
         "--verdicts",
-        required=True,
-        help="judge verdicts JSON (format: load_verdicts in pfsrd2/identity_builder.py)",
+        default=None,
+        help="compacted verdicts JSON (default: pfsrd2/data/identity_verdicts.json)",
     )
     p.add_argument("--db", default=None, help="enrichment DB (default ~/.pfsrd2/enrichment.db)")
     p.add_argument("--dry-run", action="store_true", help="print counts only; open no database")
