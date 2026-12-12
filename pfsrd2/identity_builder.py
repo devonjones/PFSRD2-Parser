@@ -33,6 +33,12 @@ R10 Riders (on-fail effects, persistent damage, "if already affected" escalation
 R11 A text with two or more named options (modes, heads, colours, an effect table)
     is different in kind from a single-effect text: an identity holding one never
     joins an identity holding the other, and such a pair is never judged.
+R12 An ability that embeds a universal monster ability (its own
+    universal_monster_ability, never a link in its text) joins that UMA's identity
+    with no scoring, family abilities included (Devon, 2026-12-12); its own text is
+    a usage parameter. Two UMAs (a legacy and a remastered page) never share an
+    identity: R1 does not join family copies that link a UMA, and no merge joins
+    identities holding different UMAs.
 """
 
 import collections
@@ -217,6 +223,7 @@ def _variants(usages, families, fam_words):
                 "editions": set(),
                 "source_kind": "creature",
                 "source_ref": None,
+                "uma": uma["game-id"] if uma else None,
             },
         )
         v["usages"].append(u)
@@ -234,22 +241,24 @@ def _variants(usages, families, fam_words):
                 "side": {"creature": fam["name"], "prose": prose, "ab": ab, "aonid": aonid},
                 "source_kind": "family",
                 "source_ref": f"MonsterFamilies:{aonid}",
+                "uma": (ab.get("universal_monster_ability") or {}).get("game-id"),
             }
     return variants
 
 
 def _fixed_unions(variants, families, uf):
-    """R1 (a family's legacy and remastered copies) and UMA unions: no scoring."""
+    """R1 (a family's legacy and remastered copies) and R12 (UMA) unions: no scoring."""
     for aonid, fam in families.items():
         if fam["alternate_aonid"] is None:
             continue
         alt = families[fam["alternate_aonid"]]
         for name in fam["abilities"]:
-            if name in alt["abilities"]:
-                uf.union((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
-    for key in variants:
-        if key[1] == "uma":
-            uf.union(key, ("uma", key[2]))
+            pair = ((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
+            if name in alt["abilities"] and not any(variants[k]["uma"] for k in pair):
+                uf.union(*pair)
+    for key, v in variants.items():
+        if v["uma"]:
+            uf.union(key, ("uma", v["uma"]))
 
 
 def build(usages, families, fam_words, verdicts):
@@ -267,6 +276,7 @@ def build(usages, families, fam_words, verdicts):
         "cannot": _cannot_links(verdicts),
         "hashes": _root_hashes(variants, uf),
         "kinds": _root_kinds(variants, uf),
+        "umas": _root_umas(variants, uf),
         "edges": [],
         "uf": uf,
     }
@@ -296,7 +306,7 @@ def _place(v, pool, words, ctx, uf, log):
     name = v["name"]
     if v["key"][3] is not None:  # R5 (and R3 for short forms with a family)
         fk = (name, "family", v["key"][3])
-        _link(v["key"], fk, ctx, uf, force=True)
+        assert _link(v["key"], fk, ctx, uf, force=True), f"R5 refused: {v['key']!r}"
         log.append(_entry(v["key"], fk, None, "family", "merge"))
         return "family"
     if not v["side"]["prose"].strip():
@@ -314,7 +324,11 @@ def _place_families(variants, ctx, uf, log, counts):
     """R7: one copy per family (after R1) against the other families' copies."""
     by_name = collections.defaultdict(list)
     for key, v in variants.items():
-        excluded = v["name"] in NOT_FAMILY_ABILITIES or is_short_form(v["side"]["prose"])
+        excluded = (
+            v["name"] in NOT_FAMILY_ABILITIES
+            or is_short_form(v["side"]["prose"])
+            or v["uma"]  # R12 already placed it
+        )
         if key[1] == "family" and not excluded:
             by_name[v["name"]].append(v)
     for vs in by_name.values():
@@ -356,6 +370,8 @@ def _score(v, others, words, ctx, log):
 def _judge_pair(a, b, ctx, log):
     """Route a same-name pair: propose a merge (applied later by _apply_edges), or log
     the split or the queued pair. Return the count it falls under."""
+    if _umas_apart(a["key"], b["key"], ctx):
+        return "uma_apart"
     if _kinds_apart(a["key"], b["key"], ctx):
         return "kind_apart"
     decision, j, _veto = route(_view(a["side"]), _view(b["side"]), ctx["fam_words"])
@@ -401,13 +417,17 @@ def _link(a, b, ctx, uf, force=False):
     ra, rb = uf.find(a), uf.find(b)
     if ra == rb:
         return True
+    if _umas_apart(a, b, ctx):  # R12 binds even the unscored rules
+        return False
     if not force and (_kept_apart(a, b, ctx) or _kinds_apart(a, b, ctx)):
         return False
     ha, hb = ctx["hashes"][ra], ctx["hashes"][rb]
     ka, kb = ctx["kinds"][ra], ctx["kinds"][rb]
+    ua, ub = ctx["umas"][ra], ctx["umas"][rb]
     uf.union(a, b)
     ctx["hashes"][uf.find(a)] = ha | hb
     ctx["kinds"][uf.find(a)] = ka | kb
+    ctx["umas"][uf.find(a)] = ua | ub
     return True
 
 
@@ -424,6 +444,21 @@ def _kinds_apart(a, b, ctx):
     """R11: one identity holds a multi-option text and the other a single-effect one."""
     ka, kb = ctx["kinds"][ctx["uf"].find(a)], ctx["kinds"][ctx["uf"].find(b)]
     return (True in ka and False in kb) or (False in ka and True in kb)
+
+
+def _umas_apart(a, b, ctx):
+    """R12: a's and b's identities hold different UMAs."""
+    ua, ub = ctx["umas"][ctx["uf"].find(a)], ctx["umas"][ctx["uf"].find(b)]
+    return bool(ua and ub and ua != ub)
+
+
+def _root_umas(variants, uf):
+    """Each identity root's UMA game-ids (at most one, by R12)."""
+    out = collections.defaultdict(set)
+    for key, v in variants.items():
+        if v["uma"]:
+            out[uf.find(key)].add(v["uma"])
+    return out
 
 
 def _root_kinds(variants, uf):
@@ -506,16 +541,17 @@ def _entry(a, b, score, method, verdict, model=None, reason=None):
 
 
 def _canonical(members):
+    uma = any(v["uma"] for v in members)
+    used = [v for v in members if v["usages"]]
     fams = [v for v in members if v["source_kind"] == "family"]
-    if fams:  # R1: remastered family text first, then the newest family
+    if fams and not (uma and used):  # R1: remastered family text, then the newest
         best = max(fams, key=lambda v: (v["editions"] == {"remastered"}, v["side"]["aonid"]))
         return best, "family"
-    src = "uma" if any(v["key"][1] == "uma" for v in members) else "instance"
 
-    def newest(v):  # R4: a remastered usage with the highest AoN id
+    def newest(v):  # R4 (and a UMA's identity): a remastered usage, highest AoN id
         return max((u["edition"] == "remastered", u["aonid"]) for u in v["usages"])
 
-    return max(members, key=newest), src
+    return max(used, key=newest), "uma" if uma else "instance"
 
 
 def _assemble(variants, uf, log, counts):
@@ -551,7 +587,7 @@ def _assemble(variants, uf, log, counts):
                     }
                 )
         canon, src = _canonical(members)
-        uma = next((v["key"][2] for v in members if v["key"][1] == "uma"), None)
+        uma = next((v["uma"] for v in members if v["uma"]), None)
         identities.append(
             {
                 "id": iid,

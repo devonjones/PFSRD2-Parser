@@ -1,4 +1,4 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R9, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R12, the tables and the CLI."""
 
 import gzip
 import importlib.machinery
@@ -596,6 +596,114 @@ def test_uma_usages_share_the_uma_identity():
     )
 
 
+CHANGE_SHAPE = "The creature transforms into a specific form, using the listed polymorph spell."
+WERE_SHAPE = "The werecreature changes into its hybrid form; it gains Grab with its jaws."
+
+
+def _uma_family(name, aonid, ability, text, gid, edition="remastered", alternate=None, **ab):
+    """A family whose one ability embeds the UMA gid (R12)."""
+    fam = family(name, aonid, {ability: text}, edition, alternate)
+    fam[aonid]["abilities"][ability.lower()].update(
+        universal_monster_ability={"game-id": gid}, **ab
+    )
+    return fam
+
+
+def test_r12_a_family_ability_joins_the_uma_it_embeds_and_its_creatures_follow():
+    uma = {"game-id": "uma-cs"}
+    fams = _uma_family("Vampire", 10, "Change Shape", "Mist form. " + CHANGE_SHAPE, "uma-cs")
+    us = [
+        usage("A", "Change Shape", CHANGE_SHAPE, 2, universal_monster_ability=uma),
+        usage("V", "Change Shape", "Mist form only.", 1, family=10),  # R5 follows
+    ]
+    plan = build(us, fams, FAM, {})
+    ident = identity_of(plan, "A", "change shape")
+    assert ident == identity_of(plan, "V", "change shape")
+    assert len(plan["identities"]) == 1
+    # a UMA's identity keeps a creature's text as canonical, not the family's
+    assert ident["canonical_source"] == "uma" and canonical_prose(plan, ident) == CHANGE_SHAPE
+
+
+def test_r12_a_family_only_uma_is_still_a_uma_identity():
+    fams = _uma_family("Deathless", 30, "Aura", "An aura of dread.", "uma-aura")
+    plan = build([], fams, FAM, {})
+    (ident,) = plan["identities"]
+    assert ident["is_uma"] and ident["uma_game_id"] == "uma-aura"
+    assert ident["canonical_source"] == "family"
+
+
+def test_r12_joins_on_the_abilitys_own_uma_not_a_uma_linked_in_its_text():
+    grab = {"game-id": "uma-grab"}
+    text_link = {"game-obj": "MonsterAbilities", "aonid": 5, "name": "Grab"}
+    fams = _uma_family("Werecreature", 40, "Change Shape", WERE_SHAPE, "uma-cs", links=[text_link])
+    us = [
+        usage(
+            "A", "Change Shape", CHANGE_SHAPE, 1, universal_monster_ability={"game-id": "uma-cs"}
+        ),
+        usage("B", "Grab", "1d6 piercing, DC 20", 2, universal_monster_ability=grab),
+        usage("W", "Change Shape", WERE_SHAPE, 3, links=[text_link]),  # a creature, likewise
+    ]
+    plan = build(us, fams, FAM, {})
+    cs = identity_of(plan, "A", "change shape")
+    assert cs["uma_game_id"] == "uma-cs"
+    assert identity_of(plan, "B", "grab")["uma_game_id"] == "uma-grab"
+    assert identity_of(plan, "W", "change shape")["uma_game_id"] != "uma-grab"
+    were = next(v for v in plan["variants"] if v["source_ref"] == "MonsterFamilies:40")
+    assert were["identity_id"] == cs["id"]
+
+
+def test_r12_r1_does_not_join_family_copies_that_embed_different_umas():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy", 60),
+        **_uma_family("Dragon", 60, "Change Shape", CHANGE_SHAPE, "uma-new", "remastered", 50),
+    }
+    plan = build([], fams, FAM, {})
+    assert sorted(i["uma_game_id"] for i in plan["identities"]) == ["uma-new", "uma-old"]
+    assert plan["counts"]["cluster_uma_apart"] == 1  # R9 does not judge them either
+
+
+def test_r12_r1_still_joins_family_copies_without_a_uma():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy", 60),
+        **family("Dragon", 60, {"Change Shape": CHANGE_SHAPE}, "remastered", 50),
+    }
+    # one copy links a UMA: R1 leaves the pair to R12, so the other stands alone
+    assert len(build([], fams, FAM, {})["identities"]) == 1  # then R9 auto-merges it
+    fams[50]["abilities"]["change shape"].pop("universal_monster_ability")
+    assert len(build([], fams, FAM, {})["identities"]) == 1
+
+
+def test_r12_r7_does_not_score_a_family_ability_that_embeds_a_uma():
+    fams = {
+        **_uma_family("Vampire", 10, "Change Shape", CHANGE_SHAPE, "uma-cs"),
+        **family("Nymph", 20, {"Change Shape": CHANGE_SHAPE}),
+    }
+    plan = build([], fams, FAM, {})
+    assert not any(k.startswith("family_") for k in plan["counts"])
+
+
+TWICE = " It may change twice each day, at dawn and dusk,"
+
+
+def test_r12_no_scored_chain_joins_two_umas():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy"),
+        **_uma_family("Wyrm", 60, "Change Shape", CHANGE_SHAPE, "uma-new"),
+    }
+    us = [
+        usage("X", "Change Shape", CHANGE_SHAPE, 1, family=50),
+        usage("Y", "Change Shape", CHANGE_SHAPE, 2, family=60),
+        # Z and its twin join each other first; R9 then finds the pair close to both UMAs
+        usage("Z", "Change Shape", CHANGE_SHAPE + TWICE + " as mist.", 3),
+        usage("Z2", "Change Shape", CHANGE_SHAPE + TWICE + " as bats.", 4),
+    ]
+    plan = build(us, fams, FAM, {})
+    x, y = identity_of(plan, "X", "change shape"), identity_of(plan, "Y", "change shape")
+    assert x["uma_game_id"] == "uma-old" and y["uma_game_id"] == "uma-new"
+    assert identity_of(plan, "Z", "change shape") in (x, y)
+    assert plan["counts"]["blocked"] == 1
+
+
 def _write(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj))
@@ -1073,7 +1181,8 @@ OVER_SPLIT = {
     *(f"gold-{n}" for n in (6, 9, 11, 12)),
     *(f"heldout-{n}" for n in (5, 10)),
 }
-# labelled the same, but R11 (multi-option texts differ in kind) splits them; PM to decide
+# labelled the same, but R11 (multi-option texts differ in kind) splits them; R11 stands
+# (PM 2026-12-12, PFSRD2-Parser-ekxq)
 R11_SPLIT = {"heldout-18"}
 KNOWN = {**dict.fromkeys(OVER_SPLIT, "over-split"), **dict.fromkeys(R11_SPLIT, "R11")}
 
