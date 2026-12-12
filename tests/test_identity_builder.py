@@ -1,5 +1,6 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R6, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R7, the tables and the CLI."""
 
+import gzip
 import importlib.machinery
 import importlib.util
 import json
@@ -10,7 +11,7 @@ import sys
 import pytest
 
 import pfsrd2.identity_builder as ib
-from pfsrd2.ability_identity import ability_prose
+from pfsrd2.ability_identity import ability_prose, family_words
 from pfsrd2.data import get_data
 from pfsrd2.identity_builder import (
     VERDICTS_FILE,
@@ -23,8 +24,6 @@ from pfsrd2.identity_builder import (
 from pfsrd2.sql.enrichment.identity import TABLES, replace_identity_tables
 
 FAM = frozenset({"dragon", "graveknight", "clockwork"})
-CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_build_identities")
-COMPACTOR = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_compact_verdicts")
 
 
 def usage(creature, name, text, aonid, edition="remastered", family=None, **ab):
@@ -182,6 +181,90 @@ def test_real_text_still_merges_across_families_that_do_not_define_it():
     plan = build(us, fams, FAM, {})
     assert identity_of(plan, "A", "draconic frenzy") == identity_of(plan, "B", "draconic frenzy")
     assert plan["counts"]["auto_merge"] == 2
+
+
+CLAW = "If the creature had hands, it gains a claw Strike that deals slashing damage and is agile."
+VULN = "The creature has weakness to cold iron equal to half its level."
+
+
+def test_r7_two_families_with_close_text_share_one_identity_and_their_creatures_follow():
+    fams = {
+        **family("Ghoul", 10, {"Claws": CLAW}),
+        **family("Vampire", 20, {"Claws": CLAW + " Truly."}),
+    }
+    us = [usage("Ghast", "Claws", "", 1, family=10), usage("Moroi", "Claws", "", 2, family=20)]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "Ghast", "claws") == identity_of(plan, "Moroi", "claws")
+    assert plan["counts"]["family_auto_merge"] == 1
+
+
+def test_r7_scores_one_copy_per_family_after_r1():
+    fams = {
+        **family("Graveknight", 500, {"Claws": CLAW}, "legacy", 423),
+        **family("Graveknight", 423, {"Claws": CLAW}, "remastered", 500),
+        **family("Ghoul", 10, {"Claws": CLAW}),
+    }
+    plan = build([], fams, FAM, {})
+    assert plan["counts"]["family_auto_merge"] == 1
+    assert len({v["identity_id"] for v in plan["variants"]}) == 1
+
+
+def test_r7_unrelated_family_text_waits_for_a_verdict_and_follows_it():
+    fams = {
+        **family("Lich", 10, {"Rejuvenation": "The phylactery rebuilds the lich."}),
+        **family("Ghost", 20, {"Rejuvenation": "The ghost returns to its haunt."}),
+    }
+    plan = build([], fams, FAM, {})
+    assert plan["counts"]["family_queued"] == 2  # each family asks; one verdict answers both
+    key = ("rejuvenation", frozenset(norm_hash(v["norm_key"]) for v in plan["variants"]))
+    for verdict, asked, n in (("merge", 1, 1), ("split", 2, 2)):
+        plan = build([], fams, FAM, {key: (verdict, "r", "m")})
+        assert plan["counts"][f"family_llm_{verdict}"] == asked
+        assert len({v["identity_id"] for v in plan["variants"]}) == n
+
+
+def test_r7_scores_one_copy_per_family_even_when_nothing_merges():
+    fams = {
+        **family("Graveknight", 500, {"Claws": CLAW}, "legacy", 423),
+        **family("Graveknight", 423, {"Claws": CLAW}, "remastered", 500),
+        **family("Lich", 10, {"Claws": "The phylactery rebuilds the lich overnight."}),
+    }
+    assert build([], fams, FAM, {})["counts"]["family_queued"] == 2
+
+
+def test_r7_scores_the_remastered_copy_of_a_family():
+    # legacy Graveknight text matches the Ghoul; the remastered text does not
+    fams = {
+        **family("Graveknight", 500, {"Claws": CLAW}, "legacy", 423),
+        **family("Graveknight", 423, {"Claws": "Its gauntlets burn."}, "remastered", 500),
+        **family("Ghoul", 900, {"Claws": CLAW}),  # scored after the Graveknight
+    }
+    counts = build([], fams, FAM, {})["counts"]
+    assert (counts["family_queued"], counts["family_auto_merge"]) == (1, 1)
+
+
+def test_r7_does_not_score_a_short_family_form():
+    fams = {
+        **family("Ghoul", 10, {"Claws": "1d6 slashing"}),
+        **family("Vampire", 20, {"Claws": "1d8"}),
+    }
+    assert not any(k.startswith("family_") for k in build([], fams, FAM, {})["counts"])
+
+
+def test_r7_does_not_score_family_stat_line_grants():
+    fams = {
+        **family("Ghoul", 10, {"Weaknesses": VULN}),
+        **family("Vampire", 20, {"Weaknesses": VULN}),
+    }
+    plan = build([], fams, FAM, {})
+    assert not any(k.startswith("family_") for k in plan["counts"])
+    assert len({v["identity_id"] for v in plan["variants"]}) == 2
+
+
+def test_r7_exclusion_leaves_a_creature_ability_of_the_same_name_scored():
+    us = [usage("A", "Weaknesses", VULN, 1), usage("B", "Weaknesses", VULN + " Always.", 2)]
+    plan = build(us, {}, FAM, {})
+    assert identity_of(plan, "A", "weaknesses") == identity_of(plan, "B", "weaknesses")
 
 
 def test_a_usage_naming_a_missing_family_fails_loudly():
@@ -405,11 +488,16 @@ def test_committed_verdicts_are_one_judged_pair_each():
     assert all(c["reason"] and c["model"] and c["prompt"] and c["date"] for c in entries)
 
 
-def _load_compactor():
-    loader = importlib.machinery.SourceFileLoader("pf2_compact_verdicts", COMPACTOR)
+def _load_bin(name):
+    path = os.path.join(os.path.dirname(__file__), "..", "bin", name)
+    loader = importlib.machinery.SourceFileLoader(name, path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
+
+
+def _load_compactor():
+    return _load_bin("pf2_compact_verdicts")
 
 
 def test_committed_hashes_are_sha256_prefixes():
@@ -613,10 +701,7 @@ def test_replacing_twice_gives_identical_rows():
 
 
 def _load_cli():
-    loader = importlib.machinery.SourceFileLoader("pf2_build_identities", CLI)
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-    loader.exec_module(module)
-    return module
+    return _load_bin("pf2_build_identities")
 
 
 @pytest.fixture
@@ -762,3 +847,75 @@ def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):
     with pytest.raises((SystemExit, sqlite3.DatabaseError)):
         _run(monkeypatch, data_dir)
     assert not any(p.name.startswith("e.db.bak-") for p in data_dir.iterdir())
+
+
+GOLD_DIR = os.path.join(os.path.dirname(__file__), "data")
+with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
+    GOLD_PAIRS = json.load(_fp)
+# single-linkage chaining: Horse and Hound each auto-merge with Scout (PFSRD2-Parser-lu4n)
+CHAINED = {"gold-48"}
+
+
+@pytest.fixture(scope="module")
+def gold_identities():
+    """(aonid, name, prose) -> identity ids, from the committed corpus slice and verdicts."""
+    with gzip.open(os.path.join(GOLD_DIR, "identity_gold_corpus.json.gz")) as fp:
+        c = json.load(fp)
+    families = {int(a): f for a, f in c["families"].items()}
+    verdicts = load_verdicts(get_data(VERDICTS_FILE))
+    plan = build(c["usages"], families, family_words(c["names"]), verdicts)
+    ident = {v["id"]: v["identity_id"] for v in plan["variants"]}
+    out = {}
+    for u in plan["usages"]:
+        out.setdefault((u["aonid"], u["name"], u["prose"]), set()).add(ident[u["variant_id"]])
+    return out
+
+
+def _side_keys(pair):
+    return [(s["aonid"], pair["name"], s["prose"]) for s in (pair["a"], pair["b"])]
+
+
+def test_every_gold_side_is_in_the_corpus_slice(gold_identities):
+    missing = [p["id"] for p in GOLD_PAIRS if any(k not in gold_identities for k in _side_keys(p))]
+    assert not missing, "rerun bin/pf2_identity_gold_fixture"
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [
+        pytest.param(
+            p,
+            id=p["id"],
+            marks=(
+                [pytest.mark.xfail(strict=True, reason="PFSRD2-Parser-lu4n")]
+                if p["id"] in CHAINED
+                else []
+            ),
+        )
+        for p in GOLD_PAIRS
+        if p["diff"]
+    ],
+)
+def test_no_gold_or_held_out_diff_pair_shares_an_identity(gold_identities, pair):
+    a, b = (gold_identities[k] for k in _side_keys(pair))
+    assert not a & b
+
+
+def test_the_slice_keeps_only_the_wanted_names_and_their_families():
+    fixture = _load_bin("pf2_identity_gold_fixture")
+    fams = {
+        **family("Graveknight", 500, {"Claws": "c.", "Other": "o."}, "legacy", 423),
+        **family("Graveknight", 423, {"Claws": "c."}, "remastered", 500),
+        **family("Lich", 10, {"Other": "o."}, alternate=11),
+        **family("Lich", 11, {"Other": "o."}, alternate=10),
+        **family("Ghoul", 20, {"Other": "o."}),
+    }
+    us = [usage("A", "Claws", "c.", 1), usage("B", "Jaws", "j.", 2, family=20)]
+    out = fixture.cut(us, fams, ["A", "B"], {"claws"})
+    assert [u["creature"] for u in out["usages"]] == ["A"]
+    assert set(out["families"]) == {"500", "423"}
+    assert out["families"]["500"]["abilities"].keys() == {"claws"}
+    assert out["families"]["500"]["alternate_aonid"] == 423
+    out = fixture.cut(us, fams, [], {"jaws", "other"})
+    assert out["families"]["20"]["abilities"].keys() == {"other"}
+    assert out["families"]["10"]["alternate_aonid"] == 11
