@@ -253,9 +253,7 @@ def ability_prose(ability):
     ]
     if isinstance(ability.get("frequency"), str):
         parts.append(ability["frequency"])
-    parts.extend(
-        str(st.get("text", "")) for st in ability.get("stages") or [] if isinstance(st, dict)
-    )
+    parts.extend(st["text"] for st in ability.get("stages") or [])
     return " | ".join(parts)
 
 

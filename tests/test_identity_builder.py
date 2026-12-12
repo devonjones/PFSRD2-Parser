@@ -1,5 +1,6 @@
 """Identity builder (PFSRD2-Parser-xr73): rules R1-R12, the tables and the CLI."""
 
+import collections
 import gzip
 import importlib.machinery
 import importlib.util
@@ -294,10 +295,16 @@ def test_r9_joins_clusters_that_never_met_as_nearest_neighbours():
 
 
 def test_r9_leaves_an_excluded_family_entry_out_of_the_identity_pass():
+    # G joins the excluded family entry (R5); A and its twin meet only each other first
     fams = family("Ghoul", 10, {"Weaknesses": VULN})
-    plan = build([usage("A", "Weaknesses", VULN + " Always.", 1)], fams, FAM, {})
-    assert "cluster_auto_merge" not in plan["counts"]
-    assert len({v["identity_id"] for v in plan["variants"]}) == 2
+    us = [
+        usage("G", "Weaknesses", VULN + " Always.", 1, family=10),
+        usage("A", "Weaknesses", VULN + " Always, ever.", 2),
+        usage("A2", "Weaknesses", VULN + " Always, ever, ever.", 3),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert not any(k.startswith("cluster_") for k in plan["counts"])  # not even queued
+    assert identity_of(plan, "G", "weaknesses") != identity_of(plan, "A", "weaknesses")
 
 
 CHAIN = {
@@ -680,6 +687,24 @@ def test_r12_r7_does_not_score_a_family_ability_that_embeds_a_uma():
     }
     plan = build([], fams, FAM, {})
     assert not any(k.startswith("family_") for k in plan["counts"])
+
+
+def _link_ctx(**umas):
+    uf = ib._UnionFind()
+    sets = collections.defaultdict
+    ctx = {"uf": uf, "cannot": {}, "hashes": sets(set), "kinds": sets(set), "umas": sets(set)}
+    for k, gid in umas.items():
+        ctx["umas"][(k,)] = {gid}
+    return ctx, uf
+
+
+@pytest.mark.parametrize("order", ["uma_first", "uma_second"])
+def test_r12_a_merged_identity_keeps_its_uma_whichever_side_held_it(order):
+    ctx, uf = _link_ctx(A="uma-old", C="uma-new")
+    pair = [("A",), ("B",)] if order == "uma_first" else [("B",), ("A",)]
+    assert ib._link(*pair, ctx, uf)
+    assert ctx["umas"][uf.find(("A",))] == {"uma-old"}
+    assert not ib._link(("B",), ("C",), ctx, uf)  # B now holds uma-old
 
 
 TWICE = " It may change twice each day, at dawn and dusk,"
