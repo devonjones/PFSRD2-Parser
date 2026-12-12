@@ -168,6 +168,7 @@ import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from pfsrd2.ability_identity import (  # noqa: E402
+    ability_prose,
     is_short_form,
     jaccard,
     mechanics_veto,
@@ -212,6 +213,23 @@ class TestShortForm:
 
     def test_one_sentence_ability_is_not_short(self):
         assert not is_short_form("A stygira in an area of bright light is sickened 1.")
+
+    def test_six_words_without_a_period_is_the_limit(self):
+        assert is_short_form("one two three four five six")
+        assert not is_short_form("one two three four five six seven")
+
+
+def test_ability_prose_takes_every_meaning_field_and_stage_text():
+    ab = {
+        "text": "T.",
+        "effect": "E.",
+        "trigger": "Tr.",
+        "requirement": "R.",
+        "frequency": "once per day",
+        "stages": [{"text": "S1"}, {"text": "S2"}],
+        "name": "ignored",
+    }
+    assert ability_prose(ab) == "T. | E. | Tr. | R. | once per day | S1 | S2"
 
 
 class TestMechanicsVeto:
