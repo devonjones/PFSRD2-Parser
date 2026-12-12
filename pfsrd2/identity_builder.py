@@ -41,7 +41,8 @@ def _load(path):
 
 
 def load_corpus(data_dir):
-    """Usages from creature and NPC JSON, abilities from family JSON."""
+    """(usages, families, names): usages from creature and NPC JSON, abilities from
+    family JSON, and every page name (for family_words)."""
     usages, names = [], []
     for f in sorted(glob.glob(f"{data_dir}/monsters/**/*.json", recursive=True)) + sorted(
         glob.glob(f"{data_dir}/npcs/**/*.json", recursive=True)
@@ -118,13 +119,19 @@ class _UnionFind(dict):
 
 
 def _variants(usages, families, fam_words):
-    """key -> variant. Keys: (name, "creature", norm), (name, "uma", game-id, norm),
-    (name, "family", aonid)."""
+    """key -> variant. Keys: (name, "creature", norm, family aonid or None),
+    (name, "uma", game-id, norm), (name, "family", aonid)."""
     variants = {}
     for u in usages:
         norm = normalise_prose(u["prose"], u["creature"], fam_words)
         uma = u["ab"].get("universal_monster_ability")
-        key = (u["name"], "uma", uma["game-id"], norm) if uma else (u["name"], "creature", norm)
+        if uma:
+            key = (u["name"], "uma", uma["game-id"], norm)
+        else:
+            # one wording used in two families must not join the two families' abilities
+            fam = families.get(u["family_aonid"])
+            own = u["family_aonid"] if fam and u["name"] in fam["abilities"] else None
+            key = (u["name"], "creature", norm, own)
         v = variants.setdefault(
             key,
             {
@@ -160,9 +167,11 @@ def _variants(usages, families, fam_words):
 def _fixed_unions(variants, families, uf):
     """R1 (a family's legacy and remastered copies) and UMA unions: no scoring."""
     for aonid, fam in families.items():
-        alt = families.get(fam["alternate_aonid"])
+        if fam["alternate_aonid"] is None:
+            continue
+        alt = families[fam["alternate_aonid"]]
         for name in fam["abilities"]:
-            if alt and name in alt["abilities"]:
+            if name in alt["abilities"]:
                 uf.union((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
     for key in variants:
         if key[1] == "uma":
@@ -170,7 +179,7 @@ def _fixed_unions(variants, families, uf):
 
 
 def build(usages, families, fam_words, verdicts):
-    """Return the plan (identities, variants, usages, merge_log) and counts.
+    """Return the plan: identities, variants, usages, merge_log and counts.
     Marks needs_review on the input usages it sends to review."""
     variants = _variants(usages, families, fam_words)
     uf, log, counts = _UnionFind(), [], collections.Counter()
@@ -199,17 +208,10 @@ def build(usages, families, fam_words, verdicts):
 def _place(v, pool, words, ctx, uf, log):
     """Decide one creature variant; return the count it falls under (or None)."""
     name = v["name"]
-    fam_keys = sorted(
-        {
-            (name, "family", u["family_aonid"])
-            for u in v["usages"]
-            if (name, "family", u["family_aonid"]) in ctx["variants"]
-        }
-    )
-    if fam_keys:  # R5 (and R3 for short forms with a family)
-        for fk in fam_keys:
-            uf.union(v["key"], fk)
-            log.append(_entry(v["key"], fk, None, "family", "merge"))
+    if v["key"][3] is not None:  # R5 (and R3 for short forms with a family)
+        fk = (name, "family", v["key"][3])
+        uf.union(v["key"], fk)
+        log.append(_entry(v["key"], fk, None, "family", "merge"))
         return "family"
     if not v["side"]["prose"].strip():
         return "name_only"
@@ -219,7 +221,7 @@ def _place(v, pool, words, ctx, uf, log):
     others = [o for o in pool if o is not v]
     if not others:
         return None
-    near = _nearest(v, name, others, words, ctx["verdicts"])
+    near = _nearest(v, others, words, ctx["verdicts"])
     decision, j, _veto = route(v["side"], near["side"], ctx["fam_words"])
     if decision == "merge":
         uf.union(v["key"], near["key"])
@@ -236,14 +238,14 @@ def _place(v, pool, words, ctx, uf, log):
     return f"llm_{verdict}"
 
 
-def _nearest(v, name, others, words, verdicts):
+def _nearest(v, others, words, verdicts):
     """Highest Jaccard; among ties, the first that already has a verdict, so tie
     order never forces a re-judge."""
     score = {id(o): jaccard(words[id(v)], words[id(o)]) for o in others}
     best = max(score.values())
     tied = sorted((o for o in others if score[id(o)] == best), key=lambda o: o["norm_key"])
     return next(
-        (o for o in tied if (name, frozenset((v["norm_key"], o["norm_key"]))) in verdicts),
+        (o for o in tied if (v["name"], frozenset((v["norm_key"], o["norm_key"]))) in verdicts),
         tied[0],
     )
 

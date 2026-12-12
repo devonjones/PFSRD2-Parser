@@ -95,17 +95,20 @@ class TestCanonicalRules:
         plan = build([usage("Korog", "Rejuvenation", "", 5, family=423)], fams, FAM, {})
         assert canonical_prose(plan, identity_of(plan, "Korog", "rejuvenation")) == "Newer text."
 
-    def test_one_wording_used_in_two_families_joins_both(self):
+    def test_one_wording_in_two_families_keeps_the_families_apart(self):
+        # a lich and a ghost both list Rejuvenation with no text of their own
         fams = {
-            **family("Clockwork", 10, {"Wind-Up": WIND_UP}),
-            **family("Clockwork Beasts", 20, {"Wind-Up": WIND_UP + " Really."}),
+            **family("Lich", 10, {"Rejuvenation": "The phylactery rebuilds the lich."}),
+            **family("Ghost", 20, {"Rejuvenation": "The ghost returns to its haunt."}),
         }
         us = [
-            usage("A", "Wind-Up", "24 hours, DC 26, standby", 1, family=10),
-            usage("B", "Wind-Up", "24 hours, DC 26, standby", 2, family=20),
+            usage("Lich", "Rejuvenation", "", 1, family=10),
+            usage("Ghost", "Rejuvenation", "", 2, family=20),
         ]
         plan = build(us, fams, FAM, {})
-        assert len(plan["identities"]) == 1
+        assert identity_of(plan, "Lich", "rejuvenation") != identity_of(
+            plan, "Ghost", "rejuvenation"
+        )
 
     def test_r3_short_form_without_family_needs_review(self):
         plan = build([usage("Lich", "Siphon Life", "DC 34", 1)], {}, FAM, {})
@@ -156,6 +159,11 @@ def test_r1_links_family_copies_even_with_no_creature_using_them():
 
 
 TRACKLESS = "The DCs of checks to Track the creature are increased by 10."
+
+
+def test_a_dangling_alternate_link_fails_loudly():
+    with pytest.raises(KeyError):
+        build([], family("Graveknight", 500, {"Rejuvenation": "t."}, alternate=423), FAM, {})
 
 
 def test_close_wording_auto_merges_without_a_verdict():
@@ -235,6 +243,7 @@ class TestNameOnly:
         plan = build(us, {}, FAM, {})
         assert identity_of(plan, "A", "smoke vision") == identity_of(plan, "B", "smoke vision")
         assert not any(u["needs_review"] for u in plan["usages"])
+        assert plan["counts"]["name_only_joined"] == 1
 
     def test_stands_alone_when_the_name_has_no_text_anywhere(self):
         plan = build([usage("A", "Tongues", "", 1), usage("B", "Tongues", "", 2)], {}, FAM, {})
@@ -309,6 +318,12 @@ def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
     )
     assert "Swarmling" in names  # non-creature names still feed family_words
     assert families[9]["alternate_aonid"] == 8 and list(families[9]["abilities"]) == ["trackless"]
+
+
+def test_load_corpus_refuses_a_tree_with_no_families(tmp_path):
+    _write(tmp_path / "monsters" / "b" / "hodag.json", _creature("Hodag"))
+    with pytest.raises(AssertionError, match="no creatures"):
+        load_corpus(str(tmp_path))
 
 
 def test_load_corpus_refuses_an_empty_tree(tmp_path):
@@ -498,11 +513,14 @@ def test_cli_dry_run_opens_no_database(data_dir, monkeypatch, capsys):
 
 
 def test_cli_backs_up_then_writes_and_is_rerunnable(data_dir, monkeypatch):
-    sqlite3.connect(data_dir / "e.db").close()
+    with sqlite3.connect(data_dir / "e.db") as conn:
+        conn.execute("CREATE TABLE keep (x)")
+        conn.execute("INSERT INTO keep VALUES (42)")
+    conn.close()
     _run(monkeypatch, data_dir)
     _run(monkeypatch, data_dir)
-    backups = sorted(p.name for p in data_dir.iterdir() if p.name.startswith("e.db.bak-"))
-    assert backups
+    backups = sorted(p for p in data_dir.iterdir() if p.name.startswith("e.db.bak-"))
+    assert sqlite3.connect(backups[0]).execute("SELECT x FROM keep").fetchall() == [(42,)]
     conn = sqlite3.connect(data_dir / "e.db")
     assert conn.execute("SELECT count(*) FROM ability_usage").fetchone()[0] == 1
     assert conn.execute("SELECT count(*) FROM ability_identity").fetchone()[0] == 1
@@ -551,6 +569,14 @@ def test_cli_refuses_a_missing_store_and_creates_nothing(data_dir, monkeypatch):
     with pytest.raises(SystemExit, match="no enrichment DB"):
         _run(monkeypatch, data_dir)
     assert not any(p.name.startswith("e.db") for p in data_dir.iterdir())
+
+
+def test_cli_reads_the_data_dir_from_the_environment(data_dir, monkeypatch, capsys):
+    monkeypatch.setenv("PF2_DATA_DIR", str(data_dir / "data"))
+    argv = ["x", "--verdicts", str(data_dir / "verdicts.json"), "--dry-run"]
+    monkeypatch.setattr(sys, "argv", argv)
+    _load_cli().main()
+    assert json.loads(capsys.readouterr().out)["usages"] == 1
 
 
 def test_cli_needs_a_data_dir(monkeypatch):
