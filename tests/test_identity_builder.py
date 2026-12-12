@@ -377,6 +377,104 @@ def test_r10_a_text_that_is_all_rider_is_routed_on_its_own_words():
     assert {m["score"] for m in plan["merge_log"]} != {None}
 
 
+SCARHORN = (
+    "Scarhorn breathes a spray of acid that deals 15d6 acid damage in an 80-foot line (DC 34"
+    " basic Reflex save). She can't use Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+)
+STEAM_MEPHIT = (
+    "The steam mephit spits a cloud of steam in a 15-foot cone that deals 2d6 fire damage to"
+    " each creature within the area (DC 17 basic Reflex save). The steam mephit can't use"
+    " Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+)
+BRIMORAK = (
+    "The brimorak spits their boiling blood in a 20-foot line that deals 6d6 fire damage (DC 21"
+    " basic Reflex save). The brimorak can't use their Breath Weapon again for 1d4 rounds. The"
+    " ground within this area becomes slippery, with the effects of a *grease* spell targeting"
+    " an area until it's cleaned up or the brimorak is able to use their Breath Weapon again,"
+    " whichever comes first. | 1d4 rounds"
+)
+MENGKARE = (
+    "The gold dragon breathes in one of two ways. The dragon can't use Breath Weapon again for"
+    " 1d4 rounds.\n* **Flame** (arcane, evocation, fire); The dragon breathes a blast of flame"
+    " in a 80-foot cone that deals 24d6 fire damage (DC 46 basic Reflex save).\n* **Weakening"
+    " Gas** (arcane, necromancy); The dragon breathes a blast of weakening gas. Each creature"
+    " within a 80-foot cone must succeed at a DC 46 Fortitude save or become enfeebled 4 for 1"
+    " minute (or enfeebled 5 on a critical failure). | 1d4 rounds"
+)
+
+
+def _breaths(*texts):
+    return [usage(c, "Breath Weapon", t, n) for n, (c, t) in enumerate(texts, 1)]
+
+
+def test_r10_a_lingering_area_after_a_damage_breath_is_a_rider():
+    us = _breaths(("Brimorak", BRIMORAK), ("Steam Mephit", STEAM_MEPHIT))
+    plan = build(us, {}, FAM, {})
+    assert identity_of(plan, "Brimorak", "breath weapon") == identity_of(
+        plan, "Steam Mephit", "breath weapon"
+    )
+    assert "queued" not in plan["counts"]
+
+
+def test_r11_a_two_mode_breath_never_joins_a_single_effect_one():
+    us = _breaths(("Mengkare", MENGKARE), ("Scarhorn", SCARHORN), ("Steam Mephit", STEAM_MEPHIT))
+    hashes = {v["prose"]: norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"]}
+    merge = ("merge", "same", "m")  # even a judge merge does not join them
+    verdicts = {
+        ("breath weapon", frozenset((hashes[MENGKARE], hashes[t]))): merge
+        for t in (SCARHORN, STEAM_MEPHIT)
+    }
+    plan = build(us, {}, FAM, verdicts)
+    gold = identity_of(plan, "Mengkare", "breath weapon")
+    assert gold != identity_of(plan, "Scarhorn", "breath weapon")
+    assert gold != identity_of(plan, "Steam Mephit", "breath weapon")
+    assert plan["counts"]["kind_apart"] >= 1
+    assert "queued" not in plan["counts"] and "cluster_queued" not in plan["counts"]
+
+
+@pytest.mark.parametrize("scarhorn_first", [False, True])
+def test_r11_holds_through_a_family_link(scarhorn_first):
+    # R5 forces a creature onto its family's two-mode text; a single-effect text that
+    # matches the creature must still not join that identity, whether its merge is
+    # proposed before the family link (and refused when applied) or after it
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", SCARHORN, 1, family=10),
+        usage("Scarhorn", "Breath Weapon", SCARHORN + " Always.", 2),
+    ]
+    plan = build(us[::-1] if scarhorn_first else us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
+        plan, "Scarhorn", "breath weapon"
+    )
+
+
+def test_r11_a_two_mode_text_keeps_its_kind_after_a_family_link():
+    # the family text is single-effect, so the identity's kind must be carried over
+    # from the creature's two-mode text when R5 joins them
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": SCARHORN + " Always."})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", MENGKARE, 1, family=10),
+        usage("Scarhorn", "Breath Weapon", SCARHORN, 2),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
+        plan, "Scarhorn", "breath weapon"
+    )
+
+
+def test_r11_a_short_form_carries_no_kind():
+    # 'DC 46' joins its family's two-mode identity; another two-mode text still joins it
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", "DC 46", 1, family=10),
+        usage("Mengkare", "Breath Weapon", MENGKARE, 2),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") == identity_of(
+        plan, "Mengkare", "breath weapon"
+    )
+
+
 def test_a_usage_naming_a_missing_family_fails_loudly():
     with pytest.raises(KeyError):
         build([usage("A", "Trackless", TRACKLESS, 1, family=99)], {}, FAM, {})
@@ -975,7 +1073,9 @@ OVER_SPLIT = {
     *(f"gold-{n}" for n in (6, 9, 11, 12)),
     *(f"heldout-{n}" for n in (5, 10)),
 }
-KNOWN = dict.fromkeys(OVER_SPLIT, "over-split")
+# labelled the same, but R11 (multi-option texts differ in kind) splits them; PM to decide
+R11_SPLIT = {"heldout-18"}
+KNOWN = {**dict.fromkeys(OVER_SPLIT, "over-split"), **dict.fromkeys(R11_SPLIT, "R11")}
 
 
 @pytest.fixture(scope="module")

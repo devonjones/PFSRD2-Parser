@@ -30,6 +30,9 @@ R9  After placement, each name's identities are compared with each other through
 R10 Riders (on-fail effects, persistent damage, "if already affected" escalations)
     and area shape (cone, line, burst, radius) are parameters (Devon, 2026-12-12):
     pairs are routed on parameter_view, which drops riders and masks the shape.
+R11 A text with two or more named options (modes, heads, colours, an effect table)
+    is different in kind from a single-effect text: an identity holding one never
+    joins an identity holding the other, and such a pair is never judged.
 """
 
 import collections
@@ -44,6 +47,7 @@ from pfsrd2.ability_identity import (
     ability_prose,
     content_words,
     family_words,
+    is_multi_mode,
     is_short_form,
     jaccard,
     normalise_prose,
@@ -262,6 +266,7 @@ def build(usages, families, fam_words, verdicts):
         "fam_words": fam_words,
         "cannot": _cannot_links(verdicts),
         "hashes": _root_hashes(variants, uf),
+        "kinds": _root_kinds(variants, uf),
         "edges": [],
         "uf": uf,
     }
@@ -351,6 +356,8 @@ def _score(v, others, words, ctx, log):
 def _judge_pair(a, b, ctx, log):
     """Route a same-name pair: propose a merge (applied later by _apply_edges), or log
     the split or the queued pair. Return the count it falls under."""
+    if _kinds_apart(a["key"], b["key"], ctx):
+        return "kind_apart"
     decision, j, _veto = route(_view(a["side"]), _view(b["side"]), ctx["fam_words"])
     if decision == "merge":
         ctx["edges"].append((j, a["key"], b["key"], "auto", None, None))
@@ -394,11 +401,13 @@ def _link(a, b, ctx, uf, force=False):
     ra, rb = uf.find(a), uf.find(b)
     if ra == rb:
         return True
-    if not force and _kept_apart(a, b, ctx):
+    if not force and (_kept_apart(a, b, ctx) or _kinds_apart(a, b, ctx)):
         return False
     ha, hb = ctx["hashes"][ra], ctx["hashes"][rb]
+    ka, kb = ctx["kinds"][ra], ctx["kinds"][rb]
     uf.union(a, b)
     ctx["hashes"][uf.find(a)] = ha | hb
+    ctx["kinds"][uf.find(a)] = ka | kb
     return True
 
 
@@ -409,6 +418,23 @@ def _kept_apart(a, b, ctx):
     return ra != rb and any(
         ctx["cannot"].get((a[0], h), frozenset()) & hb for h in ctx["hashes"][ra]
     )
+
+
+def _kinds_apart(a, b, ctx):
+    """R11: one identity holds a multi-option text and the other a single-effect one."""
+    ka, kb = ctx["kinds"][ctx["uf"].find(a)], ctx["kinds"][ctx["uf"].find(b)]
+    return (True in ka and False in kb) or (False in ka and True in kb)
+
+
+def _root_kinds(variants, uf):
+    """Each identity root's kinds (multi-option or not) of its texts; short forms
+    and empty texts carry no kind."""
+    out = collections.defaultdict(set)
+    for key, v in variants.items():
+        prose = v["side"]["prose"]
+        if prose.strip() and not is_short_form(prose):
+            out[uf.find(key)].add(is_multi_mode(prose))
+    return out
 
 
 def _cannot_links(verdicts):

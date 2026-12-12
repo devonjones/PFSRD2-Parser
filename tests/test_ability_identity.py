@@ -7,6 +7,7 @@ from pfsrd2.ability_identity import (
     ability_prose,
     ability_to_raw_json,
     compute_identity_hash,
+    is_multi_mode,
     is_short_form,
     jaccard,
     mechanics_veto,
@@ -327,6 +328,7 @@ class TestParameterView:
             "On a critical failure, the duration is 1 minute.",
             "If the target was already frightened, it becomes fleeing for 1d4 rounds.",
             "In addition, if the creature was already sickened and fails its save, it is fascinated.",
+            "At the beginning of its next turn, each creature that failed must save or be drained 1.",
         ],
     )
     def test_drops_rider_sentences(self, rider):
@@ -350,3 +352,41 @@ class TestParameterView:
             parameter_view(f"It breathes in a {shape} (DC 20).")
             == "It breathes in an area (DC 20)."
         )
+
+    def test_drops_a_lingering_area_after_damage_until_the_recharge(self):
+        text = (
+            "It breathes acid that deals 6d6 acid damage. The mist persists for 1 round. Anyone"
+            " in it coughs. It can't use Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+        )
+        assert parameter_view(text) == (
+            "It breathes acid that deals 6d6 acid damage. It can't use Breath Weapon again for"
+            " 1d4 rounds. | 1d4 rounds"
+        )
+
+    def test_keeps_a_lingering_area_that_is_the_whole_ability(self):
+        text = "It emits poisonous gas. The gas persists for 1 round. Anyone in it is poisoned."
+        assert parameter_view(text) == text
+
+
+class TestIsMultiMode:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Two ways.\n* **Flame** fire.\n* **Gas** gas.",
+            "Roll 1d4.  \n**1.** charm.  \n**2.** sleep.",
+            "By colour.\n**Black** (acid) line\n**Blue** (electricity) line",
+        ],
+    )
+    def test_two_named_options(self, text):
+        assert is_multi_mode(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "One blast of fire.",
+            "Only one.\n* **Flame** fire.",
+            "Save.\n**Critical Success** none.\n**Success** half.\n**Failure** full.",
+        ],
+    )
+    def test_one_effect_or_degrees_of_success(self, text):
+        assert not is_multi_mode(text)

@@ -282,10 +282,11 @@ def normalise_prose(prose, creature_name, fam_words):
 
 
 # Riders and area shape are parameters (Devon, 2026-12-12): an on-fail rider, a
-# persistent-damage add-on and an "if already affected" escalation, and cone, line,
-# burst or radius, never make two abilities different in kind.
+# persistent-damage add-on, an "if already affected" escalation, a lingering area a
+# damage breath leaves behind (grease, magma, mist), and cone, line, burst or
+# radius, never make two abilities different in kind.
 _RIDER = re.compile(
-    r"^(?:in addition, )?(?:on a (?:critical )?fail"
+    r"^(?:in addition, |at the (?:beginning|start|end) of [^,]*, )?(?:on a (?:critical )?fail"
     r"|if the (?:target|creature) (?:was|is) already"
     r"|(?:(?:a|an|each|any|the) )?(?:creature|target|those)s?\b[^.]*?\b"
     r"(?:fail|fails|failed|critically fails|takes? damage from)\b)"
@@ -294,15 +295,43 @@ _PERSISTENT = re.compile(r"\s+(?:and|plus)\s+\d+d\d+\s+persistent\s+\w+(?=\s+dam
 _AREA = re.compile(
     r"\b(?:\d+-foot(?:-wide)?,?\s+(?:\d+-foot\s+)?)?(?:cone|line|burst|radius|emanation)s?\b"
 )
+_LINGER = re.compile(
+    r"\b(?:persists?|lingers?|remains?)\b.*\b(?:area|ground|air|mist|steam|smoke|gas|cloud"
+    r"|magma|dust|fumes|ice)\b|\b(?:area|ground|air|mist|steam|smoke|gas|cloud|magma|dust"
+    r"|fumes|ice)\b.*\b(?:persists?|lingers?|remains?)\b|becomes slippery|is covered in"
+)
+_RECHARGE = re.compile(r"can.t use .* again|^\|")
 _SENTENCE = re.compile(r"(?<=[.;])\s+")
+# Two or more named options (bold-labelled lines: modes, heads, colours, a d4 table).
+_MODE = re.compile(
+    r"^[ \t]*(?:[*-][ \t]+)?\*\*(?!critical|success|failure|stage)[^*\n]+\*\*", re.M | re.I
+)
 
 
 def parameter_view(prose):
     """The prose with riders dropped and area shape masked, for deciding a pair:
-    what is left is what can make two abilities different in kind."""
-    kept = [s for s in _SENTENCE.split(prose) if not _RIDER.match(s.strip().lower())]
+    what is left is what can make two abilities different in kind. A lingering
+    area counts as a rider only once the text has dealt damage; it runs until the
+    recharge sentence."""
+    kept, lingering = [], False
+    for s in _SENTENCE.split(prose):
+        low = s.strip().lower()
+        if _RECHARGE.search(low):
+            lingering = False
+        elif lingering:
+            continue
+        elif _LINGER.search(low) and any(_DICE.search(k) for k in kept):
+            lingering = True
+            continue
+        if not _RIDER.match(low):
+            kept.append(s)
     view = _AREA.sub("area", _PERSISTENT.sub("", " ".join(kept)))
     return re.sub(r"\b([Aa]) area\b", r"\1n area", view)
+
+
+def is_multi_mode(prose):
+    """Two or more named options: different in kind from a single-effect text."""
+    return len(_MODE.findall(prose)) >= 2
 
 
 def content_words(normalised):
