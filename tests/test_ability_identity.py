@@ -1,15 +1,19 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from pfsrd2.ability_identity import (
     ability_prose,
     ability_to_raw_json,
     compute_identity_hash,
+    is_multi_mode,
     is_short_form,
     jaccard,
     mechanics_veto,
     normalise_prose,
     normalize_text,
+    parameter_view,
     route,
 )
 
@@ -312,3 +316,77 @@ class TestLabelledPairs:
             ("heldout", "different"),
         }
         assert len(PAIRS["pairs"]) == 120
+
+
+class TestParameterView:
+    @pytest.mark.parametrize(
+        "rider",
+        [
+            "Creatures that fail their save become confused for 1 round.",
+            "A creature that fails the save also takes 1d6 persistent negative damage.",
+            "A creature who takes damage from this breath weapon is exposed to crystal corruption.",
+            "On a critical failure, the duration is 1 minute.",
+            "If the target was already frightened, it becomes fleeing for 1d4 rounds.",
+            "In addition, if the creature was already sickened and fails its save, it is fascinated.",
+            "At the beginning of its next turn, each creature that failed must save or be drained 1.",
+        ],
+    )
+    def test_drops_rider_sentences(self, rider):
+        assert parameter_view(f"It breathes. {rider} It recharges.") == "It breathes. It recharges."
+
+    def test_keeps_the_main_effect_even_when_it_mentions_the_target(self):
+        main = "If the target wasn't already frightened, it must attempt a DC 33 Will save."
+        assert parameter_view(main) == main
+        main = "Each creature in the area must succeed at a DC 16 Will save or become stupefied 2."
+        assert parameter_view(main) == main
+
+    def test_drops_a_persistent_damage_add_on(self):
+        text = "It deals 7d6 fire and 2d8 persistent fire damage to every creature."
+        assert parameter_view(text) == "It deals 7d6 fire damage to every creature."
+
+    @pytest.mark.parametrize(
+        "shape", ["30-foot cone", "60-foot line", "10-foot radius", "10-foot-wide, 60-foot line"]
+    )
+    def test_masks_the_area_shape(self, shape):
+        assert (
+            parameter_view(f"It breathes in a {shape} (DC 20).")
+            == "It breathes in an area (DC 20)."
+        )
+
+    def test_drops_a_lingering_area_after_damage_until_the_recharge(self):
+        text = (
+            "It breathes acid that deals 6d6 acid damage. The mist persists for 1 round. Anyone"
+            " in it coughs. It can't use Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+        )
+        assert parameter_view(text) == (
+            "It breathes acid that deals 6d6 acid damage. It can't use Breath Weapon again for"
+            " 1d4 rounds. | 1d4 rounds"
+        )
+
+    def test_keeps_a_lingering_area_that_is_the_whole_ability(self):
+        text = "It emits poisonous gas. The gas persists for 1 round. Anyone in it is poisoned."
+        assert parameter_view(text) == text
+
+
+class TestIsMultiMode:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Two ways.\n* **Flame** fire.\n* **Gas** gas.",
+            "Roll 1d4.  \n**1.** charm.  \n**2.** sleep.",
+            "By colour.\n**Black** (acid) line\n**Blue** (electricity) line",
+        ],
+    )
+    def test_two_named_options(self, text):
+        assert is_multi_mode(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "One blast of fire.",
+            "Only one.\n* **Flame** fire.",
+            "Save.\n**Critical Success** none.\n**Success** half.\n**Failure** full.",
+        ],
+    )
+    def test_one_effect_or_degrees_of_success(self, text):
+        assert not is_multi_mode(text)

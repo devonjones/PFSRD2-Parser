@@ -1,5 +1,6 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R7, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R12, the tables and the CLI."""
 
+import collections
 import gzip
 import importlib.machinery
 import importlib.util
@@ -11,7 +12,7 @@ import sys
 import pytest
 
 import pfsrd2.identity_builder as ib
-from pfsrd2.ability_identity import ability_prose, family_words
+from pfsrd2.ability_identity import ability_prose, family_words, route
 from pfsrd2.data import get_data
 from pfsrd2.identity_builder import (
     VERDICTS_FILE,
@@ -276,6 +277,211 @@ def test_r7_exclusion_leaves_a_creature_ability_of_the_same_name_scored():
     assert identity_of(plan, "A", "weaknesses") == identity_of(plan, "B", "weaknesses")
 
 
+TWIN_A = "Alpha beta gamma delta epsilon zeta eta theta."
+TWIN_B = "Alpha beta gamma delta iota kappa lambda mu."
+
+
+def test_r9_joins_clusters_that_never_met_as_nearest_neighbours():
+    # each text's nearest is its own twin, so only the identity pass compares A with B
+    us = [
+        usage("A1", "Odd", TWIN_A, 1),
+        usage("A2", "Odd", TWIN_A + " Always.", 2),
+        usage("B1", "Odd", TWIN_B, 3),
+        usage("B2", "Odd", TWIN_B + " Always.", 4),
+    ]
+    plan = build(us, {}, FAM, {})
+    assert plan["counts"]["cluster_auto_merge"] == 1
+    assert len({identity_of(plan, c, "odd")["id"] for c in ("A1", "A2", "B1", "B2")}) == 1
+
+
+def test_r9_leaves_an_excluded_family_entry_out_of_the_identity_pass():
+    # G joins the excluded family entry (R5); A and its twin meet only each other first
+    fams = family("Ghoul", 10, {"Weaknesses": VULN})
+    us = [
+        usage("G", "Weaknesses", VULN + " Always.", 1, family=10),
+        usage("A", "Weaknesses", VULN + " Always, ever.", 2),
+        usage("A2", "Weaknesses", VULN + " Always, ever, ever.", 3),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert not any(k.startswith("cluster_") for k in plan["counts"])  # not even queued
+    assert identity_of(plan, "G", "weaknesses") != identity_of(plan, "A", "weaknesses")
+
+
+CHAIN = {
+    "A": "Alpha beta gamma delta epsilon zeta.",
+    "B": "Alpha beta gamma delta iota kappa.",
+    "C": "Alpha beta gamma iota kappa lambda.",
+}
+
+
+def _chain_plan(verdicts):
+    us = [usage(c, "Odd", t, n) for n, (c, t) in enumerate(CHAIN.items())]
+    return build(us, {}, FAM, verdicts)
+
+
+def test_r8_without_a_split_a_chain_joins_both_ends():
+    plan = _chain_plan({})
+    assert len({identity_of(plan, c, "odd")["id"] for c in CHAIN}) == 1
+    assert "blocked" not in plan["counts"]
+
+
+def test_r8_a_split_verdict_blocks_the_chain_and_the_middle_goes_to_its_nearer_side():
+    norm = {v["prose"]: v["norm_key"] for v in _chain_plan({})["variants"]}
+    pair = frozenset(norm_hash(norm[CHAIN[c]]) for c in "AC")
+    plan = _chain_plan({("odd", pair): ("split", "different", "m")})
+    ident = {c: identity_of(plan, c, "odd")["id"] for c in CHAIN}
+    assert ident["B"] == ident["C"] != ident["A"]  # B-C (0.71) outranks A-B (0.5)
+    assert plan["counts"]["blocked"] >= 1
+    assert "blocked" in {m["verdict"] for m in plan["merge_log"]}
+
+
+def test_r8_a_pair_already_kept_apart_is_not_queued_for_the_judge():
+    texts = {
+        "X": "Alpha beta gamma delta epsilon zeta.",
+        "Y": "Alpha beta gamma delta epsilon zeta. Always.",
+        "Z": "Omega psi chi phi upsilon tau.",
+    }
+    us = [usage(c, "Odd", t, n) for n, (c, t) in enumerate(texts.items(), 1)]
+    norm = {v["prose"]: v["norm_key"] for v in build(us, {}, FAM, {})["variants"]}
+    pair = frozenset(norm_hash(norm[texts[c]]) for c in "XZ")
+    plan = build(us, {}, FAM, {("odd", pair): ("split", "different", "m")})
+    # R9 compares Y (the newest text of X+Y) with Z: no verdict, but X-Z already answers it
+    assert plan["counts"]["cluster_kept_apart"] == 1
+    assert "cluster_queued" not in plan["counts"]
+    assert identity_of(plan, "X", "odd") == identity_of(plan, "Y", "odd")
+    assert identity_of(plan, "Z", "odd") != identity_of(plan, "X", "odd")
+
+
+BREATH = (
+    "The beast breathes fire in a 30-foot cone that deals 6d6 fire damage (DC 20 basic Reflex"
+    " save). It can't use Breath Weapon again for 1d4 rounds."
+)
+BREATH_LINE = (
+    "The beast breathes fire in a 60-foot line that deals 6d6 fire damage (DC 20 basic Reflex"
+    " save). A creature that fails its save is also blinded for 1 round and dazzled until it"
+    " spends an action to wipe the soot from its eyes. It can't use Breath Weapon again for"
+    " 1d4 rounds."
+)
+
+
+def test_r10_shape_and_rider_differences_do_not_send_a_pair_to_the_judge():
+    a, b = usage("A", "Breath Weapon", BREATH, 1), usage("B", "Breath Weapon", BREATH_LINE, 2)
+    assert route(a, b, FAM)[0] == "judge"  # on the raw text, the shape vetoes a merge
+    plan = build([a, b], {}, FAM, {})
+    assert identity_of(plan, "A", "breath weapon") == identity_of(plan, "B", "breath weapon")
+    assert "queued" not in plan["counts"]
+
+
+def test_r10_a_text_that_is_all_rider_is_routed_on_its_own_words():
+    texts = {
+        "A": "A creature that fails its save is slowed 1 for 1 round by the clinging mud.",
+        "B": "A creature that fails its save is pushed 10 feet away by the howling gale.",
+    }
+    us = [usage(c, "Rider", t, n) for n, (c, t) in enumerate(texts.items(), 1)]
+    pair = frozenset(norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"])
+    plan = build(us, {}, FAM, {("rider", pair): ("merge", "same", "m")})
+    assert identity_of(plan, "A", "rider") == identity_of(plan, "B", "rider")
+    assert {m["score"] for m in plan["merge_log"]} != {None}
+
+
+SCARHORN = (
+    "Scarhorn breathes a spray of acid that deals 15d6 acid damage in an 80-foot line (DC 34"
+    " basic Reflex save). She can't use Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+)
+STEAM_MEPHIT = (
+    "The steam mephit spits a cloud of steam in a 15-foot cone that deals 2d6 fire damage to"
+    " each creature within the area (DC 17 basic Reflex save). The steam mephit can't use"
+    " Breath Weapon again for 1d4 rounds. | 1d4 rounds"
+)
+BRIMORAK = (
+    "The brimorak spits their boiling blood in a 20-foot line that deals 6d6 fire damage (DC 21"
+    " basic Reflex save). The brimorak can't use their Breath Weapon again for 1d4 rounds. The"
+    " ground within this area becomes slippery, with the effects of a *grease* spell targeting"
+    " an area until it's cleaned up or the brimorak is able to use their Breath Weapon again,"
+    " whichever comes first. | 1d4 rounds"
+)
+MENGKARE = (
+    "The gold dragon breathes in one of two ways. The dragon can't use Breath Weapon again for"
+    " 1d4 rounds.\n* **Flame** (arcane, evocation, fire); The dragon breathes a blast of flame"
+    " in a 80-foot cone that deals 24d6 fire damage (DC 46 basic Reflex save).\n* **Weakening"
+    " Gas** (arcane, necromancy); The dragon breathes a blast of weakening gas. Each creature"
+    " within a 80-foot cone must succeed at a DC 46 Fortitude save or become enfeebled 4 for 1"
+    " minute (or enfeebled 5 on a critical failure). | 1d4 rounds"
+)
+
+
+def _breaths(*texts):
+    return [usage(c, "Breath Weapon", t, n) for n, (c, t) in enumerate(texts, 1)]
+
+
+def test_r10_a_lingering_area_after_a_damage_breath_is_a_rider():
+    us = _breaths(("Brimorak", BRIMORAK), ("Steam Mephit", STEAM_MEPHIT))
+    plan = build(us, {}, FAM, {})
+    assert identity_of(plan, "Brimorak", "breath weapon") == identity_of(
+        plan, "Steam Mephit", "breath weapon"
+    )
+    assert "queued" not in plan["counts"]
+
+
+def test_r11_a_two_mode_breath_never_joins_a_single_effect_one():
+    us = _breaths(("Mengkare", MENGKARE), ("Scarhorn", SCARHORN), ("Steam Mephit", STEAM_MEPHIT))
+    hashes = {v["prose"]: norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"]}
+    merge = ("merge", "same", "m")  # even a judge merge does not join them
+    verdicts = {
+        ("breath weapon", frozenset((hashes[MENGKARE], hashes[t]))): merge
+        for t in (SCARHORN, STEAM_MEPHIT)
+    }
+    plan = build(us, {}, FAM, verdicts)
+    gold = identity_of(plan, "Mengkare", "breath weapon")
+    assert gold != identity_of(plan, "Scarhorn", "breath weapon")
+    assert gold != identity_of(plan, "Steam Mephit", "breath weapon")
+    assert plan["counts"]["kind_apart"] >= 1
+    assert "queued" not in plan["counts"] and "cluster_queued" not in plan["counts"]
+
+
+@pytest.mark.parametrize("scarhorn_first", [False, True])
+def test_r11_holds_through_a_family_link(scarhorn_first):
+    # R5 forces a creature onto its family's two-mode text; a single-effect text that
+    # matches the creature must still not join that identity, whether its merge is
+    # proposed before the family link (and refused when applied) or after it
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", SCARHORN, 1, family=10),
+        usage("Scarhorn", "Breath Weapon", SCARHORN + " Always.", 2),
+    ]
+    plan = build(us[::-1] if scarhorn_first else us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
+        plan, "Scarhorn", "breath weapon"
+    )
+
+
+def test_r11_a_two_mode_text_keeps_its_kind_after_a_family_link():
+    # the family text is single-effect, so the identity's kind must be carried over
+    # from the creature's two-mode text when R5 joins them
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": SCARHORN + " Always."})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", MENGKARE, 1, family=10),
+        usage("Scarhorn", "Breath Weapon", SCARHORN, 2),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
+        plan, "Scarhorn", "breath weapon"
+    )
+
+
+def test_r11_a_short_form_carries_no_kind():
+    # 'DC 46' joins its family's two-mode identity; another two-mode text still joins it
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    us = [
+        usage("Gold Dragon", "Breath Weapon", "DC 46", 1, family=10),
+        usage("Mengkare", "Breath Weapon", MENGKARE, 2),
+    ]
+    plan = build(us, fams, FAM, {})
+    assert identity_of(plan, "Gold Dragon", "breath weapon") == identity_of(
+        plan, "Mengkare", "breath weapon"
+    )
+
+
 def test_a_usage_naming_a_missing_family_fails_loudly():
     with pytest.raises(KeyError):
         build([usage("A", "Trackless", TRACKLESS, 1, family=99)], {}, FAM, {})
@@ -395,6 +601,132 @@ def test_uma_usages_share_the_uma_identity():
         and ident["uma_game_id"] == "uma-grab"
         and ident["canonical_source"] == "uma"
     )
+
+
+CHANGE_SHAPE = "The creature transforms into a specific form, using the listed polymorph spell."
+WERE_SHAPE = "The werecreature changes into its hybrid form; it gains Grab with its jaws."
+
+
+def _uma_family(name, aonid, ability, text, gid, edition="remastered", alternate=None, **ab):
+    """A family whose one ability embeds the UMA gid (R12)."""
+    fam = family(name, aonid, {ability: text}, edition, alternate)
+    fam[aonid]["abilities"][ability.lower()].update(
+        universal_monster_ability={"game-id": gid}, **ab
+    )
+    return fam
+
+
+def test_r12_a_family_ability_joins_the_uma_it_embeds_and_its_creatures_follow():
+    uma = {"game-id": "uma-cs"}
+    fams = _uma_family("Vampire", 10, "Change Shape", "Mist form. " + CHANGE_SHAPE, "uma-cs")
+    us = [
+        usage("A", "Change Shape", CHANGE_SHAPE, 2, universal_monster_ability=uma),
+        usage("V", "Change Shape", "Mist form only.", 1, family=10),  # R5 follows
+    ]
+    plan = build(us, fams, FAM, {})
+    ident = identity_of(plan, "A", "change shape")
+    assert ident == identity_of(plan, "V", "change shape")
+    assert len(plan["identities"]) == 1
+    # a UMA's identity keeps a creature's text as canonical, not the family's
+    assert ident["canonical_source"] == "uma" and canonical_prose(plan, ident) == CHANGE_SHAPE
+
+
+def test_r12_a_family_only_uma_is_still_a_uma_identity():
+    fams = _uma_family("Deathless", 30, "Aura", "An aura of dread.", "uma-aura")
+    plan = build([], fams, FAM, {})
+    (ident,) = plan["identities"]
+    assert ident["is_uma"] and ident["uma_game_id"] == "uma-aura"
+    assert ident["canonical_source"] == "family"
+
+
+def test_r12_joins_on_the_abilitys_own_uma_not_a_uma_linked_in_its_text():
+    grab = {"game-id": "uma-grab"}
+    text_link = {"game-obj": "MonsterAbilities", "aonid": 5, "name": "Grab"}
+    fams = _uma_family("Werecreature", 40, "Change Shape", WERE_SHAPE, "uma-cs", links=[text_link])
+    us = [
+        usage(
+            "A", "Change Shape", CHANGE_SHAPE, 1, universal_monster_ability={"game-id": "uma-cs"}
+        ),
+        usage("B", "Grab", "1d6 piercing, DC 20", 2, universal_monster_ability=grab),
+        usage("W", "Change Shape", WERE_SHAPE, 3, links=[text_link]),  # a creature, likewise
+    ]
+    plan = build(us, fams, FAM, {})
+    cs = identity_of(plan, "A", "change shape")
+    assert cs["uma_game_id"] == "uma-cs"
+    assert identity_of(plan, "B", "grab")["uma_game_id"] == "uma-grab"
+    assert identity_of(plan, "W", "change shape")["uma_game_id"] != "uma-grab"
+    were = next(v for v in plan["variants"] if v["source_ref"] == "MonsterFamilies:40")
+    assert were["identity_id"] == cs["id"]
+
+
+def test_r12_r1_does_not_join_family_copies_that_embed_different_umas():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy", 60),
+        **_uma_family("Dragon", 60, "Change Shape", CHANGE_SHAPE, "uma-new", "remastered", 50),
+    }
+    plan = build([], fams, FAM, {})
+    assert sorted(i["uma_game_id"] for i in plan["identities"]) == ["uma-new", "uma-old"]
+    assert plan["counts"]["cluster_uma_apart"] == 1  # R9 does not judge them either
+
+
+def test_r12_r1_still_joins_family_copies_without_a_uma():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy", 60),
+        **family("Dragon", 60, {"Change Shape": CHANGE_SHAPE}, "remastered", 50),
+    }
+    # one copy links a UMA: R1 leaves the pair to R12, so the other stands alone
+    assert len(build([], fams, FAM, {})["identities"]) == 1  # then R9 auto-merges it
+    fams[50]["abilities"]["change shape"].pop("universal_monster_ability")
+    assert len(build([], fams, FAM, {})["identities"]) == 1
+
+
+def test_r12_r7_does_not_score_a_family_ability_that_embeds_a_uma():
+    fams = {
+        **_uma_family("Vampire", 10, "Change Shape", CHANGE_SHAPE, "uma-cs"),
+        **family("Nymph", 20, {"Change Shape": CHANGE_SHAPE}),
+    }
+    plan = build([], fams, FAM, {})
+    assert not any(k.startswith("family_") for k in plan["counts"])
+
+
+def _link_ctx(**umas):
+    uf = ib._UnionFind()
+    sets = collections.defaultdict
+    ctx = {"uf": uf, "cannot": {}, "hashes": sets(set), "kinds": sets(set), "umas": sets(set)}
+    for k, gid in umas.items():
+        ctx["umas"][(k,)] = {gid}
+    return ctx, uf
+
+
+@pytest.mark.parametrize("order", ["uma_first", "uma_second"])
+def test_r12_a_merged_identity_keeps_its_uma_whichever_side_held_it(order):
+    ctx, uf = _link_ctx(A="uma-old", C="uma-new")
+    pair = [("A",), ("B",)] if order == "uma_first" else [("B",), ("A",)]
+    assert ib._link(*pair, ctx, uf)
+    assert ctx["umas"][uf.find(("A",))] == {"uma-old"}
+    assert not ib._link(("B",), ("C",), ctx, uf)  # B now holds uma-old
+
+
+TWICE = " It may change twice each day, at dawn and dusk,"
+
+
+def test_r12_no_scored_chain_joins_two_umas():
+    fams = {
+        **_uma_family("Dragon", 50, "Change Shape", CHANGE_SHAPE, "uma-old", "legacy"),
+        **_uma_family("Wyrm", 60, "Change Shape", CHANGE_SHAPE, "uma-new"),
+    }
+    us = [
+        usage("X", "Change Shape", CHANGE_SHAPE, 1, family=50),
+        usage("Y", "Change Shape", CHANGE_SHAPE, 2, family=60),
+        # Z and its twin join each other first; R9 then finds the pair close to both UMAs
+        usage("Z", "Change Shape", CHANGE_SHAPE + TWICE + " as mist.", 3),
+        usage("Z2", "Change Shape", CHANGE_SHAPE + TWICE + " as bats.", 4),
+    ]
+    plan = build(us, fams, FAM, {})
+    x, y = identity_of(plan, "X", "change shape"), identity_of(plan, "Y", "change shape")
+    assert x["uma_game_id"] == "uma-old" and y["uma_game_id"] == "uma-new"
+    assert identity_of(plan, "Z", "change shape") in (x, y)
+    assert plan["counts"]["blocked"] == 1
 
 
 def _write(path, obj):
@@ -557,6 +889,14 @@ def test_compactor_refuses_contradictory_verdicts_in_one_batch():
     assert cli.merge([], [a, {**a}]) == [a]  # agreeing duplicates are fine
     with pytest.raises(AssertionError, match="contradictory"):
         cli.merge([], [a, {**a, "a": "2", "b": "1", "verdict": "split"}])
+
+
+def test_compactor_never_replaces_a_human_verdict():
+    cli = _load_compactor()
+    human = {"name": "n", "a": "1", "b": "2", "verdict": "split", "model": "human-gold"}
+    judged = {**human, "a": "2", "b": "1", "verdict": "merge", "model": "claude-sonnet-5-5"}
+    assert cli.merge([human], [judged]) == [human]
+    assert cli.merge([{**human, "model": "m"}], [judged]) == [judged]
 
 
 def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, monkeypatch):
@@ -861,15 +1201,15 @@ def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):
 GOLD_DIR = os.path.join(os.path.dirname(__file__), "data")
 with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
     GOLD_PAIRS = json.load(_fp)
-# single-linkage chaining: Horse and Hound each auto-merge with Scout (PFSRD2-Parser-lu4n)
-CHAINED = {"gold-48"}
 # labelled the same ability but split today; the over-split audit decides them
 OVER_SPLIT = {
-    *(f"gold-{n}" for n in (4, 6, 9, 11, 12, 15, 21, 24, 26, 34, 39, 41, 42, 43, 45, 47)),
-    *(f"gold-{n}" for n in (49, 50, 52, 54, 55, 61, 62, 63)),
-    *(f"heldout-{n}" for n in (5, 6, 10, 11, 13, 20, 24, 25, 33)),
+    *(f"gold-{n}" for n in (6, 9, 11, 12)),
+    *(f"heldout-{n}" for n in (5, 10)),
 }
-KNOWN = {**dict.fromkeys(CHAINED, "PFSRD2-Parser-lu4n"), **dict.fromkeys(OVER_SPLIT, "over-split")}
+# labelled the same, but R11 (multi-option texts differ in kind) splits them; R11 stands
+# (PM 2026-12-12, PFSRD2-Parser-ekxq)
+R11_SPLIT = {"heldout-18"}
+KNOWN = {**dict.fromkeys(OVER_SPLIT, "over-split"), **dict.fromkeys(R11_SPLIT, "R11")}
 
 
 @pytest.fixture(scope="module")

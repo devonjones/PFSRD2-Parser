@@ -20,11 +20,31 @@ R6  An ability with no text at all joins its name's identity when the texted
 R7  A family ability is scored against the same-name abilities of other families,
     one copy per family (remastered first), as creature variants are. Family
     stat-line grants and parse noise (NOT_FAMILY_ABILITIES) are not scored.
+R8  A split verdict is a cannot-link: no scored merge may put its two texts in one
+    identity. Merges apply strongest first, so a variant refused by both sides of
+    a chain stays with the side it is nearer to.
+R9  After placement, each name's identities are compared with each other through
+    their canonical texts, so clusters that never met as nearest neighbours are
+    still scored. Their merges also obey R8, and a pair R8 already keeps apart is
+    not scored.
+R10 Riders (on-fail effects, persistent damage, "if already affected" escalations)
+    and area shape (cone, line, burst, radius) are parameters (Devon, 2026-12-12):
+    pairs are routed on parameter_view, which drops riders and masks the shape.
+R11 A text with two or more named options (modes, heads, colours, an effect table)
+    is different in kind from a single-effect text: an identity holding one never
+    joins an identity holding the other, and such a pair is never judged.
+R12 An ability that embeds a universal monster ability (its own
+    universal_monster_ability, never a link in its text) joins that UMA's identity
+    with no scoring, family abilities included (Devon, 2026-12-12); its own text is
+    a usage parameter. Two UMAs (a legacy and a remastered page) never share an
+    identity: R1 does not join family copies that link a UMA, and no merge joins
+    identities holding different UMAs.
 """
 
 import collections
 import glob
 import hashlib
+import itertools
 import json
 import os
 
@@ -33,9 +53,11 @@ from pfsrd2.ability_identity import (
     ability_prose,
     content_words,
     family_words,
+    is_multi_mode,
     is_short_form,
     jaccard,
     normalise_prose,
+    parameter_view,
     route,
 )
 from pfsrd2.data import get_data
@@ -201,6 +223,7 @@ def _variants(usages, families, fam_words):
                 "editions": set(),
                 "source_kind": "creature",
                 "source_ref": None,
+                "uma": uma["game-id"] if uma else None,
             },
         )
         v["usages"].append(u)
@@ -218,22 +241,24 @@ def _variants(usages, families, fam_words):
                 "side": {"creature": fam["name"], "prose": prose, "ab": ab, "aonid": aonid},
                 "source_kind": "family",
                 "source_ref": f"MonsterFamilies:{aonid}",
+                "uma": (ab.get("universal_monster_ability") or {}).get("game-id"),
             }
     return variants
 
 
 def _fixed_unions(variants, families, uf):
-    """R1 (a family's legacy and remastered copies) and UMA unions: no scoring."""
+    """R1 (a family's legacy and remastered copies) and R12 (UMA) unions: no scoring."""
     for aonid, fam in families.items():
         if fam["alternate_aonid"] is None:
             continue
         alt = families[fam["alternate_aonid"]]
         for name in fam["abilities"]:
-            if name in alt["abilities"]:
-                uf.union((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
-    for key in variants:
-        if key[1] == "uma":
-            uf.union(key, ("uma", key[2]))
+            pair = ((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
+            if name in alt["abilities"] and not any(variants[k]["uma"] for k in pair):
+                uf.union(*pair)
+    for key, v in variants.items():
+        if v["uma"]:
+            uf.union(key, ("uma", v["uma"]))
 
 
 def build(usages, families, fam_words, verdicts):
@@ -244,7 +269,17 @@ def build(usages, families, fam_words, verdicts):
     for key in variants:
         uf.find(key)
     _fixed_unions(variants, families, uf)
-    ctx = {"variants": variants, "verdicts": verdicts, "fam_words": fam_words}
+    ctx = {
+        "variants": variants,
+        "verdicts": verdicts,
+        "fam_words": fam_words,
+        "cannot": _cannot_links(verdicts),
+        "hashes": _root_hashes(variants, uf),
+        "kinds": _root_kinds(variants, uf),
+        "umas": _root_umas(variants, uf),
+        "edges": [],
+        "uf": uf,
+    }
     _place_families(variants, ctx, uf, log, counts)
     by_name = collections.defaultdict(list)
     for key, v in variants.items():
@@ -260,6 +295,8 @@ def build(usages, families, fam_words, verdicts):
                 name_only.append(v)  # decided once every texted variant has its identity
             elif outcome:
                 counts[outcome] += 1
+    _apply_edges(ctx, uf, log, counts)
+    _compare_identities(variants, ctx, uf, log, counts)
     _place_name_only(name_only, by_name, uf, log, counts)
     return _assemble(variants, uf, log, counts)
 
@@ -269,7 +306,7 @@ def _place(v, pool, words, ctx, uf, log):
     name = v["name"]
     if v["key"][3] is not None:  # R5 (and R3 for short forms with a family)
         fk = (name, "family", v["key"][3])
-        uf.union(v["key"], fk)
+        assert _link(v["key"], fk, ctx, uf, force=True), f"R5 refused: {v['key']!r}"
         log.append(_entry(v["key"], fk, None, "family", "merge"))
         return "family"
     if not v["side"]["prose"].strip():
@@ -280,14 +317,18 @@ def _place(v, pool, words, ctx, uf, log):
     others = [o for o in pool if o is not v]
     if not others:
         return None
-    return _score(v, others, words, ctx, uf, log)
+    return _score(v, others, words, ctx, log)
 
 
 def _place_families(variants, ctx, uf, log, counts):
     """R7: one copy per family (after R1) against the other families' copies."""
     by_name = collections.defaultdict(list)
     for key, v in variants.items():
-        excluded = v["name"] in NOT_FAMILY_ABILITIES or is_short_form(v["side"]["prose"])
+        excluded = (
+            v["name"] in NOT_FAMILY_ABILITIES
+            or is_short_form(v["side"]["prose"])
+            or v["uma"]  # R12 already placed it
+        )
         if key[1] == "family" and not excluded:
             by_name[v["name"]].append(v)
     for vs in by_name.values():
@@ -299,27 +340,155 @@ def _place_families(variants, ctx, uf, log, counts):
         for v in sorted(firsts.values(), key=lambda v: v["key"]):
             others = [o for o in vs if uf.find(o["key"]) != uf.find(v["key"])]
             if others:
-                counts["family_" + _score(v, others, words, ctx, uf, log)] += 1
+                counts["family_" + _score(v, others, words, ctx, log)] += 1
+                _apply_edges(ctx, uf, log, counts)
 
 
-def _score(v, others, words, ctx, uf, log):
+def _compare_identities(variants, ctx, uf, log, counts):
+    """R9: each name's identities against each other, through their canonical texts.
+    An identity holding an unscored family entry (NOT_FAMILY_ABILITIES) sits out."""
+    groups = collections.defaultdict(lambda: collections.defaultdict(list))
+    excluded = set()
+    for key, v in variants.items():
+        if key[1] == "family" and v["name"] in NOT_FAMILY_ABILITIES:
+            excluded.add(uf.find(key))
+        elif not is_short_form(v["side"]["prose"]):
+            groups[v["name"]][uf.find(key)].append(v)
+    for by_root in groups.values():
+        members = [m for root, m in by_root.items() if root not in excluded]
+        canon = sorted((_canonical(m)[0] for m in members), key=lambda v: str(v["key"]))
+        for a, b in itertools.combinations(canon, 2):
+            counts["cluster_" + _judge_pair(a, b, ctx, log)] += 1
+    _apply_edges(ctx, uf, log, counts)
+
+
+def _score(v, others, words, ctx, log):
     """Route v against its nearest same-name variant; return the count it falls under."""
-    name = v["name"]
-    near = _nearest(v, others, words, ctx["verdicts"])
-    decision, j, _veto = route(v["side"], near["side"], ctx["fam_words"])
+    return _judge_pair(v, _nearest(v, others, words, ctx["verdicts"]), ctx, log)
+
+
+def _judge_pair(a, b, ctx, log):
+    """Route a same-name pair: propose a merge (applied later by _apply_edges), or log
+    the split or the queued pair. Return the count it falls under."""
+    if _umas_apart(a["key"], b["key"], ctx):
+        return "uma_apart"
+    if _kinds_apart(a["key"], b["key"], ctx):
+        return "kind_apart"
+    decision, j, _veto = route(_view(a["side"]), _view(b["side"]), ctx["fam_words"])
     if decision == "merge":
-        uf.union(v["key"], near["key"])
-        log.append(_entry(v["key"], near["key"], j, "auto", "merge"))
+        ctx["edges"].append((j, a["key"], b["key"], "auto", None, None))
         return "auto_merge"
-    got = ctx["verdicts"].get(_pair_key(name, v, near))
+    got = ctx["verdicts"].get(_pair_key(a["name"], a, b))
+    if got is None and _kept_apart(a["key"], b["key"], ctx):
+        return "kept_apart"  # R8 already answers it: nothing to ask the judge
     if got is None:
-        log.append(_entry(v["key"], near["key"], j, "llm", "queued"))
+        log.append(_entry(a["key"], b["key"], j, "llm", "queued"))
         return "queued"
     verdict, reason, model = got
     if verdict == "merge":
-        uf.union(v["key"], near["key"])
-    log.append(_entry(v["key"], near["key"], j, "llm", verdict, model, reason))
+        ctx["edges"].append((j, a["key"], b["key"], "llm", model, reason))
+    else:
+        log.append(_entry(a["key"], b["key"], j, "llm", verdict, model, reason))
     return f"llm_{verdict}"
+
+
+def _view(side):
+    """R10's view of a side; a text that is all rider keeps its own words."""
+    view = parameter_view(side["prose"])
+    return side if is_short_form(view) else {**side, "prose": view}
+
+
+def _apply_edges(ctx, uf, log, counts):
+    """R8: apply proposed merges strongest first; one a split verdict forbids is
+    logged as blocked."""
+    edges, ctx["edges"] = ctx["edges"], []
+    for j, a, b, method, model, reason in sorted(
+        edges, key=lambda e: (-e[0], str(e[1]), str(e[2]))
+    ):
+        merged = _link(a, b, ctx, uf)
+        log.append(_entry(a, b, j, method, "merge" if merged else "blocked", model, reason))
+        if not merged:
+            counts["blocked"] += 1
+
+
+def _link(a, b, ctx, uf, force=False):
+    """Union a's and b's identities unless (R8) a split verdict separates two of
+    their texts. force is for the unscored rules (R5)."""
+    ra, rb = uf.find(a), uf.find(b)
+    if ra == rb:
+        return True
+    if _umas_apart(a, b, ctx):  # R12 binds even the unscored rules
+        return False
+    if not force and (_kept_apart(a, b, ctx) or _kinds_apart(a, b, ctx)):
+        return False
+    ha, hb = ctx["hashes"][ra], ctx["hashes"][rb]
+    ka, kb = ctx["kinds"][ra], ctx["kinds"][rb]
+    ua, ub = ctx["umas"][ra], ctx["umas"][rb]
+    uf.union(a, b)
+    ctx["hashes"][uf.find(a)] = ha | hb
+    ctx["kinds"][uf.find(a)] = ka | kb
+    ctx["umas"][uf.find(a)] = ua | ub
+    return True
+
+
+def _kept_apart(a, b, ctx):
+    """R8: a split verdict separates a text of a's identity from one of b's."""
+    ra, rb = ctx["uf"].find(a), ctx["uf"].find(b)
+    hb = ctx["hashes"][rb]
+    return ra != rb and any(
+        ctx["cannot"].get((a[0], h), frozenset()) & hb for h in ctx["hashes"][ra]
+    )
+
+
+def _kinds_apart(a, b, ctx):
+    """R11: one identity holds a multi-option text and the other a single-effect one."""
+    ka, kb = ctx["kinds"][ctx["uf"].find(a)], ctx["kinds"][ctx["uf"].find(b)]
+    return (True in ka and False in kb) or (False in ka and True in kb)
+
+
+def _umas_apart(a, b, ctx):
+    """R12: a's and b's identities hold different UMAs."""
+    ua, ub = ctx["umas"][ctx["uf"].find(a)], ctx["umas"][ctx["uf"].find(b)]
+    return bool(ua and ub and ua != ub)
+
+
+def _root_umas(variants, uf):
+    """Each identity root's UMA game-ids (at most one, by R12)."""
+    out = collections.defaultdict(set)
+    for key, v in variants.items():
+        if v["uma"]:
+            out[uf.find(key)].add(v["uma"])
+    return out
+
+
+def _root_kinds(variants, uf):
+    """Each identity root's kinds (multi-option or not) of its texts; short forms
+    and empty texts carry no kind."""
+    out = collections.defaultdict(set)
+    for key, v in variants.items():
+        prose = v["side"]["prose"]
+        if prose.strip() and not is_short_form(prose):
+            out[uf.find(key)].add(is_multi_mode(prose))
+    return out
+
+
+def _cannot_links(verdicts):
+    """R8: (name, text hash) -> the text hashes a split verdict keeps apart from it."""
+    out = collections.defaultdict(set)
+    for (name, pair), (verdict, _reason, _model) in verdicts.items():
+        if verdict == "split" and len(pair) == 2:
+            a, b = pair
+            out[(name, a)].add(b)
+            out[(name, b)].add(a)
+    return out
+
+
+def _root_hashes(variants, uf):
+    """Each identity root's member text hashes, after the fixed unions."""
+    out = collections.defaultdict(set)
+    for key, v in variants.items():
+        out[uf.find(key)].add(norm_hash(v["norm_key"]))
+    return out
 
 
 def _nearest(v, others, words, verdicts):
@@ -372,16 +541,17 @@ def _entry(a, b, score, method, verdict, model=None, reason=None):
 
 
 def _canonical(members):
+    uma = any(v["uma"] for v in members)
+    used = [v for v in members if v["usages"]]
     fams = [v for v in members if v["source_kind"] == "family"]
-    if fams:  # R1: remastered family text first, then the newest family
+    if fams and not (uma and used):  # R1: remastered family text, then the newest
         best = max(fams, key=lambda v: (v["editions"] == {"remastered"}, v["side"]["aonid"]))
         return best, "family"
-    src = "uma" if any(v["key"][1] == "uma" for v in members) else "instance"
 
-    def newest(v):  # R4: a remastered usage with the highest AoN id
+    def newest(v):  # R4 (and a UMA's identity): a remastered usage, highest AoN id
         return max((u["edition"] == "remastered", u["aonid"]) for u in v["usages"])
 
-    return max(members, key=newest), src
+    return max(used, key=newest), "uma" if uma else "instance"
 
 
 def _assemble(variants, uf, log, counts):
@@ -417,7 +587,7 @@ def _assemble(variants, uf, log, counts):
                     }
                 )
         canon, src = _canonical(members)
-        uma = next((v["key"][2] for v in members if v["key"][1] == "uma"), None)
+        uma = next((v["uma"] for v in members if v["uma"]), None)
         identities.append(
             {
                 "id": iid,
