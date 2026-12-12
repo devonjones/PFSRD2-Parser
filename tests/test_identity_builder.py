@@ -972,8 +972,8 @@ with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
     GOLD_PAIRS = json.load(_fp)
 # labelled the same ability but split today; the over-split audit decides them
 OVER_SPLIT = {
-    *(f"gold-{n}" for n in (6, 9, 11, 12, 15, 21, 24)),
-    *(f"heldout-{n}" for n in (5, 6, 10, 13, 25)),
+    *(f"gold-{n}" for n in (6, 9, 11, 12)),
+    *(f"heldout-{n}" for n in (5, 10)),
 }
 KNOWN = dict.fromkeys(OVER_SPLIT, "over-split")
 
