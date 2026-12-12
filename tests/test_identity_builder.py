@@ -243,6 +243,17 @@ def test_r7_scores_the_remastered_copy_of_a_family():
     assert (counts["family_queued"], counts["family_auto_merge"]) == (1, 1)
 
 
+def test_r7_scores_the_newer_of_two_remastered_copies():
+    # the older copy's text matches the Ghoul; the newer one's does not
+    fams = {
+        **family("Graveknight", 423, {"Claws": CLAW}, alternate=500),
+        **family("Graveknight", 500, {"Claws": "Its gauntlets burn."}, alternate=423),
+        **family("Ghoul", 900, {"Claws": CLAW}),
+    }
+    counts = build([], fams, FAM, {})["counts"]
+    assert (counts["family_queued"], counts["family_auto_merge"]) == (1, 1)
+
+
 def test_r7_does_not_score_a_short_family_form():
     fams = {
         **family("Ghoul", 10, {"Claws": "1d6 slashing"}),
@@ -251,11 +262,9 @@ def test_r7_does_not_score_a_short_family_form():
     assert not any(k.startswith("family_") for k in build([], fams, FAM, {})["counts"])
 
 
-def test_r7_does_not_score_family_stat_line_grants():
-    fams = {
-        **family("Ghoul", 10, {"Weaknesses": VULN}),
-        **family("Vampire", 20, {"Weaknesses": VULN}),
-    }
+@pytest.mark.parametrize("name", sorted(ib.NOT_FAMILY_ABILITIES))
+def test_r7_does_not_score_family_stat_line_grants_or_lore(name):
+    fams = {**family("Ghoul", 10, {name: VULN}), **family("Vampire", 20, {name: VULN})}
     plan = build([], fams, FAM, {})
     assert not any(k.startswith("family_") for k in plan["counts"])
     assert len({v["identity_id"] for v in plan["variants"]}) == 2
@@ -854,6 +863,13 @@ with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
     GOLD_PAIRS = json.load(_fp)
 # single-linkage chaining: Horse and Hound each auto-merge with Scout (PFSRD2-Parser-lu4n)
 CHAINED = {"gold-48"}
+# labelled the same ability but split today; the over-split audit decides them
+OVER_SPLIT = {
+    *(f"gold-{n}" for n in (4, 6, 9, 11, 12, 15, 21, 24, 26, 34, 39, 41, 42, 43, 45, 47)),
+    *(f"gold-{n}" for n in (49, 50, 52, 54, 55, 61, 62, 63)),
+    *(f"heldout-{n}" for n in (5, 6, 10, 11, 13, 20, 24, 25, 33)),
+}
+KNOWN = {**dict.fromkeys(CHAINED, "PFSRD2-Parser-lu4n"), **dict.fromkeys(OVER_SPLIT, "over-split")}
 
 
 @pytest.fixture(scope="module")
@@ -887,18 +903,15 @@ def test_every_gold_side_is_in_the_corpus_slice(gold_identities):
             p,
             id=p["id"],
             marks=(
-                [pytest.mark.xfail(strict=True, reason="PFSRD2-Parser-lu4n")]
-                if p["id"] in CHAINED
-                else []
+                [pytest.mark.xfail(strict=True, reason=KNOWN[p["id"]])] if p["id"] in KNOWN else []
             ),
         )
         for p in GOLD_PAIRS
-        if p["diff"]
     ],
 )
-def test_no_gold_or_held_out_diff_pair_shares_an_identity(gold_identities, pair):
+def test_gold_and_held_out_pairs_land_as_labelled(gold_identities, pair):
     a, b = (gold_identities[k] for k in _side_keys(pair))
-    assert not a & b
+    assert bool(a & b) != pair["diff"]
 
 
 def test_the_slice_keeps_only_the_wanted_names_and_their_families():

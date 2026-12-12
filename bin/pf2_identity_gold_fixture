@@ -20,7 +20,7 @@ SLICE = os.path.join(TESTS, "identity_gold_corpus.json.gz")
 
 
 def cut(usages, families, names, wanted):
-    """The corpus restricted to the wanted ability names (families keyed by str aonid)."""
+    """The corpus restricted to the wanted ability names; families come back keyed by str aonid."""
     used = [u for u in usages if u["name"] in wanted]
     keep = {a for a, f in families.items() if wanted & set(f["abilities"])}
     keep |= {u["family_aonid"] for u in used if u["family_aonid"] is not None}
