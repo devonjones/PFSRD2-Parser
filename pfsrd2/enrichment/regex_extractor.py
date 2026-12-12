@@ -330,12 +330,18 @@ def extract_range(text):
 # gave per weapon -- Focused Flames' 2d6 "for every black flame knife beyond
 # the first", Focused Assault's 1d8 per longsword. Matched as dice it became a
 # second, untyped damage entry (PFSRD2-Parser-aiub). Both the regex and the LLM
-# grounding paths read text through this, so neither can see it.
+# grounding paths read text through damage_text, so neither can see it.
 _TYPICAL_TOTAL = re.compile(r"\(typically [^)]*\)", re.IGNORECASE)
 
+# Paizo prints a dice penalty with an en dash or minus sign ("1d10–1"). The
+# dice patterns only know "-", so they stopped at "1d10" and lost the penalty
+# (PFSRD2-Parser-7z0t).
+_DICE_MINUS = re.compile(r"(\d+d\d+\s*)[\u2013\u2212](\s*\d)")
 
-def without_typical_totals(text):
-    return _TYPICAL_TOTAL.sub("", text or "")
+
+def damage_text(text):
+    text = _TYPICAL_TOTAL.sub("", text or "")
+    return _DICE_MINUS.sub(r"\1-\2", text)
 
 
 _DICE = r"(\d+d\d+(?:\s*[+\-]\s*\d+)?)"
@@ -413,7 +419,7 @@ def extract_damage(text):
 
     Returns a list of attack_damage objects, or empty list.
     """
-    text = without_typical_totals(text)
+    text = damage_text(text)
     if not text or "damage" not in text.lower():
         return []
 

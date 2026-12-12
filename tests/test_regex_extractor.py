@@ -309,6 +309,18 @@ class TestExtractDamage:
         assert result[0]["formula"] == "2d8+8"
         assert result[0]["damage_type"] == "bludgeoning"
 
+    def test_en_dash_penalty_kept(self):
+        """Paizo prints a dice penalty with an en dash; the formula stopped at
+        "1d10" and lost it (PFSRD2-Parser-7z0t)."""
+        text = "deals 1d10\u20131 piercing damage"
+        assert [(d["formula"], d["damage_type"]) for d in extract_damage(text)] == [
+            ("1d10-1", "piercing")
+        ]
+
+    def test_minus_sign_and_spaced_penalty_kept(self):
+        text = "deals 1d4 \u2212 1 poison damage"
+        assert [d["formula"] for d in extract_damage(text)] == ["1d4-1"]
+
     def test_multiple_damage_types(self):
         text = "10d6 fire damage and 5d12 bludgeoning damage"
         result = extract_damage(text)

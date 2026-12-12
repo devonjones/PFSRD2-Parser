@@ -22,9 +22,9 @@ from pfsrd2.enrichment.llm_cache import cache_get, cache_put, compute_prompt_has
 from pfsrd2.enrichment.regex_extractor import (
     _SHAPE_MAP,
     _resolve_damage_type,
+    damage_text,
     drop_non_save_dcs,
     extract_damage,
-    without_typical_totals,
 )
 
 _CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "llm_config.toml")
@@ -193,7 +193,7 @@ def _dice_in(text):
     worse overall (see llm_config.toml damage). A formula the source never
     printed is decidable without asking the model anything, so decide it here.
     """
-    text = without_typical_totals(text)
+    text = damage_text(text)
     return {
         m.group(0).replace(" ", "")
         for m in _DICE.finditer(text)
