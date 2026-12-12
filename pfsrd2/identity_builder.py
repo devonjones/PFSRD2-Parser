@@ -1,0 +1,366 @@
+"""Build ability identities from parsed creature JSON (PFSRD2-Parser-xr73, stage 0).
+
+Reads pfsrd2-data (creatures, NPCs, monster families) read-only and an LLM
+verdicts file; never calls an LLM. Canonical-text rules (Devon, 2026-12-12):
+
+R1  An ability a monster family defines takes the family text as its canonical
+    prose, edition-matched (legacy and remastered family copies are one identity).
+R2  Each creature usage keeps its own stat-block text (usage raw_json).
+R3  A parameter-only or empty stat-block form ('DC 34') never founds an identity:
+    it joins its family's identity, or is flagged needs_review.
+R4  With no family (and no UMA), canonical prose is the newest remastered
+    instance: the highest AoN id wins, as with reprints.
+R5  A creature's ability joins its family's ability of the same name through the
+    creature's family link, without similarity scoring. Scoring and the judge
+    only decide same-name abilities across unrelated creatures.
+R6  An ability with no text at all joins its name's identity when the texted
+    variants of that name form exactly one; with none it stands alone; with
+    several it is flagged needs_review (follows from R3).
+"""
+
+import collections
+import glob
+import json
+import os
+
+from pfsrd2.ability_enrichment import _walk_abilities, _walk_all_abilities
+from pfsrd2.ability_identity import (
+    ability_prose,
+    content_words,
+    family_words,
+    is_short_form,
+    jaccard,
+    normalise_prose,
+    route,
+)
+
+
+def _load(path):
+    with open(path) as fp:
+        return json.load(fp)
+
+
+def load_corpus(data_dir):
+    """(usages, families, names): usages from creature and NPC JSON, abilities from
+    family JSON, and the creature and NPC page names (for family_words)."""
+    usages, names = [], []
+    for f in sorted(glob.glob(f"{data_dir}/monsters/**/*.json", recursive=True)) + sorted(
+        glob.glob(f"{data_dir}/npcs/**/*.json", recursive=True)
+    ):
+        d = _load(f)
+        names.append(d["name"])
+        if d["type"] != "creature":
+            continue
+        ct = d["stat_block"]["creature_type"]
+        fam = (ct.get("family") or {}).get("aonid")
+        for n, (category, ab) in enumerate(_walk_abilities(d)):
+            usages.append(
+                {
+                    "creature": d["name"],
+                    "creature_game_id": d["game-id"],
+                    "aonid": d["aonid"],
+                    "edition": d["edition"],
+                    "level": ct["level"],
+                    "family_aonid": fam,
+                    "slot": f"{n}:{category}",
+                    "name": ab["name"].lower(),
+                    "ab": ab,
+                    "prose": ability_prose(ab),
+                }
+            )
+    families = {}
+    for f in sorted(glob.glob(f"{data_dir}/monster_families/**/*.json", recursive=True)):
+        d = _load(f)
+        alt = (d.get("alternate_link") or {}).get("aonid")
+        families[d["aonid"]] = {
+            "name": d["name"],
+            "edition": d["edition"],
+            "alternate_aonid": alt,
+            "abilities": {
+                ab["name"].lower(): ab for ab in _walk_all_abilities(d.get("sections", []))
+            },
+        }
+    # an empty corpus would make replace_identity_tables wipe the store
+    assert usages and families, f"no creatures or families under {data_dir!r}"
+    return usages, families, names
+
+
+def load_verdicts(path, fam_words):
+    """Judge verdicts keyed by (ability name, {normalised a, normalised b}).
+
+    The file is a JSON list; each judged entry is
+      {"name": <ability name, lowercase>, "verdict": "merge" | "split",
+       "reason": <one sentence>, "model": <model id>,
+       "a": {"creature": ..., "prose": ...}, "nearest": {"creature": ..., "prose": ...}}
+    Entries without a reason were automatic decisions and are ignored. Keys use
+    the normalised prose, so verdicts survive a change of representative usage.
+    """
+    out = {}
+    for o in _load(path):
+        if not o.get("reason"):  # automatic decisions are recomputed, not imported
+            continue
+        assert o["verdict"] in ("merge", "split"), f"unknown verdict: {o!r}"
+        ka = normalise_prose(o["a"]["prose"], o["a"]["creature"], fam_words)
+        kb = normalise_prose(o["nearest"]["prose"], o["nearest"]["creature"], fam_words)
+        out[(o["name"], frozenset((ka, kb)))] = (o["verdict"], o["reason"], o.get("model"))
+    return out
+
+
+class _UnionFind(dict):
+    def find(self, k):
+        self.setdefault(k, k)
+        while self[k] != k:
+            self[k] = self[self[k]]
+            k = self[k]
+        return k
+
+    def union(self, a, b):
+        self[self.find(a)] = self.find(b)
+
+
+def _variants(usages, families, fam_words):
+    """key -> variant. Keys: (name, "creature", norm, aonid of the usage's family if
+    that family defines the ability, else None),
+    (name, "uma", game-id, norm), (name, "family", aonid)."""
+    variants = {}
+    for u in usages:
+        norm = normalise_prose(u["prose"], u["creature"], fam_words)
+        uma = u["ab"].get("universal_monster_ability")
+        if uma:
+            key = (u["name"], "uma", uma["game-id"], norm)
+        else:
+            # one wording used in two families must not join the two families' abilities
+            fid = u["family_aonid"]
+            own = fid if fid is not None and u["name"] in families[fid]["abilities"] else None
+            key = (u["name"], "creature", norm, own)
+        v = variants.setdefault(
+            key,
+            {
+                "key": key,
+                "name": u["name"],
+                "norm_key": norm,
+                "side": u,
+                "usages": [],
+                "editions": set(),
+                "source_kind": "creature",
+                "source_ref": None,
+            },
+        )
+        v["usages"].append(u)
+        v["editions"].add(u["edition"])
+    for aonid, fam in families.items():
+        for name, ab in fam["abilities"].items():
+            prose = ability_prose(ab)
+            key = (name, "family", aonid)
+            variants[key] = {
+                "key": key,
+                "name": name,
+                "usages": [],
+                "editions": {fam["edition"]},
+                "norm_key": normalise_prose(prose, fam["name"], fam_words),
+                "side": {"creature": fam["name"], "prose": prose, "ab": ab, "aonid": aonid},
+                "source_kind": "family",
+                "source_ref": f"MonsterFamilies:{aonid}",
+            }
+    return variants
+
+
+def _fixed_unions(variants, families, uf):
+    """R1 (a family's legacy and remastered copies) and UMA unions: no scoring."""
+    for aonid, fam in families.items():
+        if fam["alternate_aonid"] is None:
+            continue
+        alt = families[fam["alternate_aonid"]]
+        for name in fam["abilities"]:
+            if name in alt["abilities"]:
+                uf.union((name, "family", aonid), (name, "family", fam["alternate_aonid"]))
+    for key in variants:
+        if key[1] == "uma":
+            uf.union(key, ("uma", key[2]))
+
+
+def build(usages, families, fam_words, verdicts):
+    """Return the plan: identities, variants, usages, merge_log and counts.
+    Marks needs_review on the input usages it sends to review."""
+    variants = _variants(usages, families, fam_words)
+    uf, log, counts = _UnionFind(), [], collections.Counter()
+    for key in variants:
+        uf.find(key)
+    _fixed_unions(variants, families, uf)
+    by_name = collections.defaultdict(list)
+    for key, v in variants.items():
+        if key[1] == "creature":
+            by_name[v["name"]].append(v)
+    ctx = {"variants": variants, "verdicts": verdicts, "fam_words": fam_words}
+    name_only = []
+    for vs in by_name.values():
+        pool = [v for v in vs if not is_short_form(v["side"]["prose"])]
+        words = {id(v): content_words(v["norm_key"]) for v in pool}
+        for v in vs:
+            outcome = _place(v, pool, words, ctx, uf, log)
+            if outcome == "name_only":
+                name_only.append(v)  # decided once every texted variant has its identity
+            elif outcome:
+                counts[outcome] += 1
+    _place_name_only(name_only, by_name, uf, log, counts)
+    return _assemble(variants, uf, log, counts)
+
+
+def _place(v, pool, words, ctx, uf, log):
+    """Decide one creature variant; return the count it falls under (or None)."""
+    name = v["name"]
+    if v["key"][3] is not None:  # R5 (and R3 for short forms with a family)
+        fk = (name, "family", v["key"][3])
+        uf.union(v["key"], fk)
+        log.append(_entry(v["key"], fk, None, "family", "merge"))
+        return "family"
+    if not v["side"]["prose"].strip():
+        return "name_only"
+    if is_short_form(v["side"]["prose"]):  # R3 without a family
+        _review(v, log)
+        return "needs_review"
+    others = [o for o in pool if o is not v]
+    if not others:
+        return None
+    near = _nearest(v, others, words, ctx["verdicts"])
+    decision, j, _veto = route(v["side"], near["side"], ctx["fam_words"])
+    if decision == "merge":
+        uf.union(v["key"], near["key"])
+        log.append(_entry(v["key"], near["key"], j, "auto", "merge"))
+        return "auto_merge"
+    got = ctx["verdicts"].get((name, frozenset((v["norm_key"], near["norm_key"]))))
+    if got is None:
+        log.append(_entry(v["key"], near["key"], j, "llm", "queued"))
+        return "queued"
+    verdict, reason, model = got
+    if verdict == "merge":
+        uf.union(v["key"], near["key"])
+    log.append(_entry(v["key"], near["key"], j, "llm", verdict, model, reason))
+    return f"llm_{verdict}"
+
+
+def _nearest(v, others, words, verdicts):
+    """Highest Jaccard; among ties, the first that already has a verdict, so tie
+    order never forces a re-judge."""
+    score = {id(o): jaccard(words[id(v)], words[id(o)]) for o in others}
+    best = max(score.values())
+    tied = sorted((o for o in others if score[id(o)] == best), key=lambda o: o["norm_key"])
+    return next(
+        (o for o in tied if (v["name"], frozenset((v["norm_key"], o["norm_key"]))) in verdicts),
+        tied[0],
+    )
+
+
+def _review(v, log):
+    for u in v["usages"]:
+        u["needs_review"] = True
+    log.append(_entry(v["key"], None, None, "auto", "review"))
+
+
+def _place_name_only(name_only, by_name, uf, log, counts):
+    """An ability with no text at all (Tongues, True Seeing, 'Telepathy 100 feet') is
+    complete as its name. It joins the name's identity when the texted variants of
+    that name form exactly one; with none it stands alone; with several there is no
+    text to choose between them, so it goes to review."""
+    for v in name_only:
+        roots = {uf.find(o["key"]) for o in by_name[v["name"]] if o["side"]["prose"].strip()}
+        if len(roots) == 1:
+            target = next(o["key"] for o in by_name[v["name"]] if uf.find(o["key"]) in roots)
+            uf.union(v["key"], target)
+            log.append(_entry(v["key"], target, None, "auto", "merge"))
+            counts["name_only_joined"] += 1
+        elif not roots:
+            counts["name_only_alone"] += 1
+        else:
+            _review(v, log)
+            counts["needs_review"] += 1
+
+
+def _entry(a, b, score, method, verdict, model=None, reason=None):
+    return {
+        "a": a,
+        "b": b,
+        "score": score,
+        "method": method,
+        "verdict": verdict,
+        "model": model,
+        "reason": reason,
+    }
+
+
+def _canonical(members):
+    fams = [v for v in members if v["source_kind"] == "family"]
+    if fams:  # R1: remastered family text first, then the newest family
+        best = max(fams, key=lambda v: (v["editions"] == {"remastered"}, v["side"]["aonid"]))
+        return best, "family"
+    src = "uma" if any(v["key"][1] == "uma" for v in members) else "instance"
+
+    def newest(v):  # R4: a remastered usage with the highest AoN id
+        return max((u["edition"] == "remastered", u["aonid"]) for u in v["usages"])
+
+    return max(members, key=newest), src
+
+
+def _assemble(variants, uf, log, counts):
+    groups = collections.defaultdict(list)
+    for key, v in variants.items():
+        groups[uf.find(key)].append(v)
+    identities, out_variants, out_usages = [], [], []
+    vid = {}
+    for members in sorted(groups.values(), key=lambda m: min(str(v["key"]) for v in m)):
+        members.sort(key=lambda v: str(v["key"]))
+        iid = len(identities) + 1
+        for v in members:
+            vid[v["key"]] = len(out_variants) + 1
+            out_variants.append(
+                {
+                    "id": vid[v["key"]],
+                    "identity_id": iid,
+                    "name": v["name"],
+                    "norm_key": v["norm_key"],
+                    "prose": v["side"]["prose"],
+                    "editions": {e for e in v["editions"] if e},
+                    "source_kind": v["source_kind"],
+                    "source_ref": v["source_ref"],
+                }
+            )
+            for u in v["usages"]:
+                out_usages.append(
+                    {
+                        **u,
+                        "id": len(out_usages) + 1,
+                        "variant_id": vid[v["key"]],
+                        "needs_review": u.get("needs_review", False),
+                    }
+                )
+        canon, src = _canonical(members)
+        uma = next((v["key"][2] for v in members if v["key"][1] == "uma"), None)
+        identities.append(
+            {
+                "id": iid,
+                "name": canon["name"],
+                "is_uma": uma is not None,
+                "uma_game_id": uma,
+                "canonical_variant_id": vid[canon["key"]],
+                "canonical_source": src,
+            }
+        )
+    merge_log = [{**m, "a": vid[m["a"]], "b": vid.get(m["b"])} for m in log]
+    counts.update(identities=len(identities), variants=len(out_variants), usages=len(out_usages))
+    return {
+        "identities": identities,
+        "variants": out_variants,
+        "usages": out_usages,
+        "merge_log": merge_log,
+        "counts": dict(counts),
+    }
+
+
+def build_from_disk(data_dir, verdicts_path):
+    usages, families, names = load_corpus(data_dir)
+    fam_words = family_words(names)
+    return build(usages, families, fam_words, load_verdicts(verdicts_path, fam_words))
+
+
+def default_data_dir():
+    return os.environ.get("PF2_DATA_DIR", "")
