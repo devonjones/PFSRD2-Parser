@@ -1,4 +1,17 @@
-from pfsrd2.ability_identity import ability_to_raw_json, compute_identity_hash, normalize_text
+import json
+from pathlib import Path
+
+from pfsrd2.ability_identity import (
+    ability_prose,
+    ability_to_raw_json,
+    compute_identity_hash,
+    is_short_form,
+    jaccard,
+    mechanics_veto,
+    normalise_prose,
+    normalize_text,
+    route,
+)
 
 
 class TestNormalizeText:
@@ -163,18 +176,6 @@ class TestAbilityToRawJson:
 
 
 # --- Same-name identity scoring (PFSRD2-Parser-xr73) ---------------------------
-
-import json  # noqa: E402
-from pathlib import Path  # noqa: E402
-
-from pfsrd2.ability_identity import (  # noqa: E402
-    ability_prose,
-    is_short_form,
-    jaccard,
-    mechanics_veto,
-    normalise_prose,
-    route,
-)
 
 PAIRS = json.loads((Path(__file__).parent / "fixtures" / "xr73_identity_pairs.json").read_text())
 FAM = frozenset(PAIRS["family_words"])

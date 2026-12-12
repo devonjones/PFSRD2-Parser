@@ -87,6 +87,26 @@ class TestCanonicalRules:
         assert a == identity_of(plan, "Graveknight Warmaster", "rejuvenation")
         assert canonical_prose(plan, a) == "Remastered text."
 
+    def test_r1_between_two_remastered_family_copies_the_newer_wins(self):
+        fams = {
+            **family("Graveknight", 423, {"Rejuvenation": "Older text."}, alternate=500),
+            **family("Graveknight", 500, {"Rejuvenation": "Newer text."}, alternate=423),
+        }
+        plan = build([usage("Korog", "Rejuvenation", "", 5, family=423)], fams, FAM, {})
+        assert canonical_prose(plan, identity_of(plan, "Korog", "rejuvenation")) == "Newer text."
+
+    def test_one_wording_used_in_two_families_joins_both(self):
+        fams = {
+            **family("Clockwork", 10, {"Wind-Up": WIND_UP}),
+            **family("Clockwork Beasts", 20, {"Wind-Up": WIND_UP + " Really."}),
+        }
+        us = [
+            usage("A", "Wind-Up", "24 hours, DC 26, standby", 1, family=10),
+            usage("B", "Wind-Up", "24 hours, DC 26, standby", 2, family=20),
+        ]
+        plan = build(us, fams, FAM, {})
+        assert len(plan["identities"]) == 1
+
     def test_r3_short_form_without_family_needs_review(self):
         plan = build([usage("Lich", "Siphon Life", "DC 34", 1)], {}, FAM, {})
         assert plan["usages"][0]["needs_review"]
@@ -144,6 +164,15 @@ def test_close_wording_auto_merges_without_a_verdict():
     assert identity_of(plan, "A", "trackless") == identity_of(plan, "B", "trackless")
     assert plan["counts"]["auto_merge"] == 2
     assert {m["method"] for m in plan["merge_log"]} == {"auto"}
+    ids = {v["id"] for v in plan["variants"]}
+    assert all({m["a"], m["b"]} == ids for m in plan["merge_log"])
+
+
+def test_a_short_form_is_never_a_long_forms_nearest():
+    plan = build(
+        [usage("A", "Trackless", TRACKLESS, 1), usage("B", "Trackless", "DC 34", 2)], {}, FAM, {}
+    )
+    assert [m["verdict"] for m in plan["merge_log"]] == ["review"]
 
 
 def test_tied_nearest_prefers_the_candidate_with_a_verdict():
@@ -271,7 +300,13 @@ def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
     _write(tmp_path / "monster_families" / "hodags.json", fam)
     usages, families, names = load_corpus(str(tmp_path))
     assert sorted(u["creature"] for u in usages) == ["Guard", "Hodag"]
-    assert next(u for u in usages if u["creature"] == "Hodag")["family_aonid"] == 9
+    hodag = next(u for u in usages if u["creature"] == "Hodag")
+    assert (hodag["family_aonid"], hodag["aonid"], hodag["edition"], hodag["level"]) == (
+        9,
+        1,
+        "remastered",
+        2,
+    )
     assert "Swarmling" in names  # non-creature names still feed family_words
     assert families[9]["alternate_aonid"] == 8 and list(families[9]["abilities"]) == ["trackless"]
 
@@ -380,6 +415,17 @@ def _rows(conn):
     return {
         t: conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in TABLES
     }  # noqa: S608
+
+
+def test_a_failed_replace_keeps_the_old_rows():
+    plan = build([usage("A", "Trackless", "The DCs to Track it rise by 10.", 1)], {}, FAM, {})
+    conn = sqlite3.connect(":memory:")
+    replace_identity_tables(conn, plan)
+    first = _rows(conn)
+    broken = {**plan, "usages": [{k: v for k, v in plan["usages"][0].items() if k != "slot"}]}
+    with pytest.raises(KeyError):
+        replace_identity_tables(conn, broken)
+    assert _rows(conn) == first
 
 
 def test_replacing_twice_gives_identical_rows():

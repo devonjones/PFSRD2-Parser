@@ -57,9 +57,9 @@ def load_corpus(data_dir):
                 {
                     "creature": d["name"],
                     "creature_game_id": d["game-id"],
-                    "aonid": d.get("aonid"),
-                    "edition": d.get("edition"),
-                    "level": ct.get("level"),
+                    "aonid": d["aonid"],
+                    "edition": d["edition"],
+                    "level": ct["level"],
                     "family_aonid": fam,
                     "slot": f"{n}:{category}",
                     "name": ab["name"].lower(),
@@ -73,7 +73,7 @@ def load_corpus(data_dir):
         alt = (d.get("alternate_link") or {}).get("aonid")
         families[d["aonid"]] = {
             "name": d["name"],
-            "edition": d.get("edition"),
+            "edition": d["edition"],
             "alternate_aonid": alt,
             "abilities": {
                 ab["name"].lower(): ab for ab in _walk_all_abilities(d.get("sections", []))
@@ -118,7 +118,8 @@ class _UnionFind(dict):
 
 
 def _variants(usages, families, fam_words):
-    """key -> variant; key = (name, "creature"|"uma"..., norm_key) | (name, "family", aonid)."""
+    """key -> variant. Keys: (name, "creature", norm), (name, "uma", game-id, norm),
+    (name, "family", aonid)."""
     variants = {}
     for u in usages:
         norm = normalise_prose(u["prose"], u["creature"], fam_words)
@@ -169,7 +170,8 @@ def _fixed_unions(variants, families, uf):
 
 
 def build(usages, families, fam_words, verdicts):
-    """Pure: return the plan (identities, variants, usages, merge_log) and counts."""
+    """Return the plan (identities, variants, usages, merge_log) and counts.
+    Marks needs_review on the input usages it sends to review."""
     variants = _variants(usages, families, fam_words)
     uf, log, counts = _UnionFind(), [], collections.Counter()
     for key in variants:
@@ -181,11 +183,11 @@ def build(usages, families, fam_words, verdicts):
             by_name[v["name"]].append(v)
     ctx = {"variants": variants, "verdicts": verdicts, "fam_words": fam_words}
     name_only = []
-    for name, vs in by_name.items():
+    for vs in by_name.values():
         pool = [v for v in vs if not is_short_form(v["side"]["prose"])]
         words = {id(v): content_words(v["norm_key"]) for v in pool}
         for v in vs:
-            outcome = _place(v, name, pool, words, ctx, uf, log)
+            outcome = _place(v, pool, words, ctx, uf, log)
             if outcome == "name_only":
                 name_only.append(v)  # decided once every texted variant has its identity
             elif outcome:
@@ -194,8 +196,9 @@ def build(usages, families, fam_words, verdicts):
     return _assemble(variants, uf, log, counts)
 
 
-def _place(v, name, pool, words, ctx, uf, log):
+def _place(v, pool, words, ctx, uf, log):
     """Decide one creature variant; return the count it falls under (or None)."""
+    name = v["name"]
     fam_keys = sorted(
         {
             (name, "family", u["family_aonid"])
@@ -290,7 +293,7 @@ def _canonical(members):
     src = "uma" if any(v["key"][1] == "uma" for v in members) else "instance"
 
     def newest(v):  # R4: a remastered usage with the highest AoN id
-        return max((u["edition"] == "remastered", u["aonid"] or 0) for u in v["usages"])
+        return max((u["edition"] == "remastered", u["aonid"]) for u in v["usages"])
 
     return max(members, key=newest), src
 
