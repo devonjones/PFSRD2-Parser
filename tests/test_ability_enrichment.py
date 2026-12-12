@@ -4,12 +4,14 @@ import json
 
 import pytest
 
+from pfsrd2 import ability_enrichment as ae
 from pfsrd2.ability_enrichment import (
     _get_creature_metadata,
     _walk_abilities,
     ability_enrichment_pass,
 )
 from pfsrd2.ability_identity import (
+    ability_to_raw_json,
     compute_identity_hash,
 )
 from pfsrd2.sql.enrichment import (
@@ -18,6 +20,7 @@ from pfsrd2.sql.enrichment import (
     fetch_ability_by_hash,
     fetch_creatures_for_ability,
     get_enrichment_db_connection,
+    mark_stale,
     update_enriched_json,
 )
 
@@ -579,10 +582,6 @@ class TestDriftClassification:
         """PFSRD2-Parser-xr73: creatures sharing a never-enriched record with
         different mechanics flipped it stale on every parse. With no
         enriched_json there is nothing to invalidate: refresh the raw only."""
-        from pfsrd2 import ability_enrichment as ae
-        from pfsrd2.ability_identity import ability_to_raw_json, compute_identity_hash
-        from pfsrd2.sql.enrichment import fetch_ability_by_hash, get_enrichment_db_connection
-
         monkeypatch.setattr(ae, "_inline_enrich", False)
         conn = get_enrichment_db_connection(db_path=":memory:")
         try:
@@ -606,14 +605,6 @@ class TestDriftClassification:
 
     def test_unenriched_record_keeps_existing_stale_flag(self, monkeypatch):
         """The guard only stops NEW staling; a flag already set is not cleared."""
-        from pfsrd2 import ability_enrichment as ae
-        from pfsrd2.ability_identity import compute_identity_hash
-        from pfsrd2.sql.enrichment import (
-            fetch_ability_by_hash,
-            get_enrichment_db_connection,
-            mark_stale,
-        )
-
         monkeypatch.setattr(ae, "_inline_enrich", False)
         conn = get_enrichment_db_connection(db_path=":memory:")
         try:
@@ -631,9 +622,6 @@ class TestDriftClassification:
 
     def test_creature_pass_unenriched_mechanics_drift_does_not_stale(self, monkeypatch):
         """Same guard on the creature path (ability_enrichment_pass)."""
-        from pfsrd2 import ability_enrichment as ae
-        from pfsrd2.sql.enrichment import get_enrichment_db_connection
-
         monkeypatch.setattr(ae, "_inline_enrich", False)
         conn = get_enrichment_db_connection(db_path=":memory:")
         try:
@@ -649,6 +637,22 @@ class TestDriftClassification:
             row = fetch_ability_by_hash(conn.cursor(), compute_identity_hash(a))
             assert row["enriched_json"] is None
             assert row["stale"] == 0
+            assert row["raw_json"] == ability_to_raw_json(b)
+        finally:
+            conn.close()
+
+    def test_unenriched_drift_still_retries_inline_enrichment(self, monkeypatch):
+        """Not staling must not starve the record: the parse path re-tries
+        inline enrichment on any record without enriched_json."""
+        calls = []
+        monkeypatch.setattr(ae, "_try_inline_enrich", lambda curs, aid, raw: calls.append(aid))
+        conn = get_enrichment_db_connection(db_path=":memory:")
+        try:
+            ae._enrich_abilities(list(self._struct([])["abilities_holder"]), conn)
+            ae._enrich_abilities(list(self._errata()), conn)
+            assert len(calls) == 2
+            h = compute_identity_hash(self._errata()[0])
+            assert fetch_ability_by_hash(conn.cursor(), h)["stale"] == 0
         finally:
             conn.close()
 

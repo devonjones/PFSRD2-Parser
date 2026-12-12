@@ -108,9 +108,10 @@ def mark_stale(curs, ability_id, new_raw_json):
 def refresh_raw_json(curs, ability_id, new_raw_json):
     """Update raw_json WITHOUT marking stale.
 
-    Used when the identity hash still matches: identity fields are
-    unchanged, so existing enrichment remains valid — only non-identity
-    bytes (links, whitespace) drifted. Marking stale here caused permanent
+    Used when the drift cannot invalidate enrichment (see
+    ability_enrichment._reconcile_raw_drift): either only links/whitespace
+    drifted, so existing enrichment remains valid, or the record has no
+    enriched_json to invalidate. Marking stale here caused permanent
     oscillation when two sources (e.g. legacy + remastered family files)
     share a record but differ in link targets: each parse re-staled the
     record with its own bytes, disabling enrichment merge for both."""
