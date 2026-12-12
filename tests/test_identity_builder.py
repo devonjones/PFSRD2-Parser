@@ -479,6 +479,21 @@ def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, m
     assert [c["reason"] for c in json.loads(out.read_text())] == ["second"]
 
 
+def test_compactor_folds_every_judged_file_and_stamps_the_date(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "committed.json"
+    _write(data_dir / "j1.json", [_judged("split")])
+    _write(data_dir / "j2.json", [{**_judged("merge"), "name": "other"}])
+    files = [str(data_dir / "j1.json"), str(data_dir / "j2.json")]
+    argv = ["x", *files, "--data-dir", str(data_dir / "data"), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-01-02"])
+    cli.main()
+    assert [(c["name"], c["date"]) for c in json.loads(out.read_text())] == [
+        ("dread gaze", "2026-01-02"),
+        ("other", "2026-01-02"),
+    ]
+
+
 def test_compactor_starts_a_missing_verdicts_file(data_dir, monkeypatch):
     cli = _load_compactor()
     out = data_dir / "new.json"
