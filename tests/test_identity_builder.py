@@ -1,4 +1,4 @@
-"""Identity builder (PFSRD2-Parser-xr73): rules R1-R7, the tables and the CLI."""
+"""Identity builder (PFSRD2-Parser-xr73): rules R1-R9, the tables and the CLI."""
 
 import gzip
 import importlib.machinery
@@ -274,6 +274,58 @@ def test_r7_exclusion_leaves_a_creature_ability_of_the_same_name_scored():
     us = [usage("A", "Weaknesses", VULN, 1), usage("B", "Weaknesses", VULN + " Always.", 2)]
     plan = build(us, {}, FAM, {})
     assert identity_of(plan, "A", "weaknesses") == identity_of(plan, "B", "weaknesses")
+
+
+TWIN_A = "Alpha beta gamma delta epsilon zeta eta theta."
+TWIN_B = "Alpha beta gamma delta iota kappa lambda mu."
+
+
+def test_r9_joins_clusters_that_never_met_as_nearest_neighbours():
+    # each text's nearest is its own twin, so only the identity pass compares A with B
+    us = [
+        usage("A1", "Odd", TWIN_A, 1),
+        usage("A2", "Odd", TWIN_A + " Always.", 2),
+        usage("B1", "Odd", TWIN_B, 3),
+        usage("B2", "Odd", TWIN_B + " Always.", 4),
+    ]
+    plan = build(us, {}, FAM, {})
+    assert plan["counts"]["cluster_auto_merge"] == 1
+    assert len({identity_of(plan, c, "odd")["id"] for c in ("A1", "A2", "B1", "B2")}) == 1
+
+
+def test_r9_leaves_an_excluded_family_entry_out_of_the_identity_pass():
+    fams = family("Ghoul", 10, {"Weaknesses": VULN})
+    plan = build([usage("A", "Weaknesses", VULN + " Always.", 1)], fams, FAM, {})
+    assert "cluster_auto_merge" not in plan["counts"]
+    assert len({v["identity_id"] for v in plan["variants"]}) == 2
+
+
+CHAIN = {
+    "A": "Alpha beta gamma delta epsilon zeta.",
+    "B": "Alpha beta gamma delta iota kappa.",
+    "C": "Alpha beta gamma iota kappa lambda.",
+}
+
+
+def _chain_plan(verdicts):
+    us = [usage(c, "Odd", t, n) for n, (c, t) in enumerate(CHAIN.items())]
+    return build(us, {}, FAM, verdicts)
+
+
+def test_r8_without_a_split_a_chain_joins_both_ends():
+    plan = _chain_plan({})
+    assert len({identity_of(plan, c, "odd")["id"] for c in CHAIN}) == 1
+    assert "blocked" not in plan["counts"]
+
+
+def test_r8_a_split_verdict_blocks_the_chain_and_the_middle_goes_to_its_nearer_side():
+    norm = {v["prose"]: v["norm_key"] for v in _chain_plan({})["variants"]}
+    pair = frozenset(norm_hash(norm[CHAIN[c]]) for c in "AC")
+    plan = _chain_plan({("odd", pair): ("split", "different", "m")})
+    ident = {c: identity_of(plan, c, "odd")["id"] for c in CHAIN}
+    assert ident["B"] == ident["C"] != ident["A"]  # B-C (0.71) outranks A-B (0.5)
+    assert plan["counts"]["blocked"] >= 1
+    assert "blocked" in {m["verdict"] for m in plan["merge_log"]}
 
 
 def test_a_usage_naming_a_missing_family_fails_loudly():
@@ -865,9 +917,8 @@ with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
 CHAINED = {"gold-48"}
 # labelled the same ability but split today; the over-split audit decides them
 OVER_SPLIT = {
-    *(f"gold-{n}" for n in (4, 6, 9, 11, 12, 15, 21, 24, 26, 34, 39, 41, 42, 43, 45, 47)),
-    *(f"gold-{n}" for n in (49, 50, 52, 54, 55, 61, 62, 63)),
-    *(f"heldout-{n}" for n in (5, 6, 10, 11, 13, 20, 24, 25, 33)),
+    *(f"gold-{n}" for n in (6, 9, 11, 12, 15, 21, 24, 47)),
+    *(f"heldout-{n}" for n in (5, 6, 10, 13, 25)),
 }
 KNOWN = {**dict.fromkeys(CHAINED, "PFSRD2-Parser-lu4n"), **dict.fromkeys(OVER_SPLIT, "over-split")}
 
