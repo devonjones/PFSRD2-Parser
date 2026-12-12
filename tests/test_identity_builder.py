@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from pfsrd2.ability_identity import ability_prose
-from pfsrd2.identity_builder import build
+from pfsrd2.identity_builder import build, load_corpus, load_verdicts
 from pfsrd2.sql.enrichment.identity import TABLES, replace_identity_tables
 
 FAM = frozenset({"dragon", "graveknight", "clockwork"})
@@ -126,6 +126,43 @@ GAZE = "The hag gazes upon a creature, afflicting it with doom, with a result de
 DEMORALIZE = "The griffon turns its head to stare down the triggering creature and attempts to Demoralize it."
 
 
+def test_r1_links_family_copies_even_with_no_creature_using_them():
+    fams = {
+        **family("Graveknight", 500, {"Rejuvenation": "Legacy words."}, "legacy", 423),
+        **family("Graveknight", 423, {"Rejuvenation": "New words."}, "remastered", 500),
+    }
+    plan = build([], fams, FAM, {})
+    assert len({v["identity_id"] for v in plan["variants"]}) == 1
+
+
+TRACKLESS = "The DCs of checks to Track the creature are increased by 10."
+
+
+def test_close_wording_auto_merges_without_a_verdict():
+    us = [usage("A", "Trackless", TRACKLESS, 1), usage("B", "Trackless", TRACKLESS + " Always.", 2)]
+    plan = build(us, {}, FAM, {})
+    assert identity_of(plan, "A", "trackless") == identity_of(plan, "B", "trackless")
+    assert plan["counts"]["auto_merge"] == 2
+    assert {m["method"] for m in plan["merge_log"]} == {"auto"}
+
+
+def test_tied_nearest_prefers_the_candidate_with_a_verdict():
+    # B and C have the same content words, so they tie as A's nearest; only (A, C)
+    # was judged. Sorted by key B comes first, so ignoring verdicts would queue A.
+    us = [
+        usage("A", "Odd", "Alpha beta gamma delta epsilon zeta.", 1),
+        usage("B", "Odd", "Alpha omega psi chi phi upsilon.", 2),
+        usage("C", "Odd", "Upsilon phi chi psi omega alpha.", 3),
+    ]
+    by_prose = {v["prose"]: v["norm_key"] for v in build(us, {}, FAM, {})["variants"]}
+    norm = {u["creature"]: by_prose[u["prose"]] for u in us}
+    assert norm["B"] < norm["C"]
+    verdicts = {("odd", frozenset((norm["A"], norm["C"]))): ("merge", "same", "m")}
+    plan = build(us, {}, FAM, verdicts)
+    assert identity_of(plan, "A", "odd") == identity_of(plan, "C", "odd")
+    assert "queued" not in plan["counts"] and plan["counts"]["llm_merge"] == 1
+
+
 class TestJudgedPairs:
     def _plan(self, verdicts):
         us = [
@@ -202,6 +239,143 @@ def test_uma_usages_share_the_uma_identity():
     )
 
 
+def _write(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj))
+
+
+def _creature(name, kind="creature", family_aonid=None, text="The DCs to Track it rise by 10."):
+    ct = {"level": 2, **({"family": {"aonid": family_aonid}} if family_aonid else {})}
+    ab = {"name": "Trackless", "subtype": "ability", "text": text}
+    return {
+        "type": kind,
+        "name": name,
+        "game-id": f"g-{name}",
+        "aonid": 1,
+        "edition": "remastered",
+        "stat_block": {"creature_type": ct, "defense": {"automatic_abilities": [ab]}},
+    }
+
+
+def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
+    _write(tmp_path / "monsters" / "b" / "hodag.json", _creature("Hodag", family_aonid=9))
+    _write(tmp_path / "npcs" / "x" / "guard.json", _creature("Guard"))
+    _write(tmp_path / "monsters" / "b" / "page.json", {"type": "other", "name": "Swarmling"})
+    fam = {
+        "name": "Hodags",
+        "aonid": 9,
+        "edition": "remastered",
+        "alternate_link": {"aonid": 8},
+        "sections": [{"abilities": [{"name": "Trackless", "subtype": "ability", "text": "t."}]}],
+    }
+    _write(tmp_path / "monster_families" / "hodags.json", fam)
+    usages, families, names = load_corpus(str(tmp_path))
+    assert sorted(u["creature"] for u in usages) == ["Guard", "Hodag"]
+    assert next(u for u in usages if u["creature"] == "Hodag")["family_aonid"] == 9
+    assert "Swarmling" in names  # non-creature names still feed family_words
+    assert families[9]["alternate_aonid"] == 8 and list(families[9]["abilities"]) == ["trackless"]
+
+
+def test_load_corpus_refuses_an_empty_tree(tmp_path):
+    with pytest.raises(AssertionError, match="no creatures"):
+        load_corpus(str(tmp_path))
+
+
+def _verdict(verdict, reason="r"):
+    return {
+        "name": "dread gaze",
+        "verdict": verdict,
+        "reason": reason,
+        "model": "m",
+        "a": {"creature": "Sea Hag", "prose": GAZE},
+        "nearest": {"creature": "Griffon", "prose": DEMORALIZE},
+    }
+
+
+def test_load_verdicts_keys_both_sides_and_skips_automatic_entries(tmp_path):
+    path = tmp_path / "v.json"
+    _write(path, [_verdict("split", "gaze vs Demoralize"), _verdict("merge", reason=None)])
+    got = load_verdicts(str(path), FAM)
+    plan = build(
+        [usage("Sea Hag", "Dread Gaze", GAZE, 1), usage("Griffon", "Dread Gaze", DEMORALIZE, 2)],
+        {},
+        FAM,
+        {},
+    )
+    key = ("dread gaze", frozenset(v["norm_key"] for v in plan["variants"]))
+    assert got == {key: ("split", "gaze vs Demoralize", "m")}
+
+
+def test_load_verdicts_refuses_an_unknown_verdict(tmp_path):
+    path = tmp_path / "v.json"
+    _write(path, [_verdict("Merge")])
+    with pytest.raises(AssertionError, match="unknown verdict"):
+        load_verdicts(str(path), FAM)
+
+
+def test_rows_land_in_the_right_columns():
+    plan = {
+        "identities": [
+            {
+                "id": 1,
+                "name": "grab",
+                "is_uma": True,
+                "uma_game_id": "u",
+                "canonical_variant_id": 2,
+                "canonical_source": "uma",
+            }
+        ],
+        "variants": [
+            {
+                "id": 2,
+                "identity_id": 1,
+                "name": "grab",
+                "norm_key": "nk",
+                "prose": "p",
+                "editions": {"remastered", "legacy"},
+                "source_kind": "creature",
+                "source_ref": None,
+            }
+        ],
+        "usages": [
+            {
+                "id": 3,
+                "variant_id": 2,
+                "creature_game_id": "g",
+                "creature": "Hodag",
+                "aonid": 7,
+                "edition": "legacy",
+                "level": 4,
+                "slot": "0:automatic",
+                "needs_review": True,
+                "ab": {"name": "Grab"},
+            }
+        ],
+        "merge_log": [
+            {
+                "a": 2,
+                "b": None,
+                "score": 0.5,
+                "method": "llm",
+                "model": "M",
+                "reason": "R",
+                "verdict": "split",
+            }
+        ],
+    }
+    conn = sqlite3.connect(":memory:")
+    replace_identity_tables(conn, plan)
+    rows = _rows(conn)
+    assert rows["ability_identity"] == [(1, "grab", 1, "u", 2, "uma")]
+    assert rows["ability_variant"] == [
+        (2, 1, "grab", "nk", "p", '["legacy", "remastered"]', "creature", None)
+    ]
+    assert rows["ability_usage"] == [
+        (3, 2, "g", "Hodag", 7, "legacy", 4, "0:automatic", "aon", 1, '{"name": "Grab"}')
+    ]
+    assert rows["merge_log"] == [(1, 2, None, 0.5, "llm", "M", "R", "split")]
+
+
 def _rows(conn):
     return {
         t: conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in TABLES
@@ -250,6 +424,8 @@ def data_dir(tmp_path):
     }
     (tmp_path / "data" / "monsters" / "b").mkdir(parents=True)
     (tmp_path / "data" / "monsters" / "b" / "hodag.json").write_text(json.dumps(creature))
+    fam = {"name": "Hodags", "aonid": 9, "edition": "remastered", "sections": []}
+    _write(tmp_path / "data" / "monster_families" / "hodags.json", fam)
     (tmp_path / "verdicts.json").write_text("[]")
     return tmp_path
 
@@ -323,6 +499,19 @@ def test_cli_refuses_a_store_failing_integrity_check(data_dir, monkeypatch):
         .fetchone()[0]
         == 0
     )
+
+
+def test_cli_refuses_a_missing_store_and_creates_nothing(data_dir, monkeypatch):
+    with pytest.raises(SystemExit, match="no enrichment DB"):
+        _run(monkeypatch, data_dir)
+    assert not any(p.name.startswith("e.db") for p in data_dir.iterdir())
+
+
+def test_cli_needs_a_data_dir(monkeypatch):
+    monkeypatch.delenv("PF2_DATA_DIR", raising=False)
+    monkeypatch.setattr(sys, "argv", ["x", "--verdicts", "v.json", "--dry-run"])
+    with pytest.raises(SystemExit, match="PF2_DATA_DIR is unset"):
+        _load_cli().main()
 
 
 def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):

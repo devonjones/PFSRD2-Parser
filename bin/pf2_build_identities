@@ -10,6 +10,7 @@ transaction, so running it twice gives the same rows (PFSRD2-Parser-xr73).
 import argparse
 import datetime
 import json
+import os
 import sqlite3
 import sys
 
@@ -19,6 +20,8 @@ from pfsrd2.sql.enrichment.identity import replace_identity_tables
 
 
 def backup_after_integrity_check(db_path):
+    if not os.path.isfile(db_path):  # sqlite3.connect would create an empty store
+        sys.exit(f"no enrichment DB at {db_path}; nothing written")
     conn = sqlite3.connect(db_path)
     try:
         result = conn.execute("PRAGMA integrity_check").fetchone()[0]
@@ -43,7 +46,7 @@ def main():
     p.add_argument(
         "--verdicts",
         required=True,
-        help="judge verdicts JSON (see docs in pfsrd2/identity_builder.py)",
+        help="judge verdicts JSON (format: load_verdicts in pfsrd2/identity_builder.py)",
     )
     p.add_argument("--db", default=None, help="enrichment DB (default ~/.pfsrd2/enrichment.db)")
     p.add_argument("--dry-run", action="store_true", help="print counts only; open no database")

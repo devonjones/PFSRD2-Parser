@@ -275,8 +275,9 @@ def normalise_prose(prose, creature_name, fam_words):
     t = _NUM.sub("#", t).replace("*", "")
     t = _ATTACKS.sub("<atk>", " ".join(t.split()))
     t = _DAMAGE_TYPES.sub("<dt>", t)
-    # ponytail: strip(...'s) also eats a trailing 's' (plural folding, crude); kept
-    # byte-identical to the measured experiment so recorded verdicts still match.
+    # ponytail: strip(...'s) eats an 's' at either end (plural folding, crude:
+    # 'swarm' -> 'warm', so swarm is never masked); kept byte-identical to the
+    # measured experiment so recorded verdicts still match.
     return " ".join("<c>" if w.strip(".,;:()'’s") in fam_words else w for w in t.split())
 
 
