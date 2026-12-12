@@ -411,6 +411,47 @@ def _load_compactor():
     return module
 
 
+def test_committed_hashes_are_sha256_prefixes():
+    # changing the hash invalidates every committed verdict
+    assert norm_hash("claws rend") == "5ddeb2c33ed85039"
+
+
+def test_build_from_disk_applies_the_committed_verdicts_by_default(data_dir, monkeypatch):
+    import pfsrd2.identity_builder as ib
+
+    asked = []
+    monkeypatch.setattr(ib, "get_data", lambda name: asked.append(name) or [])
+    ib.build_from_disk(str(data_dir / "data"))
+    assert asked == [VERDICTS_FILE]
+
+
+def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "committed.json"
+
+    def run(reason):
+        _write(data_dir / "judged.json", [_judged("split", reason)])
+        argv = ["x", str(data_dir / "judged.json"), "--data-dir", str(data_dir / "data")]
+        monkeypatch.setattr(sys, "argv", argv + ["--out", str(out), "--date", "d"])
+        cli.main()
+
+    run("first")
+    [c] = json.loads(out.read_text())
+    out.write_text(cli.dumps([{**c, "a": c["b"], "b": c["a"]}]))
+    run("second")
+    assert [c["reason"] for c in json.loads(out.read_text())] == ["second"]
+
+
+def test_compactor_starts_a_missing_verdicts_file(data_dir, monkeypatch):
+    cli = _load_compactor()
+    out = data_dir / "new.json"
+    _write(data_dir / "judged.json", [_judged("split", "first")])
+    argv = ["x", str(data_dir / "judged.json"), "--data-dir", str(data_dir / "data")]
+    monkeypatch.setattr(sys, "argv", argv + ["--out", str(out), "--date", "d"])
+    cli.main()
+    assert [c["reason"] for c in json.loads(out.read_text())] == ["first"]
+
+
 def test_compactor_replaces_a_rejudged_pair_and_keeps_the_rest(data_dir, monkeypatch):
     cli = _load_compactor()
     out = data_dir / "committed.json"

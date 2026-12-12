@@ -1,7 +1,8 @@
 """Build ability identities from parsed creature JSON (PFSRD2-Parser-xr73, stage 0).
 
 Reads pfsrd2-data (creatures, NPCs, monster families) read-only and the judge
-verdicts committed in pfsrd2/data/identity_verdicts.json; never calls an LLM. Canonical-text rules (Devon, 2026-12-12):
+verdicts committed in pfsrd2/data/identity_verdicts.json; never calls an LLM.
+Canonical-text rules (Devon, 2026-12-12):
 
 R1  An ability a monster family defines takes the family text as its canonical
     prose, edition-matched (legacy and remastered family copies are one identity).
