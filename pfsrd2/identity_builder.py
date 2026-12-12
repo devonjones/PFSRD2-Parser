@@ -25,7 +25,11 @@ R8  A split verdict is a cannot-link: no scored merge may put its two texts in o
     a chain stays with the side it is nearer to.
 R9  After placement, each name's identities are compared with each other through
     their canonical texts, so clusters that never met as nearest neighbours are
-    still scored. Their merges also obey R8.
+    still scored. Their merges also obey R8, and a pair R8 already keeps apart is
+    not scored.
+R10 Riders (on-fail effects, persistent damage, "if already affected" escalations)
+    and area shape (cone, line, burst, radius) are parameters (Devon, 2026-12-12):
+    pairs are routed on parameter_view, which drops riders and masks the shape.
 """
 
 import collections
@@ -43,6 +47,7 @@ from pfsrd2.ability_identity import (
     is_short_form,
     jaccard,
     normalise_prose,
+    parameter_view,
     route,
 )
 from pfsrd2.data import get_data
@@ -258,6 +263,7 @@ def build(usages, families, fam_words, verdicts):
         "cannot": _cannot_links(verdicts),
         "hashes": _root_hashes(variants, uf),
         "edges": [],
+        "uf": uf,
     }
     _place_families(variants, ctx, uf, log, counts)
     by_name = collections.defaultdict(list)
@@ -345,11 +351,13 @@ def _score(v, others, words, ctx, log):
 def _judge_pair(a, b, ctx, log):
     """Route a same-name pair: propose a merge (applied later by _apply_edges), or log
     the split or the queued pair. Return the count it falls under."""
-    decision, j, _veto = route(a["side"], b["side"], ctx["fam_words"])
+    decision, j, _veto = route(_view(a["side"]), _view(b["side"]), ctx["fam_words"])
     if decision == "merge":
         ctx["edges"].append((j, a["key"], b["key"], "auto", None, None))
         return "auto_merge"
     got = ctx["verdicts"].get(_pair_key(a["name"], a, b))
+    if got is None and _kept_apart(a["key"], b["key"], ctx):
+        return "kept_apart"  # R8 already answers it: nothing to ask the judge
     if got is None:
         log.append(_entry(a["key"], b["key"], j, "llm", "queued"))
         return "queued"
@@ -359,6 +367,12 @@ def _judge_pair(a, b, ctx, log):
     else:
         log.append(_entry(a["key"], b["key"], j, "llm", verdict, model, reason))
     return f"llm_{verdict}"
+
+
+def _view(side):
+    """R10's view of a side; a text that is all rider keeps its own words."""
+    view = parameter_view(side["prose"])
+    return side if is_short_form(view) else {**side, "prose": view}
 
 
 def _apply_edges(ctx, uf, log, counts):
@@ -380,12 +394,21 @@ def _link(a, b, ctx, uf, force=False):
     ra, rb = uf.find(a), uf.find(b)
     if ra == rb:
         return True
-    ha, hb = ctx["hashes"][ra], ctx["hashes"][rb]
-    if not force and any(ctx["cannot"].get((a[0], h), frozenset()) & hb for h in ha):
+    if not force and _kept_apart(a, b, ctx):
         return False
+    ha, hb = ctx["hashes"][ra], ctx["hashes"][rb]
     uf.union(a, b)
     ctx["hashes"][uf.find(a)] = ha | hb
     return True
+
+
+def _kept_apart(a, b, ctx):
+    """R8: a split verdict separates a text of a's identity from one of b's."""
+    ra, rb = ctx["uf"].find(a), ctx["uf"].find(b)
+    hb = ctx["hashes"][rb]
+    return ra != rb and any(
+        ctx["cannot"].get((a[0], h), frozenset()) & hb for h in ctx["hashes"][ra]
+    )
 
 
 def _cannot_links(verdicts):

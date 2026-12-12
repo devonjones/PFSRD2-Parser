@@ -11,7 +11,7 @@ import sys
 import pytest
 
 import pfsrd2.identity_builder as ib
-from pfsrd2.ability_identity import ability_prose, family_words
+from pfsrd2.ability_identity import ability_prose, family_words, route
 from pfsrd2.data import get_data
 from pfsrd2.identity_builder import (
     VERDICTS_FILE,
@@ -328,6 +328,55 @@ def test_r8_a_split_verdict_blocks_the_chain_and_the_middle_goes_to_its_nearer_s
     assert "blocked" in {m["verdict"] for m in plan["merge_log"]}
 
 
+def test_r8_a_pair_already_kept_apart_is_not_queued_for_the_judge():
+    texts = {
+        "X": "Alpha beta gamma delta epsilon zeta.",
+        "Y": "Alpha beta gamma delta epsilon zeta. Always.",
+        "Z": "Omega psi chi phi upsilon tau.",
+    }
+    us = [usage(c, "Odd", t, n) for n, (c, t) in enumerate(texts.items(), 1)]
+    norm = {v["prose"]: v["norm_key"] for v in build(us, {}, FAM, {})["variants"]}
+    pair = frozenset(norm_hash(norm[texts[c]]) for c in "XZ")
+    plan = build(us, {}, FAM, {("odd", pair): ("split", "different", "m")})
+    # R9 compares Y (the newest text of X+Y) with Z: no verdict, but X-Z already answers it
+    assert plan["counts"]["cluster_kept_apart"] == 1
+    assert "cluster_queued" not in plan["counts"]
+    assert identity_of(plan, "X", "odd") == identity_of(plan, "Y", "odd")
+    assert identity_of(plan, "Z", "odd") != identity_of(plan, "X", "odd")
+
+
+BREATH = (
+    "The beast breathes fire in a 30-foot cone that deals 6d6 fire damage (DC 20 basic Reflex"
+    " save). It can't use Breath Weapon again for 1d4 rounds."
+)
+BREATH_LINE = (
+    "The beast breathes fire in a 60-foot line that deals 6d6 fire damage (DC 20 basic Reflex"
+    " save). A creature that fails its save is also blinded for 1 round and dazzled until it"
+    " spends an action to wipe the soot from its eyes. It can't use Breath Weapon again for"
+    " 1d4 rounds."
+)
+
+
+def test_r10_shape_and_rider_differences_do_not_send_a_pair_to_the_judge():
+    a, b = usage("A", "Breath Weapon", BREATH, 1), usage("B", "Breath Weapon", BREATH_LINE, 2)
+    assert route(a, b, FAM)[0] == "judge"  # on the raw text, the shape vetoes a merge
+    plan = build([a, b], {}, FAM, {})
+    assert identity_of(plan, "A", "breath weapon") == identity_of(plan, "B", "breath weapon")
+    assert "queued" not in plan["counts"]
+
+
+def test_r10_a_text_that_is_all_rider_is_routed_on_its_own_words():
+    texts = {
+        "A": "A creature that fails its save is slowed 1 for 1 round by the clinging mud.",
+        "B": "A creature that fails its save is pushed 10 feet away by the howling gale.",
+    }
+    us = [usage(c, "Rider", t, n) for n, (c, t) in enumerate(texts.items(), 1)]
+    pair = frozenset(norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"])
+    plan = build(us, {}, FAM, {("rider", pair): ("merge", "same", "m")})
+    assert identity_of(plan, "A", "rider") == identity_of(plan, "B", "rider")
+    assert {m["score"] for m in plan["merge_log"]} != {None}
+
+
 def test_a_usage_naming_a_missing_family_fails_loudly():
     with pytest.raises(KeyError):
         build([usage("A", "Trackless", TRACKLESS, 1, family=99)], {}, FAM, {})
@@ -609,6 +658,14 @@ def test_compactor_refuses_contradictory_verdicts_in_one_batch():
     assert cli.merge([], [a, {**a}]) == [a]  # agreeing duplicates are fine
     with pytest.raises(AssertionError, match="contradictory"):
         cli.merge([], [a, {**a, "a": "2", "b": "1", "verdict": "split"}])
+
+
+def test_compactor_never_replaces_a_human_verdict():
+    cli = _load_compactor()
+    human = {"name": "n", "a": "1", "b": "2", "verdict": "split", "model": "human-gold"}
+    judged = {**human, "a": "2", "b": "1", "verdict": "merge", "model": "claude-sonnet-5-5"}
+    assert cli.merge([human], [judged]) == [human]
+    assert cli.merge([{**human, "model": "m"}], [judged]) == [judged]
 
 
 def test_compactor_replaces_a_committed_pair_even_with_sides_swapped(data_dir, monkeypatch):
@@ -913,14 +970,12 @@ def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):
 GOLD_DIR = os.path.join(os.path.dirname(__file__), "data")
 with open(os.path.join(GOLD_DIR, "identity_gold_pairs.json")) as _fp:
     GOLD_PAIRS = json.load(_fp)
-# single-linkage chaining: Horse and Hound each auto-merge with Scout (PFSRD2-Parser-lu4n)
-CHAINED = {"gold-48"}
 # labelled the same ability but split today; the over-split audit decides them
 OVER_SPLIT = {
-    *(f"gold-{n}" for n in (6, 9, 11, 12, 15, 21, 24, 47)),
+    *(f"gold-{n}" for n in (6, 9, 11, 12, 15, 21, 24)),
     *(f"heldout-{n}" for n in (5, 6, 10, 13, 25)),
 }
-KNOWN = {**dict.fromkeys(CHAINED, "PFSRD2-Parser-lu4n"), **dict.fromkeys(OVER_SPLIT, "over-split")}
+KNOWN = dict.fromkeys(OVER_SPLIT, "over-split")
 
 
 @pytest.fixture(scope="module")

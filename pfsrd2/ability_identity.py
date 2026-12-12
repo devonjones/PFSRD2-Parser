@@ -281,6 +281,30 @@ def normalise_prose(prose, creature_name, fam_words):
     return " ".join("<c>" if w.strip(".,;:()'’s") in fam_words else w for w in t.split())
 
 
+# Riders and area shape are parameters (Devon, 2026-12-12): an on-fail rider, a
+# persistent-damage add-on and an "if already affected" escalation, and cone, line,
+# burst or radius, never make two abilities different in kind.
+_RIDER = re.compile(
+    r"^(?:in addition, )?(?:on a (?:critical )?fail"
+    r"|if the (?:target|creature) (?:was|is) already"
+    r"|(?:(?:a|an|each|any|the) )?(?:creature|target|those)s?\b[^.]*?\b"
+    r"(?:fail|fails|failed|critically fails|takes? damage from)\b)"
+)
+_PERSISTENT = re.compile(r"\s+(?:and|plus)\s+\d+d\d+\s+persistent\s+\w+(?=\s+damage)")
+_AREA = re.compile(
+    r"\b(?:\d+-foot(?:-wide)?,?\s+(?:\d+-foot\s+)?)?(?:cone|line|burst|radius|emanation)s?\b"
+)
+_SENTENCE = re.compile(r"(?<=[.;])\s+")
+
+
+def parameter_view(prose):
+    """The prose with riders dropped and area shape masked, for deciding a pair:
+    what is left is what can make two abilities different in kind."""
+    kept = [s for s in _SENTENCE.split(prose) if not _RIDER.match(s.strip().lower())]
+    view = _AREA.sub("area", _PERSISTENT.sub("", " ".join(kept)))
+    return re.sub(r"\b([Aa]) area\b", r"\1n area", view)
+
+
 def content_words(normalised):
     return {w.strip(".,;:()|") for w in normalised.split()} - _STOP - {""}
 

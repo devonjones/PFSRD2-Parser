@@ -3,7 +3,7 @@
 
 Reads one or more judge output files (format: compact_verdicts in
 pfsrd2/identity_builder.py) and pfsrd2-data page names, and rewrites
-pfsrd2/data/identity_verdicts.json. A newly judged pair replaces a committed one.
+pfsrd2/data/identity_verdicts.json. A newly judged pair replaces a committed one, unless a human decided it.
 """
 
 import argparse
@@ -25,7 +25,7 @@ def _key(c):
 
 
 def merge(committed, new):
-    """New verdicts replace committed ones; two new verdicts on one pair must agree."""
+    """New verdicts replace committed judge ones; two new verdicts on one pair must agree."""
     by_key = {}
     for c in committed:
         assert by_key.setdefault(_key(c), c) is c, f"committed pair listed twice: {c!r}"
@@ -34,7 +34,10 @@ def merge(committed, new):
         seen = fresh.setdefault(_key(c), c)
         assert seen["verdict"] == c["verdict"], f"contradictory verdicts: {seen!r} vs {c!r}"
         fresh[_key(c)] = c
-    by_key.update(fresh)
+    # a human verdict (gold label or Devon's veto) is never overwritten by the judge
+    for k, c in fresh.items():
+        if not by_key.get(k, {}).get("model", "").startswith("human"):
+            by_key[k] = c
     return sorted(by_key.values(), key=lambda c: (c["name"], c["a"], c["b"]))
 
 
