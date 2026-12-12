@@ -750,6 +750,13 @@ def test_cli_needs_a_data_dir(monkeypatch):
         _load_cli().main()
 
 
+def test_compactor_needs_a_data_dir(monkeypatch):
+    monkeypatch.delenv("PF2_DATA_DIR", raising=False)
+    monkeypatch.setattr(sys, "argv", ["x", "judged.json"])
+    with pytest.raises(SystemExit, match="PF2_DATA_DIR is unset"):
+        _load_compactor().main()
+
+
 def test_cli_refuses_a_corrupt_store(data_dir, monkeypatch):
     (data_dir / "e.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 100)
     with pytest.raises((SystemExit, sqlite3.DatabaseError)):
