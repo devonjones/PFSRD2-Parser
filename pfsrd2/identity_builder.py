@@ -42,7 +42,7 @@ R12 An ability that embeds a universal monster ability (its own
 R13 Every variant of a name in ONE_IDENTITY_NAMES joins one identity, with no
     scoring; R8 and R11 do not apply to it, R12 does. Mode, shape, effect, damage,
     tables and lingering effects are usage parameters (Devon, 2026-12-13, Breath
-    Weapon: "merge them all with parameters", all into one).
+    Weapon: "merge them all with parameters").
 """
 
 import collections

@@ -509,6 +509,11 @@ def test_r13_every_breath_weapon_is_one_identity_despite_a_split_and_r11():
     assert "kind_apart" not in plan["counts"] and "cluster_kind_apart" not in plan["counts"]
 
 
+def test_r13_joins_across_editions():
+    plan = build([_bw("Old", SCARHORN, 1), _bw("New", MENGKARE, 2, "remastered")], {}, FAM, {})
+    assert identity_of(plan, "Old", "breath weapon") == identity_of(plan, "New", "breath weapon")
+
+
 def test_r13_a_family_breath_weapon_joins_the_one_identity():
     fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE}, edition="legacy")
     plan = build([_bw("Scarhorn", SCARHORN, 2)], fams, FAM, {})
