@@ -13,9 +13,9 @@ from pfsrd2.monster_family import _content_filter, _extract_section_abilities
 PAGE = """<div id="main"><span>nav</span><hr/><span><h1>Publicans</h1>
 <h3 class="title"><img alt="Sidebar - Additional Lore"/> Tap List</h3>
 <b>Ale</b>: Andoren beer.<br/><span><b>Wine</b>: Irrisen icewine.</span><br/>
-<h3 class="title"><img alt="Sidebar - Locations"/> Haunted Halls</h3>
+<h2 class="title">Haunted Halls</h2>
 <b>Shadow Hop</b> The shade teleports.<br/>
-<h3 class="title">Creating Dragons</h3>
+<h3 class="title"><img alt="Sidebar - Locations"/> Lairs</h3>
 <b>Breath</b> Fire.</span></div>"""
 
 
