@@ -1738,39 +1738,6 @@
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     },
     {
-      "id": "pzo12009-h--arakasura-unmatched",
-      "book": "PZO12009",
-      "creature": "H ¯arakasura",
-      "field": "identity.unmatched",
-      "printed": "H ¯arakasura",
-      "aon": 4086,
-      "reason": "corpus_extraction",
-      "evidence": "The corpus markdown splits the macron ('H ¯arakasura'); AoN has 'Hārakasura' (aonid 4086). Corpus fix pending (pfsrd2-91b); then this entry goes.",
-      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
-    },
-    {
-      "id": "pzo2110-corpseroot-unmatched",
-      "book": "PZO2110",
-      "creature": "Corpseroot",
-      "field": "identity.unmatched",
-      "printed": "Corpseroot",
-      "aon": 1847,
-      "reason": "corpus_extraction",
-      "evidence": "The corpus page marker reads printed=8181 for page 81. Corpus fix pending; then this entry goes.",
-      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
-    },
-    {
-      "id": "pzo2110-excorion-unmatched",
-      "book": "PZO2110",
-      "creature": "Excorion",
-      "field": "identity.unmatched",
-      "printed": "Excorion",
-      "aon": 1856,
-      "reason": "corpus_extraction",
-      "evidence": "The corpus page marker reads printed=9191 for page 91. Corpus fix pending; then this entry goes.",
-      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
-    },
-    {
       "id": "pzo12012-verdure-s-moonflower-unmatched",
       "book": "PZO12012",
       "creature": "Verdure’s Moonflower",
