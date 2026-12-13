@@ -2,10 +2,11 @@
 
 Dragon family pages bold "Arcane Dragons", "Divine Dragons", ... inside a
 "Draconic Groupings" sidebar, and the GMG pages bold their tap lists and forests
-(PFSRD2-Parser-tgks, -t4nh). Other sidebar kinds (Locations, Geb, Advice and
-Rules) do hold real abilities and stay extracted.
+(PFSRD2-Parser-tgks, -t4nh). Other sidebar kinds, such as Locations, can hold
+real abilities and stay extracted.
 """
 
+import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.monster_family import _content_filter, _extract_section_abilities
@@ -28,6 +29,18 @@ def _filtered():
 def test_lore_sidebar_labels_become_strong_at_any_depth():
     soup = _filtered()
     assert [s.get_text() for s in soup.find_all("strong")] == ["Ale", "Wine"]
+
+
+@pytest.mark.parametrize("heading", ["h1", "h2", "h3"])
+def test_any_heading_ends_a_lore_sidebar(heading):
+    soup = BeautifulSoup(
+        f"""<div id="main"><span>nav</span><hr/><span><h1>Publicans</h1>
+<h3 class="title"><img alt="Sidebar - Additional Lore"/> Tap List</h3>
+<b>Ale</b>: beer.<br/><{heading}>Next</{heading}><b>Bite</b> Jaws.</span></div>""",
+        "html.parser",
+    )
+    _content_filter(soup)
+    assert [b.get_text() for b in soup.find_all("b")] == ["Bite"]
 
 
 def test_a_b_outside_lore_sidebars_is_left_for_ability_extraction():
