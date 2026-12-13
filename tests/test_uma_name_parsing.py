@@ -57,7 +57,7 @@ def test_is_one_paren_group():
     assert not is_one_paren_group("(a), b (c)")
     assert not is_one_paren_group("a (b)")
     assert not is_one_paren_group("(a")
-    assert not is_one_paren_group("(a) b")
+    assert not is_one_paren_group("(a)b")
 
 
 def test_split_hp_specials_fails_on_an_empty_part():
@@ -99,6 +99,13 @@ def test_telepathy_leading_the_language_list_is_a_communication_ability():
     (ab,) = _comm(f"{A.format(37, 'telepathy 1 mile')} (other moonflowers only)")
     assert (ab["name"], ab["range"]["range"], ab["range"]["unit"]) == ("telepathy", 1, "miles")
     assert ab["modifiers"][0]["name"] == "other moonflowers only"
+
+
+def test_communication_abilities_keep_source_order():
+    # Dramofir (1138) has both a leading telepathy and a ";" ability
+    text = f"{A.format(79, 'telepathy')} 100 feet; {A.format(85, 'tongues')}"
+    langs = process_languages(("Languages", text, None, None))
+    assert [a["name"] for a in langs["communication_abilities"]] == ["telepathy", "tongues"]
 
 
 def test_unlinked_telepathy_range_leaves_the_name():
