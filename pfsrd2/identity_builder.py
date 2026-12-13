@@ -526,22 +526,26 @@ def _place_textless(textless, variants, uf, log, counts):
     full = collections.defaultdict(set)  # name -> roots holding a full text
     fams = collections.defaultdict(set)  # root -> family aonids of its usages
     owners = collections.defaultdict(set)  # root -> creatures with a full text in it
-    for o in list(variants.values()):
+    member = {}  # root -> a full-text variant in it (a root can be a synthetic node)
+    for o in variants.values():
         root = uf.find(o["key"])
         fams[root] |= {u["family_aonid"] for u in o["usages"]}
         if not is_short_form(o["side"]["prose"]):
             full[o["name"]].add(root)
+            member.setdefault(root, o["key"])
             owners[root] |= {u["creature_game_id"] for u in o["usages"]}
     for v in textless:
         roots = full[v["name"]]
         parts = collections.defaultdict(list)  # target root -> usages
         for u in v["usages"]:
             parts[_target(u, roots, owners, fams)].append(u)
+        if len(parts) > 1:
+            del variants[v["key"]]
         for target, us in parts.items():
             part = v if len(parts) == 1 else _split(v, us, target, variants)
             if target is not None:
                 uf.union(part["key"], target)
-                log.append(_entry(part["key"], target, None, "auto", "merge"))
+                log.append(_entry(part["key"], member[target], None, "auto", "merge"))
                 counts["short_joined" if v["side"]["prose"].strip() else "name_only_joined"] += 1
             elif not roots and not v["side"]["prose"].strip():
                 counts["name_only_alone"] += 1
@@ -560,10 +564,9 @@ def _target(u, roots, owners, fams):
 
 
 def _split(v, us, target, variants):
-    """The usages of a shared text that R6 sends elsewhere than its other usages."""
+    """Add a copy of v holding only the usages R6 sends to target; its key gains target."""
     part = {**v, "key": v["key"] + (target,), "usages": us}
     part["editions"] = {u["edition"] for u in us}
-    variants.pop(v["key"], None)
     variants[part["key"]] = part
     return part
 

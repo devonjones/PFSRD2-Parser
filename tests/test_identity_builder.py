@@ -707,6 +707,46 @@ class TestNameOnly:
         assert {u["creature"] for u in plan["usages"] if u["needs_review"]} == {"Lone"}
         assert plan["counts"]["name_only_joined"] == 2 and plan["counts"]["needs_review"] == 1
 
+    def test_a_usage_with_no_family_never_matches_by_family(self):
+        # Only the Hag identity holds a family-less usage; "no family" is not a family.
+        fams = {**family("Griffons", 20, {})}
+        us = [
+            usage("Hag", "Dread Gaze", GAZE, 1),
+            usage("Griffon", "Dread Gaze", DEMORALIZE, 2, family=20),
+            usage("Lone", "Dread Gaze", "", 3),
+        ]
+        plan = build(us, fams, FAM, {})
+        assert next(u for u in plan["usages"] if u["creature"] == "Lone")["needs_review"]
+
+    def test_split_parts_keep_their_own_editions_and_log_a_real_variant(self):
+        us = [
+            usage("Hag", "Dread Gaze", GAZE, 1, edition="legacy"),
+            usage("Hag", "Dread Gaze", "", 2, edition="legacy"),
+            usage("Griffon", "Dread Gaze", DEMORALIZE, 3),
+            usage("Griffon", "Dread Gaze", "", 4),
+        ]
+        plan = build(us, {}, FAM, {})
+        empty = {v["id"]: v for v in plan["variants"] if not v["prose"]}
+        by_creature = {
+            u["creature"]: empty[u["variant_id"]]
+            for u in plan["usages"]
+            if u["variant_id"] in empty
+        }
+        assert by_creature["Hag"]["editions"] == {"legacy"}
+        assert by_creature["Griffon"]["editions"] == {"remastered"}
+        joins = [m for m in plan["merge_log"] if m["a"] in empty]
+        assert len(joins) == 2 and all(m["b"] is not None for m in joins)
+
+    def test_a_join_onto_a_synthetic_identity_logs_a_real_variant(self):
+        # R13's ("one", name) node is the root; the log must name a variant in it.
+        us = [
+            usage("Red", "Breath Weapon", "The dragon breathes fire in a 30-foot cone.", 1),
+            usage("Lone", "Breath Weapon", "", 2),
+        ]
+        plan = build(us, {}, FAM, {})
+        lone = next(u["variant_id"] for u in plan["usages"] if u["creature"] == "Lone")
+        assert [m["b"] is not None for m in plan["merge_log"] if m["a"] == lone] == [True]
+
     def test_identical_unplaced_forms_in_different_families_stay_one_identity(self):
         fams = {**family("Flies", 136, {}), **family("Sharks", 90, {})}
         us = [usage("A", "Tongues", "", 1, family=136), usage("B", "Tongues", "", 2, family=90)]
