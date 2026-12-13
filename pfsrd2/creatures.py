@@ -1732,6 +1732,21 @@ def process_saves(fort, ref, will):
     return saves
 
 
+def _is_one_paren_group(text):
+    """True if text is a single (...) group: its first ( closes at the last char."""
+    if not text.startswith("("):
+        return False
+    depth = 0
+    for i, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i == len(text) - 1
+    return False
+
+
 def process_hp(section, subtype):
     def _handle_squares():
         remove = []
@@ -1771,9 +1786,12 @@ def process_hp(section, subtype):
     text = text.strip()
     # "(4 segments), regeneration 30 (deactivated by fire)": unwrap only a group
     # that is one whole part, so the two parens here are not taken as a pair.
+    # split_maintain_parens misgroups nested parens, so a text that is one whole
+    # group ("(coffin restoration (as vampire), fast healing 20)") is not split.
     specials = []
-    for part in split_maintain_parens(text, ","):
-        if part.startswith("(") and part.endswith(")"):
+    parts = [text] if _is_one_paren_group(text) else split_maintain_parens(text, ",")
+    for part in parts:
+        if _is_one_paren_group(part):
             specials.extend(split_maintain_parens(part[1:-1], ","))
         elif part:
             specials.append(part)

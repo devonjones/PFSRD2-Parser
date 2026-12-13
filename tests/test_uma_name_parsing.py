@@ -1,7 +1,7 @@
 """Stat-line abilities keep the bare UMA name, so the UMA lookup by name finds
 them (PFSRD2-Parser-xr73): parameters go to range/value, never into the name."""
 
-from pfsrd2.creatures import process_hp, process_languages
+from pfsrd2.creatures import _is_one_paren_group, process_hp, process_languages
 from universal.utils import parse_section_value
 
 # anchors as the parser sees them, after href_filter
@@ -33,6 +33,28 @@ def test_hp_segments_then_regeneration():
 def test_hp_single_wrapped_group_still_unwraps():
     hp = process_hp(("HP", f" 30 ({A.format(83, 'void healing')})", None, None), "hitpoints")
     assert _names(hp) == [("void healing", None)]
+
+
+def test_hp_wrapped_group_with_nested_parens():
+    # Zinogyvaz (2129): the one wrapping group holds a nested (as vampire)
+    text = (
+        f" 240 (coffin restoration (as vampire), {A.format(15, 'fast healing 20')}, "
+        f"{A.format(42, 'negative healing')});"
+    )
+    hp = process_hp(("HP", text, None, None), "hitpoints")
+    assert _names(hp) == [
+        ("coffin restoration", None),
+        ("fast healing", 20),
+        ("negative healing", None),
+    ]
+    assert hp["automatic_abilities"][0]["modifiers"][0]["name"] == "as vampire"
+
+
+def test_is_one_paren_group():
+    assert _is_one_paren_group("(a (b), c)")
+    assert not _is_one_paren_group("(a), b (c)")
+    assert not _is_one_paren_group("a (b)")
+    assert not _is_one_paren_group("(a")
 
 
 def test_parse_section_value_strips_the_name():
