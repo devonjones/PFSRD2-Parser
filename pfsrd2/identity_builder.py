@@ -63,6 +63,7 @@ from pfsrd2.ability_identity import (
 from pfsrd2.data import get_data
 
 VERDICTS_FILE = "identity_verdicts.json"
+JUDGE_VERDICTS = ("merge", "split")  # what the judge may answer; merge_log adds more
 
 # Family-page entries R7 must not score. Stat-line grants are template parameters,
 # not abilities (PFSRD2-Parser-s4r5); the dragon names are lore the family parser
@@ -155,7 +156,7 @@ def compact_verdicts(judged, fam_words, date):
     for o in judged:
         if not o.get("reason"):
             continue
-        assert o["verdict"] in ("merge", "split"), f"unknown verdict: {o!r}"
+        assert o["verdict"] in JUDGE_VERDICTS, f"unknown verdict: {o!r}"
         a, b = o["a"], o["nearest"]
         out.append(
             {
@@ -178,7 +179,7 @@ def load_verdicts(entries):
     """Committed entries -> {(name, {hash a, hash b}): (verdict, reason, model)}."""
     out = {}
     for c in entries:
-        assert c["verdict"] in ("merge", "split"), f"unknown verdict: {c!r}"
+        assert c["verdict"] in JUDGE_VERDICTS, f"unknown verdict: {c!r}"
         key = (c["name"], frozenset((c["a"], c["b"])))
         assert key not in out, f"pair listed twice: {c!r}"
         out[key] = (c["verdict"], c["reason"], c["model"])

@@ -5,9 +5,14 @@ connection runs that chain, and these tables are created only by
 bin/pf2_build_identities after its backup + integrity_check gate. The tables
 are a derived index: replace_identity_tables rebuilds all four in one
 transaction, so a rerun yields the same rows and nothing else references them yet.
+It drops and recreates them rather than emptying them, so a DDL change (a new
+merge_log verdict) reaches a store built by an older version.
 """
 
 import json
+
+# Every verdict identity_builder writes to merge_log; the CHECK is built from it.
+MERGE_LOG_VERDICTS = ("merge", "split", "queued", "review", "blocked")
 
 _DDL = (
     """CREATE TABLE IF NOT EXISTS ability_identity (
@@ -41,7 +46,7 @@ _DDL = (
         needs_review INTEGER NOT NULL DEFAULT 0,
         raw_json TEXT NOT NULL
     )""",
-    """CREATE TABLE IF NOT EXISTS merge_log (
+    f"""CREATE TABLE IF NOT EXISTS merge_log (
         merge_id INTEGER PRIMARY KEY,
         variant_a INTEGER NOT NULL,
         variant_b INTEGER,
@@ -49,7 +54,7 @@ _DDL = (
         method TEXT NOT NULL CHECK (method IN ('auto', 'llm', 'family', 'human')),
         model TEXT,
         reason TEXT,
-        verdict TEXT NOT NULL CHECK (verdict IN ('merge', 'split', 'queued', 'review'))
+        verdict TEXT NOT NULL CHECK (verdict IN ({", ".join(f"'{v}'" for v in MERGE_LOG_VERDICTS)}))
     )""",
     "CREATE INDEX IF NOT EXISTS ability_variant_identity ON ability_variant (identity_id)",
     "CREATE INDEX IF NOT EXISTS ability_usage_variant ON ability_usage (variant_id)",
@@ -68,9 +73,12 @@ def replace_identity_tables(conn, plan):
     """Replace all four tables' rows with `plan` (from identity_builder.build), atomically."""
     with conn:
         curs = conn.cursor()
-        create_identity_tables(curs)
+        # sqlite3 opens no implicit transaction before DDL: without this BEGIN the
+        # DROPs autocommit and a failed insert loses the old tables.
+        curs.execute("BEGIN")
         for t in TABLES:
-            curs.execute(f"DELETE FROM {t}")  # noqa: S608 (fixed table names)
+            curs.execute(f"DROP TABLE IF EXISTS {t}")  # noqa: S608 (fixed table names)
+        create_identity_tables(curs)
         curs.executemany(
             "INSERT INTO ability_identity VALUES (?, ?, ?, ?, ?, ?)",
             [

@@ -1,5 +1,6 @@
 """Identity builder (PFSRD2-Parser-xr73): rules R1-R12, the tables and the CLI."""
 
+import ast
 import collections
 import gzip
 import importlib.machinery
@@ -15,6 +16,7 @@ import pfsrd2.identity_builder as ib
 from pfsrd2.ability_identity import ability_prose, family_words, route
 from pfsrd2.data import get_data
 from pfsrd2.identity_builder import (
+    JUDGE_VERDICTS,
     VERDICTS_FILE,
     build,
     compact_verdicts,
@@ -22,7 +24,7 @@ from pfsrd2.identity_builder import (
     load_verdicts,
     norm_hash,
 )
-from pfsrd2.sql.enrichment.identity import TABLES, replace_identity_tables
+from pfsrd2.sql.enrichment.identity import MERGE_LOG_VERDICTS, TABLES, replace_identity_tables
 
 FAM = frozenset({"dragon", "graveknight", "clockwork"})
 
@@ -1044,6 +1046,62 @@ def test_replacing_twice_gives_identical_rows():
     first = _rows(conn)
     replace_identity_tables(conn, plan)
     assert _rows(conn) == first and first["ability_usage"]
+
+
+def _blocked_plan():
+    norm = {v["prose"]: v["norm_key"] for v in _chain_plan({})["variants"]}
+    pair = frozenset(norm_hash(norm[CHAIN[c]]) for c in "AC")
+    return _chain_plan({("odd", pair): ("split", "different", "m")})
+
+
+def test_a_blocked_merge_is_written_over_a_store_built_before_blocked_existed():
+    conn = sqlite3.connect(":memory:")
+    conn.execute(  # merge_log as built before R8: its CHECK has no 'blocked'
+        "CREATE TABLE merge_log (merge_id INTEGER PRIMARY KEY, variant_a INTEGER NOT NULL,"
+        " variant_b INTEGER, score REAL, method TEXT NOT NULL, model TEXT, reason TEXT,"
+        " verdict TEXT NOT NULL CHECK (verdict IN ('merge', 'split', 'queued', 'review')))"
+    )
+    conn.execute("INSERT INTO merge_log VALUES (1, 1, NULL, NULL, 'auto', NULL, NULL, 'review')")
+    conn.commit()
+    plan = _blocked_plan()
+    replace_identity_tables(conn, plan)
+    verdicts = [r[0] for r in conn.execute("SELECT verdict FROM merge_log ORDER BY merge_id")]
+    assert verdicts == [m["verdict"] for m in plan["merge_log"]]
+    assert "blocked" in verdicts
+
+
+def _emitted_verdicts():
+    """Every verdict identity_builder can pass to _entry: string literals (through
+    conditional expressions) and judge verdicts, the only variable it passes."""
+    tree = ast.parse(open(ib.__file__).read())
+    out = set()
+
+    def literals(node):
+        if isinstance(node, ast.IfExp):
+            return literals(node.body) | literals(node.orelse)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return {node.value}
+        assert isinstance(node, ast.Name) and node.id == "verdict", ast.dump(node)
+        return set(JUDGE_VERDICTS)  # _judge_pair's verdict comes from load_verdicts
+
+    calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "_entry"
+    ]
+    assert calls
+    for call in calls:
+        out |= literals(call.args[4])
+    return out
+
+
+def test_merge_log_check_allows_exactly_the_verdicts_the_builder_emits():
+    assert _emitted_verdicts() == set(MERGE_LOG_VERDICTS)
+    conn = sqlite3.connect(":memory:")
+    replace_identity_tables(conn, {"identities": [], "variants": [], "usages": [], "merge_log": []})
+    ddl = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'merge_log'").fetchone()[0]
+    for v in MERGE_LOG_VERDICTS:
+        assert f"'{v}'" in ddl
 
 
 # --- CLI ---
