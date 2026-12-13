@@ -80,6 +80,7 @@ from universal.utils import (
     extract_pfs_note,
     get_text,
     handle_trait_value,
+    is_one_paren_group,
     is_tag_named,
     log_element,
     normalize_pfs_to_object,
@@ -1364,6 +1365,30 @@ def process_statistics(stats):
     return statistics
 
 
+def _communication_ability(text, modifier):
+    """A communication ability from one Languages part. Its range ("telepathy
+    100 feet") goes to range, so the name matches the UMA's (PFSRD2-Parser-xr73)."""
+    bs = BeautifulSoup(text, "html.parser")
+    link = None
+    if bs.a:
+        _, link = extract_link(bs.a)
+        bs.a.unwrap()
+        text = " ".join(get_text(bs).split())
+    name, rng = re.match(r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", text.strip()).groups()
+    ability = build_object("stat_block_section", "ability", name, {"ability_type": "communication"})
+    if rng:
+        ability["range"] = universal_handle_range(rng)
+    if link:
+        # TODO: fix []
+        ability["links"] = [link]
+    if modifier:
+        # TODO: fix []
+        ability["modifiers"] = link_modifiers(
+            build_objects("stat_block_section", "modifier", [modifier.strip()])
+        )
+    return ability
+
+
 def process_languages(section):
     # 1, Unseen Servant
     #  <b>Languages</b> - (understands its creator)
@@ -1385,12 +1410,12 @@ def process_languages(section):
     assert section[3] is None
     text = section[1]
     languages = {"type": "stat_block_section", "subtype": "languages", "languages": []}
+    abilities = []
     if text.find(";") > -1:
         parts = text.split(";")
         text = parts.pop(0)
         assert len(parts) in [1, 2], parts
         parts = rebuilt_split_modifiers(split_stat_block_line(";".join(parts)))
-        abilities = []
         for part in parts:
             newtext, modifier = extract_modifier(part.strip())
             if newtext.strip() == "":
@@ -1402,32 +1427,17 @@ def process_languages(section):
                     )
                 )
             else:
-                bs = BeautifulSoup(newtext, "html.parser")
-                link = None
-                if bs.a:
-                    newtext, link = extract_link(bs.a)
-                ability = build_object(
-                    "stat_block_section",
-                    "ability",
-                    newtext,
-                    {"ability_type": "communication"},
-                )
-                if link:
-                    # TODO: fix []
-                    ability["links"] = [link]
-                if modifier:
-                    # TODO: fix []
-                    ability["modifiers"] = link_modifiers(
-                        build_objects("stat_block_section", "modifier", [modifier.strip()])
-                    )
-                abilities.append(ability)
-        if len(abilities) > 0:
-            # TODO pull ranges out of communication abilities
-            languages["communication_abilities"] = abilities
+                abilities.append(_communication_ability(newtext, modifier))
     parts = rebuilt_split_modifiers(split_stat_block_line(text))
+    # A creature with no spoken language leads with its telepathy, before any
+    # ";": "<a>telepathy</a> 100 feet, universal language" (Brainchild).
+    leading = []
     for text in parts:
         text, modifier = extract_modifier(text)
         bs = BeautifulSoup(text, "html.parser")
+        if bs.find("a", attrs={"game-obj": "MonsterAbilities"}):
+            leading.append(_communication_ability(text, modifier))
+            continue
         c = list(bs.children)
 
         if len(c) > 1:
@@ -1466,6 +1476,8 @@ def process_languages(section):
                 build_objects("stat_block_section", "modifier", [modifier])
             )
         languages["languages"].append(language)
+    if leading or abilities:
+        languages["communication_abilities"] = leading + abilities
     return languages
 
 
@@ -1723,6 +1735,24 @@ def process_saves(fort, ref, will):
     return saves
 
 
+def _split_hp_specials(text):
+    """Split the text after the HP value into its parts; a part that is one
+    (...) group is unwrapped. split_maintain_parens misgroups nested parens, so
+    a text that is one whole group ("(coffin restoration (as vampire), fast
+    healing 20)") is unwrapped before it is split."""
+    if not text:
+        return []
+    parts = [text] if is_one_paren_group(text) else split_maintain_parens(text, ",")
+    specials = []
+    for part in parts:
+        if is_one_paren_group(part):
+            specials.extend(split_maintain_parens(part[1:-1], ","))
+        else:
+            specials.append(part)
+    assert all(specials), f"empty part in HP text: {text!r}"
+    return specials
+
+
 def process_hp(section, subtype):
     def _handle_squares():
         remove = []
@@ -1760,11 +1790,7 @@ def process_hp(section, subtype):
     if text.endswith(";"):
         text = text[:-1]
     text = text.strip()
-    specials = []
-    if text.startswith("(") and text.endswith(")"):
-        specials.extend([t.strip() for t in text[1:-1].split(",")])
-    elif len(text.strip()) > 0:
-        specials.extend([t.strip() for t in text.split(",")])
+    specials = _split_hp_specials(text)
     hp = {"type": "stat_block_section", "subtype": subtype, name.lower(): value}
     _handle_squares()
     _handle_component()

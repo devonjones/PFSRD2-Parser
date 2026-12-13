@@ -23,6 +23,21 @@ def split_maintain_parens(text, split, parenleft="(", parenright=")"):
     return [p.strip() for p in newparts]
 
 
+def is_one_paren_group(text):
+    """True if text is a single (...) group: its first ( closes at the last char."""
+    if not text.startswith("("):
+        return False
+    depth = 0
+    for i, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i == len(text) - 1
+    return False
+
+
 def split_comma_and_semicolon(text, parenleft="(", parenright=")"):
     parts = [
         split_maintain_parens(t, ",", parenleft, parenright)
@@ -207,6 +222,10 @@ def content_filter(soup, hr_recursive=True):
     main = soup.find(id="main")
     if not main:
         return
+    # Site banner added to AoN pages in late 2026; it carries its own <hr>,
+    # which would otherwise be taken for the end of the nav.
+    for banner in main.find_all("div", class_="agreement-banner-wrapper"):
+        banner.decompose()
     hr = main.find("hr", recursive=hr_recursive)
     if hr:
         for sibling in list(hr.previous_siblings):
@@ -444,7 +463,7 @@ def parse_section_value(section, key):
         text, value = m.groups()
     if value:
         section["value"] = int(value)
-    section[key] = text
+    section[key] = text.strip()  # "regeneration absolute  25" has two spaces
     return section
 
 

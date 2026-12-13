@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.condition import _content_filter as condition_content_filter
 from pfsrd2.equipment import _content_filter_v2 as equipment_content_filter
 from pfsrd2.item_group import _content_filter as item_group_content_filter
+from universal.utils import content_filter
 
 # Minimal HTML5 page structure from AoN
 HTML5_WITH_NAV = """<html><body>
@@ -172,3 +173,28 @@ class TestItemGroupContentFilter:
         main = soup.find(id="main")
         assert "Chain" in main.get_text()
         assert "Player Core" in main.get_text()
+
+
+# AoN pages since late 2026 open main with a banner that carries its own <hr>
+HTML5_AGREEMENT_BANNER = """<html><body>
+<div id="main">
+  <div class="agreement-banner-wrapper hide-on-print">
+    <div class="agreement-banner"><a href="x">Moving Forward Together</a></div>
+    <hr/>
+  </div>
+  <span class="hide-on-print"><a href="nav1">Nav Link</a></span>
+  <hr class="hide-on-print"/>
+  <span><h1>Form Up</h1></span>
+  <b>Source</b> <a href="Sources.aspx?ID=1">Bestiary 3</a>
+</div>
+</body></html>"""
+
+
+def test_shared_content_filter_drops_the_agreement_banner_and_the_nav():
+    soup = BeautifulSoup(HTML5_AGREEMENT_BANNER, "html.parser")
+    content_filter(soup)
+    main = soup.find(id="main")
+    assert "Nav Link" not in main.get_text()
+    assert "Moving Forward" not in main.get_text()
+    assert main.find("hr") is None
+    assert main.find("h1").get_text() == "Form Up"
