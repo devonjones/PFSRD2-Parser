@@ -10,50 +10,42 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.monster_family import _content_filter, _extract_section_abilities
 
-PAGE = """<div id="main"><span>nav</span><hr/>
+PAGE = """<div id="main"><span>nav</span><hr/><span><h1>Publicans</h1>
 <h3 class="title"><img alt="Sidebar - Additional Lore"/> Tap List</h3>
-<b>Ale</b>: Andoren beer.<br/>
+<b>Ale</b>: Andoren beer.<br/><span><b>Wine</b>: Irrisen icewine.</span><br/>
 <h3 class="title"><img alt="Sidebar - Locations"/> Haunted Halls</h3>
 <b>Shadow Hop</b> The shade teleports.<br/>
 <h3 class="title">Creating Dragons</h3>
-<b>Breath</b> Fire.</div>"""
+<b>Breath</b> Fire.</span></div>"""
 
 
-def test_content_filter_records_only_additional_lore_titles():
-    titles = set()
-    _content_filter(BeautifulSoup(PAGE, "html.parser"), titles)
-    assert titles == {"Tap List"}
-
-
-def test_content_filter_without_a_set_still_filters():
+def _filtered():
     soup = BeautifulSoup(PAGE, "html.parser")
     _content_filter(soup)
-    assert not soup.find("img")
+    return soup
 
 
-def _sections():
-    return {
+def test_lore_sidebar_labels_become_strong_at_any_depth():
+    soup = _filtered()
+    assert [s.get_text() for s in soup.find_all("strong")] == ["Ale", "Wine"]
+
+
+def test_a_b_outside_lore_sidebars_is_left_for_ability_extraction():
+    soup = _filtered()
+    assert [b.get_text() for b in soup.find_all("b")] == ["Shadow Hop", "Breath"]
+
+
+def test_only_b_tags_are_abilities_so_lore_labels_yield_none():
+    struct = {
         "sections": [
-            {"name": "Tap List", "text": "<b>Ale</b>: Andoren beer.", "sections": []},
             {
-                "name": "Haunted Halls",
-                "text": "<b>Shadow Hop</b> The shade teleports.",
-                "sections": [],
-            },
+                "name": "Tap List",
+                "text": "<strong>Ale</strong>: Andoren beer.",
+                "sections": [{"name": "Inner", "text": "<b>Bite</b> Jaws.", "sections": []}],
+            }
         ]
     }
-
-
-def test_a_lore_section_yields_no_abilities_and_keeps_its_text():
-    struct = _sections()
-    _extract_section_abilities(struct, skip={"Tap List"})
-    lore, place = struct["sections"]
-    assert "abilities" not in lore
-    assert lore["text"] == "<b>Ale</b>: Andoren beer."
-    assert [a["name"] for a in place["abilities"]] == ["Shadow Hop"]
-
-
-def test_by_default_every_section_is_extracted():
-    struct = _sections()
     _extract_section_abilities(struct)
-    assert [s["abilities"][0]["name"] for s in struct["sections"]] == ["Ale", "Shadow Hop"]
+    lore = struct["sections"][0]
+    assert "abilities" not in lore
+    assert [a["name"] for a in lore["sections"][0]["abilities"]] == ["Bite"]

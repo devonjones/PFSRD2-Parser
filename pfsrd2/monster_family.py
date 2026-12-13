@@ -50,12 +50,11 @@ def _parse_monster_family(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
-    lore_titles = set()
     details = parse_universal(
         filename,
         max_title=4,
         cssclass="main",
-        pre_filters=[lambda soup: _content_filter(soup, lore_titles)],
+        pre_filters=[_content_filter],
     )
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     details = entity_pass(details)
@@ -71,7 +70,7 @@ def _parse_monster_family(filename, options):
     _strip_empty_text(struct)
     source_pass(struct, find_monster_family)
     _extract_creation_changes(struct)
-    _extract_section_abilities(struct, skip=lore_titles)
+    _extract_section_abilities(struct)
     monster_family_link_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "monster_family", find_monster_family)
@@ -106,12 +105,28 @@ def _parse_monster_family(filename, options):
         print(json.dumps(struct, indent=2, sort_keys=True))
 
 
-def _content_filter(soup, lore_titles=None):
+def _unbold_lore_sidebars(main):
+    """Turn <b> into <strong> inside "Additional Lore" sidebars.
+
+    Those sidebars bold list labels (dragon groupings, tap lists, forests) that
+    are lore, never abilities (PFSRD2-Parser-tgks, -t4nh). Ability extraction
+    only reads <b>, so <strong> keeps the labels bold without making them
+    abilities. A sidebar runs from its heading to the next heading. Every other
+    <b> is left alone and still goes through ability extraction.
+    """
+    for img in main.find_all("img", alt="Sidebar - Additional Lore"):
+        for sib in img.find_parent("h3").find_next_siblings():
+            if sib.name in ("h1", "h2", "h3"):
+                break
+            for b in sib.find_all("b") + ([sib] if sib.name == "b" else []):
+                b.name = "strong"
+
+
+def _content_filter(soup):
     """Remove navigation elements and unwrap content spans.
 
     MonsterFamilies pages use the creature-style nav with multiple top-level
-    <hr> tags and content wrapped in <span> elements. Adds the title of each
-    "Additional Lore" sidebar to lore_titles before the sidebar icons go.
+    <hr> tags and content wrapped in <span> elements.
     """
     main = soup.find(id="main")
     assert main, "No #main div found in HTML"
@@ -137,16 +152,11 @@ def _content_filter(soup, lore_titles=None):
     for a in main.find_all("a"):
         if not a.string and not a.contents:
             a.decompose()
+    _unbold_lore_sidebars(main)
     # Decompose sidebar images in headings (icons).
     # Thumbnail artwork (<img class="thumbnail">) is inside an <a> wrapper;
     # decomposing the <img> leaves the <a href="Images\Monsters\X.png"> in the
     # tree, which _extract_image picks up later from the details text.
-    # Additional Lore sidebars bold their list labels (dragon groupings, tap
-    # lists, famous forests); they are lore, never abilities (tgks, t4nh).
-    for h3 in main.find_all("h3", {"class": "title"}):
-        img = h3.find("img")
-        if lore_titles is not None and img and img.get("alt") == "Sidebar - Additional Lore":
-            lore_titles.add(h3.get_text(strip=True))
     for img in main.find_all("img"):
         img.decompose()
     # Keep action spans intact — the unified ability parser extracts them.
@@ -565,18 +575,15 @@ def _valid_tags(struct, name, path, validset):
         validset.add("span")
 
 
-def _extract_section_abilities(struct, skip=frozenset()):
+def _extract_section_abilities(struct):
     """Extract inline abilities from section text fields.
 
     Monster family "Creating X" sections contain abilities as <b>Name</b>
     followed by description text, separated by <br>. This extracts them
     into structured ability objects on the section using the unified parser.
-    Sections named in skip (lore sidebars) keep their text and yield none.
     """
 
     def _process(section):
-        if section.get("name") in skip:
-            return
         if "text" in section:
             text = section["text"]
             # Only process if there are <b> tags (potential abilities)
