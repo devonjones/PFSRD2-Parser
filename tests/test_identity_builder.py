@@ -555,11 +555,12 @@ def test_close_wording_auto_merges_without_a_verdict():
     assert all({m["a"], m["b"]} == ids for m in plan["merge_log"])
 
 
-def test_a_short_form_is_never_a_long_forms_nearest():
+def test_a_short_form_is_never_scored_and_joins_the_single_full_text():
     plan = build(
         [usage("A", "Trackless", TRACKLESS, 1), usage("B", "Trackless", "DC 34", 2)], {}, FAM, {}
     )
-    assert [m["verdict"] for m in plan["merge_log"]] == ["review"]
+    assert [(m["verdict"], m["score"]) for m in plan["merge_log"]] == [("merge", None)]
+    assert identity_of(plan, "A", "trackless") == identity_of(plan, "B", "trackless")
 
 
 def test_tied_nearest_prefers_the_candidate_with_a_verdict():
@@ -636,6 +637,48 @@ class TestNameOnly:
         ]
         plan = build(us, {}, FAM, {})
         assert next(u for u in plan["usages"] if u["creature"] == "C")["needs_review"]
+
+    def test_several_identities_break_the_tie_by_the_creatures_family(self):
+        # Giant Tsetse Fly's empty Blood Scent: shark and mandragora texts are two
+        # identities; the fly's own family holds the shark one.
+        fams = {**family("Flies", 136, {}), **family("Sharks", 90, {})}
+        us = [
+            usage("Shark", "Dread Gaze", GAZE, 1, family=90),
+            usage("Fly", "Dread Gaze", DEMORALIZE, 2, family=136),
+            usage("Fly Swarm", "Dread Gaze", "", 3, family=136),
+            usage("Lone", "Dread Gaze", "", 4),
+        ]
+        plan = build(us, fams, FAM, {})
+        assert identity_of(plan, "Fly Swarm", "dread gaze") == identity_of(
+            plan, "Fly", "dread gaze"
+        )
+        assert not next(u for u in plan["usages"] if u["creature"] == "Fly Swarm")["needs_review"]
+        assert next(u for u in plan["usages"] if u["creature"] == "Lone")["needs_review"]
+
+    def test_a_family_less_short_form_takes_the_tiebreak_too(self):
+        fams = {**family("Flies", 136, {})}
+        us = [
+            usage("Hag", "Dread Gaze", GAZE, 1),
+            usage("Fly", "Dread Gaze", DEMORALIZE, 2, family=136),
+            usage("Fly Swarm", "Dread Gaze", "DC 20", 3, family=136),
+        ]
+        plan = build(us, fams, FAM, {})
+        assert identity_of(plan, "Fly Swarm", "dread gaze") == identity_of(
+            plan, "Fly", "dread gaze"
+        )
+        assert plan["counts"]["short_joined"] == 1
+
+    def test_a_short_form_alone_never_founds_the_names_identity(self):
+        us = [usage("A", "Curse", "DC 17 Fortitude", 1), usage("B", "Curse", "", 2)]
+        plan = build(us, {}, FAM, {})
+        assert identity_of(plan, "A", "curse") != identity_of(plan, "B", "curse")
+        assert {u["creature"]: u["needs_review"] for u in plan["usages"]} == {"A": True, "B": False}
+
+    def test_identical_unplaced_forms_in_different_families_stay_one_identity(self):
+        fams = {**family("Flies", 136, {}), **family("Sharks", 90, {})}
+        us = [usage("A", "Tongues", "", 1, family=136), usage("B", "Tongues", "", 2, family=90)]
+        plan = build(us, fams, FAM, {})
+        assert len(plan["identities"]) == 1
 
 
 def test_uma_usages_share_the_uma_identity():

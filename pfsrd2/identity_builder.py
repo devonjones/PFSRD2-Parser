@@ -8,15 +8,17 @@ R1  An ability a monster family defines takes the family text as its canonical
     prose, edition-matched (legacy and remastered family copies are one identity).
 R2  Each creature usage keeps its own stat-block text (usage raw_json).
 R3  A parameter-only or empty stat-block form ('DC 34') never founds an identity:
-    it joins its family's identity, or is flagged needs_review.
+    it joins its family's identity, else it is placed as R6 places a name.
 R4  With no family (and no UMA), canonical prose is the newest remastered
     instance: the highest AoN id wins, as with reprints.
 R5  A creature's ability joins its family's ability of the same name through the
     creature's family link, without similarity scoring. Scoring and the judge
     only decide same-name abilities across unrelated creatures (and R7 families).
-R6  An ability with no text at all joins its name's identity when the texted
-    variants of that name form exactly one; with none it stands alone; with
-    several it is flagged needs_review (follows from R3).
+R6  An ability with no text at all, or a short form with no family, joins its
+    name's identity when the full-text variants of that name form exactly one.
+    With several, it joins the one that holds a variant of its own creature's
+    family (Devon, 2026-12-13); with no such single identity it is flagged
+    needs_review. A name-only ability with no full text stands alone.
 R7  A family ability is scored against the same-name abilities of other families,
     one copy per family (remastered first), as creature variants are. Family
     stat-line grants and parse noise (NOT_FAMILY_ABILITIES) are not scored.
@@ -205,7 +207,8 @@ class _UnionFind(dict):
 
 def _variants(usages, families, fam_words):
     """key -> variant. Keys: (name, "creature", norm, aonid of the usage's family if
-    that family defines the ability, else None),
+    that family defines the ability, else None, the usage's family aonid when R6
+    will place the text by that family, else None),
     (name, "uma", game-id, norm), (name, "family", aonid)."""
     variants = {}
     for u in usages:
@@ -217,7 +220,8 @@ def _variants(usages, families, fam_words):
             # one wording used in two families must not join the two families' abilities
             fid = u["family_aonid"]
             own = fid if fid is not None and u["name"] in families[fid]["abilities"] else None
-            key = (u["name"], "creature", norm, own)
+            by_family = fid if own is None and is_short_form(u["prose"]) else None  # R6
+            key = (u["name"], "creature", norm, own, by_family)
         v = variants.setdefault(
             key,
             {
@@ -295,19 +299,19 @@ def build(usages, families, fam_words, verdicts):
     for key, v in variants.items():
         if key[1] == "creature":
             by_name[v["name"]].append(v)
-    name_only = []
+    textless = []
     for vs in by_name.values():
         pool = [v for v in vs if not is_short_form(v["side"]["prose"])]
         words = {id(v): content_words(v["norm_key"]) for v in pool}
         for v in vs:
             outcome = _place(v, pool, words, ctx, uf, log)
-            if outcome == "name_only":
-                name_only.append(v)  # decided once every texted variant has its identity
+            if outcome == "textless":
+                textless.append(v)  # decided once every texted variant has its identity
             elif outcome:
                 counts[outcome] += 1
     _apply_edges(ctx, uf, log, counts)
     _compare_identities(variants, ctx, uf, log, counts)
-    _place_name_only(name_only, by_name, uf, log, counts)
+    _place_textless(textless, variants, uf, log, counts)
     return _assemble(variants, uf, log, counts)
 
 
@@ -319,11 +323,8 @@ def _place(v, pool, words, ctx, uf, log):
         assert _link(v["key"], fk, ctx, uf, force=True), f"R5 refused: {v['key']!r}"
         log.append(_entry(v["key"], fk, None, "family", "merge"))
         return "family"
-    if not v["side"]["prose"].strip():
-        return "name_only"
-    if is_short_form(v["side"]["prose"]):  # R3 without a family
-        _review(v, log)
-        return "needs_review"
+    if is_short_form(v["side"]["prose"]):  # R6, and R3 with no family; '' is short
+        return "textless"
     others = [o for o in pool if o is not v]
     if not others:
         return None
@@ -521,23 +522,35 @@ def _review(v, log):
     log.append(_entry(v["key"], None, None, "auto", "review"))
 
 
-def _place_name_only(name_only, by_name, uf, log, counts):
-    """An ability with no text at all (Tongues, True Seeing, 'Telepathy 100 feet') is
-    complete as its name. It joins the name's identity when the texted variants of
-    that name form exactly one; with none it stands alone; with several there is no
-    text to choose between them, so it goes to review."""
-    for v in name_only:
-        roots = {uf.find(o["key"]) for o in by_name[v["name"]] if o["side"]["prose"].strip()}
+def _place_textless(textless, variants, uf, log, counts):
+    """R6: place each name-only ability and family-less short form."""
+    full = collections.defaultdict(set)  # name -> roots holding a full text
+    fams = collections.defaultdict(set)  # root -> family aonids of its variants
+    for key, o in variants.items():
+        root = uf.find(key)
+        if not is_short_form(o["side"]["prose"]):
+            full[o["name"]].add(root)
+        fams[root] |= {key[2]} if key[1] == "family" else _families(o)
+    alone = {}  # unplaced variants that differ only by R6 family stay one identity
+    for v in textless:
+        roots = full[v["name"]]
+        if len(roots) > 1:
+            roots = {r for r in roots if fams[r] & _families(v)}
         if len(roots) == 1:
-            target = next(o["key"] for o in by_name[v["name"]] if uf.find(o["key"]) in roots)
-            uf.union(v["key"], target)
-            log.append(_entry(v["key"], target, None, "auto", "merge"))
-            counts["name_only_joined"] += 1
-        elif not roots:
+            uf.union(v["key"], next(iter(roots)))
+            log.append(_entry(v["key"], next(iter(roots)), None, "auto", "merge"))
+            counts["name_only_joined" if not v["side"]["prose"].strip() else "short_joined"] += 1
+        elif not full[v["name"]] and not v["side"]["prose"].strip():
+            uf.union(v["key"], alone.setdefault(v["key"][:4], v["key"]))
             counts["name_only_alone"] += 1
         else:
+            uf.union(v["key"], alone.setdefault(v["key"][:4], v["key"]))
             _review(v, log)
             counts["needs_review"] += 1
+
+
+def _families(v):
+    return {u["family_aonid"] for u in v["usages"] if u["family_aonid"] is not None}
 
 
 def _entry(a, b, score, method, verdict, model=None, reason=None):
