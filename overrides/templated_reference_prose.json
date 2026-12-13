@@ -233,13 +233,13 @@
   },
   {
     "book": "PZO12012",
-    "sentence": "9b239753abaac489",
+    "sentence": "6c15b0eea63f45b2",
     "verdict": "reference",
     "refs": [
       {
         "name": "Ogkrix",
         "phrase": "weak blood painter",
-        "citations": "(*Monster* *Core* 7)"
+        "citations": "(*Monster Core* 7)"
       }
     ],
     "note": "The print cites only the weak adjustment page; the blood painter is not in the cited book."
@@ -318,13 +318,13 @@
   },
   {
     "book": "PZO2111",
-    "sentence": "fa9913772884ec31",
+    "sentence": "cb1f3d211f4956dc",
     "verdict": "reference",
     "refs": [
       {
         "name": "Ded Bolota",
         "phrase": "rusalka",
-        "citations": "(*Pathfinder* *Bestiary 2* 229)"
+        "citations": "(*Pathfinder Bestiary 2* 229)"
       },
       {
         "name": "Ded Bereza",
@@ -358,13 +358,13 @@
   },
   {
     "book": "PZO12015",
-    "sentence": "2caa26e512c60cac",
+    "sentence": "fc12331c3f2d878b",
     "verdict": "reference",
     "refs": [
       {
         "name": "Pennyfarthing",
         "phrase": "weak millindemalion",
-        "citations": "(*Monster Core* *2* 7, 222)"
+        "citations": "(*Monster Core 2* 7, 222)"
       },
       {
         "name": "Beans",
