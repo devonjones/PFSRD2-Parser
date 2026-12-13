@@ -50,11 +50,12 @@ def _parse_monster_family(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    lore_titles = set()
     details = parse_universal(
         filename,
         max_title=4,
         cssclass="main",
-        pre_filters=[_content_filter],
+        pre_filters=[lambda soup: _content_filter(soup, lore_titles)],
     )
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     details = entity_pass(details)
@@ -70,7 +71,7 @@ def _parse_monster_family(filename, options):
     _strip_empty_text(struct)
     source_pass(struct, find_monster_family)
     _extract_creation_changes(struct)
-    _extract_section_abilities(struct)
+    _extract_section_abilities(struct, skip=lore_titles)
     monster_family_link_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "monster_family", find_monster_family)
@@ -105,11 +106,12 @@ def _parse_monster_family(filename, options):
         print(json.dumps(struct, indent=2, sort_keys=True))
 
 
-def _content_filter(soup):
+def _content_filter(soup, lore_titles=None):
     """Remove navigation elements and unwrap content spans.
 
     MonsterFamilies pages use the creature-style nav with multiple top-level
-    <hr> tags and content wrapped in <span> elements.
+    <hr> tags and content wrapped in <span> elements. Adds the title of each
+    "Additional Lore" sidebar to lore_titles before the sidebar icons go.
     """
     main = soup.find(id="main")
     assert main, "No #main div found in HTML"
@@ -139,6 +141,12 @@ def _content_filter(soup):
     # Thumbnail artwork (<img class="thumbnail">) is inside an <a> wrapper;
     # decomposing the <img> leaves the <a href="Images\Monsters\X.png"> in the
     # tree, which _extract_image picks up later from the details text.
+    # Additional Lore sidebars bold their list labels (dragon groupings, tap
+    # lists, famous forests); they are lore, never abilities (tgks, t4nh).
+    for h3 in main.find_all("h3", {"class": "title"}):
+        img = h3.find("img")
+        if lore_titles is not None and img and img.get("alt") == "Sidebar - Additional Lore":
+            lore_titles.add(h3.get_text(strip=True))
     for img in main.find_all("img"):
         img.decompose()
     # Keep action spans intact — the unified ability parser extracts them.
@@ -557,15 +565,18 @@ def _valid_tags(struct, name, path, validset):
         validset.add("span")
 
 
-def _extract_section_abilities(struct):
+def _extract_section_abilities(struct, skip=frozenset()):
     """Extract inline abilities from section text fields.
 
     Monster family "Creating X" sections contain abilities as <b>Name</b>
     followed by description text, separated by <br>. This extracts them
     into structured ability objects on the section using the unified parser.
+    Sections named in skip (lore sidebars) keep their text and yield none.
     """
 
     def _process(section):
+        if section.get("name") in skip:
+            return
         if "text" in section:
             text = section["text"]
             # Only process if there are <b> tags (potential abilities)
