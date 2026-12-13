@@ -1,8 +1,10 @@
 """Stat-line abilities keep the bare UMA name, so the UMA lookup by name finds
 them (PFSRD2-Parser-xr73): parameters go to range/value, never into the name."""
 
-from pfsrd2.creatures import _is_one_paren_group, process_hp, process_languages
-from universal.utils import parse_section_value
+import pytest
+
+from pfsrd2.creatures import _split_hp_specials, process_hp, process_languages
+from universal.utils import is_one_paren_group, parse_section_value
 
 # anchors as the parser sees them, after href_filter
 A = '<a aonid="{}" game-obj="MonsterAbilities">{}</a>'
@@ -50,11 +52,19 @@ def test_hp_wrapped_group_with_nested_parens():
     assert hp["automatic_abilities"][0]["modifiers"][0]["name"] == "as vampire"
 
 
-def test_is_one_paren_group():
-    assert _is_one_paren_group("(a (b), c)")
-    assert not _is_one_paren_group("(a), b (c)")
-    assert not _is_one_paren_group("a (b)")
-    assert not _is_one_paren_group("(a")
+def testis_one_paren_group():
+    assert is_one_paren_group("(a (b), c)")
+    assert not is_one_paren_group("(a), b (c)")
+    assert not is_one_paren_group("a (b)")
+    assert not is_one_paren_group("(a")
+
+
+def test_split_hp_specials_fails_on_an_empty_part():
+    with pytest.raises(AssertionError):
+        _split_hp_specials("regeneration 5,, fast healing 2")
+    with pytest.raises(AssertionError):
+        _split_hp_specials("(void healing, )")
+    assert _split_hp_specials("") == []
 
 
 def test_parse_section_value_strips_the_name():

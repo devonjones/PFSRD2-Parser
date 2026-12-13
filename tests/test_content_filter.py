@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.condition import _content_filter as condition_content_filter
 from pfsrd2.equipment import _content_filter_v2 as equipment_content_filter
 from pfsrd2.item_group import _content_filter as item_group_content_filter
+from universal.utils import content_filter
 
 # Minimal HTML5 page structure from AoN
 HTML5_WITH_NAV = """<html><body>
@@ -190,8 +191,6 @@ HTML5_AGREEMENT_BANNER = """<html><body>
 
 
 def test_shared_content_filter_drops_the_agreement_banner_and_the_nav():
-    from universal.utils import content_filter
-
     soup = BeautifulSoup(HTML5_AGREEMENT_BANNER, "html.parser")
     content_filter(soup)
     main = soup.find(id="main")

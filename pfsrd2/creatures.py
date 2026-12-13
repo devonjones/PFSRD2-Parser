@@ -80,6 +80,7 @@ from universal.utils import (
     extract_pfs_note,
     get_text,
     handle_trait_value,
+    is_one_paren_group,
     is_tag_named,
     log_element,
     normalize_pfs_to_object,
@@ -1364,6 +1365,16 @@ def process_statistics(stats):
     return statistics
 
 
+def _communication_ability(text):
+    """A communication ability whose range ("telepathy 100 feet") goes to
+    range, so the name matches the UMA's (PFSRD2-Parser-xr73)."""
+    name, rng = re.match(r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", text.strip()).groups()
+    ability = build_object("stat_block_section", "ability", name, {"ability_type": "communication"})
+    if rng:
+        ability["range"] = universal_handle_range(rng)
+    return ability
+
+
 def process_languages(section):
     # 1, Unseen Servant
     #  <b>Languages</b> - (understands its creator)
@@ -1408,19 +1419,7 @@ def process_languages(section):
                     _, link = extract_link(bs.a)
                     bs.a.unwrap()
                     newtext = " ".join(get_text(bs).split())
-                # "<a>telepathy</a> 100 feet": the range is a parameter, not part
-                # of the name, which must match the UMA's (PFSRD2-Parser-xr73)
-                newtext, rng = re.match(
-                    r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", newtext.strip()
-                ).groups()
-                ability = build_object(
-                    "stat_block_section",
-                    "ability",
-                    newtext,
-                    {"ability_type": "communication"},
-                )
-                if rng:
-                    ability["range"] = universal_handle_range(rng)
+                ability = _communication_ability(newtext)
                 if link:
                     # TODO: fix []
                     ability["links"] = [link]
@@ -1732,19 +1731,22 @@ def process_saves(fort, ref, will):
     return saves
 
 
-def _is_one_paren_group(text):
-    """True if text is a single (...) group: its first ( closes at the last char."""
-    if not text.startswith("("):
-        return False
-    depth = 0
-    for i, ch in enumerate(text):
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i == len(text) - 1
-    return False
+def _split_hp_specials(text):
+    """Split the text after the HP value into its parts; a part that is one
+    (...) group is unwrapped. split_maintain_parens misgroups nested parens, so
+    a text that is one whole group ("(coffin restoration (as vampire), fast
+    healing 20)") is unwrapped before it is split."""
+    if not text:
+        return []
+    parts = [text] if is_one_paren_group(text) else split_maintain_parens(text, ",")
+    specials = []
+    for part in parts:
+        if is_one_paren_group(part):
+            specials.extend(split_maintain_parens(part[1:-1], ","))
+        else:
+            specials.append(part)
+    assert all(specials), f"empty part in HP text: {text!r}"
+    return specials
 
 
 def process_hp(section, subtype):
@@ -1784,17 +1786,7 @@ def process_hp(section, subtype):
     if text.endswith(";"):
         text = text[:-1]
     text = text.strip()
-    # "(4 segments), regeneration 30 (deactivated by fire)": unwrap only a group
-    # that is one whole part, so the two parens here are not taken as a pair.
-    # split_maintain_parens misgroups nested parens, so a text that is one whole
-    # group ("(coffin restoration (as vampire), fast healing 20)") is not split.
-    specials = []
-    parts = [text] if _is_one_paren_group(text) else split_maintain_parens(text, ",")
-    for part in parts:
-        if _is_one_paren_group(part):
-            specials.extend(split_maintain_parens(part[1:-1], ","))
-        elif part:
-            specials.append(part)
+    specials = _split_hp_specials(text)
     hp = {"type": "stat_block_section", "subtype": subtype, name.lower(): value}
     _handle_squares()
     _handle_component()
