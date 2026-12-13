@@ -14,11 +14,12 @@ R4  With no family (and no UMA), canonical prose is the newest remastered
 R5  A creature's ability joins its family's ability of the same name through the
     creature's family link, without similarity scoring. Scoring and the judge
     only decide same-name abilities across unrelated creatures (and R7 families).
-R6  An ability with no text at all, or a short form with no family, joins its
-    name's identity when the full-text variants of that name form exactly one.
-    With several, it joins the one that holds a variant of its own creature's
-    family (Devon, 2026-12-13); with no such single identity it is flagged
-    needs_review. A name-only ability with no full text stands alone.
+R6  An ability with no text, or a short form its family does not define, joins
+    its name's identity when the full-text variants of that name form exactly
+    one. With several, each usage joins the one holding its own creature's full
+    text, else the one holding its creature's family (Devon, 2026-12-13); with no
+    single match it is flagged needs_review. A name-only ability with no full
+    text anywhere stands alone.
 R7  A family ability is scored against the same-name abilities of other families,
     one copy per family (remastered first), as creature variants are. Family
     stat-line grants and parse noise (NOT_FAMILY_ABILITIES) are not scored.
@@ -207,8 +208,7 @@ class _UnionFind(dict):
 
 def _variants(usages, families, fam_words):
     """key -> variant. Keys: (name, "creature", norm, aonid of the usage's family if
-    that family defines the ability, else None, the usage's family aonid when R6
-    will place the text by that family, else None),
+    that family defines the ability, else None),
     (name, "uma", game-id, norm), (name, "family", aonid)."""
     variants = {}
     for u in usages:
@@ -220,8 +220,7 @@ def _variants(usages, families, fam_words):
             # one wording used in two families must not join the two families' abilities
             fid = u["family_aonid"]
             own = fid if fid is not None and u["name"] in families[fid]["abilities"] else None
-            by_family = fid if own is None and is_short_form(u["prose"]) else None  # R6
-            key = (u["name"], "creature", norm, own, by_family)
+            key = (u["name"], "creature", norm, own)
         v = variants.setdefault(
             key,
             {
@@ -323,7 +322,7 @@ def _place(v, pool, words, ctx, uf, log):
         assert _link(v["key"], fk, ctx, uf, force=True), f"R5 refused: {v['key']!r}"
         log.append(_entry(v["key"], fk, None, "family", "merge"))
         return "family"
-    if is_short_form(v["side"]["prose"]):  # R6, and R3 with no family; '' is short
+    if is_short_form(v["side"]["prose"]):  # R6 (and R3); '' is a short form
         return "textless"
     others = [o for o in pool if o is not v]
     if not others:
@@ -523,34 +522,50 @@ def _review(v, log):
 
 
 def _place_textless(textless, variants, uf, log, counts):
-    """R6: place each name-only ability and family-less short form."""
+    """R6: place each empty or short-form ability its family does not define."""
     full = collections.defaultdict(set)  # name -> roots holding a full text
-    fams = collections.defaultdict(set)  # root -> family aonids of its variants
-    for key, o in variants.items():
-        root = uf.find(key)
+    fams = collections.defaultdict(set)  # root -> family aonids of its usages
+    owners = collections.defaultdict(set)  # root -> creatures with a full text in it
+    for o in list(variants.values()):
+        root = uf.find(o["key"])
+        fams[root] |= {u["family_aonid"] for u in o["usages"]}
         if not is_short_form(o["side"]["prose"]):
             full[o["name"]].add(root)
-        fams[root] |= {key[2]} if key[1] == "family" else _families(o)
-    alone = {}  # unplaced variants that differ only by R6 family stay one identity
+            owners[root] |= {u["creature_game_id"] for u in o["usages"]}
     for v in textless:
         roots = full[v["name"]]
-        if len(roots) > 1:
-            roots = {r for r in roots if fams[r] & _families(v)}
-        if len(roots) == 1:
-            uf.union(v["key"], next(iter(roots)))
-            log.append(_entry(v["key"], next(iter(roots)), None, "auto", "merge"))
-            counts["name_only_joined" if not v["side"]["prose"].strip() else "short_joined"] += 1
-        elif not full[v["name"]] and not v["side"]["prose"].strip():
-            uf.union(v["key"], alone.setdefault(v["key"][:4], v["key"]))
-            counts["name_only_alone"] += 1
-        else:
-            uf.union(v["key"], alone.setdefault(v["key"][:4], v["key"]))
-            _review(v, log)
-            counts["needs_review"] += 1
+        parts = collections.defaultdict(list)  # target root -> usages
+        for u in v["usages"]:
+            parts[_target(u, roots, owners, fams)].append(u)
+        for target, us in parts.items():
+            part = v if len(parts) == 1 else _split(v, us, target, variants)
+            if target is not None:
+                uf.union(part["key"], target)
+                log.append(_entry(part["key"], target, None, "auto", "merge"))
+                counts["short_joined" if v["side"]["prose"].strip() else "name_only_joined"] += 1
+            elif not roots and not v["side"]["prose"].strip():
+                counts["name_only_alone"] += 1
+            else:
+                _review(part, log)
+                counts["needs_review"] += 1
 
 
-def _families(v):
-    return {u["family_aonid"] for u in v["usages"] if u["family_aonid"] is not None}
+def _target(u, roots, owners, fams):
+    """The one root a textless usage joins: its creature's own text, then its family."""
+    if len(roots) > 1:
+        roots = {r for r in roots if u["creature_game_id"] in owners[r]} or {
+            r for r in roots if u["family_aonid"] in fams[r] - {None}
+        }
+    return next(iter(roots)) if len(roots) == 1 else None
+
+
+def _split(v, us, target, variants):
+    """The usages of a shared text that R6 sends elsewhere than its other usages."""
+    part = {**v, "key": v["key"] + (target,), "usages": us}
+    part["editions"] = {u["edition"] for u in us}
+    variants.pop(v["key"], None)
+    variants[part["key"]] = part
+    return part
 
 
 def _entry(a, b, score, method, verdict, model=None, reason=None):

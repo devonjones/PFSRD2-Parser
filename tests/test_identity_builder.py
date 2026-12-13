@@ -655,7 +655,7 @@ class TestNameOnly:
         assert not next(u for u in plan["usages"] if u["creature"] == "Fly Swarm")["needs_review"]
         assert next(u for u in plan["usages"] if u["creature"] == "Lone")["needs_review"]
 
-    def test_a_family_less_short_form_takes_the_tiebreak_too(self):
+    def test_a_short_form_its_family_does_not_define_takes_the_tiebreak(self):
         fams = {**family("Flies", 136, {})}
         us = [
             usage("Hag", "Dread Gaze", GAZE, 1),
@@ -673,6 +673,39 @@ class TestNameOnly:
         plan = build(us, {}, FAM, {})
         assert identity_of(plan, "A", "curse") != identity_of(plan, "B", "curse")
         assert {u["creature"]: u["needs_review"] for u in plan["usages"]} == {"A": True, "B": False}
+
+    def test_the_creatures_own_full_text_breaks_the_tie_before_its_family(self):
+        # Mandragora's empty sense-line Blood Scent joins its own full text, even
+        # though its family holds the other identity.
+        fams = {**family("Sharks", 90, {})}
+        us = [
+            usage("Shark", "Dread Gaze", GAZE, 1, family=90),
+            usage("Mandragora", "Dread Gaze", DEMORALIZE, 2, family=90),
+            usage("Mandragora", "Dread Gaze", "", 3, family=90),
+        ]
+        plan = build(us, fams, FAM, {})
+        own = [u for u in plan["usages"] if u["creature"] == "Mandragora"]
+        assert len({u["variant_id"] for u in own}) == 2
+        ident = {v["id"]: v["identity_id"] for v in plan["variants"]}
+        assert len({ident[u["variant_id"]] for u in own}) == 1
+        assert not any(u["needs_review"] for u in plan["usages"])
+
+    def test_one_shared_empty_text_splits_where_its_creatures_own_texts_differ(self):
+        us = [
+            usage("Hag", "Dread Gaze", GAZE, 1),
+            usage("Hag", "Dread Gaze", "", 2),
+            usage("Griffon", "Dread Gaze", DEMORALIZE, 3),
+            usage("Griffon", "Dread Gaze", "", 4),
+            usage("Lone", "Dread Gaze", "", 5),
+        ]
+        plan = build(us, {}, FAM, {})
+        ident = {v["id"]: v["identity_id"] for v in plan["variants"]}
+        by = collections.defaultdict(set)
+        for u in plan["usages"]:
+            by[u["creature"]].add(ident[u["variant_id"]])
+        assert len(by["Hag"]) == len(by["Griffon"]) == 1 and by["Hag"] != by["Griffon"]
+        assert {u["creature"] for u in plan["usages"] if u["needs_review"]} == {"Lone"}
+        assert plan["counts"]["name_only_joined"] == 2 and plan["counts"]["needs_review"] == 1
 
     def test_identical_unplaced_forms_in_different_families_stay_one_identity(self):
         fams = {**family("Flies", 136, {}), **family("Sharks", 90, {})}
