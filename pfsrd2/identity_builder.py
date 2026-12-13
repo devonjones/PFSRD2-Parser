@@ -39,6 +39,10 @@ R12 An ability that embeds a universal monster ability (its own
     a usage parameter. Two UMAs (a legacy and a remastered page) never share an
     identity: R1 does not join family copies that link a UMA, and no merge joins
     identities holding different UMAs.
+R13 Every variant of a name in ONE_IDENTITY_NAMES joins one identity, with no
+    scoring; R8 and R11 do not apply to it, R12 does. Mode, shape, effect, damage,
+    tables and lingering effects are usage parameters (Devon, 2026-12-13, Breath
+    Weapon: "merge them all with parameters", all into one).
 """
 
 import collections
@@ -64,6 +68,7 @@ from pfsrd2.data import get_data
 
 VERDICTS_FILE = "identity_verdicts.json"
 JUDGE_VERDICTS = ("merge", "split")  # what the judge may answer; merge_log adds more
+ONE_IDENTITY_NAMES = frozenset({"breath weapon"})  # R13
 
 # Family-page entries R7 must not score. Stat-line grants are template parameters,
 # not abilities (PFSRD2-Parser-s4r5); the dragon names are lore the family parser
@@ -248,7 +253,8 @@ def _variants(usages, families, fam_words):
 
 
 def _fixed_unions(variants, families, uf):
-    """R1 (a family's legacy and remastered copies) and R12 (UMA) unions: no scoring."""
+    """R1 (a family's legacy and remastered copies), R12 (UMA) and R13 unions: no
+    scoring."""
     for aonid, fam in families.items():
         if fam["alternate_aonid"] is None:
             continue
@@ -260,6 +266,9 @@ def _fixed_unions(variants, families, uf):
     for key, v in variants.items():
         if v["uma"]:
             uf.union(key, ("uma", v["uma"]))
+    for key, v in variants.items():
+        if v["name"] in ONE_IDENTITY_NAMES and not v["uma"]:  # R12 still binds UMAs
+            uf.union(key, ("one", v["name"]))
 
 
 def build(usages, families, fam_words, verdicts):
@@ -443,6 +452,8 @@ def _kept_apart(a, b, ctx):
 
 def _kinds_apart(a, b, ctx):
     """R11: one identity holds a multi-option text and the other a single-effect one."""
+    if ctx["uf"].find(a) == ctx["uf"].find(b):
+        return False
     ka, kb = ctx["kinds"][ctx["uf"].find(a)], ctx["kinds"][ctx["uf"].find(b)]
     return (True in ka and False in kb) or (False in ka and True in kb)
 

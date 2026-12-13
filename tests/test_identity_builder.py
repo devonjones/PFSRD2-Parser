@@ -367,10 +367,10 @@ BREATH_LINE = (
 
 
 def test_r10_shape_and_rider_differences_do_not_send_a_pair_to_the_judge():
-    a, b = usage("A", "Breath Weapon", BREATH, 1), usage("B", "Breath Weapon", BREATH_LINE, 2)
+    a, b = usage("A", "Dragon Breath", BREATH, 1), usage("B", "Dragon Breath", BREATH_LINE, 2)
     assert route(a, b, FAM)[0] == "judge"  # on the raw text, the shape vetoes a merge
     plan = build([a, b], {}, FAM, {})
-    assert identity_of(plan, "A", "breath weapon") == identity_of(plan, "B", "breath weapon")
+    assert identity_of(plan, "A", "dragon breath") == identity_of(plan, "B", "dragon breath")
     assert "queued" not in plan["counts"]
 
 
@@ -413,14 +413,14 @@ MENGKARE = (
 
 
 def _breaths(*texts):
-    return [usage(c, "Breath Weapon", t, n) for n, (c, t) in enumerate(texts, 1)]
+    return [usage(c, "Dragon Breath", t, n) for n, (c, t) in enumerate(texts, 1)]
 
 
 def test_r10_a_lingering_area_after_a_damage_breath_is_a_rider():
     us = _breaths(("Brimorak", BRIMORAK), ("Steam Mephit", STEAM_MEPHIT))
     plan = build(us, {}, FAM, {})
-    assert identity_of(plan, "Brimorak", "breath weapon") == identity_of(
-        plan, "Steam Mephit", "breath weapon"
+    assert identity_of(plan, "Brimorak", "dragon breath") == identity_of(
+        plan, "Steam Mephit", "dragon breath"
     )
     assert "queued" not in plan["counts"]
 
@@ -430,13 +430,13 @@ def test_r11_a_two_mode_breath_never_joins_a_single_effect_one():
     hashes = {v["prose"]: norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"]}
     merge = ("merge", "same", "m")  # even a judge merge does not join them
     verdicts = {
-        ("breath weapon", frozenset((hashes[MENGKARE], hashes[t]))): merge
+        ("dragon breath", frozenset((hashes[MENGKARE], hashes[t]))): merge
         for t in (SCARHORN, STEAM_MEPHIT)
     }
     plan = build(us, {}, FAM, verdicts)
-    gold = identity_of(plan, "Mengkare", "breath weapon")
-    assert gold != identity_of(plan, "Scarhorn", "breath weapon")
-    assert gold != identity_of(plan, "Steam Mephit", "breath weapon")
+    gold = identity_of(plan, "Mengkare", "dragon breath")
+    assert gold != identity_of(plan, "Scarhorn", "dragon breath")
+    assert gold != identity_of(plan, "Steam Mephit", "dragon breath")
     assert plan["counts"]["kind_apart"] >= 1
     assert "queued" not in plan["counts"] and "cluster_queued" not in plan["counts"]
 
@@ -446,42 +446,88 @@ def test_r11_holds_through_a_family_link(scarhorn_first):
     # R5 forces a creature onto its family's two-mode text; a single-effect text that
     # matches the creature must still not join that identity, whether its merge is
     # proposed before the family link (and refused when applied) or after it
-    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    fams = family("Dragon, Gold", 10, {"Dragon Breath": MENGKARE})
     us = [
-        usage("Gold Dragon", "Breath Weapon", SCARHORN, 1, family=10),
-        usage("Scarhorn", "Breath Weapon", SCARHORN + " Always.", 2),
+        usage("Gold Dragon", "Dragon Breath", SCARHORN, 1, family=10),
+        usage("Scarhorn", "Dragon Breath", SCARHORN + " Always.", 2),
     ]
     plan = build(us[::-1] if scarhorn_first else us, fams, FAM, {})
-    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
-        plan, "Scarhorn", "breath weapon"
+    assert identity_of(plan, "Gold Dragon", "dragon breath") != identity_of(
+        plan, "Scarhorn", "dragon breath"
     )
 
 
 def test_r11_a_two_mode_text_keeps_its_kind_after_a_family_link():
     # the family text is single-effect, so the identity's kind must be carried over
     # from the creature's two-mode text when R5 joins them
-    fams = family("Dragon, Gold", 10, {"Breath Weapon": SCARHORN + " Always."})
+    fams = family("Dragon, Gold", 10, {"Dragon Breath": SCARHORN + " Always."})
     us = [
-        usage("Gold Dragon", "Breath Weapon", MENGKARE, 1, family=10),
-        usage("Scarhorn", "Breath Weapon", SCARHORN, 2),
+        usage("Gold Dragon", "Dragon Breath", MENGKARE, 1, family=10),
+        usage("Scarhorn", "Dragon Breath", SCARHORN, 2),
     ]
     plan = build(us, fams, FAM, {})
-    assert identity_of(plan, "Gold Dragon", "breath weapon") != identity_of(
-        plan, "Scarhorn", "breath weapon"
+    assert identity_of(plan, "Gold Dragon", "dragon breath") != identity_of(
+        plan, "Scarhorn", "dragon breath"
     )
 
 
 def test_r11_a_short_form_carries_no_kind():
     # 'DC 46' joins its family's two-mode identity; another two-mode text still joins it
-    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE})
+    fams = family("Dragon, Gold", 10, {"Dragon Breath": MENGKARE})
     us = [
-        usage("Gold Dragon", "Breath Weapon", "DC 46", 1, family=10),
-        usage("Mengkare", "Breath Weapon", MENGKARE, 2),
+        usage("Gold Dragon", "Dragon Breath", "DC 46", 1, family=10),
+        usage("Mengkare", "Dragon Breath", MENGKARE, 2),
     ]
     plan = build(us, fams, FAM, {})
-    assert identity_of(plan, "Gold Dragon", "breath weapon") == identity_of(
-        plan, "Mengkare", "breath weapon"
+    assert identity_of(plan, "Gold Dragon", "dragon breath") == identity_of(
+        plan, "Mengkare", "dragon breath"
     )
+
+
+def _bw(creature, text, aonid, edition="legacy", **kw):
+    return usage(creature, "Breath Weapon", text, aonid, edition=edition, **kw)
+
+
+def test_r13_every_breath_weapon_is_one_identity_despite_a_split_and_r11():
+    us = [_bw("Mengkare", MENGKARE, 1), _bw("Scarhorn", SCARHORN, 2), _bw("Brimorak", BRIMORAK, 3)]
+    hashes = {v["prose"]: norm_hash(v["norm_key"]) for v in build(us, {}, FAM, {})["variants"]}
+    split = {
+        ("breath weapon", frozenset((hashes[SCARHORN], hashes[BRIMORAK]))): ("split", "r", "m")
+    }
+    plan = build(us, {}, FAM, split)
+    assert (
+        len(
+            {
+                identity_of(plan, c, "breath weapon")["id"]
+                for c in ("Mengkare", "Scarhorn", "Brimorak")
+            }
+        )
+        == 1
+    )
+    assert "queued" not in plan["counts"] and "cluster_queued" not in plan["counts"]
+    # pairs inside one identity are not "kept apart" by R11
+    assert "kind_apart" not in plan["counts"] and "cluster_kind_apart" not in plan["counts"]
+
+
+def test_r13_a_family_breath_weapon_joins_the_one_identity():
+    fams = family("Dragon, Gold", 10, {"Breath Weapon": MENGKARE}, edition="legacy")
+    plan = build([_bw("Scarhorn", SCARHORN, 2)], fams, FAM, {})
+    ident = identity_of(plan, "Scarhorn", "breath weapon")
+    assert {v["source_kind"] for v in plan["variants"] if v["identity_id"] == ident["id"]} == {
+        "creature",
+        "family",
+    }
+
+
+def test_r13_never_joins_two_umas():
+    us = [
+        _bw("Scarhorn", SCARHORN, 1),
+        _bw("Brimorak", BRIMORAK, 2, universal_monster_ability={"game-id": "uma-legacy"}),
+        _bw("Mengkare", MENGKARE, 3, universal_monster_ability={"game-id": "uma-remastered"}),
+    ]
+    plan = build(us, {}, FAM, {})
+    assert identity_of(plan, "Brimorak", "breath weapon")["uma_game_id"] == "uma-legacy"
+    assert identity_of(plan, "Mengkare", "breath weapon")["uma_game_id"] == "uma-remastered"
 
 
 def test_a_usage_naming_a_missing_family_fails_loudly():
