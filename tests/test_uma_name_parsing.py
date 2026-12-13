@@ -52,11 +52,12 @@ def test_hp_wrapped_group_with_nested_parens():
     assert hp["automatic_abilities"][0]["modifiers"][0]["name"] == "as vampire"
 
 
-def testis_one_paren_group():
+def test_is_one_paren_group():
     assert is_one_paren_group("(a (b), c)")
     assert not is_one_paren_group("(a), b (c)")
     assert not is_one_paren_group("a (b)")
     assert not is_one_paren_group("(a")
+    assert not is_one_paren_group("(a) b")
 
 
 def test_split_hp_specials_fails_on_an_empty_part():
@@ -83,6 +84,21 @@ def test_linked_telepathy_keeps_its_range():
     assert ab["name"] == "telepathy"
     assert (ab["range"]["range"], ab["range"]["unit"]) == (100, "feet")
     assert ab["links"][0]["aonid"] == 79
+
+
+def test_telepathy_leading_the_language_list_is_a_communication_ability():
+    # Brainchild (4286): no spoken language, so no ";" before the telepathy
+    langs = process_languages(
+        ("Languages", f"{A.format(79, 'telepathy')} 100 feet, universal language", None, None)
+    )
+    assert [l["name"] for l in langs["languages"]] == ["universal language"]
+    (ab,) = langs["communication_abilities"]
+    assert ab["name"] == "telepathy"
+    assert (ab["range"]["range"], ab["range"]["unit"]) == (100, "feet")
+    # Moonflower (730): the range sits inside the anchor, a modifier follows
+    (ab,) = _comm(f"{A.format(37, 'telepathy 1 mile')} (other moonflowers only)")
+    assert (ab["name"], ab["range"]["range"], ab["range"]["unit"]) == ("telepathy", 1, "miles")
+    assert ab["modifiers"][0]["name"] == "other moonflowers only"
 
 
 def test_unlinked_telepathy_range_leaves_the_name():

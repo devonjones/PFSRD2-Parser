@@ -1365,13 +1365,27 @@ def process_statistics(stats):
     return statistics
 
 
-def _communication_ability(text):
-    """A communication ability whose range ("telepathy 100 feet") goes to
-    range, so the name matches the UMA's (PFSRD2-Parser-xr73)."""
+def _communication_ability(text, modifier):
+    """A communication ability from one Languages part. Its range ("telepathy
+    100 feet") goes to range, so the name matches the UMA's (PFSRD2-Parser-xr73)."""
+    bs = BeautifulSoup(text, "html.parser")
+    link = None
+    if bs.a:
+        _, link = extract_link(bs.a)
+        bs.a.unwrap()
+        text = " ".join(get_text(bs).split())
     name, rng = re.match(r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", text.strip()).groups()
     ability = build_object("stat_block_section", "ability", name, {"ability_type": "communication"})
     if rng:
         ability["range"] = universal_handle_range(rng)
+    if link:
+        # TODO: fix []
+        ability["links"] = [link]
+    if modifier:
+        # TODO: fix []
+        ability["modifiers"] = link_modifiers(
+            build_objects("stat_block_section", "modifier", [modifier.strip()])
+        )
     return ability
 
 
@@ -1396,12 +1410,12 @@ def process_languages(section):
     assert section[3] is None
     text = section[1]
     languages = {"type": "stat_block_section", "subtype": "languages", "languages": []}
+    abilities = []
     if text.find(";") > -1:
         parts = text.split(";")
         text = parts.pop(0)
         assert len(parts) in [1, 2], parts
         parts = rebuilt_split_modifiers(split_stat_block_line(";".join(parts)))
-        abilities = []
         for part in parts:
             newtext, modifier = extract_modifier(part.strip())
             if newtext.strip() == "":
@@ -1413,29 +1427,17 @@ def process_languages(section):
                     )
                 )
             else:
-                bs = BeautifulSoup(newtext, "html.parser")
-                link = None
-                if bs.a:
-                    _, link = extract_link(bs.a)
-                    bs.a.unwrap()
-                    newtext = " ".join(get_text(bs).split())
-                ability = _communication_ability(newtext)
-                if link:
-                    # TODO: fix []
-                    ability["links"] = [link]
-                if modifier:
-                    # TODO: fix []
-                    ability["modifiers"] = link_modifiers(
-                        build_objects("stat_block_section", "modifier", [modifier.strip()])
-                    )
-                abilities.append(ability)
-        if len(abilities) > 0:
-            # TODO pull ranges out of communication abilities
-            languages["communication_abilities"] = abilities
+                abilities.append(_communication_ability(newtext, modifier))
     parts = rebuilt_split_modifiers(split_stat_block_line(text))
+    # A creature with no spoken language leads with its telepathy, before any
+    # ";": "<a>telepathy</a> 100 feet, universal language" (Brainchild).
+    leading = []
     for text in parts:
         text, modifier = extract_modifier(text)
         bs = BeautifulSoup(text, "html.parser")
+        if bs.find("a", attrs={"game-obj": "MonsterAbilities"}):
+            leading.append(_communication_ability(text, modifier))
+            continue
         c = list(bs.children)
 
         if len(c) > 1:
@@ -1474,6 +1476,8 @@ def process_languages(section):
                 build_objects("stat_block_section", "modifier", [modifier])
             )
         languages["languages"].append(language)
+    if leading or abilities:
+        languages["communication_abilities"] = leading + abilities
     return languages
 
 

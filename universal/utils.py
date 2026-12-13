@@ -23,15 +23,15 @@ def split_maintain_parens(text, split, parenleft="(", parenright=")"):
     return [p.strip() for p in newparts]
 
 
-def is_one_paren_group(text, parenleft="(", parenright=")"):
+def is_one_paren_group(text):
     """True if text is a single (...) group: its first ( closes at the last char."""
-    if not text.startswith(parenleft):
+    if not text.startswith("("):
         return False
     depth = 0
     for i, ch in enumerate(text):
-        if ch == parenleft:
+        if ch == "(":
             depth += 1
-        elif ch == parenright:
+        elif ch == ")":
             depth -= 1
             if depth == 0:
                 return i == len(text) - 1
