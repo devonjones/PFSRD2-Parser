@@ -105,6 +105,23 @@ def _parse_monster_family(filename, options):
         print(json.dumps(struct, indent=2, sort_keys=True))
 
 
+def _unbold_lore_sidebars(main):
+    """Turn <b> into <strong> inside "Additional Lore" sidebars.
+
+    Those sidebars bold list labels (dragon groupings, tap lists, forests) that
+    are lore, never abilities (PFSRD2-Parser-tgks, -t4nh). Ability extraction
+    only reads <b>, so <strong> keeps the labels bold without making them
+    abilities. A sidebar runs from its heading to the next heading. Every other
+    <b> is left alone and still goes through ability extraction.
+    """
+    for img in main.find_all("img", alt="Sidebar - Additional Lore"):
+        for sib in img.find_parent("h3").find_next_siblings():
+            if sib.name in ("h1", "h2", "h3"):
+                break
+            for b in sib.find_all("b") + ([sib] if sib.name == "b" else []):
+                b.name = "strong"
+
+
 def _content_filter(soup):
     """Remove navigation elements and unwrap content spans.
 
@@ -135,6 +152,7 @@ def _content_filter(soup):
     for a in main.find_all("a"):
         if not a.string and not a.contents:
             a.decompose()
+    _unbold_lore_sidebars(main)
     # Decompose sidebar images in headings (icons).
     # Thumbnail artwork (<img class="thumbnail">) is inside an <a> wrapper;
     # decomposing the <img> leaves the <a href="Images\Monsters\X.png"> in the
