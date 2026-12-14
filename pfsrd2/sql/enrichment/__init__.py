@@ -76,9 +76,10 @@ def refuse_real_store_under_pytest(env_var):
     Keyed on PYTEST_CURRENT_TEST, which pytest sets itself, so a test's
     monkeypatch.undo() cannot lift it the way it lifts the conftest override.
     """
-    assert not os.environ.get(
-        "PYTEST_CURRENT_TEST"
-    ), f"a test reached the real ~/.pfsrd2 store; set {env_var} (tests/conftest.py does)"
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        raise RuntimeError(
+            f"a test reached the real ~/.pfsrd2 store; set {env_var} (tests/conftest.py does)"
+        )
 
 
 def _get_db_path():

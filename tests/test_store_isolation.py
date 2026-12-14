@@ -22,6 +22,6 @@ def test_every_test_gets_tmp_stores(tmp_path):
 )
 def test_dropping_the_override_cannot_reach_the_real_store(monkeypatch, env_var, open_store):
     monkeypatch.undo()  # what a careless test does: the conftest override is gone
-    assert env_var not in os.environ
-    with pytest.raises(AssertionError, match="real ~/.pfsrd2 store"):
+    monkeypatch.delenv(env_var, raising=False)  # undo() restores any shell export
+    with pytest.raises(RuntimeError, match="real ~/.pfsrd2 store"):
         open_store()

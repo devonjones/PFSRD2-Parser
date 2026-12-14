@@ -635,8 +635,7 @@ def _reconcile_raw_drift(curs, existing, raw_json):
     enriched_json has nothing to invalidate, so it is only refreshed: creatures
     sharing one record with different mechanics (PFSRD2-Parser-xr73) used to
     flip such records stale on every parse, inflating the stale queue with
-    records that could never settle. The parse path re-tries inline enrichment
-    on any record without enriched_json whatever its stale flag.
+    records that could never settle.
     """
     if existing["raw_json"] == raw_json:
         return existing["stale"]
