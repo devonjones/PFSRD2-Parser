@@ -768,11 +768,7 @@ def _usage_enrichment(curs, usage, record):
 
 
 def ability_enrichment_pass(struct, conn=None):
-    """Populate the enrichment DB and apply enrichments to abilities.
-
-    First run: inserts raw records + creature links (no output changes).
-    Subsequent runs: if enriched data exists and isn't stale, merges
-    structured fields into the ability objects.
+    """Populate the enrichment DB and apply each usage's enrichment to its ability.
 
     If conn is provided, uses it (caller manages lifecycle).
     Otherwise opens and closes its own connection.

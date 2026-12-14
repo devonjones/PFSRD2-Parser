@@ -741,6 +741,16 @@ def print_classification_stats(conn):
             print(f"  {row['name']}")
 
 
+def run_all(conn, args):
+    run_uma_detection(conn, args)
+    run_classify(conn, args)
+    run_llm_classify(conn, args)
+    run_regex(conn, args)
+    for llm_type in ["frequency", "dc", "area", "damage"]:
+        args.llm_type = llm_type
+        run_llm(conn, args)
+
+
 def run_usages(conn, args):
     """Extract per-creature numbers for stale or unenriched usages (xr73).
 
@@ -842,20 +852,11 @@ def main():
             print(f"Usages queued:    {len(fetch_usage_queue(curs))}")
             return
 
-        if args.all:
-            run_uma_detection(conn, args)
-            run_classify(conn, args)
-            run_llm_classify(conn, args)
-            run_regex(conn, args)
-            for llm_type in ["frequency", "dc", "area", "damage"]:
-                args.llm_type = llm_type
-                run_llm(conn, args)
-            return
-
         for flag, run in (
             ("usages", run_usages),
             ("audit_enriched", run_audit_enriched),
             ("heal_stale", run_heal_stale),
+            ("all", run_all),
             ("classify", run_classify),
             ("uma", run_uma_detection),
             ("llm_classify", run_llm_classify),

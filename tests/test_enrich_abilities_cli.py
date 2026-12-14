@@ -487,3 +487,20 @@ class TestRunUsages:
         monkeypatch.setattr("sys.argv", ["pf2_enrich_abilities", "--stats"])
         cli.main()
         assert "Usages queued:    0" in capsys.readouterr().out
+
+    def test_a_mode_flag_still_wins_over_all_as_on_main(self, tmp_path, monkeypatch):
+        """The dispatch table keeps main's order: --audit-enriched and --heal-stale
+        beat --all, and --all beats --classify."""
+        monkeypatch.setenv("PFSRD2_ENRICHMENT_DB", str(tmp_path / "e.db"))
+        cli = load_cli()
+        ran = []
+        for name in ("run_heal_stale", "run_audit_enriched", "run_all", "run_classify"):
+            monkeypatch.setattr(cli, name, lambda conn, args, name=name: ran.append(name))
+        for argv in (
+            ["--all", "--heal-stale"],
+            ["--all", "--audit-enriched"],
+            ["--all", "--classify"],
+        ):
+            monkeypatch.setattr("sys.argv", ["pf2_enrich_abilities", *argv])
+            cli.main()
+        assert ran == ["run_heal_stale", "run_audit_enriched", "run_all"]

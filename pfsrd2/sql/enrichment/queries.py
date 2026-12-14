@@ -536,7 +536,7 @@ def fetch_all_creature_types(curs):
     return {row["name"] for row in curs.fetchall()}
 
 
-# --- Usage enrichment (xr73 stage 1) ---
+# --- Usage enrichment (PFSRD2-Parser-xr73) ---
 
 
 def fetch_usage_enrichment(curs, creature_game_id, slot):

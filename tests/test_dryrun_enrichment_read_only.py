@@ -13,6 +13,7 @@ from pfsrd2.sql.enrichment import (
     enrichment_read_only,
     get_enrichment_db_connection,
     upsert_creature_type,
+    upsert_usage_enrichment,
 )
 
 # pfsrd2-web sits beside the parser checkout (or above a worktree of it)
@@ -199,8 +200,6 @@ def _usage_rows(path):
 
 
 def _seed_usage(path, game_id, slot):
-    from pfsrd2.sql.enrichment import upsert_usage_enrichment
-
     conn = get_enrichment_db_connection(db_path=path)
     upsert_usage_enrichment(conn.cursor(), (game_id, slot, 1, "Gone", "{}"), None, False)
     conn.commit()
@@ -229,6 +228,13 @@ def test_only_a_parse_that_validated_and_wrote_prunes_usage_rows(store, tmp_path
     assert (game_id, "99:offensive") in _usage_rows(store)
 
     options.skip_schema = True
+    write_creature = creatures.write_creature
+    monkeypatch.setattr(creatures, "write_creature", fail)  # validated, but the write fails
+    with pytest.raises(AssertionError, match="schema failure"):
+        creatures.parse_creature(str(_CREATURE), options)
+    assert (game_id, "99:offensive") in _usage_rows(store)
+    monkeypatch.setattr(creatures, "write_creature", write_creature)
+
     creatures.parse_creature(str(_CREATURE), options)
     rows = _usage_rows(store)
     assert (game_id, "99:offensive") not in rows

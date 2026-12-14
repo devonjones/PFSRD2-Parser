@@ -204,7 +204,7 @@ def _create_db_v_6(conn, curs, ver):
 
 
 def _create_db_v_7(conn, curs, ver):
-    """Version 7: ability_usage_enrichment (PFSRD2-Parser-xr73 stage 1).
+    """Version 7: ability_usage_enrichment (PFSRD2-Parser-xr73).
 
     A creature's numbers and stale flag live on its own usage, keyed
     (creature_game_id, slot), so errata to one creature no longer stales a

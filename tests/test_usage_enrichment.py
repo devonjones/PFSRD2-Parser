@@ -258,3 +258,37 @@ def test_review_reset_drops_the_creatures_usage_rows(db):
 
     cli.cmd_reset(db.cursor(), Args())
     assert db.execute("SELECT * FROM ability_usage_enrichment").fetchall() == []
+
+
+def test_an_inexact_usage_never_fills_the_shared_record(db):
+    """Snake's raw is the record's; Viper's DC must not reach the record and so Snake."""
+    _parse(db, "Snake", 1, _venom())  # nothing extracted: the record stays unenriched
+    ab = _parse(db, "Viper", 2, _venom(25))
+    assert _dcs(ab) == [25]
+    viper = fetch_usage_enrichment(db.cursor(), "gid-2", "0:offensive")
+    assert (viper["enrichment_version"], viper["extraction_method"]) == (
+        ae.ENRICHMENT_VERSION,
+        "inline",
+    )
+    assert (
+        fetch_ability_by_hash(db.cursor(), compute_identity_hash(_venom()))["enriched_json"] is None
+    )
+    assert "saving_throw" not in _parse(db, "Snake", 1, _venom())
+
+
+def test_pruning_a_creature_with_no_abilities_clears_its_rows(db):
+    _parse(db, "Viper", 2, _venom(25))
+    _parse(db, "Asp", 3, _venom(19))
+    prune_usages(_make_creature("Viper", 2, 1, [], "B", []), conn=db)
+    rows = db.execute("SELECT creature_game_id FROM ability_usage_enrichment").fetchall()
+    assert [r["creature_game_id"] for r in rows] == ["gid-3"]
+
+
+def test_upsert_replaces_raw_and_ability_id_and_rejects_stale_without_numbers(db):
+    curs = db.cursor()
+    upsert_usage_enrichment(curs, ("g", "0:offensive", 1, "Spit", "old"), None, False)
+    upsert_usage_enrichment(curs, ("g", "0:offensive", 2, "Spit", "new"), None, False)
+    row = fetch_usage_enrichment(curs, "g", "0:offensive")
+    assert (row["ability_id"], row["raw_json"]) == (2, "new")
+    with pytest.raises(sqlite3.IntegrityError):
+        upsert_usage_enrichment(curs, ("g", "0:offensive", 2, "Spit", "new"), None, True)

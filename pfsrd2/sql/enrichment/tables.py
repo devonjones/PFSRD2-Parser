@@ -139,6 +139,7 @@ def create_ability_usage_enrichment_table(curs):
             "  stale INTEGER NOT NULL DEFAULT 0 CHECK (stale IN (0, 1)),",
             "  created_at TEXT NOT NULL,",
             "  updated_at TEXT NOT NULL,",
+            "  CHECK (stale = 0 OR enriched_json IS NOT NULL),",
             "  PRIMARY KEY (creature_game_id, slot),",
             "  FOREIGN KEY (ability_id) REFERENCES ability_records(ability_id)",
             ")",
