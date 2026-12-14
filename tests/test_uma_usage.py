@@ -282,6 +282,17 @@ def test_change_shape_forms_are_fields():
     assert ability["unparsed_suffix"] == " (page 358)."
 
 
+def test_every_size_is_a_size_not_part_of_the_form():
+    ability = _parsed(
+        "Tiny bat with x, or Huge wolf with y, or Gargantuan bear with z.", "change shape"
+    )
+    assert [(f["size"], f["form"]) for f in ability["forms"]] == [
+        ("Tiny", "bat"),
+        ("Huge", "wolf"),
+        ("Gargantuan", "bear"),
+    ]
+
+
 def test_change_shape_borrowed_from_another_creature():
     assert _parsed("As kitsune.", "change shape")["as_creature"] == "kitsune"
     ability = _parsed("as wererat; human with fist for 1d4 bludgeoning.", "change shape")
@@ -315,6 +326,10 @@ def test_change_shape_prose_is_left_as_text(text):
         "As vampire (page 3).",
         "Human with fist +10 for 1d4; DC 20",
         "Human with fist, or",
+        "Human with fist,",
+        "Human with fist +10 for 1d4, DC 20.",
+        "As vampire. It also flies.",
+        "DC 20, extra",
         "Human wth fist +10 for 1d4+2 bludgeoning, or Small rat with Speed 30 feet.",
         # Four words before "with": too long for a form name, too short for prose.
         "Big dire wolf beast with jaws.",

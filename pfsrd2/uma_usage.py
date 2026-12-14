@@ -32,7 +32,7 @@ _GRAMMARS["greater constrict"] = _GRAMMARS["constrict"]
 # as "<size> <form> with <changes>, or ..."; most creatures write prose instead.
 _FORM = (
     r"(?:(?P<size>(?:Tiny|Small|Medium|Large|Huge|Gargantuan)) )?"
-    r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b)[^.();])*[^.();\s,])"
+    r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b|, DC \d)[^.();])*[^.();\s,])"
 )
 _ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
 _GRAMMARS["change shape"] = (
