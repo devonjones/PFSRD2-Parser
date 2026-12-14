@@ -770,11 +770,10 @@ def run_usages(conn, args):
         extracted = extract_inline(curs, row["ability_id"], row["raw_json"], force=True)
         usage = tuple(row[k] for k in ("creature_game_id", "slot", "ability_id", "name"))
         if extracted is None:
-            if row["enriched_json"] is None:
-                tried += mark_usage_tried(
-                    curs, row["creature_game_id"], row["slot"], row["raw_json"], ENRICHMENT_VERSION
-                )
-                conn.commit()
+            tried += mark_usage_tried(
+                curs, row["creature_game_id"], row["slot"], row["raw_json"], ENRICHMENT_VERSION
+            )
+            conn.commit()
             continue
         upsert_usage_enrichment(
             curs, (*usage, row["raw_json"]), (extracted, ENRICHMENT_VERSION, "batch"), False
