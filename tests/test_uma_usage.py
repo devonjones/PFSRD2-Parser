@@ -1,0 +1,249 @@
+"""UMA usage short forms parse into fields that render back to the print (e3hr)."""
+
+import jsonschema
+import pytest
+
+from pfsrd2.schema import get_schema
+from pfsrd2.uma_usage import parse_usage, render_usage, uma_usage_pass
+
+UMA = {"constrict": "Constrict", "greater constrict": "Greater Constrict"}
+
+
+def _ability(text, uma="constrict", **extra):
+    name = UMA.get(uma, uma.title())
+    return {"name": name, "text": text, **extra}
+
+
+def _parsed(text, uma="constrict", troop=False):
+    ability = _ability(text, uma)
+    parse_usage(ability, uma, troop)
+    return ability
+
+
+def _damage(ability):
+    return [{k: v for k, v in d.items() if k not in ("type", "subtype")} for d in ability["damage"]]
+
+
+@pytest.mark.parametrize(
+    "uma,text",
+    [
+        ("constrict", "1d8+6 bludgeoning, DC 22"),
+        ("constrict", "1d8+6, DC 22"),
+        ("constrict", "1d8+9 bludgeoning"),
+        ("constrict", "1d6 bludgeoning plus 1d6 acid, DC 21"),
+        ("constrict", "1d8+6 bludgeoning plus 1d8 persistent fire, DC 24"),
+        ("constrict", "Damage 1d8 bludgeoning, DC 18"),
+        ("constrict", "5d10, DC 38. Before using Constrict, the ant can smash one creature."),
+        ("constrict", "1d10+9 piercing, DC 26 (grabbed by jaws only)."),
+        ("greater constrict", "15 bludgeoning, DC 45."),
+        ("greater constrict", "tail only, 2d12+12 bludgeoning, DC 34"),
+        ("swallow whole", "Huge, 3d8+10 bludgeoning, Rupture 27"),
+        ("swallow whole", "medium, 3d8+10 bludgeoning, Rupture 30"),
+        ("swallow whole", "Large, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30"),
+        ("swallow whole", "Huge, 4d10+10 bludgeoning and drained 2, Rupture 43. It has stomachs."),
+        ("swallow whole", "Huge, no damage, Rupture 20"),
+        ("swallow whole", "Large, 2d10+7 bludgeoning"),
+        ("swallow whole", "; Huge, 3d12+10 bludgeoning, Rupture 36"),
+        ("trample", "Huge or smaller, foot, DC 34"),
+        (
+            "trample",
+            "Huge or smaller, hoof (3d6+6 bludgeoning damage; prone creatures take an additional"
+            " 1d6 damage), DC 25 (any creature that fails its save is knocked prone)",
+        ),
+        ("trample", "Medium or smaller, 2d8+7 bludgeoning, DC 22; creatures are knocked prone"),
+    ],
+)
+def test_every_short_form_renders_back_to_its_print(uma, text):
+    ability = _parsed(text, uma)
+    assert render_usage(ability) == text
+
+
+def test_constrict_damage_and_dc_are_fields():
+    ability = _parsed("1d6 bludgeoning plus 1d6 acid, DC 21")
+    assert _damage(ability) == [
+        {"formula": "1d6", "damage_type": "bludgeoning"},
+        {"formula": "1d6", "damage_type": "acid", "joiner": "plus"},
+    ]
+    assert ability["saving_throw"][0]["dc"] == 21
+    assert "unparsed_prefix" not in ability and "unparsed_suffix" not in ability
+
+
+def test_untyped_persistent_and_worded_damage():
+    assert _damage(_parsed("1d8+6, DC 22")) == [{"formula": "1d8+6"}]
+    assert _damage(_parsed("1d8 persistent fire, DC 24"))[0] == {
+        "formula": "1d8",
+        "persistent": True,
+        "damage_type": "fire",
+    }
+    ability = _parsed("Large, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30", "swallow whole")
+    assert _damage(ability)[0] == {
+        "formula": "2d10+8",
+        "damage_type": "bludgeoning",
+        "damage_word": True,
+    }
+
+
+def test_a_rider_is_an_effect_entry():
+    ability = _parsed("Medium, 3d12+11 acid plus bog rot, Rupture 35", "swallow whole")
+    assert _damage(ability)[1] == {"effect": "bog rot", "joiner": "plus"}
+
+
+def test_swallow_whole_fields():
+    ability = _parsed("Huge, 3d8+10 bludgeoning, Rupture 27", "swallow whole")
+    assert ability["target_size"] == {"size": "Huge", "or_smaller": False}
+    assert ability["rupture"] == 27
+
+
+def test_a_lowercase_printed_size_is_kept_beside_the_canonical_one():
+    ability = _parsed("medium, 3d8+10 bludgeoning, Rupture 30", "swallow whole")
+    assert ability["target_size"] == {"size": "Medium", "or_smaller": False, "printed": "medium"}
+
+
+def test_trample_strike_with_note():
+    ability = _parsed("Huge or smaller, hoof (3d6+6 bludgeoning damage), DC 25", "trample")
+    assert ability["target_size"] == {"size": "Huge", "or_smaller": True}
+    assert ability["trample_strike"] == {"name": "hoof", "note": "3d6+6 bludgeoning damage"}
+    assert "damage" not in ability
+
+
+def test_troop_trample_prints_damage_in_place_of_the_strike():
+    ability = _parsed("Medium or smaller, 2d8+7 bludgeoning, DC 22", "trample")
+    assert "trample_strike" not in ability
+    assert _damage(ability) == [{"formula": "2d8+7", "damage_type": "bludgeoning"}]
+
+
+def test_residual_text_is_kept_on_both_sides():
+    ability = _parsed("tail only, 2d12+12 bludgeoning, DC 34.", "greater constrict")
+    assert ability["unparsed_prefix"] == "tail only, "
+    assert ability["unparsed_suffix"] == "."
+
+
+def test_the_grammar_replaces_enrichment_guesses():
+    ability = _ability("2d8 bludgeoning, DC 24", damage=[{"formula": "9d9"}], saving_throw=[{}])
+    parse_usage(ability, "constrict")
+    assert _damage(ability) == [{"formula": "2d8", "damage_type": "bludgeoning"}]
+    assert ability["saving_throw"][0]["dc"] == 24
+
+
+def test_a_guess_the_print_does_not_carry_is_dropped():
+    constrict = _ability("1d8+9 bludgeoning", saving_throw=[{"dc": 30}])
+    parse_usage(constrict, "constrict")
+    assert "saving_throw" not in constrict
+    trample = _ability("Huge or smaller, foot, DC 34", "trample", damage=[{"formula": "2d6"}])
+    parse_usage(trample, "trample")
+    assert "damage" not in trample
+
+
+def test_fields_that_do_not_render_back_fail():
+    with pytest.raises(AssertionError, match="renders"):
+        _parsed("Huge or smaller, foot (), DC 34", "trample")
+
+
+def test_empty_text_is_left_alone():
+    ability = _ability("", damage=[{"formula": "1d4"}])
+    parse_usage(ability, "constrict")
+    assert ability["damage"] == [{"formula": "1d4"}]
+
+
+def test_a_short_form_that_does_not_fit_fails():
+    with pytest.raises(AssertionError, match="does not fit"):
+        _parsed("3d8+10 bludgeoning, Rupture 27", "swallow whole")
+
+
+def test_an_unrecognised_damage_piece_fails():
+    with pytest.raises(AssertionError, match="unrecognised damage piece"):
+        _parsed("4d10+bludgeoning, DC 44", "greater constrict")
+
+
+def test_a_troop_prose_restatement_is_left_to_enrichment():
+    text = (
+        "The cavalry Strides up to double its Speed. Each creature takes 2d6+2 bludgeoning damage."
+    )
+    ability = _ability(text, "trample", damage=[{"formula": "2d6+2"}])
+    parse_usage(ability, "trample", troop=True)
+    assert ability["damage"] == [{"formula": "2d6+2"}]
+    assert "target_size" not in ability
+
+
+def test_a_troop_short_form_is_still_parsed():
+    ability = _parsed("Huge or smaller, foot, DC 34", "trample", troop=True)
+    assert ability["trample_strike"] == {"name": "foot"}
+
+
+def test_a_troop_short_form_that_does_not_fit_still_fails():
+    with pytest.raises(AssertionError, match="does not fit"):
+        _parsed("Huge or smaller, foot DC 34", "trample", troop=True)
+
+
+ABILITY_SCHEMAS = ["creature", "affliction", "monster_family", "monster_template"]
+DAMAGE_SCHEMAS = ABILITY_SCHEMAS + ["feat", "hazard", "monster_ability", "skill", "spell"]
+
+
+def _validator(schema, definition):
+    full = get_schema(f"{schema}.schema.json")
+    return jsonschema.Draft7Validator(
+        {**full["definitions"][definition], "definitions": full["definitions"]}
+    )
+
+
+def _published(text, uma):
+    ability = _parsed(text, uma)
+    ability.update(type="stat_block_section", subtype="ability", ability_type="offensive")
+    return ability
+
+
+@pytest.mark.parametrize("schema", ABILITY_SCHEMAS)
+def test_every_new_ability_field_is_accepted_by_the_schema(schema):
+    validator = _validator(schema, "ability")
+    swallow = _published(
+        "tail only, medium, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30.", "swallow whole"
+    )
+    trample = _published("Huge or smaller, foot (claws), DC 34", "trample")
+    assert {"unparsed_prefix", "unparsed_suffix", "target_size", "rupture"} <= swallow.keys()
+    assert swallow["target_size"]["printed"] == "medium"
+    validator.validate(swallow)
+    validator.validate(trample)
+
+
+@pytest.mark.parametrize("schema", DAMAGE_SCHEMAS)
+def test_joiner_and_damage_word_are_accepted_by_every_attack_damage_copy(schema):
+    first, second = _parsed("2d10+8 bludgeoning damage plus 3d6 fire", "constrict")["damage"]
+    assert first["damage_word"] and second["joiner"] == "plus"
+    _validator(schema, "attack_damage").validate(first)
+    _validator(schema, "attack_damage").validate(second)
+
+
+def _creature(abilities, traits=()):
+    return {
+        "stat_block": {"creature_type": {"traits": [{"name": t} for t in traits]}},
+        "abilities": abilities,
+    }
+
+
+def _walk(struct):
+    for ability in struct["abilities"]:
+        yield "offensive", ability
+
+
+def test_the_pass_parses_only_umas_with_a_grammar():
+    swallow = _ability("Huge, 3d8+10 bludgeoning, Rupture 27", "swallow whole")
+    swallow["universal_monster_ability"] = {"name": "Swallow Whole"}
+    grab = {"name": "Grab", "text": "anything", "universal_monster_ability": {"name": "Grab"}}
+    own = {"name": "Constrict", "text": "not a UMA usage"}
+    uma_usage_pass(_creature([swallow, grab, own]), _walk)
+    assert swallow["rupture"] == 27
+    assert grab == {
+        "name": "Grab",
+        "text": "anything",
+        "universal_monster_ability": {"name": "Grab"},
+    }
+    assert own == {"name": "Constrict", "text": "not a UMA usage"}
+
+
+def test_the_pass_reads_the_troop_trait():
+    text = "The cavalry Strides up to double its Speed."
+    trample = _ability(text, "trample", universal_monster_ability={"name": "Trample"})
+    uma_usage_pass(_creature([trample], traits=["Gargantuan", "Troop"]), _walk)
+    assert "target_size" not in trample
+    with pytest.raises(AssertionError, match="does not fit"):
+        uma_usage_pass(_creature([dict(trample)]), _walk)

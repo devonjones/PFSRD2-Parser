@@ -33,6 +33,7 @@ from pfsrd2.sql.traits import (
     trait_db_pass as universal_trait_db_pass,
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
+from pfsrd2.uma_usage import uma_usage_pass
 from universal.ability import parse_ability_from_html
 from universal.attack import parse_attack_action
 from universal.creatures import (
@@ -249,6 +250,7 @@ def _parse_creature(filename, options):
     license_consolidation_pass(struct)
     action_glyph_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
+    uma_usage_pass(struct, _walk_abilities)
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
         struct["sections"] = []
@@ -2081,6 +2083,10 @@ def process_offensive_action(section):
                     span.decompose()
                 if bs.a:
                     name_text, link = extract_link(bs.a)
+                    assert get_text(bs).strip() == name_text.strip(), (
+                        f"{get_text(bs).strip()!r}: the bold holds text besides the linked name, "
+                        "and only the link text is kept. Fix the <b> in the HTML"
+                    )
                 if bs.b:
                     bs.b.unwrap()
                 name_text = get_text(bs).strip() if not link else name_text

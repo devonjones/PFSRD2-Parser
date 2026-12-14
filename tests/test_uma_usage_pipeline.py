@@ -1,0 +1,83 @@
+"""A real creature parse publishes UMA usage fields, and the schema accepts them (e3hr)."""
+
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from pfsrd2 import ability_enrichment
+from pfsrd2.ability_enrichment import _walk_abilities
+from pfsrd2.creatures import parse_creature, process_offensive_action
+from pfsrd2.enrichment import llm_cache
+from pfsrd2.sql import get_db_path
+from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
+
+_SITE = next(
+    (
+        p / "pfsrd2-web" / "2e.aonprd.com"
+        for p in Path(__file__).resolve().parents
+        if (p / "pfsrd2-web").is_dir()
+    ),
+    Path("/nonexistent"),
+)
+needs_site = pytest.mark.skipif(
+    not _SITE.exists() or not os.path.exists(get_db_path("pfsrd2.db")),
+    reason="needs pfsrd2-web beside the parser and the pfsrd2.db trait DB",
+)
+
+
+def _parse(page, tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    monkeypatch.setenv(llm_cache.DB_PATH_ENV_VAR, str(tmp_path / "llm_cache.db"))
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)  # never call a model
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(
+        stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path), subtype="creature"
+    )
+    parse_creature(str(_SITE / "Monsters" / f"Monsters.aspx.ID_{page}.html"), options)
+    (path,) = (tmp_path / "monsters").rglob("*.json")
+    return json.loads(path.read_text())
+
+
+def _ability(creature, name):
+    (ability,) = [a for _, a in _walk_abilities(creature) if a["name"] == name]
+    return ability
+
+
+@needs_site
+def test_fuming_sludge_constrict(tmp_path, monkeypatch):
+    ability = _ability(_parse(984, tmp_path, monkeypatch), "Constrict")
+    assert ability["text"] == "1d8+6 bludgeoning plus 1d8 persistent fire, DC 24"
+    assert [(d["formula"], d.get("persistent"), d.get("joiner")) for d in ability["damage"]] == [
+        ("1d8+6", None, None),
+        ("1d8", True, "plus"),
+    ]
+    assert ability["saving_throw"][0]["dc"] == 24
+
+
+@needs_site
+def test_megalania_swallow_whole(tmp_path, monkeypatch):
+    ability = _ability(_parse(4468, tmp_path, monkeypatch), "Swallow Whole")
+    assert ability["text"] == "Large, 2d10+7 bludgeoning, Rupture 16"
+    assert ability["target_size"] == {"size": "Large", "or_smaller": False}
+    assert ability["rupture"] == 16
+    assert [t["name"] for t in ability["traits"]] == ["Attack"]
+
+
+def _offensive(name):
+    section = {"type": "section", "name": name, "text": "1d8, DC 20", "sections": []}
+    return process_offensive_action(section)
+
+
+def test_a_linked_ability_name_keeps_its_link():
+    section = _offensive('<a aonid="57" game-obj="MonsterAbilities">Constrict</a>')
+    assert section["name"] == "Constrict"
+    assert section["ability"]["links"][0]["aonid"] == 57
+
+
+def test_text_in_the_bold_beside_a_linked_name_fails():
+    # Gogiteth and Vanyver printed their Constrict short form inside the bold.
+    with pytest.raises(AssertionError, match="besides the linked name"):
+        _offensive('<a aonid="57" game-obj="MonsterAbilities">Constrict</a> 3d6+12, DC 32')
