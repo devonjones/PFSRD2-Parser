@@ -55,7 +55,7 @@ import itertools
 import json
 import os
 
-from pfsrd2.ability_enrichment import _walk_abilities, _walk_all_abilities
+from pfsrd2.ability_enrichment import _walk_all_abilities, ability_slots
 from pfsrd2.ability_identity import (
     ability_prose,
     content_words,
@@ -111,7 +111,7 @@ def load_corpus(data_dir):
             continue
         ct = d["stat_block"]["creature_type"]
         fam = (ct.get("family") or {}).get("aonid")
-        for n, (category, ab) in enumerate(_walk_abilities(d)):
+        for slot, _category, ab in ability_slots(d):
             usages.append(
                 {
                     "creature": d["name"],
@@ -120,7 +120,7 @@ def load_corpus(data_dir):
                     "edition": d["edition"],
                     "level": ct["level"],
                     "family_aonid": fam,
-                    "slot": f"{n}:{category}",
+                    "slot": slot,
                     "name": ab["name"].lower(),
                     "ab": ab,
                     "prose": ability_prose(ab),

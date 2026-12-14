@@ -92,6 +92,7 @@ class TestDBPathEnvOverride:
         from pfsrd2.sql import enrichment
 
         monkeypatch.delenv(enrichment.DB_PATH_ENV_VAR, raising=False)
+        monkeypatch.delenv("PYTEST_CURRENT_TEST")  # resolve as outside pytest; opens nothing
         assert enrichment._get_db_path().endswith(os.path.join(".pfsrd2", enrichment.DB_NAME))
 
     def test_env_var_empty_string_behaves_as_unset(self, monkeypatch):
@@ -100,6 +101,7 @@ class TestDBPathEnvOverride:
         from pfsrd2.sql import enrichment
 
         monkeypatch.setenv(enrichment.DB_PATH_ENV_VAR, "")
+        monkeypatch.delenv("PYTEST_CURRENT_TEST")  # resolve as outside pytest; opens nothing
         assert enrichment._get_db_path().endswith(os.path.join(".pfsrd2", enrichment.DB_NAME))
 
     def test_override_announces_on_stderr(self, monkeypatch, tmp_path, capsys):

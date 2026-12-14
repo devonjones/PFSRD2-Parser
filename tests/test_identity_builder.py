@@ -937,6 +937,7 @@ def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
         "remastered",
         2,
     )
+    assert hodag["slot"] == "0:automatic"  # the slot ability_usage_enrichment joins on
     assert "Swarmling" in names  # non-creature names still feed family_words
     assert families[9]["alternate_aonid"] == 8 and list(families[9]["abilities"]) == ["trackless"]
 

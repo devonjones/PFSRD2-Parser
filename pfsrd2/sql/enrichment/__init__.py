@@ -16,6 +16,7 @@ from pfsrd2.sql.enrichment.queries import (  # noqa: F401
     clear_needs_review,
     count_ability_records,
     count_change_records,
+    delete_other_usages,
     fetch_abilities_by_name,
     fetch_abilities_for_creature,
     fetch_ability_by_hash,
@@ -31,6 +32,8 @@ from pfsrd2.sql.enrichment.queries import (  # noqa: F401
     fetch_stale,
     fetch_uncategorized_abilities,
     fetch_unenriched,
+    fetch_usage_enrichment,
+    fetch_usage_queue,
     insert_ability_record,
     insert_change_record,
     insert_creature_link,
@@ -47,12 +50,14 @@ from pfsrd2.sql.enrichment.queries import (  # noqa: F401
     update_identity_hash,
     update_is_uma,
     upsert_creature_type,
+    upsert_usage_enrichment,
 )
 from pfsrd2.sql.enrichment.tables import (
     create_ability_creature_links_index,
     create_ability_creature_links_table,
     create_ability_records_index,
     create_ability_records_table,
+    create_ability_usage_enrichment_table,
     create_change_records_index,
     create_change_records_table,
     create_creature_types_table,
@@ -65,6 +70,18 @@ DB_NAME = "enrichment.db"
 DB_PATH_ENV_VAR = "PFSRD2_ENRICHMENT_DB"
 
 
+def refuse_real_store_under_pytest(env_var):
+    """Fail a test that would open a store under ~/.pfsrd2 (PFSRD2-Parser-di7z).
+
+    Keyed on PYTEST_CURRENT_TEST, which pytest sets itself, so a test's
+    monkeypatch.undo() cannot lift it the way it lifts the conftest override.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        raise RuntimeError(
+            f"a test reached the real ~/.pfsrd2 store; set {env_var} (tests/conftest.py does)"
+        )
+
+
 def _get_db_path():
     env_path = os.environ.get(DB_PATH_ENV_VAR)
     if env_path:
@@ -72,6 +89,7 @@ def _get_db_path():
         # silently create a fresh empty DB and drop all seeded enrichment.
         sys.stderr.write(f"NOTE: {DB_PATH_ENV_VAR} overrides enrichment DB path: {env_path}\n")
         return env_path
+    refuse_real_store_under_pytest(DB_PATH_ENV_VAR)
     path = os.path.expanduser("~/.pfsrd2")
     if not os.path.exists(path):
         os.makedirs(path)
@@ -198,6 +216,22 @@ def _create_db_v_6(conn, curs, ver):
     return ver
 
 
+def _create_db_v_7(conn, curs, ver):
+    """Version 7: ability_usage_enrichment (PFSRD2-Parser-xr73).
+
+    A creature's numbers and stale flag live on its own usage, keyed
+    (creature_game_id, slot), so errata to one creature no longer stales a
+    record it shares with others.
+    """
+    if ver >= 7:
+        return ver
+    ver = 7
+    create_ability_usage_enrichment_table(curs)
+    _set_version(curs, ver)
+    conn.commit()
+    return ver
+
+
 # --- Connection ---
 
 
@@ -288,6 +322,7 @@ def _migrate(conn):
         ver = _create_db_v_4(conn, curs, ver)
         ver = _create_db_v_5(conn, curs, ver)
         ver = _create_db_v_6(conn, curs, ver)
+        ver = _create_db_v_7(conn, curs, ver)
     finally:
         curs.close()
 

@@ -12,10 +12,17 @@ import os
 import sqlite3
 from datetime import UTC, datetime
 
+from pfsrd2.sql.enrichment import refuse_real_store_under_pytest
+
 DB_NAME = "llm_cache.db"
+DB_PATH_ENV_VAR = "PFSRD2_LLM_CACHE_DB"
 
 
 def _get_db_path():
+    env_path = os.environ.get(DB_PATH_ENV_VAR)
+    if env_path:
+        return env_path
+    refuse_real_store_under_pytest(DB_PATH_ENV_VAR)
     path = os.path.expanduser("~/.pfsrd2")
     if not os.path.exists(path):
         os.makedirs(path)
