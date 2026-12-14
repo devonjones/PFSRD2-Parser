@@ -77,7 +77,8 @@ def test_prose_and_level_scaling_lines_stay_text_only(label, text):
     [("Saving Throws", "combat_stats"), ("Senses", "senses"), ("Speed", "speed")],
 )
 def test_non_protection_grants_are_text_only_with_their_category(label, category):
-    change = _grant_change(_ability(label, "+1 status bonus to all saves vs. vitality"))
+    # No period, so only the protection check keeps it off the list parser.
+    change = _grant_change(_ability(label, "burrow 20 feet, tremorsense 30 feet"))
     assert change["change_category"] == category
     assert "effects" not in change
 
