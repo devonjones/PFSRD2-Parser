@@ -798,7 +798,8 @@ def ability_enrichment_pass(struct, conn=None):
                 existing = fetch_ability_by_hash(curs, identity_hash)
             ability_id = existing["ability_id"]
 
-            usage = (meta["creature_game_id"], slot, ability_id, ability["name"], raw_json)
+            # game-id, not aonid: ability_usage keys on it, and NPC aonids collide with monsters
+            usage = (struct["game-id"], slot, ability_id, ability["name"], raw_json)
             enriched = _usage_enrichment(curs, usage, existing)
             if enriched:
                 _merge_enrichment(ability, enriched)

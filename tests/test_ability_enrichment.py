@@ -95,6 +95,7 @@ def _make_creature(name, aonid, level, traits, source, abilities):
     struct = {
         "name": name,
         "aonid": aonid,
+        "game-id": f"gid-{aonid}",
         "sources": [{"name": source, "type": "source"}],
         "stat_block": {
             "creature_type": {
