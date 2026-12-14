@@ -128,6 +128,16 @@ def test_a_newer_extractor_requeues_what_an_older_one_tried(db):
     assert len(fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION + 1)) == 1
 
 
+def test_a_reparse_keeps_the_version_that_tried_it(db):
+    _parse(db, "Viper", 2, _venom())
+    db.execute(
+        "UPDATE ability_usage_enrichment SET enrichment_version = ?", (ENRICHMENT_VERSION - 1,)
+    )
+    _parse(db, "Viper", 2, _venom())
+    assert _usage_row(db)["enrichment_version"] == ENRICHMENT_VERSION - 1
+    assert len(fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION)) == 1
+
+
 def test_changed_text_is_extracted_again(db):
     _parse(db, "Viper", 2, _venom())
     n = len(CALLS)

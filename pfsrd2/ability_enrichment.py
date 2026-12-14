@@ -727,12 +727,11 @@ def _record_enrichment(record, raw_json):
     return record["enriched_json"], record["enrichment_version"], record["extraction_method"]
 
 
-def _tried_unchanged(row, name, raw_json):
+def _tried_unchanged(row, raw_json):
     """The row records an extraction that found nothing in this same text."""
     return (
         row is not None
         and row["extraction_method"] == NOTHING_EXTRACTED
-        and row["name"] == name
         and _raws_equivalent(row["raw_json"], raw_json)
     )
 
@@ -764,14 +763,13 @@ def _usage_enrichment(curs, usage, record):
         if not row["stale"] and _raws_equivalent(row["raw_json"], raw_json):
             write(prev, False)
             return prev[0]
-    if _tried_unchanged(row, name, raw_json):
+    if _tried_unchanged(row, raw_json):
         write((None, row["enrichment_version"], NOTHING_EXTRACTED), False)
         return None
     extracted = extract_inline(curs, ability_id, raw_json)
     if extracted is None:
         if prev is None and _inline_enrich:
-            prev = (None, ENRICHMENT_VERSION, NOTHING_EXTRACTED)
-            write(prev, False)
+            write((None, ENRICHMENT_VERSION, NOTHING_EXTRACTED), False)
         else:
             write(prev, prev is not None)
         return None
