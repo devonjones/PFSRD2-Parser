@@ -32,15 +32,20 @@ _GRAMMARS["greater constrict"] = _GRAMMARS["constrict"]
 # as "<size> <form> with <changes>, or ..."; most creatures write prose instead.
 _FORM = (
     r"(?:(?P<size>(?:Tiny|Small|Medium|Large|Huge|Gargantuan)) )?"
-    r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>[^.()]*[^.()\s])"
+    r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b)[^.();])*[^.();\s,])"
 )
 _ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
 _GRAMMARS["change shape"] = (
     rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>[a-z]+)(?:; |(?=\.$)))?"
-    rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?){_SUFFIX}$"
+    rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?)"
+    r"(?P<suffix>(?: \([^)]*\))?(?:\.(?: .*)?)?)$"
 )
-# Prose never reaches "with" in its first four words; a short form always does.
-_SHORT_FORM_START = {"change shape": re.compile(r"^\W*(?:\S+ ){1,4}with ")}
+# Prose never starts like a short form, so a text that does must fit the grammar.
+_SHORT_FORM_START = {
+    "change shape": re.compile(
+        r"^\W*(?:(?:\S+ ){1,4}with |[Aa]s [a-z]+\W|DC \d)|^[^.]*\+\d+ for \d+d\d"
+    )
+}
 
 _DICE = re.compile(
     r"^(?P<formula>\d+(?:d\d+)?(?:[+-]\d+)?)(?P<persistent> persistent)?"
@@ -83,10 +88,7 @@ def parse_usage(ability, uma_name, troop=False):
 def _set_fields(ability, p):
     if p.get("prefix"):
         ability["unparsed_prefix"] = p["prefix"]
-    if p.get("as_creature"):
-        ability["as_creature"] = p["as_creature"]
-    if p.get("forms"):
-        ability["forms"] = [_parse_form(f) for f in p["forms"].split(", or ")]
+    _set_change_shape_fields(ability, p)
     if p.get("size"):
         size = {"size": p["size"].capitalize(), "or_smaller": bool(p["or_smaller"])}
         if p["size"] != size["size"]:
@@ -105,6 +107,13 @@ def _set_fields(ability, p):
         ability["saving_throw"] = [universal_handle_save_dc(f"DC {p['dc']}")]
     if p["suffix"]:
         ability["unparsed_suffix"] = p["suffix"]
+
+
+def _set_change_shape_fields(ability, p):
+    if p.get("as_creature"):
+        ability["as_creature"] = p["as_creature"]
+    if p.get("forms"):
+        ability["forms"] = [_parse_form(f) for f in p["forms"].split(", or ")]
 
 
 def _parse_form(text):

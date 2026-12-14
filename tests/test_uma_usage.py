@@ -260,6 +260,7 @@ CHANGE_SHAPE_SHORT_FORMS = [
     "as wererat; human with fist +24 for 1d4+10 bludgeoning, or Small rat with Speed 30 feet.",
     "As vampire.",
     "DC 29",
+    "Human with a, or Small rat with b, or wolf with c.",
 ]
 
 
@@ -292,8 +293,14 @@ def test_change_shape_dc_alone():
     assert _parsed("DC 36", "change shape")["saving_throw"][0]["dc"] == 36
 
 
-def test_change_shape_prose_is_left_as_text():
-    text = "The dragon takes on the appearance of any Small or Medium humanoid, with no change."
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The dragon takes on the appearance of any Small or Medium humanoid, with no change.",
+        "The night hag can appear with any face.",
+    ],
+)
+def test_change_shape_prose_is_left_as_text(text):
     ability = _ability(text, "change shape", damage=[{"formula": "1d4"}])
     parse_usage(ability, "change shape")
     assert ability == {"name": "Change Shape", "text": text, "damage": [{"formula": "1d4"}]}
@@ -304,6 +311,13 @@ def test_change_shape_prose_is_left_as_text():
     [
         "; human with fist +24 for 1d4+10 bludgeoning, or Small rat with Speed 30 feet.",
         "primal Human with fist for 1d6+4 bludgeoning or Medium giant bat with Speed 15 feet.",
+        "As vampire, DC 20",
+        "As vampire (page 3).",
+        "Human with fist +10 for 1d4; DC 20",
+        "Human with fist, or",
+        "Human wth fist +10 for 1d4+2 bludgeoning, or Small rat with Speed 30 feet.",
+        # Four words before "with": too long for a form name, too short for prose.
+        "Big dire wolf beast with jaws.",
     ],
 )
 def test_a_change_shape_short_form_that_does_not_fit_fails(text):
