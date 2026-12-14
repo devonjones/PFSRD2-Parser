@@ -174,3 +174,16 @@ def test_grants_reach_a_nested_subtype():
     (outer,) = struct["monster_family"]["subtypes"]
     (inner,) = outer["subtypes"]
     assert [c["change_category"] for c in inner["changes"]] == ["immunities"]
+
+
+def test_a_singular_weakness_list_becomes_weakness_items():
+    change = _grant_change(_ability("Weakness", "fire 10"))
+    assert [(i["name"], i["value"], i["subtype"]) for _, _, i in _effects(change)] == [
+        ("fire", 10, "weakness")
+    ]
+    assert {t for t, _, _ in _effects(change)} == {"$.defense.hitpoints[*].weaknesses"}
+
+
+def test_an_immunity_with_a_value_fails_loudly():
+    with pytest.raises(AssertionError):
+        _grant_change(_ability("Immunities", "fire 5"))
