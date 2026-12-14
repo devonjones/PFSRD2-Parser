@@ -25,6 +25,10 @@
           },
           "type": "array"
         },
+        "as_creature": {
+          "description": "Change Shape: the creature whose shapes this usage borrows, printed as \"as vampire\".",
+          "type": "string"
+        },
         "context": {
           "type": "string"
         },
@@ -59,6 +63,38 @@
         },
         "failure": {
           "type": "string"
+        },
+        "forms": {
+          "additionalItems": false,
+          "description": "Change Shape: the shapes a usage prints in short form.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "details": {
+                "description": "What changes in this shape, as printed after \"with\".",
+                "type": "string"
+              },
+              "form": {
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "Tiny",
+                  "Small",
+                  "Medium",
+                  "Large",
+                  "Huge",
+                  "Gargantuan"
+                ]
+              }
+            },
+            "required": [
+              "form",
+              "details"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "frequency": {
           "type": "string"

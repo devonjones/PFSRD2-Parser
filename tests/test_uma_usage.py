@@ -247,3 +247,72 @@ def test_the_pass_reads_the_troop_trait():
     assert "target_size" not in trample
     with pytest.raises(AssertionError, match="does not fit"):
         uma_usage_pass(_creature([dict(trample)]), _walk)
+
+
+CHANGE_SHAPE_SHORT_FORMS = [
+    "Human with fist +10 for 1d4+2 bludgeoning, or Small rat with Speed 30 feet, climb 10 feet.",
+    "Human with fist +18 for 1d4+5 bludgeoning, or Small rat with Speed 30 feet, climb Speed 10 feet",
+    "Giant bat with fangs +15 for 1d8+9 piercing (page 358).",
+    "Medium human with fist +11 for 1d4+6 bludgeoning, or Large moose with antler and hoof +11"
+    " for 1d8+6 bludgeoning.",
+    "Medium human with fist +14 for 1d4+7 bludgeoning, or Large shark with jaws +14 for 1d12+7"
+    " piercing, no land Speed, and swim Speed 40 feet. The wereshark has the aquatic trait.",
+    "as wererat; human with fist +24 for 1d4+10 bludgeoning, or Small rat with Speed 30 feet.",
+    "As vampire.",
+    "DC 29",
+]
+
+
+@pytest.mark.parametrize("text", CHANGE_SHAPE_SHORT_FORMS)
+def test_every_change_shape_short_form_renders_back(text):
+    assert render_usage(_parsed(text, "change shape")) == text
+
+
+def test_change_shape_forms_are_fields():
+    ability = _parsed(
+        "Human with fist +10 for 1d4+2 bludgeoning, or Small rat with Speed 30 feet, climb 10 feet"
+        " (page 358).",
+        "change shape",
+    )
+    assert ability["forms"] == [
+        {"form": "Human", "details": "fist +10 for 1d4+2 bludgeoning"},
+        {"form": "rat", "size": "Small", "details": "Speed 30 feet, climb 10 feet"},
+    ]
+    assert ability["unparsed_suffix"] == " (page 358)."
+
+
+def test_change_shape_borrowed_from_another_creature():
+    assert _parsed("As kitsune.", "change shape")["as_creature"] == "kitsune"
+    ability = _parsed("as wererat; human with fist for 1d4 bludgeoning.", "change shape")
+    assert ability["as_creature"] == "wererat"
+    assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
+
+
+def test_change_shape_dc_alone():
+    assert _parsed("DC 36", "change shape")["saving_throw"][0]["dc"] == 36
+
+
+def test_change_shape_prose_is_left_as_text():
+    text = "The dragon takes on the appearance of any Small or Medium humanoid, with no change."
+    ability = _ability(text, "change shape", damage=[{"formula": "1d4"}])
+    parse_usage(ability, "change shape")
+    assert ability == {"name": "Change Shape", "text": text, "damage": [{"formula": "1d4"}]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "; human with fist +24 for 1d4+10 bludgeoning, or Small rat with Speed 30 feet.",
+        "primal Human with fist for 1d6+4 bludgeoning or Medium giant bat with Speed 15 feet.",
+    ],
+)
+def test_a_change_shape_short_form_that_does_not_fit_fails(text):
+    with pytest.raises(AssertionError, match="does not fit"):
+        _parsed(text, "change shape")
+
+
+@pytest.mark.parametrize("schema", ABILITY_SCHEMAS)
+def test_change_shape_fields_are_accepted_by_the_schema(schema):
+    validator = _validator(schema, "ability")
+    validator.validate(_published("as wererat; Small rat with Speed 30 feet.", "change shape"))
+    validator.validate(_published("As vampire.", "change shape"))
