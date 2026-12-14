@@ -16,6 +16,7 @@ from pfsrd2.enrichment.level_scaling import extract_level_scaling
 from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, dice_minus, extract_all
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
+    NOTHING_EXTRACTED,
     add_review_reason,
     delete_other_usages,
     fetch_ability_by_hash,
@@ -726,6 +727,15 @@ def _record_enrichment(record, raw_json):
     return record["enriched_json"], record["enrichment_version"], record["extraction_method"]
 
 
+def _tried_unchanged(row, raw_json):
+    """The row records an extraction that found nothing in this same text."""
+    return (
+        row is not None
+        and row["extraction_method"] == NOTHING_EXTRACTED
+        and _raws_equivalent(row["raw_json"], raw_json)
+    )
+
+
 def _usage_enrichment(curs, usage, record):
     """Return this creature's enriched_json for one ability, keeping its row.
 
@@ -753,9 +763,15 @@ def _usage_enrichment(curs, usage, record):
         if not row["stale"] and _raws_equivalent(row["raw_json"], raw_json):
             write(prev, False)
             return prev[0]
+    if _tried_unchanged(row, raw_json):
+        write((None, row["enrichment_version"], NOTHING_EXTRACTED), False)
+        return None
     extracted = extract_inline(curs, ability_id, raw_json)
     if extracted is None:
-        write(prev, prev is not None)
+        if prev is None and _inline_enrich:
+            write((None, ENRICHMENT_VERSION, NOTHING_EXTRACTED), False)
+        else:
+            write(prev, prev is not None)
         return None
     if not record["enriched_json"] and _raws_equivalent(record["raw_json"], raw_json):
         # the record still feeds families, templates and later usages

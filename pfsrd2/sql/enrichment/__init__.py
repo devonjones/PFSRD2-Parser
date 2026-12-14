@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 # Re-export queries for convenient access
 from pfsrd2.sql.enrichment.queries import (  # noqa: F401
+    NOTHING_EXTRACTED,
     add_review_reason,
     clear_change_needs_review,
     clear_needs_review,
@@ -43,6 +44,7 @@ from pfsrd2.sql.enrichment.queries import (  # noqa: F401
     mark_human_verified,
     mark_needs_review,
     mark_stale,
+    mark_usage_tried,
     refresh_raw_json,
     update_ability_category,
     update_change_enriched_json,

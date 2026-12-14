@@ -584,10 +584,33 @@ def delete_other_usages(curs, creature_game_id, slots):
     )
 
 
-def fetch_usage_queue(curs):
-    """Usages bin/pf2_enrich_abilities --usages works on: stale or unenriched."""
+# extraction_method of a usage whose extraction ran and found nothing. Its
+# enriched_json stays NULL; enrichment_version says which extractor tried it.
+NOTHING_EXTRACTED = "nothing"
+
+
+def mark_usage_tried(curs, creature_game_id, slot, raw_json, version):
+    """Record that `version` found nothing in raw_json; return whether it did.
+
+    Conditional, so a parse that enriched or rewrote the usage since it was
+    queued is never overwritten with nothing.
+    """
     curs.execute(
-        "SELECT * FROM ability_usage_enrichment"
-        " WHERE stale = 1 OR enriched_json IS NULL ORDER BY creature_game_id, slot"
+        "UPDATE ability_usage_enrichment SET enrichment_version = ?, extraction_method = ?,"
+        " updated_at = ? WHERE creature_game_id = ? AND slot = ? AND enriched_json IS NULL"
+        " AND raw_json = ?",
+        (version, NOTHING_EXTRACTED, _now(), creature_game_id, slot, raw_json),
+    )
+    return curs.rowcount == 1
+
+
+def fetch_usage_queue(curs, version):
+    """Usages bin/pf2_enrich_abilities --usages works on: stale, or unenriched
+    and not yet tried by extractor version `version`."""
+    curs.execute(
+        "SELECT * FROM ability_usage_enrichment WHERE stale = 1 OR (enriched_json IS NULL"
+        "  AND (extraction_method IS NOT ? OR enrichment_version < ?))"
+        " ORDER BY creature_game_id, slot",
+        (NOTHING_EXTRACTED, version),
     )
     return curs.fetchall()

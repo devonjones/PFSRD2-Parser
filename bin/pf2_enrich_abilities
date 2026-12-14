@@ -35,6 +35,7 @@ from pfsrd2.sql.enrichment import (
     get_enrichment_db_connection,
     mark_needs_review,
     mark_stale,
+    mark_usage_tried,
     refresh_raw_json,
     update_ability_category,
     update_enriched_json,
@@ -754,27 +755,32 @@ def run_all(conn, args):
 def run_usages(conn, args):
     """Extract per-creature numbers for stale or unenriched usages (xr73).
 
-    Same regex-then-LLM extraction the parse path runs inline. A usage nothing
-    can be extracted from keeps its old copy (still stale and unapplied) and
-    stays queued.
+    Same regex-then-LLM extraction the parse path runs inline. A stale usage
+    nothing can be extracted from keeps its old copy (still stale and unapplied)
+    and stays queued; an unenriched one is marked tried by this extractor
+    version and leaves the queue.
     """
     curs = conn.cursor()
-    rows = fetch_usage_queue(curs)
+    rows = fetch_usage_queue(curs, ENRICHMENT_VERSION)
     print(f"{len(rows)} usages queued (stale or unenriched)")
     if args.dry_run:
         return
-    done = 0
+    done = tried = 0
     for row in rows:
         extracted = extract_inline(curs, row["ability_id"], row["raw_json"], force=True)
-        if extracted is None:
-            continue
         usage = tuple(row[k] for k in ("creature_game_id", "slot", "ability_id", "name"))
+        if extracted is None:
+            tried += mark_usage_tried(
+                curs, row["creature_game_id"], row["slot"], row["raw_json"], ENRICHMENT_VERSION
+            )
+            conn.commit()
+            continue
         upsert_usage_enrichment(
             curs, (*usage, row["raw_json"]), (extracted, ENRICHMENT_VERSION, "batch"), False
         )
         done += 1
         conn.commit()
-    print(f"Enriched {done} of {len(rows)} usages")
+    print(f"Enriched {done} of {len(rows)} usages; {tried} had nothing to extract")
 
 
 def main():
@@ -849,7 +855,7 @@ def main():
             print(f"Stale:            {counts['stale']}")
             print(f"Human verified:   {counts['verified']}")
             print(f"Needs review:     {counts['needs_review']}")
-            print(f"Usages queued:    {len(fetch_usage_queue(curs))}")
+            print(f"Usages queued:    {len(fetch_usage_queue(curs, ENRICHMENT_VERSION))}")
             return
 
         for flag, run in (
