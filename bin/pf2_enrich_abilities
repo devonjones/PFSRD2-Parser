@@ -22,7 +22,6 @@ from pfsrd2.enrichment.llm_extractor import (
 from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, extract_all
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
-    NOTHING_EXTRACTED,
     add_review_reason,
     clear_needs_review,
     count_ability_records,
@@ -36,6 +35,7 @@ from pfsrd2.sql.enrichment import (
     get_enrichment_db_connection,
     mark_needs_review,
     mark_stale,
+    mark_usage_tried,
     refresh_raw_json,
     update_ability_category,
     update_enriched_json,
@@ -771,13 +771,9 @@ def run_usages(conn, args):
         usage = tuple(row[k] for k in ("creature_game_id", "slot", "ability_id", "name"))
         if extracted is None:
             if row["enriched_json"] is None:
-                upsert_usage_enrichment(
-                    curs,
-                    (*usage, row["raw_json"]),
-                    (None, ENRICHMENT_VERSION, NOTHING_EXTRACTED),
-                    False,
+                tried += mark_usage_tried(
+                    curs, row["creature_game_id"], row["slot"], row["raw_json"], ENRICHMENT_VERSION
                 )
-                tried += 1
                 conn.commit()
             continue
         upsert_usage_enrichment(

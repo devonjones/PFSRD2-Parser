@@ -474,6 +474,23 @@ class TestRunUsages:
         assert fetch_usage_queue(curs, cli.ENRICHMENT_VERSION) == []
         assert len(fetch_usage_queue(curs, cli.ENRICHMENT_VERSION + 1)) == 1
 
+    def test_a_usage_enriched_meanwhile_is_not_marked_nothing(self, db, monkeypatch):
+        """A parse that enriches the usage after it was queued keeps its numbers."""
+        from pfsrd2.sql.enrichment import fetch_usage_enrichment, upsert_usage_enrichment
+
+        cli = load_cli()
+
+        def parse_meanwhile(curs, aid, raw, force):
+            usage = ("c1", "0:offensive", aid, "Spit", raw)
+            upsert_usage_enrichment(curs, usage, ('{"dc": 19}', 1, "inline"), False)
+            return None
+
+        monkeypatch.setattr(cli, "extract_inline", parse_meanwhile)
+        curs = self._queue(db)
+        cli.run_usages(db, Args())
+        row = fetch_usage_enrichment(curs, "c1", "0:offensive")
+        assert (row["enriched_json"], row["extraction_method"]) == ('{"dc": 19}', "inline")
+
     def test_a_dry_run_writes_nothing(self, db, monkeypatch):
         from pfsrd2.sql.enrichment import fetch_usage_queue
 
