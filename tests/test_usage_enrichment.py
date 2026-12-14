@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 
 from pfsrd2 import ability_enrichment as ae
-from pfsrd2.ability_enrichment import ability_enrichment_pass, ability_slots
+from pfsrd2.ability_enrichment import ability_enrichment_pass, ability_slots, prune_usages
 from pfsrd2.ability_identity import compute_identity_hash
 from pfsrd2.sql.enrichment import (
     fetch_ability_by_hash,
@@ -191,12 +191,22 @@ def test_rows_key_on_game_id_not_aonid(db):
     }
 
 
-def test_a_removed_ability_drops_its_usage_row(db):
+def test_a_removed_ability_drops_its_usage_row_only_when_pruned(db):
     two = [("automatic", _make_ability("Grab", text="grab")), ("offensive", _venom(25))]
     ability_enrichment_pass(_make_creature("Viper", 2, 1, [], "B", two), conn=db)
-    _parse(db, "Viper", 2, _venom(25))  # errata removed Grab: Venom Spit is slot 0 now
-    rows = db.execute("SELECT slot, name FROM ability_usage_enrichment").fetchall()
-    assert [(r["slot"], r["name"]) for r in rows] == [("0:offensive", "Venom Spit")]
+    other = _make_creature("Asp", 3, 1, [], "B", two)
+    ability_enrichment_pass(other, conn=db)
+    viper = _make_creature("Viper", 2, 1, [], "B", [("offensive", _venom(25))])
+    ability_enrichment_pass(viper, conn=db)  # errata removed Grab: Venom Spit is slot 0
+    rows = "SELECT creature_game_id, slot FROM ability_usage_enrichment ORDER BY 1, 2"
+    # the pass itself never deletes: a later pass may still fail
+    assert len(db.execute(rows).fetchall()) == 5
+    prune_usages(viper, conn=db)
+    assert [tuple(r.values()) for r in db.execute(rows)] == [
+        ("gid-2", "0:offensive"),
+        ("gid-3", "0:automatic"),  # another creature's rows are untouched
+        ("gid-3", "1:offensive"),
+    ]
 
 
 def test_uma_records_are_wired_from_the_main_db(db, monkeypatch):

@@ -8,7 +8,7 @@ from pprint import pprint
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
-from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass
+from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, prune_usages
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -262,6 +262,7 @@ def _parse_creature(filename, options):
             name = char_replace(source["name"])
             jsondir = makedirs(output, struct["game-obj"], name)
             write_creature(jsondir, struct, name)
+        prune_usages(struct)
     elif options.stdout:
         print(json.dumps(struct, indent=2, sort_keys=True))
     return struct

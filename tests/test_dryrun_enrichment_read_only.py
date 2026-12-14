@@ -189,3 +189,48 @@ def test_an_error_after_a_dry_write_rolls_it_back_and_frees_the_lock(store):
     upsert_creature_type(conn.cursor(), "real")
     conn.commit()
     assert _rows(store) != before
+
+
+def _usage_rows(path):
+    conn = sqlite3.connect(path)
+    rows = conn.execute("SELECT creature_game_id, slot FROM ability_usage_enrichment").fetchall()
+    conn.close()
+    return set(rows)
+
+
+def _seed_usage(path, game_id, slot):
+    from pfsrd2.sql.enrichment import upsert_usage_enrichment
+
+    conn = get_enrichment_db_connection(db_path=path)
+    upsert_usage_enrichment(conn.cursor(), (game_id, slot, 1, "Gone", "{}"), None, False)
+    conn.commit()
+    conn.close()
+
+
+@needs_site
+def test_only_a_parse_that_validated_and_wrote_prunes_usage_rows(store, tmp_path, monkeypatch):
+    """xr73: pruning deletes enrichment, so a parse that fails late must not prune,
+    and pruning one creature must leave every other creature's rows alone."""
+    import pfsrd2.creatures as creatures
+
+    game_id = creatures.parse_creature(str(_CREATURE), _options(True))["game-id"]
+    _seed_usage(store, game_id, "99:offensive")  # a slot the creature no longer has
+    _seed_usage(store, "another-creature", "99:offensive")
+
+    def fail(*args):
+        raise AssertionError("schema failure")
+
+    monkeypatch.setattr(creatures, "validate_against_schema", fail)
+    options = SimpleNamespace(
+        stdout=False, dryrun=False, skip_schema=False, subtype="creature", output=str(tmp_path)
+    )
+    with pytest.raises(AssertionError, match="schema failure"):
+        creatures.parse_creature(str(_CREATURE), options)
+    assert (game_id, "99:offensive") in _usage_rows(store)
+
+    options.skip_schema = True
+    creatures.parse_creature(str(_CREATURE), options)
+    rows = _usage_rows(store)
+    assert (game_id, "99:offensive") not in rows
+    assert ("another-creature", "99:offensive") in rows
+    assert any(g == game_id for g, _ in rows)  # its live slots were written

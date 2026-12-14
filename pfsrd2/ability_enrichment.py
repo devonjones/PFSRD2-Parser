@@ -789,9 +789,7 @@ def ability_enrichment_pass(struct, conn=None):
 
     try:
         curs = conn.cursor()
-        slots = []
         for slot, category, ability in ability_slots(struct):
-            slots.append(slot)
             identity_hash = compute_identity_hash(ability)
             raw_json = ability_to_raw_json(ability)
 
@@ -826,11 +824,29 @@ def ability_enrichment_pass(struct, conn=None):
                 category,
             )
 
-        delete_other_usages(curs, struct["game-id"], slots)
         conn.commit()
     finally:
         if main_conn is not None:
             main_conn.close()
+        if owns_conn:
+            conn.close()
+
+
+def prune_usages(struct, conn=None):
+    """Drop this creature's usage rows for slots its stat block no longer has.
+
+    Called by the creature parser only after the parse has validated and been
+    written, never from ability_enrichment_pass: a parse that fails later must
+    not delete enrichment, and struct must hold every ability of the creature.
+    """
+    slots = [slot for slot, _, _ in ability_slots(struct)]
+    owns_conn = conn is None
+    if owns_conn:
+        conn = get_enrichment_db_connection()
+    try:
+        delete_other_usages(conn.cursor(), struct["game-id"], slots)
+        conn.commit()
+    finally:
         if owns_conn:
             conn.close()
 
