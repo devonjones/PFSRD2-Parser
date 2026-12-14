@@ -11,6 +11,7 @@ import pytest
 from pfsrd2 import ability_enrichment as ae
 from pfsrd2.ability_enrichment import ability_enrichment_pass, ability_slots, prune_usages
 from pfsrd2.ability_identity import compute_identity_hash
+from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION
 from pfsrd2.sql.enrichment import (
     fetch_ability_by_hash,
     fetch_usage_enrichment,
@@ -98,8 +99,47 @@ def test_errata_stales_only_that_usage(db, monkeypatch):
         for r in db.execute("SELECT creature_game_id, stale FROM ability_usage_enrichment")
     }
     assert sorted(stale.values()) == [0, 1]
-    assert len(fetch_usage_queue(db.cursor())) == 1
+    assert len(fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION)) == 1
     assert _dcs(_parse(db, "Snake", 1, _venom(19))) == [19]
+
+
+def _usage_row(db):
+    return db.execute("SELECT * FROM ability_usage_enrichment").fetchone()
+
+
+def test_nothing_extracted_is_recorded_and_not_retried(db):
+    """PFSRD2-Parser-ddkw: a usage with no numbers leaves the queue for good."""
+    _parse(db, "Viper", 2, _venom())
+    row = _usage_row(db)
+    assert (row["enriched_json"], row["extraction_method"], row["enrichment_version"]) == (
+        None,
+        "nothing",
+        ENRICHMENT_VERSION,
+    )
+    assert fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION) == []
+    n = len(CALLS)
+    _parse(db, "Viper", 2, _venom())
+    assert len(CALLS) == n  # same text: not extracted again
+    assert _usage_row(db)["extraction_method"] == "nothing"
+
+
+def test_a_newer_extractor_requeues_what_an_older_one_tried(db):
+    _parse(db, "Viper", 2, _venom())
+    assert len(fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION + 1)) == 1
+
+
+def test_changed_text_is_extracted_again(db):
+    _parse(db, "Viper", 2, _venom())
+    n = len(CALLS)
+    assert _dcs(_parse(db, "Viper", 2, _venom(text="It spits harder."))) == []
+    assert len(CALLS) == n + 1
+
+
+def test_without_inline_enrichment_nothing_is_marked_tried(db, monkeypatch):
+    monkeypatch.setattr(ae, "_inline_enrich", False)
+    _parse(db, "Viper", 2, _venom())
+    assert _usage_row(db)["extraction_method"] is None
+    assert len(fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION)) == 1
 
 
 def test_link_only_drift_keeps_the_usage_fresh(db):
@@ -109,7 +149,7 @@ def test_link_only_drift_keeps_the_usage_fresh(db):
     ab = _parse(db, "Viper", 2, _venom(25, links=[{"aonid": 9, "game-obj": "Rules"}]))
     assert _dcs(ab) == [25]
     assert len(CALLS) == n  # kept, not re-extracted
-    assert fetch_usage_queue(db.cursor()) == []
+    assert fetch_usage_queue(db.cursor(), ENRICHMENT_VERSION) == []
 
 
 def test_slot_shift_re_extracts_never_carries_over(db, monkeypatch):

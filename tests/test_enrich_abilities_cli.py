@@ -445,7 +445,7 @@ class TestRunUsages:
             row["extraction_method"],
             row["enrichment_version"],
         ) == ('{"dc": 19}', 0, "batch", cli.ENRICHMENT_VERSION)
-        assert fetch_usage_queue(curs) == []
+        assert fetch_usage_queue(curs, cli.ENRICHMENT_VERSION) == []
 
     def test_nothing_extracted_keeps_the_usage_queued(self, db, monkeypatch):
         from pfsrd2.sql.enrichment import fetch_usage_queue
@@ -454,8 +454,25 @@ class TestRunUsages:
         monkeypatch.setattr(cli, "extract_inline", lambda c, a, r, force: None)
         curs = self._queue(db, stale_copy='{"dc": 17}')
         cli.run_usages(db, Args())
-        (row,) = fetch_usage_queue(curs)
+        (row,) = fetch_usage_queue(curs, cli.ENRICHMENT_VERSION)
         assert (row["enriched_json"], row["stale"]) == ('{"dc": 17}', 1)
+
+    def test_nothing_extracted_from_an_unenriched_usage_dequeues_it(self, db, monkeypatch):
+        from pfsrd2.sql.enrichment import fetch_usage_enrichment, fetch_usage_queue
+
+        cli = load_cli()
+        monkeypatch.setattr(cli, "extract_inline", lambda c, a, r, force: None)
+        curs = self._queue(db)
+        cli.run_usages(db, Args())
+        row = fetch_usage_enrichment(curs, "c1", "0:offensive")
+        assert (
+            row["enriched_json"],
+            row["stale"],
+            row["extraction_method"],
+            row["enrichment_version"],
+        ) == (None, 0, "nothing", cli.ENRICHMENT_VERSION)
+        assert fetch_usage_queue(curs, cli.ENRICHMENT_VERSION) == []
+        assert len(fetch_usage_queue(curs, cli.ENRICHMENT_VERSION + 1)) == 1
 
     def test_a_dry_run_writes_nothing(self, db, monkeypatch):
         from pfsrd2.sql.enrichment import fetch_usage_queue
@@ -464,7 +481,7 @@ class TestRunUsages:
         monkeypatch.setattr(cli, "extract_inline", lambda *a, **k: pytest.fail("extracted"))
         curs = self._queue(db)
         cli.run_usages(db, Args(dry_run=True))
-        assert len(fetch_usage_queue(curs)) == 1
+        assert len(fetch_usage_queue(curs, cli.ENRICHMENT_VERSION)) == 1
 
     def test_main_dispatches_usages_and_stats_counts_the_queue(self, tmp_path, monkeypatch, capsys):
         from pfsrd2.sql.enrichment import get_enrichment_db_connection
