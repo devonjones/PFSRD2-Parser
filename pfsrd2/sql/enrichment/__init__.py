@@ -70,6 +70,17 @@ DB_NAME = "enrichment.db"
 DB_PATH_ENV_VAR = "PFSRD2_ENRICHMENT_DB"
 
 
+def refuse_real_store_under_pytest(env_var):
+    """Fail a test that would open a store under ~/.pfsrd2 (PFSRD2-Parser-di7z).
+
+    Keyed on PYTEST_CURRENT_TEST, which pytest sets itself, so a test's
+    monkeypatch.undo() cannot lift it the way it lifts the conftest override.
+    """
+    assert not os.environ.get(
+        "PYTEST_CURRENT_TEST"
+    ), f"a test reached the real ~/.pfsrd2 store; set {env_var} (tests/conftest.py does)"
+
+
 def _get_db_path():
     env_path = os.environ.get(DB_PATH_ENV_VAR)
     if env_path:
@@ -77,6 +88,7 @@ def _get_db_path():
         # silently create a fresh empty DB and drop all seeded enrichment.
         sys.stderr.write(f"NOTE: {DB_PATH_ENV_VAR} overrides enrichment DB path: {env_path}\n")
         return env_path
+    refuse_real_store_under_pytest(DB_PATH_ENV_VAR)
     path = os.path.expanduser("~/.pfsrd2")
     if not os.path.exists(path):
         os.makedirs(path)
