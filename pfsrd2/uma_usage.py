@@ -49,16 +49,21 @@ def parse_usage(ability, uma_name, troop=False):
     text = ability.get("text", "")
     if not text:
         return
+    m = re.match(_GRAMMARS[uma_name], text)
     # A troop rewrites the UMA for its formation in full prose (Xulgath
     # Dinosaur Cavalry's Trample); there is no short form to parse.
-    if troop and not re.match(_GRAMMARS[uma_name], text):
+    if troop and not m and text.endswith("."):
         return
+    assert m, f"{ability['name']}: short form does not fit the {uma_name} grammar: {text!r}"
     # The grammar owns these; enrichment's guesses from the text would render twice.
     ability.pop("damage", None)
     ability.pop("saving_throw", None)
-    m = re.match(_GRAMMARS[uma_name], text)
-    assert m, f"{ability['name']}: short form does not fit the {uma_name} grammar: {text!r}"
-    p = m.groupdict()
+    _set_fields(ability, m.groupdict())
+    rendered = render_usage(ability)
+    assert rendered == text, f"{ability['name']}: renders {rendered!r}, printed {text!r}"
+
+
+def _set_fields(ability, p):
     if p["prefix"]:
         ability["unparsed_prefix"] = p["prefix"]
     if p.get("size"):
@@ -79,8 +84,6 @@ def parse_usage(ability, uma_name, troop=False):
         ability["saving_throw"] = [universal_handle_save_dc(f"DC {p['dc']}")]
     if p["suffix"]:
         ability["unparsed_suffix"] = p["suffix"]
-    rendered = render_usage(ability, uma_name)
-    assert rendered == text, f"{ability['name']}: renders {rendered!r}, printed {text!r}"
 
 
 def _parse_damage(text, name):
@@ -107,7 +110,7 @@ def _parse_damage(text, name):
     return damage
 
 
-def render_usage(ability, uma_name):
+def render_usage(ability):
     """The printed short form, rebuilt from the parsed fields."""
     out = [ability.get("unparsed_prefix", "")]
     size = ability.get("target_size")

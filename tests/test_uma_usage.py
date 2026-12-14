@@ -1,7 +1,9 @@
 """UMA usage short forms parse into fields that render back to the print (e3hr)."""
 
+import jsonschema
 import pytest
 
+from pfsrd2.schema import get_schema
 from pfsrd2.uma_usage import parse_usage, render_usage, uma_usage_pass
 
 UMA = {"constrict": "Constrict", "greater constrict": "Greater Constrict"}
@@ -53,7 +55,7 @@ def _damage(ability):
 )
 def test_every_short_form_renders_back_to_its_print(uma, text):
     ability = _parsed(text, uma)
-    assert render_usage(ability, uma) == text
+    assert render_usage(ability) == text
 
 
 def test_constrict_damage_and_dc_are_fields():
@@ -166,6 +168,49 @@ def test_a_troop_prose_restatement_is_left_to_enrichment():
 def test_a_troop_short_form_is_still_parsed():
     ability = _parsed("Huge or smaller, foot, DC 34", "trample", troop=True)
     assert ability["trample_strike"] == {"name": "foot"}
+
+
+def test_a_troop_short_form_that_does_not_fit_still_fails():
+    with pytest.raises(AssertionError, match="does not fit"):
+        _parsed("Huge or smaller, foot DC 34", "trample", troop=True)
+
+
+ABILITY_SCHEMAS = ["creature", "affliction", "monster_family", "monster_template"]
+DAMAGE_SCHEMAS = ABILITY_SCHEMAS + ["feat", "hazard", "monster_ability", "skill", "spell"]
+
+
+def _validator(schema, definition):
+    full = get_schema(f"{schema}.schema.json")
+    return jsonschema.Draft7Validator(
+        {**full["definitions"][definition], "definitions": full["definitions"]}
+    )
+
+
+def _published(text, uma):
+    ability = _parsed(text, uma)
+    ability.update(type="stat_block_section", subtype="ability", ability_type="offensive")
+    return ability
+
+
+@pytest.mark.parametrize("schema", ABILITY_SCHEMAS)
+def test_every_new_ability_field_is_accepted_by_the_schema(schema):
+    validator = _validator(schema, "ability")
+    swallow = _published(
+        "tail only, medium, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30.", "swallow whole"
+    )
+    trample = _published("Huge or smaller, foot (claws), DC 34", "trample")
+    assert {"unparsed_prefix", "unparsed_suffix", "target_size", "rupture"} <= swallow.keys()
+    assert swallow["target_size"]["printed"] == "medium"
+    validator.validate(swallow)
+    validator.validate(trample)
+
+
+@pytest.mark.parametrize("schema", DAMAGE_SCHEMAS)
+def test_joiner_and_damage_word_are_accepted_by_every_attack_damage_copy(schema):
+    first, second = _parsed("2d10+8 bludgeoning damage plus 3d6 fire", "constrict")["damage"]
+    assert first["damage_word"] and second["joiner"] == "plus"
+    _validator(schema, "attack_damage").validate(first)
+    _validator(schema, "attack_damage").validate(second)
 
 
 def _creature(abilities, traits=()):

@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from pfsrd2 import ability_enrichment
+from pfsrd2.ability_enrichment import _walk_abilities
+from pfsrd2.creatures import parse_creature, process_offensive_action
 from pfsrd2.enrichment import llm_cache
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
@@ -27,8 +29,6 @@ needs_site = pytest.mark.skipif(
 
 
 def _parse(page, tmp_path, monkeypatch):
-    from pfsrd2.creatures import parse_creature
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     monkeypatch.setenv(llm_cache.DB_PATH_ENV_VAR, str(tmp_path / "llm_cache.db"))
     monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)  # never call a model
@@ -42,8 +42,6 @@ def _parse(page, tmp_path, monkeypatch):
 
 
 def _ability(creature, name):
-    from pfsrd2.ability_enrichment import _walk_abilities
-
     (ability,) = [a for _, a in _walk_abilities(creature) if a["name"] == name]
     return ability
 
@@ -66,3 +64,20 @@ def test_megalania_swallow_whole(tmp_path, monkeypatch):
     assert ability["target_size"] == {"size": "Large", "or_smaller": False}
     assert ability["rupture"] == 16
     assert [t["name"] for t in ability["traits"]] == ["Attack"]
+
+
+def _offensive(name):
+    section = {"type": "section", "name": name, "text": "1d8, DC 20", "sections": []}
+    return process_offensive_action(section)
+
+
+def test_a_linked_ability_name_keeps_its_link():
+    section = _offensive('<a aonid="57" game-obj="MonsterAbilities">Constrict</a>')
+    assert section["name"] == "Constrict"
+    assert section["ability"]["links"][0]["aonid"] == 57
+
+
+def test_text_in_the_bold_beside_a_linked_name_fails():
+    # Gogiteth and Vanyver printed their Constrict short form inside the bold.
+    with pytest.raises(AssertionError, match="besides the linked name"):
+        _offensive('<a aonid="57" game-obj="MonsterAbilities">Constrict</a> 3d6+12, DC 32')

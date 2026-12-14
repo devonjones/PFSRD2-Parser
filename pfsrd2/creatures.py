@@ -2083,6 +2083,10 @@ def process_offensive_action(section):
                     span.decompose()
                 if bs.a:
                     name_text, link = extract_link(bs.a)
+                    assert get_text(bs).strip() == name_text.strip(), (
+                        f"{get_text(bs).strip()!r}: the bold holds text besides the linked name, "
+                        "and only the link text is kept. Fix the <b> in the HTML"
+                    )
                 if bs.b:
                     bs.b.unwrap()
                 name_text = get_text(bs).strip() if not link else name_text
