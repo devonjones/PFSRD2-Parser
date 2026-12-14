@@ -744,9 +744,9 @@ def print_classification_stats(conn):
 def run_usages(conn, args):
     """Extract per-creature numbers for stale or unenriched usages (xr73).
 
-    Same regex-then-LLM extraction the parse path runs inline; the result goes
-    on the usage only. A usage nothing can be extracted from keeps its old copy
-    (still stale and unapplied) and stays queued.
+    Same regex-then-LLM extraction the parse path runs inline. A usage nothing
+    can be extracted from keeps its old copy (still stale and unapplied) and
+    stays queued.
     """
     curs = conn.cursor()
     rows = fetch_usage_queue(curs)
@@ -758,15 +758,9 @@ def run_usages(conn, args):
         extracted = extract_inline(curs, row["ability_id"], row["raw_json"], force=True)
         if extracted is None:
             continue
+        usage = tuple(row[k] for k in ("creature_game_id", "slot", "ability_id", "name"))
         upsert_usage_enrichment(
-            curs,
-            row["creature_game_id"],
-            row["slot"],
-            row["ability_id"],
-            row["name"],
-            row["raw_json"],
-            (extracted, ENRICHMENT_VERSION, "batch"),
-            False,
+            curs, (*usage, row["raw_json"]), (extracted, ENRICHMENT_VERSION, "batch"), False
         )
         done += 1
         conn.commit()
@@ -848,18 +842,6 @@ def main():
             print(f"Usages queued:    {len(fetch_usage_queue(curs))}")
             return
 
-        if args.usages:
-            run_usages(conn, args)
-            return
-
-        if args.audit_enriched:
-            run_audit_enriched(conn, args)
-            return
-
-        if args.heal_stale:
-            run_heal_stale(conn, args)
-            return
-
         if args.all:
             run_uma_detection(conn, args)
             run_classify(conn, args)
@@ -870,17 +852,17 @@ def main():
                 run_llm(conn, args)
             return
 
-        if args.classify:
-            run_classify(conn, args)
-            return
-
-        if args.uma:
-            run_uma_detection(conn, args)
-            return
-
-        if args.llm_classify:
-            run_llm_classify(conn, args)
-            return
+        for flag, run in (
+            ("usages", run_usages),
+            ("audit_enriched", run_audit_enriched),
+            ("heal_stale", run_heal_stale),
+            ("classify", run_classify),
+            ("uma", run_uma_detection),
+            ("llm_classify", run_llm_classify),
+        ):
+            if getattr(args, flag):
+                run(conn, args)
+                return
 
         if args.llm_type:
             run_llm(conn, args)

@@ -136,7 +136,7 @@ def create_ability_usage_enrichment_table(curs):
             "  enriched_json TEXT,",
             "  enrichment_version INTEGER,",
             "  extraction_method TEXT,",
-            "  stale INTEGER NOT NULL DEFAULT 0,",
+            "  stale INTEGER NOT NULL DEFAULT 0 CHECK (stale IN (0, 1)),",
             "  created_at TEXT NOT NULL,",
             "  updated_at TEXT NOT NULL,",
             "  PRIMARY KEY (creature_game_id, slot),",

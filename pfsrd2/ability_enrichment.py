@@ -17,6 +17,7 @@ from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, dice_minus, ex
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
     add_review_reason,
+    delete_other_usages,
     fetch_ability_by_hash,
     fetch_usage_enrichment,
     get_enrichment_db_connection,
@@ -742,7 +743,7 @@ def _usage_enrichment(curs, usage, record):
     game_id, slot, ability_id, name, raw_json = usage
 
     def write(enriched, stale):
-        upsert_usage_enrichment(curs, game_id, slot, ability_id, name, raw_json, enriched, stale)
+        upsert_usage_enrichment(curs, usage, enriched, stale)
 
     shared = _record_enrichment(record, raw_json)
     if shared:
@@ -788,7 +789,9 @@ def ability_enrichment_pass(struct, conn=None):
 
     try:
         curs = conn.cursor()
+        slots = []
         for slot, category, ability in ability_slots(struct):
+            slots.append(slot)
             identity_hash = compute_identity_hash(ability)
             raw_json = ability_to_raw_json(ability)
 
@@ -823,6 +826,7 @@ def ability_enrichment_pass(struct, conn=None):
                 category,
             )
 
+        delete_other_usages(curs, struct["game-id"], slots)
         conn.commit()
     finally:
         if main_conn is not None:

@@ -280,6 +280,12 @@ def cmd_reset(curs, args):
     # Delete creature links
     curs.execute("DELETE FROM ability_creature_links WHERE creature_game_id = ?", (creature_id,))
 
+    # Usage rows key on game-id, which links do not carry: drop every usage of
+    # these abilities. Other creatures' rows go too; they re-extract (cached).
+    curs.executemany(
+        "DELETE FROM ability_usage_enrichment WHERE ability_id = ?", [(a,) for a in ability_ids]
+    )
+
     # Delete orphaned ability records (only linked to this creature)
     orphaned = 0
     for aid in ability_ids:

@@ -547,12 +547,11 @@ def fetch_usage_enrichment(curs, creature_game_id, slot):
     return curs.fetchone()
 
 
-def upsert_usage_enrichment(
-    curs, creature_game_id, slot, ability_id, name, raw_json, enriched, stale
-):
+def upsert_usage_enrichment(curs, usage, enriched, stale):
     """Write one usage's row whole; created_at survives a replace.
 
-    enriched is (enriched_json, enrichment_version, extraction_method), or None.
+    usage is (creature_game_id, slot, ability_id, name, raw_json); enriched is
+    (enriched_json, enrichment_version, extraction_method), or None.
     """
     now = _now()
     enriched_json, version, method = enriched or (None, None, None)
@@ -571,19 +570,17 @@ def upsert_usage_enrichment(
                 "  stale = excluded.stale, updated_at = excluded.updated_at",
             ]
         ),
-        (
-            creature_game_id,
-            slot,
-            ability_id,
-            name,
-            raw_json,
-            enriched_json,
-            version,
-            method,
-            int(stale),
-            now,
-            now,
-        ),
+        (*usage, enriched_json, version, method, int(stale), now, now),
+    )
+
+
+def delete_other_usages(curs, creature_game_id, slots):
+    """Drop a creature's rows for slots its stat block no longer has."""
+    marks = ", ".join("?" * len(slots))
+    curs.execute(
+        "DELETE FROM ability_usage_enrichment WHERE creature_game_id = ?"
+        f" AND slot NOT IN ({marks})",  # noqa: S608 (placeholders only)
+        (creature_game_id, *slots),
     )
 
 

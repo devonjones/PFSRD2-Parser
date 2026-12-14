@@ -426,9 +426,8 @@ class TestRunUsages:
         raw = json.dumps({"name": "Spit", "text": "DC 19 Fortitude"})
         aid = insert_ability_record(curs, "Spit", "hash-u", raw)
         enriched = (stale_copy, 1, "inline") if stale_copy else None
-        upsert_usage_enrichment(
-            curs, "c1", "0:offensive", aid, "Spit", raw, enriched, bool(stale_copy)
-        )
+        usage = ("c1", "0:offensive", aid, "Spit", raw)
+        upsert_usage_enrichment(curs, usage, enriched, bool(stale_copy))
         db.commit()
         return curs
 
@@ -440,11 +439,12 @@ class TestRunUsages:
         curs = self._queue(db, stale_copy='{"dc": 17}')
         cli.run_usages(db, Args())
         row = fetch_usage_enrichment(curs, "c1", "0:offensive")
-        assert (row["enriched_json"], row["stale"], row["extraction_method"]) == (
-            '{"dc": 19}',
-            0,
-            "batch",
-        )
+        assert (
+            row["enriched_json"],
+            row["stale"],
+            row["extraction_method"],
+            row["enrichment_version"],
+        ) == ('{"dc": 19}', 0, "batch", cli.ENRICHMENT_VERSION)
         assert fetch_usage_queue(curs) == []
 
     def test_nothing_extracted_keeps_the_usage_queued(self, db, monkeypatch):
@@ -465,3 +465,25 @@ class TestRunUsages:
         curs = self._queue(db)
         cli.run_usages(db, Args(dry_run=True))
         assert len(fetch_usage_queue(curs)) == 1
+
+    def test_main_dispatches_usages_and_stats_counts_the_queue(self, tmp_path, monkeypatch, capsys):
+        from pfsrd2.sql.enrichment import get_enrichment_db_connection
+
+        path = str(tmp_path / "e.db")
+        monkeypatch.setenv("PFSRD2_ENRICHMENT_DB", path)
+        conn = get_enrichment_db_connection(db_path=path)
+        self._queue(conn)
+        conn.close()
+        cli = load_cli()
+        forced = []
+        monkeypatch.setattr(
+            cli, "extract_inline", lambda c, a, r, force: forced.append(force) or '{"dc": 19}'
+        )
+        for argv, expect in ((["--stats"], "Usages queued:    1"), (["--usages"], "Enriched 1")):
+            monkeypatch.setattr("sys.argv", ["pf2_enrich_abilities", *argv])
+            cli.main()
+            assert expect in capsys.readouterr().out
+        assert forced == [True]
+        monkeypatch.setattr("sys.argv", ["pf2_enrich_abilities", "--stats"])
+        cli.main()
+        assert "Usages queued:    0" in capsys.readouterr().out

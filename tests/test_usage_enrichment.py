@@ -1,6 +1,10 @@
 """xr73 stage 1: numbers and staleness live on each creature's usage."""
 
+import importlib.machinery
+import importlib.util
 import json
+import os
+import sqlite3
 
 import pytest
 
@@ -13,6 +17,8 @@ from pfsrd2.sql.enrichment import (
     fetch_usage_queue,
     get_enrichment_db_connection,
     update_enriched_json,
+    update_is_uma,
+    upsert_usage_enrichment,
 )
 from pfsrd2.sql.enrichment.identity import replace_identity_tables
 from tests.test_ability_enrichment import _make_ability, _make_creature
@@ -125,6 +131,8 @@ def test_seed_copies_record_only_when_raws_are_equivalent(db):
     n = len(CALLS)
     assert _parse(db, "Asp", 3, _venom()).get("frequency") == "once"  # equivalent: copied
     assert len(CALLS) == n
+    asp = fetch_usage_enrichment(db.cursor(), "gid-3", "0:offensive")
+    assert (asp["enriched_json"], asp["extraction_method"]) == ('{"frequency": "once"}', "manual")
     ab = _parse(db, "Cobra", 4, _venom(30))  # mechanics differ: own extraction
     assert _dcs(ab) == [30] and "frequency" not in ab
     assert len(CALLS) == n + 1
@@ -158,3 +166,85 @@ def test_ability_slots_numbers_every_ability_in_walk_order():
         ("0:automatic", "Venom Spit"),
         ("1:offensive", "Grab"),
     ]
+
+
+def test_a_stale_row_is_not_reused_even_with_an_equivalent_raw(db, monkeypatch):
+    _parse(db, "Viper", 2, _venom(25))
+    db.execute("UPDATE ability_records SET enriched_json = NULL")
+    db.execute("UPDATE ability_usage_enrichment SET stale = 1")
+    monkeypatch.setattr(ae, "extract_inline", lambda *a, **k: None)
+    assert "saving_throw" not in _parse(db, "Viper", 2, _venom(25))
+    assert fetch_usage_enrichment(db.cursor(), "gid-2", "0:offensive")["stale"] == 1
+
+
+def test_rows_key_on_game_id_not_aonid(db):
+    """A monster and an NPC can share an aonid; ability_usage joins on game-id."""
+    for game_id, dc in (("monster-1", 19), ("npc-1", 25)):
+        struct = _make_creature("X", 1, 1, [], "B", [("offensive", _venom(dc))])
+        struct["game-id"] = game_id
+        ability_enrichment_pass(struct, conn=db)
+    rows = db.execute("SELECT creature_game_id, enriched_json FROM ability_usage_enrichment")
+    got = {r["creature_game_id"]: json.loads(r["enriched_json"]) for r in rows}
+    assert got == {
+        "monster-1": {"saving_throw": [{"dc": 19}]},
+        "npc-1": {"saving_throw": [{"dc": 25}]},
+    }
+
+
+def test_a_removed_ability_drops_its_usage_row(db):
+    two = [("automatic", _make_ability("Grab", text="grab")), ("offensive", _venom(25))]
+    ability_enrichment_pass(_make_creature("Viper", 2, 1, [], "B", two), conn=db)
+    _parse(db, "Viper", 2, _venom(25))  # errata removed Grab: Venom Spit is slot 0 now
+    rows = db.execute("SELECT slot, name FROM ability_usage_enrichment").fetchall()
+    assert [(r["slot"], r["name"]) for r in rows] == [("0:offensive", "Venom Spit")]
+
+
+def test_uma_records_are_wired_from_the_main_db(db, monkeypatch):
+    applied = []
+    monkeypatch.setattr(ae, "get_db_path", lambda name: ":memory:")
+    monkeypatch.setattr(ae, "get_db_connection", lambda path: sqlite3.connect(path))
+    monkeypatch.setattr(ae, "_apply_uma_from_db", lambda ab, curs, edition: applied.append(ab))
+    _parse(db, "Viper", 2, _venom(25))
+    assert applied == []  # not a UMA
+    rec = fetch_ability_by_hash(db.cursor(), compute_identity_hash(_venom()))
+    update_is_uma(db.cursor(), rec["ability_id"], 1)
+    _parse(db, "Viper", 2, _venom(25))
+    assert [a["name"] for a in applied] == ["Venom Spit"]
+
+
+def test_upsert_keeps_created_at_and_rejects_a_bad_stale_flag(db):
+    usage = ("g", "0:offensive", 1, "Spit", "{}")
+    curs = db.cursor()
+    upsert_usage_enrichment(curs, usage, None, False)
+    first = fetch_usage_enrichment(curs, "g", "0:offensive")
+    upsert_usage_enrichment(curs, usage, ('{"dc": 1}', 2, "inline"), False)
+    second = fetch_usage_enrichment(curs, "g", "0:offensive")
+    assert second["created_at"] == first["created_at"]
+    assert (second["enriched_json"], second["enrichment_version"]) == ('{"dc": 1}', 2)
+    with pytest.raises(sqlite3.IntegrityError):
+        upsert_usage_enrichment(curs, usage, None, 7)
+
+
+def test_extract_inline_runs_under_no_enrich_only_when_forced(monkeypatch):
+    monkeypatch.setattr(ae, "_inline_enrich", False)
+    monkeypatch.setattr(ae, "llm_extractors", lambda: {})
+    raw = json.dumps({"name": "Breath", "text": "12d6 acid damage"})
+    assert ae.extract_inline(None, 1, raw) is None
+    assert "damage" in json.loads(ae.extract_inline(None, 1, raw, force=True))
+
+
+REVIEW_CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_ability_review")
+
+
+def test_review_reset_drops_the_creatures_usage_rows(db):
+    loader = importlib.machinery.SourceFileLoader("pf2_ability_review", REVIEW_CLI)
+    spec = importlib.util.spec_from_loader("pf2_ability_review", loader)
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    _parse(db, "Viper", 2, _venom(25))
+
+    class Args:
+        creature_id = "2"  # links key on aonid
+
+    cli.cmd_reset(db.cursor(), Args())
+    assert db.execute("SELECT * FROM ability_usage_enrichment").fetchall() == []
