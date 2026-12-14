@@ -18,12 +18,14 @@ from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
     add_review_reason,
     fetch_ability_by_hash,
+    fetch_usage_enrichment,
     get_enrichment_db_connection,
     insert_ability_record,
     insert_creature_link,
     mark_stale,
     refresh_raw_json,
     update_enriched_json,
+    upsert_usage_enrichment,
 )
 from pfsrd2.sql.monster_abilities import fetch_monster_abilities_by_name
 from universal.universal import DEGREE_FIELDS
@@ -102,7 +104,19 @@ def _try_inline_enrich(curs, ability_id, raw_json):
     is available on the same run, avoiding the parser→enrich→parser cycle.
     Returns the enriched_json string if enrichment was produced, else None.
     """
-    if not _inline_enrich:
+    enriched_json = extract_inline(curs, ability_id, raw_json)
+    if enriched_json is not None:
+        update_enriched_json(curs, ability_id, enriched_json, ENRICHMENT_VERSION, "inline")
+    return enriched_json
+
+
+def extract_inline(curs, ability_id, raw_json, force=False):
+    """Regex, then the LLM for what regex missed; return enriched_json or None.
+
+    Writes nothing but review flags, which go on the shared record ability_id.
+    force runs it even under --no-enrich (bin/pf2_enrich_abilities --usages).
+    """
+    if not (_inline_enrich or force):
         return None
 
     # Phase 1: Regex extraction
@@ -134,9 +148,7 @@ def _try_inline_enrich(curs, ability_id, raw_json):
 
     if result is None:
         return None
-    enriched_json = json.dumps(result, sort_keys=True, ensure_ascii=False)
-    update_enriched_json(curs, ability_id, enriched_json, ENRICHMENT_VERSION, "inline")
-    return enriched_json
+    return json.dumps(result, sort_keys=True, ensure_ascii=False)
 
 
 # Dice first, so "4d6+2" is one token. Splitting it into 4, 6 and 2 and then
@@ -415,6 +427,14 @@ def _walk_abilities(struct):
     for sense in sb.get("senses", {}).get("special_senses", []):
         if sense.get("subtype") == "ability":
             yield "special_sense", sense
+
+
+def ability_slots(struct):
+    """Yield (slot, category, ability); slot is "n:category", n counting every
+    ability in _walk_abilities order. The one place a usage's slot is made:
+    ability_usage and ability_usage_enrichment join on it."""
+    for n, (category, ability) in enumerate(_walk_abilities(struct)):
+        yield f"{n}:{category}", category, ability
 
 
 def _dc_key(save_dc):
@@ -698,6 +718,54 @@ def _enrich_abilities(abilities, conn, edition=None):
             main_conn.close()
 
 
+def _record_enrichment(record, raw_json):
+    """The shared record's enrichment, if it is valid for this raw: enriched,
+    not stale, and differing from this raw only in links or whitespace."""
+    if not record["enriched_json"] or record["stale"]:
+        return None
+    if not _raws_equivalent(record["raw_json"], raw_json):
+        return None
+    return record["enriched_json"], record["enrichment_version"], record["extraction_method"]
+
+
+def _usage_enrichment(curs, usage, record):
+    """Return this creature's enriched_json for one ability, keeping its row.
+
+    usage is (creature_game_id, slot, ability_id, name, raw_json). Numbers and
+    staleness belong to the usage, so errata to one creature stales only that
+    creature (PFSRD2-Parser-xr73). A usage whose raw is equivalent to the shared
+    record's takes the record's enrichment; otherwise it keeps its own, or
+    extracts from its own text. A slot now holding another ability never keeps
+    the old numbers; the same ability with changed mechanics keeps them only as
+    a stale, unapplied copy until it is re-extracted.
+    """
+    game_id, slot, ability_id, name, raw_json = usage
+
+    def write(enriched, stale):
+        upsert_usage_enrichment(curs, game_id, slot, ability_id, name, raw_json, enriched, stale)
+
+    shared = _record_enrichment(record, raw_json)
+    if shared:
+        write(shared, False)
+        return shared[0]
+    row = fetch_usage_enrichment(curs, game_id, slot)
+    prev = None
+    if row is not None and row["name"] == name and row["enriched_json"]:
+        prev = (row["enriched_json"], row["enrichment_version"], row["extraction_method"])
+        if not row["stale"] and _raws_equivalent(row["raw_json"], raw_json):
+            write(prev, False)
+            return prev[0]
+    extracted = extract_inline(curs, ability_id, raw_json)
+    if extracted is None:
+        write(prev, prev is not None)
+        return None
+    if not record["enriched_json"] and _raws_equivalent(record["raw_json"], raw_json):
+        # the record still feeds families, templates and later usages
+        update_enriched_json(curs, ability_id, extracted, ENRICHMENT_VERSION, "inline")
+    write((extracted, ENRICHMENT_VERSION, "inline"), False)
+    return extracted
+
+
 def ability_enrichment_pass(struct, conn=None):
     """Populate the enrichment DB and apply enrichments to abilities.
 
@@ -720,38 +788,28 @@ def ability_enrichment_pass(struct, conn=None):
 
     try:
         curs = conn.cursor()
-        for category, ability in _walk_abilities(struct):
+        for slot, category, ability in ability_slots(struct):
             identity_hash = compute_identity_hash(ability)
             raw_json = ability_to_raw_json(ability)
 
             existing = fetch_ability_by_hash(curs, identity_hash)
-
             if existing is None:
-                ability_id = insert_ability_record(curs, ability["name"], identity_hash, raw_json)
-                # Inline enrich new records
-                enriched = _try_inline_enrich(curs, ability_id, raw_json)
-                if enriched:
-                    _merge_enrichment(ability, enriched)
-            else:
-                ability_id = existing["ability_id"]
-                now_stale = _reconcile_raw_drift(curs, existing, raw_json)
+                insert_ability_record(curs, ability["name"], identity_hash, raw_json)
+                existing = fetch_ability_by_hash(curs, identity_hash)
+            ability_id = existing["ability_id"]
 
-                # Apply enrichment
-                if existing["enriched_json"] and not now_stale:
-                    _merge_enrichment(ability, existing["enriched_json"])
-                elif now_stale or not existing["enriched_json"]:
-                    # Stale or unenriched — re-enrich inline (regex + LLM)
-                    enriched = _try_inline_enrich(curs, ability_id, raw_json)
-                    if enriched:
-                        _merge_enrichment(ability, enriched)
+            usage = (meta["creature_game_id"], slot, ability_id, ability["name"], raw_json)
+            enriched = _usage_enrichment(curs, usage, existing)
+            if enriched:
+                _merge_enrichment(ability, enriched)
 
-                # Wire up UMA from monster abilities DB
-                if existing.get("is_uma"):
-                    if main_conn is None:
-                        db_path = get_db_path("pfsrd2.db")
-                        main_conn = get_db_connection(db_path)
-                        main_curs = main_conn.cursor()
-                    _apply_uma_from_db(ability, main_curs, edition=edition)
+            # Wire up UMA from monster abilities DB
+            if existing.get("is_uma"):
+                if main_conn is None:
+                    db_path = get_db_path("pfsrd2.db")
+                    main_conn = get_db_connection(db_path)
+                    main_curs = main_conn.cursor()
+                _apply_uma_from_db(ability, main_curs, edition=edition)
 
             insert_creature_link(
                 curs,

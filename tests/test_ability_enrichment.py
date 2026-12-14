@@ -621,7 +621,8 @@ class TestDriftClassification:
             conn.close()
 
     def test_creature_pass_unenriched_mechanics_drift_does_not_stale(self, monkeypatch):
-        """Same guard on the creature path (ability_enrichment_pass)."""
+        """On the creature path drift lands on each creature's own usage row;
+        the shared record is neither restaled nor rewritten (xr73 stage 1)."""
         monkeypatch.setattr(ae, "_inline_enrich", False)
         conn = get_enrichment_db_connection(db_path=":memory:")
         try:
@@ -634,10 +635,17 @@ class TestDriftClassification:
             ability_enrichment_pass(
                 _make_creature("Viper", 2, 5, [], "Bestiary", [("offensive", b)]), conn=conn
             )
-            row = fetch_ability_by_hash(conn.cursor(), compute_identity_hash(a))
+            curs = conn.cursor()
+            row = fetch_ability_by_hash(curs, compute_identity_hash(a))
             assert row["enriched_json"] is None
             assert row["stale"] == 0
-            assert row["raw_json"] == ability_to_raw_json(b)
+            assert row["raw_json"] == ability_to_raw_json(a)
+            curs.execute("SELECT raw_json, stale FROM ability_usage_enrichment ORDER BY raw_json")
+            usages = curs.fetchall()
+            assert sorted(u["raw_json"] for u in usages) == sorted(
+                [ability_to_raw_json(a), ability_to_raw_json(b)]
+            )
+            assert all(u["stale"] == 0 for u in usages)
         finally:
             conn.close()
 

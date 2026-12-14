@@ -9,6 +9,7 @@ import sys
 from pfsrd2.ability_enrichment import (
     LLM_TYPE_FIELDS,
     FlagTarget,
+    extract_inline,
     llm_extractors,
     reject_if_ungrounded,
     rejection_supersedes,
@@ -30,6 +31,7 @@ from pfsrd2.sql.enrichment import (
     fetch_stale,
     fetch_uncategorized_abilities,
     fetch_unenriched,
+    fetch_usage_queue,
     get_enrichment_db_connection,
     mark_needs_review,
     mark_stale,
@@ -37,6 +39,7 @@ from pfsrd2.sql.enrichment import (
     update_ability_category,
     update_enriched_json,
     update_is_uma,
+    upsert_usage_enrichment,
 )
 from pfsrd2.sql.monster_abilities import fetch_monster_abilities_by_name
 
@@ -738,6 +741,38 @@ def print_classification_stats(conn):
             print(f"  {row['name']}")
 
 
+def run_usages(conn, args):
+    """Extract per-creature numbers for stale or unenriched usages (xr73).
+
+    Same regex-then-LLM extraction the parse path runs inline; the result goes
+    on the usage only. A usage nothing can be extracted from keeps its old copy
+    (still stale and unapplied) and stays queued.
+    """
+    curs = conn.cursor()
+    rows = fetch_usage_queue(curs)
+    print(f"{len(rows)} usages queued (stale or unenriched)")
+    if args.dry_run:
+        return
+    done = 0
+    for row in rows:
+        extracted = extract_inline(curs, row["ability_id"], row["raw_json"], force=True)
+        if extracted is None:
+            continue
+        upsert_usage_enrichment(
+            curs,
+            row["creature_game_id"],
+            row["slot"],
+            row["ability_id"],
+            row["name"],
+            row["raw_json"],
+            (extracted, ENRICHMENT_VERSION, "batch"),
+            False,
+        )
+        done += 1
+        conn.commit()
+    print(f"Enriched {done} of {len(rows)} usages")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Enrich ability records with structured mechanics")
     parser.add_argument("--stats", action="store_true", help="Show enrichment statistics and exit")
@@ -785,6 +820,11 @@ def main():
         help="Drain legacy stale flags: clear records whose enrichment is provably still valid",
     )
     parser.add_argument(
+        "--usages",
+        action="store_true",
+        help="Extract numbers for stale or unenriched creature usages (regex + LLM)",
+    )
+    parser.add_argument(
         "--all",
         action="store_true",
         help="Run everything: UMA + classify + LLM classify + regex + all LLM types",
@@ -805,6 +845,11 @@ def main():
             print(f"Stale:            {counts['stale']}")
             print(f"Human verified:   {counts['verified']}")
             print(f"Needs review:     {counts['needs_review']}")
+            print(f"Usages queued:    {len(fetch_usage_queue(curs))}")
+            return
+
+        if args.usages:
+            run_usages(conn, args)
             return
 
         if args.audit_enriched:

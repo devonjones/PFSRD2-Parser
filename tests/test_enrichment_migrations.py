@@ -23,10 +23,10 @@ def fresh_conn():
 
 
 class TestFullMigrationChain:
-    def test_fresh_db_ends_at_v6(self, fresh_conn):
+    def test_fresh_db_ends_at_v7(self, fresh_conn):
         curs = fresh_conn.cursor()
         curs.execute("SELECT MAX(version) AS v FROM enrichment_db_version")
-        assert curs.fetchone()["v"] == 6
+        assert curs.fetchone()["v"] == 7
 
     def test_creature_types_table_exists_and_is_nocase(self, fresh_conn):
         curs = fresh_conn.cursor()

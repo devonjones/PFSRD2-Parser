@@ -116,3 +116,36 @@ def create_creature_types_table(curs):
         ]
     )
     curs.execute(sql)
+
+
+def create_ability_usage_enrichment_table(curs):
+    """Per-creature numbers and stale flag for one ability usage (xr73).
+
+    Keyed like ability_usage, (creature_game_id, slot), but persistent:
+    pf2_build_identities drops and rebuilds ability_usage, so enrichment
+    stored there would be lost on every build.
+    """
+    sql = "\n".join(
+        [
+            "CREATE TABLE ability_usage_enrichment (",
+            "  creature_game_id TEXT NOT NULL,",
+            "  slot TEXT NOT NULL,",
+            "  ability_id INTEGER NOT NULL,",
+            "  name TEXT NOT NULL,",
+            "  raw_json TEXT NOT NULL,",
+            "  enriched_json TEXT,",
+            "  enrichment_version INTEGER,",
+            "  extraction_method TEXT,",
+            "  stale INTEGER NOT NULL DEFAULT 0,",
+            "  created_at TEXT NOT NULL,",
+            "  updated_at TEXT NOT NULL,",
+            "  PRIMARY KEY (creature_game_id, slot),",
+            "  FOREIGN KEY (ability_id) REFERENCES ability_records(ability_id)",
+            ")",
+        ]
+    )
+    curs.execute(sql)
+    curs.execute(
+        "CREATE INDEX ability_usage_enrichment_ability_id"
+        " ON ability_usage_enrichment (ability_id)"
+    )

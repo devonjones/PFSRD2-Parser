@@ -414,3 +414,54 @@ class TestOneRoutingTable:
         _flagged_record(db, "takes 4d6 fire damage", "unextracted: damage(1) --llm-type damage")
         cli.run_llm(db, Args(llm_type="damage"))
         assert calls, "run_llm must take its extractors from ability_enrichment.llm_extractors"
+
+
+class TestRunUsages:
+    """--usages: per-creature extraction for stale or unenriched usages (xr73)."""
+
+    def _queue(self, db, stale_copy=None):
+        from pfsrd2.sql.enrichment.queries import insert_ability_record, upsert_usage_enrichment
+
+        curs = db.cursor()
+        raw = json.dumps({"name": "Spit", "text": "DC 19 Fortitude"})
+        aid = insert_ability_record(curs, "Spit", "hash-u", raw)
+        enriched = (stale_copy, 1, "inline") if stale_copy else None
+        upsert_usage_enrichment(
+            curs, "c1", "0:offensive", aid, "Spit", raw, enriched, bool(stale_copy)
+        )
+        db.commit()
+        return curs
+
+    def test_writes_the_extraction_to_the_usage_and_dequeues_it(self, db, monkeypatch):
+        from pfsrd2.sql.enrichment import fetch_usage_enrichment, fetch_usage_queue
+
+        cli = load_cli()
+        monkeypatch.setattr(cli, "extract_inline", lambda c, a, r, force: '{"dc": 19}')
+        curs = self._queue(db, stale_copy='{"dc": 17}')
+        cli.run_usages(db, Args())
+        row = fetch_usage_enrichment(curs, "c1", "0:offensive")
+        assert (row["enriched_json"], row["stale"], row["extraction_method"]) == (
+            '{"dc": 19}',
+            0,
+            "batch",
+        )
+        assert fetch_usage_queue(curs) == []
+
+    def test_nothing_extracted_keeps_the_usage_queued(self, db, monkeypatch):
+        from pfsrd2.sql.enrichment import fetch_usage_queue
+
+        cli = load_cli()
+        monkeypatch.setattr(cli, "extract_inline", lambda c, a, r, force: None)
+        curs = self._queue(db, stale_copy='{"dc": 17}')
+        cli.run_usages(db, Args())
+        (row,) = fetch_usage_queue(curs)
+        assert (row["enriched_json"], row["stale"]) == ('{"dc": 17}', 1)
+
+    def test_a_dry_run_writes_nothing(self, db, monkeypatch):
+        from pfsrd2.sql.enrichment import fetch_usage_queue
+
+        cli = load_cli()
+        monkeypatch.setattr(cli, "extract_inline", lambda *a, **k: pytest.fail("extracted"))
+        curs = self._queue(db)
+        cli.run_usages(db, Args(dry_run=True))
+        assert len(fetch_usage_queue(curs)) == 1

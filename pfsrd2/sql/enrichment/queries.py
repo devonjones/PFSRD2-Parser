@@ -534,3 +534,63 @@ def fetch_all_creature_types(curs):
     """Return the set of known creature type names."""
     curs.execute("SELECT name FROM creature_types")
     return {row["name"] for row in curs.fetchall()}
+
+
+# --- Usage enrichment (xr73 stage 1) ---
+
+
+def fetch_usage_enrichment(curs, creature_game_id, slot):
+    curs.execute(
+        "SELECT * FROM ability_usage_enrichment WHERE creature_game_id = ? AND slot = ?",
+        (creature_game_id, slot),
+    )
+    return curs.fetchone()
+
+
+def upsert_usage_enrichment(
+    curs, creature_game_id, slot, ability_id, name, raw_json, enriched, stale
+):
+    """Write one usage's row whole; created_at survives a replace.
+
+    enriched is (enriched_json, enrichment_version, extraction_method), or None.
+    """
+    now = _now()
+    enriched_json, version, method = enriched or (None, None, None)
+    curs.execute(
+        "\n".join(
+            [
+                "INSERT INTO ability_usage_enrichment",
+                " (creature_game_id, slot, ability_id, name, raw_json, enriched_json,",
+                "  enrichment_version, extraction_method, stale, created_at, updated_at)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " ON CONFLICT (creature_game_id, slot) DO UPDATE SET",
+                "  ability_id = excluded.ability_id, name = excluded.name,",
+                "  raw_json = excluded.raw_json, enriched_json = excluded.enriched_json,",
+                "  enrichment_version = excluded.enrichment_version,",
+                "  extraction_method = excluded.extraction_method,",
+                "  stale = excluded.stale, updated_at = excluded.updated_at",
+            ]
+        ),
+        (
+            creature_game_id,
+            slot,
+            ability_id,
+            name,
+            raw_json,
+            enriched_json,
+            version,
+            method,
+            int(stale),
+            now,
+            now,
+        ),
+    )
+
+
+def fetch_usage_queue(curs):
+    """Usages bin/pf2_enrich_abilities --usages works on: stale or unenriched."""
+    curs.execute(
+        "SELECT * FROM ability_usage_enrichment"
+        " WHERE stale = 1 OR enriched_json IS NULL ORDER BY creature_game_id, slot"
+    )
+    return curs.fetchall()
