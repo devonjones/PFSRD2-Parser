@@ -23,6 +23,16 @@ def split_maintain_parens(text, split, parenleft="(", parenright=")"):
     return [p.strip() for p in newparts]
 
 
+def parens_balanced(text):
+    """True if every ) closes an earlier ( and every ( is closed."""
+    depth = 0
+    for ch in text:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if depth < 0:
+            return False
+    return depth == 0
+
+
 def is_one_paren_group(text):
     """True if text is a single (...) group: its first ( closes at the last char."""
     if not text.startswith("("):

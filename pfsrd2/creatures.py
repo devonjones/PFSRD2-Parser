@@ -84,6 +84,7 @@ from universal.utils import (
     is_tag_named,
     log_element,
     normalize_pfs_to_object,
+    parens_balanced,
     parse_defense_line,
     parse_section_modifiers,
     parse_section_value,
@@ -1742,6 +1743,9 @@ def _split_hp_specials(text):
     healing 20)") is unwrapped before it is split."""
     if not text:
         return []
+    # An unbalanced paren ("(void healing, rejuvenation))") is an HTML typo;
+    # splitting it anyway leaves the stray ")" as an ability name (h1pg).
+    assert parens_balanced(text), f"unbalanced parens in HP text: {text!r}"
     parts = [text] if is_one_paren_group(text) else split_maintain_parens(text, ",")
     specials = []
     for part in parts:

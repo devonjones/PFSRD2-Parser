@@ -73,6 +73,8 @@
           "$ref": "#/definitions/modifiers"
         },
         "name": {
+          "minLength": 2,
+          "pattern": "\\w",
           "type": "string"
         },
         "onset": {
