@@ -37,7 +37,13 @@ from universal.universal import (
     restructure_pass,
     source_pass,
 )
-from universal.utils import get_text, normalize_dashes, remove_empty_fields, strip_block_tags
+from universal.utils import (
+    get_text,
+    normalize_dashes,
+    parse_defense_line,
+    remove_empty_fields,
+    strip_block_tags,
+)
 
 
 def parse_monster_family(filename, options):
@@ -71,12 +77,14 @@ def _parse_monster_family(filename, options):
     source_pass(struct, find_monster_family)
     _extract_creation_changes(struct)
     _extract_section_abilities(struct)
+    _lift_stat_line_grants(struct)
     monster_family_link_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "monster_family", find_monster_family)
     _consolidate_creation_changes(struct)
     _extract_level_table_pass(struct)
     change_enrichment_pass(struct, "monster_family")
+    _attach_grant_changes(struct)
     _level_changes_last(struct)
     remove_empty_sections_pass(struct)
     game_id_pass(struct)
@@ -378,6 +386,8 @@ def _consolidate_creation_changes(struct):
             "subtype": "monster_family",
         }
         # Text stays in sections (source of truth for display), not duplicated here.
+        if "_grants" in section:
+            subtype["_grants"] = section.pop("_grants")
         if section.get("abilities") or section.get("spells"):
             change = {
                 "type": "stat_block_section",
@@ -417,8 +427,8 @@ def _consolidate_creation_changes(struct):
         return subtype
 
     def _has_abilities_anywhere(section):
-        """Check if section or any subsection has abilities or spells."""
-        if section.get("abilities") or section.get("spells"):
+        """Check if section or any subsection has abilities, spells or grants."""
+        if section.get("abilities") or section.get("spells") or section.get("_grants"):
             return True
         return any(_has_abilities_anywhere(s) for s in section.get("sections", []))
 
@@ -427,7 +437,7 @@ def _consolidate_creation_changes(struct):
         if _has_abilities_anywhere(section):
             sec_filter = _section_path_filter(section.get("name", ""))
             sec_path = f"$.sections{sec_filter}"
-            if section.get("abilities") or section.get("spells"):
+            if section.get("abilities") or section.get("spells") or section.get("_grants"):
                 subtypes.append(_build_subtype(section, sec_path))
             else:
                 # Abilities are in subsections only
@@ -603,6 +613,93 @@ def _extract_section_abilities(struct):
 
     for section in struct.get("sections", []):
         _process(section)
+
+
+# A family's ability section prints what it grants as bold stat lines in the
+# same format as abilities. These are changes to the creature's stat block, not
+# abilities it gains (PFSRD2-Parser-s4r5).
+_GRANT_CATEGORIES = {
+    "Immunities": "immunities",
+    "Resistances": "resistances",
+    "Weaknesses": "weaknesses",
+    "Saving Throws": "combat_stats",
+    "Senses": "senses",
+    "Speed": "speed",
+}
+_PROTECTIONS = {"Immunities": "immunity", "Resistances": "resistance", "Weaknesses": "weakness"}
+# The printed list form, as in a creature's stat block: lowercase entries, no
+# sentences, no "plus one energy type" choice, no level scaling.
+_PROSE = re.compile(r"\.|\bplus\b|\bincreas|^[A-Z]")
+_ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
+
+
+def _lift_stat_line_grants(struct):
+    """Move stat-line grants out of section abilities, to become changes.
+
+    Left in abilities, the section's add_items change would hand every member a
+    fake automatic ability named "Immunities". They are held on the section and
+    attached to its subtype after change enrichment, which must not see them.
+    """
+
+    def _process(section):
+        abilities = section.get("abilities", [])
+        grants = [a for a in abilities if a["name"] in _GRANT_CATEGORIES]
+        if grants:
+            section["_grants"] = [_grant_change(a) for a in grants]
+            kept = [a for a in abilities if a["name"] not in _GRANT_CATEGORIES]
+            if kept:
+                section["abilities"] = kept
+            else:
+                del section["abilities"]
+        for sub in section.get("sections", []):
+            _process(sub)
+
+    for section in struct.get("sections", []):
+        _process(section)
+
+
+def _grant_change(ability):
+    """Build a change from one grant line.
+
+    A list-form protection line becomes add_item effects carrying the same
+    protection objects a creature's stat block has; anything else stays as the
+    change's text alone.
+    """
+    label = ability["name"]
+    text = ability.get("text", "").strip()
+    category = _GRANT_CATEGORIES[label]
+    change = {
+        "type": "stat_block_section",
+        "subtype": "change",
+        "text": f"<b>{label}</b> {text}",
+        "change_category": category,
+    }
+    if ability.get("links"):
+        change["links"] = ability["links"]
+    subtype = _PROTECTIONS.get(label)
+    if subtype and not _PROSE.search(text):
+        entries = parse_defense_line(text, subtype)
+        for entry in entries:
+            assert _ENTRY_NAME.match(entry["name"]), f"{label}: unexpected entry {entry}"
+            assert ("value" in entry) == (subtype != "immunity"), f"{label}: {entry}"
+        change["effects"] = [
+            {"target": f"$.defense.hitpoints[*].{category}", "operation": "add_item", "item": e}
+            for e in entries
+        ]
+    return change
+
+
+def _attach_grant_changes(struct):
+    """Append each subtype's held grant changes to its changes."""
+
+    def _attach(subtypes):
+        for subtype in subtypes:
+            if "_grants" in subtype:
+                subtype.setdefault("changes", []).extend(subtype.pop("_grants"))
+            _attach(subtype.get("subtypes", []))
+
+    _attach(struct["monster_family"].get("subtypes", []))
+    assert "_grants" not in json.dumps(struct), f"{struct['name']}: a grant line was not attached"
 
 
 def _extract_abilities_from_bs(bs):

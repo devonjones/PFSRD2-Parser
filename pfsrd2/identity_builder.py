@@ -22,7 +22,7 @@ R6  An ability with no text, or a short form its family does not define, joins
     text anywhere stands alone.
 R7  A family ability is scored against the same-name abilities of other families,
     one copy per family (remastered first), as creature variants are. Family
-    stat-line grants and parse noise (NOT_FAMILY_ABILITIES) are not scored.
+    parse noise (NOT_FAMILY_ABILITIES) is not scored.
 R8  A split verdict is a cannot-link: no scored merge may put its two texts in one
     identity. Merges apply strongest first, so a variant refused by both sides of
     a chain stays with the side it is nearer to.
@@ -73,17 +73,10 @@ VERDICTS_FILE = "identity_verdicts.json"
 JUDGE_VERDICTS = ("merge", "split")  # what the judge may answer; merge_log adds more
 ONE_IDENTITY_NAMES = frozenset({"breath weapon"})  # R13
 
-# Family-page entries R7 must not score. Stat-line grants are template parameters,
-# not abilities (PFSRD2-Parser-s4r5); the dragon names are lore the family parser
-# mistakes for abilities (PFSRD2-Parser-tgks). Applies to family-defined entries only.
+# Family-page entries R7 must not score: lore the family parser mistakes for
+# abilities (PFSRD2-Parser-tgks). Applies to family-defined entries only.
 NOT_FAMILY_ABILITIES = frozenset(
     {
-        "immunities",
-        "resistances",
-        "weaknesses",
-        "speed",
-        "senses",
-        "saving throws",
         "arcane dragons",
         "divine dragons",
         "occult dragons",
