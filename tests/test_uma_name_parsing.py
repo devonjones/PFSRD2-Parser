@@ -120,3 +120,17 @@ def test_communication_without_range_is_unchanged():
     (ab,) = _comm(f"Common; {A.format(79, 'telepathy')} (touch)")
     assert ab["name"] == "telepathy" and "range" not in ab
     assert ab["modifiers"][0]["name"] == "touch"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Okoa / Rukh (NPCs 3888, 3889): a doubled ) used to become an ability named ")"
+        "(coffin restoration, fast healing 10, void healing))",
+        "(void healing, rejuvenation",
+        "regeneration 5) (deactivated by fire",
+    ],
+)
+def test_split_hp_specials_fails_on_unbalanced_parens(text):
+    with pytest.raises(AssertionError, match="HP text"):
+        _split_hp_specials(text)

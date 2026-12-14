@@ -1742,6 +1742,13 @@ def _split_hp_specials(text):
     healing 20)") is unwrapped before it is split."""
     if not text:
         return []
+    # An unbalanced paren ("(void healing, rejuvenation))") is an HTML typo;
+    # splitting it anyway leaves the stray ")" as an ability name (h1pg).
+    depth = 0
+    for ch in text:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        assert depth >= 0, f"unbalanced ) in HP text: {text!r}"
+    assert depth == 0, f"unclosed ( in HP text: {text!r}"
     parts = [text] if is_one_paren_group(text) else split_maintain_parens(text, ",")
     specials = []
     for part in parts:
