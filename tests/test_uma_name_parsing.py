@@ -4,7 +4,7 @@ them (PFSRD2-Parser-xr73): parameters go to range/value, never into the name."""
 import pytest
 
 from pfsrd2.creatures import _split_hp_specials, process_hp, process_languages
-from universal.utils import is_one_paren_group, parse_section_value
+from universal.utils import is_one_paren_group, parens_balanced, parse_section_value
 
 # anchors as the parser sees them, after href_filter
 A = '<a aonid="{}" game-obj="MonsterAbilities">{}</a>'
@@ -132,5 +132,20 @@ def test_communication_without_range_is_unchanged():
     ],
 )
 def test_split_hp_specials_fails_on_unbalanced_parens(text):
-    with pytest.raises(AssertionError, match="HP text"):
+    with pytest.raises(AssertionError, match="unbalanced parens in HP text"):
         _split_hp_specials(text)
+
+
+@pytest.mark.parametrize(
+    "text,ok",
+    [
+        ("(a (b), c)", True),
+        ("regeneration 5 (deactivated by fire)", True),
+        ("", True),
+        ("(a))", False),
+        ("(a", False),
+        (")(", False),
+    ],
+)
+def test_parens_balanced(text, ok):
+    assert parens_balanced(text) is ok
