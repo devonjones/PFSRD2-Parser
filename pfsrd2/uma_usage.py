@@ -28,6 +28,25 @@ _GRAMMARS = {
 }
 _GRAMMARS["greater constrict"] = _GRAMMARS["constrict"]
 
+# Change Shape's parameter is the shapes. Werecreatures and vampires print them
+# as "<size> <form> with <changes>, or ..."; most creatures write prose instead.
+_FORM = (
+    r"(?:(?P<size>(?:Tiny|Small|Medium|Large|Huge|Gargantuan)) )?"
+    r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b|, DC \d)[^.();])*[^.();\s,])"
+)
+_ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
+_GRAMMARS["change shape"] = (
+    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>[a-z]+)(?:; |(?=\.$)))?"
+    rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?)"
+    r"(?P<suffix>(?: \([^)]*\))?(?:\.(?: .*)?)?)$"
+)
+# Prose never starts like a short form, so a text that does must fit the grammar.
+_SHORT_FORM_START = {
+    "change shape": re.compile(
+        r"^\W*(?:(?:\S+ ){1,4}with |[Aa]s [a-z]+\W|DC \d)|^[^.]*\+\d+ for \d+d\d"
+    )
+}
+
 _DICE = re.compile(
     r"^(?P<formula>\d+(?:d\d+)?(?:[+-]\d+)?)(?P<persistent> persistent)?"
     r"(?: (?P<damage_type>[a-z]+(?: [a-z]+)*?))?(?P<word> damage)?$"
@@ -54,6 +73,9 @@ def parse_usage(ability, uma_name, troop=False):
     # Dinosaur Cavalry's Trample); there is no short form to parse.
     if troop and not m and text.endswith("."):
         return
+    start = _SHORT_FORM_START.get(uma_name)
+    if start and not m and not start.match(text):
+        return
     assert m, f"{ability['name']}: short form does not fit the {uma_name} grammar: {text!r}"
     # The grammar owns these; enrichment's guesses from the text would render twice.
     ability.pop("damage", None)
@@ -64,8 +86,9 @@ def parse_usage(ability, uma_name, troop=False):
 
 
 def _set_fields(ability, p):
-    if p["prefix"]:
+    if p.get("prefix"):
         ability["unparsed_prefix"] = p["prefix"]
+    _set_change_shape_fields(ability, p)
     if p.get("size"):
         size = {"size": p["size"].capitalize(), "or_smaller": bool(p["or_smaller"])}
         if p["size"] != size["size"]:
@@ -84,6 +107,21 @@ def _set_fields(ability, p):
         ability["saving_throw"] = [universal_handle_save_dc(f"DC {p['dc']}")]
     if p["suffix"]:
         ability["unparsed_suffix"] = p["suffix"]
+
+
+def _set_change_shape_fields(ability, p):
+    if p.get("as_creature"):
+        ability["as_creature"] = p["as_creature"]
+    if p.get("forms"):
+        ability["forms"] = [_parse_form(f) for f in p["forms"].split(", or ")]
+
+
+def _parse_form(text):
+    m = re.fullmatch(_FORM, text)
+    form = {"form": m["form"], "details": m["details"]}
+    if m["size"]:
+        form["size"] = m["size"]
+    return form
 
 
 def _parse_damage(text, name):
@@ -113,6 +151,11 @@ def _parse_damage(text, name):
 def render_usage(ability):
     """The printed short form, rebuilt from the parsed fields."""
     out = [ability.get("unparsed_prefix", "")]
+    if "as_creature" in ability:
+        sep = "as {}; " if "forms" in ability else "As {}"
+        out.append(sep.format(ability["as_creature"]))
+    if "forms" in ability:
+        out.append(", or ".join(_render_form(f) for f in ability["forms"]))
     size = ability.get("target_size")
     if size:
         out.append(size.get("printed", size["size"]))
@@ -122,14 +165,20 @@ def render_usage(ability):
         out.append(strike["name"])
         if "note" in strike:
             out.append(f" ({strike['note']})")
-    else:
+    elif "damage" in ability:
         out.append(render_damage(ability["damage"]))
     if "rupture" in ability:
         out.append(f", Rupture {ability['rupture']}")
     if "saving_throw" in ability:
-        out.append(f", DC {ability['saving_throw'][0]['dc']}")
+        sep = ", " if "".join(out) else ""
+        out.append(f"{sep}DC {ability['saving_throw'][0]['dc']}")
     out.append(ability.get("unparsed_suffix", ""))
     return "".join(out)
+
+
+def _render_form(form):
+    size = f"{form['size']} " if "size" in form else ""
+    return f"{size}{form['form']} with {form['details']}"
 
 
 def render_damage(damage):
