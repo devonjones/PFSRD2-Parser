@@ -99,6 +99,10 @@
         "requirements": {
           "type": "string"
         },
+        "rupture": {
+          "description": "Swallow Whole's Rupture value.",
+          "type": "integer"
+        },
         "saving_throw": {
           "additionalItems": false,
           "items": {
@@ -127,11 +131,55 @@
         "success": {
           "type": "string"
         },
+        "target_size": {
+          "additionalProperties": false,
+          "description": "Largest creature size a UMA usage affects (Swallow Whole, Trample).",
+          "properties": {
+            "or_smaller": {
+              "type": "boolean"
+            },
+            "printed": {
+              "description": "The size as printed, when the book's capitalization differs.",
+              "type": "string"
+            },
+            "size": {
+              "enum": [
+                "Tiny",
+                "Small",
+                "Medium",
+                "Large",
+                "Huge",
+                "Gargantuan"
+              ]
+            }
+          },
+          "required": [
+            "size",
+            "or_smaller"
+          ],
+          "type": "object"
+        },
         "text": {
           "type": "string"
         },
         "traits": {
           "$ref": "#/definitions/traits"
+        },
+        "trample_strike": {
+          "additionalProperties": false,
+          "description": "The Strike a Trample usage makes.",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
         },
         "trigger": {
           "type": "string"
@@ -144,6 +192,14 @@
         },
         "universal_monster_ability": {
           "$ref": "#/definitions/universal_monster_ability"
+        },
+        "unparsed_prefix": {
+          "description": "Printed text before the UMA usage parameters that no field captures.",
+          "type": "string"
+        },
+        "unparsed_suffix": {
+          "description": "Printed text after the UMA usage parameters that no field captures.",
+          "type": "string"
         },
         "value": {
           "type": "integer"
@@ -502,11 +558,22 @@
             "shepherd's touch"
           ]
         },
+        "damage_word": {
+          "description": "The print says \"<type> damage\".",
+          "type": "boolean"
+        },
         "effect": {
           "type": "string"
         },
         "formula": {
           "type": "string"
+        },
+        "joiner": {
+          "description": "The word joining this damage to the previous entry.",
+          "enum": [
+            "plus",
+            "and"
+          ]
         },
         "level_scaling": {
           "$ref": "#/definitions/level_scaling"

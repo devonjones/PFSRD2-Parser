@@ -33,6 +33,7 @@ from pfsrd2.sql.traits import (
     trait_db_pass as universal_trait_db_pass,
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
+from pfsrd2.uma_usage import uma_usage_pass
 from universal.ability import parse_ability_from_html
 from universal.attack import parse_attack_action
 from universal.creatures import (
@@ -249,6 +250,7 @@ def _parse_creature(filename, options):
     license_consolidation_pass(struct)
     action_glyph_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
+    uma_usage_pass(struct, _walk_abilities)
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
         struct["sections"] = []
