@@ -344,6 +344,17 @@ def _extract_changes_from_section(section, all_sections=None):
     # Adjustments tables are handled by the enrichment pipeline
 
 
+def _has_own_content(section):
+    return section.get("abilities") or section.get("spells") or section.get("_grants")
+
+
+def _has_content_anywhere(section):
+    """Check if section or any subsection has abilities, spells or grants."""
+    if _has_own_content(section):
+        return True
+    return any(_has_content_anywhere(s) for s in section.get("sections", []))
+
+
 def _consolidate_creation_changes(struct):
     """Collect creation data into monster_family object.
 
@@ -385,9 +396,9 @@ def _consolidate_creation_changes(struct):
             "type": "stat_block_section",
             "subtype": "monster_family",
         }
-        # Text stays in sections (source of truth for display), not duplicated here.
         if "_grants" in section:
             subtype["_grants"] = section.pop("_grants")
+        # Text stays in sections (source of truth for display), not duplicated here.
         if section.get("abilities") or section.get("spells"):
             change = {
                 "type": "stat_block_section",
@@ -419,30 +430,24 @@ def _consolidate_creation_changes(struct):
         # Recurse into subsections
         child_subtypes = []
         for sub in section.get("sections", []):
-            if _has_abilities_anywhere(sub):
+            if _has_content_anywhere(sub):
                 sub_path = f"{section_path}.sections{_section_path_filter(sub.get('name', ''))}"
                 child_subtypes.append(_build_subtype(sub, sub_path))
         if child_subtypes:
             subtype["subtypes"] = child_subtypes
         return subtype
 
-    def _has_abilities_anywhere(section):
-        """Check if section or any subsection has abilities, spells or grants."""
-        if section.get("abilities") or section.get("spells") or section.get("_grants"):
-            return True
-        return any(_has_abilities_anywhere(s) for s in section.get("sections", []))
-
     # Collect ability/spell sections into subtypes — sections stay in the tree
     for section in struct.get("sections", []):
-        if _has_abilities_anywhere(section):
+        if _has_content_anywhere(section):
             sec_filter = _section_path_filter(section.get("name", ""))
             sec_path = f"$.sections{sec_filter}"
-            if section.get("abilities") or section.get("spells") or section.get("_grants"):
+            if _has_own_content(section):
                 subtypes.append(_build_subtype(section, sec_path))
             else:
                 # Abilities are in subsections only
                 for sub in section.get("sections", []):
-                    if _has_abilities_anywhere(sub):
+                    if _has_content_anywhere(sub):
                         sub_path = f"{sec_path}.sections{_section_path_filter(sub.get('name', ''))}"
                         subtypes.append(_build_subtype(sub, sub_path))
 
@@ -622,14 +627,20 @@ _GRANT_CATEGORIES = {
     "Immunities": "immunities",
     "Resistances": "resistances",
     "Weaknesses": "weaknesses",
+    "Weakness": "weaknesses",  # failed prophet
     "Saving Throws": "combat_stats",
     "Senses": "senses",
     "Speed": "speed",
 }
-_PROTECTIONS = {"Immunities": "immunity", "Resistances": "resistance", "Weaknesses": "weakness"}
-# The printed list form, as in a creature's stat block: lowercase entries, no
-# sentences, no "plus one energy type" choice, no level scaling.
-_PROSE = re.compile(r"\.|\bplus\b|\bincreas|^[A-Z]")
+_PROTECTIONS = {
+    "Immunities": "immunity",
+    "Resistances": "resistance",
+    "Weaknesses": "weakness",
+    "Weakness": "weakness",
+}
+# The printed list form, as in a creature's stat block: no sentences, no "plus
+# one energy type" choice, no level scaling.
+_PROSE = re.compile(r"\.|\bplus\b|\bincreas")
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -666,7 +677,8 @@ def _grant_change(ability):
     change's text alone.
     """
     label = ability["name"]
-    text = ability.get("text", "").strip()
+    text = ability["text"].strip()
+    assert text, f"{label}: grant line with nothing after the label"
     category = _GRANT_CATEGORIES[label]
     change = {
         "type": "stat_block_section",

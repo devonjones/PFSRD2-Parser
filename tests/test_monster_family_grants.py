@@ -129,3 +129,48 @@ def test_grants_in_a_subsection_reach_that_subsections_subtype():
     assert subtype["name"] == "True Vampire"
     (change,) = subtype["changes"]
     assert [(i["name"], i["value"]) for _, _, i in _effects(change)] == [("fire", 10)]
+
+
+def test_failed_prophets_singular_weakness_label_is_a_grant_too():
+    change = _grant_change(_ability("Weakness", "spirit 10; this weakness increases to 15"))
+    assert change["change_category"] == "weaknesses"
+    assert "effects" not in change
+
+
+def test_an_empty_grant_line_fails_loudly():
+    with pytest.raises(AssertionError, match="nothing after the label"):
+        _grant_change(_ability("Speed", "  "))
+
+
+def test_the_grant_lines_links_travel_with_the_change():
+    link = {"type": "link", "name": "poison", "game-obj": "Traits", "aonid": 669}
+    change = _grant_change({**_ability("Immunities", "poison"), "links": [link]})
+    assert change["links"] == [link]
+
+
+def test_a_capitalised_list_entry_fails_loudly():
+    with pytest.raises(AssertionError, match="unexpected entry"):
+        _grant_change(_ability("Immunities", "bleed, Poison"))
+
+
+def test_a_grant_left_unattached_fails_loudly():
+    struct = _family()
+    struct["monster_family"]["changes"] = [{"_grants": []}]
+    with pytest.raises(AssertionError, match="was not attached"):
+        _attach_grant_changes(struct)
+
+
+def test_grants_reach_a_nested_subtype():
+    struct = _family(
+        _section(
+            "Vampire Abilities",
+            [_ability("Drain", "It drains.")],
+            [_section("True Vampire", [_ability("Immunities", "poison")])],
+        )
+    )
+    _lift_stat_line_grants(struct)
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    (outer,) = struct["monster_family"]["subtypes"]
+    (inner,) = outer["subtypes"]
+    assert [c["change_category"] for c in inner["changes"]] == ["immunities"]
