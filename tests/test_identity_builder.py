@@ -266,7 +266,7 @@ def test_r7_does_not_score_a_short_family_form():
 
 
 @pytest.mark.parametrize("name", sorted(ib.NOT_FAMILY_ABILITIES))
-def test_r7_does_not_score_family_stat_line_grants_or_lore(name):
+def test_r7_does_not_score_family_lore(name):
     fams = {**family("Ghoul", 10, {name: VULN}), **family("Vampire", 20, {name: VULN})}
     plan = build([], fams, FAM, {})
     assert not any(k.startswith("family_") for k in plan["counts"])
@@ -298,15 +298,15 @@ def test_r9_joins_clusters_that_never_met_as_nearest_neighbours():
 
 def test_r9_leaves_an_excluded_family_entry_out_of_the_identity_pass():
     # G joins the excluded family entry (R5); A and its twin meet only each other first
-    fams = family("Ghoul", 10, {"Weaknesses": VULN})
+    fams = family("Ghoul", 10, {"Arcane Dragons": VULN})
     us = [
-        usage("G", "Weaknesses", VULN + " Always.", 1, family=10),
-        usage("A", "Weaknesses", VULN + " Always, ever.", 2),
-        usage("A2", "Weaknesses", VULN + " Always, ever, ever.", 3),
+        usage("G", "Arcane Dragons", VULN + " Always.", 1, family=10),
+        usage("A", "Arcane Dragons", VULN + " Always, ever.", 2),
+        usage("A2", "Arcane Dragons", VULN + " Always, ever, ever.", 3),
     ]
     plan = build(us, fams, FAM, {})
     assert not any(k.startswith("cluster_") for k in plan["counts"])  # not even queued
-    assert identity_of(plan, "G", "weaknesses") != identity_of(plan, "A", "weaknesses")
+    assert identity_of(plan, "G", "arcane dragons") != identity_of(plan, "A", "arcane dragons")
 
 
 CHAIN = {
