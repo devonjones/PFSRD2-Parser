@@ -292,3 +292,31 @@ def test_upsert_replaces_raw_and_ability_id_and_rejects_stale_without_numbers(db
     assert (row["ability_id"], row["raw_json"]) == (2, "new")
     with pytest.raises(sqlite3.IntegrityError):
         upsert_usage_enrichment(curs, ("g", "0:offensive", 2, "Spit", "new"), None, True)
+
+
+def test_an_unenriched_usage_whose_raw_changes_stays_fresh_and_empty(db):
+    _parse(db, "Asp", 1, _venom())
+    _parse(
+        db, "Asp", 1, _venom(text="The creature spits acid.")
+    )  # errata, still nothing to extract
+    row = fetch_usage_enrichment(db.cursor(), "gid-1", "0:offensive")
+    assert (row["enriched_json"], row["stale"]) == (None, 0)
+
+
+def test_prune_usages_opens_and_commits_its_own_connection():
+    conn = get_enrichment_db_connection()  # the conftest tmp_path store
+    try:
+        upsert_usage_enrichment(
+            conn.cursor(), ("gid-2", "0:offensive", 1, "Spit", "r"), None, False
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    prune_usages(_make_creature("Viper", 2, 1, [], "B", []))
+    conn = get_enrichment_db_connection()
+    try:
+        assert (
+            conn.execute("SELECT COUNT(*) AS n FROM ability_usage_enrichment").fetchone()["n"] == 0
+        )
+    finally:
+        conn.close()

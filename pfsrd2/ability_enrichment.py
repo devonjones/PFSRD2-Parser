@@ -114,7 +114,8 @@ def _try_inline_enrich(curs, ability_id, raw_json):
 def extract_inline(curs, ability_id, raw_json, force=False):
     """Regex, then the LLM for what regex missed; return enriched_json or None.
 
-    Writes nothing but review flags, which go on the shared record ability_id.
+    Writes no enrichment row: only review flags on the shared record ability_id,
+    and llm_cache when the LLM runs.
     force runs it even under --no-enrich (bin/pf2_enrich_abilities --usages).
     """
     if not (_inline_enrich or force):
@@ -632,10 +633,7 @@ def _reconcile_raw_drift(curs, existing, raw_json):
 
     Hash-excluded mechanics drift (e.g. errata to an addon-line saving throw
     DC): an enriched copy is genuinely outdated — stale it. A record with no
-    enriched_json has nothing to invalidate, so it is only refreshed: creatures
-    sharing one record with different mechanics (PFSRD2-Parser-xr73) used to
-    flip such records stale on every parse, inflating the stale queue with
-    records that could never settle.
+    enriched_json has nothing to invalidate, so it is only refreshed.
     """
     if existing["raw_json"] == raw_json:
         return existing["stale"]
