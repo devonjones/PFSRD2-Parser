@@ -105,8 +105,9 @@ def parse_usage(ability, uma_name, troop=False, field="text"):
         return
     m = re.match(_GRAMMARS[uma_name], text)
     # A troop rewrites the UMA for its formation in full prose (Xulgath
-    # Dinosaur Cavalry's Trample); there is no short form to parse.
-    if troop and not m and text.endswith("."):
+    # Dinosaur Cavalry's Trample); there is no short form to parse. A text
+    # that opens with a size is a short form, however it ends.
+    if troop and not m and text.endswith(".") and not re.match(_SIZE, text):
         return
     start = _SHORT_FORM_START.get(uma_name)
     if start and not m and not start.match(text):
@@ -223,6 +224,11 @@ def render_usage(ability):
     if size:
         out.append(size.get("printed", size["size"]))
         out.append(" or smaller, " if size["or_smaller"] else ", ")
+    if "trample_strike" in ability and "damage" in ability:
+        # Only a Strike note's own dice may sit beside the Strike (Aurochs
+        # Herd); the note renders them, so any other damage would be lost.
+        note = ability["trample_strike"].get("note", "")
+        assert render_damage(ability["damage"]) == note.split(";")[0], ability
     if "trample_strike" in ability:
         strike = ability["trample_strike"]
         out.append(strike["name"])
