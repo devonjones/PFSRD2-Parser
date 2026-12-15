@@ -217,7 +217,6 @@ def _finish_creature(struct, options, basename):
     sidebar_pass(struct)
     elite_pass(struct)
     index_pass(struct, find_stat_block(struct))
-    aon_pass(struct, basename)
     corpus_pass(struct, options)
     restructure_pass(struct, "stat_block", find_stat_block)
     # md5("{source}: {page}: {name}") from sources[0], as every game object.
@@ -284,6 +283,7 @@ def _sourced_struct(filename, subtype):
             struct["edition"] = alt_edition
     # TODO Deal with remaining sections
     # assert len(details) == 0, details
+    aon_pass(struct, os.path.basename(filename))
     creature_stat_block_pass(struct)
     unbolded_effect_pass(struct)
     source_pass(struct, find_stat_block)
@@ -1040,7 +1040,7 @@ def creature_stat_block_pass(struct):
     data = _strip_br(data)
     sections.append(data)
     assert len(sections) == 3, sections
-    process_stat_block(sb, sections)
+    process_stat_block(sb, sections, struct["aonid"])
     _handle_sections(sb, struct)
 
 
@@ -1230,7 +1230,7 @@ def _process_irw(hp, defense):
         process_defense(hp, defense.pop(0))
 
 
-def process_stat_block(sb, sections):
+def process_stat_block(sb, sections, aonid):
     def _process_component(sb, defense):
         comp = process_hp(defense.pop(0), "hp")
         comp["subtype"] = "hitpoints"
@@ -1309,7 +1309,7 @@ def process_stat_block(sb, sections):
     attacks_src = get_attacks(sb)
     attacks = []
     for src in attacks_src:
-        attacks.append(process_offensive_action(src))
+        attacks.append(process_offensive_action(src, aonid))
     if len(attacks) > 0:
         sb["offense"]["offensive_actions"] = attacks
 
@@ -1653,6 +1653,8 @@ def _consume_addon_sections(sections):
         value = addon[1].strip()
         if value.endswith(";"):
             value = value[:-1]
+        assert value, f"{addon[0]!r} has no value"
+        assert field_name not in addons, f"{addon[0]!r} is printed twice"
         bs = BeautifulSoup(value, "html.parser")
         links = get_links(bs, unwrap=True)
         value = str(bs)
@@ -1666,6 +1668,7 @@ def _consume_addon_sections(sections):
 def _apply_addons(ability, addons):
     """Apply pre-consumed addon fields to an ability dict."""
     for field_name, (value, links) in addons.items():
+        assert field_name not in ability, f"{field_name!r} would overwrite {ability[field_name]!r}"
         ability[field_name] = value
         if links:
             ability.setdefault("links", []).extend(links)
@@ -2057,7 +2060,7 @@ def process_speed(section):
     return speed
 
 
-def process_offensive_action(section):
+def process_offensive_action(section, aonid):
     def parse_mythic_ability(parent_section):
         def _handle_addons(activation, text):
             addons = {}
@@ -2171,6 +2174,7 @@ def process_offensive_action(section):
             ability_type="offensive",
             action_type=action_type,
             traits=traits,
+            allow_repeated_labels=(aonid, name) in constants.CREATURE_REPEATED_LABELS_ALLOWED,
         )
 
         # Prepend name link if present

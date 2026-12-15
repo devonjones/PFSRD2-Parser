@@ -16,6 +16,7 @@ from pfsrd2.hazard import (
     _looks_like_traits,
     _parse_defenses,
     _structure_fields,
+    _unbold_routine_lead,
     _unwrap_inline_refs,
     hazard_extract_pass,
     restructure_hazard_pass,
@@ -1416,3 +1417,28 @@ class TestDegreeRunTerminators:
                 "<br/><b>Failure</b> ;"
                 "<br/><b>Critical Failure</b> Full damage."
             )
+
+
+class TestUnboldRoutineLead:
+    """Hazards 622: a Routine whose value opens with its action's bold name."""
+
+    def test_the_falling_stars_memories_routine_keeps_its_name_as_text(self):
+        bs = BeautifulSoup(
+            "<b>Routine</b> <b>A Voyage Through the Infinite</b> (1 action) Every round",
+            "html.parser",
+        )
+        _unbold_routine_lead(bs)
+        assert str(bs) == "<b>Routine</b> A Voyage Through the Infinite (1 action) Every round"
+
+    @pytest.mark.parametrize("label", ["Reset", "Critical Success"])
+    def test_a_label_after_routine_stays_a_label(self, label):
+        html = f"<b>Routine</b> <b>{label}</b> x"
+        bs = BeautifulSoup(html, "html.parser")
+        _unbold_routine_lead(bs)
+        assert str(bs) == html
+
+    def test_a_bold_later_in_the_routine_is_left_alone(self):
+        html = "<b>Routine</b> (1 action) It acts. <b>Shock</b> x"
+        bs = BeautifulSoup(html, "html.parser")
+        _unbold_routine_lead(bs)
+        assert str(bs) == html

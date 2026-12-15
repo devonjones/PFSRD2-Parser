@@ -552,6 +552,13 @@ CREATURE_TABLE_ALLOWED = [
     "Failed Prophet",
 ]
 
+# (aonid, ability name) whose labels repeat in one ability and stay in its
+# text, every copy. Shade's Planar Incarnation lists 22 planar variants, each
+# with its own Melee and Damage; modelling them is PFSRD2-Parser-te4p.
+CREATURE_REPEATED_LABELS_ALLOWED = {
+    (4541, "Planar Incarnation"),
+}
+
 CREATURE_IGNORE_DC_AURA = [
     "Island Oni",
     "Primal Warden of Zibik",

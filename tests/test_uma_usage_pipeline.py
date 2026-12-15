@@ -97,7 +97,24 @@ def test_chuul_constrict_is_restricted_to_its_claws(tmp_path, monkeypatch):
 
 def _offensive(name):
     section = {"type": "section", "name": name, "text": "1d8, DC 20", "sections": []}
-    return process_offensive_action(section)
+    return process_offensive_action(section, aonid=0)
+
+
+def _variants(aonid, name):
+    text = "<b>Damage</b> 1d8+2 bludgeoning<br/>Axis <b>Damage</b> 1d8+2 slashing"
+    section = {"type": "section", "name": name, "text": text, "sections": []}
+    return process_offensive_action(section, aonid=aonid)
+
+
+def test_shades_planar_incarnation_keeps_every_damage_in_its_text():
+    ability = _variants(4541, "Planar Incarnation")["ability"]
+    assert ability["text"].count("Damage") == 2
+
+
+@pytest.mark.parametrize("aonid, name", [(4541, "Other"), (1, "Planar Incarnation")])
+def test_a_repeated_damage_outside_the_allow_list_fails(aonid, name):
+    with pytest.raises(AssertionError, match="printed 2 times"):
+        _variants(aonid, name)
 
 
 def test_a_linked_ability_name_keeps_its_link():

@@ -308,6 +308,7 @@ def hazard_extract_pass(struct):
     # Fields first: the ability grab takes everything from the first non-field
     # bold onward, so a trailing Reset would be swallowed into the last ability.
     _extract_component_durability(hazard, bs)
+    _unbold_routine_lead(bs)
     _extract_routine_results(hazard, bs)
     _assert_no_duplicate_labels(hazard, bs)
     extract_bold_fields(hazard, bs, FIELD_LABELS, decompose=True)
@@ -351,6 +352,26 @@ def _continues_a_degree(node):
     if isinstance(node, NavigableString):
         return True
     return node.name in _INLINE_TAGS
+
+
+def _unbold_routine_lead(bs):
+    """A Routine whose value opens with a bold action name keeps the name as text.
+
+    Hazards 622, A Falling Star's Memories: <b>Routine</b> <b>A Voyage Through
+    the Infinite</b> (1 action) Every round... The name is the routine's own,
+    not a field or an ability; left bold it ends the Routine's value before it
+    starts. The print is unverified: AP #219 is not in the corpus.
+    """
+    for bold in bs.find_all("b"):
+        if get_text(bold).strip() != "Routine":
+            continue
+        lead = bold.next_sibling
+        while isinstance(lead, NavigableString) and not lead.strip():
+            lead = lead.next_sibling
+        if getattr(lead, "name", None) == "b":
+            label = get_text(lead).strip()
+            if label not in FIELD_LABELS and label not in RESULT_LABELS:
+                lead.unwrap()
 
 
 def _is_label_bold(node):
