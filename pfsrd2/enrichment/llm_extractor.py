@@ -94,6 +94,9 @@ def _query_ollama(prompt, model=None):
 
     Results are cached in ~/.pfsrd2/llm_cache.db keyed on (prompt_hash, model).
     If the prompt template changes, the hash changes and the LLM is re-queried.
+
+    A failed request, bad JSON or an error body raises: callers read None as
+    "the source has no value".
     """
     model = model or DEFAULT_MODEL
     prompt_hash = compute_prompt_hash(prompt + _options_key())
@@ -104,19 +107,17 @@ def _query_ollama(prompt, model=None):
         return cached
 
     payload = json.dumps(_request(model, prompt))
-    try:
-        result = subprocess.run(
-            ["curl", "-s", OLLAMA_URL, "-d", payload],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if result.returncode != 0:
-            return None
-        response = json.loads(result.stdout)
-        response_text = response.get("response", "").strip()
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, KeyError):
-        return None
+    result = subprocess.run(
+        ["curl", "-sS", OLLAMA_URL, "-d", payload],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    body = json.loads(result.stdout)
+    if "response" not in body:
+        raise RuntimeError(f"ollama at {OLLAMA_URL}: {body.get('error', body)}")
+    response_text = body["response"].strip()
 
     # Cache the result (even empty responses, to avoid re-querying)
     cache_put(prompt_hash, model, response_text)
@@ -149,7 +150,7 @@ def _query_ollama_structured(prompt, schema, model=None):
 
     payload = json.dumps(_request(model, prompt, format=schema))
     result = subprocess.run(
-        ["curl", "-s", OLLAMA_URL, "-d", payload],
+        ["curl", "-sS", OLLAMA_URL, "-d", payload],
         capture_output=True,
         text=True,
         timeout=120,

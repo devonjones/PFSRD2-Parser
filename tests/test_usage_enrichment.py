@@ -5,12 +5,14 @@ import importlib.util
 import json
 import os
 import sqlite3
+import subprocess
 
 import pytest
 
 from pfsrd2 import ability_enrichment as ae
 from pfsrd2.ability_enrichment import ability_enrichment_pass, ability_slots, prune_usages
 from pfsrd2.ability_identity import compute_identity_hash
+from pfsrd2.enrichment import llm_extractor
 from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION
 from pfsrd2.sql.enrichment import (
     fetch_ability_by_hash,
@@ -293,6 +295,70 @@ def test_extract_inline_runs_under_no_enrich_only_when_forced(monkeypatch):
     assert "damage" in json.loads(ae.extract_inline(None, 1, raw, force=True))
 
 
+def _no_cache(monkeypatch):
+    monkeypatch.setattr(llm_extractor, "cache_get", lambda *a: None)
+
+    def put(*a):
+        raise AssertionError("a failed query must not be cached")
+
+    monkeypatch.setattr(llm_extractor, "cache_put", put)
+    return llm_extractor
+
+
+def test_an_unreachable_model_raises_instead_of_reading_as_no_value(monkeypatch):
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(le, "OLLAMA_URL", "http://127.0.0.1:9/api/generate")  # nothing listens
+    with pytest.raises(subprocess.CalledProcessError):
+        le._query_ollama("prompt")
+
+
+def test_a_model_error_body_raises(monkeypatch):
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(
+        le.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout='{"error": "model not found"}'),
+    )
+    with pytest.raises(RuntimeError, match="model not found"):
+        le._query_ollama("prompt")
+
+
+def _timeout(*a, **k):
+    raise subprocess.TimeoutExpired(a, 60)
+
+
+@pytest.mark.parametrize(
+    "run,error",
+    [
+        (lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="<html>bad gateway"), ValueError),
+        (_timeout, subprocess.TimeoutExpired),
+    ],
+)
+def test_bad_json_or_a_timeout_raises(monkeypatch, run, error):
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(le.subprocess, "run", run)
+    with pytest.raises(error):
+        le._query_ollama("prompt")
+
+
+def test_a_model_outage_stops_extract_inline(monkeypatch):
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(le, "OLLAMA_URL", "http://127.0.0.1:9/api/generate")
+    monkeypatch.setattr(ae, "extract_all", lambda raw: (None, {"dc": (1, 0)}))
+    raw = json.dumps({"name": "Spit", "text": "The target attempts a save against the spit."})
+    with pytest.raises(subprocess.CalledProcessError):
+        ae.extract_inline(None, 1, raw, force=True)
+
+
+def test_a_model_that_adds_nothing_is_not_an_extraction(monkeypatch):
+    monkeypatch.setattr(ae, "extract_all", lambda raw: (None, {"dc": (1, 0)}))
+    monkeypatch.setattr(
+        ae, "llm_extractors", lambda: {"dc": (lambda name, text: None, "saving_throw")}
+    )
+    raw = json.dumps({"name": "Spit", "text": "The target attempts a save against the spit."})
+    assert ae.extract_inline(None, 1, raw, force=True) is None
+
+
 REVIEW_CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_ability_review")
 
 
@@ -370,3 +436,13 @@ def test_prune_usages_opens_and_commits_its_own_connection():
         )
     finally:
         conn.close()
+
+
+def test_a_regex_result_survives_a_model_that_adds_nothing(monkeypatch):
+    raw = json.dumps({"name": "Spit", "text": "The target attempts a save against the spit."})
+    partial = dict(json.loads(raw), area=[{"text": "15-foot cone"}])
+    monkeypatch.setattr(ae, "extract_all", lambda r: (dict(partial), {"dc": (1, 0)}))
+    monkeypatch.setattr(
+        ae, "llm_extractors", lambda: {"dc": (lambda name, text: None, "saving_throw")}
+    )
+    assert json.loads(ae.extract_inline(None, 1, raw, force=True)) == partial
