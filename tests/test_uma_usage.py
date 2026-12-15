@@ -131,6 +131,15 @@ def test_a_dc_parenthetical_is_a_save_modifier_not_residue():
     assert "unparsed_suffix" not in ability
 
 
+def test_a_semicolon_before_the_dc_keeps_the_dc_and_the_print():
+    # Clockwork Serpent prints its Constrict as "2d10+6 bludgeoning; DC 26;".
+    ability = _parsed("2d10+6 bludgeoning; DC 26;")
+    assert ability["saving_throw"][0]["dc"] == 26
+    assert ability["dc_separator"] == ";"
+    assert ability["unparsed_suffix"] == ";"
+    assert "dc_separator" not in _parsed("2d10+6 bludgeoning, DC 26")
+
+
 def test_a_page_citation_after_the_dc_is_not_a_save_modifier():
     ability = _parsed("2d12+12 bludgeoning, DC 40 (page 358). It drowns.")
     assert "modifiers" not in ability["saving_throw"][0]
@@ -230,10 +239,12 @@ def test_every_new_ability_field_is_accepted_by_the_schema(schema):
         "tail only, medium, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30.", "swallow whole"
     )
     trample = _published("Huge or smaller, foot (claws), DC 34", "trample")
+    constrict = _published("2d10+6 bludgeoning; DC 26;", "constrict")
     assert {"unparsed_prefix", "unparsed_suffix", "target_size", "rupture"} <= swallow.keys()
     assert swallow["target_size"]["printed"] == "medium"
     validator.validate(swallow)
     validator.validate(trample)
+    validator.validate(constrict)
 
 
 @pytest.mark.parametrize("schema", DAMAGE_SCHEMAS)

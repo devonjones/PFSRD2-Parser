@@ -21,7 +21,7 @@ _SUFFIX = r"(?P<suffix>.*)"
 _DC = r"DC (?P<dc>\d+)(?P<dc_mods> \((?!page )[^)]*\))?"
 
 _GRAMMARS = {
-    "constrict": rf"^{_PREFIX}(?=\d){_DAMAGE}(?:, {_DC})?{_SUFFIX}$",
+    "constrict": rf"^{_PREFIX}(?=\d){_DAMAGE}(?:(?P<dc_sep>[,;]) {_DC})?{_SUFFIX}$",
     "swallow whole": rf"^{_PREFIX}{_SIZE}, {_DAMAGE}(?:, Rupture (?P<rupture>\d+))?{_SUFFIX}$",
     # Troops print the damage where other creatures name the Strike.
     "trample": (
@@ -103,6 +103,8 @@ def _set_fields(ability, p):
         _set_trample_strike(ability, p["strike"], p["strike_note"])
     if p.get("rupture"):
         ability["rupture"] = int(p["rupture"])
+    if p.get("dc_sep") == ";":
+        ability["dc_separator"] = ";"
     if p.get("dc"):
         dc = f"DC {p['dc']}{p.get('dc_mods') or ''}"
         ability["saving_throw"] = [universal_handle_save_dc(dc)]
@@ -182,7 +184,7 @@ def render_usage(ability):
     if "rupture" in ability:
         out.append(f", Rupture {ability['rupture']}")
     if "saving_throw" in ability:
-        sep = ", " if "".join(out) else ""
+        sep = f"{ability.get('dc_separator', ',')} " if "".join(out) else ""
         out.append(f"{sep}{ability['saving_throw'][0]['text']}")
     out.append(ability.get("unparsed_suffix", ""))
     return "".join(out)

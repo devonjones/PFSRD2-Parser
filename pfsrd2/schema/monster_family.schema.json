@@ -53,6 +53,12 @@
           },
           "type": "array"
         },
+        "dc_separator": {
+          "description": "The separator printed before a UMA usage's DC when it is not a comma.",
+          "enum": [
+            ";"
+          ]
+        },
         "degree_effects": {
           "additionalItems": false,
           "items": {
