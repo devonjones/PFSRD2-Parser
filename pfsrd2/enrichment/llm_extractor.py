@@ -95,9 +95,8 @@ def _query_ollama(prompt, model=None):
     Results are cached in ~/.pfsrd2/llm_cache.db keyed on (prompt_hash, model).
     If the prompt template changes, the hash changes and the LLM is re-queried.
 
-    A failed request or an error body raises, as in _query_ollama_structured:
-    callers read None as "the source has no value", so an outage returning
-    None marked abilities done with nothing extracted (PFSRD2-Parser-xaex).
+    A failed request, bad JSON or an error body raises: callers read None as
+    "the source has no value".
     """
     model = model or DEFAULT_MODEL
     prompt_hash = compute_prompt_hash(prompt + _options_key())
@@ -109,7 +108,7 @@ def _query_ollama(prompt, model=None):
 
     payload = json.dumps(_request(model, prompt))
     result = subprocess.run(
-        ["curl", "-s", OLLAMA_URL, "-d", payload],
+        ["curl", "-sS", OLLAMA_URL, "-d", payload],
         capture_output=True,
         text=True,
         timeout=60,
@@ -151,7 +150,7 @@ def _query_ollama_structured(prompt, schema, model=None):
 
     payload = json.dumps(_request(model, prompt, format=schema))
     result = subprocess.run(
-        ["curl", "-s", OLLAMA_URL, "-d", payload],
+        ["curl", "-sS", OLLAMA_URL, "-d", payload],
         capture_output=True,
         text=True,
         timeout=120,

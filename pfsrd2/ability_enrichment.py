@@ -149,7 +149,7 @@ def extract_inline(curs, ability_id, raw_json, force=False):
                     if not rejected and llm_result:
                         result[field_name] = llm_result
 
-        if result == ability:  # the model added nothing: not an extraction (b3vu)
+        if result == ability:  # the model added nothing: not an extraction
             result = None
 
     if result is None:
