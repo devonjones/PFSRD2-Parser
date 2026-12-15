@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -22,6 +23,7 @@ from pfsrd2.enrichment.llm_extractor import (
 from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, extract_all
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
+    LIVE_STORES_ENV_VAR,
     add_review_reason,
     clear_needs_review,
     count_ability_records,
@@ -839,7 +841,14 @@ def main():
         action="store_true",
         help="Run everything: UMA + classify + LLM classify + regex + all LLM types",
     )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Use the live stores under ~/.pfsrd2 (same as PFSRD2_LIVE_STORES=1)",
+    )
     args = parser.parse_args()
+    if args.live:
+        os.environ[LIVE_STORES_ENV_VAR] = "1"
 
     with get_enrichment_db_connection() as conn:
         if args.classify_stats:
