@@ -622,3 +622,34 @@ def test_greater_barghest_mutations_override_matches_the_parse(monkeypatch):
     ]
     assert override["enriched"] == {"frequency": None}
     assert texts == [override["text"]]
+
+
+class TestDamageLabelDc:
+    """Pagulin's Constrict prints "Damage 1d10+6 piercing, DC 25" (j7n7)."""
+
+    @staticmethod
+    def _assert_constrict(ability):
+        (damage,) = ability["damage"]
+        assert (damage["formula"], damage["damage_type"]) == ("1d10+6", "piercing")
+        assert "notes" not in damage
+        assert ability["saving_throw"][0]["dc"] == 25
+        assert ability["ability_type"] != "affliction"
+        assert "damage_dc" not in ability
+
+    def test_bold_field_path(self):
+        ability = parse_ability_from_html("Constrict", "<b>Damage</b> 1d10+6 piercing, DC 25")
+        self._assert_constrict(ability)
+
+    def test_addon_path(self):
+        nodes = _make_nodes("<b>Constrict</b> <b>Damage</b> 1d10+6 piercing, DC 25")
+        (ability,) = parse_abilities_from_nodes(nodes)
+        self._assert_constrict(ability)
+
+    def test_damage_without_a_dc_has_no_save(self):
+        ability = parse_ability_from_html("Rend", "<b>Damage</b> 2d6 slashing")
+        assert "saving_throw" not in ability
+
+    @pytest.mark.parametrize("value", ["1d10+6 piercing (DC 25)", "1d10+6 piercing, DC 25 basic"])
+    def test_a_dc_it_cannot_place_fails(self, value):
+        with pytest.raises(AssertionError, match="cannot place"):
+            parse_ability_from_html("Constrict", f"<b>Damage</b> {value}")

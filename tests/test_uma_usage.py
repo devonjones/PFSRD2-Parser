@@ -427,7 +427,39 @@ def test_a_family_change_shape_in_prose_is_left_alone():
 
 def test_a_family_is_never_a_troop(monkeypatch):
     calls = []
-    monkeypatch.setattr(uma_usage, "parse_usage", lambda a, name, troop: calls.append(troop))
+    monkeypatch.setattr(uma_usage, "parse_usage", lambda a, name, troop, field: calls.append(troop))
     ability = _family_usage("Constrict", "2d8 bludgeoning, DC 24")
     family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
     assert calls == [False]
+
+
+def test_a_usage_after_requirements_parses_its_effect():
+    """Clockwork Fabricator's Constrict prints its short form as the Effect (j7n7)."""
+    ability = {
+        "name": "Constrict",
+        "requirement": "The clockwork fabricator has a creature grappled or restrained",
+        "effect": "2d4+4 bludgeoning, DC 21",
+        "universal_monster_ability": {"name": "Constrict"},
+        "subtype": "ability",
+        "type": "stat_block_section",
+    }
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert _damage(ability) == [{"formula": "2d4+4", "damage_type": "bludgeoning"}]
+    assert ability["saving_throw"][0]["dc"] == 21
+    assert ability["effect"] == "2d4+4 bludgeoning, DC 21"
+
+
+def test_text_wins_over_effect():
+    ability = _family_usage("Constrict", "2d8 bludgeoning, DC 24")
+    ability["effect"] = "not a short form"
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert ability["saving_throw"][0]["dc"] == 24
+
+
+def test_a_change_shape_effect_in_prose_is_left_alone():
+    prose = "A vidileth takes on the appearance of a humanoid of Large, Medium, or Small size."
+    ability = _family_usage("Change Shape", "")
+    del ability["text"]
+    ability["effect"] = prose
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert ability["effect"] == prose and "forms" not in ability

@@ -599,7 +599,10 @@ def _apply_addon(ability, addon_name, addon_nodes):
             "continuation was blocked. Both are source bugs — fix the HTML rather "
             "than letting the field vanish"
         )
-        _set_once(ability, "damage", _parse_damage(value), addon_name)
+        damage, dc = _split_damage_dc(value)
+        _set_once(ability, "damage", _parse_damage(damage), addon_name)
+        if dc:
+            ability["damage_dc"] = dc
     else:
         key = addon_name.lower().replace(" ", "_")
         # Standard normalizations
@@ -697,7 +700,10 @@ def _normalize_structured_fields(ability):
         # Links already stripped by _extract_links_from_addon_fields
         ability["saving_throw"] = [_parse_save_dc(ability["saving_throw"])]
     if "damage" in ability and isinstance(ability["damage"], str):
-        ability["damage"] = _parse_damage(ability["damage"])
+        damage, dc = _split_damage_dc(ability["damage"])
+        ability["damage"] = _parse_damage(damage)
+        if dc:
+            ability["damage_dc"] = dc
     if "range" in ability and isinstance(ability["range"], str):
         range_obj = universal_handle_range(ability["range"])
         if range_obj:
@@ -713,6 +719,27 @@ def _parse_save_dc(text):
     """Ability saves use the shared parser, so a creature and an affliction
     read the same published text the same way."""
     return parse_save_dc(text)
+
+
+# A Damage label may end in the usage's DC ("1d10+6 piercing, DC 25", Pagulin's
+# Constrict, j7n7). Any other DC in the value would land in the damage.
+_DAMAGE_DC_RE = re.compile(r"^(?P<damage>.+), (?P<dc>DC \d+)$")
+
+
+def _place_damage_dc(ability):
+    """A Damage label's DC is the damage's save, not an affliction's; it is
+    placed only after _detect_affliction has read saving_throw."""
+    dc = ability.pop("damage_dc", None)
+    if dc:
+        assert "saving_throw" not in ability, ability
+        ability["saving_throw"] = [_parse_save_dc(dc)]
+
+
+def _split_damage_dc(value):
+    m = _DAMAGE_DC_RE.match(value)
+    damage, dc = (m["damage"], m["dc"]) if m else (value, None)
+    assert "DC" not in damage, f"a Damage label holds a DC this parser cannot place: {value!r}"
+    return damage, dc
 
 
 def _parse_damage(text):
@@ -818,6 +845,7 @@ def _detect_affliction(ability):
     """
     has_saving_throw = "saving_throw" in ability
     has_stages = bool(ability.get("stages"))
+    _place_damage_dc(ability)
 
     if has_saving_throw or has_stages:
         ability["ability_type"] = "affliction"
