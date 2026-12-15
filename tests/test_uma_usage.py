@@ -103,7 +103,38 @@ def test_trample_strike_with_note():
     ability = _parsed("Huge or smaller, hoof (3d6+6 bludgeoning damage), DC 25", "trample")
     assert ability["target_size"] == {"size": "Huge", "or_smaller": True}
     assert ability["trample_strike"] == {"name": "hoof", "note": "3d6+6 bludgeoning damage"}
+    assert _damage(ability) == [
+        {"formula": "3d6+6", "damage_type": "bludgeoning", "damage_word": True}
+    ]
+
+
+@pytest.mark.parametrize("note", ["see below", "2 rounds"])
+def test_a_strike_note_without_dice_adds_no_damage(note):
+    ability = _parsed(f"Huge or smaller, foot ({note}), DC 34", "trample")
+    assert ability["trample_strike"] == {"name": "foot", "note": note}
     assert "damage" not in ability
+
+
+def test_a_trample_dc_parenthetical_is_a_save_modifier():
+    ability = _parsed("Huge or smaller, foot, DC 34 (knocked prone on a failure)", "trample")
+    assert [m["name"] for m in ability["saving_throw"][0]["modifiers"]] == [
+        "knocked prone on a failure"
+    ]
+    assert "unparsed_suffix" not in ability
+
+
+def test_a_dc_parenthetical_is_a_save_modifier_not_residue():
+    ability = _parsed("1d8+9 bludgeoning, DC 25 (grabbed by claws only)")
+    (save,) = ability["saving_throw"]
+    assert save["dc"] == 25
+    assert [m["name"] for m in save["modifiers"]] == ["grabbed by claws only"]
+    assert "unparsed_suffix" not in ability
+
+
+def test_a_page_citation_after_the_dc_is_not_a_save_modifier():
+    ability = _parsed("2d12+12 bludgeoning, DC 40 (page 358). It drowns.")
+    assert "modifiers" not in ability["saving_throw"][0]
+    assert ability["unparsed_suffix"] == " (page 358). It drowns."
 
 
 def test_troop_trample_prints_damage_in_place_of_the_strike():

@@ -66,6 +66,30 @@ def test_megalania_swallow_whole(tmp_path, monkeypatch):
     assert [t["name"] for t in ability["traits"]] == ["Attack"]
 
 
+@needs_site
+def test_aurochs_herd_trample_keeps_structured_damage_and_save_modifier(tmp_path, monkeypatch):
+    ability = _ability(_parse(3761, tmp_path, monkeypatch), "Trample")
+    assert [(d["formula"], d["damage_type"]) for d in ability["damage"]] == [
+        ("3d6+6", "bludgeoning")
+    ]
+    assert ability["trample_strike"]["name"] == "hoof"
+    (save,) = ability["saving_throw"]
+    assert save["dc"] == 25
+    assert [m["name"] for m in save["modifiers"]] == [
+        "any creature that fails its save is knocked prone"
+    ]
+    assert "unparsed_suffix" not in ability
+
+
+@needs_site
+def test_chuul_constrict_save_modifier(tmp_path, monkeypatch):
+    ability = _ability(_parse(81, tmp_path, monkeypatch), "Constrict")
+    (save,) = ability["saving_throw"]
+    assert save["dc"] == 25
+    assert [m["name"] for m in save["modifiers"]] == ["grabbed by claws only"]
+    assert "unparsed_suffix" not in ability
+
+
 def _offensive(name):
     section = {"type": "section", "name": name, "text": "1d8, DC 20", "sections": []}
     return process_offensive_action(section)
