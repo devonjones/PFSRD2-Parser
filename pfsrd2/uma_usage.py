@@ -16,14 +16,17 @@ _SIZE = r"(?P<size>(?i:tiny|small|medium|large|huge|gargantuan))(?P<or_smaller> 
 _DAMAGE = r"(?P<damage>[^,;(.]*[^,;(.\s])"
 _PREFIX = r"(?P<prefix>[^\d]*?)"
 _SUFFIX = r"(?P<suffix>.*)"
+# A parenthetical right after a save DC qualifies the save ("grabbed by claws only");
+# a page citation there is not a qualifier.
+_DC = r"DC (?P<dc>\d+)(?P<dc_mods> \((?!page )[^)]*\))?"
 
 _GRAMMARS = {
-    "constrict": rf"^{_PREFIX}(?=\d){_DAMAGE}(?:, DC (?P<dc>\d+))?{_SUFFIX}$",
+    "constrict": rf"^{_PREFIX}(?=\d){_DAMAGE}(?:, {_DC})?{_SUFFIX}$",
     "swallow whole": rf"^{_PREFIX}{_SIZE}, {_DAMAGE}(?:, Rupture (?P<rupture>\d+))?{_SUFFIX}$",
     # Troops print the damage where other creatures name the Strike.
     "trample": (
         rf"^{_PREFIX}{_SIZE}, (?:(?P<strike>[a-z][a-z ]*?)(?: \((?P<strike_note>[^)]*)\))?|(?=\d){_DAMAGE})"
-        rf", DC (?P<dc>\d+){_SUFFIX}$"
+        rf", {_DC}{_SUFFIX}$"
     ),
 }
 _GRAMMARS["greater constrict"] = _GRAMMARS["constrict"]
@@ -100,11 +103,16 @@ def _set_fields(ability, p):
         strike = {"name": p["strike"]}
         if p["strike_note"]:
             strike["note"] = p["strike_note"]
+            # A note that leads with dice prints the Strike's damage (Aurochs Herd).
+            lead = p["strike_note"].split(";")[0]
+            if re.match(r"\d", lead):
+                ability["damage"] = _parse_damage(lead, ability["name"])
         ability["trample_strike"] = strike
     if p.get("rupture"):
         ability["rupture"] = int(p["rupture"])
     if p.get("dc"):
-        ability["saving_throw"] = [universal_handle_save_dc(f"DC {p['dc']}")]
+        dc = f"DC {p['dc']}{p.get('dc_mods') or ''}"
+        ability["saving_throw"] = [universal_handle_save_dc(dc)]
     if p["suffix"]:
         ability["unparsed_suffix"] = p["suffix"]
 
@@ -171,7 +179,7 @@ def render_usage(ability):
         out.append(f", Rupture {ability['rupture']}")
     if "saving_throw" in ability:
         sep = ", " if "".join(out) else ""
-        out.append(f"{sep}DC {ability['saving_throw'][0]['dc']}")
+        out.append(f"{sep}{ability['saving_throw'][0]['text']}")
     out.append(ability.get("unparsed_suffix", ""))
     return "".join(out)
 
