@@ -99,6 +99,38 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     assert strike["damage"][0]["formula"] == "1d8+6"
 
 
+def test_a_conversion_leaves_an_existing_store_untouched(tmp_path, monkeypatch):
+    # PFSRD2-Parser-adc2: corpus runs wrote links under creature_game_id '' and
+    # corpus-only records into the live enrichment store.
+    import sqlite3
+
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
+
+    store = tmp_path / "enrichment.db"
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(store))
+    get_enrichment_db_connection().close()  # a real, migrated store on disk
+
+    def rows():
+        conn = sqlite3.connect(store)
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
+        conn.close()
+        return counts
+
+    before = rows()
+    assert "ability_creature_links" in before  # the table adc2 polluted exists
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+
+    failures, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+
+    assert failures == []
+    assert rows() == before
+
+
 def _walk(node):
     if isinstance(node, dict):
         yield node
