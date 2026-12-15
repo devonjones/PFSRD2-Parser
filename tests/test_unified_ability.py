@@ -201,6 +201,13 @@ class TestRandomTableRows:
         (row,) = parse_abilities_from_nodes(nodes)
         assert (row["roll"], row["name"]) == ("3", "Acid Rain")
 
+    def test_a_named_row_led_by_a_spell_keeps_its_printed_name(self):
+        nodes = _make_nodes(
+            '<b>1–2: Drowsy Mist</b> <a game-obj="Spells" aonid="1"><i>sleep</i></a> fills the room.'
+        )
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("1–2", "Drowsy Mist")
+
     def test_a_row_with_no_name_keeps_its_printed_roll(self):
         # Rakkatak (Monsters 2690)
         nodes = _make_nodes("<b>1.</b> Trapped noxious gas rushes out.")
