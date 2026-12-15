@@ -79,11 +79,14 @@ def family_uma_usage_pass(struct):
 def _parse_if_usage(ability, troop):
     uma = ability.get("universal_monster_ability")
     if uma and uma["name"].lower() in _GRAMMARS:
-        parse_usage(ability, uma["name"].lower(), troop)
+        # A usage after a Requirements label prints its short form as the
+        # Effect (Clockwork Fabricator's Constrict, j7n7).
+        field = "effect" if "text" not in ability and "effect" in ability else "text"
+        parse_usage(ability, uma["name"].lower(), troop, field)
 
 
-def parse_usage(ability, uma_name, troop=False):
-    text = ability.get("text", "")
+def parse_usage(ability, uma_name, troop=False, field="text"):
+    text = ability.get(field, "")
     if not text:
         return
     m = re.match(_GRAMMARS[uma_name], text)
