@@ -89,8 +89,8 @@
           "type": "string"
         },
         "roll": {
-          "description": "The roll that selects this row of a random table (\"3\", \"1\u20132\").",
-          "pattern": "^\\d+(\u2013\\d+)?$",
+          "description": "The roll that selects this row of a random table (\"3\", \"1–2\").",
+          "pattern": "^\\d+(–\\d+)?$",
           "type": "string"
         },
         "saving_throw": {
