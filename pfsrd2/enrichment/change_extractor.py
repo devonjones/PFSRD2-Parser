@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 30
+ENRICHMENT_VERSION = 31
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -2230,7 +2230,12 @@ def _build_weakness_effects(text, adjustments=None):
     return effects
 
 
+_LOST_RESISTANCE = re.compile(r"\bloses its resistance to \w+ damage")
+
+
 def _build_resistance_effects(text, adjustments=None):
+    # "the strigoi loses its resistance to physical damage" takes one away (oz44)
+    text = _LOST_RESISTANCE.sub("", text)
     t = text.lower()
     effects = []
 

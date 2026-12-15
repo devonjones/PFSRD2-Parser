@@ -1567,3 +1567,30 @@ class TestTableDefenseEffects:
         effects = _build_effects(text, "weaknesses", "X", table)
         assert effects == change_extractor._build_weakness_effects(text, table)
         assert effects  # and that path does value it
+
+
+class TestLostResistance:
+    """A strigoi in sunlight loses its resistance; that is not a grant (PFSRD2-Parser-oz44)."""
+
+    SUNLIGHT = (
+        "- **Sunlight** When exposed to direct sunlight, a strigoi immediately becomes "
+        "unconscious. While in sunlight and unconscious, the strigoi loses its resistance "
+        "to physical damage. If the strigoi takes enough damage that it would be reduced "
+        "to 0 Hit Points, its body quickly decomposes."
+    )
+
+    def test_a_lost_resistance_adds_no_resistance(self):
+        enriched = json.loads(
+            enrich_change(json.dumps({"text": self.SUNLIGHT}), "Vampire, Strigoi")[0]
+        )
+        assert enriched == {"change_category": "resistances"}
+
+    def test_a_granted_resistance_still_adds_one(self):
+        text = "- The creature gains resistance to physical damage."
+        enriched = json.loads(enrich_change(json.dumps({"text": text}), "X")[0])
+        assert [e["item"]["name"] for e in enriched["effects"]] == ["physical"]
+
+    def test_only_the_lost_resistance_is_removed(self):
+        text = "- It loses its resistance to fire damage and gains resistance to cold damage."
+        enriched = json.loads(enrich_change(json.dumps({"text": text}), "X")[0])
+        assert [e["item"]["name"] for e in enriched["effects"]] == ["cold"]
