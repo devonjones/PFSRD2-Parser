@@ -207,7 +207,32 @@ class TestRandomTableRows:
         row = parse_ability_from_html("1–2 Cobra Mode", "The serpent can use Intimidating Hood.")
         assert (row["roll"], row["name"]) == ("1–2", "Cobra Mode")
 
-    @pytest.mark.parametrize("name", ["1st Level or Higher:", "Grab", "10-Foot Reach"])
+    def test_a_row_with_two_spells_keeps_its_roll_as_name(self):
+        nodes = _make_nodes(
+            '<b>3</b> <a game-obj="Spells" aonid="1"><i>sleep</i></a> or '
+            '<a game-obj="Spells" aonid="2"><i>paralyze</i></a>'
+        )
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("3", "3")
+
+    def test_a_row_led_by_a_non_spell_link_keeps_its_roll_as_name(self):
+        nodes = _make_nodes('<b>3</b> <a game-obj="Actions" aonid="69"><i>stride</i></a>')
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("3", "3")
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "1st Level or Higher:",
+            "Grab",
+            "10-Foot Reach",
+            "2 Actions",
+            "500 Toads",
+            "1–2 acid rain",
+            "1-2 Cobra Mode",
+            "1–2:",
+        ],
+    )
     def test_a_name_that_only_starts_with_a_number_has_no_roll(self, name):
         row = parse_ability_from_html(name, "Text.")
         assert "roll" not in row and row["name"] == name

@@ -65,23 +65,28 @@ _STAGE_RE = re.compile(r"^Stage\s+\d+$", re.IGNORECASE)
 # Addon fields that signal an affliction when combined with Stage N
 _AFFLICTION_FIELDS = {"saving_throw", "onset", "maximum_duration"}
 
-# A row of a random table names itself by its roll: "3", "1–2: Acid Rain",
-# "1–2 Cobra Mode", "1." (PFSRD2-Parser-2lpx).
-_ROLL_RE = re.compile(r"^(?P<roll>\d+(?:–\d+)?)(?:(?P<dot>\.)|:?(?: (?P<rest>[A-Z].*))?)$")
+# A row of a random table names itself by its roll (PFSRD2-Parser-2lpx): a bare
+# roll ("3", "1."), a roll and colon before the name ("1–2: Acid Rain"), or a
+# range before the name ("1–2 Cobra Mode"). "2 Actions" is not a row.
+_ROLL_RES = (
+    re.compile(r"^(?P<roll>\d+)\.?$"),
+    re.compile(r"^(?P<roll>\d+(?:–\d+)?): (?P<rest>[A-Z].*)$"),
+    re.compile(r"^(?P<roll>\d+–\d+) (?P<rest>[A-Z].*)$"),
+)
 
 
 def _split_roll(ability):
     """Move a random-table row's roll out of its name into ability['roll'].
 
-    A named row keeps the printed name after the roll; a row that is a single
-    spell takes the spell's name (its link stays in links); a row with no name
-    at all keeps the printed roll as its name.
+    A named row keeps the printed name after the roll; a row whose text starts
+    with its one linked spell takes the spell's name (the link stays in links);
+    any other row keeps the printed roll as its name.
     """
-    m = _ROLL_RE.match(ability["name"])
+    m = next((m for r in _ROLL_RES if (m := r.match(ability["name"]))), None)
     if not m:
         return
     ability["roll"] = m["roll"]
-    if m["rest"]:
+    if m.groupdict().get("rest"):
         ability["name"] = m["rest"]
         return
     spells = [link for link in ability.get("links", []) if link["game-obj"] == "Spells"]

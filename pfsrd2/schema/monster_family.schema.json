@@ -147,7 +147,7 @@
           "type": "string"
         },
         "roll": {
-          "description": "The roll that selects this row of a random table (\"3\", \"1\u20132\"); the row's printed name, if any, is in name.",
+          "description": "The roll that selects this row of a random table (\"3\", \"1\u20132\").",
           "pattern": "^\\d+(\u2013\\d+)?$",
           "type": "string"
         },
