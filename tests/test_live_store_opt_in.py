@@ -35,7 +35,7 @@ def _outside_pytest(monkeypatch, tmp_path, env_var):
 @pytest.mark.parametrize("env_var,resolve", RESOLVERS)
 def test_a_run_that_did_not_opt_in_is_refused(monkeypatch, tmp_path, env_var, resolve):
     _outside_pytest(monkeypatch, tmp_path, env_var)
-    monkeypatch.delenv(enrichment.LIVE_STORES_ENV_VAR, raising=False)
+    monkeypatch.setenv(enrichment.LIVE_STORES_ENV_VAR, "true")  # only "1" opts in
     with pytest.raises(RuntimeError, match="did not opt in"):
         resolve()
     assert not (tmp_path / ".pfsrd2").exists()
@@ -48,11 +48,9 @@ def test_a_run_that_opted_in_gets_the_live_store(monkeypatch, tmp_path, env_var,
     assert Path(resolve()).parent == tmp_path / ".pfsrd2"
 
 
-def _stats(tmp_path, *args, live=None):
+def _stats(tmp_path, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PFSRD2_", "PYTEST_"))}
     env["HOME"] = str(tmp_path)
-    if live:
-        env["PFSRD2_LIVE_STORES"] = live
     return subprocess.run(
         [sys.executable, "-c", RUN_FROM_THIS_CHECKOUT, "--stats", *args],
         env=env,
@@ -75,10 +73,11 @@ def test_live_flag_opts_in(tmp_path):
     assert (tmp_path / ".pfsrd2" / "enrichment.db").exists()
 
 
-def test_dir_conf_opts_the_run_scripts_in():
+def test_dir_conf_does_not_opt_the_run_scripts_in():
     out = subprocess.run(
         ["bash", "-c", f"source {REPO / 'bin' / 'dir.conf'} && echo $PFSRD2_LIVE_STORES"],
+        env={k: v for k, v in os.environ.items() if k != "PFSRD2_LIVE_STORES"},
         capture_output=True,
         text=True,
     ).stdout.strip()
-    assert out == "1"
+    assert out == ""

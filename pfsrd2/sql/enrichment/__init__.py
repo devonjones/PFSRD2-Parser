@@ -67,8 +67,6 @@ from pfsrd2.sql.enrichment.tables import (
 
 DB_NAME = "enrichment.db"
 
-# Overrides the default ~/.pfsrd2/enrichment.db location. Exists so tests can
-# drive the bin/ CLIs against a temp DB instead of the developer's real one.
 DB_PATH_ENV_VAR = "PFSRD2_ENRICHMENT_DB"
 
 
@@ -84,9 +82,8 @@ def refuse_real_store_under_pytest(env_var):
         )
 
 
-# A run opts in to the live stores under ~/.pfsrd2 with this set to 1; bin/dir.conf
-# sets it for the pf2_run_*.sh scripts. Anything else (an ad-hoc bin/ run from a
-# reviewer, a python -c) must name a store path instead (PFSRD2-Parser-tdyz).
+# A real run opts in to the live stores under ~/.pfsrd2 by setting this to 1 itself;
+# no script sets it, so a reviewer's ad-hoc run cannot reach them (PFSRD2-Parser-tdyz).
 LIVE_STORES_ENV_VAR = "PFSRD2_LIVE_STORES"
 
 
