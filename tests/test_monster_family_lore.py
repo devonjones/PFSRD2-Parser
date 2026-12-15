@@ -79,3 +79,22 @@ def test_a_sidebar_affliction_takes_its_section_name():
     [affliction] = section["abilities"]
     assert affliction["name"] == "Darkening Poison"
     assert affliction["ability_type"] == "affliction"
+
+
+def test_a_saving_throw_that_is_not_an_affliction_fails():
+    section = {
+        "name": "Odd",
+        "text": "x<br/><b>Saving Throw</b> The creature rolls twice.",
+        "sections": [],
+    }
+    with pytest.raises(AssertionError):
+        _extract_section_abilities({"sections": [section]})
+
+
+def test_a_headless_affliction_needs_a_named_section():
+    section = {
+        "text": "<b>Saving Throw</b> DC 16 Fortitude; <b>Maximum Duration</b> 6 rounds; "
+        "<b>Stage 1</b> 1d6 poison (1 round)"
+    }
+    with pytest.raises(AssertionError, match="unnamed section"):
+        _extract_section_abilities({"sections": [section]})
