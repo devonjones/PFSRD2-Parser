@@ -124,12 +124,36 @@ def test_a_trample_dc_parenthetical_is_a_save_modifier():
     assert "unparsed_suffix" not in ability
 
 
-def test_a_dc_parenthetical_is_a_save_modifier_not_residue():
-    ability = _parsed("1d8+9 bludgeoning, DC 25 (grabbed by claws only)")
+@pytest.mark.parametrize(
+    "text,part",
+    [
+        ("1d8+9 bludgeoning, DC 25 (grabbed by claws only)", "claws"),  # Chuul
+        ("1d12+7 bludgeoning, DC 25 (grabbed by claw only)", "claw"),  # Zombie Chuul
+    ],
+)
+def test_a_grabbed_by_parenthetical_restricts_the_usage_not_the_save(text, part):
+    """qstb: the restriction limits who is constricted; it renders back after the DC."""
+    ability = _parsed(text)
     (save,) = ability["saving_throw"]
-    assert save["dc"] == 25
-    assert [m["name"] for m in save["modifiers"]] == ["grabbed by claws only"]
+    assert (save["dc"], save["text"]) == (25, "DC 25")
+    assert "modifiers" not in save
+    assert ability["restricted_to"] == {"body_part": part, "printed": f" (grabbed by {part} only)"}
+    assert render_usage(ability) == text
     assert "unparsed_suffix" not in ability
+
+
+def test_a_leading_restriction_names_its_body_part():
+    ability = _parsed("tail only, 2d12+12 bludgeoning, DC 34", "greater constrict")
+    assert ability["restricted_to"] == {"body_part": "tail", "printed": "tail only, "}
+    assert "unparsed_prefix" not in ability
+
+
+def test_the_chimera_worm_jaws_clause_is_a_restriction():
+    text = "Large, 3d10+8 bludgeoning, Rupture 24; the target must be grabbed by the greater chimera's worm jaws"
+    ability = _parsed(text, "swallow whole")
+    assert ability["restricted_to"]["body_part"] == "worm jaws"
+    assert "unparsed_suffix" not in ability
+    assert render_usage(ability) == text
 
 
 def test_a_semicolon_before_the_dc_keeps_the_dc_and_the_print():
@@ -154,9 +178,15 @@ def test_troop_trample_prints_damage_in_place_of_the_strike():
 
 
 def test_residual_text_is_kept_on_both_sides():
-    ability = _parsed("tail only, 2d12+12 bludgeoning, DC 34.", "greater constrict")
-    assert ability["unparsed_prefix"] == "tail only, "
+    # Argorth prints its restriction as a sentence, which stays prose.
+    text = "The argorth can only Constrict creatures grabbed by its tail. 2d8+6 bludgeoning, DC 25."
+    ability = _parsed(text)
+    assert (
+        ability["unparsed_prefix"]
+        == "The argorth can only Constrict creatures grabbed by its tail. "
+    )
     assert ability["unparsed_suffix"] == "."
+    assert "restricted_to" not in ability
 
 
 def test_the_grammar_replaces_enrichment_guesses():
@@ -241,9 +271,12 @@ def test_every_new_ability_field_is_accepted_by_the_schema(schema):
     )
     trample = _published("Huge or smaller, foot (claws), DC 34", "trample")
     constrict = _published("2d10+6 bludgeoning; DC 26;", "constrict")
-    assert {"unparsed_prefix", "unparsed_suffix", "target_size", "rupture"} <= swallow.keys()
+    assert {"restricted_to", "unparsed_suffix", "target_size", "rupture"} <= swallow.keys()
     assert swallow["target_size"]["printed"] == "medium"
+    prefixed = _published("; Huge, 3d12+10 bludgeoning, Rupture 36", "swallow whole")
+    assert prefixed["unparsed_prefix"] == "; "
     validator.validate(swallow)
+    validator.validate(prefixed)
     validator.validate(trample)
     validator.validate(constrict)
 
