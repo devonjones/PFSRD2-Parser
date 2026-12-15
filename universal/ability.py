@@ -65,6 +65,32 @@ _STAGE_RE = re.compile(r"^Stage\s+\d+$", re.IGNORECASE)
 # Addon fields that signal an affliction when combined with Stage N
 _AFFLICTION_FIELDS = {"saving_throw", "onset", "maximum_duration"}
 
+# A row of a random table names itself by its roll: "3", "1–2: Acid Rain",
+# "1–2 Cobra Mode", "1." (PFSRD2-Parser-2lpx).
+_ROLL_RE = re.compile(r"^(?P<roll>\d+(?:–\d+)?)(?:(?P<dot>\.)|:?(?: (?P<rest>[A-Z].*))?)$")
+
+
+def _split_roll(ability):
+    """Move a random-table row's roll out of its name into ability['roll'].
+
+    A named row keeps the printed name after the roll; a row that is a single
+    spell takes the spell's name (its link stays in links); a row with no name
+    at all keeps the printed roll as its name.
+    """
+    m = _ROLL_RE.match(ability["name"])
+    if not m:
+        return
+    ability["roll"] = m["roll"]
+    if m["rest"]:
+        ability["name"] = m["rest"]
+        return
+    spells = [link for link in ability.get("links", []) if link["game-obj"] == "Spells"]
+    if len(spells) == 1 and re.match(
+        rf"<i>{re.escape(spells[0]['name'])}</i>", ability.get("text", "")
+    ):
+        ability["name"] = spells[0]["name"]
+
+
 # Bold labels that should NOT be treated as ability names.
 # These appear as <b> in sections but are structural labels, not abilities.
 _NOT_ABILITY_NAMES = {
@@ -270,6 +296,8 @@ def parse_ability_from_html(
     text = re.sub(r"(<br/?>[\s]*)+$", "", text)
     if text.strip():
         ability["text"] = text.strip()
+
+    _split_roll(ability)
 
     # Detect affliction
     _detect_affliction(ability)
@@ -501,6 +529,8 @@ def _build_ability_from_entry(entry, ability_type, labels):
     # Process addon entries
     for addon_name, addon_nodes in entry["addon_entries"]:
         _apply_addon(ability, addon_name, addon_nodes)
+
+    _split_roll(ability)
 
     # Detect affliction
     _detect_affliction(ability)

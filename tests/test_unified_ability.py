@@ -172,6 +172,47 @@ class TestParseAbilitiesFromNodes:
         assert processed == ["Grab"]
 
 
+class TestRandomTableRows:
+    """A random-table row's roll moves out of its name into roll (2lpx)."""
+
+    def test_a_named_row_keeps_the_name_after_the_roll(self):
+        # Dragonstorm (Hazards 88)
+        nodes = _make_nodes(
+            "<b>1–2: Acid Rain</b> A torrent of acid drenches creatures.<br/>"
+            "<b>3–4: Freezing Wind</b> A barrage of freezing wind."
+        )
+        rows = parse_abilities_from_nodes(nodes)
+        assert [(a["roll"], a["name"]) for a in rows] == [
+            ("1–2", "Acid Rain"),
+            ("3–4", "Freezing Wind"),
+        ]
+
+    def test_a_spell_row_is_named_for_its_spell(self):
+        # Wheel of Misery (Hazards 496)
+        nodes = _make_nodes(
+            '<b>3</b> <a game-obj="Spells" aonid="1586"><i>lightning bolt</i></a> (100-foot line)'
+        )
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("3", "lightning bolt")
+        assert row["links"][0]["name"] == "lightning bolt"
+
+    def test_a_row_with_no_name_keeps_its_printed_roll(self):
+        # Rakkatak (Monsters 2690)
+        nodes = _make_nodes("<b>1.</b> Trapped noxious gas rushes out.")
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("1", "1.")
+
+    def test_a_single_ability_from_html_takes_its_roll_too(self):
+        # Clockwork Serpent (Monsters 3362) reaches parse_ability_from_html.
+        row = parse_ability_from_html("1–2 Cobra Mode", "The serpent can use Intimidating Hood.")
+        assert (row["roll"], row["name"]) == ("1–2", "Cobra Mode")
+
+    @pytest.mark.parametrize("name", ["1st Level or Higher:", "Grab", "10-Foot Reach"])
+    def test_a_name_that_only_starts_with_a_number_has_no_roll(self, name):
+        row = parse_ability_from_html(name, "Text.")
+        assert "roll" not in row and row["name"] == name
+
+
 class TestParseAbilityFromHtml:
     def test_basic_ability(self):
         ability = parse_ability_from_html("Grab", "The creature grabs.")
