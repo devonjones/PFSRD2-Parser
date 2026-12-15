@@ -105,3 +105,38 @@ def test_text_in_the_bold_beside_a_linked_name_fails():
     # Gogiteth and Vanyver printed their Constrict short form inside the bold.
     with pytest.raises(AssertionError, match="besides the linked name"):
         _offensive('<a aonid="57" game-obj="MonsterAbilities">Constrict</a> 3d6+12, DC 32')
+
+
+@needs_site
+def test_a_family_page_publishes_its_usage_fields(tmp_path, monkeypatch):
+    """The chimera family's head sections print Constrict and Swallow Whole (z4oe)."""
+    from pfsrd2.monster_family import parse_monster_family
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    monkeypatch.setenv(llm_cache.DB_PATH_ENV_VAR, str(tmp_path / "llm_cache.db"))
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)  # never call a model
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    parse_monster_family(
+        str(_SITE / "MonsterFamilies" / "MonsterFamilies.aspx.ID_489.html"), options
+    )
+    (path,) = (tmp_path / "monster_families").rglob("chimera.json")
+    usages = {}
+
+    def collect(node):
+        if isinstance(node, dict):
+            if node.get("universal_monster_ability") and node["name"] in (
+                "Constrict",
+                "Swallow Whole",
+            ):
+                usages[node["name"]] = node
+            for value in node.values():
+                collect(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect(value)
+
+    collect(json.loads(path.read_text()))
+    assert usages["Constrict"]["saving_throw"][0]["dc"] == 24
+    assert usages["Swallow Whole"]["target_size"]["size"] == "Large"
+    assert usages["Swallow Whole"]["rupture"] == 24

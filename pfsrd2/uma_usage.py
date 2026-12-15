@@ -10,6 +10,7 @@ parse instead of publishing wrong numbers.
 import re
 
 from universal.creatures import universal_handle_save_dc
+from universal.universal import walk
 
 _SIZE = r"(?P<size>(?i:tiny|small|medium|large|huge|gargantuan))(?P<or_smaller> or smaller)?"
 # A damage slot runs to the next field, sentence or parenthetical.
@@ -62,9 +63,22 @@ def uma_usage_pass(struct, walk):
     traits = struct["stat_block"]["creature_type"].get("traits", [])
     troop = any(t["name"] == "Troop" for t in traits)
     for _category, ability in walk(struct):
-        uma = ability.get("universal_monster_ability")
-        if uma and uma["name"].lower() in _GRAMMARS:
-            parse_usage(ability, uma["name"].lower(), troop)
+        _parse_if_usage(ability, troop)
+
+
+def family_uma_usage_pass(struct):
+    """Family pages print usages too, in sections and subtype changes (z4oe)."""
+    walk(
+        struct,
+        lambda node: isinstance(node, dict) and node.get("subtype") == "ability",
+        lambda ability, _parent: _parse_if_usage(ability, troop=False),
+    )
+
+
+def _parse_if_usage(ability, troop):
+    uma = ability.get("universal_monster_ability")
+    if uma and uma["name"].lower() in _GRAMMARS:
+        parse_usage(ability, uma["name"].lower(), troop)
 
 
 def parse_usage(ability, uma_name, troop=False):
