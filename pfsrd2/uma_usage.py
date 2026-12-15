@@ -18,13 +18,27 @@ _SIZE = r"(?P<size>(?i:tiny|small|medium|large|huge|gargantuan))(?P<or_smaller> 
 _DAMAGE = r"(?P<damage>[^,;(.]*[^,;(.\s])"
 _PREFIX = r"(?P<prefix>[^\d]*?)"
 _SUFFIX = r"(?P<suffix>.*)"
-# A parenthetical right after a save DC qualifies the save ("grabbed by claws only");
-# a page citation there is not a qualifier.
-_DC = r"DC (?P<dc>\d+)(?P<dc_mods> \((?!page )[^)]*\))?"
+# A usage limited to one body part prints it first ("tail only, "), after the DC
+# ("(grabbed by claws only)"), or as a closing clause (the chimera's worm jaws).
+_PART = r"[a-z]+(?: [a-z]+)?"
+_RESTRICT_FIRST = rf"(?P<restrict_first>(?P<part_first>{_PART}) only, )?"
+_RESTRICT_LAST = (
+    rf"(?P<restrict_last>; the target must be grabbed by [^;.]*?'s (?P<part_last>{_PART}))?"
+)
+# Any other parenthetical right after a save DC qualifies the save; a page
+# citation there is not a qualifier.
+_DC = (
+    r"DC (?P<dc>\d+)(?:(?P<restrict_dc> \(grabbed by (?P<part_dc>"
+    + _PART
+    + r") only\))|(?P<dc_mods> \((?!page )[^)]*\)))?"
+)
 
 _GRAMMARS = {
-    "constrict": rf"^{_PREFIX}(?=\d){_DAMAGE}(?:(?P<dc_sep>[,;]) {_DC})?{_SUFFIX}$",
-    "swallow whole": rf"^{_PREFIX}{_SIZE}, {_DAMAGE}(?:, Rupture (?P<rupture>\d+))?{_SUFFIX}$",
+    "constrict": rf"^{_RESTRICT_FIRST}{_PREFIX}(?=\d){_DAMAGE}(?:(?P<dc_sep>[,;]) {_DC})?{_SUFFIX}$",
+    "swallow whole": (
+        rf"^{_RESTRICT_FIRST}{_PREFIX}{_SIZE}, {_DAMAGE}(?:, Rupture (?P<rupture>\d+))?"
+        rf"{_RESTRICT_LAST}{_SUFFIX}$"
+    ),
     # Troops print the damage where other creatures name the Strike.
     "trample": (
         rf"^{_PREFIX}{_SIZE}, (?:(?P<strike>[a-z][a-z ]*?)(?: \((?P<strike_note>[^)]*)\))?|(?=\d){_DAMAGE})"
@@ -106,7 +120,18 @@ def parse_usage(ability, uma_name, troop=False, field="text"):
     assert rendered == text, f"{ability['name']}: renders {rendered!r}, printed {text!r}"
 
 
+def _set_restriction(ability, p):
+    for where in ("first", "dc", "last"):
+        if p.get(f"restrict_{where}"):
+            assert "restricted_to" not in ability, ability
+            ability["restricted_to"] = {
+                "body_part": p[f"part_{where}"],
+                "printed": p[f"restrict_{where}"],
+            }
+
+
 def _set_fields(ability, p):
+    _set_restriction(ability, p)
     if p.get("prefix"):
         ability["unparsed_prefix"] = p["prefix"]
     _set_change_shape_fields(ability, p)
@@ -182,7 +207,13 @@ def _parse_damage(text, name):
 
 def render_usage(ability):
     """The printed short form, rebuilt from the parsed fields."""
-    out = [ability.get("unparsed_prefix", "")]
+    restriction = ability.get("restricted_to", {}).get("printed", "")
+    first = restriction if restriction.endswith(" only, ") else ""
+    after_dc = restriction if restriction.startswith(" (") else ""
+    last = restriction if restriction.startswith("; ") else ""
+    assert not after_dc or "saving_throw" in ability, ability
+    assert restriction == first + after_dc + last, f"unplaceable restriction: {restriction!r}"
+    out = [first, ability.get("unparsed_prefix", "")]
     if "as_creature" in ability:
         sep = "as {}; " if "forms" in ability else "As {}"
         out.append(sep.format(ability["as_creature"]))
@@ -203,7 +234,8 @@ def render_usage(ability):
         out.append(f", Rupture {ability['rupture']}")
     if "saving_throw" in ability:
         sep = f"{ability.get('dc_separator', ',')} " if "".join(out) else ""
-        out.append(f"{sep}{ability['saving_throw'][0]['text']}")
+        out.append(f"{sep}{ability['saving_throw'][0]['text']}{after_dc}")
+    out.append(last)
     out.append(ability.get("unparsed_suffix", ""))
     return "".join(out)
 

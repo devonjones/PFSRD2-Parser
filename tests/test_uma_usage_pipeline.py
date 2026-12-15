@@ -83,11 +83,15 @@ def test_aurochs_herd_trample_keeps_structured_damage_and_save_modifier(tmp_path
 
 
 @needs_site
-def test_chuul_constrict_save_modifier(tmp_path, monkeypatch):
+def test_chuul_constrict_is_restricted_to_its_claws(tmp_path, monkeypatch):
     ability = _ability(_parse(81, tmp_path, monkeypatch), "Constrict")
     (save,) = ability["saving_throw"]
     assert save["dc"] == 25
-    assert [m["name"] for m in save["modifiers"]] == ["grabbed by claws only"]
+    assert "modifiers" not in save
+    assert ability["restricted_to"] == {
+        "body_part": "claws",
+        "printed": " (grabbed by claws only)",
+    }
     assert "unparsed_suffix" not in ability
 
 
