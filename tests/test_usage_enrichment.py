@@ -293,6 +293,62 @@ def test_extract_inline_runs_under_no_enrich_only_when_forced(monkeypatch):
     assert "damage" in json.loads(ae.extract_inline(None, 1, raw, force=True))
 
 
+def _no_cache(monkeypatch):
+    from pfsrd2.enrichment import llm_extractor
+
+    monkeypatch.setattr(llm_extractor, "cache_get", lambda *a: None)
+
+    def put(*a):
+        raise AssertionError("a failed query must not be cached")
+
+    monkeypatch.setattr(llm_extractor, "cache_put", put)
+    return llm_extractor
+
+
+def test_an_unreachable_model_raises_instead_of_reading_as_no_value(monkeypatch):
+    # PFSRD2-Parser-xaex: None here was read as "the source has no value"
+    import subprocess
+
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(le, "OLLAMA_URL", "http://127.0.0.1:9/api/generate")  # nothing listens
+    with pytest.raises(subprocess.CalledProcessError):
+        le._query_ollama("prompt")
+
+
+def test_a_model_error_body_raises(monkeypatch):
+    import subprocess
+
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(
+        le.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout='{"error": "model not found"}'),
+    )
+    with pytest.raises(RuntimeError, match="model not found"):
+        le._query_ollama("prompt")
+
+
+def test_a_model_outage_stops_extract_inline(monkeypatch):
+    import subprocess
+
+    le = _no_cache(monkeypatch)
+    monkeypatch.setattr(le, "OLLAMA_URL", "http://127.0.0.1:9/api/generate")
+    monkeypatch.setattr(ae, "extract_all", lambda raw: (None, {"dc": (1, 0)}))
+    raw = json.dumps({"name": "Spit", "text": "The target attempts a save against the spit."})
+    with pytest.raises(subprocess.CalledProcessError):
+        ae.extract_inline(None, 1, raw, force=True)
+
+
+def test_a_model_that_adds_nothing_is_not_an_extraction(monkeypatch):
+    # PFSRD2-Parser-b3vu: the bare ability came back as enriched_json
+    monkeypatch.setattr(ae, "extract_all", lambda raw: (None, {"dc": (1, 0)}))
+    monkeypatch.setattr(
+        ae, "llm_extractors", lambda: {"dc": (lambda name, text: None, "saving_throw")}
+    )
+    raw = json.dumps({"name": "Spit", "text": "The target attempts a save against the spit."})
+    assert ae.extract_inline(None, 1, raw, force=True) is None
+
+
 REVIEW_CLI = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_ability_review")
 
 
