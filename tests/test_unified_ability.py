@@ -196,6 +196,11 @@ class TestRandomTableRows:
         assert (row["roll"], row["name"]) == ("3", "lightning bolt")
         assert row["links"][0]["name"] == "lightning bolt"
 
+    def test_a_single_roll_and_colon_name_the_row(self):
+        nodes = _make_nodes("<b>3: Acid Rain</b> A torrent of acid drenches creatures.")
+        (row,) = parse_abilities_from_nodes(nodes)
+        assert (row["roll"], row["name"]) == ("3", "Acid Rain")
+
     def test_a_row_with_no_name_keeps_its_printed_roll(self):
         # Rakkatak (Monsters 2690)
         nodes = _make_nodes("<b>1.</b> Trapped noxious gas rushes out.")
