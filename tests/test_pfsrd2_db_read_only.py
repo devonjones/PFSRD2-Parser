@@ -48,3 +48,32 @@ def test_a_test_cannot_replace_the_live_store(live_store):
     with pytest.raises(AssertionError, match="may not replace the live store"):
         create_db(live_store, replace=True)
     assert os.path.exists(live_store)
+
+
+def _open_fds_on(path):
+    fds = "/proc/self/fd"
+    return sum(1 for fd in os.listdir(fds) if os.path.realpath(os.path.join(fds, fd)) == path)
+
+
+def test_a_refused_open_closes_its_connection(live_store):
+    conn = sqlite3.connect(live_store)
+    with conn:
+        conn.execute("DELETE FROM database_version WHERE version = ?", (DB_VERSION,))
+    conn.close()
+    before = _open_fds_on(os.path.realpath(live_store))
+    with pytest.raises(AssertionError):
+        get_db_connection(live_store)
+    assert _open_fds_on(os.path.realpath(live_store)) == before
+
+
+def test_replace_recreates_a_scratch_store(tmp_path):
+    db = str(tmp_path / "scratch.db")
+    conn = create_db(db)
+    conn.execute("INSERT INTO database_version (version) VALUES (99)")
+    conn.commit()
+    conn.close()
+    conn = create_db(db, replace=True)
+    assert (
+        conn.execute("SELECT MAX(version) AS v FROM database_version").fetchone()["v"] == DB_VERSION
+    )
+    conn.close()
