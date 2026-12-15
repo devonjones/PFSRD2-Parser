@@ -32,9 +32,9 @@ def get_db_path(db_name):
 
 
 def create_db(db_path, replace=False):
-    assert not (replace and _test_reaches_live_store(db_path)), (
-        "a test may not replace the live store"
-    )
+    assert not (
+        replace and _test_reaches_live_store(db_path)
+    ), "a test may not replace the live store"
     if os.path.exists(db_path) and replace:
         os.remove(db_path)
     return get_db_connection(db_path)
@@ -218,9 +218,9 @@ def _read_only_connection(db):
     conn = sqlite3.connect(f"file:{os.path.abspath(os.path.expanduser(db))}?mode=ro", uri=True)
     try:
         ver = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[0]
-        assert ver == DB_VERSION, (
-            f"{db} is at version {ver}, not {DB_VERSION}: migrate it outside pytest"
-        )
+        assert (
+            ver == DB_VERSION
+        ), f"{db} is at version {ver}, not {DB_VERSION}: migrate it outside pytest"
     except BaseException:
         conn.close()
         raise
