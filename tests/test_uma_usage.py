@@ -142,10 +142,48 @@ def test_a_grabbed_by_parenthetical_restricts_the_usage_not_the_save(text, part)
     assert "unparsed_suffix" not in ability
 
 
-def test_a_leading_restriction_names_its_body_part():
-    ability = _parsed("tail only, 2d12+12 bludgeoning, DC 34", "greater constrict")
-    assert ability["restricted_to"] == {"body_part": "tail", "printed": "tail only, "}
+@pytest.mark.parametrize(
+    "text,uma,part",
+    [
+        ("tail only, 2d12+12 bludgeoning, DC 34", "greater constrict", "tail"),
+        ("jaws only, Huge, 3d12+10 bludgeoning, Rupture 37", "swallow whole", "jaws"),
+        ("worm jaws only, Huge, 3d12+10 bludgeoning, Rupture 37", "swallow whole", "worm jaws"),
+    ],
+)
+def test_a_leading_restriction_names_its_body_part(text, uma, part):
+    """Grootslang prints both its restricted usages this way."""
+    ability = _parsed(text, uma)
+    assert ability["restricted_to"] == {"body_part": part, "printed": f"{part} only, "}
     assert "unparsed_prefix" not in ability
+    assert render_usage(ability) == text
+
+
+def test_two_restrictions_on_one_usage_fail():
+    text = "tail only, Huge, 3d12 bludgeoning; the target must be grabbed by the beast's jaws"
+    with pytest.raises(AssertionError, match="restricted_to"):
+        _parsed(text, "swallow whole")
+
+
+def test_any_other_dc_parenthetical_stays_a_save_modifier():
+    ability = _parsed("1d8+9 bludgeoning, DC 25 (knocked prone on a failure)")
+    assert "restricted_to" not in ability
+    assert [m["name"] for m in ability["saving_throw"][0]["modifiers"]] == [
+        "knocked prone on a failure"
+    ]
+
+
+@pytest.mark.parametrize(
+    "restricted_to,extra",
+    [
+        ({"body_part": "claws", "printed": "by its claws"}, {}),
+        ({"body_part": "claws", "printed": " (grabbed by claws only)"}, {}),
+    ],
+)
+def test_a_restriction_that_cannot_be_placed_fails_to_render(restricted_to, extra):
+    ability = {"damage": [{"formula": "1d8", "damage_type": "bludgeoning"}]}
+    ability.update(restricted_to=restricted_to, **extra)
+    with pytest.raises(AssertionError):
+        render_usage(ability)
 
 
 def test_the_chimera_worm_jaws_clause_is_a_restriction():
@@ -153,6 +191,16 @@ def test_the_chimera_worm_jaws_clause_is_a_restriction():
     ability = _parsed(text, "swallow whole")
     assert ability["restricted_to"]["body_part"] == "worm jaws"
     assert "unparsed_suffix" not in ability
+    assert render_usage(ability) == text
+
+
+def test_text_after_the_chimera_clause_stays_a_suffix():
+    text = "Large, 3d10+8 bludgeoning, Rupture 24; the target must be grabbed by the chimera's jaws. It burns."
+    ability = _parsed(text, "swallow whole")
+    assert (
+        ability["restricted_to"]["printed"] == "; the target must be grabbed by the chimera's jaws"
+    )
+    assert ability["unparsed_suffix"] == ". It burns."
     assert render_usage(ability) == text
 
 
@@ -248,6 +296,7 @@ def test_a_troop_short_form_that_does_not_fit_still_fails():
 
 ABILITY_SCHEMAS = ["creature", "affliction", "monster_family", "monster_template"]
 DAMAGE_SCHEMAS = ABILITY_SCHEMAS + ["feat", "hazard", "monster_ability", "skill", "spell"]
+RESTRICTED_TO_SCHEMAS = ABILITY_SCHEMAS + ["equipment", "hazard"]
 
 
 def _validator(schema, definition):
@@ -496,3 +545,11 @@ def test_a_change_shape_effect_in_prose_is_left_alone():
     ability["effect"] = prose
     family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
     assert ability["effect"] == prose and "forms" not in ability
+
+
+@pytest.mark.parametrize("schema", RESTRICTED_TO_SCHEMAS)
+def test_restricted_to_is_accepted_by_every_ability_schema(schema):
+    """qstb added restricted_to to all six ability definitions, not only the four above."""
+    properties = get_schema(f"{schema}.schema.json")["definitions"]["ability"]["properties"]
+    restricted_to = _parsed("1d8+9 bludgeoning, DC 25 (grabbed by claws only)")["restricted_to"]
+    jsonschema.Draft7Validator(properties["restricted_to"]).validate(restricted_to)

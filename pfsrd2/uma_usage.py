@@ -120,7 +120,7 @@ def parse_usage(ability, uma_name, troop=False, field="text"):
     assert rendered == text, f"{ability['name']}: renders {rendered!r}, printed {text!r}"
 
 
-def _set_fields(ability, p):
+def _set_restriction(ability, p):
     for where in ("first", "dc", "last"):
         if p.get(f"restrict_{where}"):
             assert "restricted_to" not in ability, ability
@@ -128,6 +128,10 @@ def _set_fields(ability, p):
                 "body_part": p[f"part_{where}"],
                 "printed": p[f"restrict_{where}"],
             }
+
+
+def _set_fields(ability, p):
+    _set_restriction(ability, p)
     if p.get("prefix"):
         ability["unparsed_prefix"] = p["prefix"]
     _set_change_shape_fields(ability, p)
@@ -207,6 +211,8 @@ def render_usage(ability):
     first = restriction if restriction.endswith(" only, ") else ""
     after_dc = restriction if restriction.startswith(" (") else ""
     last = restriction if restriction.startswith("; ") else ""
+    assert not after_dc or "saving_throw" in ability, ability
+    assert restriction == first + after_dc + last, f"unplaceable restriction: {restriction!r}"
     out = [first, ability.get("unparsed_prefix", "")]
     if "as_creature" in ability:
         sep = "as {}; " if "forms" in ability else "As {}"
