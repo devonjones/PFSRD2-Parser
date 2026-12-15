@@ -84,6 +84,25 @@ def refuse_real_store_under_pytest(env_var):
         )
 
 
+# A run opts in to the live stores under ~/.pfsrd2 with this set to 1; bin/dir.conf
+# sets it for the pf2_run_*.sh scripts. Anything else (an ad-hoc bin/ run from a
+# reviewer, a python -c) must name a store path instead (PFSRD2-Parser-tdyz).
+LIVE_STORES_ENV_VAR = "PFSRD2_LIVE_STORES"
+
+
+def live_store_dir(env_var):
+    """~/.pfsrd2, for a run outside pytest that opted in to the live stores."""
+    refuse_real_store_under_pytest(env_var)
+    if os.environ.get(LIVE_STORES_ENV_VAR) != "1":
+        raise RuntimeError(
+            f"this run did not opt in to the live ~/.pfsrd2 stores: set {env_var} to a"
+            f" scratch path, or {LIVE_STORES_ENV_VAR}=1 for a real run"
+        )
+    path = os.path.expanduser("~/.pfsrd2")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def _get_db_path():
     env_path = os.environ.get(DB_PATH_ENV_VAR)
     if env_path:
@@ -91,11 +110,7 @@ def _get_db_path():
         # silently create a fresh empty DB and drop all seeded enrichment.
         sys.stderr.write(f"NOTE: {DB_PATH_ENV_VAR} overrides enrichment DB path: {env_path}\n")
         return env_path
-    refuse_real_store_under_pytest(DB_PATH_ENV_VAR)
-    path = os.path.expanduser("~/.pfsrd2")
-    if not os.path.exists(path):
-        os.makedirs(path)
-    return os.path.join(path, DB_NAME)
+    return os.path.join(live_store_dir(DB_PATH_ENV_VAR), DB_NAME)
 
 
 def _dict_factory(cursor, row):

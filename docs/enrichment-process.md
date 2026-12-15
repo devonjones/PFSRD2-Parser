@@ -26,6 +26,8 @@ Next parser run → merges classification/LLM enrichment (regex already applied 
 
 **Inline enrichment:** Parsers now run regex extraction inline when inserting new records or finding unenriched existing records. This means a single parser run produces regex-enriched output without a separate enrichment step. The offline `pf2_enrich_abilities` pipeline is still needed for classification (requires creature links from all parsers) and LLM extraction (too slow for inline). Use `--no-enrich` flag to skip inline enrichment during from-scratch rebuilds where classification should happen first.
 
+**Live stores are opt-in:** the enrichment DB and LLM cache under `~/.pfsrd2` open only when `PFSRD2_LIVE_STORES=1`, which `bin/dir.conf` sets for the `pf2_run_*.sh` scripts. Run `bin/pf2_enrich_abilities` and other `bin/` scripts directly with `--live` (pf2_enrich_abilities only) or with that variable set; otherwise they stop rather than touch the live data. Scratch runs set `PFSRD2_ENRICHMENT_DB` and `PFSRD2_LLM_CACHE_DB` instead.
+
 Two databases in `~/.pfsrd2/`:
 - **`enrichment.db`** — Working state. Ability records, creature links, change records, categories, UMA flags. Can be blown away and rebuilt.
 - **`llm_cache.db`** — Persistent LLM response cache. Keyed on `(prompt_hash, model)`. Survives rebuilds. Prompt template changes automatically invalidate stale entries.
