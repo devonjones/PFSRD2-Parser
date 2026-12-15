@@ -82,8 +82,7 @@ def refuse_real_store_under_pytest(env_var):
         )
 
 
-# A real run opts in to the live stores under ~/.pfsrd2 by setting this to 1 itself;
-# no script sets it, so a reviewer's ad-hoc run cannot reach them (PFSRD2-Parser-tdyz).
+# A real run opts in to the live stores under ~/.pfsrd2 by setting this to 1 (PFSRD2-Parser-tdyz).
 LIVE_STORES_ENV_VAR = "PFSRD2_LIVE_STORES"
 
 
