@@ -32,6 +32,9 @@ def get_db_path(db_name):
 
 
 def create_db(db_path, replace=False):
+    assert not (replace and _test_reaches_live_store(db_path)), (
+        "a test may not replace the live store"
+    )
     if os.path.exists(db_path) and replace:
         os.remove(db_path)
     return get_db_connection(db_path)
@@ -200,10 +203,10 @@ _MIGRATIONS = (
 DB_VERSION = len(_MIGRATIONS) + 1
 
 
-def _is_live_store(db):
-    return os.path.dirname(os.path.abspath(os.path.expanduser(db))) == os.path.abspath(
-        os.path.expanduser("~/.pfsrd2")
-    )
+def _test_reaches_live_store(db):
+    return bool(os.environ.get("PYTEST_CURRENT_TEST")) and os.path.dirname(
+        os.path.abspath(os.path.expanduser(db))
+    ) == os.path.abspath(os.path.expanduser("~/.pfsrd2"))
 
 
 def _read_only_connection(db):
@@ -213,20 +216,20 @@ def _read_only_connection(db):
     current already.
     """
     conn = sqlite3.connect(f"file:{os.path.abspath(os.path.expanduser(db))}?mode=ro", uri=True)
-    curs = conn.cursor()
     try:
-        ver = check_db_version(curs)
-    finally:
-        curs.close()
-    assert ver == DB_VERSION, (
-        f"{db} is at version {ver}, not {DB_VERSION}: migrate it outside pytest"
-    )
+        ver = conn.execute("SELECT MAX(version) FROM database_version").fetchone()[0]
+        assert ver == DB_VERSION, (
+            f"{db} is at version {ver}, not {DB_VERSION}: migrate it outside pytest"
+        )
+    except BaseException:
+        conn.close()
+        raise
     conn.row_factory = dict_factory
     return conn
 
 
 def get_db_connection(db, source=None):
-    if os.environ.get("PYTEST_CURRENT_TEST") and _is_live_store(db):
+    if _test_reaches_live_store(db):
         return _read_only_connection(db)
     conn = sqlite3.connect(os.path.expanduser(db))
     curs = conn.cursor()

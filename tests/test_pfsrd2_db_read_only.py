@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from pfsrd2.sql import DB_VERSION, get_db_connection, get_db_path
+from pfsrd2.sql import DB_VERSION, create_db, get_db_connection, get_db_path
 
 
 @pytest.fixture
@@ -42,3 +42,9 @@ def test_a_store_outside_the_live_dir_stays_writable(tmp_path):
     conn = get_db_connection(str(tmp_path / "scratch.db"))
     conn.execute("INSERT INTO database_version (version) VALUES (99)")
     conn.close()
+
+
+def test_a_test_cannot_replace_the_live_store(live_store):
+    with pytest.raises(AssertionError, match="may not replace the live store"):
+        create_db(live_store, replace=True)
+    assert os.path.exists(live_store)
