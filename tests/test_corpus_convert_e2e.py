@@ -99,6 +99,44 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     assert strike["damage"][0]["formula"] == "1d8+6"
 
 
+def test_a_conversion_leaves_an_existing_store_untouched(tmp_path, monkeypatch):
+    # PFSRD2-Parser-adc2: corpus runs wrote links and records into the live enrichment store.
+    import contextlib
+    import sqlite3
+
+    import pfsrd2.creatures as creatures
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    store = tmp_path / "enrichment.db"
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(store))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+
+    def convert():
+        failures, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+        assert failures == []
+
+    # Seed the store as a writing run would. A writing re-run then replaces the
+    # link and usage rows without changing any row count, so compare a full dump.
+    dry = creatures.enrichment_read_only
+    monkeypatch.setattr(creatures, "enrichment_read_only", lambda flag: contextlib.nullcontext())
+    convert()
+    monkeypatch.setattr(creatures, "enrichment_read_only", dry)
+    conn = sqlite3.connect(store)
+    assert conn.execute("SELECT COUNT(*) FROM ability_creature_links").fetchone()[0] > 0
+    before = list(conn.iterdump())
+    conn.close()
+
+    convert()
+
+    conn = sqlite3.connect(store)
+    assert list(conn.iterdump()) == before
+    conn.close()
+
+
 def _walk(node):
     if isinstance(node, dict):
         yield node
