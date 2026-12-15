@@ -88,6 +88,11 @@
         "requirement": {
           "type": "string"
         },
+        "roll": {
+          "description": "The roll that selects this row of a random table (\"3\", \"1–2\").",
+          "pattern": "^\\d+(–\\d+)?$",
+          "type": "string"
+        },
         "saving_throw": {
           "$ref": "#/definitions/save_dc"
         },
