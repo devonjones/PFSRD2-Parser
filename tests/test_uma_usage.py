@@ -289,9 +289,42 @@ def test_a_troop_short_form_is_still_parsed():
     assert ability["trample_strike"] == {"name": "foot"}
 
 
-def test_a_troop_short_form_that_does_not_fit_still_fails():
+@pytest.mark.parametrize("text", ["Huge or smaller, foot DC 34", "Huge or smaller, foot DC 34."])
+def test_a_troop_short_form_that_does_not_fit_still_fails(text):
+    """A period does not make a short form prose (6966)."""
     with pytest.raises(AssertionError, match="does not fit"):
-        _parsed("Huge or smaller, foot DC 34", "trample", troop=True)
+        _parsed(text, "trample", troop=True)
+
+
+def test_aurochs_herd_renders_with_both_strike_and_note_damage():
+    """The one allowed pairing: damage is the Strike note's own leading dice (6966)."""
+    text = (
+        "Huge or smaller, hoof (3d6+6 bludgeoning damage; prone creatures take an"
+        " additional 1d6 damage), DC 25"
+    )
+    ability = _parsed(text, "trample")
+    assert {"trample_strike", "damage"} <= ability.keys()
+    assert render_usage(ability) == text
+
+
+@pytest.mark.parametrize(
+    "strike",
+    [
+        {"name": "foot"},
+        {"name": "hoof", "note": "3d6+6 bludgeoning damage"},
+        # Damage that is only part of the note's leading text still fails.
+        {"name": "hoof", "note": "2d6 bludgeoning damage"},
+    ],
+)
+def test_damage_beside_a_trample_strike_must_be_its_note(strike):
+    """6966: render_usage prints the Strike, so other damage would be dropped."""
+    ability = {
+        "target_size": {"size": "Huge", "or_smaller": True},
+        "trample_strike": strike,
+        "damage": [{"formula": "2d6", "damage_type": "bludgeoning"}],
+    }
+    with pytest.raises(AssertionError):
+        render_usage(ability)
 
 
 ABILITY_SCHEMAS = ["creature", "affliction", "monster_family", "monster_template"]
