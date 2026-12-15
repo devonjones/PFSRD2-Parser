@@ -3,8 +3,9 @@
 import jsonschema
 import pytest
 
+from pfsrd2 import uma_usage
 from pfsrd2.schema import get_schema
-from pfsrd2.uma_usage import parse_usage, render_usage, uma_usage_pass
+from pfsrd2.uma_usage import family_uma_usage_pass, parse_usage, render_usage, uma_usage_pass
 
 UMA = {"constrict": "Constrict", "greater constrict": "Greater Constrict"}
 
@@ -387,3 +388,46 @@ def test_change_shape_fields_are_accepted_by_the_schema(schema):
     validator = _validator(schema, "ability")
     validator.validate(_published("as wererat; Small rat with Speed 30 feet.", "change shape"))
     validator.validate(_published("As vampire.", "change shape"))
+
+
+def _family_usage(name, text):
+    return {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": name,
+        "text": text,
+        "universal_monster_ability": {"name": name},
+    }
+
+
+def test_family_usages_parse_in_sections_and_subtype_changes():
+    """Chimera (MonsterFamilies 489) prints usages under a head's section (z4oe)."""
+    constrict = _family_usage("Constrict", "2d8 bludgeoning, DC 24")
+    swallow = _family_usage(
+        "Swallow Whole",
+        "Large, 3d10+8 bludgeoning, Rupture 24; the target must be grabbed by the worm jaws",
+    )
+    family = {
+        "sections": [{"name": "Snake Head", "abilities": [constrict], "sections": []}],
+        "monster_family": {"subtypes": [{"changes": [{"abilities": [swallow]}]}]},
+    }
+    family_uma_usage_pass(family)
+    assert _damage(constrict) == [{"formula": "2d8", "damage_type": "bludgeoning"}]
+    assert constrict["saving_throw"][0]["dc"] == 24
+    assert swallow["target_size"] == {"size": "Large", "or_smaller": False}
+    assert swallow["rupture"] == 24
+
+
+def test_a_family_change_shape_in_prose_is_left_alone():
+    prose = "The hag can take the appearance of any Medium humanoid."
+    ability = _family_usage("Change Shape", prose)
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert ability["text"] == prose and "forms" not in ability
+
+
+def test_a_family_is_never_a_troop(monkeypatch):
+    calls = []
+    monkeypatch.setattr(uma_usage, "parse_usage", lambda a, name, troop: calls.append(troop))
+    ability = _family_usage("Constrict", "2d8 bludgeoning, DC 24")
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert calls == [False]

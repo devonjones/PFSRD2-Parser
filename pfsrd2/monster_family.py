@@ -20,6 +20,7 @@ from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.uma_usage import family_uma_usage_pass
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
@@ -97,6 +98,7 @@ def _parse_monster_family(filename, options):
     strip_block_tags(struct)
     _markdown_pass(struct)
     template_ability_enrichment_pass(struct)
+    family_uma_usage_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
