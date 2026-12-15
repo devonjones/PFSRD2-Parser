@@ -185,21 +185,55 @@ def dict_factory(cursor, row):
     return d
 
 
+_MIGRATIONS = (
+    create_db_v_2,
+    create_db_v_3,
+    create_db_v_4,
+    create_db_v_5,
+    create_db_v_6,
+    create_db_v_7,
+    create_db_v_8,
+    create_db_v_9,
+    create_db_v_10,
+    create_db_v_11,
+)
+DB_VERSION = len(_MIGRATIONS) + 1
+
+
+def _is_live_store(db):
+    return os.path.dirname(os.path.abspath(os.path.expanduser(db))) == os.path.abspath(
+        os.path.expanduser("~/.pfsrd2")
+    )
+
+
+def _read_only_connection(db):
+    """A test may read the live trait DB but never write it (PFSRD2-Parser-tpfa).
+
+    Migrations write, so instead of running them this requires the store to be
+    current already.
+    """
+    conn = sqlite3.connect(f"file:{os.path.abspath(os.path.expanduser(db))}?mode=ro", uri=True)
+    curs = conn.cursor()
+    try:
+        ver = check_db_version(curs)
+    finally:
+        curs.close()
+    assert ver == DB_VERSION, (
+        f"{db} is at version {ver}, not {DB_VERSION}: migrate it outside pytest"
+    )
+    conn.row_factory = dict_factory
+    return conn
+
+
 def get_db_connection(db, source=None):
+    if os.environ.get("PYTEST_CURRENT_TEST") and _is_live_store(db):
+        return _read_only_connection(db)
     conn = sqlite3.connect(os.path.expanduser(db))
     curs = conn.cursor()
     try:
         ver = create_db_v_1(conn, curs)
-        ver = create_db_v_2(conn, curs, ver, source)
-        ver = create_db_v_3(conn, curs, ver, source)
-        ver = create_db_v_4(conn, curs, ver, source)
-        ver = create_db_v_5(conn, curs, ver, source)
-        ver = create_db_v_6(conn, curs, ver, source)
-        ver = create_db_v_7(conn, curs, ver, source)
-        ver = create_db_v_8(conn, curs, ver, source)
-        ver = create_db_v_9(conn, curs, ver, source)
-        ver = create_db_v_10(conn, curs, ver, source)
-        ver = create_db_v_11(conn, curs, ver, source)
+        for migrate in _MIGRATIONS:
+            ver = migrate(conn, curs, ver, source)
     finally:
         curs.close()
     conn.row_factory = dict_factory
