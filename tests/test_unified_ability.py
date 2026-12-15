@@ -241,6 +241,7 @@ class TestRandomTableRows:
             "2 Actions",
             "500 Toads",
             "1–2 acid rain",
+            "1–2: acid rain",
             "1-2 Cobra Mode",
             "1–2:",
         ],
