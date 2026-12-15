@@ -62,3 +62,39 @@ def test_only_b_tags_are_abilities_so_lore_labels_yield_none():
     lore = struct["sections"][0]
     assert "abilities" not in lore
     assert [a["name"] for a in lore["sections"][0]["abilities"]] == ["Bite"]
+
+
+def test_a_sidebar_affliction_takes_its_section_name():
+    """Caligni's Darkening Poison prints only its fields, from Saving Throw on (PFSRD2-Parser-fbqx)."""
+    section = {
+        "name": "Darkening Poison",
+        "text": (
+            "Many calignis keep several doses of darkening poison.<br/><br/>"
+            "<b>Saving Throw</b> DC 16 Fortitude; <b>Maximum Duration</b> 6 rounds; "
+            "<b>Stage 1</b> 1d6 poison (1 round); <b>Stage 2</b> 1d6 poison (1 round)"
+        ),
+        "sections": [],
+    }
+    _extract_section_abilities({"sections": [section]})
+    [affliction] = section["abilities"]
+    assert affliction["name"] == "Darkening Poison"
+    assert affliction["ability_type"] == "affliction"
+
+
+def test_a_saving_throw_that_is_not_an_affliction_fails():
+    section = {
+        "name": "Odd",
+        "text": "x<br/><b>Saving Throw</b> The creature rolls twice.",
+        "sections": [],
+    }
+    with pytest.raises(AssertionError):
+        _extract_section_abilities({"sections": [section]})
+
+
+def test_a_headless_affliction_needs_a_named_section():
+    section = {
+        "text": "<b>Saving Throw</b> DC 16 Fortitude; <b>Maximum Duration</b> 6 rounds; "
+        "<b>Stage 1</b> 1d6 poison (1 round)"
+    }
+    with pytest.raises(AssertionError, match="unnamed section"):
+        _extract_section_abilities({"sections": [section]})

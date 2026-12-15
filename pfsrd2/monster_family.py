@@ -590,6 +590,15 @@ def _valid_tags(struct, name, path, validset):
         validset.add("span")
 
 
+def _name_sidebar_afflictions(abilities, section):
+    """A sidebar affliction prints only its fields; its name is the section's (fbqx)."""
+    for ability in abilities:
+        if ability["name"] == "Saving Throw":
+            assert ability["ability_type"] == "affliction", ability
+            assert section.get("name"), f"unnamed section holds a headless affliction: {ability}"
+            ability["name"] = section["name"]
+
+
 def _extract_section_abilities(struct):
     """Extract inline abilities from section text fields.
 
@@ -610,6 +619,7 @@ def _extract_section_abilities(struct):
                 if bs.find("b") and not (bs.find("table") and not bs.find("b", recursive=False)):
                     abilities, spells = _extract_abilities_from_bs(bs)
                     if abilities:
+                        _name_sidebar_afflictions(abilities, section)
                         section.setdefault("abilities", []).extend(abilities)
                     if spells:
                         section.setdefault("spells", []).extend(spells)
