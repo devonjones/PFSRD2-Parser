@@ -2230,7 +2230,7 @@ def _build_weakness_effects(text, adjustments=None):
     return effects
 
 
-_LOST_RESISTANCE = re.compile(r"\blos(?:es|e) (?:its |all )?resistances? to [\w\s]+?damage", re.I)
+_LOST_RESISTANCE = re.compile(r"\bloses its resistance to \w+ damage")
 
 
 def _build_resistance_effects(text, adjustments=None):

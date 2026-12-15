@@ -1589,3 +1589,8 @@ class TestLostResistance:
         text = "- The creature gains resistance to physical damage."
         enriched = json.loads(enrich_change(json.dumps({"text": text}), "X")[0])
         assert [e["item"]["name"] for e in enriched["effects"]] == ["physical"]
+
+    def test_only_the_lost_resistance_is_removed(self):
+        text = "- It loses its resistance to fire damage and gains resistance to cold damage."
+        enriched = json.loads(enrich_change(json.dumps({"text": text}), "X")[0])
+        assert [e["item"]["name"] for e in enriched["effects"]] == ["cold"]
