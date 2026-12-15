@@ -3,6 +3,7 @@
 import jsonschema
 import pytest
 
+from pfsrd2 import uma_usage
 from pfsrd2.schema import get_schema
 from pfsrd2.uma_usage import family_uma_usage_pass, parse_usage, render_usage, uma_usage_pass
 
@@ -422,3 +423,11 @@ def test_a_family_change_shape_in_prose_is_left_alone():
     ability = _family_usage("Change Shape", prose)
     family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
     assert ability["text"] == prose and "forms" not in ability
+
+
+def test_a_family_is_never_a_troop(monkeypatch):
+    calls = []
+    monkeypatch.setattr(uma_usage, "parse_usage", lambda a, name, troop: calls.append(troop))
+    ability = _family_usage("Constrict", "2d8 bludgeoning, DC 24")
+    family_uma_usage_pass({"sections": [{"abilities": [ability], "sections": []}]})
+    assert calls == [False]

@@ -11,6 +11,7 @@ from pfsrd2 import ability_enrichment
 from pfsrd2.ability_enrichment import _walk_abilities
 from pfsrd2.creatures import parse_creature, process_offensive_action
 from pfsrd2.enrichment import llm_cache
+from pfsrd2.monster_family import parse_monster_family
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 
@@ -110,8 +111,6 @@ def test_text_in_the_bold_beside_a_linked_name_fails():
 @needs_site
 def test_a_family_page_publishes_its_usage_fields(tmp_path, monkeypatch):
     """The chimera family's head sections print Constrict and Swallow Whole (z4oe)."""
-    from pfsrd2.monster_family import parse_monster_family
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     monkeypatch.setenv(llm_cache.DB_PATH_ENV_VAR, str(tmp_path / "llm_cache.db"))
     monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)  # never call a model

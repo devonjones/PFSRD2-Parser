@@ -1,4 +1,4 @@
-"""Parameters a creature supplies to a universal monster ability (PFSRD2-Parser-e3hr).
+"""Parameters a page supplies to a universal monster ability (PFSRD2-Parser-e3hr).
 
 A usage prints only what the UMA page asks for ("Huge, 3d8+10 bludgeoning,
 Rupture 27"). Each grammar splits that short form into fields; whatever it
@@ -10,7 +10,8 @@ parse instead of publishing wrong numbers.
 import re
 
 from universal.creatures import universal_handle_save_dc
-from universal.universal import walk
+from universal.universal import test_key_is_value
+from universal.universal import walk as walk_nodes
 
 _SIZE = r"(?P<size>(?i:tiny|small|medium|large|huge|gargantuan))(?P<or_smaller> or smaller)?"
 # A damage slot runs to the next field, sentence or parenthetical.
@@ -68,9 +69,9 @@ def uma_usage_pass(struct, walk):
 
 def family_uma_usage_pass(struct):
     """Family pages print usages too, in sections and subtype changes (z4oe)."""
-    walk(
+    walk_nodes(
         struct,
-        lambda node: isinstance(node, dict) and node.get("subtype") == "ability",
+        test_key_is_value("subtype", "ability"),
         lambda ability, _parent: _parse_if_usage(ability, troop=False),
     )
 
