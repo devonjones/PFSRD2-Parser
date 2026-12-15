@@ -100,14 +100,7 @@ def _set_fields(ability, p):
     if p.get("damage"):
         ability["damage"] = _parse_damage(p["damage"], ability["name"])
     if p.get("strike"):
-        strike = {"name": p["strike"]}
-        if p["strike_note"]:
-            strike["note"] = p["strike_note"]
-            # A note that leads with dice prints the Strike's damage (Aurochs Herd).
-            lead = p["strike_note"].split(";")[0]
-            if re.match(r"\d", lead):
-                ability["damage"] = _parse_damage(lead, ability["name"])
-        ability["trample_strike"] = strike
+        _set_trample_strike(ability, p["strike"], p["strike_note"])
     if p.get("rupture"):
         ability["rupture"] = int(p["rupture"])
     if p.get("dc"):
@@ -115,6 +108,17 @@ def _set_fields(ability, p):
         ability["saving_throw"] = [universal_handle_save_dc(dc)]
     if p["suffix"]:
         ability["unparsed_suffix"] = p["suffix"]
+
+
+def _set_trample_strike(ability, name, note):
+    strike = {"name": name}
+    if note:
+        strike["note"] = note
+        # A note that leads with dice prints the Strike's damage (Aurochs Herd).
+        lead = note.split(";")[0]
+        if re.match(r"\d+d\d", lead):
+            ability["damage"] = _parse_damage(lead, ability["name"])
+    ability["trample_strike"] = strike
 
 
 def _set_change_shape_fields(ability, p):

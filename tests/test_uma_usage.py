@@ -108,10 +108,19 @@ def test_trample_strike_with_note():
     ]
 
 
-def test_a_strike_note_without_dice_adds_no_damage():
-    ability = _parsed("Huge or smaller, foot (see below), DC 34", "trample")
-    assert ability["trample_strike"] == {"name": "foot", "note": "see below"}
+@pytest.mark.parametrize("note", ["see below", "2 rounds"])
+def test_a_strike_note_without_dice_adds_no_damage(note):
+    ability = _parsed(f"Huge or smaller, foot ({note}), DC 34", "trample")
+    assert ability["trample_strike"] == {"name": "foot", "note": note}
     assert "damage" not in ability
+
+
+def test_a_trample_dc_parenthetical_is_a_save_modifier():
+    ability = _parsed("Huge or smaller, foot, DC 34 (knocked prone on a failure)", "trample")
+    assert [m["name"] for m in ability["saving_throw"][0]["modifiers"]] == [
+        "knocked prone on a failure"
+    ]
+    assert "unparsed_suffix" not in ability
 
 
 def test_a_dc_parenthetical_is_a_save_modifier_not_residue():
