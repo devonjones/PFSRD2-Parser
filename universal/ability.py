@@ -839,6 +839,7 @@ def _detect_affliction(ability):
 
     An ability is an affliction if it has a saving_throw field OR
     at least one stage. When detected, ability_type is set to "affliction".
+    A Damage label's DC is placed in saving_throw only after that check.
 
     IMPORTANT: Also asserts that structural keywords didn't leak into the
     text field. If they did, a bold field wasn't extracted properly.

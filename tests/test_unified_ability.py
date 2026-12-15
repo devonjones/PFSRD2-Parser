@@ -653,3 +653,8 @@ class TestDamageLabelDc:
     def test_a_dc_it_cannot_place_fails(self, value):
         with pytest.raises(AssertionError, match="cannot place"):
             parse_ability_from_html("Constrict", f"<b>Damage</b> {value}")
+
+    def test_a_damage_dc_beside_a_saving_throw_fails(self):
+        html = "<b>Damage</b> 1d10+6 piercing, DC 25 <b>Saving Throw</b> DC 20 Reflex"
+        with pytest.raises(AssertionError):
+            parse_ability_from_html("Constrict", html)
