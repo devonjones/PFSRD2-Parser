@@ -609,6 +609,11 @@ def _extract_section_abilities(struct):
                 # Don't extract from text that's purely in tables
                 if bs.find("b") and not (bs.find("table") and not bs.find("b", recursive=False)):
                     abilities, spells = _extract_abilities_from_bs(bs)
+                    for ability in abilities or []:
+                        # A sidebar affliction prints only its fields; its name is the section's.
+                        if ability["name"] == "Saving Throw":
+                            assert ability["ability_type"] == "affliction", ability
+                            ability["name"] = section["name"]
                     if abilities:
                         section.setdefault("abilities", []).extend(abilities)
                     if spells:
