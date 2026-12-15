@@ -25,7 +25,9 @@ CLI = os.path.join(REPO_ROOT, "bin", "pf2_seed_change_overrides")
 
 
 def _run_cli(db_path):
-    env = dict(os.environ, PFSRD2_ENRICHMENT_DB=str(db_path))
+    # A real run in a scratch HOME: it may create its own pfsrd2.db there, never in ~/.pfsrd2.
+    env = dict(os.environ, PFSRD2_ENRICHMENT_DB=str(db_path), HOME=str(db_path.parent))
+    env.pop("PYTEST_CURRENT_TEST", None)
     return subprocess.run(
         [sys.executable, CLI],
         env=env,
