@@ -1269,9 +1269,12 @@ class TestLicensedBooks:
                 lambda sources, kind=kind: built.setdefault(kind, [s["name"] for s in sources])
                 and {"sections": []},
             )
+        consolidated = []
+        monkeypatch.setattr("pfsrd2.feat.license_consolidation_pass", consolidated.append)
         feat_license_pass(struct)
         kind = "orc" if edition == "remastered" else "ogl"
         assert built == {kind: ["Book of the Dead", "Advanced Player's Guide"]}
+        assert consolidated == [struct]
 
     def test_the_feats_own_books_are_kept_as_cited(self):
         # Counterspell, Feats 633, cites Core Rulebook twice
@@ -1287,8 +1290,13 @@ class TestLicensedBooks:
         assert _licensed_books(struct) == books
 
 
-def test_license_pass_licenses_an_explicit_empty_book_list_as_given(monkeypatch):
+@pytest.mark.parametrize(
+    "args, licensed",
+    [((), [[{"name": "Core Rulebook"}]]), (([],), [[]])],
+    ids=["no books given: the struct's own", "an empty list: as given"],
+)
+def test_license_pass_licenses(args, licensed, monkeypatch):
     seen = []
     monkeypatch.setattr("pfsrd2.license.get_ogl_license", lambda sources: seen.append(sources))
-    license_pass({"sources": [{"name": "Core Rulebook"}]}, [])
-    assert seen == [[]]
+    license_pass({"sources": [{"name": "Core Rulebook"}]}, *args)
+    assert seen == licensed
