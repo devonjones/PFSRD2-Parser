@@ -364,6 +364,15 @@ class TestParseCalledAction:
         assert ability["sources"][0]["name"] == "Player Core 2"
         assert "calling for a different animal companion" in ability["text"]
 
+    def test_every_book_is_kept(self):
+        html = (
+            '<div class="calledAction"><h3 class="title">Call Companion</h3>'
+            '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core pg. 1</i></a>,'
+            ' <a href="Sources.aspx?ID=2"><i>GM Core pg. 2</i></a><hr/>Text.</div>'
+        )
+        ability = _parse_called_action(self._make_div(html))
+        assert [s["name"] for s in ability["sources"]] == ["Core", "GM Core"]
+
     def test_no_traits(self):
         html = (
             '<div class="calledAction">'

@@ -17,6 +17,7 @@ from pfsrd2.skill import (
     _promote_skill_fields,
     action_extract_pass,
     find_skill,
+    skill_struct_pass,
 )
 from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
@@ -658,6 +659,17 @@ class TestConvertSkillText:
         skill = {"name": "Test"}
         _convert_skill_text(skill)
         assert "text" not in skill
+
+
+class TestSkillStructPassSources:
+    def test_every_book_is_kept(self):
+        text = '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>Body'
+        section = {"name": "X", "text": text, "sections": []}
+        struct = {"name": "X", "sections": [section]}
+        skill_struct_pass(struct)
+        assert [s["name"] for s in section["sources"]] == ["Core", "GM Core"]
+        assert [s["name"] for s in struct["sources"]] == ["Core", "GM Core"]
+        assert section["text"] == "Body"
 
 
 class TestPromoteSkillFields:
