@@ -367,23 +367,17 @@ def _unbold_routine_lead(bs):
         lead = bold.next_sibling
         while isinstance(lead, NavigableString) and not lead.strip():
             lead = lead.next_sibling
-        if getattr(lead, "name", None) == "b":
-            label = get_text(lead).strip()
-            if label not in FIELD_LABELS and label not in RESULT_LABELS:
-                assert _names_an_action(
-                    lead.next_sibling
-                ), f"Routine opens with bold {label!r}, which is not followed by an action"
-                lead.unwrap()
-
-
-def _names_an_action(node):
-    """An action follows: an action glyph, or a cost like "(1 action)"."""
-    while isinstance(node, NavigableString) and not node.strip():
-        node = node.next_sibling
-    if isinstance(node, NavigableString):
-        cost = node.strip()
-        return cost.startswith("(") and "action" in cost.split(")")[0]
-    return getattr(node, "name", None) == "span" and "action" in node.get("class", [])
+        if getattr(lead, "name", None) != "b":
+            continue
+        label = get_text(lead).strip()
+        if label in FIELD_LABELS or label in RESULT_LABELS:
+            continue
+        cost = lead.next_sibling
+        cost = cost.strip() if isinstance(cost, NavigableString) else ""
+        assert (
+            cost.startswith("(") and "action" in cost.split(")")[0]
+        ), f"Routine opens with bold {label!r}, which is not followed by an action cost"
+        lead.unwrap()
 
 
 def _is_label_bold(node):

@@ -1217,7 +1217,7 @@ class TestExtractBoldFieldsSkipListItems:
 
 
 class TestExtractBoldFieldsGuards:
-    """guzj: a label is written once, never empty, and never read from a table."""
+    """A label is written once, never empty, and never read from a table."""
 
     def test_a_repeated_label_fails(self):
         bs = BeautifulSoup("<b>Damage</b> 1d8 slashing <b>Damage</b> 1d8 fire", "html.parser")
