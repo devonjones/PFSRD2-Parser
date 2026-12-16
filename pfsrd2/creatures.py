@@ -653,6 +653,10 @@ def monster_family_db_pass(struct):
     Edition matching: prefers the family edition that matches the creature's
     edition, falling back to the other edition if not available.
     """
+    sections = struct.get("sections") or []
+    marked = [s for s in sections if FAMILY_SECTION_MARK in s]
+    assert len(marked) <= 1, f"More than one family section: {[s['name'] for s in marked]}"
+    marked_aonids = [s.pop(FAMILY_SECTION_MARK) for s in marked]
     sb = struct.get("stat_block")
     if not sb:
         return
@@ -674,17 +678,26 @@ def monster_family_db_pass(struct):
     if "link" not in family:
         family["link"] = link
     ct["family"] = family
-    # Drop inline family sections (h1 headings with family content)
-    sections = struct.get("sections") or []
-    struct["sections"] = [
-        s for s in sections if not _is_family_section(s, family_ref.get("name", ""))
-    ]
+    if marked:
+        assert marked_aonids[0] == aonid, f"Family section {marked_aonids[0]} is not family {aonid}"
+        struct["sections"] = [s for s in sections if s is not marked[0]]
 
 
-def _is_family_section(section, family_name):
-    """Check if a section is the inline family content to be dropped."""
-    name = section.get("name", "")
-    return name == family_name
+# Set by restructure_creature_pass while the heading still holds its link. By
+# section_pass the heading is plain text, and a creature named like its family
+# (Troll) has its own description under the same name (PFSRD2-Parser-9p45).
+FAMILY_SECTION_MARK = "_family_section_aonid"
+
+
+def _mark_family_section(section):
+    bs = BeautifulSoup(str(section.get("name", "")), "html.parser")
+    links = bs.find_all("a")
+    if (
+        len(links) == 1
+        and links[0].get("game-obj") == "MonsterFamilies"
+        and get_text(bs).strip() == get_text(links[0]).strip()
+    ):
+        section[FAMILY_SECTION_MARK] = int(links[0]["aonid"])
 
 
 def _fetch_edition_matched_family(curs, struct, aonid):
@@ -796,6 +809,8 @@ def restructure_creature_pass(details, subtype, edition):
 
     normalize_pfs_to_object(top)
 
+    for obj in rest:
+        _mark_family_section(obj)
     top["sections"].extend(rest)
     top["edition"] = edition
     return top
