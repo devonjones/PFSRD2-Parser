@@ -15,6 +15,7 @@ from pfsrd2.feat import (
     _extract_called_actions_from_section,
     _extract_inline_actions,
     _extract_trailing_sections,
+    _licensed_books,
     _parse_called_action,
     _promote_feat_fields,
     feat_extract_pass,
@@ -22,6 +23,7 @@ from pfsrd2.feat import (
     find_feat,
     restructure_feat_pass,
 )
+from pfsrd2.license import license_consolidation_pass, license_pass
 from tests.test_universal import FEAT_1167_SOURCE
 from universal.universal import extract_result_blocks
 
@@ -611,6 +613,35 @@ class TestFeatExtractPass:
         assert [s["name"] for s in sources] == ["Pathfinder #150: Broken Promises", "Player Core 2"]
         assert sources[1]["errata"]["name"] == "1.1"
         assert all(s["note"]["href"] == "Feats.aspx?ID=5880" for s in sources)
+
+    _MWANGI = (
+        '<b>Source</b> <a href="Sources.aspx?ID=39" game-obj="Sources" aonid="39">'
+        "<i>Advanced Player's Guide pg. 168</i></a><br/><hr/>Choose a dragon."
+        "<ul><li><b>Umbral*</b> Negative<br/>*<b>Source</b> "
+        '<a href="https://paizo.com/products/btq027ot"><i>The Mwangi Expanse pg. 76</i></a>'
+        "</li></ul>You also gain a bonus."
+    )
+
+    def test_a_footnote_source_is_one_more_book_and_stays_in_the_text(self):
+        # Dragon Disciple Dedication, Feats 1940 (PFSRD2-Parser-4cac)
+        struct = self._make_struct(self._MWANGI)
+        feat_extract_pass(struct)
+        feat = find_feat(struct)
+        assert [(s["name"], s.get("page")) for s in feat["sources"]] == [
+            ("Advanced Player's Guide", 168),
+            ("The Mwangi Expanse", 76),
+        ]
+        assert "<b>Source</b>" not in feat["text"]
+        assert "* <a" in feat["text"] and "The Mwangi Expanse pg. 76" in feat["text"]
+        assert "<b>Umbral*</b>" in feat["text"]
+
+    def test_a_source_label_with_no_book_fails(self):
+        html = self._MWANGI.replace(
+            '<a href="https://paizo.com/products/btq027ot"><i>The Mwangi Expanse pg. 76</i></a>',
+            "see the Mwangi Expanse",
+        )
+        with pytest.raises(AssertionError, match="Source label with no book in Test Feat"):
+            feat_extract_pass(self._make_struct(html))
 
     def test_a_feat_with_no_source_fails(self):
         struct = self._make_struct("<hr/>You know dwarven lore.")
@@ -1217,3 +1248,40 @@ class TestCleanHtmlFields:
         struct = {"sections": [{"name": "Test", "text": "already text", "sections": []}]}
         _clean_html_fields(struct)
         assert struct["sections"][0]["text"] == "already text"
+
+
+class TestLicensedBooks:
+    @pytest.mark.parametrize("edition", ["legacy", "remastered"])
+    def test_a_called_action_from_another_book_joins_the_license(self, edition):
+        # Undead Master Dedication, Feats 3492 (PFSRD2-Parser-4cac)
+        call = {"name": "Call Companion", "sources": [{"name": "Advanced Player's Guide"}]}
+        struct = {
+            "name": "Undead Master Dedication",
+            "edition": edition,
+            "sources": [{"name": "Book of the Dead"}, {"name": "Advanced Player's Guide"}],
+            "feat": {"abilities": [call, {"name": "No Source"}]},
+        }
+        license_pass(struct, _licensed_books(struct))
+        license_consolidation_pass(struct)
+        names = [s["name"] for s in _license_sections(struct["license"])]
+        assert names == ["Book of the Dead", "Advanced Player's Guide"]
+
+    def test_the_feats_own_books_are_kept_as_cited(self):
+        # Counterspell, Feats 633, cites Core Rulebook twice
+        books = [
+            {"name": "Advanced Player's Guide"},
+            {"name": "Core Rulebook"},
+            {"name": "Core Rulebook"},
+        ]
+        struct = {
+            "sources": books,
+            "feat": {"abilities": [{"sources": [{"name": "Core Rulebook"}]}]},
+        }
+        assert _licensed_books(struct) == books
+
+
+def _license_sections(license):
+    # OGL lists the books directly; ORC lists them under its first section
+    if license["sections"] and "sections" in license["sections"][0]:
+        return license["sections"][0]["sections"]
+    return license["sections"]

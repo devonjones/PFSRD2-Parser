@@ -23,6 +23,7 @@ from universal.universal import (
     extract_bold_fields,
     extract_link,
     extract_result_blocks,
+    extract_source,
     extract_sources_from_bs,
     game_id_pass,
     get_links,
@@ -107,7 +108,7 @@ def _feat_struct(filename, options):
     game_id_pass(struct)
     feat_cleanup_pass(struct)
     trait_db_pass(struct)
-    license_pass(struct)
+    license_pass(struct, _licensed_books(struct))
     license_consolidation_pass(struct)
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "")
@@ -338,6 +339,7 @@ def feat_extract_pass(struct):
     # 8. Extract bold fields from post-hr text (Special, Trigger, Requirement
     # can appear in the description after the <hr> divider)
     _extract_bold_fields_from_bs(feat, bs)
+    _take_addendum_sources(feat, bs)
 
     # 9. Clean remaining text
     text = str(bs).strip()
@@ -826,6 +828,32 @@ def _convert_feat_text(feat):
         feat["text"] = md(cleaned)
     else:
         del feat["text"]
+
+
+def _licensed_books(struct):
+    """The feat's books, then any other book a called action was printed in
+    (Undead Master's Call Companion, from the Advanced Player's Guide)
+    (PFSRD2-Parser-4cac)."""
+    books = list(struct["sources"])
+    for ability in struct["feat"].get("abilities", []):
+        for source in ability.get("sources", []):
+            if source["name"] not in [book["name"] for book in books]:
+                books.append(source)
+    return books
+
+
+def _take_addendum_sources(feat, soup):
+    """A Source label still in the text cites one more book for this feat, as
+    Dragon Disciple's footnote credits The Mwangi Expanse for the starred
+    dragons (PFSRD2-Parser-4cac). The book joins the sources and stays in the
+    text as the footnote; the bold label goes. A label with no book after it
+    fails: until PFSRD2-Parser-dxep takes "b" out of the markdown validset,
+    nothing else stops it reaching the text."""
+    for label in soup.find_all("b", string=lambda s: s and s.strip() == "Source"):
+        book = next_content_sibling(label)
+        assert has_name(book, "a"), f"Source label with no book in {feat['name']}: {label.parent}"
+        feat["sources"].append(extract_source(book))
+        label.decompose()
 
 
 def _promote_feat_fields(struct, feat):
