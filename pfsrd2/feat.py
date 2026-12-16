@@ -24,7 +24,7 @@ from universal.universal import (
     extract_bold_fields,
     extract_link,
     extract_result_blocks,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     game_id_pass,
     get_links,
     handle_alternate_link,
@@ -300,13 +300,7 @@ def feat_extract_pass(struct):
         span.decompose()
 
     # 3. Extract source(s)
-    sources = []
-    while True:
-        source = extract_source_from_bs(bs)
-        if source:
-            sources.append(source)
-        else:
-            break
+    sources = extract_sources_from_bs(bs)
     assert sources, f"No sources found for feat {feat.get('name', 'unknown')}"
     feat["sources"] = sources
 
@@ -664,7 +658,7 @@ def _parse_called_action(div):
         h3.decompose()
 
     # 2. Extract source before ability parser (stores as sources array)
-    source = extract_source_from_bs(div)
+    sources = extract_sources_from_bs(div)
 
     # 3. Extract trailing h2 sections (e.g. "Spellstrike Specifics")
     trailing_sections = []
@@ -745,8 +739,8 @@ def _parse_called_action(div):
         ability.setdefault("links", []).extend(pre_ability["links"])
 
     # 7. Attach caller-extracted fields
-    if source:
-        ability["sources"] = [source]
+    if sources:
+        ability["sources"] = sources
     ability["sections"] = trailing_sections
 
     return ability

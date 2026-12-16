@@ -6,75 +6,130 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2.affliction import _extract_sources as affliction_extract_sources
+from pfsrd2.hazard import _extract_sources as hazard_extract_sources
+from pfsrd2.monster_family import monster_family_struct_pass
+from pfsrd2.monster_template import monster_template_struct_pass
 from universal.universal import (
     assert_every_degree_was_modelled,
     degree_effects_for,
     extract_bold_fields,
     extract_degree_effects,
     extract_result_blocks,
-    extract_source_from_bs,
+    extract_sources_from_bs,
 )
 
-# --- extract_source_from_bs ---
+# --- extract_sources_from_bs ---
 
 
-class TestExtractSourceFromBs:
-    def test_basic_source(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 100</a>'
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert source["name"] == "Core Rulebook"
-        assert source["page"] == 100
+FEAT_1167_SOURCE = (
+    '<b>Source</b> <a href="Sources.aspx?ID=15"><i>Pathfinder #150: Broken Promises pg. 76</i></a>,'
+    ' <a href="Sources.aspx?ID=227"><i>Player Core 2 pg. 85</i></a>'
+    ' <sup><a href="Sources.aspx?ID=227">1.1</a></sup>;'
+    ' <strong><u><a href="Feats.aspx?ID=5880">There is a more recent version of this feat.'
+    " Click here to view.</a></u></strong><br/><br/><hr/>"
+)
 
-    def test_no_source_tag(self):
-        html = "<i>Some italic text</i>"
-        bs = BeautifulSoup(html, "html.parser")
-        assert extract_source_from_bs(bs) is None
 
-    def test_source_with_errata(self):
-        html = (
-            '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 50</a>'
-            '<sup><a href="/Errata.aspx?ID=1">2.0</a></sup>'
+class TestExtractSourcesFromBs:
+    def test_one_book(self):
+        bs = BeautifulSoup(
+            '<b>Source</b> <a href="/Sources.aspx?ID=1"><i>Core Rulebook pg. 100</i></a><br/>Text',
+            "html.parser",
         )
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert source["name"] == "Core Rulebook"
-        assert "errata" in source
+        [source] = extract_sources_from_bs(bs)
+        assert (source["name"], source["page"]) == ("Core Rulebook", 100)
+        assert str(bs) == "Text"
 
-    def test_trailing_comma_stripped(self):
-        html = (
-            '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 50</a>, '
-            '<b>Source</b> <a href="/Sources.aspx?ID=2">Bestiary pg. 10</a>'
+    def test_no_source_label(self):
+        assert extract_sources_from_bs(BeautifulSoup("<i>Some text</i>", "html.parser")) is None
+
+    def test_a_label_with_no_book(self):
+        assert (
+            extract_sources_from_bs(BeautifulSoup("<b>Source</b> none<br/>", "html.parser")) is None
         )
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert source["name"] == "Core Rulebook"
-        # Comma between sources should be consumed
-        remaining = str(bs)
-        assert not remaining.startswith(",")
 
-    def test_trailing_br_stripped(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 50</a><br/>'
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        # The br should be removed
-        assert "<br" not in str(bs)
+    def test_every_book_is_kept(self):
+        # Feat 1167 lost Player Core 2, its errata and the note (PFSRD2-Parser-j2m4)
+        bs = BeautifulSoup(FEAT_1167_SOURCE, "html.parser")
+        first, second = extract_sources_from_bs(bs)
+        assert (first["name"], second["name"]) == (
+            "Pathfinder #150: Broken Promises",
+            "Player Core 2",
+        )
+        assert "errata" not in first
+        assert second["errata"]["name"] == "1.1"
+        assert first["note"]["href"] == second["note"]["href"] == "Feats.aspx?ID=5880"
+        assert str(bs) == "<br/><hr/>"
 
-    def test_source_tag_decomposed(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 50</a> rest'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        assert bs.find("b") is None
-        assert bs.find("a") is None
+    def test_unparsed_source_text_fails(self):
+        bs = BeautifulSoup('<b>Source</b> <a href="/S">Core pg. 1</a> rest<br/>', "html.parser")
+        with pytest.raises(AssertionError, match="Unparsed source text"):
+            extract_sources_from_bs(bs)
 
-    def test_non_link_after_source_returns_none(self):
-        html = "<b>Source</b> just some text"
-        bs = BeautifulSoup(html, "html.parser")
-        assert extract_source_from_bs(bs) is None
+    def test_an_unlinked_book_fails(self):
+        bs = BeautifulSoup("<b>Source</b> <i>Core pg. 1</i><br/>", "html.parser")
+        with pytest.raises(AssertionError, match="Unparsed source text"):
+            extract_sources_from_bs(bs)
+
+    def test_errata_with_no_book_fails(self):
+        bs = BeautifulSoup(
+            '<b>Source</b> <a href="/S">Core pg. 1</a>, <sup><a href="/E">1.0</a></sup>'
+            '<sup><a href="/E">2.0</a></sup><br/>',
+            "html.parser",
+        )
+        with pytest.raises(AssertionError, match="Stray errata"):
+            extract_sources_from_bs(bs)
+
+    def test_stops_at_hr(self):
+        bs = BeautifulSoup('<b>Source</b> <a href="/S">Core pg. 1</a><hr/>Text', "html.parser")
+        [source] = extract_sources_from_bs(bs)
+        assert source["name"] == "Core"
+        assert str(bs) == "<hr/>Text"
+
+    def test_stops_at_next_label(self):
+        bs = BeautifulSoup(
+            '<b>Source</b> <a href="/S">Core pg. 1</a><b>Archetype</b> Rest', "html.parser"
+        )
+        [source] = extract_sources_from_bs(bs)
+        assert str(bs) == "<b>Archetype</b> Rest"
+
+    def test_two_notes_fail(self):
+        note = '<strong><u><a href="/F">There is a more recent version.</a></u></strong>'
+        bs = BeautifulSoup(
+            f'<b>Source</b> <a href="/S">Core pg. 1</a>; {note}{note}<br/>', "html.parser"
+        )
+        with pytest.raises(AssertionError, match="no more than one note"):
+            extract_sources_from_bs(bs)
+
+
+TWO_BOOKS = '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>Body'
+
+
+def _section_sources(struct_pass):
+    struct = {"name": "X", "sections": [{"name": "X", "text": TWO_BOOKS, "sections": []}]}
+    struct_pass(struct)
+    return struct["sections"][0]["sources"]
+
+
+def _item_sources(extract):
+    item = {"name": "X"}
+    extract(item, BeautifulSoup(TWO_BOOKS, "html.parser"))
+    return item["sources"]
+
+
+@pytest.mark.parametrize(
+    "sources_of",
+    [
+        lambda: _item_sources(hazard_extract_sources),
+        lambda: _item_sources(affliction_extract_sources),
+        lambda: _section_sources(monster_family_struct_pass),
+        lambda: _section_sources(monster_template_struct_pass),
+    ],
+    ids=["hazard", "affliction", "monster_family", "monster_template"],
+)
+def test_every_caller_keeps_every_book(sources_of):
+    assert [s["name"] for s in sources_of()] == ["Core", "GM Core"]
 
 
 # --- extract_result_blocks ---

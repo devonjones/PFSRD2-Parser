@@ -19,7 +19,7 @@ from universal.universal import (
     aon_pass,
     build_object,
     entity_pass,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     game_id_pass,
     get_links,
     handle_alternate_link,
@@ -322,9 +322,10 @@ def _extract_action_text(section):
     bs = BeautifulSoup(section["text"], "html.parser")
 
     # Source extraction stays here — skills use singular "source" field
-    source = extract_source_from_bs(bs)
-    if source:
-        section["source"] = source
+    sources = extract_sources_from_bs(bs)
+    if sources:
+        assert len(sources) == 1, f"Skill action cites {len(sources)} books: {sources}"
+        section["source"] = sources[0]
 
     # Strip action spans — already extracted from name by
     # _extract_action_type_from_name
@@ -396,11 +397,11 @@ def skill_struct_pass(struct):
         if "text" not in section:
             return None
         bs = BeautifulSoup(section["text"], "html.parser")
-        source = extract_source_from_bs(bs)
-        if not source:
+        sources = extract_sources_from_bs(bs)
+        if not sources:
             return None
         section["text"] = str(bs).strip()
-        return [source]
+        return sources
 
     sources = []
     for section in struct["sections"]:

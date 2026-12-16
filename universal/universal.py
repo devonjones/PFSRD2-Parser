@@ -19,6 +19,7 @@ from universal.utils import (
     filter_entities,
     get_text,
     has_name,
+    next_content_sibling,
     nodes_after,
     split_comma_and_semicolon,
 )
@@ -543,45 +544,48 @@ def extract_source(obj):
     return source
 
 
-def extract_source_from_bs(bs):
-    """Extract source from a BeautifulSoup object, modifying it in place.
-
-    Finds <b>Source</b> followed by a book link (and optional errata sup),
-    removes those elements from the soup, and returns the source dict.
-    Returns None if no source found. Handles trailing comma between
-    multiple sources and trailing <br> tags.
-    """
-
-    def _strip_whitespace(nodes):
-        while nodes and isinstance(nodes[0], str) and not nodes[0].strip():
-            nodes[0].extract()
-            nodes.pop(0)
-
-    source_tag = bs.find("b", string=lambda s: s and s.strip() == "Source")
-    if not source_tag:
+def extract_sources_from_bs(bs):
+    """Every book after <b>Source</b>, removed from the soup, or None when
+    the soup has no Source label followed by a book."""
+    label = bs.find("b", string=lambda s: s and s.strip() == "Source")
+    if not label or getattr(next_content_sibling(label), "name", None) not in ("a", "i"):
         return None
-    siblings = list(source_tag.next_siblings)
-    _strip_whitespace(siblings)
-    if not siblings or getattr(siblings[0], "name", None) not in ("a", "i"):
-        return None
-    source_tag.decompose()
-    book = siblings.pop(0)
-    source = extract_source(book)
-    book.decompose()
-    _strip_whitespace(siblings)
-    if siblings and getattr(siblings[0], "name", None) == "sup":
-        assert "errata" not in source, "Should be no more than one errata."
-        sup = siblings.pop(0)
-        _, source["errata"] = extract_link(sup.find("a"))
-        sup.decompose()
-    # Strip trailing comma or whitespace between multiple sources
-    _strip_whitespace(siblings)
-    if siblings and isinstance(siblings[0], str) and siblings[0].strip() == ",":
-        siblings[0].extract()
-        siblings.pop(0)
-    if siblings and getattr(siblings[0], "name", None) == "br":
-        siblings[0].decompose()
-    return source
+    return extract_sources_after(label)
+
+
+def extract_sources_after(label):
+    """The books after a Source label, each with its errata, removing them and
+    the label. AoN's "There is a more recent version" link after the books is
+    kept on each source as its note, as creatures.py does. Any other node
+    before the line ends is unparsed source text, and fails."""
+    sources, note = [], None
+    node = label.next_sibling
+    while node is not None and getattr(node, "name", None) not in ("br", "hr", "b"):
+        following = node.next_sibling
+        if has_name(node, "a"):
+            sources.append(extract_source(node))
+        elif has_name(node, "sup"):
+            assert sources and "errata" not in sources[-1], f"Stray errata: {node}"
+            _, sources[-1]["errata"] = extract_link(node.find("a"))
+        elif has_name(node, "strong"):
+            assert note is None, "Should be no more than one note."
+            _, note = extract_link(node.find("a"))
+        else:
+            assert isinstance(node, NavigableString) and node.strip() in (
+                "",
+                ",",
+                ";",
+            ), f"Unparsed source text: {node!r}"
+        node.extract()
+        node = following
+    assert sources, f"Source label with no book: {label.parent}"
+    if has_name(node, "br"):
+        node.decompose()
+    label.decompose()
+    for source in sources:
+        if note:
+            source["note"] = note
+    return sources
 
 
 RESULT_LABELS = {

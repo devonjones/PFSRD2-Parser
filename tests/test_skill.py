@@ -17,8 +17,9 @@ from pfsrd2.skill import (
     _promote_skill_fields,
     action_extract_pass,
     find_skill,
+    skill_struct_pass,
 )
-from universal.universal import extract_bold_fields, extract_result_blocks, extract_source_from_bs
+from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
 
 
@@ -593,6 +594,14 @@ class TestExtractActionText:
         _extract_action_text(section)
         assert "source" in section
 
+    def test_two_books_fail(self):
+        section = {
+            "text": '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>X',
+            "sections": [],
+        }
+        with pytest.raises(AssertionError, match="Skill action cites 2 books"):
+            _extract_action_text(section)
+
     def test_extracts_fields_from_pre_hr(self):
         section = {
             "text": "<b>Requirements</b> You have a shield raised<hr/>Description text",
@@ -629,44 +638,6 @@ class TestExtractActionText:
         assert "Content" in section["text"]
 
 
-class TestExtractSourceFromBs:
-    def test_extracts_source_with_link(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 240</a>'
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert "name" in source
-
-    def test_returns_none_when_no_source(self):
-        bs = BeautifulSoup("Just some text", "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is None
-
-    def test_extracts_errata(self):
-        html = (
-            '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a>'
-            '<sup><a href="/Errata.aspx?ID=1">Errata</a></sup>'
-        )
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert "errata" in source
-
-    def test_removes_source_from_soup(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a> Remaining text'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        remaining = str(bs)
-        assert "Source" not in remaining
-        assert "Remaining text" in remaining
-
-    def test_removes_trailing_br(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a><br/>Text'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        assert "<br" not in str(bs).split("Text")[0]
-
-
 class TestConvertSkillText:
     def test_converts_text_to_markdown(self):
         skill = {"text": "Simple text"}
@@ -688,6 +659,17 @@ class TestConvertSkillText:
         skill = {"name": "Test"}
         _convert_skill_text(skill)
         assert "text" not in skill
+
+
+class TestSkillStructPassSources:
+    def test_every_book_is_kept(self):
+        text = '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>Body'
+        section = {"name": "X", "text": text, "sections": []}
+        struct = {"name": "X", "sections": [section]}
+        skill_struct_pass(struct)
+        assert [s["name"] for s in section["sources"]] == ["Core", "GM Core"]
+        assert [s["name"] for s in struct["sources"]] == ["Core", "GM Core"]
+        assert section["text"] == "Body"
 
 
 class TestPromoteSkillFields:

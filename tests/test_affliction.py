@@ -265,7 +265,7 @@ SAMPLE = (
     '<span class="trait"><a aonid="46" game-obj="Traits">Disease</a></span>'
     "<br/><b>Source</b> "
     '<a aonid="33" game-obj="Sources"><i>Pathfinder #155: Lord of the Black Sands pg. 73</i></a>'
-    "<hr/>"
+    "<br/><hr/>"
     "The crystals sicken those who linger."
     '<br/><b>Saving Throw</b> DC 20 <a aonid="1" game-obj="Rules">Fortitude</a>'
     "; <b>Onset</b> 1 day"

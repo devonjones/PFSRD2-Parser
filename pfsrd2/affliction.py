@@ -42,7 +42,7 @@ from universal.universal import (
     edition_pass,
     entity_pass,
     extract_bold_fields,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     extract_span_traits,
     game_id_pass,
     get_links,
@@ -300,9 +300,9 @@ def _extract_description(affliction, bs):
 
 def _extract_sources(affliction, bs):
     """The shared extractor builds the structured dict and removes the nodes."""
-    source = extract_source_from_bs(bs)
-    assert source, f"No source found for affliction {affliction.get('name')!r}"
-    affliction["sources"] = [source]
+    sources = extract_sources_from_bs(bs)
+    assert sources, f"No source found for affliction {affliction.get('name')!r}"
+    affliction["sources"] = sources
 
 
 def _labelled_blocks(bs, pattern):

@@ -29,7 +29,7 @@ from universal.spells import is_spell_name, parse_spell_block
 from universal.universal import (
     aon_pass,
     entity_pass,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     game_id_pass,
     get_links,
     handle_alternate_link,
@@ -242,11 +242,11 @@ def monster_family_struct_pass(struct):
         if not text:
             return None
         bs = BeautifulSoup(text, "html.parser")
-        source = extract_source_from_bs(bs)
-        if not source:
+        sources = extract_sources_from_bs(bs)
+        if not sources:
             return None
         section["text"] = str(bs).strip()
-        return [source]
+        return sources
 
     def _process_sections(sections, top_sources):
         for section in sections:

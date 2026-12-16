@@ -22,7 +22,8 @@ from pfsrd2.feat import (
     find_feat,
     restructure_feat_pass,
 )
-from universal.universal import extract_result_blocks, extract_source_from_bs
+from tests.test_universal import FEAT_1167_SOURCE
+from universal.universal import extract_result_blocks
 
 # --- find_feat ---
 
@@ -93,47 +94,6 @@ class TestExtractActionType:
         feat = {"_name_html": '<span class="action" title="Unknown"></span>'}
         with pytest.raises(AssertionError, match="Unknown action title"):
             _extract_action_type(feat)
-
-
-# --- extract_source_from_bs ---
-
-
-class TestExtractSourceFromBs:
-    def test_basic_source(self):
-        html = '<b>Source</b> <a href="Sources.aspx?ID=1" game-obj="Sources" aonid="1"><i>Core Rulebook pg. 36</i></a><br/>'
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert source["name"] == "Core Rulebook"
-        assert source["page"] == 36
-        assert source["type"] == "source"
-
-    def test_source_with_errata(self):
-        html = (
-            '<b>Source</b> <a href="Sources.aspx?ID=1" game-obj="Sources" aonid="1">'
-            "<i>Core Rulebook pg. 36</i></a> "
-            '<sup><a href="Sources.aspx?ID=1" game-obj="Sources" aonid="1">4.0</a></sup><br/>'
-        )
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert "errata" in source
-        assert source["errata"]["name"] == "4.0"
-
-    def test_no_source_tag(self):
-        bs = BeautifulSoup("<b>Prerequisites</b> trained in Nature", "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is None
-
-    def test_removes_source_from_bs(self):
-        html = '<b>Source</b> <a href="Sources.aspx?ID=1" game-obj="Sources" aonid="1"><i>Core Rulebook pg. 36</i></a><br/>remaining text'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        assert "Source" not in str(bs)
-        assert "remaining text" in str(bs)
-
-
-# --- _extract_bold_fields ---
 
 
 class TestExtractBoldFields:
@@ -404,6 +364,15 @@ class TestParseCalledAction:
         assert ability["sources"][0]["name"] == "Player Core 2"
         assert "calling for a different animal companion" in ability["text"]
 
+    def test_every_book_is_kept(self):
+        html = (
+            '<div class="calledAction"><h3 class="title">Call Companion</h3>'
+            '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core pg. 1</i></a>,'
+            ' <a href="Sources.aspx?ID=2"><i>GM Core pg. 2</i></a><hr/>Text.</div>'
+        )
+        ability = _parse_called_action(self._make_div(html))
+        assert [s["name"] for s in ability["sources"]] == ["Core", "GM Core"]
+
     def test_no_traits(self):
         html = (
             '<div class="calledAction">'
@@ -632,6 +601,21 @@ class TestFeatExtractPass:
             "_name_html": name_html,
         }
         return {"name": "Test Feat", "type": "feat", "sections": [feat]}
+
+    def test_every_book_and_the_note_are_kept(self):
+        # Feats 1167 printed only Pathfinder #150 (PFSRD2-Parser-j2m4)
+        feat_html = FEAT_1167_SOURCE + "You are unstoppable."
+        struct = self._make_struct(feat_html)
+        feat_extract_pass(struct)
+        sources = find_feat(struct)["sources"]
+        assert [s["name"] for s in sources] == ["Pathfinder #150: Broken Promises", "Player Core 2"]
+        assert sources[1]["errata"]["name"] == "1.1"
+        assert all(s["note"]["href"] == "Feats.aspx?ID=5880" for s in sources)
+
+    def test_a_feat_with_no_source_fails(self):
+        struct = self._make_struct("<hr/>You know dwarven lore.")
+        with pytest.raises(AssertionError, match="No sources found for feat"):
+            feat_extract_pass(struct)
 
     def test_extracts_traits(self):
         html = (
