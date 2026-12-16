@@ -66,6 +66,7 @@ from universal.utils import (
     flatten_fields,
     get_text,
     handle_trait_value,
+    next_content_sibling,
     nodes_after,
     normalize_pfs_to_object,
     parse_defense_line,
@@ -364,9 +365,7 @@ def _unbold_routine_lead(bs):
     for bold in bs.find_all("b"):
         if get_text(bold).strip() != "Routine":
             continue
-        lead = bold.next_sibling
-        while isinstance(lead, NavigableString) and not lead.strip():
-            lead = lead.next_sibling
+        lead = next_content_sibling(bold)
         if getattr(lead, "name", None) != "b":
             continue
         label = get_text(lead).strip()

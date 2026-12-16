@@ -657,15 +657,20 @@ _BLOCK_TAGS = frozenset(
 )
 
 
-def _starts_a_blank_line(br):
+def starts_a_blank_line(br):
     """True when this <br/> is the first of a consecutive pair.
 
     Whitespace between them is the source pretty-printing, not content.
     """
-    node = br.next_sibling
-    while node is not None and isinstance(node, NavigableString) and not node.strip():
+    return getattr(next_content_sibling(br), "name", None) == "br"
+
+
+def next_content_sibling(node):
+    """The next sibling that is not whitespace-only text, or None."""
+    node = node.next_sibling
+    while isinstance(node, NavigableString) and not node.strip():
         node = node.next_sibling
-    return getattr(node, "name", None) == "br"
+    return node
 
 
 def nodes_after(bold, stop=None, stop_at_br=False, stop_at_paragraph=False):
@@ -732,7 +737,7 @@ def nodes_after(bold, stop=None, stop_at_br=False, stop_at_paragraph=False):
             if stop is None or stop(node):
                 break
         elif name == "br":
-            if stop_at_br or (stop_at_paragraph and _starts_a_blank_line(node)):
+            if stop_at_br or (stop_at_paragraph and starts_a_blank_line(node)):
                 break
         elif stop_at_paragraph and name in _BLOCK_TAGS:
             break

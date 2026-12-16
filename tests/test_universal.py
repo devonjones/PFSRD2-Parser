@@ -612,7 +612,7 @@ class TestADegreeStopsAtAParagraphBreak:
         # after the first would be lost.
         # The LAST degree carries a single <br/> mid-content on purpose. Only a
         # DOUBLE break ends a degree, so that sentence must stay. Without it
-        # nothing here reaches _starts_a_blank_line at all, and this test
+        # nothing here reaches starts_a_blank_line at all, and this test
         # passed with that function hardwired to True.
         section, _ = self._blocks(
             "<b>Success</b> Half damage.<br /><b>Failure</b> The creature takes"

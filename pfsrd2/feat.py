@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -38,9 +38,11 @@ from universal.utils import (
     extract_pfs_availability,
     extract_pfs_note,
     get_text,
+    next_content_sibling,
     normalize_pfs_to_object,
     remove_empty_fields,
     sidebar_filter,
+    starts_a_blank_line,
     strip_block_tags,
 )
 
@@ -573,21 +575,14 @@ _INLINE_ACTION_SKIP = {"Melee", "Ranged"}
 def _inline_action_lead(node):
     if getattr(node, "name", None) != "b" or get_text(node).strip() in _INLINE_ACTION_SKIP:
         return False
-    nxt = node.next_sibling
-    while isinstance(nxt, NavigableString) and not nxt.strip():
-        nxt = nxt.next_sibling
+    nxt = next_content_sibling(node)
     return getattr(nxt, "name", None) == "span" and "action" in nxt.get("class", [])
 
 
 def _ends_inline_action(node):
     if getattr(node, "name", None) in ("div", "h2", "h3", "hr") or _inline_action_lead(node):
         return True
-    if getattr(node, "name", None) != "br":
-        return False
-    nxt = node.next_sibling
-    while isinstance(nxt, NavigableString) and not nxt.strip():
-        nxt = nxt.next_sibling
-    return getattr(nxt, "name", None) == "br"
+    return getattr(node, "name", None) == "br" and starts_a_blank_line(node)
 
 
 def _extract_inline_actions(feat, bs):

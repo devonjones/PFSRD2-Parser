@@ -106,8 +106,9 @@ def _variants(aonid, name):
     return process_offensive_action(section, aonid=aonid)
 
 
-def test_shades_planar_incarnation_keeps_every_damage_in_its_text():
-    ability = _variants(4541, "Planar Incarnation")["ability"]
+@pytest.mark.parametrize("aonid", [758, 4541])
+def test_planar_incarnation_keeps_every_damage_in_its_text(aonid):
+    ability = _variants(aonid, "Planar Incarnation")["ability"]
     assert ability["text"].count("Damage") == 2
 
 
