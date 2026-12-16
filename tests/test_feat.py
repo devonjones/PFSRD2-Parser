@@ -1260,7 +1260,7 @@ class TestLicensedBooks:
             "name": "Undead Master Dedication",
             "edition": edition,
             "sources": [{"name": "Book of the Dead"}],
-            "feat": {"abilities": [call, {"name": "No Source"}]},
+            "feat": {"abilities": [call, dict(call, name="Call Again"), {"name": "No Source"}]},
         }
         built = {}
         for kind in ("ogl", "orc"):
