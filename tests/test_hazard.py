@@ -1440,8 +1440,11 @@ class TestUnboldRoutineLead:
         _unbold_routine_lead(bs)
         assert str(bs) == html
 
-    def test_a_lead_bold_that_names_no_action_fails(self):
-        bs = BeautifulSoup("<b>Routine</b> <b>Shock</b> It acts.", "html.parser")
+    @pytest.mark.parametrize(
+        "after", ["It acts.", "(once per round) It acts.", "1 action) It acts."]
+    )
+    def test_a_lead_bold_that_names_no_action_fails(self, after):
+        bs = BeautifulSoup(f"<b>Routine</b> <b>Shock</b> {after}", "html.parser")
         with pytest.raises(AssertionError, match="not followed by an action"):
             _unbold_routine_lead(bs)
 

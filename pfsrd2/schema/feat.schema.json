@@ -207,6 +207,9 @@
         "access": {
           "type": "string"
         },
+        "action_type": {
+          "$ref": "#/definitions/action_type"
+        },
         "archetype": {
           "additionalItems": false,
           "items": {

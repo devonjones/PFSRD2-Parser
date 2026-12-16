@@ -13,6 +13,7 @@ from pfsrd2.feat import (
     _extract_bold_fields,
     _extract_bold_fields_from_bs,
     _extract_called_actions_from_section,
+    _extract_inline_actions,
     _extract_trailing_sections,
     _parse_called_action,
     _promote_feat_fields,
@@ -224,6 +225,68 @@ class TestExtractBoldFieldsFromBs:
         _extract_bold_fields_from_bs(section, bs)
         assert section["special"] == "You can select this twice."
         assert "<b>Note</b>" in str(bs)
+
+
+class TestExtractInlineActions:
+    _ONE = "<span class='action' title='Single Action'>[one-action]</span>"
+
+    def _run(self, html):
+        bs = BeautifulSoup(html, "html.parser")
+        feat = {}
+        _extract_inline_actions(feat, bs)
+        return feat, str(bs)
+
+    def test_granted_actions_keep_their_own_fields(self):
+        # Clawdancer Dedication (Feats 5436): two stances, each with an Effect
+        feat, rest = self._run(
+            f"You gain two actions.<br/><br/> <b>Claw Stance</b> {self._ONE} "
+            "<b>Effect</b> Claws out.<br/><br/>"
+            f"<b>Talon Stance</b> {self._ONE} <b>Effect</b> Talons out."
+        )
+        assert [(a["name"], a["effect"]) for a in feat["abilities"]] == [
+            ("Claw Stance", "Claws out."),
+            ("Talon Stance", "Talons out."),
+        ]
+        assert feat["abilities"][0]["action_type"]["name"] == "One Action"
+        assert "effect" not in feat
+        assert rest.strip().startswith("You gain two actions.")
+        assert "Claw" not in rest and "Talon" not in rest
+
+    def test_an_action_ends_at_the_next_action_without_a_blank_line(self):
+        feat, _ = self._run(f"<b>Flower</b> {self._ONE} Petals. <b>Salute</b> {self._ONE} Bang.")
+        assert [(a["name"], a["text"]) for a in feat["abilities"]] == [
+            ("Flower", "Petals."),
+            ("Salute", "Bang."),
+        ]
+
+    def test_text_after_a_blank_line_stays_with_the_feat(self):
+        feat, rest = self._run(f"<b>Shot</b> {self._ONE} <b>Effect</b> Bang.<br/><br/>Later prose.")
+        assert feat["abilities"][0]["effect"] == "Bang."
+        assert "Later prose." in rest
+
+    def test_strike_lines_stay_in_the_text(self):
+        feat, rest = self._run(f"<b>Melee</b> {self._ONE} claw +7, <b>Damage</b> 1d6")
+        assert "abilities" not in feat
+        assert "<b>Melee</b>" in rest
+
+    def test_a_bold_without_an_action_icon_is_not_an_action(self):
+        feat, rest = self._run("<b>Note</b> just prose.")
+        assert "abilities" not in feat
+        assert "<b>Note</b>" in rest
+
+
+class TestFeatListItemLabels:
+    def test_labels_in_list_items_stay_in_the_text(self):
+        # Feats 1718: each <li> is a Trigger/Effect variant of the feat
+        bs = BeautifulSoup(
+            "<ul><li><b>Trigger</b> You fall; <b>Effect</b> Fly.</li>"
+            "<li><b>Trigger</b> You burn; <b>Effect</b> Resist.</li></ul>",
+            "html.parser",
+        )
+        section = {}
+        _extract_bold_fields_from_bs(section, bs)
+        assert "trigger" not in section
+        assert str(bs).count("<b>Trigger</b>") == 2
 
 
 # --- extract_result_blocks ---
