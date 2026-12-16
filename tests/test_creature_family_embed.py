@@ -62,3 +62,24 @@ def test_a_family_with_image_link_and_adjustments_validates():
     }
     schema = {"definitions": CREATURE["definitions"], "$ref": "#/definitions/family"}
     jsonschema.validate(family, schema)
+
+
+def test_an_embedded_family_conditional_survives_the_creature_markdown_pass():
+    # yh03: creatures.py ran markdown_pass without skipping "conditional", so
+    # every embedded level-table family shipped "$.creature\_type".
+    from pfsrd2.creatures import markdown_pass, markdown_valid_set
+
+    cond = "$.creature_type.level >= 3 && $.creature_type.level <= 4"
+    struct = {
+        "name": "Thylacine",
+        "creature_type": {
+            "family": {
+                "monster_family": {
+                    "changes": [{"effects": [{"conditional": cond, "text": "<i>x</i>"}]}]
+                }
+            }
+        },
+    }
+    markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
+    effect = struct["creature_type"]["family"]["monster_family"]["changes"][0]["effects"][0]
+    assert effect == {"conditional": cond, "text": "*x*"}
