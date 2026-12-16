@@ -26,9 +26,8 @@ from universal.creatures import (
     universal_handle_save_dc,
     write_creature,
 )
-from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass
-from universal.supersede import announce_superseded, supersede_pass
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -726,16 +725,9 @@ def parse_equipment_v2(filename, options):
         sys.stderr.write(f"{basename}\n")
     struct = _equipment_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: _equipment_struct(path, options))
-    if not options.dryrun and newer:
-        announce_superseded(basename, newer)
-    elif not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, config["output_subdir"], name)
-            write_creature(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    write_unless_superseded(
+        struct, options, basename, newer, config["output_subdir"], write_creature
+    )
     return struct
 
 
@@ -2613,6 +2605,21 @@ def _extract_traits(bs, sb):
         sb["traits"] = traits
 
 
+def _source_note(node, note):
+    """AoN's "There is a more recent version" link after the books, kept on
+    each source as its note, as extract_sources_after does (PFSRD2-Parser-jdit)."""
+    if isinstance(node, Tag) and node.name == "strong" and node.find("a"):
+        assert note is None, "Should be no more than one note."
+        _, note = extract_link(node.find("a"))
+    return note
+
+
+def _stamp_note(sources, note):
+    if note:
+        for source in sources:
+            source["note"] = note
+
+
 def _extract_source(bs, struct):
     """Extract source information from <b>Source</b> tag.
 
@@ -2635,11 +2642,7 @@ def _extract_source(bs, struct):
         if isinstance(current, Tag) and current.name in ("b", "br", "hr"):
             break
 
-        # AoN's "There is a more recent version" link, kept on each source as
-        # its note, as extract_sources_after does (PFSRD2-Parser-jdit).
-        if isinstance(current, Tag) and current.name == "strong" and current.find("a"):
-            assert note is None, "Should be no more than one note."
-            _, note = extract_link(current.find("a"))
+        note = _source_note(current, note)
 
         # Check for source link (italic text inside <a> tag)
         if isinstance(current, Tag) and current.name == "a":
@@ -2682,9 +2685,7 @@ def _extract_source(bs, struct):
         current = current.next_sibling
 
     if sources:
-        for source in sources:
-            if note:
-                source["note"] = note
+        _stamp_note(sources, note)
         # Replace any existing sources (don't append - avoids duplicates)
         struct["sources"] = sources
 

@@ -1,6 +1,8 @@
 """The most recent printing wins (PFSRD2-Parser-0o6y)."""
 
 import contextlib
+import importlib
+import json
 import sqlite3
 from datetime import date
 from types import SimpleNamespace
@@ -311,3 +313,64 @@ def test_the_page_that_supersedes_it_is_written(enrichment, tmp_path):
         "monsters/monster_core_2/tripkee_scout.json",
         "monsters/npc_core/tripkee_scout.json",
     ]
+
+
+def _stale(tmp_path, book, aonid):
+    path = tmp_path / "monsters" / book / "tripkee_scout.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"aonid": aonid}))
+    return path
+
+
+def test_a_superseded_page_removes_only_the_files_it_wrote_before(tmp_path, monkeypatch):
+    monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
+    own = _stale(tmp_path, "npc_core", 3673)
+    newer = _stale(tmp_path, "monster_core_2", 4589)
+    struct = {
+        "name": "Tripkee Scout",
+        "game-obj": "Monsters",
+        "aonid": 3673,
+        "sources": [_source("NPC Core"), _source("Monster Core 2")],
+    }
+    creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", NOTE)
+    assert not own.exists()
+    assert json.loads(newer.read_text()) == {"aonid": 4589}
+
+
+def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
+    options = SimpleNamespace(dryrun=True, stdout=True, output=str(tmp_path))
+    struct = {"name": "X", "game-obj": "Feats", "aonid": 1, "sources": [_source("Book")]}
+    supersede.write_unless_superseded(struct, options, "x", NOTE, "Feats", None)
+    assert json.loads(capsys.readouterr().out) == struct
+    assert list(tmp_path.iterdir()) == []
+
+
+_PARSERS = [
+    ("pfsrd2.feat", "parse_feat", "_feat_struct", "Feats", None),
+    ("pfsrd2.spell", "parse_spell", "_spell_struct", "Spells", None),
+    ("pfsrd2.equipment", "parse_equipment_v2", "_equipment_struct", "Equipment", "equipment"),
+]
+
+
+@pytest.mark.parametrize("module, parse, build, obj, equipment_type", _PARSERS)
+@pytest.mark.parametrize("superseded", [True, False])
+def test_each_parser_writes_only_a_current_page(
+    tmp_path, monkeypatch, module, parse, build, obj, equipment_type, superseded
+):
+    mod = importlib.import_module(module)
+    struct = {"name": "Item", "game-obj": obj, "aonid": 1, "sources": [_source("Book")]}
+    built = []
+    monkeypatch.setattr(mod, build, lambda path, options: built.append(path) or struct)
+
+    def fake_supersede(own, filename, fxn_newer_struct):
+        assert fxn_newer_struct("newer-page") is struct
+        return NOTE if superseded else None
+
+    monkeypatch.setattr(mod, "supersede_pass", fake_supersede)
+    options = SimpleNamespace(
+        dryrun=False, stdout=False, output=str(tmp_path), equipment_type=equipment_type
+    )
+    assert getattr(mod, parse)("page", options) is struct
+    assert built == ["page", "newer-page"]
+    written = [p.name for p in tmp_path.rglob("*.json")]
+    assert written == ([] if superseded else ["item.json"])

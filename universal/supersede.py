@@ -5,12 +5,15 @@ of this ...", linking the newer page. The newer page is not always the higher
 aonid (Vargouille 2477 links 2186), so the books' dates decide, not the ids.
 """
 
+import json
 import os
 import sys
 from datetime import date
 
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.sources import fetch_source_by_name
+from universal.creatures import create_creature_filename
+from universal.files import char_replace, makedirs
 
 MORE_RECENT = "more recent version"
 
@@ -39,6 +42,39 @@ def supersede_pass(struct, filename, fxn_newer_struct):
 def cited_books(sources):
     """The books a page cites, as a set: order and repeats carry no date."""
     return {source["name"] for source in sources}
+
+
+def write_unless_superseded(struct, options, basename, newer, subdir, fxn_write):
+    """Write the page once per source; a superseded page writes nothing.
+
+    A superseded page also removes the files it wrote on earlier runs: nothing
+    rewrites them, so they would go stale. A file another page wrote at the
+    same path (its aonid differs) is the newer page's or an unrelated page's,
+    and stays.
+    """
+    if options.dryrun:
+        if options.stdout:
+            print(json.dumps(struct, indent=2, sort_keys=True))
+        return
+    if newer:
+        announce_superseded(basename, newer)
+    for source in struct["sources"]:
+        name = char_replace(source["name"])
+        if newer:
+            jsondir = os.path.abspath(f"{options.output}/{char_replace(subdir)}/{name}")
+            _remove_own_output(create_creature_filename(jsondir, struct), struct)
+        else:
+            fxn_write(makedirs(options.output, subdir, name), struct, name)
+
+
+def _remove_own_output(path, struct):
+    if not os.path.exists(path):
+        return
+    with open(path) as fp:
+        if json.load(fp).get("aonid") != struct["aonid"]:
+            return
+    os.remove(path)
+    sys.stderr.write(f"{path}: removed, written by this page before it was superseded\n")
 
 
 def announce_superseded(basename, newer):

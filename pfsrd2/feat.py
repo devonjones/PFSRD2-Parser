@@ -11,10 +11,10 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
-from universal.files import char_replace, makedirs
+from universal.files import char_replace
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.markdown import md
-from universal.supersede import announce_superseded, supersede_pass
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -56,16 +56,7 @@ def parse_feat(filename, options):
         sys.stderr.write(f"{basename}\n")
     struct = _feat_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: _feat_struct(path, options))
-    if not options.dryrun and newer:
-        announce_superseded(basename, newer)
-    elif not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_feat(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"], write_feat)
     return struct
 
 

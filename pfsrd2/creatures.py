@@ -43,11 +43,10 @@ from universal.creatures import (
     universal_handle_special_senses,
     write_creature,
 )
-from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
 from universal.spells import is_spell_name, parse_spell_block
-from universal.supersede import announce_superseded, supersede_pass
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     aon_pass,
     build_object,
@@ -247,17 +246,9 @@ def _finish_creature(struct, options):
 
 
 def _write_unless_superseded(struct, options, basename, newer):
-    if not options.dryrun and newer:
-        announce_superseded(basename, newer)
-    elif not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_creature(jsondir, struct, name)
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"], write_creature)
+    if not options.dryrun and not newer:
         prune_usages(struct)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
 
 
 def _sourced_struct(filename, subtype):
