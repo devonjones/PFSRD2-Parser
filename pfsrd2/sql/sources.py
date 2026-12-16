@@ -27,7 +27,9 @@ CREATE TABLE sources (
   game_id TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   edition TEXT,
-  license TEXT
+  license TEXT,
+  release_date TEXT,
+  errata_date TEXT
 )
 """
     curs.execute(sql)
@@ -48,12 +50,19 @@ def truncate_sources(curs):
 
 def insert_source(curs, source):
     text = json.dumps(source["license"])
-    values = [source["game-id"], source["name"], source.get("edition"), text]
+    values = [
+        source["game-id"],
+        source["name"],
+        source.get("edition"),
+        text,
+        source.get("release_date"),
+        source.get("errata", {}).get("errata_date"),
+    ]
     sql = """
 INSERT INTO sources
- (game_id, name, edition, license)
+ (game_id, name, edition, license, release_date, errata_date)
  VALUES
- (?, ?, ?, ?)
+ (?, ?, ?, ?, ?, ?)
 """
     curs.execute(sql, values)
     return curs.lastrowid
@@ -77,3 +86,11 @@ SELECT s.*
  WHERE s.name = ?
 """
     curs.execute(sql, values)
+
+
+def add_source_date_columns(curs):
+    # A fresh DB already has them from create_sources_table.
+    have = {row[1] for row in curs.execute("PRAGMA table_info(sources)")}
+    for column in ("release_date", "errata_date"):
+        if column not in have:
+            curs.execute(f"ALTER TABLE sources ADD COLUMN {column} TEXT")

@@ -47,6 +47,7 @@ from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
 from universal.spells import is_spell_name, parse_spell_block
+from universal.supersede import assert_printed_earlier, more_recent_link
 from universal.universal import (
     aon_pass,
     build_object,
@@ -202,30 +203,17 @@ def _parse_creature(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
-    details = parse_universal(
-        filename,
-        subtitle_text=True,
-        max_title=4,
-        cssclass="main",
-        pre_filters=[_content_filter],
-    )
-    details = entity_pass(details)
-    details = [d for d in details if not (isinstance(d, str) and not d.strip())]
-    alternate_link = handle_alternate_link(details)
-    edition = edition_pass(details)
-    struct = restructure_creature_pass(details, options.subtype, edition)
-    if alternate_link:
-        struct["alternate_link"] = alternate_link
-        # Use alternate_link to correct edition if available
-        alt_edition = edition_from_alternate_link(struct)
-        if alt_edition:
-            struct["edition"] = alt_edition
-    # TODO Deal with remaining sections
-    # assert len(details) == 0, details
-    creature_stat_block_pass(struct)
-    unbolded_effect_pass(struct)
-    source_pass(struct, find_stat_block)
-    source_edition_override_pass(struct)
+    struct = _sourced_struct(filename, options.subtype)
+    newer = supersede_pass(struct, filename, options.subtype)
+    # A superseded page is still parsed and validated, but its game-id never
+    # ships, so none of its enrichment rows may stay in the store.
+    with enrichment_read_only(bool(newer)):
+        _finish_creature(struct, options, basename)
+    _write_unless_superseded(struct, options, basename, newer)
+    return struct
+
+
+def _finish_creature(struct, options, basename):
     sidebar_pass(struct)
     elite_pass(struct)
     index_pass(struct, find_stat_block(struct))
@@ -258,7 +246,12 @@ def _parse_creature(filename, options):
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
-    if not options.dryrun:
+
+
+def _write_unless_superseded(struct, options, basename, newer):
+    if not options.dryrun and newer:
+        sys.stderr.write(f"{basename}: superseded by {newer['game-obj']} {newer['aonid']}\n")
+    elif not options.dryrun:
         output = options.output
         for source in struct["sources"]:
             name = char_replace(source["name"])
@@ -267,7 +260,53 @@ def _parse_creature(filename, options):
         prune_usages(struct)
     elif options.stdout:
         print(json.dumps(struct, indent=2, sort_keys=True))
+
+
+def _sourced_struct(filename, subtype):
+    """The passes up to a struct with its sources: enough to date a page."""
+    details = parse_universal(
+        filename,
+        subtitle_text=True,
+        max_title=4,
+        cssclass="main",
+        pre_filters=[_content_filter],
+    )
+    details = entity_pass(details)
+    details = [d for d in details if not (isinstance(d, str) and not d.strip())]
+    alternate_link = handle_alternate_link(details)
+    edition = edition_pass(details)
+    struct = restructure_creature_pass(details, subtype, edition)
+    if alternate_link:
+        struct["alternate_link"] = alternate_link
+        # Use alternate_link to correct edition if available
+        alt_edition = edition_from_alternate_link(struct)
+        if alt_edition:
+            struct["edition"] = alt_edition
+    # TODO Deal with remaining sections
+    # assert len(details) == 0, details
+    creature_stat_block_pass(struct)
+    unbolded_effect_pass(struct)
+    source_pass(struct, find_stat_block)
+    source_edition_override_pass(struct)
     return struct
+
+
+def supersede_pass(struct, filename, subtype):
+    """The newer page's link when AoN calls this page an older printing.
+
+    Its book must be dated before the newer page's book, or this fails rather
+    than guess (PFSRD2-Parser-0o6y). Each page's own book is its first source.
+    """
+    newer = more_recent_link(struct["sources"])
+    if not newer:
+        return None
+    web_dir = os.path.dirname(os.path.dirname(os.path.abspath(filename)))
+    obj = newer["game-obj"]
+    path = f"{web_dir}/{obj}/{obj}.aspx.ID_{newer['aonid']}.html"
+    assert os.path.exists(path), f"The more recent version {path} was not scraped"
+    newer_sources = _sourced_struct(path, subtype)["sources"]
+    assert_printed_earlier(struct["sources"][0]["name"], newer_sources[0]["name"])
+    return newer
 
 
 def corpus_pass(struct, options):
