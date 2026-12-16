@@ -1,7 +1,7 @@
 """recall_knowledge_pass finds the Recall Knowledge block wherever the
 description put it (PFSRD2-Parser-wjja). It trails the description, so after a
 named subsection (Campaign Role, Gargoyle's Kapoacinth variant) it sits in that
-subsection's text, and 144 creatures and NPCs shipped with no knowledge."""
+subsection's text, and those creatures and NPCs shipped with no knowledge."""
 
 import pytest
 
@@ -45,6 +45,14 @@ def test_trailing_subsection(depth):
     recall_knowledge_pass(struct)
     _check(struct, section)
     assert tree["text"] == "Gargoyles are hunters."
+
+
+def test_a_subsection_holding_only_the_block():
+    section = {"name": "Kapoacinth", "text": RK}
+    struct = _creature([{"name": "Gargoyle", "text": "x", "sections": [section]}])
+    recall_knowledge_pass(struct)
+    assert struct["stat_block"]["creature_type"]["knowledge"][0]["dc"] == 19
+    assert section["text"] == ""
 
 
 def test_a_second_block_fails():

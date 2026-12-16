@@ -1057,7 +1057,7 @@ def recall_knowledge_pass(struct):
             ks.append(k)
         sb["creature_type"]["knowledge"] = ks
 
-    def walk(sections):
+    def walk_sections(sections):
         # The block trails the creature's description, so it lands in the last
         # description subsection when there is one (Campaign Role, a variant
         # like Gargoyle's Kapoacinth), sometimes two levels down (Sinspawn).
@@ -1081,14 +1081,14 @@ def recall_knowledge_pass(struct):
                         text_list.append(part)
                     else:
                         knowledges.append(part)
-                if text_list[-1] == "":
+                if text_list and text_list[-1] == "":
                     text_list = text_list[:-1]
                 section["text"] = "<br/>".join(text_list)
                 parse_knowledge(sb, knowledges)
-            walk(section.get("sections", []))
+            walk_sections(section.get("sections", []))
 
     sb = struct["stat_block"]
-    walk(struct.get("sections", []))
+    walk_sections(struct.get("sections", []))
 
 
 def elite_pass(struct):
