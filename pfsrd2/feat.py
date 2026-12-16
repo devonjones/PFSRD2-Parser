@@ -592,7 +592,8 @@ def _ends_inline_action(node):
 
 def _extract_inline_actions(feat, bs):
     """Move each inline granted action, from its bold name to the next blank
-    line, block or action, out of the feat's text into its abilities."""
+    line, block, action or feat-level Special, out of the feat's text into
+    its abilities."""
     for lead in [b for b in bs.find_all("b", recursive=False) if _inline_action_lead(b)]:
         nodes = []
         node = lead.next_sibling

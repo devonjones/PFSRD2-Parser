@@ -264,8 +264,14 @@ class TestExtractInlineActions:
         assert feat["abilities"][0]["effect"] == "Bang."
         assert "Later prose." in rest
 
-    def test_a_block_ends_the_action(self):
-        feat, rest = self._run(f"<b>Shot</b> {self._ONE} Bang.<div>Sidebar.</div>")
+    def test_a_single_line_break_does_not_end_the_action(self):
+        feat, rest = self._run(f"<b>Shot</b> {self._ONE} Bang.<br/>Boom.<br/><br/>After.")
+        assert "Boom." in feat["abilities"][0]["text"]
+        assert "After." in rest
+
+    @pytest.mark.parametrize("block", ["div", "h2", "h3", "hr"])
+    def test_a_block_ends_the_action(self, block):
+        feat, rest = self._run(f"<b>Shot</b> {self._ONE} Bang.<{block}>Sidebar.</{block}>")
         assert feat["abilities"][0]["text"] == "Bang."
         assert "Sidebar." in rest
 
