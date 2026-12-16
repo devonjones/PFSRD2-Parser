@@ -1,4 +1,3 @@
-import json
 import os
 import re
 import sys
@@ -10,7 +9,6 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
-from universal.files import char_replace
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
@@ -48,7 +46,7 @@ def parse_spell(filename, options):
         sys.stderr.write(f"{basename}\n")
     struct = _spell_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: _spell_struct(path, options))
-    write_unless_superseded(struct, options, basename, newer, struct["game-obj"], write_spell)
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
     return struct
 
 
@@ -1074,16 +1072,3 @@ def _spell_valid_tags(struct, name, path, validset):
     fragility for correctness — scoping narrowly would break too many spells.
     """
     validset.update({"b", "i", "span"})
-
-
-def write_spell(jsondir, struct, source):
-    print("{} ({}): {}".format(struct["game-obj"], source, struct["name"]))
-    filename = create_spell_filename(jsondir, struct)
-    fp = open(filename, "w")
-    json.dump(struct, fp, indent=2, sort_keys=True)
-    fp.close()
-
-
-def create_spell_filename(jsondir, struct):
-    title = jsondir + "/" + char_replace(struct["name"]) + ".json"
-    return os.path.abspath(title)

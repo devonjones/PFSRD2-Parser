@@ -41,7 +41,6 @@ from universal.creatures import (
     universal_handle_range,
     universal_handle_senses,
     universal_handle_special_senses,
-    write_creature,
 )
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
@@ -246,7 +245,7 @@ def _finish_creature(struct, options):
 
 
 def _write_unless_superseded(struct, options, basename, newer):
-    write_unless_superseded(struct, options, basename, newer, struct["game-obj"], write_creature)
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
     if not options.dryrun and not newer:
         prune_usages(struct)
 

@@ -12,7 +12,7 @@ from datetime import date
 
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.sources import fetch_source_by_name
-from universal.creatures import create_creature_filename
+from universal.creatures import create_creature_filename, write_creature
 from universal.files import char_replace, makedirs
 
 MORE_RECENT = "more recent version"
@@ -44,7 +44,7 @@ def cited_books(sources):
     return {source["name"] for source in sources}
 
 
-def write_unless_superseded(struct, options, basename, newer, subdir, fxn_write):
+def write_unless_superseded(struct, options, basename, newer, subdir):
     """Write the page once per source; a superseded page writes nothing.
 
     A superseded page also removes the files it wrote on earlier runs: nothing
@@ -64,7 +64,7 @@ def write_unless_superseded(struct, options, basename, newer, subdir, fxn_write)
             jsondir = os.path.abspath(f"{options.output}/{char_replace(subdir)}/{name}")
             _remove_own_output(create_creature_filename(jsondir, struct), struct)
         else:
-            fxn_write(makedirs(options.output, subdir, name), struct, name)
+            write_creature(makedirs(options.output, subdir, name), struct, name)
 
 
 def _remove_own_output(path, struct):

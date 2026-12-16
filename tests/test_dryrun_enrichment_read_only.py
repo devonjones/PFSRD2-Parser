@@ -211,6 +211,7 @@ def test_only_a_parse_that_validated_and_wrote_prunes_usage_rows(store, tmp_path
     """xr73: pruning deletes enrichment, so a parse that fails late must not prune,
     and pruning one creature must leave every other creature's rows alone."""
     import pfsrd2.creatures as creatures
+    import universal.supersede as supersede
 
     game_id = creatures.parse_creature(str(_CREATURE), _options(True))["game-id"]
     _seed_usage(store, game_id, "99:offensive")  # a slot the creature no longer has
@@ -228,12 +229,12 @@ def test_only_a_parse_that_validated_and_wrote_prunes_usage_rows(store, tmp_path
     assert (game_id, "99:offensive") in _usage_rows(store)
 
     options.skip_schema = True
-    write_creature = creatures.write_creature
-    monkeypatch.setattr(creatures, "write_creature", fail)  # validated, but the write fails
+    write_creature = supersede.write_creature
+    monkeypatch.setattr(supersede, "write_creature", fail)  # validated, but the write fails
     with pytest.raises(AssertionError, match="schema failure"):
         creatures.parse_creature(str(_CREATURE), options)
     assert (game_id, "99:offensive") in _usage_rows(store)
-    monkeypatch.setattr(creatures, "write_creature", write_creature)
+    monkeypatch.setattr(supersede, "write_creature", write_creature)
 
     creatures.parse_creature(str(_CREATURE), options)
     rows = _usage_rows(store)

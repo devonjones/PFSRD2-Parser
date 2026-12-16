@@ -24,7 +24,6 @@ from universal.creatures import (
     universal_handle_alignment,
     universal_handle_range,
     universal_handle_save_dc,
-    write_creature,
 )
 from universal.markdown import markdown_pass
 from universal.supersede import supersede_pass, write_unless_superseded
@@ -725,9 +724,7 @@ def parse_equipment_v2(filename, options):
         sys.stderr.write(f"{basename}\n")
     struct = _equipment_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: _equipment_struct(path, options))
-    write_unless_superseded(
-        struct, options, basename, newer, config["output_subdir"], write_creature
-    )
+    write_unless_superseded(struct, options, basename, newer, config["output_subdir"])
     return struct
 
 
@@ -2606,8 +2603,7 @@ def _extract_traits(bs, sb):
 
 
 def _source_note(node, note):
-    """AoN's "There is a more recent version" link after the books, kept on
-    each source as its note, as extract_sources_after does (PFSRD2-Parser-jdit)."""
+    """AoN's "There is a more recent version" link (PFSRD2-Parser-jdit)."""
     if isinstance(node, Tag) and node.name == "strong" and node.find("a"):
         assert note is None, "Should be no more than one note."
         _, note = extract_link(node.find("a"))
