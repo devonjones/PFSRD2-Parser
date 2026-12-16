@@ -3,6 +3,7 @@ import sqlite3
 
 import pytest
 
+from pfsrd2.enrichment.change_extractor import ENRICHMENT_VERSION
 from pfsrd2.sql.enrichment import (
     count_change_records,
     fetch_change_by_hash,
@@ -90,6 +91,17 @@ class TestChangeRecordCRUD:
         db.commit()
         rows = fetch_changes_needing_enrichment(curs, 5)
         assert len(rows) == 0
+
+    def test_a_version_bump_never_reselects_a_manual_override(self, db):
+        # Data #19: the 72 manual overrides sit at v30; bumping past them must
+        # not hand them back to the regex enricher.
+        curs = db.cursor()
+        cid = insert_change_record(curs, "Vampire", "monster_template", "h1", "{}")
+        update_change_enriched_json(curs, cid, '{"manual": true}', 30, "manual")
+        mark_change_human_verified(curs, cid)
+        db.commit()
+        assert ENRICHMENT_VERSION > 30
+        assert fetch_changes_needing_enrichment(curs, ENRICHMENT_VERSION) == []
 
     def test_update_change_enriched_json(self, db):
         curs = db.cursor()

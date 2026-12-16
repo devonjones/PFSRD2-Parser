@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 31
+ENRICHMENT_VERSION = 32
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -134,7 +134,7 @@ _RARITY_TRAITS = frozenset({"common", "uncommon", "rare", "unique"})
 
 
 def _trait_item(name):
-    """Full canonical trait object for a badge-array add.
+    """Full canonical trait object for a trait add, badge array or attack.
 
     The badge array ($.creature_type.traits) holds full trait objects and
     the display layers call trait.classes.includes(...) unconditionally —
@@ -687,11 +687,7 @@ def _build_strike_trait_effects(text):
                 {
                     "target": _MELEE_TRAIT_TARGET if in_melee(m.start()) else _STRIKE_TRAIT_TARGET,
                     "operation": "add_item",
-                    "item": {
-                        "type": "stat_block_section",
-                        "subtype": "trait",
-                        "name": name,
-                    },
+                    "item": _trait_item(name),
                 }
             )
     return effects
@@ -1445,13 +1441,9 @@ def _build_damage_effects(text, source_name=""):
         if re.search(r"strikes? are magical", t):
             effects.append(
                 {
-                    "target": "$.offense.offensive_actions[*].attack.traits",
+                    "target": _STRIKE_TRAIT_TARGET,
                     "operation": "add_item",
-                    "item": {
-                        "type": "stat_block_section",
-                        "subtype": "trait",
-                        "name": "magical",
-                    },
+                    "item": _trait_item("magical"),
                 }
             )
         return effects
