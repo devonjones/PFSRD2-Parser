@@ -1,0 +1,176 @@
+"""The most recent printing wins (PFSRD2-Parser-0o6y)."""
+
+import contextlib
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+import pfsrd2.creatures as creatures
+import universal.supersede as supersede
+from pfsrd2.sql import dict_factory
+from pfsrd2.sql.sources import add_source_date_columns, create_sources_table, insert_source
+from universal.supersede import (
+    assert_printed_earlier,
+    effective_date,
+    more_recent_link,
+)
+
+NOTE = {
+    "alt": "There is a more recent version of this monster. Click here to view.",
+    "aonid": 4589,
+    "game-obj": "Monsters",
+    "name": "There is a more recent version of this monster. Click here to view.",
+}
+
+
+def _source(name, note=None):
+    source = {"type": "source", "name": name}
+    if note:
+        source["note"] = note
+    return source
+
+
+def _book(name, release, errata=None):
+    book = {"game-id": name, "name": name, "license": {}, "release_date": release}
+    if errata:
+        book["errata"] = {"errata_date": errata, "version": 2.0}
+    return book
+
+
+@pytest.fixture
+def books(monkeypatch):
+    conn = sqlite3.connect(":memory:")
+    curs = conn.cursor()
+    create_sources_table(curs)
+    for book in (
+        _book("NPC Core", "2025-02-26"),
+        _book("Monster Core 2", "2025-11-05"),
+        _book("Bestiary 2", "2020-05-27", errata="2021-02-27"),
+        _book("Twin", "2025-11-05"),
+        {"game-id": "Undated", "name": "Undated", "license": {}},
+    ):
+        insert_source(curs, book)
+    conn.row_factory = dict_factory
+    monkeypatch.setattr(supersede, "get_db_path", lambda name: name)
+    monkeypatch.setattr(supersede, "get_db_connection", lambda path: contextlib.nullcontext(conn))
+    return conn
+
+
+def test_no_note_is_no_link():
+    assert more_recent_link([_source("Bestiary")]) is None
+
+
+def test_a_note_that_is_not_a_more_recent_version_is_no_link():
+    other = dict(NOTE, alt="See also")
+    assert more_recent_link([_source("Bestiary", other)]) is None
+
+
+def test_the_note_on_every_source_is_one_link():
+    sources = [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)]
+    assert more_recent_link(sources) == NOTE
+
+
+def test_two_more_recent_versions_fail():
+    other = dict(NOTE, aonid=1)
+    with pytest.raises(AssertionError, match="More than one more recent version"):
+        more_recent_link([_source("A", NOTE), _source("B", other)])
+
+
+def test_an_errata_date_later_than_release_counts(books):
+    assert effective_date(books.cursor(), "Bestiary 2") == "2021-02-27"
+    assert effective_date(books.cursor(), "NPC Core") == "2025-02-26"
+
+
+@pytest.mark.parametrize("name", ["Undated", "Not A Book"])
+def test_a_missing_date_fails(books, name):
+    with pytest.raises(AssertionError, match="No release date"):
+        effective_date(books.cursor(), name)
+
+
+def test_an_older_book_passes(books):
+    assert_printed_earlier("NPC Core", "Monster Core 2")
+
+
+@pytest.mark.parametrize(
+    "own, newer",
+    [("Monster Core 2", "Twin"), ("Monster Core 2", "NPC Core")],
+    ids=["tie", "inverted"],
+)
+def test_a_tie_or_an_inverted_order_fails(books, own, newer):
+    with pytest.raises(AssertionError, match="is not older than"):
+        assert_printed_earlier(own, newer)
+
+
+def test_the_date_columns_migrate_onto_an_old_table():
+    curs = sqlite3.connect(":memory:").cursor()
+    curs.execute("CREATE TABLE sources (source_id INTEGER PRIMARY KEY, name TEXT)")
+    add_source_date_columns(curs)
+    add_source_date_columns(curs)
+    columns = {row[1] for row in curs.execute("PRAGMA table_info(sources)")}
+    assert {"release_date", "errata_date"} <= columns
+
+
+def _web(tmp_path, linked=True):
+    (tmp_path / "NPCs").mkdir()
+    (tmp_path / "Monsters").mkdir()
+    page = tmp_path / "NPCs" / "NPCs.aspx.ID_3673.html"
+    page.write_text("")
+    if linked:
+        (tmp_path / "Monsters" / "Monsters.aspx.ID_4589.html").write_text("")
+    return str(page)
+
+
+def test_supersede_pass_dates_the_linked_page_by_its_first_source(tmp_path, monkeypatch):
+    page = _web(tmp_path)
+    read, compared = [], []
+    monkeypatch.setattr(
+        creatures,
+        "_sourced_struct",
+        lambda path, subtype: read.append(path)
+        or {"sources": [_source("Monster Core 2"), _source("NPC Core")]},
+    )
+    monkeypatch.setattr(
+        creatures, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
+    )
+    struct = {"sources": [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)]}
+    assert creatures.supersede_pass(struct, page, "npc") == NOTE
+    assert read == [str(tmp_path / "Monsters" / "Monsters.aspx.ID_4589.html")]
+    assert compared == [("NPC Core", "Monster Core 2")]
+
+
+def test_supersede_pass_leaves_a_page_without_the_note(tmp_path):
+    assert creatures.supersede_pass({"sources": [_source("Bestiary")]}, "x.html", "npc") is None
+
+
+def test_an_unscraped_linked_page_fails(tmp_path):
+    page = _web(tmp_path, linked=False)
+    struct = {"sources": [_source("NPC Core", NOTE)]}
+    with pytest.raises(AssertionError, match="was not scraped"):
+        creatures.supersede_pass(struct, page, "npc")
+
+
+def _options(tmp_path):
+    return SimpleNamespace(dryrun=False, stdout=False, output=str(tmp_path))
+
+
+def test_a_superseded_page_is_not_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
+    struct = {"name": "Tripkee Scout", "game-obj": "NPCs", "sources": [_source("NPC Core")]}
+    creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", NOTE)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_current_page_is_written_once_per_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(creatures, "prune_usages", lambda struct: None)
+    struct = {
+        "name": "Tripkee Scout",
+        "game-obj": "Monsters",
+        "sources": [_source("Monster Core 2"), _source("NPC Core")],
+    }
+    creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", None)
+    written = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.json"))
+    assert written == [
+        "monsters/monster_core_2/tripkee_scout.json",
+        "monsters/npc_core/tripkee_scout.json",
+    ]
