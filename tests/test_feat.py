@@ -264,10 +264,30 @@ class TestExtractInlineActions:
         assert feat["abilities"][0]["effect"] == "Bang."
         assert "Later prose." in rest
 
-    def test_strike_lines_stay_in_the_text(self):
-        feat, rest = self._run(f"<b>Melee</b> {self._ONE} claw +7, <b>Damage</b> 1d6")
+    def test_a_block_ends_the_action(self):
+        feat, rest = self._run(f"<b>Shot</b> {self._ONE} Bang.<div>Sidebar.</div>")
+        assert feat["abilities"][0]["text"] == "Bang."
+        assert "Sidebar." in rest
+
+    def test_the_feats_special_ends_the_action(self):
+        # Sleepwalker Dedication (Feats 3873): Special follows the action's list
+        feat, rest = self._run(
+            f"<b>Trance</b> {self._ONE} You doze.<ul><li>Calm.</li></ul>"
+            "<b>Special</b> No other dedication."
+        )
+        assert "Special" not in str(feat["abilities"][0])
+        assert "<b>Special</b> No other dedication." in rest
+
+    @pytest.mark.parametrize("strike", ["Melee", "Ranged"])
+    def test_strike_lines_stay_in_the_text(self, strike):
+        feat, rest = self._run(f"<b>{strike}</b> {self._ONE} claw +7, <b>Damage</b> 1d6")
         assert "abilities" not in feat
-        assert "<b>Melee</b>" in rest
+        assert f"<b>{strike}</b>" in rest
+
+    def test_a_lead_inside_a_list_stays_in_the_text(self):
+        feat, rest = self._run(f"<ul><li><b>Shot</b> {self._ONE} Bang.</li></ul>")
+        assert "abilities" not in feat
+        assert "<b>Shot</b>" in rest
 
     def test_a_bold_without_an_action_icon_is_not_an_action(self):
         feat, rest = self._run("<b>Note</b> just prose.")
@@ -668,6 +688,28 @@ class TestFeatExtractPass:
         feat = find_feat(struct)
         assert feat["prerequisite"] == "trained in Nature"
         assert feat["trigger"] == "You fail a check"
+
+    def test_a_granted_actions_fields_stay_off_the_feat(self):
+        # Phoenix's Flight (Feats 7105) lost its own Requirements this way
+        html = (
+            '<b>Source</b> <a href="Sources.aspx?ID=1" game-obj="Sources" aonid="1">'
+            "<i>Core Rulebook pg. 36</i></a><br/>"
+            "<b>Requirements</b> Your familiar is adjacent.<br/>"
+            "<hr/>You gain an action.<br/><br/>"
+            "<b>Blaze</b> <span class='action' title='Single Action'>[one-action]</span> "
+            "<b>Requirements</b> You are a phoenix; <b>Effect</b> Fire."
+        )
+        struct = self._make_struct(html)
+        feat_extract_pass(struct)
+        feat = find_feat(struct)
+        assert feat["requirement"] == "Your familiar is adjacent."
+        assert "effect" not in feat
+        blaze = feat["abilities"][0]
+        assert (blaze["name"], blaze["requirement"], blaze["effect"]) == (
+            "Blaze",
+            "You are a phoenix",
+            "Fire.",
+        )
 
     def test_extracts_action_type(self):
         html = (

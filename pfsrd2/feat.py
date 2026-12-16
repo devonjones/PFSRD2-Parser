@@ -28,6 +28,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    is_action,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
@@ -38,6 +39,7 @@ from universal.utils import (
     extract_pfs_availability,
     extract_pfs_note,
     get_text,
+    has_name,
     next_content_sibling,
     normalize_pfs_to_object,
     remove_empty_fields,
@@ -576,11 +578,14 @@ def _inline_action_lead(node):
     if getattr(node, "name", None) != "b" or get_text(node).strip() in _INLINE_ACTION_SKIP:
         return False
     nxt = next_content_sibling(node)
-    return getattr(nxt, "name", None) == "span" and "action" in nxt.get("class", [])
+    return has_name(nxt, "span") and is_action(nxt)
 
 
 def _ends_inline_action(node):
+    # Special is the feat's own, even straight after an action (Feats 3873)
     if getattr(node, "name", None) in ("div", "h2", "h3", "hr") or _inline_action_lead(node):
+        return True
+    if has_name(node, "b") and get_text(node).strip() == "Special":
         return True
     return getattr(node, "name", None) == "br" and starts_a_blank_line(node)
 
