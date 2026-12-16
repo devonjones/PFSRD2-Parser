@@ -6,6 +6,10 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2.affliction import _extract_sources as affliction_extract_sources
+from pfsrd2.hazard import _extract_sources as hazard_extract_sources
+from pfsrd2.monster_family import monster_family_struct_pass
+from pfsrd2.monster_template import monster_template_struct_pass
 from universal.universal import (
     assert_every_degree_was_modelled,
     degree_effects_for,
@@ -97,6 +101,35 @@ class TestExtractSourcesFromBs:
         )
         with pytest.raises(AssertionError, match="no more than one note"):
             extract_sources_from_bs(bs)
+
+
+TWO_BOOKS = '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>Body'
+
+
+def _section_sources(struct_pass):
+    struct = {"name": "X", "sections": [{"name": "X", "text": TWO_BOOKS, "sections": []}]}
+    struct_pass(struct)
+    return struct["sections"][0]["sources"]
+
+
+def _item_sources(extract):
+    item = {"name": "X"}
+    extract(item, BeautifulSoup(TWO_BOOKS, "html.parser"))
+    return item["sources"]
+
+
+@pytest.mark.parametrize(
+    "sources_of",
+    [
+        lambda: _item_sources(hazard_extract_sources),
+        lambda: _item_sources(affliction_extract_sources),
+        lambda: _section_sources(monster_family_struct_pass),
+        lambda: _section_sources(monster_template_struct_pass),
+    ],
+    ids=["hazard", "affliction", "monster_family", "monster_template"],
+)
+def test_every_caller_keeps_every_book(sources_of):
+    assert [s["name"] for s in sources_of()] == ["Core", "GM Core"]
 
 
 # --- extract_result_blocks ---

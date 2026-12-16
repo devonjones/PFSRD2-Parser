@@ -612,6 +612,11 @@ class TestFeatExtractPass:
         assert sources[1]["errata"]["name"] == "1.1"
         assert all(s["note"]["href"] == "Feats.aspx?ID=5880" for s in sources)
 
+    def test_a_feat_with_no_source_fails(self):
+        struct = self._make_struct("<hr/>You know dwarven lore.")
+        with pytest.raises(AssertionError, match="No sources found for feat"):
+            feat_extract_pass(struct)
+
     def test_extracts_traits(self):
         html = (
             '<span class="trait"><a href="/Traits.aspx?ID=54" game-obj="Traits" aonid="54">Dwarf</a></span>'
