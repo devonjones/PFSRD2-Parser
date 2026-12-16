@@ -647,8 +647,7 @@ def monster_family_db_pass(struct):
 
     The creature_type.family field already has the family name + link with
     aonid (set by creature_stat_block_pass). We use that aonid to look up
-    the full family from the DB, replace the minimal reference, and drop
-    the inline family sections from struct["sections"].
+    the full family from the DB and replace the minimal reference.
 
     Edition matching: prefers the family edition that matches the creature's
     edition, falling back to the other edition if not available.
@@ -673,6 +672,7 @@ def monster_family_db_pass(struct):
         curs = conn.cursor()
         family = _fetch_edition_matched_family(curs, struct, aonid)
     if not family:
+        assert not marked, f"Family {aonid} has a section on the page but is not in pfsrd2.db"
         return
     family.pop("schema_version", None)
     if "link" not in family:
@@ -790,6 +790,7 @@ def restructure_creature_pass(details, subtype, edition):
     # Collect availability across all sections (first non-Standard wins)
     pfs = "Standard"
     for obj in rest:
+        _mark_family_section(obj)
         if "text" in obj:
             bs = BeautifulSoup(obj["text"], "html.parser")
             availability = extract_pfs_availability(bs)
@@ -809,8 +810,6 @@ def restructure_creature_pass(details, subtype, edition):
 
     normalize_pfs_to_object(top)
 
-    for obj in rest:
-        _mark_family_section(obj)
     top["sections"].extend(rest)
     top["edition"] = edition
     return top

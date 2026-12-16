@@ -8,7 +8,12 @@ import sqlite3
 import pytest
 
 import pfsrd2.creatures as creatures
-from pfsrd2.creatures import FAMILY_SECTION_MARK, _mark_family_section, monster_family_db_pass
+from pfsrd2.creatures import (
+    FAMILY_SECTION_MARK,
+    _mark_family_section,
+    monster_family_db_pass,
+    restructure_creature_pass,
+)
 
 
 def _section(name, **extra):
@@ -20,8 +25,7 @@ def _creature(sections, family_aonid=96):
     return {"stat_block": {"creature_type": ct}, "sections": sections}
 
 
-@pytest.fixture
-def family_db(monkeypatch):
+def _family_db(monkeypatch, family):
     monkeypatch.setattr(creatures, "get_db_path", lambda name: name)
     monkeypatch.setattr(
         creatures,
@@ -29,10 +33,13 @@ def family_db(monkeypatch):
         lambda path: contextlib.nullcontext(sqlite3.connect(":memory:")),
     )
     monkeypatch.setattr(
-        creatures,
-        "_fetch_edition_matched_family",
-        lambda curs, struct, aonid: {"name": "Troll", "schema_version": 1},
+        creatures, "_fetch_edition_matched_family", lambda curs, struct, aonid: family
     )
+
+
+@pytest.fixture
+def family_db(monkeypatch):
+    _family_db(monkeypatch, {"name": "Troll", "schema_version": 1})
 
 
 def test_marks_only_a_heading_that_is_one_family_link():
@@ -68,3 +75,46 @@ def test_the_mark_is_stripped_when_there_is_no_family():
     monster_family_db_pass(struct)
     assert struct["sections"] == [family]
     assert FAMILY_SECTION_MARK not in family
+
+
+def test_restructure_marks_the_family_heading():
+    stat_block = {"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []}
+    own = _section('<a aonid="395" game-obj="Monsters">Troll</a>')
+    family = _section('<a aonid="96" game-obj="MonsterFamilies">Troll</a>')
+    restructure_creature_pass([stat_block, own, family], "creature", "legacy")
+    assert family[FAMILY_SECTION_MARK] == 96
+    assert FAMILY_SECTION_MARK not in own
+
+
+def test_two_family_sections_fail():
+    marked = [_section("Troll", **{FAMILY_SECTION_MARK: 96}) for _ in range(2)]
+    with pytest.raises(AssertionError, match="More than one family section"):
+        monster_family_db_pass(_creature(marked))
+
+
+@pytest.mark.parametrize(
+    "struct",
+    [
+        {"sections": []},
+        {
+            "stat_block": {"creature_type": {"family": {"name": "Troll", "link": {}}}},
+            "sections": [],
+        },
+    ],
+    ids=["no stat block", "no family aonid"],
+)
+def test_the_mark_is_stripped_on_early_returns(struct):
+    family = _section("Troll", **{FAMILY_SECTION_MARK: 96})
+    struct["sections"].append(family)
+    monster_family_db_pass(struct)
+    assert struct["sections"] == [family]
+    assert FAMILY_SECTION_MARK not in family
+
+
+def test_a_family_section_whose_family_is_not_in_the_db_fails(monkeypatch):
+    _family_db(monkeypatch, None)
+    family = _section("Troll", **{FAMILY_SECTION_MARK: 96})
+    with pytest.raises(
+        AssertionError, match="Family 96 has a section on the page but is not in pfsrd2.db"
+    ):
+        monster_family_db_pass(_creature([family]))
