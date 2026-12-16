@@ -133,7 +133,8 @@ def get_ogl_license(sources):
 def license_pass(struct, sources=None):
     """The license for struct's sources, or for the given books when content
     printed in other books (a feat's called actions) shares struct's page."""
-    sources = sources or struct["sources"]
+    if sources is None:
+        sources = struct["sources"]
     if "edition" in struct and struct["edition"] == "remastered":
         license = get_orc_license(sources)
     else:

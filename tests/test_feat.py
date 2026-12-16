@@ -1258,7 +1258,7 @@ class TestLicensedBooks:
         struct = {
             "name": "Undead Master Dedication",
             "edition": edition,
-            "sources": [{"name": "Book of the Dead"}, {"name": "Advanced Player's Guide"}],
+            "sources": [{"name": "Book of the Dead"}],
             "feat": {"abilities": [call, {"name": "No Source"}]},
         }
         license_pass(struct, _licensed_books(struct))
