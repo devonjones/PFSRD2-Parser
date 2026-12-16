@@ -553,8 +553,8 @@ CREATURE_TABLE_ALLOWED = [
 ]
 
 # (aonid, ability name) whose labels repeat in one ability and stay in its
-# text, every copy. Shade's Planar Incarnation lists 22 planar variants, each
-# with its own Melee and Damage, as does the legacy Petitioner it remasters;
+# text, every copy. Shade's Planar Incarnation, and the legacy Petitioner's it
+# remasters, list planar variants each with its own Melee and Damage;
 # modelling them is PFSRD2-Parser-te4p.
 CREATURE_REPEATED_LABELS_ALLOWED = {
     (758, "Planar Incarnation"),

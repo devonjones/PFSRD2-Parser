@@ -529,14 +529,11 @@ class TestWiderInlineRefs:
 
 class TestDuplicateLabels:
     def test_a_repeated_label_fails_loudly(self):
-        # extract_bold_fields assigns rather than accumulates, so the second
-        # value silently replaces the first — and a component's HP worn by the
-        # hazard reads as plausible data, not as a failure.
         text = (
             '<b>Source</b> <a game-obj="Sources" aonid="1"><i>Core pg. 1</i></a><br/>'
             "<b>HP</b> 54 (BT 27)<br/><b>HP</b> 30"
         )
-        with pytest.raises(AssertionError, match="appears twice"):
+        with pytest.raises(AssertionError, match="printed 2 times"):
             _parsed(text=text)
 
     def test_the_same_label_on_a_named_part_is_fine(self):
@@ -1442,3 +1439,18 @@ class TestUnboldRoutineLead:
         bs = BeautifulSoup(html, "html.parser")
         _unbold_routine_lead(bs)
         assert str(bs) == html
+
+    def test_a_lead_bold_that_names_no_action_fails(self):
+        bs = BeautifulSoup("<b>Routine</b> <b>Shock</b> It acts.", "html.parser")
+        with pytest.raises(AssertionError, match="not followed by an action"):
+            _unbold_routine_lead(bs)
+
+    def test_the_routine_keeps_its_named_action_through_extraction(self):
+        text = (
+            '<b>Source</b> <a game-obj="Sources" aonid="1"><i>Core pg. 1</i></a><br/>'
+            "<b>Complexity</b> Complex<br/>"
+            "<b>Stealth</b> DC 30<hr/>"
+            "<b>Routine</b> <b>A Voyage Through the Infinite</b> (1 action) Every round."
+        )
+        hazard = _parsed(text=text)
+        assert hazard["routine"].startswith("A Voyage Through the Infinite (1 action)")

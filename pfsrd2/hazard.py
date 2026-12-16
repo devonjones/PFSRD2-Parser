@@ -310,7 +310,6 @@ def hazard_extract_pass(struct):
     _extract_component_durability(hazard, bs)
     _unbold_routine_lead(bs)
     _extract_routine_results(hazard, bs)
-    _assert_no_duplicate_labels(hazard, bs)
     extract_bold_fields(hazard, bs, FIELD_LABELS, decompose=True)
     _extract_abilities(hazard, bs)
     # Links are unwrapped per field AFTER abilities are parsed: universal.ability
@@ -371,7 +370,20 @@ def _unbold_routine_lead(bs):
         if getattr(lead, "name", None) == "b":
             label = get_text(lead).strip()
             if label not in FIELD_LABELS and label not in RESULT_LABELS:
+                assert _names_an_action(
+                    lead.next_sibling
+                ), f"Routine opens with bold {label!r}, which is not followed by an action"
                 lead.unwrap()
+
+
+def _names_an_action(node):
+    """An action follows: an action glyph, or a cost like "(1 action)"."""
+    while isinstance(node, NavigableString) and not node.strip():
+        node = node.next_sibling
+    if isinstance(node, NavigableString):
+        cost = node.strip()
+        return cost.startswith("(") and "action" in cost.split(")")[0]
+    return getattr(node, "name", None) == "span" and "action" in node.get("class", [])
 
 
 def _is_label_bold(node):
@@ -528,27 +540,6 @@ def _extract_routine_results(hazard, bs):
             # Without the call the 57 routine degrees that carry damage stay
             # unmodelled while the identical sentence on an ability does not.
             extract_degree_effects(hazard["routine_results"], owner_name=hazard.get("name"))
-
-
-def _assert_no_duplicate_labels(hazard, bs):
-    """A stat-block label may appear once.
-
-    extract_bold_fields assigns rather than accumulates, so a repeated label
-    means the second value silently replaced the first — and a hazard whose
-    component publishes its own HP and saves ends up wearing them, which reads
-    as plausible data rather than as a failure.
-    """
-    seen = set()
-    for bold in bs.find_all("b"):
-        label = get_text(bold).strip()
-        if label not in FIELD_LABELS:
-            continue
-        assert label not in seen, (
-            f"{label!r} appears twice in the stat block of {hazard.get('name')!r} — the "
-            "second value would silently replace the first; if it belongs to a named "
-            'part, the source should label it as one ("Reflection HP")'
-        )
-        seen.add(label)
 
 
 _ATTACK_TYPES = {"Melee", "Ranged"}

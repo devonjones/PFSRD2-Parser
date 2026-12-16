@@ -1128,11 +1128,8 @@ def extract_bold_fields(
             in the text, every copy, instead of failing. Only for a caller's
             explicit allow-list (CREATURE_REPEATED_LABELS_ALLOWED).
 
-    A label is written once and never empty. A repeat used to overwrite the
-    earlier value and remove both from the text (Shade lost 21 of 22 planar
-    Damage values), and an empty one meant the label's value was elsewhere
-    (PFSRD2-Parser-guzj). A bold inside a <table> is a column header, not a
-    label (Scroungefeather's "Effect" header overwrote its Effect).
+    A label is written once and never empty, and a bold inside a <table> is a
+    column header, not a label.
     """
     found = []
     for bold in bs.find_all("b"):

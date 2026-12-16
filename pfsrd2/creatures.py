@@ -208,12 +208,12 @@ def _parse_creature(filename, options):
     # A superseded page is still parsed and validated, but its game-id never
     # ships, so none of its enrichment rows may stay in the store.
     with enrichment_read_only(bool(newer)):
-        _finish_creature(struct, options, basename)
+        _finish_creature(struct, options)
     _write_unless_superseded(struct, options, basename, newer)
     return struct
 
 
-def _finish_creature(struct, options, basename):
+def _finish_creature(struct, options):
     sidebar_pass(struct)
     elite_pass(struct)
     index_pass(struct, find_stat_block(struct))
@@ -241,7 +241,6 @@ def _finish_creature(struct, options, basename):
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
         struct["sections"] = []
-    basename.split("_")
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")

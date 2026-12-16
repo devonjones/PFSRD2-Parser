@@ -111,6 +111,13 @@ def test_shades_planar_incarnation_keeps_every_damage_in_its_text():
     assert ability["text"].count("Damage") == 2
 
 
+@needs_site
+@pytest.mark.parametrize("page", [758, 4541])
+def test_planar_incarnation_parses_end_to_end(page, tmp_path, monkeypatch):
+    ability = _ability(_parse(page, tmp_path, monkeypatch), "Planar Incarnation")
+    assert ability["text"].count("Damage") > 1
+
+
 @pytest.mark.parametrize("aonid, name", [(4541, "Other"), (1, "Planar Incarnation")])
 def test_a_repeated_damage_outside_the_allow_list_fails(aonid, name):
     with pytest.raises(AssertionError, match="printed 2 times"):
