@@ -1057,10 +1057,15 @@ def recall_knowledge_pass(struct):
             ks.append(k)
         sb["creature_type"]["knowledge"] = ks
 
-    sb = struct["stat_block"]
-    if "sections" in struct:
-        for section in struct["sections"]:
+    def walk(sections):
+        # The block trails the creature's description, so it lands in the last
+        # description subsection when there is one (Campaign Role, a variant
+        # like Gargoyle's Kapoacinth), sometimes two levels down (Sinspawn).
+        for section in sections:
             if "text" in section and section["text"].find("Recall Knowledge -") > -1:
+                assert "knowledge" not in sb["creature_type"], (
+                    f"Recall Knowledge found twice: {section.get('name')}"
+                )
                 bs = BeautifulSoup(section["text"], "html.parser")
                 text_list = []
                 knowledges = []
@@ -1080,6 +1085,10 @@ def recall_knowledge_pass(struct):
                     text_list = text_list[:-1]
                 section["text"] = "<br/>".join(text_list)
                 parse_knowledge(sb, knowledges)
+            walk(section.get("sections", []))
+
+    sb = struct["stat_block"]
+    walk(struct.get("sections", []))
 
 
 def elite_pass(struct):
