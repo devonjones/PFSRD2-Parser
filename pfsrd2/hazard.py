@@ -46,7 +46,7 @@ from universal.universal import (
     entity_pass,
     extract_bold_fields,
     extract_degree_effects,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     extract_span_traits,
     game_id_pass,
     get_links,
@@ -336,9 +336,9 @@ def _extract_sources(hazard, bs):
     """Sources come from the shared extractor, which builds the structured
     dict and removes the nodes; extract_bold_fields would only capture the
     raw HTML."""
-    source = extract_source_from_bs(bs)
-    assert source, f"No source found for hazard {hazard.get('name')!r}"
-    hazard["sources"] = [source]
+    sources = extract_sources_from_bs(bs)
+    assert sources, f"No source found for hazard {hazard.get('name')!r}"
+    hazard["sources"] = sources
 
 
 # What may continue a degree's text. Everything else ends it. An allowlist

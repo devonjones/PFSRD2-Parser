@@ -18,7 +18,7 @@ from pfsrd2.skill import (
     action_extract_pass,
     find_skill,
 )
-from universal.universal import extract_bold_fields, extract_result_blocks, extract_source_from_bs
+from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
 
 
@@ -627,44 +627,6 @@ class TestExtractActionText:
         _extract_action_text(section)
         assert "<span" not in section["text"]
         assert "Content" in section["text"]
-
-
-class TestExtractSourceFromBs:
-    def test_extracts_source_with_link(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 240</a>'
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert "name" in source
-
-    def test_returns_none_when_no_source(self):
-        bs = BeautifulSoup("Just some text", "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is None
-
-    def test_extracts_errata(self):
-        html = (
-            '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a>'
-            '<sup><a href="/Errata.aspx?ID=1">Errata</a></sup>'
-        )
-        bs = BeautifulSoup(html, "html.parser")
-        source = extract_source_from_bs(bs)
-        assert source is not None
-        assert "errata" in source
-
-    def test_removes_source_from_soup(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a> Remaining text'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        remaining = str(bs)
-        assert "Source" not in remaining
-        assert "Remaining text" in remaining
-
-    def test_removes_trailing_br(self):
-        html = '<b>Source</b> <a href="/Sources.aspx?ID=1">Book</a><br/>Text'
-        bs = BeautifulSoup(html, "html.parser")
-        extract_source_from_bs(bs)
-        assert "<br" not in str(bs).split("Text")[0]
 
 
 class TestConvertSkillText:

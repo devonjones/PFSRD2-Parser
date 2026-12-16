@@ -15,6 +15,7 @@ from pfsrd2.spell import (
     _parse_heightened_label,
     _split_on_hr,
     find_spell,
+    spell_struct_pass,
 )
 from universal.universal import extract_result_blocks, handle_alternate_link
 from universal.utils import is_empty, remove_empty_fields
@@ -399,6 +400,29 @@ class TestExtractHeightened:
 
 
 # --- find_spell ---
+
+
+class TestSpellSources:
+    def test_every_book_is_kept(self):
+        # Spells 825 printed only Impossible Lands (PFSRD2-Parser-j2m4)
+        html = (
+            '<b>Source</b> <a href="Sources.aspx?ID=146"><i>Impossible Lands pg. 225</i></a>, '
+            '<a href="Sources.aspx?ID=47"><i>Pathfinder #158: Sixty Feet Under pg. 79</i></a><br/>'
+            "<b>Saving Throw</b> Fortitude<hr/>The creature falls."
+        )
+        spell = {
+            "type": "stat_block_section",
+            "subtype": "spell",
+            "name": "X",
+            "text": html,
+            "sections": [],
+        }
+        spell_struct_pass({"name": "X", "sections": [spell]})
+        assert [s["name"] for s in spell["sources"]] == [
+            "Impossible Lands",
+            "Pathfinder #158: Sixty Feet Under",
+        ]
+        assert spell["saving_throw"] == "Fortitude"
 
 
 class TestFindSpell:

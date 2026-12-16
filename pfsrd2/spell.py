@@ -20,7 +20,7 @@ from universal.universal import (
     entity_pass,
     extract_link,
     extract_result_blocks,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     game_id_pass,
     get_links,
     handle_alternate_link,
@@ -290,11 +290,7 @@ def spell_struct_pass(struct):
     _extract_legacy_marker(bs, struct)
 
     # Extract source
-    source = extract_source_from_bs(bs)
-    if source:
-        spell["sources"] = [source]
-    else:
-        spell["sources"] = []
+    spell["sources"] = extract_sources_from_bs(bs) or []
 
     # Split on <hr> — pre-hr is stats, post-hr is description + heightened
     pre_hr_text = _split_on_hr(bs, before=True)

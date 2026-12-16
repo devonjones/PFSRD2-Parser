@@ -28,7 +28,7 @@ from universal.universal import (
     aon_pass,
     build_object,
     entity_pass,
-    extract_source_from_bs,
+    extract_sources_from_bs,
     game_id_pass,
     get_links,
     handle_alternate_link,
@@ -171,11 +171,11 @@ def monster_template_struct_pass(struct):
         if "text" not in section:
             return None
         bs = BeautifulSoup(section["text"], "html.parser")
-        source = extract_source_from_bs(bs)
-        if not source:
+        sources = extract_sources_from_bs(bs)
+        if not sources:
             return None
         section["text"] = str(bs).strip()
-        return [source]
+        return sources
 
     def _process_sections(sections, top_sources):
         for section in sections:
