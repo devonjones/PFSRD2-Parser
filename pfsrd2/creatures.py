@@ -1063,9 +1063,9 @@ def recall_knowledge_pass(struct):
         # like Gargoyle's Kapoacinth), sometimes two levels down (Sinspawn).
         for section in sections:
             if "text" in section and section["text"].find("Recall Knowledge -") > -1:
-                assert "knowledge" not in sb["creature_type"], (
-                    f"Recall Knowledge found twice: {section.get('name')}"
-                )
+                assert (
+                    "knowledge" not in sb["creature_type"]
+                ), f"Recall Knowledge found twice: {section.get('name')}"
                 bs = BeautifulSoup(section["text"], "html.parser")
                 text_list = []
                 knowledges = []
