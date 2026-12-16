@@ -290,7 +290,8 @@ def spell_struct_pass(struct):
     _extract_legacy_marker(bs, struct)
 
     # Extract source
-    spell["sources"] = extract_sources_from_bs(bs) or []
+    spell["sources"] = extract_sources_from_bs(bs)
+    assert spell["sources"], f"No source found for spell {struct.get('name')!r}"
 
     # Split on <hr> — pre-hr is stats, post-hr is description + heightened
     pre_hr_text = _split_on_hr(bs, before=True)

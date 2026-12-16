@@ -96,9 +96,6 @@ class TestExtractActionType:
             _extract_action_type(feat)
 
 
-# --- extract_sources_from_bs ---
-
-
 class TestExtractBoldFields:
     def test_prerequisites(self):
         html = "<b>Prerequisites</b> trained in Nature"

@@ -593,6 +593,14 @@ class TestExtractActionText:
         _extract_action_text(section)
         assert "source" in section
 
+    def test_two_books_fail(self):
+        section = {
+            "text": '<b>Source</b> <a href="/S">Core pg. 1</a>, <a href="/S">GM Core pg. 2</a><br/>X',
+            "sections": [],
+        }
+        with pytest.raises(AssertionError, match="Skill action cites 2 books"):
+            _extract_action_text(section)
+
     def test_extracts_fields_from_pre_hr(self):
         section = {
             "text": "<b>Requirements</b> You have a shield raised<hr/>Description text",

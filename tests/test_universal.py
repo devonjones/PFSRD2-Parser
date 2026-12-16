@@ -63,6 +63,11 @@ class TestExtractSourcesFromBs:
         with pytest.raises(AssertionError, match="Unparsed source text"):
             extract_sources_from_bs(bs)
 
+    def test_an_unlinked_book_fails(self):
+        bs = BeautifulSoup("<b>Source</b> <i>Core pg. 1</i><br/>", "html.parser")
+        with pytest.raises(AssertionError, match="Unparsed source text"):
+            extract_sources_from_bs(bs)
+
     def test_errata_with_no_book_fails(self):
         bs = BeautifulSoup(
             '<b>Source</b> <a href="/S">Core pg. 1</a>, <sup><a href="/E">1.0</a></sup>'
@@ -71,6 +76,30 @@ class TestExtractSourcesFromBs:
         )
         with pytest.raises(AssertionError, match="Stray errata"):
             extract_sources_from_bs(bs)
+
+    def test_stops_at_hr(self):
+        bs = BeautifulSoup('<b>Source</b> <a href="/S">Core pg. 1</a><hr/>Text', "html.parser")
+        [source] = extract_sources_from_bs(bs)
+        assert source["name"] == "Core"
+        assert str(bs) == "<hr/>Text"
+
+    def test_stops_at_next_label(self):
+        bs = BeautifulSoup(
+            '<b>Source</b> <a href="/S">Core pg. 1</a><b>Archetype</b> Rest', "html.parser"
+        )
+        [source] = extract_sources_from_bs(bs)
+        assert str(bs) == "<b>Archetype</b> Rest"
+
+    def test_two_notes_fail(self):
+        note = '<strong><u><a href="/F">There is a more recent version.</a></u></strong>'
+        bs = BeautifulSoup(
+            f'<b>Source</b> <a href="/S">Core pg. 1</a>; {note}{note}<br/>', "html.parser"
+        )
+        with pytest.raises(AssertionError, match="no more than one note"):
+            extract_sources_from_bs(bs)
+
+
+# --- extract_result_blocks ---
 
 
 class TestExtractResultBlocks:

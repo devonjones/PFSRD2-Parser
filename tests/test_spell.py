@@ -424,6 +424,12 @@ class TestSpellSources:
         ]
         assert spell["saving_throw"] == "Fortitude"
 
+    def test_a_spell_with_no_source_fails(self):
+        spell = {"type": "stat_block_section", "subtype": "spell", "name": "X"}
+        spell.update(text="<b>Saving Throw</b> Fortitude<hr/>Text", sections=[])
+        with pytest.raises(AssertionError, match="No source found for spell"):
+            spell_struct_pass({"name": "X", "sections": [spell]})
+
 
 class TestFindSpell:
     def test_finds_spell_section(self):

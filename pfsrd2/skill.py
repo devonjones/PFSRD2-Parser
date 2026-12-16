@@ -324,7 +324,8 @@ def _extract_action_text(section):
     # Source extraction stays here — skills use singular "source" field
     sources = extract_sources_from_bs(bs)
     if sources:
-        (section["source"],) = sources
+        assert len(sources) == 1, f"Skill action cites {len(sources)} books: {sources}"
+        section["source"] = sources[0]
 
     # Strip action spans — already extracted from name by
     # _extract_action_type_from_name
