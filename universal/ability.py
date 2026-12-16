@@ -223,6 +223,7 @@ def parse_ability_from_html(
     addon_labels=None,
     break_results_on_any_bold=False,
     fxn_post_process=None,
+    allow_repeated_labels=False,
 ):
     """Parse a single ability from its HTML text content.
 
@@ -239,6 +240,7 @@ def parse_ability_from_html(
         addon_labels: custom set of addon labels (uses DEFAULT_ADDON_LABELS if None)
         break_results_on_any_bold: feat-style result extraction
         fxn_post_process: optional function(ability) for post-processing
+        allow_repeated_labels: passed to extract_bold_fields
 
     Returns: ability dict.
     """
@@ -275,7 +277,14 @@ def parse_ability_from_html(
             bs = BeautifulSoup(text, "html.parser")
 
     # Extract bold fields (addons)
-    extract_bold_fields(ability, bs, labels, decompose=True, skip_list_items=True)
+    extract_bold_fields(
+        ability,
+        bs,
+        labels,
+        decompose=True,
+        skip_list_items=True,
+        allow_repeated_labels=allow_repeated_labels,
+    )
     # Also extract Stage N fields
     _extract_stage_fields(ability, bs)
 

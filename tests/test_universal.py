@@ -612,7 +612,7 @@ class TestADegreeStopsAtAParagraphBreak:
         # after the first would be lost.
         # The LAST degree carries a single <br/> mid-content on purpose. Only a
         # DOUBLE break ends a degree, so that sentence must stay. Without it
-        # nothing here reaches _starts_a_blank_line at all, and this test
+        # nothing here reaches starts_a_blank_line at all, and this test
         # passed with that function hardwired to True.
         section, _ = self._blocks(
             "<b>Success</b> Half damage.<br /><b>Failure</b> The creature takes"
@@ -1214,3 +1214,42 @@ class TestExtractBoldFieldsSkipListItems:
             section, BeautifulSoup(self._HTML, "html.parser"), {"Trigger", "Effect"}
         )
         assert section["effect"] == "Bite."
+
+
+class TestExtractBoldFieldsGuards:
+    """A label is written once, never empty, and never read from a table."""
+
+    def test_a_repeated_label_fails(self):
+        bs = BeautifulSoup("<b>Damage</b> 1d8 slashing <b>Damage</b> 1d8 fire", "html.parser")
+        with pytest.raises(AssertionError, match="printed 2 times"):
+            extract_bold_fields({}, bs, {"Damage"}, decompose=True)
+
+    def test_an_allowed_repeat_stays_in_the_text(self):
+        html = "<b>Damage</b> 1d8 slashing <b>Damage</b> 1d8 fire"
+        bs = BeautifulSoup(html, "html.parser")
+        section = {}
+        extract_bold_fields(section, bs, {"Damage"}, decompose=True, allow_repeated_labels=True)
+        assert section == {}
+        assert str(bs) == html
+
+    def test_an_empty_label_fails(self):
+        bs = BeautifulSoup("<b>Reset</b> <b>Recovery</b> regains 30 HP", "html.parser")
+        with pytest.raises(AssertionError, match="has no value"):
+            extract_bold_fields({}, bs, {"Reset"}, decompose=True)
+
+    def test_a_label_never_overwrites_an_existing_key(self):
+        bs = BeautifulSoup("<b>Effect</b> new", "html.parser")
+        with pytest.raises(AssertionError, match="would overwrite"):
+            extract_bold_fields({"effect": "old"}, bs, {"Effect"}, decompose=True)
+
+    def test_a_table_header_is_not_a_label(self):
+        # Scroungefeather: the Effect column header overwrote the real Effect.
+        html = (
+            "<b>Effect</b> It grabs an item."
+            "<table><tr><td><b>d4</b></td><td><b>Effect</b></td></tr></table>"
+        )
+        bs = BeautifulSoup(html, "html.parser")
+        section = {}
+        extract_bold_fields(section, bs, {"Effect"}, decompose=True)
+        assert section["effect"].startswith("It grabs an item.<table>")
+        assert "<b>Effect</b></td>" in section["effect"]

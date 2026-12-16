@@ -28,6 +28,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    is_action,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
@@ -38,9 +39,12 @@ from universal.utils import (
     extract_pfs_availability,
     extract_pfs_note,
     get_text,
+    has_name,
+    next_content_sibling,
     normalize_pfs_to_object,
     remove_empty_fields,
     sidebar_filter,
+    starts_a_blank_line,
     strip_block_tags,
 )
 
@@ -329,6 +333,10 @@ def feat_extract_pass(struct):
     # into separate sections by parse_universal
     _extract_trailing_sections(struct, bs)
 
+    # 6b. Actions the feat grants inline carry their own Trigger, Effect and
+    # so on, which must not land on the feat
+    _extract_inline_actions(feat, bs)
+
     # 7. Extract result blocks from remaining text
     extract_result_blocks(feat, bs, break_on_any_bold=True)
 
@@ -521,7 +529,7 @@ _FEAT_BOLD_LABELS = {
 def _extract_bold_fields_from_bs(section, bs):
     """Extract bold-labeled fields from a BS object, removing them in place."""
     _extract_archetypes(section, bs)
-    extract_bold_fields(section, bs, _FEAT_BOLD_LABELS, decompose=True)
+    extract_bold_fields(section, bs, _FEAT_BOLD_LABELS, decompose=True, skip_list_items=True)
 
 
 def _extract_trailing_sections(struct, bs):
@@ -559,6 +567,47 @@ def _extract_trailing_sections(struct, bs):
     # Remove any remaining trait-entry divs
     for div in list(bs.find_all("div", {"class": "trait-entry"})):
         div.extract()
+
+
+# A bold before an action icon is an action the feat grants, except a strike
+# line in a companion's stat block, which stays in the feat's text.
+_INLINE_ACTION_SKIP = {"Melee", "Ranged"}
+
+
+def _inline_action_lead(node):
+    if getattr(node, "name", None) != "b" or get_text(node).strip() in _INLINE_ACTION_SKIP:
+        return False
+    nxt = next_content_sibling(node)
+    return has_name(nxt, "span") and is_action(nxt)
+
+
+def _ends_inline_action(node):
+    # Special is the feat's own, even straight after an action (Feats 3873)
+    if getattr(node, "name", None) in ("div", "h2", "h3", "hr") or _inline_action_lead(node):
+        return True
+    if has_name(node, "b") and get_text(node).strip() == "Special":
+        return True
+    return getattr(node, "name", None) == "br" and starts_a_blank_line(node)
+
+
+def _extract_inline_actions(feat, bs):
+    """Move each inline granted action, from its bold name to the next blank
+    line, block, action or feat-level Special, out of the feat's text into
+    its abilities."""
+    for lead in [b for b in bs.find_all("b", recursive=False) if _inline_action_lead(b)]:
+        nodes = []
+        node = lead.next_sibling
+        while node is not None and not _ends_inline_action(node):
+            nodes.append(node)
+            node = node.next_sibling
+        name = get_text(lead).strip()
+        html = "".join(str(n) for n in nodes)
+        for n in [lead, *nodes]:
+            n.extract()
+        ability = parse_ability_from_html(
+            name, html, ability_type="called", addon_labels=_FEAT_BOLD_LABELS
+        )
+        feat.setdefault("abilities", []).append(ability)
 
 
 def _extract_called_actions(struct):

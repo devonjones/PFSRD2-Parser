@@ -16,6 +16,7 @@ from pfsrd2.hazard import (
     _looks_like_traits,
     _parse_defenses,
     _structure_fields,
+    _unbold_routine_lead,
     _unwrap_inline_refs,
     hazard_extract_pass,
     restructure_hazard_pass,
@@ -528,14 +529,11 @@ class TestWiderInlineRefs:
 
 class TestDuplicateLabels:
     def test_a_repeated_label_fails_loudly(self):
-        # extract_bold_fields assigns rather than accumulates, so the second
-        # value silently replaces the first — and a component's HP worn by the
-        # hazard reads as plausible data, not as a failure.
         text = (
             '<b>Source</b> <a game-obj="Sources" aonid="1"><i>Core pg. 1</i></a><br/>'
             "<b>HP</b> 54 (BT 27)<br/><b>HP</b> 30"
         )
-        with pytest.raises(AssertionError, match="appears twice"):
+        with pytest.raises(AssertionError, match="printed 2 times"):
             _parsed(text=text)
 
     def test_the_same_label_on_a_named_part_is_fine(self):
@@ -1416,3 +1414,46 @@ class TestDegreeRunTerminators:
                 "<br/><b>Failure</b> ;"
                 "<br/><b>Critical Failure</b> Full damage."
             )
+
+
+class TestUnboldRoutineLead:
+    """Hazards 622: a Routine whose value opens with its action's bold name."""
+
+    def test_the_falling_stars_memories_routine_keeps_its_name_as_text(self):
+        bs = BeautifulSoup(
+            "<b>Routine</b> <b>A Voyage Through the Infinite</b> (1 action) Every round",
+            "html.parser",
+        )
+        _unbold_routine_lead(bs)
+        assert str(bs) == "<b>Routine</b> A Voyage Through the Infinite (1 action) Every round"
+
+    @pytest.mark.parametrize("label", ["Reset", "Critical Success"])
+    def test_a_label_after_routine_stays_a_label(self, label):
+        html = f"<b>Routine</b> <b>{label}</b> x"
+        bs = BeautifulSoup(html, "html.parser")
+        _unbold_routine_lead(bs)
+        assert str(bs) == html
+
+    def test_a_bold_later_in_the_routine_is_left_alone(self):
+        html = "<b>Routine</b> (1 action) It acts. <b>Shock</b> x"
+        bs = BeautifulSoup(html, "html.parser")
+        _unbold_routine_lead(bs)
+        assert str(bs) == html
+
+    @pytest.mark.parametrize(
+        "after", ["It acts.", "(once per round) It acts.", "1 action) It acts."]
+    )
+    def test_a_lead_bold_that_names_no_action_fails(self, after):
+        bs = BeautifulSoup(f"<b>Routine</b> <b>Shock</b> {after}", "html.parser")
+        with pytest.raises(AssertionError, match="not followed by an action"):
+            _unbold_routine_lead(bs)
+
+    def test_the_routine_keeps_its_named_action_through_extraction(self):
+        text = (
+            '<b>Source</b> <a game-obj="Sources" aonid="1"><i>Core pg. 1</i></a><br/>'
+            "<b>Complexity</b> Complex<br/>"
+            "<b>Stealth</b> DC 30<hr/>"
+            "<b>Routine</b> <b>A Voyage Through the Infinite</b> (1 action) Every round."
+        )
+        hazard = _parsed(text=text)
+        assert hazard["routine"].startswith("A Voyage Through the Infinite (1 action)")

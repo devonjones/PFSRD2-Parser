@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 import pfsrd2.constants as constants
 import pfsrd2.creatures as creatures
 from pfsrd2.creatures import (
+    _apply_addons,
     _consume_addon_sections,
     _content_filter,
     _creature_handle_value,
@@ -463,14 +464,25 @@ class TestTakeActionGlyph:
 class TestConsumeAddonSections:
     """PFSRD2-Parser-0yc6: the lookahead claims every label in CREATURE_ABILITY_ADDON_NAMES."""
 
-    def test_every_constant_label_is_claimed(self):
-        sections = [
-            (label, "60 feet" if label == "Range" else "x", None, None)
-            for label in constants.CREATURE_ABILITY_ADDON_NAMES
-        ]
-        sections.append(("Bite", "next ability", None, None))
+    @pytest.mark.parametrize("label", constants.CREATURE_ABILITY_ADDON_NAMES)
+    def test_every_constant_label_is_claimed(self, label):
+        value = "60 feet" if label == "Range" else "x"
+        sections = [(label, value, None, None), ("Bite", "next ability", None, None)]
         _consume_addon_sections(sections)
         assert sections == [("Bite", "next ability", None, None)]
+
+    def test_a_label_printed_twice_fails(self):
+        sections = [("Requirement", "a", None, None), ("Requirements", "b", None, None)]
+        with pytest.raises(AssertionError, match="printed twice"):
+            _consume_addon_sections(sections)
+
+    def test_an_empty_label_fails(self):
+        with pytest.raises(AssertionError, match="has no value"):
+            _consume_addon_sections([("Trigger", " ;", None, None)])
+
+    def test_an_addon_never_overwrites_the_ability(self):
+        with pytest.raises(AssertionError, match="would overwrite"):
+            _apply_addons({"name": "Bite", "effect": "old"}, {"effect": ("new", [])})
 
     def test_range_is_structured(self):
         sections = [("Range", "60 feet;", None, None)]

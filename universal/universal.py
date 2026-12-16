@@ -1,5 +1,6 @@
 import re
 import sys
+from collections import Counter
 from hashlib import md5
 from pprint import pprint
 from urllib.parse import parse_qs, urlparse
@@ -1093,7 +1094,14 @@ _KEY_OVERRIDES = {
 
 
 def extract_bold_fields(
-    section, bs, labels, *, decompose=False, stop_at_br=False, skip_list_items=False
+    section,
+    bs,
+    labels,
+    *,
+    decompose=False,
+    stop_at_br=False,
+    skip_list_items=False,
+    allow_repeated_labels=False,
 ):
     """Extract bold-labeled fields from a BeautifulSoup object.
 
@@ -1116,12 +1124,27 @@ def extract_bold_fields(
         skip_list_items: If True, leave labels inside an <li> alone: in a list
             of option abilities each option's Trigger or Effect is its own,
             not the parent's (Greater Barghest Mutations, PFSRD2-Parser-dqhe).
+        allow_repeated_labels: If True, a label printed more than once is left
+            in the text, every copy, instead of failing. Only for a caller's
+            explicit allow-list (CREATURE_REPEATED_LABELS_ALLOWED).
+
+    A label is written once and never empty, and a bold inside a <table> is a
+    column header, not a label.
     """
-    for bold in list(bs.find_all("b")):
+    found = []
+    for bold in bs.find_all("b"):
         label = get_text(bold).strip()
         if label not in labels:
             continue
         if skip_list_items and bold.find_parent("li"):
+            continue
+        if bold.find_parent("table"):
+            continue
+        found.append((bold, label))
+    counts = Counter(label for _, label in found)
+    for bold, label in found:
+        if counts[label] > 1:
+            assert allow_repeated_labels, f"{label!r} is printed {counts[label]} times in one block"
             continue
         # The third and last inlined copy of the walk. It was byte-for-byte
         # the loop _extract_stage_fields lost, including the `while node:`
@@ -1135,6 +1158,8 @@ def extract_bold_fields(
             value = value[:-1].strip()
         key = label.lower().replace(" ", "_")
         key = _KEY_OVERRIDES.get(key, key)
+        assert value, f"{label!r} has no value"
+        assert key not in section, f"{label!r} would overwrite {section[key]!r}"
         section[key] = value
         if decompose:
             for n in nodes_to_remove:

@@ -66,6 +66,7 @@ from universal.utils import (
     flatten_fields,
     get_text,
     handle_trait_value,
+    next_content_sibling,
     nodes_after,
     normalize_pfs_to_object,
     parse_defense_line,
@@ -308,8 +309,8 @@ def hazard_extract_pass(struct):
     # Fields first: the ability grab takes everything from the first non-field
     # bold onward, so a trailing Reset would be swallowed into the last ability.
     _extract_component_durability(hazard, bs)
+    _unbold_routine_lead(bs)
     _extract_routine_results(hazard, bs)
-    _assert_no_duplicate_labels(hazard, bs)
     extract_bold_fields(hazard, bs, FIELD_LABELS, decompose=True)
     _extract_abilities(hazard, bs)
     # Links are unwrapped per field AFTER abilities are parsed: universal.ability
@@ -351,6 +352,31 @@ def _continues_a_degree(node):
     if isinstance(node, NavigableString):
         return True
     return node.name in _INLINE_TAGS
+
+
+def _unbold_routine_lead(bs):
+    """A Routine whose value opens with a bold action name keeps the name as text.
+
+    Hazards 622, A Falling Star's Memories: <b>Routine</b> <b>A Voyage Through
+    the Infinite</b> (1 action) Every round... The name is the routine's own,
+    not a field or an ability; left bold it ends the Routine's value before it
+    starts. The print is unverified: AP #219 is not in the corpus.
+    """
+    for bold in bs.find_all("b"):
+        if get_text(bold).strip() != "Routine":
+            continue
+        lead = next_content_sibling(bold)
+        if getattr(lead, "name", None) != "b":
+            continue
+        label = get_text(lead).strip()
+        if label in FIELD_LABELS or label in RESULT_LABELS:
+            continue
+        cost = lead.next_sibling
+        cost = cost.strip() if isinstance(cost, NavigableString) else ""
+        assert (
+            cost.startswith("(") and "action" in cost.split(")")[0]
+        ), f"Routine opens with bold {label!r}, which is not followed by an action cost"
+        lead.unwrap()
 
 
 def _is_label_bold(node):
@@ -507,27 +533,6 @@ def _extract_routine_results(hazard, bs):
             # Without the call the 57 routine degrees that carry damage stay
             # unmodelled while the identical sentence on an ability does not.
             extract_degree_effects(hazard["routine_results"], owner_name=hazard.get("name"))
-
-
-def _assert_no_duplicate_labels(hazard, bs):
-    """A stat-block label may appear once.
-
-    extract_bold_fields assigns rather than accumulates, so a repeated label
-    means the second value silently replaced the first — and a hazard whose
-    component publishes its own HP and saves ends up wearing them, which reads
-    as plausible data rather than as a failure.
-    """
-    seen = set()
-    for bold in bs.find_all("b"):
-        label = get_text(bold).strip()
-        if label not in FIELD_LABELS:
-            continue
-        assert label not in seen, (
-            f"{label!r} appears twice in the stat block of {hazard.get('name')!r} — the "
-            "second value would silently replace the first; if it belongs to a named "
-            'part, the source should label it as one ("Reflection HP")'
-        )
-        seen.add(label)
 
 
 _ATTACK_TYPES = {"Melee", "Ranged"}
