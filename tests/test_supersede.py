@@ -2,14 +2,17 @@
 
 import contextlib
 import sqlite3
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
 import pfsrd2.creatures as creatures
 import universal.supersede as supersede
-from pfsrd2.sql import dict_factory
+from pfsrd2.sql import create_db_v_12, dict_factory
+from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 from pfsrd2.sql.sources import add_source_date_columns, create_sources_table, insert_source
+from tests.test_dryrun_enrichment_read_only import _SITE, _rows, needs_site
 from universal.supersede import (
     assert_printed_earlier,
     effective_date,
@@ -48,6 +51,7 @@ def books(monkeypatch):
         _book("Monster Core 2", "2025-11-05"),
         _book("Bestiary 2", "2020-05-27", errata="2021-02-27"),
         _book("Twin", "2025-11-05"),
+        _book("Raw Text", "November 2025"),
         {"game-id": "Undated", "name": "Undated", "license": {}},
     ):
         insert_source(curs, book)
@@ -78,14 +82,19 @@ def test_two_more_recent_versions_fail():
 
 
 def test_an_errata_date_later_than_release_counts(books):
-    assert effective_date(books.cursor(), "Bestiary 2") == "2021-02-27"
-    assert effective_date(books.cursor(), "NPC Core") == "2025-02-26"
+    assert effective_date(books.cursor(), "Bestiary 2") == date(2021, 2, 27)
+    assert effective_date(books.cursor(), "NPC Core") == date(2025, 2, 26)
 
 
 @pytest.mark.parametrize("name", ["Undated", "Not A Book"])
 def test_a_missing_date_fails(books, name):
     with pytest.raises(AssertionError, match="No release date"):
         effective_date(books.cursor(), name)
+
+
+def test_a_date_that_is_not_iso_fails(books):
+    with pytest.raises(ValueError):
+        effective_date(books.cursor(), "Raw Text")
 
 
 def test_an_older_book_passes(books):
@@ -102,13 +111,21 @@ def test_a_tie_or_an_inverted_order_fails(books, own, newer):
         assert_printed_earlier(own, newer)
 
 
-def test_the_date_columns_migrate_onto_an_old_table():
-    curs = sqlite3.connect(":memory:").cursor()
+def test_migration_12_adds_the_date_columns_to_an_old_table():
+    conn = sqlite3.connect(":memory:")
+    curs = conn.cursor()
+    curs.execute("CREATE TABLE database_version (version TEXT)")
     curs.execute("CREATE TABLE sources (source_id INTEGER PRIMARY KEY, name TEXT)")
-    add_source_date_columns(curs)
-    add_source_date_columns(curs)
+    assert create_db_v_12(conn, curs, 11) == 12
     columns = {row[1] for row in curs.execute("PRAGMA table_info(sources)")}
     assert {"release_date", "errata_date"} <= columns
+    assert curs.execute("SELECT MAX(version) FROM database_version").fetchone()[0] == "12"
+
+
+def test_the_date_columns_are_not_added_twice():
+    curs = sqlite3.connect(":memory:").cursor()
+    create_sources_table(curs)
+    add_source_date_columns(curs)
 
 
 def _web(tmp_path, linked=True):
@@ -171,6 +188,44 @@ def test_a_current_page_is_written_once_per_source(tmp_path, monkeypatch):
     creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", None)
     written = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.json"))
     assert written == [
+        "monsters/monster_core_2/tripkee_scout.json",
+        "monsters/npc_core/tripkee_scout.json",
+    ]
+
+
+@pytest.fixture
+def enrichment(tmp_path, monkeypatch):
+    path = str(tmp_path / "enrichment.db")
+    monkeypatch.setenv(DB_PATH_ENV_VAR, path)
+    get_enrichment_db_connection().close()
+    return path
+
+
+def _site_options(tmp_path, subtype):
+    return SimpleNamespace(
+        stdout=False, dryrun=False, skip_schema=True, subtype=subtype, output=str(tmp_path)
+    )
+
+
+_OLD_NPC = _SITE / "NPCs" / "NPCs.aspx.ID_3673.html"
+_NEWER = _SITE / "Monsters" / "Monsters.aspx.ID_4589.html"
+
+
+@needs_site
+def test_a_superseded_page_is_parsed_but_writes_no_file_and_no_enrichment(enrichment, tmp_path):
+    before = _rows(enrichment)
+    struct = creatures.parse_creature(str(_OLD_NPC), _site_options(tmp_path / "out", "npc"))
+    assert struct["aonid"] == 3673
+    assert not list((tmp_path / "out").rglob("*.json"))
+    assert _rows(enrichment) == before
+
+
+@needs_site
+def test_the_page_that_supersedes_it_is_written(enrichment, tmp_path):
+    creatures.parse_creature(str(_NEWER), _site_options(tmp_path / "out", "creature"))
+    assert sorted(
+        p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.json")
+    ) == [
         "monsters/monster_core_2/tripkee_scout.json",
         "monsters/npc_core/tripkee_scout.json",
     ]
