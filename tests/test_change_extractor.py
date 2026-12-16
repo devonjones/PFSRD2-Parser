@@ -1350,6 +1350,14 @@ class TestStrikeTraitRouting:
         names = [e["item"]["name"] for e in effects]
         assert names == ["Magical", "Force", "Finesse"]
 
+    def test_an_unknown_strike_trait_goes_to_review(self, monkeypatch):
+        def unknown(name):
+            raise change_extractor.TraitLookupError(name)
+
+        monkeypatch.setattr(change_extractor, "_trait_item", unknown)
+        with pytest.raises(change_extractor.TraitLookupError):
+            _build_trait_effects("Their Strikes gain the shiny trait.")
+
     def test_swallowed_sentence_words_rejected(self):
         effects = _build_trait_effects("The creature's Strikes gain the magical trait.")
         names = [e["item"]["name"] for e in effects]

@@ -25,6 +25,16 @@ def strip_nested_metadata(db_obj, expected_version):
     del db_obj["schema_version"]
 
 
+def _replace_trait(parent, trait, db_trait):
+    if isinstance(parent, list):
+        parent[parent.index(trait)] = db_trait
+        return
+    # A change's add_item holds its trait as the value of "item".
+    keys = [k for k, v in parent.items() if v is trait]
+    assert len(keys) == 1, parent
+    parent[keys[0]] = db_trait
+
+
 def trait_db_pass(struct, pre_process=None):
     """Enrich minimal trait objects with full trait data from database.
 
@@ -85,13 +95,7 @@ def trait_db_pass(struct, pre_process=None):
         if "aonid" in db_trait:
             del db_trait["aonid"]
         strip_nested_metadata(db_trait, EXPECTED_TRAIT_SCHEMA_VERSION)
-        if isinstance(parent, list):
-            parent[parent.index(trait)] = db_trait
-            return
-        # A change's add_item holds its trait as the value of "item".
-        keys = [k for k, v in parent.items() if v is trait]
-        assert len(keys) == 1, parent
-        parent[keys[0]] = db_trait
+        _replace_trait(parent, trait, db_trait)
 
     db_path = get_db_path("pfsrd2.db")
     with get_db_connection(db_path) as conn:

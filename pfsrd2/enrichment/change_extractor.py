@@ -136,7 +136,7 @@ _RARITY_TRAITS = frozenset({"common", "uncommon", "rare", "unique"})
 def _trait_item(name):
     """Full canonical trait object for a trait add, badge array or attack.
 
-    Both hold definitions/trait. The badge array ($.creature_type.traits) holds full trait objects and
+    The badge array ($.creature_type.traits) holds full trait objects and
     the display layers call trait.classes.includes(...) unconditionally —
     a name-only badge crashes rendering. Mirrors the creature parser's
     _creature_handle_alignment: traits DB blob, aonid stripped, metadata
