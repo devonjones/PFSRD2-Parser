@@ -19,6 +19,7 @@ from pfsrd2.feat import (
     _parse_called_action,
     _promote_feat_fields,
     feat_extract_pass,
+    feat_license_pass,
     feat_link_pass,
     find_feat,
     restructure_feat_pass,
@@ -1265,9 +1266,10 @@ class TestLicensedBooks:
         for kind in ("ogl", "orc"):
             monkeypatch.setattr(
                 f"pfsrd2.license.get_{kind}_license",
-                lambda sources, kind=kind: built.setdefault(kind, [s["name"] for s in sources]),
+                lambda sources, kind=kind: built.setdefault(kind, [s["name"] for s in sources])
+                and {"sections": []},
             )
-        license_pass(struct, _licensed_books(struct))
+        feat_license_pass(struct)
         kind = "orc" if edition == "remastered" else "ogl"
         assert built == {kind: ["Book of the Dead", "Advanced Player's Guide"]}
 
@@ -1283,3 +1285,10 @@ class TestLicensedBooks:
             "feat": {"abilities": [{"sources": [{"name": "Core Rulebook"}]}]},
         }
         assert _licensed_books(struct) == books
+
+
+def test_license_pass_licenses_an_explicit_empty_book_list_as_given(monkeypatch):
+    seen = []
+    monkeypatch.setattr("pfsrd2.license.get_ogl_license", lambda sources: seen.append(sources))
+    license_pass({"sources": [{"name": "Core Rulebook"}]}, [])
+    assert seen == [[]]

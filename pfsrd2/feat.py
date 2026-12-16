@@ -108,8 +108,7 @@ def _feat_struct(filename, options):
     game_id_pass(struct)
     feat_cleanup_pass(struct)
     trait_db_pass(struct)
-    license_pass(struct, _licensed_books(struct))
-    license_consolidation_pass(struct)
+    feat_license_pass(struct)
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
@@ -828,6 +827,11 @@ def _convert_feat_text(feat):
         feat["text"] = md(cleaned)
     else:
         del feat["text"]
+
+
+def feat_license_pass(struct):
+    license_pass(struct, _licensed_books(struct))
+    license_consolidation_pass(struct)
 
 
 def _licensed_books(struct):
