@@ -23,7 +23,7 @@ from pfsrd2.feat import (
     find_feat,
     restructure_feat_pass,
 )
-from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.license import license_pass
 from tests.test_universal import FEAT_1167_SOURCE
 from universal.universal import extract_result_blocks
 
@@ -1252,7 +1252,7 @@ class TestCleanHtmlFields:
 
 class TestLicensedBooks:
     @pytest.mark.parametrize("edition", ["legacy", "remastered"])
-    def test_a_called_action_from_another_book_joins_the_license(self, edition):
+    def test_a_called_action_from_another_book_joins_the_license(self, edition, monkeypatch):
         # Undead Master Dedication, Feats 3492 (PFSRD2-Parser-4cac)
         call = {"name": "Call Companion", "sources": [{"name": "Advanced Player's Guide"}]}
         struct = {
@@ -1261,10 +1261,15 @@ class TestLicensedBooks:
             "sources": [{"name": "Book of the Dead"}],
             "feat": {"abilities": [call, {"name": "No Source"}]},
         }
+        built = {}
+        for kind in ("ogl", "orc"):
+            monkeypatch.setattr(
+                f"pfsrd2.license.get_{kind}_license",
+                lambda sources, kind=kind: built.setdefault(kind, [s["name"] for s in sources]),
+            )
         license_pass(struct, _licensed_books(struct))
-        license_consolidation_pass(struct)
-        names = [s["name"] for s in _license_sections(struct["license"])]
-        assert names == ["Book of the Dead", "Advanced Player's Guide"]
+        kind = "orc" if edition == "remastered" else "ogl"
+        assert built == {kind: ["Book of the Dead", "Advanced Player's Guide"]}
 
     def test_the_feats_own_books_are_kept_as_cited(self):
         # Counterspell, Feats 633, cites Core Rulebook twice
@@ -1278,10 +1283,3 @@ class TestLicensedBooks:
             "feat": {"abilities": [{"sources": [{"name": "Core Rulebook"}]}]},
         }
         assert _licensed_books(struct) == books
-
-
-def _license_sections(license):
-    # OGL lists the books directly; ORC lists them under its first section
-    if license["sections"] and "sections" in license["sections"][0]:
-        return license["sections"][0]["sections"]
-    return license["sections"]
