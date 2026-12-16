@@ -1,5 +1,4 @@
 import glob
-import json
 import os
 import re
 import sys
@@ -11,9 +10,9 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
-from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.markdown import md
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -53,6 +52,15 @@ def parse_feat(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    struct = _feat_struct(filename, options)
+    newer = supersede_pass(struct, filename, lambda path: _feat_struct(path, options))
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
+    return struct
+
+
+def _feat_struct(filename, options):
+    """Every pass up to a validated feat; parse_feat decides whether to write it."""
+    basename = os.path.basename(filename)
     details = parse_universal(
         filename,
         max_title=4,
@@ -107,14 +115,7 @@ def parse_feat(filename, options):
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "feat.schema.json")
-    if not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_feat(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
 
 
 def _content_filter(soup):
@@ -848,15 +849,3 @@ def _clean_html_fields(struct):
             del section["html"]
         if "sections" in section:
             _clean_html_fields(section)
-
-
-def write_feat(jsondir, struct, source):
-    print("{} ({}): {}".format(struct["game-obj"], source, struct["name"]))
-    filename = create_feat_filename(jsondir, struct)
-    with open(filename, "w") as fp:
-        json.dump(struct, fp, indent=2, sort_keys=True)
-
-
-def create_feat_filename(jsondir, struct):
-    title = jsondir + "/" + char_replace(struct["name"]) + ".json"
-    return os.path.abspath(title)

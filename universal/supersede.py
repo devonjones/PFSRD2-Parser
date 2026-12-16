@@ -5,12 +5,99 @@ of this ...", linking the newer page. The newer page is not always the higher
 aonid (Vargouille 2477 links 2186), so the books' dates decide, not the ids.
 """
 
+import json
+import os
+import sys
 from datetime import date
 
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.sources import fetch_source_by_name
+from universal.creatures import create_creature_filename, write_creature
+from universal.files import char_replace, makedirs
 
 MORE_RECENT = "more recent version"
+
+
+def supersede_pass(struct, filename, fxn_newer_struct):
+    """The newer page's link when AoN calls this page an older printing, else None.
+
+    A pair stands only if the link, the dates and the editions agree
+    (PFSRD2-Parser-jdit). When both pages cite the same books, in any order,
+    neither is a newer printing and AoN's link is the only signal, so no date is
+    compared. Otherwise this page's first-cited book must be dated before the
+    newer page's. Either way, a remastered page is never superseded by a legacy
+    one. fxn_newer_struct(path) returns the newer page's struct, with its sources
+    and edition, without running this pass on it.
+    """
+    newer = more_recent_link(struct["sources"])
+    if not newer:
+        return None
+    other = fxn_newer_struct(newer_page_path(filename, newer))
+    if cited_books(struct["sources"]) != cited_books(other["sources"]):
+        assert_printed_earlier(struct["sources"][0]["name"], other["sources"][0]["name"])
+    assert_edition_agrees(struct["edition"], other["edition"])
+    return newer
+
+
+def cited_books(sources):
+    """The books a page cites, as a set: order and repeats carry no date."""
+    return {source["name"] for source in sources}
+
+
+def write_unless_superseded(struct, options, basename, newer, subdir):
+    """Write the page once per source; a superseded page writes nothing.
+
+    A superseded page also removes the files it wrote on earlier runs: nothing
+    rewrites them, so they would go stale. A file another page wrote at the
+    same path (its aonid differs) is the newer page's or an unrelated page's,
+    and stays.
+    """
+    if options.dryrun:
+        if options.stdout:
+            print(json.dumps(struct, indent=2, sort_keys=True))
+        return
+    if newer:
+        announce_superseded(basename, newer)
+    for source in struct["sources"]:
+        name = char_replace(source["name"])
+        if newer:
+            jsondir = os.path.abspath(f"{options.output}/{char_replace(subdir)}/{name}")
+            _remove_own_output(create_creature_filename(jsondir, struct), struct)
+        else:
+            write_creature(makedirs(options.output, subdir, name), struct, name)
+
+
+def _remove_own_output(path, struct):
+    if not os.path.exists(path):
+        return
+    with open(path) as fp:
+        if json.load(fp).get("aonid") != struct["aonid"]:
+            return
+    os.remove(path)
+    sys.stderr.write(f"{path}: removed, written by this page before it was superseded\n")
+
+
+def announce_superseded(basename, newer):
+    """Say on stderr which page a skipped write defers to."""
+    sys.stderr.write(f"{basename}: superseded by {newer['game-obj']} {newer['aonid']}\n")
+
+
+def newer_page_path(filename, newer):
+    """The scraped page a 'more recent version' link names, next to filename's directory."""
+    web_dir = os.path.dirname(os.path.dirname(os.path.abspath(filename)))
+    obj = newer["game-obj"]
+    stem = f"{web_dir}/{obj}/{obj}.aspx.ID_{newer['aonid']}"
+    # Feats and Spells pages are saved without an extension; the rest end in .html.
+    paths = [p for p in (f"{stem}.html", stem) if os.path.exists(p)]
+    assert paths, f"The more recent version {stem}.html was not scraped"
+    return paths[0]
+
+
+def assert_edition_agrees(own_edition, newer_edition):
+    """Fail if AoN calls a legacy page the more recent version of a remastered one."""
+    assert not (
+        own_edition == "remastered" and newer_edition == "legacy"
+    ), "AoN calls a legacy page the more recent version of a remastered one"
 
 
 def more_recent_link(sources):

@@ -1,6 +1,8 @@
 """The most recent printing wins (PFSRD2-Parser-0o6y)."""
 
 import contextlib
+import importlib
+import json
 import sqlite3
 from datetime import date
 from types import SimpleNamespace
@@ -138,33 +140,115 @@ def _web(tmp_path, linked=True):
     return str(page)
 
 
+def _newer(read, sources, edition="remastered"):
+    def fxn(path):
+        read.append(path)
+        return {"sources": sources, "edition": edition}
+
+    return fxn
+
+
+def _struct(edition="remastered"):
+    return {
+        "sources": [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)],
+        "edition": edition,
+    }
+
+
 def test_supersede_pass_dates_the_linked_page_by_its_first_source(tmp_path, monkeypatch):
     page = _web(tmp_path)
     read, compared = [], []
     monkeypatch.setattr(
-        creatures,
-        "_sourced_struct",
-        lambda path, subtype: read.append(path)
-        or {"sources": [_source("Monster Core 2"), _source("NPC Core")]},
+        supersede, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
     )
-    monkeypatch.setattr(
-        creatures, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
-    )
-    struct = {"sources": [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)]}
-    assert creatures.supersede_pass(struct, page, "npc") == NOTE
+    newer = _newer(read, [_source("Monster Core 2")])
+    assert supersede.supersede_pass(_struct(), page, newer) == NOTE
     assert read == [str(tmp_path / "Monsters" / "Monsters.aspx.ID_4589.html")]
     assert compared == [("NPC Core", "Monster Core 2")]
 
 
-def test_supersede_pass_leaves_a_page_without_the_note(tmp_path):
-    assert creatures.supersede_pass({"sources": [_source("Bestiary")]}, "x.html", "npc") is None
+def _compared(monkeypatch):
+    compared = []
+    monkeypatch.setattr(
+        supersede, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
+    )
+    return compared
+
+
+def test_the_same_books_in_reverse_order_follow_the_link_without_dates(tmp_path, monkeypatch):
+    compared = _compared(monkeypatch)
+    newer = _newer([], [_source("Monster Core 2"), _source("NPC Core")])
+    assert supersede.supersede_pass(_struct(), _web(tmp_path), newer) == NOTE
+    assert compared == []
+
+
+def test_a_book_cited_twice_is_still_the_same_books(tmp_path, monkeypatch):
+    compared = _compared(monkeypatch)
+    struct = {
+        "sources": [_source("NPC Core", NOTE), _source("NPC Core", NOTE)],
+        "edition": "remastered",
+    }
+    newer = _newer([], [_source("NPC Core")])
+    assert supersede.supersede_pass(struct, _web(tmp_path), newer) == NOTE
+    assert compared == []
+
+
+def test_different_books_dated_in_the_link_order_pass(tmp_path, books):
+    struct = {"sources": [_source("NPC Core", NOTE)], "edition": "remastered"}
+    newer = _newer([], [_source("Monster Core 2")])
+    assert supersede.supersede_pass(struct, _web(tmp_path), newer) == NOTE
+
+
+def test_different_books_dated_against_the_link_fail(tmp_path, books):
+    struct = {"sources": [_source("Monster Core 2", NOTE)], "edition": "remastered"}
+    newer = _newer([], [_source("NPC Core")])
+    with pytest.raises(AssertionError, match="is not older than"):
+        supersede.supersede_pass(struct, _web(tmp_path), newer)
+
+
+def test_the_same_books_still_check_the_edition(tmp_path, monkeypatch):
+    _compared(monkeypatch)
+    newer = _newer([], [_source("Monster Core 2"), _source("NPC Core")], edition="legacy")
+    with pytest.raises(AssertionError, match="legacy page the more recent version"):
+        supersede.supersede_pass(_struct("remastered"), _web(tmp_path), newer)
+
+
+def test_supersede_pass_leaves_a_page_without_the_note():
+    fxn = lambda path: pytest.fail("read a newer page")  # noqa: E731
+    assert supersede.supersede_pass({"sources": [_source("Bestiary")]}, "x.html", fxn) is None
 
 
 def test_an_unscraped_linked_page_fails(tmp_path):
     page = _web(tmp_path, linked=False)
-    struct = {"sources": [_source("NPC Core", NOTE)]}
     with pytest.raises(AssertionError, match="was not scraped"):
-        creatures.supersede_pass(struct, page, "npc")
+        supersede.supersede_pass(_struct(), page, _newer([], []))
+
+
+def test_a_linked_page_saved_without_an_extension_is_found(tmp_path):
+    (tmp_path / "Feats").mkdir()
+    page = tmp_path / "Feats" / "Feats.aspx.ID_1167"
+    page.write_text("")
+    (tmp_path / "Feats" / "Feats.aspx.ID_5880").write_text("")
+    link = {"game-obj": "Feats", "aonid": 5880}
+    assert supersede.newer_page_path(str(page), link) == str(
+        tmp_path / "Feats" / "Feats.aspx.ID_5880"
+    )
+
+
+def test_a_legacy_page_never_supersedes_a_remastered_one(tmp_path, monkeypatch):
+    page = _web(tmp_path)
+    monkeypatch.setattr(supersede, "assert_printed_earlier", lambda own, newer: None)
+    newer = _newer([], [_source("Monster Core 2")], edition="legacy")
+    with pytest.raises(AssertionError, match="legacy page the more recent version"):
+        supersede.supersede_pass(_struct("remastered"), page, newer)
+
+
+@pytest.mark.parametrize(
+    "own, newer",
+    [("legacy", "remastered"), ("legacy", "legacy"), ("remastered", "remastered")],
+)
+def test_editions_that_agree_with_the_link_pass(own, newer):
+    supersede.assert_edition_agrees(own, newer)
 
 
 def _options(tmp_path):
@@ -229,3 +313,68 @@ def test_the_page_that_supersedes_it_is_written(enrichment, tmp_path):
         "monsters/monster_core_2/tripkee_scout.json",
         "monsters/npc_core/tripkee_scout.json",
     ]
+
+
+def _stale(tmp_path, book, aonid):
+    path = tmp_path / "monsters" / book / "tripkee_scout.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"aonid": aonid}))
+    return path
+
+
+def test_a_superseded_page_removes_only_the_files_it_wrote_before(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
+    own = _stale(tmp_path, "npc_core", 3673)
+    newer = _stale(tmp_path, "monster_core_2", 4589)
+    struct = {
+        "name": "Tripkee Scout",
+        "game-obj": "Monsters",
+        "aonid": 3673,
+        "sources": [_source("NPC Core"), _source("Monster Core 2")],
+    }
+    creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", NOTE)
+    assert not own.exists()
+    assert json.loads(newer.read_text()) == {"aonid": 4589}
+    assert "x.html: superseded by Monsters" in capsys.readouterr().err
+
+
+def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
+    options = SimpleNamespace(dryrun=True, stdout=True, output=str(tmp_path))
+    struct = {"name": "X", "game-obj": "Feats", "aonid": 1, "sources": [_source("Book")]}
+    supersede.write_unless_superseded(struct, options, "x", NOTE, "Feats")
+    assert json.loads(capsys.readouterr().out) == struct
+    assert list(tmp_path.iterdir()) == []
+
+
+_PARSERS = [
+    ("pfsrd2.feat", "parse_feat", "_feat_struct", "Feats", None),
+    ("pfsrd2.spell", "parse_spell", "_spell_struct", "Spells", None),
+    ("pfsrd2.equipment", "parse_equipment_v2", "_equipment_struct", "Equipment", "equipment"),
+]
+
+
+@pytest.mark.parametrize("module, parse, build, obj, equipment_type", _PARSERS)
+def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
+    tmp_path, monkeypatch, module, parse, build, obj, equipment_type
+):
+    mod = importlib.import_module(module)
+    struct = {"name": "Item", "game-obj": obj, "aonid": 1, "sources": [_source("Book")]}
+    built = []
+    monkeypatch.setattr(mod, build, lambda path, options: built.append(path) or struct)
+
+    superseded = []
+
+    def fake_supersede(own, filename, fxn_newer_struct):
+        assert fxn_newer_struct("newer-page") is struct
+        return NOTE if superseded else None
+
+    monkeypatch.setattr(mod, "supersede_pass", fake_supersede)
+    options = SimpleNamespace(
+        dryrun=False, stdout=False, output=str(tmp_path), equipment_type=equipment_type
+    )
+    assert getattr(mod, parse)("page", options) is struct
+    assert built == ["page", "newer-page"]
+    assert [p.name for p in tmp_path.rglob("*.json")] == ["item.json"]
+    superseded.append(True)
+    getattr(mod, parse)("page", options)
+    assert list(tmp_path.rglob("*.json")) == []

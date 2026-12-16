@@ -41,13 +41,11 @@ from universal.creatures import (
     universal_handle_range,
     universal_handle_senses,
     universal_handle_special_senses,
-    write_creature,
 )
-from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
 from universal.spells import is_spell_name, parse_spell_block
-from universal.supersede import assert_printed_earlier, more_recent_link
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     aon_pass,
     build_object,
@@ -204,7 +202,7 @@ def _parse_creature(filename, options):
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = _sourced_struct(filename, options.subtype)
-    newer = supersede_pass(struct, filename, options.subtype)
+    newer = supersede_pass(struct, filename, lambda path: _sourced_struct(path, options.subtype))
     # A superseded page is still parsed and validated, but its game-id never
     # ships, so none of its enrichment rows may stay in the store.
     with enrichment_read_only(bool(newer)):
@@ -247,17 +245,9 @@ def _finish_creature(struct, options):
 
 
 def _write_unless_superseded(struct, options, basename, newer):
-    if not options.dryrun and newer:
-        sys.stderr.write(f"{basename}: superseded by {newer['game-obj']} {newer['aonid']}\n")
-    elif not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_creature(jsondir, struct, name)
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
+    if not options.dryrun and not newer:
         prune_usages(struct)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
 
 
 def _sourced_struct(filename, subtype):
@@ -288,24 +278,6 @@ def _sourced_struct(filename, subtype):
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)
     return struct
-
-
-def supersede_pass(struct, filename, subtype):
-    """The newer page's link when AoN calls this page an older printing.
-
-    Its book must be dated before the newer page's book, or this fails rather
-    than guess (PFSRD2-Parser-0o6y). Each page's own book is its first source.
-    """
-    newer = more_recent_link(struct["sources"])
-    if not newer:
-        return None
-    web_dir = os.path.dirname(os.path.dirname(os.path.abspath(filename)))
-    obj = newer["game-obj"]
-    path = f"{web_dir}/{obj}/{obj}.aspx.ID_{newer['aonid']}.html"
-    assert os.path.exists(path), f"The more recent version {path} was not scraped"
-    newer_sources = _sourced_struct(path, subtype)["sources"]
-    assert_printed_earlier(struct["sources"][0]["name"], newer_sources[0]["name"])
-    return newer
 
 
 def corpus_pass(struct, options):

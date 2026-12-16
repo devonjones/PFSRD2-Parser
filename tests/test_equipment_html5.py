@@ -4,11 +4,13 @@ Covers _remove_empty_values_pass, _extract_intelligent_item_section,
 and _extract_h3_abilities.
 """
 
+import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.equipment import (
     _extract_h3_abilities,
     _extract_intelligent_item_section,
+    _extract_source,
     _remove_empty_values_pass,
 )
 
@@ -313,3 +315,38 @@ class TestExtractH3Abilities:
         _extract_h3_abilities(soup, sb)
 
         assert sb["statistics"]["abilities"][0]["action_type"]["name"] == "One Action"
+
+
+# ---------------------------------------------------------------------------
+# _extract_source: AoN's "more recent version" note (PFSRD2-Parser-jdit)
+# ---------------------------------------------------------------------------
+_SOURCES = (
+    '<b>Source</b> <a game-obj="Sources" aonid="197"><i>Stolen Fate Player\'s Guide pg. 4</i></a>'
+    ', <a game-obj="Sources" aonid="198"><i>Pathfinder #190: The Choosing pg. 76</i></a>'
+)
+_NOTE = (
+    '; <strong><u><a game-obj="Equipment" aonid="2476">'
+    "There is a more recent version of this item. Click here to view.</a></u></strong>"
+)
+
+
+class TestExtractSourceNote:
+    def test_the_note_is_kept_on_every_source(self):
+        struct = {}
+        _extract_source(BeautifulSoup(_SOURCES + _NOTE + "<br/>", "html.parser"), struct)
+        assert [s["name"] for s in struct["sources"]] == [
+            "Stolen Fate Player's Guide",
+            "Pathfinder #190: The Choosing",
+        ]
+        assert {(s["note"]["game-obj"], s["note"]["aonid"]) for s in struct["sources"]} == {
+            ("Equipment", 2476)
+        }
+
+    def test_sources_without_a_note_have_none(self):
+        struct = {}
+        _extract_source(BeautifulSoup(_SOURCES + "<br/>", "html.parser"), struct)
+        assert all("note" not in s for s in struct["sources"])
+
+    def test_two_notes_fail(self):
+        with pytest.raises(AssertionError, match="no more than one note"):
+            _extract_source(BeautifulSoup(_SOURCES + _NOTE + _NOTE + "<br/>", "html.parser"), {})

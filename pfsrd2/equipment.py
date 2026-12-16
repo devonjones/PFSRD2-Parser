@@ -24,10 +24,9 @@ from universal.creatures import (
     universal_handle_alignment,
     universal_handle_range,
     universal_handle_save_dc,
-    write_creature,
 )
-from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass
+from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -719,12 +718,21 @@ def parse_equipment_v2(filename, options):
 
     Uses the standard parse_universal entry point like every other parser.
     """
-    equipment_type = options.equipment_type
-    config = EQUIPMENT_TYPES[equipment_type]
-
+    config = EQUIPMENT_TYPES[options.equipment_type]
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    struct = _equipment_struct(filename, options)
+    newer = supersede_pass(struct, filename, lambda path: _equipment_struct(path, options))
+    write_unless_superseded(struct, options, basename, newer, config["output_subdir"])
+    return struct
+
+
+def _equipment_struct(filename, options):
+    """Every pass up to a validated item; parse_equipment_v2 decides whether to write it."""
+    equipment_type = options.equipment_type
+    config = EQUIPMENT_TYPES[equipment_type]
+    basename = os.path.basename(filename)
 
     # 1. Standard parse_universal entry point
     # Capture nav category/subcategory via closure — pre_filters can't
@@ -805,18 +813,11 @@ def parse_equipment_v2(filename, options):
     # Fix character encoding issues
     recursive_filter_entities(struct)
 
-    # 5. Validate + write
+    # 5. Validate
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, config["schema_file"])
-    if not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, config["output_subdir"], name)
-            write_creature(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
 
 
 def restructure_equipment_pass(details, equipment_type):
@@ -1318,7 +1319,7 @@ def _extract_intelligent_item_section(bs, sb, debug=False):
 
     if debug:
         sys.stderr.write(
-            f"DEBUG: Intelligent item section: {list(section.keys())}, " f"{len(links)} links\n"
+            f"DEBUG: Intelligent item section: {list(section.keys())}, {len(links)} links\n"
         )
 
     # Remove extracted content from soup: first <hr> + all elements up to second <hr>
@@ -2601,6 +2602,20 @@ def _extract_traits(bs, sb):
         sb["traits"] = traits
 
 
+def _source_note(node, note):
+    """AoN's "There is a more recent version" link (PFSRD2-Parser-jdit)."""
+    if isinstance(node, Tag) and node.name == "strong" and node.find("a"):
+        assert note is None, "Should be no more than one note."
+        _, note = extract_link(node.find("a"))
+    return note
+
+
+def _stamp_note(sources, note):
+    if note:
+        for source in sources:
+            source["note"] = note
+
+
 def _extract_source(bs, struct):
     """Extract source information from <b>Source</b> tag.
 
@@ -2612,6 +2627,7 @@ def _extract_source(bs, struct):
         return
 
     sources = []
+    note = None
 
     # Find all source links after the Source tag until we hit the next <b> tag or <br>
     current = source_tag.next_sibling
@@ -2621,6 +2637,8 @@ def _extract_source(bs, struct):
         # Stop at next <b> tag (next field) or <br> tag
         if isinstance(current, Tag) and current.name in ("b", "br", "hr"):
             break
+
+        note = _source_note(current, note)
 
         # Check for source link (italic text inside <a> tag)
         if isinstance(current, Tag) and current.name == "a":
@@ -2663,6 +2681,7 @@ def _extract_source(bs, struct):
         current = current.next_sibling
 
     if sources:
+        _stamp_note(sources, note)
         # Replace any existing sources (don't append - avoids duplicates)
         struct["sources"] = sources
 
