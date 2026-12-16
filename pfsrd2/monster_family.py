@@ -461,11 +461,7 @@ def _consolidate_creation_changes(struct):
 
 
 def _markdown_pass(struct):
-    # Effect conditionals are JSONPath; "level <= 4" would otherwise go
-    # through markdownify and come out as "creature\_type".
-    universal_markdown_pass(
-        struct, struct["name"], "", fxn_valid_tags=_valid_tags, skip_keys={"conditional"}
-    )
+    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=_valid_tags)
 
 
 def _extract_level_table_pass(struct):

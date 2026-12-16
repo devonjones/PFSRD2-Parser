@@ -102,8 +102,8 @@ def test_level_change_stays_put_without_table():
     assert [c["text"] for c in struct["monster_family"]["changes"]] == ["level", "hit_points"]
 
 
-def test_markdown_pass_leaves_skipped_keys_alone():
+def test_markdown_pass_leaves_conditionals_alone():
     cond = "$.creature_type.level >= 3 && $.creature_type.level <= 4"
     struct = {"effects": [{"conditional": cond, "text": "<i>x</i>"}]}
-    markdown_pass(struct, "X", "", skip_keys={"conditional"})
+    markdown_pass(struct, "X", "")
     assert struct["effects"][0] == {"conditional": cond, "text": "*x*"}

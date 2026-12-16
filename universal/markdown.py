@@ -35,13 +35,15 @@ def md(html, **options):
     return PFSRDConverter(**options).convert(html)
 
 
-def markdown_pass(struct, name, path, fxn_valid_tags=None, skip_keys=frozenset()):
-    """Convert HTML string values to markdown, validating their tags.
+# String fields that are never prose and must pass through untouched. An
+# effect's conditional is JSONPath: its '<=' would send it through
+# markdownify, which escapes creature_type to creature\_type. Families embed
+# into creatures, so every parser must skip it, not just monster_family.
+NON_PROSE_KEYS = frozenset({"conditional"})
 
-    skip_keys names string fields that are not prose and must pass through
-    untouched (a family effect's conditional is JSONPath: its '<=' would
-    otherwise send it through markdownify, which escapes creature_type).
-    """
+
+def markdown_pass(struct, name, path, fxn_valid_tags=None):
+    """Convert HTML string values to markdown, validating their tags."""
 
     def _validate_acceptable_tags(text, fxn_valid_tags):
         # Allowed tags: i, b, u, strong, ol, ul, li, br, table, tr, td, th, hr, sup.
@@ -77,14 +79,14 @@ def markdown_pass(struct, name, path, fxn_valid_tags=None, skip_keys=frozenset()
 
     for k, v in struct.items():
         if isinstance(v, dict):
-            markdown_pass(v, name, f"{path}/{k}", fxn_valid_tags, skip_keys)
+            markdown_pass(v, name, f"{path}/{k}", fxn_valid_tags)
         elif isinstance(v, list):
             for item in v:
                 if isinstance(item, dict):
-                    markdown_pass(item, name, f"{path}/{k}", fxn_valid_tags, skip_keys)
+                    markdown_pass(item, name, f"{path}/{k}", fxn_valid_tags)
                 elif isinstance(item, str) and item.find("<") > -1:
                     raise AssertionError()  # For now, I'm unaware of any tags in lists of strings
-        elif isinstance(v, str) and k not in skip_keys and v.find("<") > -1:
+        elif isinstance(v, str) and k not in NON_PROSE_KEYS and v.find("<") > -1:
             # Strip empty divs (e.g. <div class="clear"></div>) — structural AoN artifacts
             if "<div" in v:
                 bs = BeautifulSoup(v, "html.parser")
