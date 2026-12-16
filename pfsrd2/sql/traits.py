@@ -80,14 +80,18 @@ def trait_db_pass(struct, pre_process=None):
         assert data, f"Trait not found in database: {trait}"
         db_trait = _handle_trait_link(data)
         _merge_classes(trait, db_trait)
-        assert isinstance(parent, list), parent
-        index = parent.index(trait)
         if "value" in trait:
             db_trait["value"] = trait["value"]
         if "aonid" in db_trait:
             del db_trait["aonid"]
         strip_nested_metadata(db_trait, EXPECTED_TRAIT_SCHEMA_VERSION)
-        parent[index] = db_trait
+        if isinstance(parent, list):
+            parent[parent.index(trait)] = db_trait
+            return
+        # A change's add_item holds its trait as the value of "item".
+        keys = [k for k, v in parent.items() if v is trait]
+        assert len(keys) == 1, parent
+        parent[keys[0]] = db_trait
 
     db_path = get_db_path("pfsrd2.db")
     with get_db_connection(db_path) as conn:

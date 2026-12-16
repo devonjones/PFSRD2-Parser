@@ -91,6 +91,19 @@ class TestChangeRecordCRUD:
         rows = fetch_changes_needing_enrichment(curs, 5)
         assert len(rows) == 0
 
+    def test_a_version_bump_never_reselects_a_manual_override(self, db):
+        # Data #19: the 72 manual overrides sit at v30; bumping past them must
+        # not hand them back to the regex enricher.
+        from pfsrd2.enrichment.change_extractor import ENRICHMENT_VERSION
+
+        curs = db.cursor()
+        cid = insert_change_record(curs, "Vampire", "monster_template", "h1", "{}")
+        update_change_enriched_json(curs, cid, '{"manual": true}', 30, "manual")
+        mark_change_human_verified(curs, cid)
+        db.commit()
+        assert ENRICHMENT_VERSION > 30
+        assert fetch_changes_needing_enrichment(curs, ENRICHMENT_VERSION) == []
+
     def test_update_change_enriched_json(self, db):
         curs = db.cursor()
         cid = insert_change_record(curs, "Vampire", "monster_template", "h1", "{}")

@@ -799,9 +799,11 @@ class TestBuildDamageEffects:
         magical = [
             e
             for e in effects
-            if e.get("operation") == "add_item" and e.get("item", {}).get("name") == "magical"
+            if e.get("operation") == "add_item" and e.get("item", {}).get("name") == "Magical"
         ]
         assert len(magical) == 1
+        # The canonical trait object, not a name-only stub (Data #19 regen)
+        assert magical[0]["item"]["game-obj"] == "Traits"
 
     def test_no_magical_without_keyword(self):
         text = "The damage of physical Strikes changes to negative damage."
@@ -1333,11 +1335,12 @@ class TestStrikeTraitRouting:
             "for melee Strikes) and the phantom gets the phantom touch ability."
         )
         by_name = {e["item"]["name"]: e["target"] for e in effects}
-        assert by_name["magical"] == "$.offense.offensive_actions[*].attack.traits"
-        assert by_name["finesse"] == (
+        assert by_name["Magical"] == "$.offense.offensive_actions[*].attack.traits"
+        assert by_name["Finesse"] == (
             "$.offense.offensive_actions[?(@.attack.attack_type=='melee')].attack.traits"
         )
         assert all("creature_type" not in e["target"] for e in effects)
+        assert all(e["item"]["game-obj"] == "Traits" for e in effects)
 
     def test_multi_trait_strike_grant(self):
         effects = _build_trait_effects(
@@ -1345,12 +1348,12 @@ class TestStrikeTraitRouting:
             "trait, for melee Strikes) and deal force damage instead."
         )
         names = [e["item"]["name"] for e in effects]
-        assert names == ["magical", "force", "finesse"]
+        assert names == ["Magical", "Force", "Finesse"]
 
     def test_swallowed_sentence_words_rejected(self):
         effects = _build_trait_effects("The creature's Strikes gain the magical trait.")
         names = [e["item"]["name"] for e in effects]
-        assert names == ["magical"]
+        assert names == ["Magical"]
 
 
 class TestOptionalSpeedAndRaiseOnly:
