@@ -138,33 +138,115 @@ def _web(tmp_path, linked=True):
     return str(page)
 
 
+def _newer(read, sources, edition="remastered"):
+    def fxn(path):
+        read.append(path)
+        return {"sources": sources, "edition": edition}
+
+    return fxn
+
+
+def _struct(edition="remastered"):
+    return {
+        "sources": [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)],
+        "edition": edition,
+    }
+
+
 def test_supersede_pass_dates_the_linked_page_by_its_first_source(tmp_path, monkeypatch):
     page = _web(tmp_path)
     read, compared = [], []
     monkeypatch.setattr(
-        creatures,
-        "_sourced_struct",
-        lambda path, subtype: read.append(path)
-        or {"sources": [_source("Monster Core 2"), _source("NPC Core")]},
+        supersede, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
     )
-    monkeypatch.setattr(
-        creatures, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
-    )
-    struct = {"sources": [_source("NPC Core", NOTE), _source("Monster Core 2", NOTE)]}
-    assert creatures.supersede_pass(struct, page, "npc") == NOTE
+    newer = _newer(read, [_source("Monster Core 2")])
+    assert supersede.supersede_pass(_struct(), page, newer) == NOTE
     assert read == [str(tmp_path / "Monsters" / "Monsters.aspx.ID_4589.html")]
     assert compared == [("NPC Core", "Monster Core 2")]
 
 
-def test_supersede_pass_leaves_a_page_without_the_note(tmp_path):
-    assert creatures.supersede_pass({"sources": [_source("Bestiary")]}, "x.html", "npc") is None
+def _compared(monkeypatch):
+    compared = []
+    monkeypatch.setattr(
+        supersede, "assert_printed_earlier", lambda own, newer: compared.append((own, newer))
+    )
+    return compared
+
+
+def test_the_same_books_in_reverse_order_follow_the_link_without_dates(tmp_path, monkeypatch):
+    compared = _compared(monkeypatch)
+    newer = _newer([], [_source("Monster Core 2"), _source("NPC Core")])
+    assert supersede.supersede_pass(_struct(), _web(tmp_path), newer) == NOTE
+    assert compared == []
+
+
+def test_a_book_cited_twice_is_still_the_same_books(tmp_path, monkeypatch):
+    compared = _compared(monkeypatch)
+    struct = {
+        "sources": [_source("NPC Core", NOTE), _source("NPC Core", NOTE)],
+        "edition": "remastered",
+    }
+    newer = _newer([], [_source("NPC Core")])
+    assert supersede.supersede_pass(struct, _web(tmp_path), newer) == NOTE
+    assert compared == []
+
+
+def test_different_books_dated_in_the_link_order_pass(tmp_path, books):
+    struct = {"sources": [_source("NPC Core", NOTE)], "edition": "remastered"}
+    newer = _newer([], [_source("Monster Core 2")])
+    assert supersede.supersede_pass(struct, _web(tmp_path), newer) == NOTE
+
+
+def test_different_books_dated_against_the_link_fail(tmp_path, books):
+    struct = {"sources": [_source("Monster Core 2", NOTE)], "edition": "remastered"}
+    newer = _newer([], [_source("NPC Core")])
+    with pytest.raises(AssertionError, match="is not older than"):
+        supersede.supersede_pass(struct, _web(tmp_path), newer)
+
+
+def test_the_same_books_still_check_the_edition(tmp_path, monkeypatch):
+    _compared(monkeypatch)
+    newer = _newer([], [_source("Monster Core 2"), _source("NPC Core")], edition="legacy")
+    with pytest.raises(AssertionError, match="legacy page the more recent version"):
+        supersede.supersede_pass(_struct("remastered"), _web(tmp_path), newer)
+
+
+def test_supersede_pass_leaves_a_page_without_the_note():
+    fxn = lambda path: pytest.fail("read a newer page")  # noqa: E731
+    assert supersede.supersede_pass({"sources": [_source("Bestiary")]}, "x.html", fxn) is None
 
 
 def test_an_unscraped_linked_page_fails(tmp_path):
     page = _web(tmp_path, linked=False)
-    struct = {"sources": [_source("NPC Core", NOTE)]}
     with pytest.raises(AssertionError, match="was not scraped"):
-        creatures.supersede_pass(struct, page, "npc")
+        supersede.supersede_pass(_struct(), page, _newer([], []))
+
+
+def test_a_linked_page_saved_without_an_extension_is_found(tmp_path):
+    (tmp_path / "Feats").mkdir()
+    page = tmp_path / "Feats" / "Feats.aspx.ID_1167"
+    page.write_text("")
+    (tmp_path / "Feats" / "Feats.aspx.ID_5880").write_text("")
+    link = {"game-obj": "Feats", "aonid": 5880}
+    assert supersede.newer_page_path(str(page), link) == str(
+        tmp_path / "Feats" / "Feats.aspx.ID_5880"
+    )
+
+
+def test_a_legacy_page_never_supersedes_a_remastered_one(tmp_path, monkeypatch):
+    page = _web(tmp_path)
+    monkeypatch.setattr(supersede, "assert_printed_earlier", lambda own, newer: None)
+    newer = _newer([], [_source("Monster Core 2")], edition="legacy")
+    with pytest.raises(AssertionError, match="legacy page the more recent version"):
+        supersede.supersede_pass(_struct("remastered"), page, newer)
+
+
+@pytest.mark.parametrize(
+    "own, newer",
+    [("legacy", "remastered"), ("legacy", "legacy"), ("remastered", "remastered")],
+)
+def test_editions_that_agree_with_the_link_pass(own, newer):
+    supersede.assert_edition_agrees(own, newer)
 
 
 def _options(tmp_path):

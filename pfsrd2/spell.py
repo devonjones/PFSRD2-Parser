@@ -12,6 +12,7 @@ from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
+from universal.supersede import announce_superseded, supersede_pass
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -45,6 +46,24 @@ def parse_spell(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    struct = _spell_struct(filename, options)
+    newer = supersede_pass(struct, filename, lambda path: _spell_struct(path, options))
+    if not options.dryrun and newer:
+        announce_superseded(basename, newer)
+    elif not options.dryrun:
+        output = options.output
+        for source in struct["sources"]:
+            name = char_replace(source["name"])
+            jsondir = makedirs(output, struct["game-obj"], name)
+            write_spell(jsondir, struct, name)
+    elif options.stdout:
+        print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
+
+
+def _spell_struct(filename, options):
+    """Every pass up to a validated spell; parse_spell decides whether to write it."""
+    basename = os.path.basename(filename)
     details = parse_universal(
         filename,
         max_title=1,
@@ -100,14 +119,7 @@ def parse_spell(filename, options):
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "spell.schema.json")
-    if not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_spell(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
 
 
 def _content_filter(soup):
