@@ -1385,3 +1385,9 @@ class TestGetLinksUnwrapWhitespace:
 
     def test_newline_before_left_run_kept(self):
         assert self._unwrapped('a\n  <a href="Traits.aspx?ID=1">x</a>')[0] == "a\n x"
+
+    def test_newline_after_right_run_kept(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1">x</a>  \n b')[0] == "a x \n b"
+
+    def test_single_tab_and_space_become_one_space(self):
+        assert self._unwrapped('a\t<a href="Traits.aspx?ID=1"> x</a>')[0] == "a x"
