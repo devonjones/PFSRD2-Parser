@@ -1382,3 +1382,6 @@ class TestGetLinksUnwrapWhitespace:
     def test_comment_is_not_trimmed(self):
         html = 'x<!-- c  --><a href="Traits.aspx?ID=1">  y</a>'
         assert self._unwrapped(html)[0] == "x<!-- c  --> y"
+
+    def test_newline_before_left_run_kept(self):
+        assert self._unwrapped('a\n  <a href="Traits.aspx?ID=1">x</a>')[0] == "a\n x"
