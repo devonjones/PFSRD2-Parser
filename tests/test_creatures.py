@@ -833,6 +833,8 @@ class TestProcessItems:
             "<i>defender's shield</i>, can't be damaged), warhammer",
             # AoN doubled the parens around shield stats (Wereant Sentinel, Lomok).
             "<i>major sturdy shield</i> ( (Hardness 17, HP 136, BT 68)), dagger",
+            # An unclosed ( inside the note would otherwise ship as a "(b" modifier.
+            "dagger (a, (b)",
         ],
     )
     def test_unbalanced_parens_fail_loudly(self, html):
