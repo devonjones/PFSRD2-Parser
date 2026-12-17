@@ -1283,11 +1283,18 @@ def game_id_pass(struct):
     struct["game-id"] = md5(str.encode(pre_id)).hexdigest()
 
 
+def _set_text(node, text):
+    if text:
+        node.replace_with(NavigableString(text))
+    else:
+        node.extract()
+
+
 def _join_spaces(left, right):
     """Collapse a space run that touches the joint between two adjacent nodes to one space.
 
-    Either side may be a tag (or absent); only plain strings are trimmed. Returns the
-    (possibly replaced) right node, so a caller can keep using it.
+    Either side may be a tag or absent; only plain strings are trimmed, and a string
+    trimmed to nothing is removed so it can't hide the next joint's run.
     """
 
     def run(node, strip):
@@ -1297,14 +1304,11 @@ def _join_spaces(left, right):
 
     lrun, rrun = run(left, str.rstrip), run(right, str.lstrip)
     if lrun + rrun < 2:
-        return right
+        return
     if lrun:
-        left.replace_with(left.rstrip(" \t") + " ")
-    if not rrun:
-        return right
-    new = NavigableString(("" if lrun else " ") + right.lstrip(" \t"))
-    right.replace_with(new)
-    return new
+        _set_text(left, left.rstrip(" \t") + " ")
+    if rrun:
+        _set_text(right, ("" if lrun else " ") + right.lstrip(" \t"))
 
 
 def unwrap_tag(tag):
@@ -1314,15 +1318,14 @@ def unwrap_tag(tag):
     gone markdown_pass sees no '<' and keeps the run ('</a>  blood', 7zt5).
     ponytail: spaces and tabs only; newlines carry the \\n convention and hard breaks.
     """
-    prev, nxt = tag.previous_sibling, tag.next_sibling
-    if not tag.contents:
-        tag.unwrap()
-        _join_spaces(prev, nxt)
-        return
-    first, last = tag.contents[0], tag.contents[-1]
+    parent, prev, nxt = tag.parent, tag.previous_sibling, tag.next_sibling
+    first = tag.contents[0] if tag.contents else None
     tag.unwrap()
-    new_first = _join_spaces(prev, first)
-    _join_spaces(new_first if first is last else last, nxt)
+    if first is not None:
+        _join_spaces(prev, first)
+    # Found after the first joint, which may have removed the tag's only child.
+    left = nxt.previous_sibling if nxt is not None else (parent.contents or [None])[-1]
+    _join_spaces(left, nxt)
 
 
 def get_links(bs, unwrap=False):

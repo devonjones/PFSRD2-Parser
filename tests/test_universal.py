@@ -1352,3 +1352,26 @@ class TestGetLinksUnwrapWhitespace:
 
     def test_pfs_link_unwrap_collapses_too(self):
         assert self._unwrapped('a <a href="PFS.aspx">x</a>  b') == ("a x b", [])
+
+    def test_whitespace_only_link(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1"> </a> b')[0] == "a b"
+
+    def test_adjacent_links_share_a_joint(self):
+        html = '<a href="Traits.aspx?ID=1">a </a> <a href="Traits.aspx?ID=2"> b</a>'
+        assert self._unwrapped(html)[0] == "a b"
+
+    def test_multi_child_link_both_joints(self):
+        html = 'a  <a href="Traits.aspx?ID=1"> x<i>y</i>z </a>  b'
+        assert self._unwrapped(html)[0] == "a x<i>y</i>z b"
+
+    def test_empty_link(self):
+        assert self._unwrapped('a  <a href="Traits.aspx?ID=1"></a>  b')[0] == "a b"
+
+    def test_empty_link_at_start(self):
+        assert self._unwrapped('<a href="Traits.aspx?ID=1"></a>  b')[0] == " b"
+
+    def test_link_at_end(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1">fire  </a>')[0] == "a fire "
+
+    def test_tabs_collapse(self):
+        assert self._unwrapped('a\t\t<a href="Traits.aspx?ID=1">fire</a>\t b')[0] == "a fire b"
