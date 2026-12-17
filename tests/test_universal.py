@@ -1375,3 +1375,10 @@ class TestGetLinksUnwrapWhitespace:
 
     def test_tabs_collapse(self):
         assert self._unwrapped('a\t\t<a href="Traits.aspx?ID=1">fire</a>\t b')[0] == "a fire b"
+
+    def test_empty_link_only_child(self):
+        assert self._unwrapped('<p><a href="Traits.aspx?ID=1"></a></p>')[0] == "<p></p>"
+
+    def test_comment_is_not_trimmed(self):
+        html = 'x<!-- c  --><a href="Traits.aspx?ID=1">  y</a>'
+        assert self._unwrapped(html)[0] == "x<!-- c  --> y"
