@@ -1283,6 +1283,51 @@ def game_id_pass(struct):
     struct["game-id"] = md5(str.encode(pre_id)).hexdigest()
 
 
+def _set_text(node, text):
+    if text:
+        node.replace_with(NavigableString(text))
+    else:
+        node.extract()
+
+
+def _join_spaces(left, right):
+    """Collapse a space run that touches the joint between two adjacent nodes to one space.
+
+    Either side may be a tag or absent; only plain strings are trimmed, and a string
+    trimmed to nothing is removed so it can't hide the next joint's run.
+    """
+
+    def run(node, strip):
+        if type(node) is not NavigableString:
+            return 0
+        return len(node) - len(strip(node, " \t"))
+
+    lrun, rrun = run(left, str.rstrip), run(right, str.lstrip)
+    if lrun + rrun < 2:
+        return
+    if lrun:
+        _set_text(left, left.rstrip(" \t") + " ")
+    if rrun:
+        _set_text(right, ("" if lrun else " ") + right.lstrip(" \t"))
+
+
+def unwrap_tag(tag):
+    """Unwrap tag, collapsing space runs at the joints it leaves behind.
+
+    The text is still HTML, where a whitespace run means one space, but once the tag is
+    gone markdown_pass sees no '<' and keeps the run ('</a>  blood', 7zt5).
+    ponytail: spaces and tabs only; newlines carry the \\n convention and hard breaks.
+    """
+    parent, prev, nxt = tag.parent, tag.previous_sibling, tag.next_sibling
+    first = tag.contents[0] if tag.contents else None
+    tag.unwrap()
+    if first is not None:
+        _join_spaces(prev, first)
+    # Found after the first joint, which may have removed the tag's only child.
+    left = nxt.previous_sibling if nxt is not None else (parent.contents or [None])[-1]
+    _join_spaces(left, nxt)
+
+
 def get_links(bs, unwrap=False):
     all_a = bs.find_all("a")
     links = []
@@ -1291,12 +1336,12 @@ def get_links(bs, unwrap=False):
         href = a.get("href", "")
         if "PFS.aspx" in href:
             if unwrap:
-                a.unwrap()
+                unwrap_tag(a)
             continue
         _, link = extract_link(a)
         links.append(link)
         if unwrap:
-            a.unwrap()
+            unwrap_tag(a)
     return links
 
 
