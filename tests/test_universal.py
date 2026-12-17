@@ -17,6 +17,7 @@ from universal.universal import (
     extract_degree_effects,
     extract_result_blocks,
     extract_sources_from_bs,
+    get_links,
 )
 
 # --- extract_sources_from_bs ---
@@ -1308,3 +1309,46 @@ class TestExtractBoldFieldsGuards:
         extract_bold_fields(section, bs, {"Effect"}, decompose=True)
         assert section["effect"].startswith("It grabs an item.<table>")
         assert "<b>Effect</b></td>" in section["effect"]
+
+
+class TestGetLinksUnwrapWhitespace:
+    """Unwrapped link text is still HTML: a space run at a removed tag's joint is one space (7zt5)."""
+
+    @staticmethod
+    def _unwrapped(html):
+        bs = BeautifulSoup(html, "html.parser")
+        links = get_links(bs, unwrap=True)
+        return str(bs), links
+
+    def test_feat_8069_run_after_link(self):
+        # Feats ID_8069: '<a ...>benefactor’s</a>  blood' kept its doubled space once unwrapped.
+        text, links = self._unwrapped(
+            'Your <a style="text-decoration:underline" href="DraconicBenefactors.aspx">'
+            "benefactor’s</a>  blood flows through your veins."
+        )
+        assert text == "Your benefactor’s blood flows through your veins."
+        assert len(links) == 1
+
+    def test_run_before_link(self):
+        assert self._unwrapped('a  <a href="Traits.aspx?ID=1">fire</a> b')[0] == "a fire b"
+
+    def test_run_split_across_joint(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1">fire </a> b')[0] == "a fire b"
+
+    def test_single_child_both_joints(self):
+        assert self._unwrapped('a  <a href="Traits.aspx?ID=1"> fire </a>  b')[0] == "a fire b"
+
+    def test_tag_child_keeps_outer_joint(self):
+        assert (
+            self._unwrapped('a <a href="Traits.aspx?ID=1"><i>fire</i></a>  b')[0]
+            == "a <i>fire</i> b"
+        )
+
+    def test_single_spaces_untouched(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1">fire</a> b')[0] == "a fire b"
+
+    def test_newline_left_alone(self):
+        assert self._unwrapped('a <a href="Traits.aspx?ID=1">fire</a>\n b')[0] == "a fire\n b"
+
+    def test_pfs_link_unwrap_collapses_too(self):
+        assert self._unwrapped('a <a href="PFS.aspx">x</a>  b') == ("a x b", [])

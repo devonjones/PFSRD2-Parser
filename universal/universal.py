@@ -1283,6 +1283,48 @@ def game_id_pass(struct):
     struct["game-id"] = md5(str.encode(pre_id)).hexdigest()
 
 
+def _join_spaces(left, right):
+    """Collapse a space run that touches the joint between two adjacent nodes to one space.
+
+    Either side may be a tag (or absent); only plain strings are trimmed. Returns the
+    (possibly replaced) right node, so a caller can keep using it.
+    """
+
+    def run(node, strip):
+        if type(node) is not NavigableString:
+            return 0
+        return len(node) - len(strip(node, " \t"))
+
+    lrun, rrun = run(left, str.rstrip), run(right, str.lstrip)
+    if lrun + rrun < 2:
+        return right
+    if lrun:
+        left.replace_with(left.rstrip(" \t") + " ")
+    if not rrun:
+        return right
+    new = NavigableString(("" if lrun else " ") + right.lstrip(" \t"))
+    right.replace_with(new)
+    return new
+
+
+def unwrap_tag(tag):
+    """Unwrap tag, collapsing space runs at the joints it leaves behind.
+
+    The text is still HTML, where a whitespace run means one space, but once the tag is
+    gone markdown_pass sees no '<' and keeps the run ('</a>  blood', 7zt5).
+    ponytail: spaces and tabs only; newlines carry the \\n convention and hard breaks.
+    """
+    prev, nxt = tag.previous_sibling, tag.next_sibling
+    if not tag.contents:
+        tag.unwrap()
+        _join_spaces(prev, nxt)
+        return
+    first, last = tag.contents[0], tag.contents[-1]
+    tag.unwrap()
+    new_first = _join_spaces(prev, first)
+    _join_spaces(new_first if first is last else last, nxt)
+
+
 def get_links(bs, unwrap=False):
     all_a = bs.find_all("a")
     links = []
@@ -1291,12 +1333,12 @@ def get_links(bs, unwrap=False):
         href = a.get("href", "")
         if "PFS.aspx" in href:
             if unwrap:
-                a.unwrap()
+                unwrap_tag(a)
             continue
         _, link = extract_link(a)
         links.append(link)
         if unwrap:
-            a.unwrap()
+            unwrap_tag(a)
     return links
 
 
