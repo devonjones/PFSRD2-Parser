@@ -15,6 +15,7 @@ from pfsrd2.creatures import (
     _take_action_glyph,
     action_glyph_pass,
     process_defense,
+    process_items,
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
@@ -801,3 +802,41 @@ class TestFillStub:
         stub = _stub("X", traits=[_trait("divine", 48)])
         with pytest.raises(AssertionError, match="stub traits"):
             _fill_stub(stub, _stub("X", traits=[_trait("occult", 50)], text="t"))
+
+
+def _items(html):
+    return [
+        (i["name"], [m["name"] for m in i.get("modifiers", [])])
+        for i in process_items(["Items", html, None, None])
+    ]
+
+
+class TestProcessItems:
+    def test_comma_inside_parens_stays_with_its_item(self):
+        html = (
+            '<a href="Weapons.aspx?ID=66"><u>blowgun</u></a> (10 darts, 1 of which is coated '
+            'with <a href="Equipment.aspx?ID=2898">giant centipede venom</a>), dagger'
+        )
+        assert _items(html) == [
+            ("blowgun", ["10 darts", "1 of which is coated with giant centipede venom"]),
+            ("dagger", []),
+        ]
+
+    def test_shield_stats_become_modifiers(self):
+        html = '<a href="Equipment.aspx?ID=327"><i>lesser sturdy shield</i></a> (Hardness 10, HP 80, BT 40)'
+        assert _items(html) == [("lesser sturdy shield", ["Hardness 10", "HP 80", "BT 40"])]
+
+    @pytest.mark.parametrize(
+        "html",
+        [
+            # AoN split the parenthesised note off its item (Grand Defender, Highhelm).
+            "<i>defender's shield</i>, can't be damaged), warhammer",
+            # AoN doubled the parens around shield stats (Wereant Sentinel, Lomok).
+            "<i>major sturdy shield</i> ( (Hardness 17, HP 136, BT 68)), dagger",
+            # An unclosed ( inside the note would otherwise ship as a "(b" modifier.
+            "dagger (a, (b)",
+        ],
+    )
+    def test_unbalanced_parens_fail_loudly(self, html):
+        with pytest.raises(AssertionError, match="unbalanced parentheses"):
+            process_items(["Items", html, None, None])

@@ -1588,10 +1588,12 @@ def process_items(section):
     parts = rebuilt_split_modifiers(split_stat_block_line(section[1]))
     items = []
     for part in parts:
+        assert parens_balanced(part), f"Items entry has unbalanced parentheses: {part!r}"
         text, modifier = extract_modifier(part)
         bs = unwrap_formatting(BeautifulSoup(text, "html.parser"))
         name = get_text(bs)
         item = {"type": "stat_block_section", "subtype": "item", "name": name.strip()}
+        assert parens_balanced(item["name"]), f"Items entry has unbalanced parentheses: {part!r}"
         if modifier:
             item["modifiers"] = link_modifiers(
                 build_objects("stat_block_section", "modifier", modifier.split(","))
