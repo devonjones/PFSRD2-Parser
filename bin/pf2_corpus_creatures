@@ -38,7 +38,7 @@ def main():
             failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)
             review += [{"kind": kind.lower(), **row} for row in rows]
             for name, err in failures:
-                print(f"{code}\t{name}\t{err.splitlines()[-1][:200]}")
+                print(f"{code}\t{kind.lower()}\t{name}\t{err.splitlines()[-1][:200]}")
             failed += len(failures)
             # a jump in any of these is a corpus change to look at, not noise
             for rule, n in sorted(counts.items()):

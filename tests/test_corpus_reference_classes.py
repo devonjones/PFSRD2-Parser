@@ -19,7 +19,12 @@ from pfsrd2.corpus_creatures import (
     review_kind,
     write_review,
 )
-from pfsrd2.corpus_markdown import _link_trait_list, _section_rules, titlecase
+from pfsrd2.corpus_markdown import (
+    _link_ability_traits,
+    _link_trait_list,
+    _section_rules,
+    titlecase,
+)
 from pfsrd2.creatures import _creature_trait_pre_process
 from pfsrd2.trait import extract_starting_traits
 
@@ -261,8 +266,6 @@ def test_only_a_ledger_trait_with_no_pf2_trait_is_name_only():
 
 
 def test_site_bound_names_a_place_not_traits():
-    from pfsrd2.corpus_markdown import _link_ability_traits
-
     def traits(text):
         raise AssertionError(f"linked as traits: {text!r}")
 

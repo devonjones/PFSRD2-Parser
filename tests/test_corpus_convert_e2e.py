@@ -208,7 +208,7 @@ def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
     (corpus / "PZO99999" / "PZO99999.md").write_text(md)
     out = tmp_path / "json"
     failures, counts, review = convert_book("PZO99999", str(corpus), _DATA, str(out))
-    assert failures == [] and review == [] and list(out.iterdir()) == []
+    assert failures == [] and review == [] and not out.exists()
     assert counts["full-present"] == 1 and counts["full"] == 0
 
 
@@ -285,6 +285,6 @@ def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, mo
     # Bestiary's Wolf is level 1 on page 334; this one is on page 4, so its
     # game-id is new, but name and level match: review, never a second Wolf
     (failures, counts, review), out = _convert(tmp_path, monkeypatch, "WOLF")
-    assert failures == [] and list(out.iterdir()) == []
+    assert failures == [] and not out.exists()
     [row] = review
     assert row["class"] == "full" and row["reason"] == "same name and level" and row["base"]

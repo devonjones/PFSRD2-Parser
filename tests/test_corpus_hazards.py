@@ -1,16 +1,22 @@
 """convert_book on HAZARD fences (pfsrd2-2cm): markdown -> schema-valid hazard JSON,
 reference blocks resolved against the book's own hazards and pfsrd2-data.
 
-The hazards are invented (no book prose in this repo).
+The hazards are invented (no book prose in this repo). The bases the references
+cite (Core Rulebook 526 Quicksand, GM Core 106 Dance of Death) are pfsrd2-data's.
 """
 
+import csv
 import json
 import os
+import runpy
+import sys
 
 import pytest
 
+from pfsrd2.corpus_creatures import convert_book, corpus_game_ids, review_kind
 from pfsrd2.corpus_markdown import statblock_html
 from pfsrd2.sql import get_db_path
+from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
 
 def _find_data():
@@ -46,9 +52,27 @@ CLATTER GRINDER HAZARD 5
 **Ranged** [one-action] gear +15, **Damage** 2d8+6 bludgeoning
 ```"""
 
+_LURKER = """```statblock
+MIRE LURKER CREATURE 3
+[N] [MEDIUM] [ANIMAL]
+**Perception** +9; low-light vision
+**Skills** Athletics +11, Stealth +8
+**Str** +4, **Dex** +2, **Con** +3, **Int** –4, **Wis** +1, **Cha** –2
+---
+**AC** 18; **Fort** +10, **Ref** +7, **Will** +6
+**HP** 45
+---
+**Speed** 25 feet, swim 25 feet
+**Melee** [one-action] claw +12 (agile), **Damage** 1d8+6 slashing
+```"""
+
 
 def _book(md):
     return f"<!-- page pdf=11 printed=10 -->\n{_GRINDER}\n<!-- page pdf=13 printed=12 -->\n{md}"
+
+
+def _ref(*lines):
+    return "```statblock\n" + "\n".join(lines) + "\n```"
 
 
 _TSV = (
@@ -59,19 +83,26 @@ _TSV = (
 )
 
 
-def _convert(tmp_path, monkeypatch, md, code="PZO99999"):
-    from pfsrd2.corpus_creatures import convert_book
-    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
-
+def _corpus(tmp_path, monkeypatch, md, code):
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
     corpus = tmp_path / "corpus"
     (corpus / code).mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
     (corpus / code / f"{code}.md").write_text(md)
+    return corpus
+
+
+def _convert(tmp_path, monkeypatch, md, code="PZO99999", kind="HAZARD", failures_ok=False):
+    corpus = _corpus(tmp_path, monkeypatch, md, code)
     out = tmp_path / "json"
-    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), "HAZARD")
-    assert failures == []
-    return counts, review, out
+    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), kind)
+    if not failures_ok:
+        assert failures == []
+    return counts, review, out, failures
+
+
+def _trait(name):
+    return {"auditory": 1, "complex": 2, "mechanical": 3, "trap": 4}.get(name.lower())
 
 
 def test_a_hazard_renders_as_aon_prints_one():
@@ -85,18 +116,19 @@ def test_a_hazard_renders_as_aon_prints_one():
 
 def test_a_routine_with_only_an_action_count_has_no_traits():
     block = "TICKER HAZARD 1\n**Routine** (2 actions) It ticks."
-    assert "<b>Routine</b> (2 actions) It ticks." in statblock_html(
-        block, "Bestiary", 4, 10, "legacy", _trait
-    )
+    html = statblock_html(block, "Bestiary", 4, 10, "legacy", _trait)
+    assert "<b>Routine</b> (2 actions) It ticks." in html
 
 
-def _trait(name):
-    return {"auditory": 1, "complex": 2, "mechanical": 3, "trap": 4}.get(name.lower())
+def test_a_routine_that_opens_with_no_action_count_fails():
+    block = "TICKER HAZARD 1\n**Routine** (auditory) It ticks."
+    with pytest.raises(AssertionError, match="no action count"):
+        statblock_html(block, "Bestiary", 4, 10, "legacy", _trait)
 
 
 @_needs_data
 def test_a_hazard_block_converts_to_a_valid_cited_hazard(tmp_path, monkeypatch):
-    counts, review, out = _convert(tmp_path, monkeypatch, _book(""))
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, _book(""))
 
     assert review == [] and counts["full"] == 1
     (path,) = out.iterdir()
@@ -109,28 +141,99 @@ def test_a_hazard_block_converts_to_a_valid_cited_hazard(tmp_path, monkeypatch):
 
 
 @_needs_data
+def test_a_hazard_printed_twice_alike_is_one_record_and_unlike_fails(tmp_path, monkeypatch):
+    _, _, out, _ = _convert(tmp_path, monkeypatch, _book(_GRINDER))
+    assert [p.name for p in out.iterdir()] == ["clatter_grinder.json"]
+
+    other = _GRINDER.replace("**HP** 40 (BT 20)", "**HP** 60 (BT 30)")
+    with pytest.raises(AssertionError, match="printed twice with different stat blocks"):
+        _convert(tmp_path / "b", monkeypatch, _book(other))
+
+
+@_needs_data
+def test_a_hazard_named_like_one_in_another_book_goes_to_review(tmp_path, monkeypatch):
+    # Core Rulebook and GM Core print a Spear Launcher at level 2
+    md = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "SPEAR LAUNCHER HAZARD 2")
+    counts, review, out, _ = _convert(
+        tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{md}"
+    )
+
+    (row,) = review
+    assert row["reason"] == "same name and level" and row["base"]
+    assert not out.exists()
+
+
+@_needs_data
 def test_an_in_book_reference_resolves_to_the_books_own_hazard(tmp_path, monkeypatch):
-    md = "```statblock\nCLATTER GRINDERS (2) HAZARD 5\nPage 10\n**Stealth** +12 (trained)\n```"
-    counts, review, out = _convert(tmp_path, monkeypatch, _book(md))
+    md = _ref("CLATTER GRINDERS (2) HAZARD 5", "Page 10", "**Stealth** +12 (trained)")
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, _book(md))
 
     assert review == [] and counts["hazard-reference-plain"] == 1
     assert [p.name for p in out.iterdir()] == ["clatter_grinder.json"]  # a reference emits nothing
 
 
 @_needs_data
-def test_a_reference_restating_another_stealth_goes_to_review(tmp_path, monkeypatch):
-    md = "```statblock\nCLATTER GRINDER HAZARD 5\nPage 10\n**Stealth** +14 (expert)\n```"
-    md = md.replace("+14 (expert)", "DC 30 (expert)")
-    _, review, _ = _convert(tmp_path, monkeypatch, _book(md))
+def test_a_reference_at_the_page_but_another_level_is_unresolved(tmp_path, monkeypatch):
+    md = _ref("CLATTER GRINDER HAZARD 6", "Page 10")
+    _, review, _, _ = _convert(tmp_path, monkeypatch, _book(md))
 
     (row,) = review
-    assert row["class"] == "plain" and row["reason"].startswith("Stealth DC 30 vs base")
+    assert row["reason"] == "base unresolved: Page 10 (at that page: Clatter Grinder 5)"
+
+
+@_needs_data
+def test_a_cited_page_with_two_hazards_of_the_level_resolves_by_name(tmp_path, monkeypatch):
+    # Core Rulebook 526 prints Quicksand and Drowning Pit, both level 3; Quicksand
+    # rolls Stealth +12 for initiative
+    md = _ref(
+        "QUICKSAND HAZARD 3", "*Pathfinder Core Rulebook* 526", "**Initiative** +12 (trained)"
+    )
+    counts, review, _, _ = _convert(tmp_path, monkeypatch, _book(md))
+
+    assert review == [] and counts["hazard-reference-plain"] == 1
+
+
+@pytest.mark.parametrize(
+    "restated, reason",
+    [
+        ("**Initiative** +14 (trained)", "Stealth +14 vs base +12"),
+        ("**Stealth** +10 (trained)", "Stealth +10 vs base +12"),
+        ("**Initiative** Stealth +14 (expert)", "Stealth +14 vs base +12"),
+        ("**Stealth** DC 21 (trained)", "Stealth DC 21 vs base +12"),
+    ],
+)
+@_needs_data
+def test_a_restated_stealth_that_differs_from_the_base_goes_to_review(
+    tmp_path, monkeypatch, restated, reason
+):
+    md = _ref("QUICKSAND HAZARD 3", "*Pathfinder Core Rulebook* 526", restated)
+    _, review, _, _ = _convert(tmp_path, monkeypatch, _book(md))
+
+    (row,) = review
+    assert row["class"] == "plain" and row["reason"] == reason
+
+
+@_needs_data
+def test_a_reference_restating_a_simple_hazards_dc_is_compared(tmp_path, monkeypatch):
+    md = _ref("SPEAR LAUNCHER HAZARD 2", "*Pathfinder GM Core* 104", "**Stealth** DC 20 (trained)")
+    _, review, _, _ = _convert(tmp_path, monkeypatch, _book(md), code="PZO99998")
+    assert review == []
+
+    # the same Stealth printed as a modifier: DC 20 is +10
+    md10 = md.replace("DC 20", "+10")
+    _, review, _, _ = _convert(tmp_path / "m", monkeypatch, _book(md10), code="PZO99998")
+    assert review == []
+
+    md = md.replace("DC 20", "DC 30")
+    _, review, _, _ = _convert(tmp_path / "b", monkeypatch, _book(md), code="PZO99998")
+    (row,) = review
+    assert row["reason"] == "Stealth DC 30 vs base DC 20"
 
 
 @_needs_data
 def test_a_reference_with_a_printed_change_is_a_delta(tmp_path, monkeypatch):
-    md = "```statblock\nCLATTER GRINDER HAZARD 5\nPage 10\n**HP** 60\n```"
-    counts, review, _ = _convert(tmp_path, monkeypatch, _book(md))
+    md = _ref("CLATTER GRINDER HAZARD 5", "Page 10", "**HP** 60")
+    counts, review, _, _ = _convert(tmp_path, monkeypatch, _book(md))
 
     (row,) = review
     assert row["class"] == "delta" and row["printed"] == "**HP** 60" and row["base"]
@@ -139,17 +242,69 @@ def test_a_reference_with_a_printed_change_is_a_delta(tmp_path, monkeypatch):
 
 @_needs_data
 def test_a_reference_to_no_hazard_at_that_page_is_unresolved(tmp_path, monkeypatch):
-    md = "```statblock\nCLATTER GRINDER HAZARD 5\nPage 99\n```"
-    _, review, _ = _convert(tmp_path, monkeypatch, _book(md))
+    _, review, _, _ = _convert(
+        tmp_path, monkeypatch, _book(_ref("CLATTER GRINDER HAZARD 5", "Page 99"))
+    )
 
     (row,) = review
     assert row["reason"].startswith("base unresolved: Page 99")
 
 
 @_needs_data
+def test_a_cite_line_before_a_full_body_is_not_a_reference(tmp_path, monkeypatch):
+    md = _GRINDER.replace("[COMPLEX]", "*Pathfinder GM Core* 107\n[COMPLEX]")
+    counts, review, _, failures = _convert(
+        tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{md}", failures_ok=True
+    )
+
+    # parsed as a full block, whose cite line the parser refuses; never resolved silently
+    assert counts["hazard-reference-plain"] == counts["hazard-reference-delta"] == 0
+    ((name, err),) = failures
+    assert name == "CLATTER GRINDER" and "not a stat block header" in err
+
+
+@_needs_data
 def test_a_full_block_already_on_aon_in_other_casing_is_present(tmp_path, monkeypatch):
     # GM Core 106 is AoN's "Dance of Death"; the book prints the name in capitals
-    md = "<!-- page pdf=107 printed=106 -->\n```statblock\nDANCE OF DEATH HAZARD 16\n**Stealth** +30\n```"
-    counts, review, out = _convert(tmp_path, monkeypatch, md, "PZO99998")
+    md = "<!-- page pdf=107 printed=106 -->\n" + _ref("DANCE OF DEATH HAZARD 16", "**Stealth** +30")
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, md, "PZO99998")
 
-    assert counts["full-present"] == 1 and review == [] and list(out.iterdir()) == []
+    assert counts["full-present"] == 1 and review == [] and not out.exists()
+
+
+@_needs_data
+def test_each_kind_converts_only_its_own_blocks(tmp_path, monkeypatch):
+    md = f"<!-- page pdf=11 printed=10 -->\n{_GRINDER}\n{_LURKER}\n"
+
+    _, _, out, _ = _convert(tmp_path, monkeypatch, md, kind="HAZARD")
+    assert [p.name for p in out.iterdir()] == ["clatter_grinder.json"]
+    _, _, out, _ = _convert(tmp_path / "c", monkeypatch, md, kind="CREATURE")
+    assert [p.name for p in out.iterdir()] == ["mire_lurker.json"]
+
+    corpus = tmp_path / "c" / "corpus"
+    ids = corpus_game_ids("PZO99999", str(corpus), _DATA, {"standing_rules": [], "entries": []})
+    assert [name for name, _, _ in ids] == ["Mire Lurker"]
+
+
+@_needs_data
+def test_the_bin_script_writes_each_kind_to_its_own_dir_and_tags_review_rows(tmp_path, monkeypatch):
+    delta = _ref("CLATTER GRINDER HAZARD 5", "Page 10", "**HP** 60")
+    corpus = _corpus(tmp_path, monkeypatch, f"{_book(delta)}\n{_LURKER}\n", "PZO99999")
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    review = tmp_path / "review.tsv"
+    argv = ["pf2_corpus_creatures", "-o", str(tmp_path / "out"), "-c", str(corpus)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--data", _DATA, "--review", str(review), "PZO99999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 0
+    assert (tmp_path / "out" / "hazards" / "bestiary" / "clatter_grinder.json").exists()
+    assert (tmp_path / "out" / "monsters" / "bestiary" / "mire_lurker.json").exists()
+    (row,) = csv.DictReader(review.open(), delimiter="\t")
+    assert row["kind"] == "hazard" and row["class"] == "delta"
+
+
+def test_a_stealth_review_reason_has_its_own_report_bucket():
+    assert review_kind("Stealth +14 vs base +12") == "Stealth mismatch"
+    assert review_kind("Stealth DC 30 vs base with no Stealth") == "Stealth mismatch"

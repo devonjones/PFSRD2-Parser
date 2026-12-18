@@ -1,14 +1,14 @@
-"""Convert a corpus book's creature stat blocks to creature JSON (pfsrd2-48e).
+"""Convert a corpus book's creature and hazard stat blocks to JSON (pfsrd2-48e, -2cm).
 
 Each block is rendered as AoN-shaped HTML (corpus_markdown) and run through the
-unchanged creature pipeline, so the passes, schema and validation are shared.
-The object carries a `corpus` citation in place of an aonid.
+unchanged AoN parser for its kind (parse_creature, parse_hazard), so the passes,
+schema and validation are shared. The object carries a `corpus` citation in
+place of an aonid.
 """
 
 import collections
 import contextlib
 import csv
-import glob
 import json
 import os
 import re
@@ -22,49 +22,18 @@ from pfsrd2.hazard import parse_hazard
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
 from pfsrd2.templated_references import (
-    _REF_LINE,
+    REF_LINE,
     Index,
-    _candidates,
     build_reference,
+    candidates,
     is_reference_block,
     load_index,
+    load_records,
     parse_citations,
     parse_reference_block,
     printed_name,
 )
 from universal.universal import game_id_pass
-
-
-def _hazard_index(data_dir):
-    recs = []
-    for path in sorted(
-        glob.glob(os.path.join(data_dir, "hazards", "**", "*.json"), recursive=True)
-    ):
-        with open(path) as fp:
-            recs.append(json.load(fp))
-    return Index(recs, [], [])
-
-
-# What differs by header kind: its parser, AoN page name, stat block key and
-# pfsrd2-data index. Everything else in convert_book is shared (pfsrd2-2cm).
-KINDS = {
-    "CREATURE": SimpleNamespace(
-        parse=parse_creature,
-        page="Monsters",
-        dir="monsters",
-        stat="stat_block",
-        level=lambda rec: rec["stat_block"]["creature_type"]["level"],
-        index=load_index,
-    ),
-    "HAZARD": SimpleNamespace(
-        parse=parse_hazard,
-        page="Hazards",
-        dir="hazards",
-        stat="hazard",
-        level=lambda rec: rec["hazard"]["level"],
-        index=_hazard_index,
-    ),
-}
 
 
 def book_meta(code, corpus_dir, data_dir):
@@ -399,23 +368,41 @@ def is_hazard_reference(lines):
     cite line before one is not a reference."""
     return (
         len(lines) > 1
-        and bool(_REF_LINE.match(lines[1]))
+        and bool(REF_LINE.match(lines[1]))
         and not any(line.startswith(("**Description**", "**AC**")) for line in lines)
     )
 
 
-# A hazard reference line that only restates the base's Stealth or initiative
-_HAZARD_RESTATED = re.compile(r"\*\*(Stealth|Initiative)\b")
-_PRINTED_STEALTH = re.compile(r"\*\*Stealth\*\* DC (\d+)")
+# A reference line that restates the base's Stealth: "**Stealth** DC 20" (a
+# simple hazard's DC) or "**Stealth** +12" / "**Initiative** +12" /
+# "**Initiative** Stealth +20" (a complex hazard rolls Stealth for initiative,
+# GM Core 107 Quicksand). Any other printed line is a delta.
+_RESTATED_STEALTH = re.compile(
+    r"\*\*(?:Stealth\*\*|Initiative\*\*(?: Stealth)?) (?:(DC) (\d+)|([+–-]\d+))(?=[ ;,(]|$)"
+)
+
+
+def _stealth(form, n):
+    """(text as printed, its DC): a Stealth DC is 10 + the modifier, so a book's
+    "+21" and AoN's "DC 31" are one Stealth (Dark Archive's Constricting Hall)."""
+    return (f"DC {n}", n) if form == "dc" else (f"{n:+d}", n + 10)
 
 
 def _stealth_mismatch(lines, base):
-    """The review reason for a restated Stealth DC that differs from the base's, or ""."""
-    want = base["hazard"].get("stealth", {}).get("dc")
+    """The review reason for a restated Stealth that differs from the base's, or ""."""
+    stealth = base["hazard"].get("stealth")
     for line in lines[2:]:
-        m = _PRINTED_STEALTH.match(line)
-        if m and int(m[1]) != want:
-            return f"Stealth DC {m[1]} vs base {want}"
+        m = _RESTATED_STEALTH.match(line)
+        printed, dc = (
+            _stealth("dc", int(m[2])) if m[1] else _stealth("value", int(m[3].replace("–", "-")))
+        )
+        if stealth is None:
+            return f"Stealth {printed} vs base with no Stealth"
+        base_text, base_dc = _stealth(
+            *(("dc", stealth["dc"]) if "dc" in stealth else ("value", stealth["value"]))
+        )
+        if dc != base_dc:
+            return f"Stealth {printed} vs base {base_text}"
     return ""
 
 
@@ -424,18 +411,18 @@ def hazard_reference_row(code, page, lines, source, index, counts):
 
     The cited (book, page) must hold exactly one hazard of the printed level;
     an in-book page also finds this book's own new hazards (index includes
-    them). A restated Stealth DC must match the base's; any other printed
-    line is a delta. A reference never becomes a hazard here.
+    them). A restated Stealth must match the base's; any other printed line is
+    a delta. A reference never becomes a hazard here.
     """
     head = HEAD.match(lines[0])
     name, level = _COUNT.sub("", titlecase(head[1])), int(head[3].replace("–", "-"))
     at_page = [
-        rec for _, _, recs in _candidates(parse_citations(lines[1]), source, index) for rec in recs
+        rec for _, _, recs in candidates(parse_citations(lines[1]), source, index) for rec in recs
     ]
     base = [rec for rec in at_page if rec["hazard"]["level"] == level]
     if len(base) > 1:  # several hazards of that level on the cited page
         base = [rec for rec in base if rec["name"].lower() == name.lower()]
-    delta = any(not _HAZARD_RESTATED.match(line) for line in lines[2:])
+    delta = any(not _RESTATED_STEALTH.match(line) for line in lines[2:])
     counts[f"hazard-reference-{'delta' if delta else 'plain'}"] += 1
     if len(base) != 1:
         counts["reference-base-unresolved"] += 1
@@ -454,6 +441,47 @@ def hazard_reference_row(code, page, lines, source, index, counts):
         base[0]["game-id"],
         printed=" / ".join(lines[2:]),
     )
+
+
+def _creature_reference_rows(code, md, meta, index, counts, book_recs, names, refs):
+    rows = classify_book(code, md, meta, index, counts, book_recs, names)
+    return [row for _, _, row in rows if row]
+
+
+def _hazard_reference_rows(code, md, meta, index, counts, book_recs, names, refs):
+    both = Index([*index.all, *book_recs], [], [])
+    rows = [
+        hazard_reference_row(code, page, lines, meta["source"], both, counts)
+        for page, lines in refs
+    ]
+    return [row for row in rows if row]
+
+
+# What differs by header kind: its parser, AoN page name, stat block key,
+# pfsrd2-data index and reference blocks. Everything else in convert_book is
+# shared (pfsrd2-2cm).
+KINDS = {
+    "CREATURE": SimpleNamespace(
+        parse=parse_creature,
+        page="Monsters",
+        dir="monsters",
+        stat="stat_block",
+        level=lambda rec: rec["stat_block"]["creature_type"]["level"],
+        index=load_index,
+        is_reference=is_reference_block,
+        reference_rows=_creature_reference_rows,
+    ),
+    "HAZARD": SimpleNamespace(
+        parse=parse_hazard,
+        page="Hazards",
+        dir="hazards",
+        stat="hazard",
+        level=lambda rec: rec["hazard"]["level"],
+        index=lambda data_dir: Index(load_records(data_dir, "hazards"), [], []),
+        is_reference=is_hazard_reference,
+        reference_rows=_hazard_reference_rows,
+    ),
+}
 
 
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
@@ -491,7 +519,6 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     review, book_recs = [], []
-    os.makedirs(out_dir, exist_ok=True)
     written, failures = {}, []
     options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
     refs = []
@@ -501,10 +528,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             head = HEAD.match(lines[0])
             if not head or head[2] != kind:
                 continue
-            if kind == "HAZARD" and is_hazard_reference(lines):
-                refs.append((page, lines))  # resolved after this book's own hazards
-                continue
-            if kind == "CREATURE" and is_reference_block(lines):
+            if spec.is_reference(lines):
+                refs.append((page, lines))  # resolved after this book's own blocks
                 continue
             name = head[1].strip()
             # from the header alone: an AoN record wins, so its corpus
@@ -547,7 +572,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 failures.append((name, "".join(traceback.format_exception(e)).strip()))
                 continue
             slug = _slug(struct["name"])
-            # the same creature may be printed again on another page (an
+            # the same block may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
             if slug in written:
@@ -562,21 +587,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
                 continue
+            os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
-    if kind == "CREATURE":
-        review += [
-            row
-            for _, _, row in classify_book(code, md, meta, index, counts, book_recs, names)
-            if row
-        ]
-    else:
-        both = Index([*index.all, *book_recs], [], [])
-        for page, lines in refs:
-            row = hazard_reference_row(code, page, lines, meta["source"], both, counts)
-            if row:
-                review.append(row)
+    review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs)
     return failures, counts, review
 
 
@@ -588,7 +603,7 @@ def review_kind(reason):
         ("situational", "situational"),
         ("template", "template"),
         ("same name and level", "existing match"),
-        ("Stealth DC", "Stealth mismatch"),
+        ("Stealth ", "Stealth mismatch"),
     ):
         if reason.startswith(prefix):
             return kind

@@ -169,6 +169,8 @@ def _link_ability_traits(line, link_traits):
         if m[1] != "<b>Routine</b> ":
             return f"{m[1]}({link_traits(m[2])})"
         count, _, traits = m[2].partition("; ")
+        # every AoN Routine opens with one ("2 actions", "1 per PC")
+        assert re.search(r"\baction|\bper\b", count), f"Routine with no action count: {m[2]!r}"
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
