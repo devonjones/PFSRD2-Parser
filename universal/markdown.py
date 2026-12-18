@@ -1,3 +1,6 @@
+import html
+import re
+
 from bs4 import BeautifulSoup
 from markdownify import MarkdownConverter
 
@@ -40,6 +43,11 @@ def md(html, **options):
 # markdownify, which escapes creature_type to creature\_type. Families embed
 # into creatures, so every parser must skip it, not just monster_family.
 NON_PROSE_KEYS = frozenset({"conditional"})
+
+
+def _plain(text):
+    """Normalise a tagless string the way md() normalises one with tags."""
+    return html.unescape(re.sub(r"[ \t]{2,}|\t", " ", text))
 
 
 def markdown_pass(struct, name, path, fxn_valid_tags=None):
@@ -101,3 +109,5 @@ def markdown_pass(struct, name, path, fxn_valid_tags=None):
             _validate_acceptable_tags(v, fxn_valid_tags)
             struct[k] = md(v).strip()
             log_element("markdown.log")("{} : {}".format(f"{path}/{k}", name))
+        elif isinstance(v, str) and k not in NON_PROSE_KEYS:
+            struct[k] = _plain(v)

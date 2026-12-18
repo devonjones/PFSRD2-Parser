@@ -59,6 +59,43 @@ class TestMarkdownDivStripping:
         assert struct["text"] == "License paragraph\n\nLicense div"
 
 
+class TestMarkdownPlainStrings:
+    """Tagless strings get the whitespace and entity handling md() gives tagged ones."""
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("Griffon  Cane", "Griffon Cane"),
+            ("a   b\t\tc", "a b c"),
+            ("a\tb", "a b"),
+            ("magical.  ", "magical. "),
+            ("legs &amp; tail", "legs & tail"),
+            ("line one\nline two", "line one\nline two"),
+            ("one space", "one space"),
+        ],
+    )
+    def test_plain_string_normalised(self, raw, expected):
+        struct = {"name": raw}
+        markdown_pass(struct, "test", "/test")
+        assert struct["name"] == expected
+
+    def test_nested_plain_string_normalised(self):
+        struct = {"inner": {"text": "Uomoto  characters"}}
+        markdown_pass(struct, "test", "/test")
+        assert struct["inner"]["text"] == "Uomoto characters"
+
+    def test_non_prose_key_untouched(self):
+        conditional = "$.creature_type[?(@  == 'a &amp; b')]"
+        struct = {"conditional": conditional}
+        markdown_pass(struct, "test", "/test")
+        assert struct["conditional"] == conditional
+
+    def test_strings_in_lists_untouched(self):
+        struct = {"names": ["a  b", "c &amp; d"]}
+        markdown_pass(struct, "test", "/test")
+        assert struct["names"] == ["a  b", "c &amp; d"]
+
+
 class TestMarkdownDisallowedTags:
     """Verify that unexpected tags cause assertion errors."""
 
