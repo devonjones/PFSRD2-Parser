@@ -203,7 +203,9 @@ def test_a_hazard_with_a_base_converts_without_it_and_reviews_the_base(tmp_path,
 @pytest.mark.parametrize(
     "name, level, cite, base",
     [
-        # PZO90155: AoN already has Imperious Darkside Mirror, so only the row is new
+        # PZO90155's text, moved to page 10: AoN has a same-name, same-level
+        # record, so this is "full" (not written) and only the row is new. At
+        # its real page 54 it is full-present and skipped before base handling.
         ("IMPERIOUS DARKSIDE MIRROR", 19, _DARKSIDE, _CRB_DARKSIDE),
         # PZOPFQ0001: no descriptor, so the base is named by the hazard's own name
         ("HIDDEN PIT", 0, "*Pathfinder Core Rulebook* 522 (see page 12)", _CRB_HIDDEN_PIT),
