@@ -71,6 +71,11 @@ class TestMarkdownPlainStrings:
             ("magical.  ", "magical. "),
             ("legs &amp; tail", "legs & tail"),
             ("line one\nline two", "line one\nline two"),
+            ("para\n\npara", "para\n\npara"),
+            ("a\n  b", "a\n b"),
+            ("a  \nb", "a \nb"),
+            ("", ""),
+            ("5 &lt; 6", "5 < 6"),
             ("one space", "one space"),
         ],
     )
@@ -89,6 +94,11 @@ class TestMarkdownPlainStrings:
         struct = {"conditional": conditional}
         markdown_pass(struct, "test", "/test")
         assert struct["conditional"] == conditional
+
+    def test_encoded_tag_rejected(self):
+        struct = {"text": "x &lt;b&gt;y&lt;/b&gt;"}
+        with pytest.raises(AssertionError):
+            markdown_pass(struct, "test", "/test")
 
     def test_strings_in_lists_untouched(self):
         struct = {"names": ["a  b", "c &amp; d"]}
