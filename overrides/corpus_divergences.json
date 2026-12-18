@@ -1747,6 +1747,66 @@
       "reason": "not_on_aon",
       "evidence": "No AoN page for this creature (none in the pfsrd2-web snapshot), so its corpus id is its only id. No alias.",
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo9555-mangy-wolf-corpus-name",
+      "book": "PZO9555",
+      "creature": "Mangy Wolves",
+      "field": "corpus.name",
+      "printed": "Mangy Wolves",
+      "name": "Mangy Wolf",
+      "evidence": "PZO9555 printed 5: the header names the encounter, 'MANGY WOLVES (N)', a count of one creature. pfsrd2-7ar: a corpus-only record is named for the creature, singular, without the count (Devon 2026-12-17: 'Mangy Wolf'; 521 gql1.2 lists 'Mangy Wolf').",
+      "encoding": "The record's name and game-id use the singular name; the printed header stays in the corpus citation's page."
+    },
+    {
+      "id": "pzo9555-mutant-wolf-corpus-name",
+      "book": "PZO9555",
+      "creature": "Mutant Wolves",
+      "field": "corpus.name",
+      "printed": "Mutant Wolves",
+      "name": "Mutant Wolf",
+      "evidence": "PZO9555 printed 27: the header names the encounter, 'MUTANT WOLVES (N)', a count of one creature. pfsrd2-7ar: a corpus-only record is named for the creature, singular, without the count (Devon 2026-12-17: 'Mangy Wolf'; 521 gql1.2 lists 'Mutant Wolf').",
+      "encoding": "The record's name and game-id use the singular name; the printed header stays in the corpus citation's page."
+    },
+    {
+      "id": "pzo9555-icy-rat-corpus-name",
+      "book": "PZO9555",
+      "creature": "Icy Rats",
+      "field": "corpus.name",
+      "printed": "Icy Rats",
+      "name": "Icy Rat",
+      "evidence": "PZO9555 printed 30: the header names the encounter, 'ICY RATS (N)', a count of one creature. pfsrd2-7ar: a corpus-only record is named for the creature, singular, without the count (Devon 2026-12-17: 'Mangy Wolf'; 521 gql1.2 lists 'Icy Rat').",
+      "encoding": "The record's name and game-id use the singular name; the printed header stays in the corpus citation's page."
+    },
+    {
+      "id": "pzo9555-orc-alchemist-corpus-name",
+      "book": "PZO9555",
+      "creature": "Orc Alchemists",
+      "field": "corpus.name",
+      "printed": "Orc Alchemists",
+      "name": "Orc Alchemist",
+      "evidence": "PZO9555 printed 32: the header names the encounter, 'ORC ALCHEMISTS (N)', a count of one creature. pfsrd2-7ar: a corpus-only record is named for the creature, singular, without the count (Devon 2026-12-17: 'Mangy Wolf'; 521 gql1.2 lists 'Orc Alchemist').",
+      "encoding": "The record's name and game-id use the singular name; the printed header stays in the corpus citation's page."
+    },
+    {
+      "id": "pzo9555-alchemical-drudge-corpus-name",
+      "book": "PZO9555",
+      "creature": "Alchemical Drudges",
+      "field": "corpus.name",
+      "printed": "Alchemical Drudges",
+      "name": "Alchemical Drudge",
+      "evidence": "PZO9555 printed 42: the header names the encounter, 'ALCHEMICAL DRUDGES (N)', a count of one creature. pfsrd2-7ar: a corpus-only record is named for the creature, singular, without the count (Devon 2026-12-17: 'Mangy Wolf'; 521 gql1.2 lists 'Alchemical Drudge').",
+      "encoding": "The record's name and game-id use the singular name; the printed header stays in the corpus citation's page."
+    },
+    {
+      "id": "pzo9555-drunken-farmer-improvised",
+      "book": "PZO9555",
+      "creature": "Drunken Farmer",
+      "field": "traits[].name",
+      "printed": "improvised",
+      "aon": null,
+      "evidence": "PZO9555 printed 7: 'chair +3 (improvised)' and 'mug +1 (improvised, range increment 10 feet)'. PF2 has no improvised trait; it is not in pfsrd2-data traits or on AoN, and the creature is not on AoN.",
+      "encoding": "As printed: a name-only trait 'improvised' on both Strikes, no link and no trait DB row (PM 2026-12-18, option 1). Any other unknown trait still fails."
     }
   ]
 }

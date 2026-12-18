@@ -376,7 +376,8 @@ def _extract_trait(description):
         assert len(s) == 2, s
         text, back = s
         bs = BeautifulSoup(text, "html.parser")
-        if bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits":
+        traits_link = bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits"
+        if traits_link or bs.find("i", attrs={"data-unlinked": True}):
             if text.find(" or ") > -1:
                 return description, []
             parts = [p.strip() for p in text.replace("(", "").split(",")]
@@ -398,6 +399,16 @@ def _extract_trait(description):
                         traits.append(
                             build_object(
                                 "stat_block_section", "trait", name.strip(), {"link": trait_link}
+                            )
+                        )
+                    elif child.name == "i" and child.has_attr("data-unlinked"):
+                        # a corpus ledger's name-only trait: no PF2 trait, no DB row
+                        traits.append(
+                            build_object(
+                                "stat_block_section",
+                                "trait",
+                                child.get_text().strip(),
+                                {"unlinked": True},
                             )
                         )
                     elif str(child).strip().lower() == "magical tradition":
