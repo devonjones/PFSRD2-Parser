@@ -1807,6 +1807,16 @@
       "aon": null,
       "evidence": "PZO9555 printed 7: 'chair +3 (improvised)' and 'mug +1 (improvised, range increment 10 feet)'. PF2 has no improvised trait; it is not in pfsrd2-data traits or on AoN, and the creature is not on AoN.",
       "encoding": "As printed: a name-only trait 'improvised' on both Strikes, no link and no trait DB row (PM 2026-12-18, option 1). Any other unknown trait still fails."
+    },
+    {
+      "id": "pzo90147-trapped-lathe-identity-page",
+      "book": "PZO90147",
+      "creature": "Trapped Lathe",
+      "field": "identity.page",
+      "printed": "6",
+      "aon": "7",
+      "evidence": "PZO90147: the TRAPPED LATHE HAZARD 10 block is on printed 6. AoN (Hazards ID 72) cites Pathfinder #147 pg. 7. The page choice follows no print rule, so it is ledgered like Vidileth.",
+      "encoding": "The record's sources[].page stays as printed (6); game-id is computed with the AoN page so the corpus block and AoN record share one identity and the block counts as present."
     }
   ]
 }
