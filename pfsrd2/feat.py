@@ -11,7 +11,6 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.markdown import md
 from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     DEGREE_FIELDS,
@@ -805,13 +804,13 @@ def feat_cleanup_pass(struct):
     assert "feat" in struct, f"No feat object found in struct: {struct.get('name')}"
     feat = struct["feat"]
 
-    _convert_feat_text(feat)
+    _clean_feat_text(feat)
     _promote_feat_fields(struct, feat)
     _clean_html_fields(struct)
 
 
-def _convert_feat_text(feat):
-    """Convert feat text HTML to markdown."""
+def _clean_feat_text(feat):
+    """Drop the Nethys note from feat text; markdown_pass converts the rest."""
     if "text" not in feat:
         return
     soup = BeautifulSoup(feat["text"], "html.parser")
@@ -824,7 +823,7 @@ def _convert_feat_text(feat):
         first.unwrap()
     cleaned = str(soup).strip()
     if cleaned:
-        feat["text"] = md(cleaned)
+        feat["text"] = cleaned
     else:
         del feat["text"]
 

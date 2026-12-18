@@ -1,7 +1,16 @@
 """Tests for markdown_pass div/p stripping and validation."""
 
+import importlib
+
 import pytest
 
+import universal.markdown
+from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
+    _SITE,
+    _options,
+    needs_site,
+    store,
+)
 from universal.markdown import markdown_pass
 
 
@@ -47,7 +56,7 @@ class TestMarkdownDivStripping:
         struct = {"text": "<p>License paragraph</p><div>License div</div>"}
         # /license path allows p and div
         markdown_pass(struct, "test", "/license")
-        # Should not raise even though div and p are present
+        assert struct["text"] == "License paragraph\n\nLicense div"
 
 
 class TestMarkdownDisallowedTags:
@@ -66,3 +75,38 @@ class TestMarkdownDisallowedTags:
         # caught by validation first
         with pytest.raises(AssertionError):
             markdown_pass(struct, "test", "/test")
+
+
+@pytest.mark.parametrize("module", ["pfsrd2.condition", "pfsrd2.trait"])
+def test_parser_uses_shared_markdown_pass(module):
+    # A private copy carried its own validset with b and hr (PFSRD2-Parser-dxep.8).
+    assert importlib.import_module(module).markdown_pass is markdown_pass
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+@pytest.mark.parametrize(
+    "module, entry, name, page",
+    [
+        (
+            "pfsrd2.condition",
+            "parse_condition",
+            "markdown_pass",
+            "Conditions/Conditions.aspx.ID_1.html",
+        ),
+        ("pfsrd2.trait", "parse_trait", "markdown_pass", "Traits/Traits.aspx.ID_1.html"),
+        ("pfsrd2.feat", "_feat_struct", "universal_markdown_pass", "Feats/Feats.aspx.ID_879"),
+        ("pfsrd2.skill", "parse_skill", "universal_markdown_pass", "Skills/Skills.aspx.ID_1.html"),
+    ],
+)
+def test_parser_runs_shared_markdown_pass(monkeypatch, module, entry, name, page):
+    mod = importlib.import_module(module)
+    seen = []
+
+    def spy(struct, *args, **kwargs):
+        seen.append(struct)
+        universal.markdown.markdown_pass(struct, *args, **kwargs)
+
+    monkeypatch.setattr(mod, name, spy)
+    getattr(mod, entry)(str(_SITE / page), _options(True))
+    assert len(seen) == 1

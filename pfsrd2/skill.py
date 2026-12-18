@@ -12,7 +12,6 @@ from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.markdown import md
 from universal.universal import (
     DEGREE_FIELDS,
     DEGREE_FIELDS_WITH_EFFECTS,
@@ -473,8 +472,8 @@ def skill_link_pass(struct):
         _process_section(action)
 
 
-def _convert_skill_text(skill):
-    """Convert skill text HTML to markdown, keeping it in the skill object."""
+def _clean_skill_text(skill):
+    """Drop the Nethys note and item-bonus widget from skill text; markdown_pass converts the rest."""
     if "text" not in skill:
         return
     soup = BeautifulSoup(skill["text"], "html.parser")
@@ -490,7 +489,7 @@ def _convert_skill_text(skill):
         soup.details.decompose()
     cleaned = str(soup).strip()
     if cleaned:
-        skill["text"] = md(cleaned)
+        skill["text"] = cleaned
     else:
         del skill["text"]
 
@@ -519,7 +518,7 @@ def skill_cleanup_pass(struct):
     assert "skill" in struct, f"No skill object found in struct: {struct.get('name')}"
     skill = struct["skill"]
 
-    _convert_skill_text(skill)
+    _clean_skill_text(skill)
     _promote_skill_fields(struct, skill)
     _clean_html_fields(struct)
 

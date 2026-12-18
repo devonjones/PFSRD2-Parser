@@ -8,8 +8,8 @@ from pfsrd2.skill import (
     KINGDOM_ATTRIBUTES,
     SKILL_ATTRIBUTES,
     _clean_html_fields,
+    _clean_skill_text,
     _content_filter,
-    _convert_skill_text,
     _extract_action_text,
     _extract_action_type_from_name,
     _extract_key_ability,
@@ -639,25 +639,26 @@ class TestExtractActionText:
 
 
 class TestConvertSkillText:
-    def test_converts_text_to_markdown(self):
-        skill = {"text": "Simple text"}
-        _convert_skill_text(skill)
-        assert "text" in skill
+    def test_leaves_html_for_markdown_pass(self):
+        # markdown_pass validates the tags and converts; converting here would skip that.
+        skill = {"text": "<b>Trained</b> text"}
+        _clean_skill_text(skill)
+        assert skill["text"] == "<b>Trained</b> text"
 
     def test_strips_nethys_note(self):
         skill = {"text": "<i>Note from Nethys: blah blah</i>Real content"}
-        _convert_skill_text(skill)
+        _clean_skill_text(skill)
         assert "Nethys" not in skill.get("text", "")
 
     def test_strips_details_tags(self):
         skill = {"text": "<details>Widget</details>Content"}
-        _convert_skill_text(skill)
+        _clean_skill_text(skill)
         assert "details" not in skill.get("text", "")
         assert "Content" in skill.get("text", "")
 
     def test_no_text_is_noop(self):
         skill = {"name": "Test"}
-        _convert_skill_text(skill)
+        _clean_skill_text(skill)
         assert "text" not in skill
 
 

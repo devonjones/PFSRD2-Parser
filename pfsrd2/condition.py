@@ -9,7 +9,7 @@ from pfsrd2.license import license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.files import char_replace, makedirs
-from universal.markdown import md
+from universal.markdown import markdown_pass
 from universal.universal import (
     aon_pass,
     build_object,
@@ -27,8 +27,6 @@ from universal.utils import (
     bs_pop_spaces,
     content_filter,
     get_text,
-    get_unique_tag_set,
-    log_element,
     sidebar_filter,
 )
 
@@ -238,51 +236,6 @@ def write_condition(jsondir, struct, source):
 def create_condition_filename(jsondir, struct):
     title = jsondir + "/" + char_replace(struct["name"]) + ".json"
     return os.path.abspath(title)
-
-
-def markdown_pass(struct, name, path):
-    def _validate_acceptable_tags(text):
-        validset = {
-            "i",
-            "b",
-            "u",
-            "strong",
-            "ol",
-            "ul",
-            "li",
-            "br",
-            "table",
-            "tr",
-            "td",
-            "hr",
-        }
-        tags = get_unique_tag_set(text)
-        assert tags.issubset(validset), f"{name} : {text} - {tags}"
-
-    for k, v in struct.items():
-        if isinstance(v, dict):
-            markdown_pass(v, name, f"{path}/{k}")
-        elif isinstance(v, list):
-            for item in v:
-                if isinstance(item, dict):
-                    markdown_pass(item, name, f"{path}/{k}")
-                elif isinstance(item, str) and item.find("<") > -1:
-                    raise AssertionError()  # For now, I'm unaware of any tags in lists of strings
-        elif isinstance(v, str) and v.find("<") > -1:
-            if "<div" in v or "<p" in v:
-                bs = BeautifulSoup(v, "html.parser")
-                for div in bs.find_all("div"):
-                    if not div.get_text(strip=True):
-                        div.decompose()
-                    else:
-                        div.unwrap()
-                for p in bs.find_all("p"):
-                    p.unwrap()
-                v = str(bs)
-                struct[k] = v
-            _validate_acceptable_tags(v)
-            struct[k] = md(v).strip()
-            log_element("markdown.log")("{} : {}".format(f"{path}/{k}", name))
 
 
 def extract_starting_traits(description):
