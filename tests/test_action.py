@@ -56,6 +56,18 @@ class TestExtractActionTypeBasic:
         remaining, action = extract_action_type(text)
         assert action["name"] == "Free Action"
 
+    def test_one_to_three(self):
+        text = f'{self._action_span("Single Action")} to {self._action_span("Three Actions")}'
+        remaining, action = extract_action_type(text)
+        assert action["name"] == "One to Three Actions"
+        assert remaining == ""
+
+    def test_two_to_three(self):
+        """'Two to Three' used to hit a typo branch ('Tro Actions') and assert."""
+        text = f'{self._action_span("Two Actions")} to {self._action_span("Three Actions")}'
+        remaining, action = extract_action_type(text)
+        assert action["name"] == "Two to Three Actions"
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -4,6 +4,8 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.spell import (
+    _content_filter,
+    _extract_spell_name,
     _classify_cast_text,
     _clean_spell_name,
     _extract_heightened,
@@ -612,3 +614,49 @@ class TestTitleNormalization:
         # trailing-conjunction strip runs first, so normalization sees the
         # final word positions ("Way" last, "The" mid)
         assert _clean_spell_name("Show The Way or") == "Show the Way"
+
+
+def _span(title, glyph):
+    return f"<span class='action' title='{title}'>[{glyph}]</span>"
+
+
+class TestVariableActionSpells:
+    """PFSRD2-Parser-7p7s: Heal's '[one-action] to [three-actions]' range and
+    the per-variant glyphs in its body."""
+
+    _TITLE = (
+        "<h1 class='title'>Heal  " + _span("Single Action", "one-action") + "  to  "
+        + _span("Three Actions", "three-actions")
+        + " <span style='margin-left:auto; margin-right:0'>Spell 1</span></h1>"
+    )
+
+    def _body(self):
+        soup = BeautifulSoup(f"<div id='main'>{self._TITLE}</div>", "html.parser")
+        _content_filter(soup)
+        h1 = soup.find("h1")
+        body = "".join(str(n) for n in h1.next_siblings)
+        variants = (
+            "<br/>" + _span("Single Action", "one-action") + " The spell has a range of touch."
+            + "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
+        )
+        return h1.get_text().strip() + " " + body + variants
+
+    def test_range_survives_title_move(self):
+        spell, struct = {"name": "Heal"}, {"name": "Heal"}
+        bs = BeautifulSoup(self._body(), "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        assert spell["action_type"]["name"] == "One to Three Actions"
+        assert spell["name"] == "Heal"
+
+    def test_variant_glyphs_stay_in_body(self):
+        spell, struct = {"name": "Heal"}, {"name": "Heal"}
+        bs = BeautifulSoup(self._body(), "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        titles = [s["title"] for s in bs.find_all("span", class_="action")]
+        assert titles == ["Single Action", "Two Actions"]
+
+    def test_rank_badge_still_moved(self):
+        soup = BeautifulSoup(f"<div id='main'>{self._TITLE}</div>", "html.parser")
+        _content_filter(soup)
+        assert soup.find("h1").get_text().strip() == "Heal"
+        assert "Spell 1" in soup.find("div").get_text()
