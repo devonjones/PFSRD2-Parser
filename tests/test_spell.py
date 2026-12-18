@@ -710,6 +710,20 @@ class TestTitleActionRanges:
     def test_or_more(self):
         assert _cast_action(("Single Action", "one-action"), "  or more ") == "One Action or more"
 
+    def test_bare_or_is_not_a_range(self):
+        """ "or" with no second span is title text, not part of the action."""
+        assert _cast_action(("Single Action", "one-action"), " or ") == "One Action"
+
+    def test_no_action_spans(self):
+        soup = BeautifulSoup(
+            "<div id='main'><h1 class='title'>Fireball "
+            "<span style='margin-left:auto; margin-right:0'>Spell 3</span></h1></div>",
+            "html.parser",
+        )
+        _content_filter(soup)
+        assert soup.find("h1").get_text().strip() == "Fireball"
+        assert "Spell 3" in soup.find("div").get_text()
+
     def test_span_outside_the_run_fails(self):
         soup = _title_soup(("Single Action", "one-action"), " foo ", ("Two Actions", "two-actions"))
         with pytest.raises(AssertionError, match="outside the title's action run"):

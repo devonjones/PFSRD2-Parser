@@ -161,10 +161,9 @@ def _take_action_run(node):
     run = []
     while node is not None:
         nxt = node.next_sibling
-        if _is_action_span(node) or _is_range_connector(node):
-            run.append(node.extract())
-        elif not (isinstance(node, NavigableString) and not node.strip()):
+        if not (_is_action_span(node) or _is_range_connector(node)):
             break
+        run.append(node.extract())
         node = nxt
     return run
 
