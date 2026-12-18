@@ -156,7 +156,7 @@ def _slug(name):
 
 # An encounter count printed in a header ("ICY RATS (2)", "ORC BRUTES (2 OR 4)")
 # is encounter data, not part of the creature's name.
-_COUNT = re.compile(r"\s*\(\d+(?:(?:,|,? or|,? OR) \d+)*\)$")
+_COUNT = re.compile(r"\s*\(\d+(?:(?:,|,? or) \d+)*\)$", re.I)
 
 
 def ledger_corpus_names(ledger, code):
@@ -314,7 +314,7 @@ def _in_book_base(ref, raw, book_recs, names):
         ref["adjustments"] = []
 
 
-def classify_book(code, md, meta, index, counts, book_recs=(), names=None):
+def classify_book(code, md, meta, index, counts, book_recs, names):
     """[(printed name, class, review row or None)] for every reference block.
 
     book_recs: this book's own converted creatures, for in-book references.
@@ -329,7 +329,7 @@ def classify_book(code, md, meta, index, counts, book_recs=(), names=None):
         name = printed_name(raw["name"])
         ctx = _reference_ctx(meta, code, name, page, k, seen)
         ref = build_reference(raw, "reference_block", ctx, index)
-        _in_book_base(ref, raw, book_recs, names or {})
+        _in_book_base(ref, raw, book_recs, names)
         out.append(
             (
                 name,
@@ -429,13 +429,13 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
             slug = _slug(struct["name"])
             # the same creature may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
-            body = {k: v for k, v in struct["stat_block"].items() if k != "sources"}
+            stats = {key: v for key, v in struct["stat_block"].items() if key != "sources"}
             if slug in written:
                 assert (
-                    written[slug] == body
+                    written[slug] == stats
                 ), f"{code}: {struct['name']!r} printed twice with different stat blocks"
                 continue
-            written[slug] = body
+            written[slug] = stats
             counts["full"] += 1
             book_recs.append(struct)
             match = existing_match(struct, index)

@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from pfsrd2.corpus_creatures import classify_book
+from pfsrd2.corpus_creatures import classify_book, ledger_corpus_names, load_ledger
 from pfsrd2.templated_references import load_index
 
 
@@ -53,7 +53,10 @@ def classes():
             meta = {"source": json.load(fp)["name"], "edition": "legacy", "printing": "unknown"}
         with open(_md(code)) as fp:
             md = fp.read()
-        out[code] = classify_book(code, md, meta, index, collections.Counter())
+        # the book's ledger names, as production passes; no full blocks are
+        # converted here, so an in-book "Page N" reference stays unresolved
+        names = ledger_corpus_names(load_ledger(), code)
+        out[code] = classify_book(code, md, meta, index, collections.Counter(), [], names)
     return out
 
 

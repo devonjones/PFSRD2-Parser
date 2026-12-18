@@ -4,6 +4,7 @@ Blocks here are invented; the pilot books are checked by test_corpus_pilot.py.
 """
 
 import collections
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,12 +12,14 @@ from pfsrd2.corpus_creatures import (
     _in_book_base,
     base_mismatch,
     corpus_name,
+    existing_match,
+    ledger_unlinked_traits,
     reference_class,
     reference_row,
     review_kind,
     write_review,
 )
-from pfsrd2.corpus_markdown import _link_trait_list, _section_rules
+from pfsrd2.corpus_markdown import _link_trait_list, _section_rules, titlecase
 from pfsrd2.creatures import _creature_trait_pre_process
 from pfsrd2.trait import extract_starting_traits
 
@@ -219,13 +222,9 @@ def test_an_in_book_reference_resolves_only_to_exactly_one_own_block():
 
 
 def test_every_printed_encounter_count_form_is_dropped():
-    for printed in (
-        "Icy Rats (2)",
-        "Icy Rats (2 or 4)",
-        "Icy Rats (2 OR 4)",
-        "Icy Rats (2, 3 or 4)",
-    ):
-        assert corpus_name(printed, {}) == "Icy Rats"
+    # headers reach corpus_name titlecased: "ICY RATS (2 OR 4)" -> "Icy Rats (2 Or 4)"
+    for printed in ("ICY RATS (2)", "ICY RATS (2 OR 4)", "ICY RATS (2, 3 OR 4)", "ICY RATS (2, 4)"):
+        assert corpus_name(titlecase(printed), {}) == "Icy Rats"
 
 
 def test_linked_and_name_only_traits_mix_in_one_list():
@@ -235,3 +234,26 @@ def test_linked_and_name_only_traits_mix_in_one_list():
     assert text == "rest"
     assert [t["name"] for t in traits] == ["agile", "improvised"]
     assert "link" in traits[0] and traits[1]["unlinked"] is True
+
+
+def test_existing_match_needs_the_same_name_and_the_same_level():
+    base = _base(level=2)["base"]
+    index = SimpleNamespace(all=[base | {"name": "Lurker", "game-id": "g"}])
+    rec = {"name": "lurker", "stat_block": {"creature_type": {"level": 2}}}
+    assert existing_match(rec, index) == ("same name and level", "g")
+    rec["stat_block"]["creature_type"]["level"] = 3
+    assert existing_match(rec, index) is None
+    other = {"name": "Bog Lurker", "stat_block": {"creature_type": {"level": 2}}}
+    assert existing_match(other, index) is None
+
+
+def test_only_a_ledger_trait_with_no_pf2_trait_is_name_only():
+    entry = {"book": "PZO1", "field": "traits[].name"}
+    ledger = {
+        "entries": [
+            entry | {"id": "a", "printed": "improvised", "aon": None},
+            entry | {"id": "b", "printed": "agil", "aon": "agile"},
+            entry | {"id": "c", "printed": "shoddy", "aon": None, "book": "PZO2"},
+        ]
+    }
+    assert ledger_unlinked_traits(ledger, "PZO1") == {"improvised": "a"}

@@ -234,12 +234,19 @@ Page 4
 **Initiative** Perception +6
 **Items** a stolen lantern
 ```
+
+```statblock
+FEN SKULKER CREATURE 1
+Page 30
+**Initiative** Perception +6
+```
 """
 
 
 def test_a_corpus_only_book_end_to_end(tmp_path, monkeypatch):
     # plural header + ledger singular, a ledger name-only trait, the same block
-    # printed twice, and an in-book "Page 4" reference that resolves to it
+    # printed twice, and in-book references to it: a delta (to review) and a
+    # plain one (cross-checked against the book's own block: no row)
     import pfsrd2.corpus_creatures as cc
     from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -271,6 +278,7 @@ def test_a_corpus_only_book_end_to_end(tmp_path, monkeypatch):
     [row] = review
     assert row["class"] == "delta" and row["base"] == rec["game-id"]
     assert row["printed"] == "**Initiative** Perception +6 / **Items** a stolen lantern"
+    assert counts["reference-plain"] == 1 and counts["reference-delta"] == 1
 
 
 def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, monkeypatch):
