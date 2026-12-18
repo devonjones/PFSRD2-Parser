@@ -17,6 +17,7 @@ from pfsrd2.spell import (
     _parse_heightened_label,
     _split_on_hr,
     find_spell,
+    spell_link_pass,
     spell_struct_pass,
 )
 from universal.universal import extract_result_blocks, handle_alternate_link
@@ -679,3 +680,58 @@ class TestVariableActionSpells:
         _extract_spell_name(bs, spell, struct)
         assert "action_type" not in spell
         assert bs.find("span", class_="action")["title"] == "Reaction"
+
+
+def _title_soup(*parts):
+    """<div id=main><h1 class=title>Name <parts></h1></div>; strings stay text, tuples become spans."""
+    inner = "".join(p if isinstance(p, str) else _span(*p) for p in parts)
+    return BeautifulSoup(
+        f"<div id='main'><h1 class='title'>Name  {inner}</h1></div>", "html.parser"
+    )
+
+
+def _cast_action(*parts):
+    soup = _title_soup(*parts)
+    _content_filter(soup)
+    h1 = soup.find("h1")
+    body = h1.get_text().strip() + " " + "".join(str(n) for n in h1.next_siblings)
+    spell, struct = {"name": "Name"}, {"name": "Name"}
+    _extract_spell_name(BeautifulSoup(body, "html.parser"), spell, struct)
+    return spell["action_type"]["name"]
+
+
+class TestTitleActionRanges:
+    def test_or(self):
+        assert (
+            _cast_action(("Two Actions", "two-actions"), " or ", ("Three Actions", "three-actions"))
+            == "Two or Three Actions"
+        )
+
+    def test_or_more(self):
+        assert _cast_action(("Single Action", "one-action"), "  or more ") == "One Action or more"
+
+    def test_span_outside_the_run_fails(self):
+        soup = _title_soup(("Single Action", "one-action"), " foo ", ("Two Actions", "two-actions"))
+        with pytest.raises(AssertionError, match="outside the title's action run"):
+            _content_filter(soup)
+
+    def test_unparsed_range_fails(self):
+        """A run extract_action_type only partly reads ("[#] to [###] or more")."""
+        bs = BeautifulSoup(
+            "Name "
+            + _span("Single Action", "one-action")
+            + " to "
+            + _span("Three Actions", "three-actions")
+            + " or more",
+            "html.parser",
+        )
+        with pytest.raises(AssertionError, match="unparsed text"):
+            _extract_spell_name(bs, {"name": "Name"}, {"name": "Name"})
+
+
+def test_link_pass_keeps_action_spans():
+    """Body action spans survive the link pass, so markdown renders [#]/[##]."""
+    text = "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
+    section = {"subtype": "spell", "name": "Heal", "text": text, "sections": []}
+    spell_link_pass({"sections": [section]})
+    assert BeautifulSoup(section["text"], "html.parser").find("span", class_="action")

@@ -23,6 +23,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    is_action,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
@@ -137,10 +138,35 @@ def _content_filter(soup):
 
 
 def _is_action_span(node):
-    return isinstance(node, Tag) and node.name == "span" and "action" in (node.get("class") or [])
+    return isinstance(node, Tag) and node.name == "span" and is_action(node)
 
 
 _ACTION_CONNECTOR = re.compile(r"\s*(to|or)\s*$")
+_OR_MORE = re.compile(r"\s*or more\s*")
+
+
+def _is_range_connector(node):
+    """Text inside an action range: "to"/"or" before another span, or "or more"."""
+    if not isinstance(node, NavigableString):
+        return False
+    text = str(node)
+    return bool(
+        (_ACTION_CONNECTOR.match(text) and _is_action_span(node.next_sibling))
+        or _OR_MORE.fullmatch(text)
+    )
+
+
+def _take_action_run(node):
+    """Extract the action range starting at `node`: spans and their connectors, in order."""
+    run = []
+    while node is not None:
+        nxt = node.next_sibling
+        if _is_action_span(node) or _is_range_connector(node):
+            run.append(node.extract())
+        elif not (isinstance(node, NavigableString) and not node.strip()):
+            break
+        node = nxt
+    return run
 
 
 def _title_action_run(h1):
@@ -153,22 +179,7 @@ def _title_action_run(h1):
     spans = [s for s in h1.find_all("span") if _is_action_span(s)]
     if not spans:
         return []
-    run = []
-    node = spans[0]
-    while node is not None:
-        nxt = node.next_sibling
-        if (
-            _is_action_span(node)
-            or isinstance(node, NavigableString)
-            and (
-                (_ACTION_CONNECTOR.match(str(node)) and _is_action_span(nxt))
-                or re.fullmatch(r"\s*or more\s*", str(node))
-            )
-        ):
-            run.append(node.extract())
-        elif not (isinstance(node, NavigableString) and not node.strip()):
-            break
-        node = nxt
+    run = _take_action_run(spans[0])
     leftover = [s for s in h1.find_all("span") if _is_action_span(s)]
     assert not leftover, f"action span outside the title's action run: {h1}"
     return run
@@ -196,13 +207,11 @@ def _strip_cast_range_from_title(h1):
         if isinstance(node, Tag):
             if node.name in ("h1", "h2", "h3", "hr") or "trait" in (node.get("class") or []):
                 break
-            if "action" not in (node.get("class") or []):
+            if not _is_action_span(node):
                 continue
             following = node.next_sibling
-            if _ACTION_CONNECTOR.match(str(following)) and _is_action_span(following.next_sibling):
-                continue  # "[one-action] to [three-actions]" is the range itself
-            if re.fullmatch(r"\s*or more\s*", str(following)):
-                continue  # "[one-action] or more" is the range itself
+            if _is_range_connector(following):
+                continue  # an action range ("[#] to [###]"), kept for the cast's action_type
             if isinstance(following, NavigableString) and re.match(
                 r"\s*(to|or more|or)\b", str(following)
             ):
@@ -418,22 +427,8 @@ def _extract_title_action(bs, spell):
     first = next((n for n in bs.children if isinstance(n, Tag)), None)
     if not _is_action_span(first):
         return
-    run, node = [], first
-    while node is not None:
-        nxt = node.next_sibling
-        if not (
-            _is_action_span(node)
-            or (
-                isinstance(node, NavigableString)
-                and _ACTION_CONNECTOR.match(str(node))
-                and _is_action_span(nxt)
-            )
-            or (isinstance(node, NavigableString) and re.fullmatch(r"\s*or more\s*", str(node)))
-        ):
-            break
-        run.append(str(node.extract()))
-        node = nxt
-    rest, action = extract_action_type("".join(run))
+    run = _take_action_run(first)
+    rest, action = extract_action_type("".join(str(n) for n in run))
     assert not rest, f"unparsed text in the cast's action range: {rest!r}"
     spell["action_type"] = action
 

@@ -68,6 +68,11 @@ class TestExtractActionTypeBasic:
         remaining, action = extract_action_type(text)
         assert action["name"] == "Two to Three Actions"
 
+    def test_unknown_to_range_fails(self):
+        text = f"{self._action_span('Three Actions')} to {self._action_span('Single Action')}"
+        with pytest.raises(AssertionError, match="no action range"):
+            extract_action_type(text)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

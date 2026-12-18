@@ -34,6 +34,8 @@ def extract_action_type(text, title=False):
                     action["name"] = "Two to Three Actions"
                 else:
                     raise AssertionError()
+            else:
+                raise AssertionError(f"no action range for {action['name']} to ...")
             newchildren.pop(0)
         elif child.strip().startswith("or more"):
             # Handle "or more (Interact);" as single text node
