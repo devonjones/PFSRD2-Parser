@@ -9,8 +9,16 @@ The creatures are invented; the cited base (Bestiary 334 Wolf) is pfsrd2-data's.
 
 import json
 
+import pytest
+
 from pfsrd2.corpus_creatures import KINDS, _without_base, review_kind
-from pfsrd2.templated_references import Index, base_line, find_base, parse_citations
+from pfsrd2.templated_references import (
+    Index,
+    base_line,
+    find_base,
+    parse_citations,
+    split_cite_line,
+)
 from tests.test_corpus_hazards import _GRINDER, _convert, _needs_data, _ref
 
 _WOLF = "e8f380ba948bb720cdfe0852f541a522"  # pfsrd2-data monsters/bestiary/wolf.json
@@ -156,11 +164,56 @@ def test_a_base_line_printed_straight_after_the_traits_is_dropped(tmp_path, monk
     assert row["base"] == _WOLF
 
 
+_DARKSIDE = "Variant darkside mirror (*Pathfinder Core Rulebook* 528)"
+_CRB_DARKSIDE = (
+    "062736811ac5debab670b1927f0a468e"  # pfsrd2-data hazards/core_rulebook/darkside_mirror.json
+)
+_CRB_HIDDEN_PIT = (
+    "c7107b4490a85d147e214a4266e1ba2c"  # pfsrd2-data hazards/core_rulebook/hidden_pit.json
+)
+
+
+def _hazard(name, level, cite):
+    return _GRINDER.replace("CLATTER GRINDER HAZARD 5", f"{name} HAZARD {level}").replace(
+        "[TRAP]\n", f"[TRAP]\n---\n{cite}\n"
+    )
+
+
+def test_a_bare_citation_with_a_page_aside_has_no_descriptor():
+    line = "*Pathfinder Core Rulebook* 522 (see page 12)"
+    assert split_cite_line(line) == ("", line)
+    assert parse_citations(split_cite_line(line)[1]) == [
+        ("Pathfinder Core Rulebook", [522]),
+        (None, [12]),
+    ]
+
+
 @_needs_data
-def test_a_hazard_keeps_a_cite_after_its_traits_as_main_does(tmp_path, monkeypatch):
-    # the full-with-base decision is for creatures; hazards are pfsrd2-i24's
-    md = _GRINDER.replace("[TRAP]\n", "[TRAP]\n---\n*Pathfinder GM Core* 107\n")
+def test_a_hazard_with_a_base_converts_without_it_and_reviews_the_base(tmp_path, monkeypatch):
+    md = _hazard("ASHEN DARKSIDE MIRROR", 19, _DARKSIDE)
     _, review, out, _ = _convert(tmp_path, monkeypatch, _page(10, md))
 
-    assert "*Pathfinder GM Core* 107" in (out / "clatter_grinder.json").read_text()
-    assert review == []
+    assert "darkside mirror (" not in (out / "ashen_darkside_mirror.json").read_text()
+    (row,) = review
+    assert row["class"] == "full-with-base" and row["name"] == "Ashen Darkside Mirror"
+    assert row["base"] == _CRB_DARKSIDE
+    assert review_kind(row["reason"]) == "full with base"
+
+
+@pytest.mark.parametrize(
+    "name, level, cite, base",
+    [
+        # PZO90155: AoN already has Imperious Darkside Mirror, so only the row is new
+        ("IMPERIOUS DARKSIDE MIRROR", 19, _DARKSIDE, _CRB_DARKSIDE),
+        # PZOPFQ0001: no descriptor, so the base is named by the hazard's own name
+        ("HIDDEN PIT", 0, "*Pathfinder Core Rulebook* 522 (see page 12)", _CRB_HIDDEN_PIT),
+    ],
+)
+@_needs_data
+def test_a_hazard_aon_already_has_still_reviews_its_printed_base(
+    tmp_path, monkeypatch, name, level, cite, base
+):
+    _, review, _, _ = _convert(tmp_path, monkeypatch, _page(10, _hazard(name, level, cite)))
+
+    (row,) = [r for r in review if r["class"] == "full-with-base"]
+    assert row["base"] == base and row["reason"] == f"full block prints its base: {cite}"

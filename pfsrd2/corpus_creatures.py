@@ -492,9 +492,7 @@ KINDS = {
         index=lambda data_dir: Index(load_records(data_dir, "hazards"), [], []),
         is_reference=is_hazard_reference,
         reference_rows=_hazard_reference_rows,
-        # the full-with-base decision (PM 2026-12-18) is for creatures; a
-        # hazard's cite line before its stats still fails
-        base_line=lambda lines: None,
+        base_line=base_line,
     ),
 }
 
