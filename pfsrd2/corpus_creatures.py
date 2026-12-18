@@ -19,6 +19,13 @@ from pfsrd2.corpus_markdown import HEAD, join_wrapped, statblock_html, statblock
 from pfsrd2.creatures import parse_creature
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
+from pfsrd2.templated_references import (
+    build_reference,
+    is_reference_block,
+    load_index,
+    parse_reference_block,
+    printed_name,
+)
 from universal.universal import game_id_pass
 
 _CREATURE = re.compile(r".+ CREATURE [–-]?\d+$")
@@ -36,6 +43,7 @@ def book_meta(code, corpus_dir, data_dir):
         "source_aonid": source["aonid"],
         "edition": row["book_edition"],
         "printing": row["printing"],
+        "slug": row["aon_source"],
     }
 
 
@@ -55,6 +63,15 @@ def ledger_unlinked_skills(ledger, code):
         e["printed"]: e["id"]
         for e in ledger["entries"]
         if e["book"] == code and e["field"] == "statistics.skills[].name" and e["aon"] is None
+    }
+
+
+def ledger_unlinked_traits(ledger, code):
+    """Printed trait with no PF2 trait -> ledger entry id (per-entry, as printed)."""
+    return {
+        e["printed"]: e["id"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "traits[].name" and e["aon"] is None
     }
 
 
@@ -137,10 +154,209 @@ def _slug(name):
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
-def convert_book(code, corpus_dir, data_dir, out_dir):
-    """Write out_dir/<slug>.json per creature block.
+# An encounter count printed in a header ("ICY RATS (2)", "ORC BRUTES (2 OR 4)")
+# is encounter data, not part of the creature's name.
+_COUNT = re.compile(r"\s*\(\d+(?:(?:,|,? or) \d+)*\)$", re.I)
 
-    Returns ([(name, error)], Counter of printed-form rewrites and ledger rules).
+
+def ledger_corpus_names(ledger, code):
+    """Printed name (count stripped) -> the creature's name, for a corpus-only
+    record whose header is plural ("Mangy Wolves" -> "Mangy Wolf")."""
+    return {
+        e["printed"]: e["name"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "corpus.name"
+    }
+
+
+def corpus_name(printed, names):
+    name = _COUNT.sub("", printed)
+    return names.get(name, name)
+
+
+# A reference block line that only restates initiative or Perception; any
+# other line is a printed alteration of the base.
+_RESTATED = re.compile(r"\*\*(Initiative|Perception)\b")
+# "+5 (+7 while not distracted)": a value that holds only in this encounter
+_SITUATIONAL = re.compile(r"\([+-]\d+ (?:while|when|if|against|vs\.?)\b", re.I)
+_ADJUST_STEP = {"elite": 1, "weak": -1}
+
+
+def _adjusted_level(level, kinds):
+    # elite on level -1 or 0, and weak on level 1, move two levels
+    for kind in kinds:
+        if (kind, level) in (("elite", -1), ("elite", 0), ("weak", 1)):
+            level += 2 * _ADJUST_STEP[kind]
+        else:
+            level += _ADJUST_STEP[kind]
+    return level
+
+
+def reference_class(lines, ref):
+    """plain | adjustment | delta, for a reference block and its 5y3 record."""
+    if any(not _RESTATED.match(line) for line in lines[2:]):
+        return "delta"
+    return "adjustment" if ref["adjustments"] else "plain"
+
+
+def _level(rec):
+    return rec["stat_block"]["creature_type"]["level"]
+
+
+def _perception(rec):
+    return rec["stat_block"]["senses"]["perception"]["value"]
+
+
+# "**Perception** +10" or "**Initiative** Perception +10" (initiative rolled
+# with Perception); initiative by any other skill is not a Perception value
+_PRINTED_PERCEPTION = re.compile(r"\*\*(?:Initiative:?\*\* )?Perception:?(?:\*\*)? ([+-]\d+)")
+
+
+def _printed_perception(lines):
+    for line in lines[2:]:
+        m = _PRINTED_PERCEPTION.match(line)
+        if m:
+            return int(m[1])
+    return None
+
+
+def base_mismatch(lines, ref, by_id):
+    """Why this block needs review ("" if level/Perception agree with the
+    base after elite/weak; a template is never cross-checked)."""
+    kinds = [a["kind"] for a in ref["adjustments"]]
+    if "template" in kinds:
+        return "template adjustment: not cross-checked"
+    base = by_id[ref["base"]["game-id"]]
+    step = sum(_ADJUST_STEP[k] for k in kinds)
+    level = ref["printed"]["level"]
+    diffs = []
+    expected = _adjusted_level(_level(base), kinds)
+    if level != expected:
+        diffs.append(f"level {level} vs {expected} (base {_level(base)})")
+    perception = _printed_perception(lines)
+    if perception is not None and perception != _perception(base) + 2 * step:
+        diffs.append(f"Perception {perception:+d} vs base {_perception(base):+d}")
+    if diffs and any(_SITUATIONAL.search(line) for line in lines[2:]):
+        diffs.insert(0, "situational: encounter state")
+    return "; ".join(diffs)
+
+
+def _review(code, page, name, kind, reason, base="", adjustments="", printed=""):
+    return {
+        "book": code,
+        "page": page,
+        "name": name,
+        "class": kind,
+        "base": base,
+        "adjustments": adjustments,
+        "reason": reason,
+        "printed": printed,
+    }
+
+
+def reference_row(code, page, lines, ref, by_id, counts):
+    """The review row for one reference block, or None when it resolves.
+
+    A reference block never becomes a creature here: plain and adjustment
+    blocks point at their base; a delta block goes to review with every
+    printed line (computing the variant is pfsrd2-rb0).
+    """
+    kind = reference_class(lines, ref)
+    counts[f"reference-{kind}"] += 1
+    adjustments = ", ".join(a["name"] for a in ref["adjustments"])
+    if "game-id" not in ref["base"]:
+        counts["reference-base-unresolved"] += 1
+        reason = f"base unresolved: {lines[1]}"
+    elif kind == "delta":
+        reason = "printed alteration of the base"
+    else:
+        reason = base_mismatch(lines, ref, by_id)
+        if not reason:
+            return None
+    return _review(
+        code,
+        page,
+        ref["name"],
+        kind,
+        reason,
+        ref["base"].get("game-id", ""),
+        adjustments,
+        " / ".join(lines[2:]),
+    )
+
+
+def _reference_ctx(meta, code, name, page, k, seen):
+    key = (page, name)
+    seen[key] = seen.get(key, 0) + 1
+    return {
+        "name": name,
+        "book": code,
+        "source": meta["source"],
+        "edition": meta["edition"],
+        "printing": meta["printing"],
+        "page": int(page),
+        "occurrence": seen[key],
+        "location": f"statblock {k}",
+    }
+
+
+def _in_book_base(ref, raw, book_recs, names):
+    """Resolve a self-cited reference ("Page 43") to this book's own full
+    block of that name, when pfsrd2-data does not have it yet."""
+    if "game-id" in ref["base"] or not any(label is None for label, _ in raw["citations"]):
+        return
+    want = corpus_name(titlecase(raw["descriptor"] or raw["name"]), names).lower()
+    found = [r for r in book_recs if r["name"].lower() == want]
+    if len(found) == 1:
+        ref["base"] = {"name": found[0]["name"], "game-id": found[0]["game-id"]}
+        # the whole printed name is the block's: words 5y3 peeled off the
+        # unresolved name as a template were part of it
+        ref["adjustments"] = []
+
+
+def classify_book(code, md, meta, index, counts, book_recs, names):
+    """[(printed name, class, review row or None)] for every reference block.
+
+    book_recs: this book's own converted creatures, for in-book references.
+    """
+    by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
+    seen, out = {}, []
+    for k, (body, page) in enumerate(statblocks(md)):
+        lines = [line for line in body.split("\n") if line.strip()]
+        if not is_reference_block(lines):
+            continue
+        raw = parse_reference_block(lines)
+        name = printed_name(raw["name"])
+        ctx = _reference_ctx(meta, code, name, page, k, seen)
+        ref = build_reference(raw, "reference_block", ctx, index)
+        _in_book_base(ref, raw, book_recs, names)
+        out.append(
+            (
+                name,
+                reference_class(lines, ref),
+                reference_row(code, page, lines, ref, by_id, counts),
+            )
+        )
+    return out
+
+
+def existing_match(struct, index):
+    """(rule, game-id) of a pfsrd2-data record with this creature's name and
+    level under another source, or None. Maybe a reprint or spelling drift, so
+    review, never a duplicate (same game-id is caught from the header).
+    """
+    level = _level(struct)
+    for rec in index.all:
+        if rec["name"].lower() == struct["name"].lower() and _level(rec) == level:
+            return "same name and level", rec["game-id"]
+    return None
+
+
+def convert_book(code, corpus_dir, data_dir, out_dir):
+    """Write out_dir/<slug>.json per new creature block.
+
+    Returns ([(name, error)], Counter of printed-form rewrites, ledger rules
+    and block classes, [review rows]).
     """
     meta = book_meta(code, corpus_dir, data_dir)
     edition = meta["edition"]
@@ -150,7 +366,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
     unlinked = ledger_unlinked_skills(ledger, code)
+    unlinked_traits = ledger_unlinked_traits(ledger, code)
     aliases = ledger_identity_aliases(ledger, code)
+    names = ledger_corpus_names(ledger, code)
+    index = load_index(data_dir)
+    ids = {rec["game-id"] for rec in index.all}
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -159,15 +379,25 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
 
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
+    review, book_recs = [], []
     os.makedirs(out_dir, exist_ok=True)
-    written, failures = set(), []
+    written, failures = {}, []
     options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
     with db, tempfile.TemporaryDirectory() as tmp:
         for k, (body, page) in enumerate(statblocks(md)):
-            head = body.split("\n", 1)[0]
-            if not _CREATURE.match(head):
+            lines = [line for line in body.split("\n") if line.strip()]
+            head = lines[0]
+            if is_reference_block(lines) or not _CREATURE.match(head):
                 continue
             name = head.rsplit(" CREATURE", 1)[0].strip()
+            # from the header alone: an AoN record wins, so its corpus
+            # copy is not parsed here (field differences are pfsrd2-5wt's)
+            probe = {"name": corpus_name(titlecase(name), names), "sources": [{"page": int(page)}]}
+            probe["sources"][0]["name"] = meta["source"]
+            identity_pass(probe, aliases, collections.Counter())
+            if probe["game-id"] in ids:
+                counts["full-present"] += 1
+                continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"Monsters.aspx.ID_{k}.html")
             try:
@@ -184,10 +414,12 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                             counts,
                             traits,
                             unlinked,
+                            unlinked_traits,
                         )
                     )
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}
                 struct = parse_creature(html, options)
+                struct["name"] = corpus_name(struct["name"], names)
                 identity_pass(struct, aliases, counts)
             except (
                 Exception
@@ -195,9 +427,50 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                 failures.append((name, "".join(traceback.format_exception(e)).strip()))
                 continue
             slug = _slug(struct["name"])
-            assert slug not in written, f"{code}: two creatures named {struct['name']!r}"
-            written.add(slug)
+            # the same creature may be printed again on another page (an
+            # encounter and an appendix): one record, if the blocks agree
+            stats = {key: v for key, v in struct["stat_block"].items() if key != "sources"}
+            if slug in written:
+                assert (
+                    written[slug] == stats
+                ), f"{code}: {struct['name']!r} printed twice with different stat blocks"
+                continue
+            written[slug] = stats
+            counts["full"] += 1
+            book_recs.append(struct)
+            match = existing_match(struct, index)
+            if match:
+                review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
+                continue
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
-    return failures, counts
+    refs = classify_book(code, md, meta, index, counts, book_recs, names)
+    review += [row for _, _, row in refs if row]
+    return failures, counts, review
+
+
+def review_kind(reason):
+    """The run report's bucket for a review row's reason."""
+    for prefix, kind in (
+        ("base unresolved", "base unresolved"),
+        ("printed alteration", "delta"),
+        ("situational", "situational"),
+        ("template", "template"),
+        ("same name and level", "existing match"),
+    ):
+        if reason.startswith(prefix):
+            return kind
+    assert reason.startswith(("level ", "Perception ")), f"unknown review reason: {reason!r}"
+    return "level/Perception mismatch"
+
+
+def write_review(path, rows):
+    with open(path, "w", newline="") as fp:
+        writer = csv.DictWriter(
+            fp,
+            ["book", "page", "name", "class", "base", "adjustments", "reason", "printed"],
+            delimiter="\t",
+        )
+        writer.writeheader()
+        writer.writerows(rows)

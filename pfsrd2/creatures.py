@@ -513,6 +513,8 @@ def _creature_handle_alignment(trait, parent, curs):
 
 def _creature_trait_pre_process(trait, parent, curs):
     """Pre-process creature traits: extract values and handle alignment splitting."""
+    if trait.pop("unlinked", False):  # name-only by a corpus ledger entry
+        return True
     _creature_handle_value(trait)
     if "alignment" in trait.get("classes", []) and trait["name"] != "No Alignment":
         _creature_handle_alignment(trait, parent, curs)

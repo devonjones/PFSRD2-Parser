@@ -356,6 +356,23 @@ def extract_all_traits(description):
     return description, traits
 
 
+def _trait_from_part(child, handle_template):
+    template = handle_template(str(child))
+    if template:
+        return template
+    if child.name == "a":
+        name, trait_link = extract_link(child)
+        return build_object("stat_block_section", "trait", name.strip(), {"link": trait_link})
+    if child.name == "i" and child.has_attr("data-unlinked"):
+        # a corpus ledger's name-only trait: no PF2 trait, no DB row
+        return build_object(
+            "stat_block_section", "trait", get_text(child).strip(), {"unlinked": True}
+        )
+    if str(child).strip().lower() == "magical tradition":
+        return build_object("stat_block_section", "trait", "[Magical Tradition]")
+    raise Exception(f"Unexpected non-link trait: {child}")
+
+
 def _extract_trait(description):
     def _handle_trait_template(text):
         text = text.strip()
@@ -376,7 +393,8 @@ def _extract_trait(description):
         assert len(s) == 2, s
         text, back = s
         bs = BeautifulSoup(text, "html.parser")
-        if bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits":
+        traits_link = bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits"
+        if traits_link or bs.find("i", attrs={"data-unlinked": True}):
             if text.find(" or ") > -1:
                 return description, []
             parts = [p.strip() for p in text.replace("(", "").split(",")]
@@ -390,22 +408,7 @@ def _extract_trait(description):
                     children = list(bs.children)
                     assert len(children) == 1, part
                     child = children[0]
-                    template = _handle_trait_template(str(child))
-                    if template:
-                        traits.append(template)
-                    elif child.name == "a":
-                        name, trait_link = extract_link(child)
-                        traits.append(
-                            build_object(
-                                "stat_block_section", "trait", name.strip(), {"link": trait_link}
-                            )
-                        )
-                    elif str(child).strip().lower() == "magical tradition":
-                        traits.append(
-                            build_object("stat_block_section", "trait", "[Magical Tradition]")
-                        )
-                    else:
-                        raise Exception(f"Unexpected non-link trait: {child}")
+                    traits.append(_trait_from_part(child, _handle_trait_template))
                 except Exception as e:
                     print(parts)
                     raise e

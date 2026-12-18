@@ -73,9 +73,9 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
     out = tmp_path / "json"
 
-    failures, counts = convert_book("PZO99999", str(corpus), _DATA, str(out))
+    failures, counts, review = convert_book("PZO99999", str(corpus), _DATA, str(out))
 
-    assert failures == []
+    assert failures == [] and review == []
     for shape in (
         "language-singular",
         "sign-space-digits",
@@ -116,7 +116,7 @@ def test_a_conversion_leaves_an_existing_store_untouched(tmp_path, monkeypatch):
     (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
 
     def convert():
-        failures, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+        failures, _, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
         assert failures == []
 
     # Seed the store as a writing run would. A writing re-run then replaces the
@@ -144,3 +144,147 @@ def _walk(node):
     if isinstance(node, list):
         for item in node:
             yield from _walk(item)
+
+
+_SMALL = """<!-- page pdf={pdf} printed={page} -->
+```statblock
+FEN SKULKER CREATURE 1
+[N] [SMALL] [ANIMAL]
+**Perception** +6
+**Str** +1, **Dex** +3, **Con** +1, **Int** –4, **Wis** +1, **Cha** –2
+---
+**AC** 16; **Fort** +5, **Ref** +8, **Will** +4
+**HP** {hp}
+---
+**Speed** 25 feet
+**Melee** [one-action] jaws +8, **Damage** 1d6+1 piercing
+```
+"""
+
+
+def _convert(tmp_path, monkeypatch, name, second_hp=None):
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=5, page=4, hp=20).replace("FEN SKULKER", name)
+    if second_hp is not None:
+        md += _SMALL.format(pdf=31, page=30, hp=second_hp).replace("FEN SKULKER", name)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    return convert_book("PZO99999", str(corpus), _DATA, str(out)), out
+
+
+def _convert_twice(tmp_path, monkeypatch, second_hp):
+    return _convert(tmp_path, monkeypatch, "FEN SKULKER", second_hp)
+
+
+def test_a_creature_printed_twice_alike_is_written_once(tmp_path, monkeypatch):
+    (failures, counts, review), out = _convert_twice(tmp_path, monkeypatch, 20)
+    assert failures == [] and review == []
+    assert [p.name for p in out.iterdir()] == ["fen_skulker.json"]
+    assert counts["full"] == 1
+
+
+def test_a_creature_printed_twice_differently_fails(tmp_path, monkeypatch):
+    with pytest.raises(AssertionError, match="printed twice with different stat blocks"):
+        _convert_twice(tmp_path, monkeypatch, 21)
+
+
+def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
+    # Bestiary's Wolf, printed on its own page: the header gives AoN's game-id,
+    # so the AoN record wins and the body (here not even a stat block) is never read
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = "<!-- page pdf=335 printed=334 -->\n```statblock\nWOLF CREATURE 1\nnot a stat block\n```\n"
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, review = convert_book("PZO99999", str(corpus), _DATA, str(out))
+    assert failures == [] and review == [] and list(out.iterdir()) == []
+    assert counts["full-present"] == 1 and counts["full"] == 0
+
+
+_FEN = """<!-- page pdf={pdf} printed={page} -->
+```statblock
+FEN SKULKERS (2) CREATURE 1
+[N] [SMALL] [ANIMAL]
+**Perception** +6
+**Str** +1, **Dex** +3, **Con** +1, **Int** –4, **Wis** +1, **Cha** –2
+---
+**AC** 16; **Fort** +5, **Ref** +8, **Will** +4
+**HP** 20
+---
+**Speed** 25 feet
+**Melee** [one-action] jaws +8 (improvised), **Damage** 1d6+1 piercing
+```
+"""
+
+_FEN_REF = """<!-- page pdf=41 printed=40 -->
+```statblock
+FEN SKULKERS (3) CREATURE 1
+Page 4
+**Initiative** Perception +6
+**Items** a stolen lantern
+```
+
+```statblock
+FEN SKULKER CREATURE 1
+Page 30
+**Initiative** Perception +6
+```
+"""
+
+
+def test_a_corpus_only_book_end_to_end(tmp_path, monkeypatch):
+    # plural header + ledger singular, a ledger name-only trait, the same block
+    # printed twice, and in-book references to it: a delta (to review) and a
+    # plain one (cross-checked against the book's own block: no row)
+    import pfsrd2.corpus_creatures as cc
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    ledger = cc.load_ledger()
+    ledger["entries"] += [
+        {"id": "t-name", "book": "PZO99999", "field": "corpus.name"}
+        | {"printed": "Fen Skulkers", "name": "Fen Skulker"},
+        {"id": "t-trait", "book": "PZO99999", "field": "traits[].name"}
+        | {"printed": "improvised", "aon": None},
+    ]
+    monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _FEN.format(pdf=5, page=4) + _FEN.format(pdf=31, page=30) + _FEN_REF
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out))
+    assert failures == []
+    rec = json.loads((out / "fen_skulker.json").read_text())
+    assert [p.name for p in out.iterdir()] == ["fen_skulker.json"]
+    assert rec["name"] == "Fen Skulker"
+    melee = rec["stat_block"]["offense"]["offensive_actions"][0]["attack"]
+    assert melee["traits"] == [
+        {"type": "stat_block_section", "subtype": "trait", "name": "improvised"}
+    ]
+    assert counts["t-name"] == 0 and counts["t-trait"] == 2 and counts["full"] == 1
+    [row] = review
+    assert row["class"] == "delta" and row["base"] == rec["game-id"]
+    assert row["printed"] == "**Initiative** Perception +6 / **Items** a stolen lantern"
+    assert counts["reference-plain"] == 1 and counts["reference-delta"] == 1
+
+
+def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, monkeypatch):
+    # Bestiary's Wolf is level 1 on page 334; this one is on page 4, so its
+    # game-id is new, but name and level match: review, never a second Wolf
+    (failures, counts, review), out = _convert(tmp_path, monkeypatch, "WOLF")
+    assert failures == [] and list(out.iterdir()) == []
+    [row] = review
+    assert row["class"] == "full" and row["reason"] == "same name and level" and row["base"]

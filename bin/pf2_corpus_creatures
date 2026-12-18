@@ -1,14 +1,17 @@
 #!/usr/bin/env python
 """Convert corpus books' creature stat blocks to JSON.
 
-usage: pf2_corpus_creatures -o OUT_DIR CODE [CODE ...]
-Writes OUT_DIR/<CODE>/<creature>.json and prints each failure; exits nonzero if any block failed.
+usage: pf2_corpus_creatures -o DATA_DIR --review TSV CODE [CODE ...]
+Writes DATA_DIR/monsters/<book source>/<creature>.json for each creature not
+already in pfsrd2-data, and the blocks that need a human to TSV. Prints each
+failure; exits nonzero if any block failed.
 """
 import argparse
+import collections
 import os
 import sys
 
-from pfsrd2.corpus_creatures import convert_book
+from pfsrd2.corpus_creatures import book_meta, convert_book, review_kind, write_review
 
 
 def main():
@@ -16,18 +19,21 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("codes", nargs="+", help="corpus book codes, e.g. PZO2102")
-    parser.add_argument("-o", "--output", required=True, help="output directory")
+    parser.add_argument(
+        "-o", "--output", required=True, help="data dir; writes monsters/<book source>/ under it"
+    )
     parser.add_argument("-c", "--corpus", default=os.path.expanduser("~/pfsrd2-corpus-wave0-data"))
     parser.add_argument(
         "--data", default=os.environ.get("PF2_DATA_DIR"), help="pfsrd2-data (default $PF2_DATA_DIR)"
     )
+    parser.add_argument("--review", required=True, help="TSV of blocks that need review")
     args = parser.parse_args()
     assert args.data, "set --data or source bin/dir.conf"
-    failed = 0
+    failed, review = 0, []
     for code in args.codes:
-        failures, counts = convert_book(
-            code, args.corpus, args.data, os.path.join(args.output, code)
-        )
+        out = os.path.join(args.output, "monsters", book_meta(code, args.corpus, args.data)["slug"])
+        failures, counts, rows = convert_book(code, args.corpus, args.data, out)
+        review += rows
         for name, err in failures:
             print(f"{code}\t{name}\t{err.splitlines()[-1][:200]}")
         failed += len(failures)
@@ -35,6 +41,10 @@ def main():
         for rule, n in sorted(counts.items()):
             print(f"{code}\tfired\t{rule}\t{n}", file=sys.stderr)
         print(f"{code}\tfailed\t{len(failures)}", file=sys.stderr)
+    write_review(args.review, review)
+    for kind, n in sorted(collections.Counter(review_kind(r["reason"]) for r in review).items()):
+        print(f"review\t{kind}\t{n}", file=sys.stderr)
+    print(f"review\t{len(review)}\t{args.review}", file=sys.stderr)
     return 1 if failed else 0
 
 

@@ -113,7 +113,7 @@ def _link_skills(line, skill_names, unlinked, counts):
     )
 
 
-def _link_trait_list(traits, trait_aonid, trait_names, counts):
+def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
     """Link each comma-separated trait to its AoN page, as AoN does.
 
     The trait name is the longest leading run of words the trait table knows:
@@ -132,6 +132,9 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts):
             aonid = trait_aonid(" ".join(words[:n]))
             if aonid:
                 return f'<a href="Traits.aspx?ID={aonid}">{item}</a>'
+        if item in (unlinked or {}):  # a ledger entry: printed, no PF2 trait
+            counts[unlinked[item]] += 1
+            return f"<i data-unlinked>{item}</i>"
         raise AssertionError(f"unknown trait: {item!r}")
 
     return ", ".join(link_one(i.strip()) for i in traits.split(","))
@@ -268,6 +271,18 @@ def _printed_to_aon(line, counts):
     return line
 
 
+def _section_rules(lines, counts):
+    """AoN rules off defense (from **AC**) and offense (from **Speed**); some
+    books print no rule there (PZO9555 Mangy Wolves, Orc Alchemists), so add it."""
+    out = []
+    for line in lines:
+        if re.match(r"\*\*(AC|Speed)\*\*", line) and out and out[-1] != "---":
+            out.append("---")
+            counts["section-rule-added"] += 1
+        out.append(line)
+    return out
+
+
 def _languages_first(lines, counts):
     """The book prints a few blocks Skills-then-Languages (the PZO2102 gnolls,
     pdf 179-180, printed 178-179);
@@ -340,6 +355,7 @@ def statblock_html(
     counts=None,
     trait_names=None,
     unlinked_skills=None,
+    unlinked_traits=None,
 ):
     """AoN-shaped HTML for one statblock fence body (continuations joined).
 
@@ -354,7 +370,7 @@ def statblock_html(
     counts = counts if counts is not None else collections.Counter()
 
     def link_traits(traits):
-        return _link_trait_list(traits, trait_aonid, trait_names, counts)
+        return _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked_traits)
 
     assert edition in ("legacy", "remastered"), edition
     lines = join_wrapped([line for line in block.split("\n") if line.strip()])
@@ -376,6 +392,7 @@ def statblock_html(
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
+    rest = _section_rules(rest, counts)
     for line in rest:
         if line == "---":
             if out[-1].endswith("<br>"):
