@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.feat import (
     _attach_archetype_note,
     _clean_html_fields,
-    _convert_feat_text,
+    _clean_feat_text,
     _detect_archetype_level,
     _extract_action_type,
     _extract_archetypes,
@@ -1165,30 +1165,30 @@ class TestDetectArchetypeLevel:
         assert find_feat(struct)["archetype_level"] == 10
 
 
-# --- _convert_feat_text ---
+# --- _clean_feat_text ---
 
 
 class TestConvertFeatText:
     def test_leaves_html_for_markdown_pass(self):
         # markdown_pass validates the tags and converts; converting here would skip that.
         feat = {"text": "You gain a <b>bonus</b> to attacks."}
-        _convert_feat_text(feat)
+        _clean_feat_text(feat)
         assert feat["text"] == "You gain a <b>bonus</b> to attacks."
 
     def test_removes_nethys_note(self):
         feat = {"text": "<i>Note from Nethys: this is a test</i>Actual description."}
-        _convert_feat_text(feat)
+        _clean_feat_text(feat)
         assert "Note from Nethys" not in feat["text"]
         assert "Actual description" in feat["text"]
 
     def test_deletes_empty_text(self):
         feat = {"text": "<i>Note from Nethys: only note here</i>"}
-        _convert_feat_text(feat)
+        _clean_feat_text(feat)
         assert "text" not in feat
 
     def test_no_text_field_is_noop(self):
         feat = {"name": "Test"}
-        _convert_feat_text(feat)
+        _clean_feat_text(feat)
         assert "text" not in feat
 
 

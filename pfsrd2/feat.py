@@ -804,12 +804,12 @@ def feat_cleanup_pass(struct):
     assert "feat" in struct, f"No feat object found in struct: {struct.get('name')}"
     feat = struct["feat"]
 
-    _convert_feat_text(feat)
+    _clean_feat_text(feat)
     _promote_feat_fields(struct, feat)
     _clean_html_fields(struct)
 
 
-def _convert_feat_text(feat):
+def _clean_feat_text(feat):
     """Drop the Nethys note from feat text; markdown_pass converts the rest."""
     if "text" not in feat:
         return
