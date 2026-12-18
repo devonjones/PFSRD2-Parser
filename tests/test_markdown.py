@@ -23,6 +23,11 @@ class TestMarkdownDivStripping:
         assert "<div" not in struct["text"]
         assert "Some text" in struct["text"]
 
+    def test_whitespace_only_div_stripped(self):
+        struct = {"text": "<div> </div><i>Some</i> text"}
+        markdown_pass(struct, "test", "/test")
+        assert struct["text"] == "*Some* text"
+
     def test_non_empty_div_rejected(self):
         """Non-empty divs indicate unparsed content and must fail validation."""
         struct = {"text": "<div>Content inside div</div>"}
@@ -57,6 +62,91 @@ class TestMarkdownDivStripping:
         # /license path allows p and div
         markdown_pass(struct, "test", "/license")
         assert struct["text"] == "License paragraph\n\nLicense div"
+
+
+class TestMarkdownValidTagsHook:
+    """fxn_valid_tags widens the validset, and reaches nested dicts and lists."""
+
+    @staticmethod
+    def _allow_h2(struct, name, path, validset):
+        validset.add("h2")
+
+    def test_hook_widens_validset(self):
+        struct = {"text": "<h2>Title</h2>"}
+        markdown_pass(struct, "test", "/test", self._allow_h2)
+        assert "Title" in struct["text"]
+
+    def test_tag_rejected_without_hook(self):
+        with pytest.raises(AssertionError):
+            markdown_pass({"text": "<h2>Title</h2>"}, "test", "/test")
+
+    def test_hook_reaches_nested_dict(self):
+        struct = {"inner": {"text": "<h2>Title</h2>"}}
+        markdown_pass(struct, "test", "/test", self._allow_h2)
+        assert "Title" in struct["inner"]["text"]
+
+    def test_hook_reaches_dicts_in_lists(self):
+        struct = {"items": [{"text": "<h2>Title</h2>"}]}
+        markdown_pass(struct, "test", "/test", self._allow_h2)
+        assert "Title" in struct["items"][0]["text"]
+
+
+class TestMarkdownTaggedStrings:
+    def test_tagged_output_stripped(self):
+        struct = {"text": "  <i>x</i>  "}
+        markdown_pass(struct, "test", "/test")
+        assert struct["text"] == "*x*"
+
+    def test_tag_in_string_list_rejected(self):
+        with pytest.raises(AssertionError):
+            markdown_pass({"names": ["<i>x</i>"]}, "test", "/test")
+
+
+class TestMarkdownPlainStrings:
+    """Tagless strings get the whitespace and entity handling md() gives tagged ones."""
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("Griffon  Cane", "Griffon Cane"),
+            ("a   b\t\tc", "a b c"),
+            ("a\tb", "a b"),
+            ("magical.  ", "magical. "),
+            ("legs &amp; tail", "legs & tail"),
+            ("line one\nline two", "line one\nline two"),
+            ("para\n\npara", "para\n\npara"),
+            ("a\n  b", "a\n b"),
+            ("a  \nb", "a \nb"),
+            ("", ""),
+            ("5 &lt; 6", "5 < 6"),
+            ("one space", "one space"),
+        ],
+    )
+    def test_plain_string_normalised(self, raw, expected):
+        struct = {"name": raw}
+        markdown_pass(struct, "test", "/test")
+        assert struct["name"] == expected
+
+    def test_nested_plain_string_normalised(self):
+        struct = {"inner": {"text": "Uomoto  characters"}}
+        markdown_pass(struct, "test", "/test")
+        assert struct["inner"]["text"] == "Uomoto characters"
+
+    def test_non_prose_key_untouched(self):
+        conditional = "$.creature_type[?(@  == 'a &amp; b')]"
+        struct = {"conditional": conditional}
+        markdown_pass(struct, "test", "/test")
+        assert struct["conditional"] == conditional
+
+    def test_encoded_tag_rejected(self):
+        struct = {"text": "x &lt;b&gt;y&lt;/b&gt;"}
+        with pytest.raises(AssertionError):
+            markdown_pass(struct, "test", "/test")
+
+    def test_strings_in_lists_untouched(self):
+        struct = {"names": ["a  b", "c &amp; d"]}
+        markdown_pass(struct, "test", "/test")
+        assert struct["names"] == ["a  b", "c &amp; d"]
 
 
 class TestMarkdownDisallowedTags:
