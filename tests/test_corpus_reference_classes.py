@@ -158,11 +158,12 @@ def test_section_rules_are_added_before_ac_and_speed_only_when_missing():
 def test_the_review_file_is_a_tsv_with_a_header(tmp_path):
     path = tmp_path / "review.tsv"
     row = dict.fromkeys(
-        ["book", "page", "name", "class", "base", "adjustments", "reason", "printed"], "x"
+        ["kind", "book", "page", "name", "class", "base", "adjustments", "reason", "printed"], "x"
     )
     write_review(path, [row])
     head, line = path.read_text().splitlines()
-    assert head.split("\t")[3] == "class" and line.count("\t") == 7
+    assert head.split("\t")[:5] == ["kind", "book", "page", "name", "class"]
+    assert line.count("\t") == head.count("\t")
 
 
 def test_a_ledger_trait_is_written_name_only_and_any_other_unknown_fails():

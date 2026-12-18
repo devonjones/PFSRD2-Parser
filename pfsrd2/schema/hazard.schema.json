@@ -1,6 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "aonid"
+      ]
+    },
+    {
+      "required": [
+        "corpus"
+      ]
+    }
+  ],
   "definitions": {
     "abilities": {
       "additionalItems": false,
@@ -1705,6 +1717,7 @@
       "$ref": "#/definitions/alternate_link"
     },
     "aonid": {
+      "description": "Archives of Nethys id. Exactly one of aonid and corpus is present.",
       "type": "integer"
     },
     "edition": {
@@ -1749,10 +1762,34 @@
       "enum": [
         "hazard"
       ]
+    },
+    "corpus": {
+      "additionalProperties": false,
+      "description": "Citation for a hazard converted from the book itself rather than from Archives of Nethys. Exactly one of aonid and corpus is present.",
+      "properties": {
+        "book": {
+          "description": "Paizo product code, e.g. PZO2102 or PZOPFS0101.",
+          "pattern": "^PZO[A-Z0-9]+(-[0-9]+)?$",
+          "type": "string"
+        },
+        "page": {
+          "description": "Printed page number of the stat block.",
+          "type": "integer"
+        },
+        "printing": {
+          "description": "The book's printing as recorded in the corpus printings.tsv, or \"unknown\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "book",
+        "page",
+        "printing"
+      ],
+      "type": "object"
     }
   },
   "required": [
-    "aonid",
     "edition",
     "game-id",
     "game-obj",

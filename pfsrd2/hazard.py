@@ -40,6 +40,7 @@ from universal.universal import (
     RESULT_LABELS,
     aon_pass,
     build_object,
+    corpus_pass,
     drop_marker_sections,
     edition_from_alternate_link,
     edition_pass,
@@ -161,6 +162,7 @@ def parse_hazard(filename, options):
     hazard_extract_pass(struct)
     source_pass(struct, find_hazard)
     aon_pass(struct, basename)
+    corpus_pass(struct, options)
     restructure_pass(struct, "hazard", find_hazard)
     struct["edition"] = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
     drop_marker_sections(struct)
@@ -186,6 +188,7 @@ def parse_hazard(filename, options):
             write_hazard(jsondir, struct, name)
     elif options.stdout:
         print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
 
 
 def _hazard_trait_pre_process(trait, parent, curs):
