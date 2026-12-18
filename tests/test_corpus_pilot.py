@@ -56,7 +56,7 @@ def classes():
         # the book's ledger names, as production passes; no full blocks are
         # converted here, so an in-book "Page N" reference stays unresolved
         names = ledger_corpus_names(load_ledger(), code)
-        out[code] = classify_book(code, md, meta, index, collections.Counter(), [], names)
+        out[code] = classify_book(code, md, meta, index, collections.Counter(), [], names, [])
     return out
 
 

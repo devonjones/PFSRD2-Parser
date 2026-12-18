@@ -321,7 +321,7 @@ def _in_book_base(ref, raw, book_recs, names):
     if "game-id" in ref["base"] or not any(label is None for label, _ in raw["citations"]):
         return
     want = corpus_name(titlecase(raw["descriptor"] or raw["name"]), names).lower()
-    found = [r for r in book_recs if r["name"].lower() == want]
+    found = list({r["game-id"]: r for r in book_recs if r["name"].lower() == want}.values())
     if len(found) == 1:
         ref["base"] = {"name": found[0]["name"], "game-id": found[0]["game-id"]}
         # the whole printed name is the block's: words 5y3 peeled off the
@@ -329,29 +329,32 @@ def _in_book_base(ref, raw, book_recs, names):
         ref["adjustments"] = []
 
 
-def classify_book(code, md, meta, index, counts, book_recs, names):
+def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     """[(printed name, class, review row or None)] for every reference block.
 
     book_recs: this book's own converted creatures, for in-book references.
+    A block that fails goes to `failures` as (name, traceback), like a full
+    block: one bad reference never fails its book (pfsrd2-1cj).
     """
-    by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
+    both = index.with_creatures(book_recs)
+    by_id = {rec["game-id"]: rec for rec in both.all}
     seen, out = {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = [line for line in body.split("\n") if line.strip()]
         if not is_reference_block(lines):
             continue
-        raw = parse_reference_block(lines)
-        name = printed_name(raw["name"])
-        ctx = _reference_ctx(meta, code, name, page, k, seen)
-        ref = build_reference(raw, "reference_block", ctx, index)
-        _in_book_base(ref, raw, book_recs, names)
-        out.append(
-            (
-                name,
-                reference_class(lines, ref),
-                reference_row(code, page, lines, ref, by_id, counts),
-            )
-        )
+        name = lines[0]
+        try:
+            raw = parse_reference_block(lines)
+            name = printed_name(raw["name"])
+            ctx = _reference_ctx(meta, code, name, page, k, seen)
+            ref = build_reference(raw, "reference_block", ctx, both)
+            _in_book_base(ref, raw, book_recs, names)
+            row = reference_row(code, page, lines, ref, by_id, counts)
+        except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
+            failures.append((name, _traceback(e)))
+            continue
+        out.append((name, reference_class(lines, ref), row))
     return out
 
 
@@ -454,18 +457,24 @@ def hazard_reference_row(code, page, lines, source, index, counts):
     )
 
 
-def _creature_reference_rows(code, md, meta, index, counts, book_recs, names, refs):
-    rows = classify_book(code, md, meta, index, counts, book_recs, names)
+def _creature_reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures):
+    rows = classify_book(code, md, meta, index, counts, book_recs, names, failures)
     return [row for _, _, row in rows if row]
 
 
-def _hazard_reference_rows(code, md, meta, index, counts, book_recs, names, refs):
-    both = Index([*index.all, *book_recs], [], [])
-    rows = [
-        hazard_reference_row(code, page, lines, meta["source"], both, counts)
-        for page, lines in refs
-    ]
+def _hazard_reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures):
+    both = index.with_creatures(book_recs)
+    rows = []
+    for page, lines in refs:
+        try:
+            rows.append(hazard_reference_row(code, page, lines, meta["source"], both, counts))
+        except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
+            failures.append((lines[0], _traceback(e)))
     return [row for row in rows if row]
+
+
+def _traceback(e):
+    return "".join(traceback.format_exception(e)).strip()
 
 
 # What differs by header kind: its parser, AoN page name, stat block key,
@@ -613,18 +622,21 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             except (
                 Exception
             ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
-                failures.append((name, "".join(traceback.format_exception(e)).strip()))
+                failures.append((name, _traceback(e)))
                 continue
             slug = _slug(struct["name"])
             # the same block may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
             if slug in written:
+                first_stats, first = written[slug]
                 assert (
-                    written[slug] == stats
+                    first_stats == stats
                 ), f"{code}: {struct['name']!r} printed twice with different stat blocks"
+                # an in-book reference may cite either printing ("Page 30")
+                book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
                 continue
-            written[slug] = stats
+            written[slug] = stats, struct
             counts["full"] += 1
             book_recs.append(struct)
             based.append((page, struct, base))
@@ -642,7 +654,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
         for page, struct, base in based
         if base
     ]
-    review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs)
+    review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures)
     return failures, counts, review
 
 
