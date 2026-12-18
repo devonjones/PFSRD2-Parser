@@ -5,8 +5,8 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.feat import (
     _attach_archetype_note,
-    _clean_html_fields,
     _clean_feat_text,
+    _clean_html_fields,
     _detect_archetype_level,
     _extract_action_type,
     _extract_archetypes,
