@@ -639,10 +639,11 @@ class TestExtractActionText:
 
 
 class TestConvertSkillText:
-    def test_converts_text_to_markdown(self):
-        skill = {"text": "Simple text"}
+    def test_leaves_html_for_markdown_pass(self):
+        # markdown_pass validates the tags and converts; converting here would skip that.
+        skill = {"text": "<b>Trained</b> text"}
         _convert_skill_text(skill)
-        assert "text" in skill
+        assert skill["text"] == "<b>Trained</b> text"
 
     def test_strips_nethys_note(self):
         skill = {"text": "<i>Note from Nethys: blah blah</i>Real content"}

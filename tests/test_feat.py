@@ -1169,10 +1169,11 @@ class TestDetectArchetypeLevel:
 
 
 class TestConvertFeatText:
-    def test_converts_html_to_markdown(self):
-        feat = {"text": "You gain a <strong>bonus</strong> to attacks."}
+    def test_leaves_html_for_markdown_pass(self):
+        # markdown_pass validates the tags and converts; converting here would skip that.
+        feat = {"text": "You gain a <b>bonus</b> to attacks."}
         _convert_feat_text(feat)
-        assert "**bonus**" in feat["text"]
+        assert feat["text"] == "You gain a <b>bonus</b> to attacks."
 
     def test_removes_nethys_note(self):
         feat = {"text": "<i>Note from Nethys: this is a test</i>Actual description."}

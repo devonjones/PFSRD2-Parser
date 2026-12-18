@@ -1,5 +1,7 @@
 """Tests for markdown_pass div/p stripping and validation."""
 
+import importlib
+
 import pytest
 
 from universal.markdown import markdown_pass
@@ -66,3 +68,9 @@ class TestMarkdownDisallowedTags:
         # caught by validation first
         with pytest.raises(AssertionError):
             markdown_pass(struct, "test", "/test")
+
+
+@pytest.mark.parametrize("module", ["pfsrd2.condition", "pfsrd2.trait"])
+def test_parser_uses_shared_markdown_pass(module):
+    # A private copy carried its own validset with b and hr (PFSRD2-Parser-dxep.8).
+    assert importlib.import_module(module).markdown_pass is markdown_pass
