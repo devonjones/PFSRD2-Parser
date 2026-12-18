@@ -35,6 +35,12 @@ def test_identity_rules_straighten_apostrophes_and_drop_parentheticals():
     assert counts == {"identity-straight-apostrophe": 1, "identity-drop-parenthetical": 1}
 
 
+def test_identity_keeps_a_folded_subtier():
+    counts = collections.Counter()
+    assert identity_name("Phoenix Runes (Subtier 1–2)", counts) == "Phoenix Runes (Subtier 1–2)"
+    assert counts == {}
+
+
 def _aon_id(name, source, page):
     probe = {"name": name, "sources": [{"name": source, "page": page}]}
     game_id_pass(probe)

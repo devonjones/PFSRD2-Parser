@@ -2,7 +2,7 @@
 
 import pytest
 
-from pfsrd2.corpus_markdown import statblocks
+from pfsrd2.corpus_markdown import statblocks, subtiers
 
 _PAGE = "<!-- page pdf={pdf} printed={printed} -->\n"
 
@@ -43,3 +43,42 @@ def test_a_named_continuation_whose_owner_is_missing_fails():
     )
     with pytest.raises(AssertionError, match="names no earlier block"):
         statblocks(md)
+
+
+def test_a_blocks_subtier_comes_from_its_innermost_enclosing_heading_that_prints_one():
+    md = (
+        "# Encounter\n### Subtier 1–2\n"
+        + _fence("RUNE HAZARD 0")
+        + "### Subtier 3–4\n"
+        + _fence("RUNE HAZARD 2")
+        + "## Aftermath\n"
+        + _fence("LOOSE STONE HAZARD 1")
+        + "# Appendix 2: Subtier 3–4 Statistics\n### Encounter A4\n"
+        + _fence("RUNE HAZARD 2")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 3–4", None, "Subtier 3–4"]
+
+
+def test_a_page_running_head_does_not_end_an_appendix_subtier():
+    md = (
+        "# Unforgiving Fire\n# Appendix 1: Subtier 1–2 Statistics\n"
+        + _fence("BANDIT DISCIPLES (2) CREATURE –1")
+        + "# Unforgiving Fire\n"
+        + _fence("BANDIT DISCIPLES (2) CREATURE –1")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 1–2"]
+
+
+def test_the_innermost_heading_that_prints_a_subtier_wins():
+    md = "# Appendix 1: Subtier 1–2 Statistics\n### Subtier 3–4\n" + _fence("RUNE HAZARD 2")
+    assert subtiers(md) == ["Subtier 3–4"]
+
+
+def test_a_subtier_label_is_the_same_whatever_dash_or_case_the_heading_prints():
+    md = (
+        "### subtier 1-2\n"
+        + _fence("RUNE HAZARD 0")
+        + "### SUBTIER 1–2\n"
+        + _fence("RUNE HAZARD 0")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 1–2"]

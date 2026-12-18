@@ -437,12 +437,8 @@ _FENCE = re.compile(
 )
 
 
-def statblocks(md):
-    """[(body, printed page)] with "continued" fences joined to their owner.
-
-    A named continuation ("continued GIANT CR 9") goes to the block it names;
-    an unnamed one to the block the previous fence went into (a page break).
-    """
+def _statblocks(md):
+    """[(body, printed page, offset of its first fence in md)]."""
     out, last, page = [], -1, None
     for m in _FENCE.finditer(md):
         if m[4] is None:
@@ -451,12 +447,53 @@ def statblocks(md):
         cont, name, body = m[2], m[3], m[4]
         if cont and out:
             if name:
-                owners = [n for n, (b, _) in enumerate(out) if b.split("\n", 1)[0] == name]
+                owners = [n for n, (b, _, _) in enumerate(out) if b.split("\n", 1)[0] == name]
                 # a named owner that isn't found would merge into the wrong block
                 assert owners, f"continuation names no earlier block: {name!r}"
                 last = owners[-1]
-            out[last] = (out[last][0] + "\n" + body, out[last][1])
+            out[last] = (out[last][0] + "\n" + body, out[last][1], out[last][2])
         else:
-            out.append((body, page))
+            out.append((body, page, m.start()))
             last = len(out) - 1
+    return out
+
+
+def statblocks(md):
+    """[(body, printed page)] with "continued" fences joined to their owner.
+
+    A named continuation ("continued GIANT CR 9") goes to the block it names;
+    an unnamed one to the block the previous fence went into (a page break).
+    """
+    return [(body, page) for body, page, _ in _statblocks(md)]
+
+
+_HEADING = re.compile(r"^(#+) (.+)$", re.M)
+_SUBTIER = re.compile(r"\bSubtier (\d+)[–-](\d+)", re.I)
+
+
+def subtiers(md):
+    """Per statblocks() block, the "Subtier X–Y" its innermost enclosing heading
+    prints ("### Subtier 1–2", "# Appendix 1: Subtier 1–2 Statistics"), or None.
+
+    The book's running head (its title, reprinted as an H1 on each page) is not
+    a heading: it would end an appendix's subtier at the next page break.
+    """
+    heads = [(m.start(), len(m[1]), m[2]) for m in _HEADING.finditer(md)]
+    # ponytail: the running head is taken as the H1 printed most often; a book
+    # without one loses only its most repeated H1 from nesting
+    h1 = collections.Counter(text for _, depth, text in heads if depth == 1).most_common(1)
+    running = h1[0][0] if h1 and h1[0][1] > 1 else None
+    heads = [h for h in heads if h[2] != running]
+    out = []
+    for _, _, start in _statblocks(md):
+        enclosing = []
+        for pos, depth, text in heads:
+            if pos > start:
+                break
+            while enclosing and enclosing[-1][0] >= depth:
+                enclosing.pop()
+            enclosing.append((depth, text))
+        found = [m for _, text in reversed(enclosing) if (m := _SUBTIER.search(text))]
+        # one printed subtier, one label, whatever dash or case the heading used
+        out.append(f"Subtier {found[0][1]}–{found[0][2]}" if found else None)
     return out

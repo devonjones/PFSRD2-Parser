@@ -19,8 +19,9 @@ from pfsrd2.corpus_creatures import (
     convert_book,
     corpus_game_ids,
     review_kind,
+    subtier_folds,
 )
-from pfsrd2.corpus_markdown import statblock_html
+from pfsrd2.corpus_markdown import statblock_html, statblocks
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -358,3 +359,83 @@ def test_a_stealth_line_carrying_more_than_a_parenthetical_is_not_a_restatement(
 def test_a_stealth_review_reason_has_its_own_report_bucket():
     assert review_kind("Stealth +14 vs base +12") == "Stealth mismatch"
     assert review_kind("Stealth DC 30 vs base with no Stealth") == "Stealth mismatch"
+
+
+def _rune(level, dc):
+    return _ref(
+        f"PHOENIX RUNES (2) HAZARD {level}",
+        "[MAGICAL] [TRAP]",
+        f"**Stealth** DC {dc} (trained)",
+        "**Description** A glyph flares when stepped on.",
+        "---",
+        f"**Disable** Thievery DC {dc} (trained) to scratch out the glyph",
+    )
+
+
+@_needs_data
+def test_a_hazard_printed_once_per_subtier_is_one_record_per_subtier(tmp_path, monkeypatch):
+    # Phoenix Runes (PZOPFQ0002): each subtier's copy in the encounter, then
+    # again in that subtier's statistics appendix on later pages
+    md = (
+        "<!-- page pdf=13 printed=12 -->\n### Subtier 1–2\n"
+        + _rune(0, 15)
+        + "\n### Subtier 3–4\n"
+        + _rune(2, 18)
+        + "\n<!-- page pdf=21 printed=20 -->\n# Appendix 1: Subtier 1–2 Statistics\n"
+        + "### Encounter A4\n"
+        + _rune(0, 15)
+        + "\n<!-- page pdf=23 printed=22 -->\n# Appendix 2: Subtier 3–4 Statistics\n"
+        + "### Encounter A4\n"
+        + _rune(2, 18)
+    )
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, md)
+
+    records = [json.loads(p.read_text()) for p in sorted(out.iterdir())]
+    assert review == [] and len(records) == 2
+    assert [r["name"] for r in records] == [
+        "Phoenix Runes (Subtier 1–2)",
+        "Phoenix Runes (Subtier 3–4)",
+    ]
+    assert len({r["game-id"] for r in records}) == 2
+    assert {r["sources"][0]["page"] for r in records} == {12}  # the encounter, not the appendix
+
+
+@_needs_data
+def test_a_hazard_printed_at_two_levels_without_a_subtier_heading_goes_to_review(
+    tmp_path, monkeypatch
+):
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, _book(_rune(0, 15) + _rune(2, 18)))
+
+    assert [p.name for p in out.iterdir()] == ["clatter_grinder.json"]
+    assert [(r["name"], review_kind(r["reason"])) for r in review] == [
+        ("Phoenix Runes", "subtier unlabelled"),
+        ("Phoenix Runes", "subtier unlabelled"),
+    ]
+
+
+def test_only_blocks_of_the_kind_being_converted_decide_a_subtier_fold():
+    creature = "**Perception** +5\n**AC** 15; **Fort** +5, **Ref** +5, **Will** +5\n**HP** 20"
+    md = (
+        "### Subtier 1–2\n"
+        + _ref("GUARDIAN CREATURE 1", creature)
+        + "\n### Subtier 3–4\n"
+        + _ref("GUARDIAN HAZARD 3", "**Stealth** DC 20")
+        + "\n"
+    )
+    blocks = statblocks(md)
+    assert subtier_folds(md, blocks, "CREATURE", {}) == {}
+    md += "### Subtier 5–6\n" + _ref("GUARDIAN CREATURE 5", creature) + "\n"
+    blocks = statblocks(md)
+    assert subtier_folds(md, blocks, "CREATURE", {}) == {0: "Subtier 1–2", 2: "Subtier 5–6"}
+
+
+def test_a_name_printed_with_different_counts_per_subtier_is_one_name_to_fold():
+    creature = "**Perception** +5\n**AC** 15; **Fort** +5, **Ref** +5, **Will** +5\n**HP** 20"
+    md = (
+        "### Subtier 1–2\n"
+        + _ref("BANDIT DISCIPLES (2) CREATURE –1", creature)
+        + "\n### Subtier 3–4\n"
+        + _ref("BANDIT DISCIPLES (3) CREATURE 2", creature)
+        + "\n"
+    )
+    assert subtier_folds(md, statblocks(md), "CREATURE", {}) == {0: "Subtier 1–2", 1: "Subtier 3–4"}
