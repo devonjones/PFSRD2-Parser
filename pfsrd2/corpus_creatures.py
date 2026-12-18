@@ -481,7 +481,6 @@ KINDS = {
         index=load_index,
         is_reference=is_reference_block,
         reference_rows=_creature_reference_rows,
-        base_line=base_line,
     ),
     "HAZARD": SimpleNamespace(
         parse=parse_hazard,
@@ -492,7 +491,6 @@ KINDS = {
         index=lambda data_dir: Index(load_records(data_dir, "hazards"), [], []),
         is_reference=is_hazard_reference,
         reference_rows=_hazard_reference_rows,
-        base_line=base_line,
     ),
 }
 
@@ -591,7 +589,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
             try:
-                body, base = _without_base(spec, lines, body, _COUNT.sub("", titlecase(name)))
+                body, base = _without_base(lines, body, _COUNT.sub("", titlecase(name)))
                 with open(html, "w") as fp:
                     fp.write(
                         statblock_html(
@@ -648,14 +646,14 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     return failures, counts, review
 
 
-def _without_base(spec, lines, body, name):
+def _without_base(lines, body, name):
     """(the block's body without the base line it prints, that base or None).
 
     The base is provenance, not a stat (a review row keeps it); the rule
     printed above it goes with it. The line must be a citation: an italic
     line with no page ("*The air smells of ash.*") fails this block.
     """
-    cite = spec.base_line(lines)
+    cite = base_line(lines)
     if cite is None:
         return body, None
     descriptor, cites = split_cite_line(lines[cite])

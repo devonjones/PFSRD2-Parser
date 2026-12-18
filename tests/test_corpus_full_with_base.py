@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from pfsrd2.corpus_creatures import KINDS, _without_base, review_kind
+from pfsrd2.corpus_creatures import _without_base, review_kind
 from pfsrd2.templated_references import (
     Index,
     base_line,
@@ -61,7 +61,7 @@ def test_a_block_with_no_traits_line_is_a_restating_reference_not_a_base_line():
 def test_the_base_line_and_the_rule_above_it_leave_the_body():
     # the parser drops stray text on a traits line, so only this sees a cite left behind
     lines = ["ASH HOUND CREATURE 3", "[N]", "---", "Variant wolf (Page 12)", "**Perception** +9"]
-    body, base = _without_base(KINDS["CREATURE"], lines, "\n".join(lines), "Ash Hound")
+    body, base = _without_base(lines, "\n".join(lines), "Ash Hound")
     assert body == "ASH HOUND CREATURE 3\n[N]\n**Perception** +9"
     assert base["phrase"] == "Variant wolf" and base["citations"] == [(None, [12])]
 
@@ -186,6 +186,14 @@ def test_a_bare_citation_with_a_page_aside_has_no_descriptor():
         ("Pathfinder Core Rulebook", [522]),
         (None, [12]),
     ]
+
+
+def test_an_italic_descriptor_is_still_a_descriptor():
+    # PZO12014 prints spell names this way
+    assert split_cite_line("*seal fate* (*Player Core 2* 251)") == (
+        "*seal fate*",
+        "*Player Core 2* 251",
+    )
 
 
 @_needs_data

@@ -196,6 +196,9 @@ def is_reference_block(lines):
     )
 
 
+_BARE_CITE = re.compile(r"^\s*\*[^*]+\*\s*\d[\d, –-]*\s*$")
+
+
 def split_cite_line(line):
     """(descriptor, citation run) of a cite line: "Male ghost adventurer
     (*Pathfinder Bestiary* 166)" -> ("Male ghost adventurer", "*Pathfinder
@@ -203,7 +206,7 @@ def split_cite_line(line):
     "*Pathfinder Core Rulebook* 522 (see page 12)", whose parenthesis cites
     the book's own page."""
     descriptor, _, cites = line.partition("(")
-    if not cites or descriptor.lstrip().startswith("*"):
+    if not cites or _BARE_CITE.match(descriptor):
         return "", line.strip()
     return descriptor.strip(), cites.rstrip(") ").strip()
 
