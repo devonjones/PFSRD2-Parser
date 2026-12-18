@@ -16,6 +16,7 @@ unresolved, never dropped.
 
 import collections
 import csv
+import functools
 import glob
 import hashlib
 import json
@@ -471,9 +472,7 @@ def load_records(data_dir, sub):
 
 
 def load_index(data_dir):
-    def load(sub):
-        return load_records(data_dir, sub)
-
+    load = functools.partial(load_records, data_dir)
     return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
 
 

@@ -376,9 +376,10 @@ def is_hazard_reference(lines):
 # A reference line that restates the base's Stealth: "**Stealth** DC 20" (a
 # simple hazard's DC) or "**Stealth** +12" / "**Initiative** +12" /
 # "**Initiative** Stealth +20" (a complex hazard rolls Stealth for initiative,
-# GM Core 107 Quicksand). Any other printed line is a delta.
+# GM Core 107 Quicksand), with at most a parenthetical after it. Any other
+# printed line, or anything more on the line, is a delta.
 _RESTATED_STEALTH = re.compile(
-    r"\*\*(?:Stealth\*\*|Initiative\*\*(?: Stealth)?) (?:(DC) (\d+)|([+–-]\d+))(?=[ ;,(]|$)"
+    r"\*\*(?:Stealth\*\*|Initiative\*\*(?: Stealth)?) (?:(DC) (\d+)|([+–-]\d+))(?: \([^)]*\))?$"
 )
 
 

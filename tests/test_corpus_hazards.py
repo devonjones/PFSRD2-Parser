@@ -13,7 +13,13 @@ import sys
 
 import pytest
 
-from pfsrd2.corpus_creatures import convert_book, corpus_game_ids, review_kind
+from pfsrd2.corpus_creatures import (
+    _RESTATED_STEALTH,
+    _stealth_mismatch,
+    convert_book,
+    corpus_game_ids,
+    review_kind,
+)
 from pfsrd2.corpus_markdown import statblock_html
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -301,8 +307,52 @@ def test_the_bin_script_writes_each_kind_to_its_own_dir_and_tags_review_rows(tmp
     assert done.value.code == 0
     assert (tmp_path / "out" / "hazards" / "bestiary" / "clatter_grinder.json").exists()
     assert (tmp_path / "out" / "monsters" / "bestiary" / "mire_lurker.json").exists()
-    (row,) = csv.DictReader(review.open(), delimiter="\t")
+    with review.open() as fp:
+        (row,) = csv.DictReader(fp, delimiter="\t")
     assert row["kind"] == "hazard" and row["class"] == "delta"
+
+
+@_needs_data
+def test_the_bin_script_names_the_kind_of_a_failed_block(tmp_path, monkeypatch, capsys):
+    broken = _GRINDER.replace("(1 action; auditory)", "(auditory)")
+    corpus = _corpus(
+        tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{broken}", "PZO99999"
+    )
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    argv = ["pf2_corpus_creatures", "-o", str(tmp_path / "out"), "-c", str(corpus)]
+    review = ["--review", str(tmp_path / "review.tsv")]
+    monkeypatch.setattr(sys, "argv", [*argv, "--data", _DATA, *review, "PZO99999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 1
+    assert "PZO99999\thazard\tCLATTER GRINDER\t" in capsys.readouterr().out
+
+
+def _base(stealth):
+    return {"hazard": {"stealth": stealth} if stealth else {}}
+
+
+@pytest.mark.parametrize(
+    "line, stealth, reason",
+    [
+        ("**Stealth** DC 20", None, "Stealth DC 20 vs base with no Stealth"),
+        ("**Stealth** –2", {"value": -2}, ""),  # a negative printed with an en dash
+        ("**Stealth** –2", {"value": 2}, "Stealth -2 vs base +2"),
+        ("**Stealth** +21 (expert)", {"dc": 31}, ""),
+    ],
+)
+def test_a_restated_stealth_is_compared_with_the_base_as_a_dc(line, stealth, reason):
+    assert _stealth_mismatch(["X HAZARD 1", "Page 1", line], _base(stealth)) == reason
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["**Stealth** DC 20; **Disable** Thievery DC 99", "**Stealth** DC 20 to notice the wire"],
+)
+def test_a_stealth_line_carrying_more_than_a_parenthetical_is_not_a_restatement(line):
+    assert not _RESTATED_STEALTH.match(line)
 
 
 def test_a_stealth_review_reason_has_its_own_report_bucket():
