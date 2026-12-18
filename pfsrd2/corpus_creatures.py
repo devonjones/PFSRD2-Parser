@@ -31,14 +31,17 @@ from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
 from pfsrd2.templated_references import (
     REF_LINE,
     Index,
+    base_line,
     build_reference,
     candidates,
+    find_base,
     is_reference_block,
     load_index,
     load_records,
     parse_citations,
     parse_reference_block,
     printed_name,
+    split_cite_line,
 )
 from universal.universal import game_id_pass
 
@@ -478,6 +481,7 @@ KINDS = {
         index=load_index,
         is_reference=is_reference_block,
         reference_rows=_creature_reference_rows,
+        base_line=base_line,
     ),
     "HAZARD": SimpleNamespace(
         parse=parse_hazard,
@@ -488,6 +492,9 @@ KINDS = {
         index=lambda data_dir: Index(load_records(data_dir, "hazards"), [], []),
         is_reference=is_hazard_reference,
         reference_rows=_hazard_reference_rows,
+        # the full-with-base decision (PM 2026-12-18) is for creatures; a
+        # hazard's cite line before its stats still fails
+        base_line=lambda lines: None,
     ),
 }
 
@@ -548,7 +555,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     review, book_recs = [], []
     written, failures = {}, []
     options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
-    refs = []
+    refs, based = [], []
     blocks = statblocks(md)
     folds = subtier_folds(md, blocks, kind, names)
     with db, tempfile.TemporaryDirectory() as tmp:
@@ -586,6 +593,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
             try:
+                body, base = _without_base(spec, lines, body, _COUNT.sub("", titlecase(name)))
                 with open(html, "w") as fp:
                     fp.write(
                         statblock_html(
@@ -623,6 +631,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             written[slug] = stats
             counts["full"] += 1
             book_recs.append(struct)
+            based.append((page, struct, base))
             match = existing_match(struct, index, spec.level)
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
@@ -631,8 +640,55 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
+    both = Index([*index.all, *book_recs], [], [])
+    review += [
+        full_with_base_row(code, page, struct, base, meta["source"], both)
+        for page, struct, base in based
+        if base
+    ]
     review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs)
     return failures, counts, review
+
+
+def _without_base(spec, lines, body, name):
+    """(the block's body without the base line it prints, that base or None).
+
+    The base is provenance, not a stat (a review row keeps it); the rule
+    printed above it goes with it. The line must be a citation: an italic
+    line with no page ("*The air smells of ash.*") fails this block.
+    """
+    cite = spec.base_line(lines)
+    if cite is None:
+        return body, None
+    descriptor, cites = split_cite_line(lines[cite])
+    base = {
+        "line": lines[cite],
+        "phrase": descriptor or name,
+        "citations": parse_citations(cites),
+    }
+    keep = lines[: cite - 1] if lines[cite - 1] == "---" else lines[:cite]
+    return "\n".join(keep + lines[cite + 1 :]), base
+
+
+def full_with_base_row(code, page, struct, base, source, index):
+    """The review row for a full block that also prints its base ("Male ghost
+    adventurer (*Pathfinder Bestiary* 166)"): the block is its own creature,
+    and the base it was built from is kept as provenance (PM 2026-12-18), with
+    the base's game-id when it resolves. An in-book cite ("Page 84") finds the
+    book's own blocks, so `index` holds them, this one included: a base that
+    resolves to the block itself is unresolved.
+    """
+    found, _ = find_base(base["phrase"], base["citations"], source, index)
+    game_id = found[2]["game-id"] if found else ""
+    reason = f"full block prints its base: {base['line']}"
+    return _review(
+        code,
+        page,
+        struct["name"],
+        "full-with-base",
+        reason,
+        "" if game_id == struct["game-id"] else game_id,
+    )
 
 
 def review_kind(reason):
@@ -645,6 +701,7 @@ def review_kind(reason):
         ("same name and level", "existing match"),
         ("Stealth ", "Stealth mismatch"),
         ("subtier unlabelled", "subtier unlabelled"),
+        ("full block prints its base", "full with base"),
     ):
         if reason.startswith(prefix):
             return kind
