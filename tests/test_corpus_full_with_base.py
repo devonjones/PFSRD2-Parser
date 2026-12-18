@@ -46,6 +46,8 @@ def test_the_base_line_is_the_cite_between_the_traits_and_the_first_stat():
 def test_a_block_with_no_traits_line_is_a_restating_reference_not_a_base_line():
     lines = ["URUSHIL CREATURE 18", "Elite marilith (*Pathfinder Bestiary* 6, 81)", "**AC** 45"]
     assert base_line(lines) is None
+    # a cite below some other first line is no base line either: only a traits line opens one
+    assert base_line(["URUSHIL CREATURE 18", "Female demon", *lines[1:]]) is None
 
 
 def test_a_cite_after_the_first_stat_is_not_a_base_line():
