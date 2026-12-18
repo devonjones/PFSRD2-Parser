@@ -16,7 +16,14 @@ import tempfile
 import traceback
 from types import SimpleNamespace
 
-from pfsrd2.corpus_markdown import HEAD, join_wrapped, statblock_html, statblocks, titlecase
+from pfsrd2.corpus_markdown import (
+    HEAD,
+    join_wrapped,
+    statblock_html,
+    statblocks,
+    subtiers,
+    titlecase,
+)
 from pfsrd2.creatures import parse_creature
 from pfsrd2.hazard import parse_hazard
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -93,11 +100,11 @@ def ledger_identity_aliases(ledger, code):
 
 # Standing identity rules: AoN's names use the straight apostrophe (36 of 37
 # names) and drop a block title's parenthetical ("Yamah (Spelldrinker
-# Azata)" -> "Yamah", every parenthetical title in wave 0). One-offs are
-# ledger aliases instead.
+# Azata)" -> "Yamah", every parenthetical title in wave 0), except the
+# subtier convert_book folds in. One-offs are ledger aliases instead.
 _IDENTITY_RULES = [
     ("identity-straight-apostrophe", "’", "'"),
-    ("identity-drop-parenthetical", r"\s*\([^)]*\)", ""),
+    ("identity-drop-parenthetical", r"\s*\((?!Subtier )[^)]*\)", ""),
 ]
 
 
@@ -485,6 +492,25 @@ KINDS = {
 }
 
 
+def subtier_folds(md, blocks, kind, names):
+    """Block index -> its printed "Subtier X–Y" (None if no heading prints one),
+    for each block whose name the book prints at more than one level.
+
+    A PFS scenario prints a hazard or creature once per subtier under one name
+    and page, so without the subtier its levels would share a game-id.
+    """
+    labels = subtiers(md)
+    names_at, levels = {}, collections.defaultdict(set)
+    for k, (body, _) in enumerate(blocks):
+        lines = [line for line in body.split("\n") if line.strip()]
+        head = HEAD.match(lines[0])
+        if not head or head[2] != kind or KINDS[kind].is_reference(lines):
+            continue
+        names_at[k] = corpus_name(titlecase(head[1].strip()), names)
+        levels[names_at[k]].add(head[3])
+    return {k: labels[k] for k, name in names_at.items() if len(levels[name]) > 1}
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -523,8 +549,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     written, failures = {}, []
     options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
     refs = []
+    blocks = statblocks(md)
+    folds = subtier_folds(md, blocks, kind, names)
     with db, tempfile.TemporaryDirectory() as tmp:
-        for k, (body, page) in enumerate(statblocks(md)):
+        for k, (body, page) in enumerate(blocks):
             lines = [line for line in body.split("\n") if line.strip()]
             head = HEAD.match(lines[0])
             if not head or head[2] != kind:
@@ -533,9 +561,21 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 refs.append((page, lines))  # resolved after this book's own blocks
                 continue
             name = head[1].strip()
+            suffix = ""
+            if k in folds:
+                if folds[k] is None:
+                    reason = f"subtier unlabelled: {name!r} is printed at more than one level"
+                    review.append(
+                        _review(code, page, corpus_name(titlecase(name), names), "full", reason)
+                    )
+                    continue
+                suffix = f" ({folds[k]})"
             # from the header alone: an AoN record wins, so its corpus
             # copy is not parsed here (field differences are pfsrd2-5wt's)
-            probe = {"name": corpus_name(titlecase(name), names), "sources": [{"page": int(page)}]}
+            probe = {
+                "name": corpus_name(titlecase(name), names) + suffix,
+                "sources": [{"page": int(page)}],
+            }
             probe["sources"][0]["name"] = meta["source"]
             identity_pass(probe, aliases, collections.Counter())
             key = _page_key(
@@ -565,7 +605,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                     )
                 options.corpus = {"book": code, "page": int(page), "printing": meta["printing"]}
                 struct = spec.parse(html, options)
-                struct["name"] = corpus_name(struct["name"], names)
+                struct["name"] = corpus_name(struct["name"], names) + suffix
                 identity_pass(struct, aliases, counts)
             except (
                 Exception
@@ -605,6 +645,7 @@ def review_kind(reason):
         ("template", "template"),
         ("same name and level", "existing match"),
         ("Stealth ", "Stealth mismatch"),
+        ("subtier unlabelled", "subtier unlabelled"),
     ):
         if reason.startswith(prefix):
             return kind

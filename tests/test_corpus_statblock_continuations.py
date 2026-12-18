@@ -2,7 +2,7 @@
 
 import pytest
 
-from pfsrd2.corpus_markdown import statblocks
+from pfsrd2.corpus_markdown import statblocks, subtiers
 
 _PAGE = "<!-- page pdf={pdf} printed={printed} -->\n"
 
@@ -43,3 +43,17 @@ def test_a_named_continuation_whose_owner_is_missing_fails():
     )
     with pytest.raises(AssertionError, match="names no earlier block"):
         statblocks(md)
+
+
+def test_a_blocks_subtier_comes_from_its_innermost_enclosing_heading_that_prints_one():
+    md = (
+        "# Encounter\n### Subtier 1–2\n"
+        + _fence("RUNE HAZARD 0")
+        + "### Subtier 3–4\n"
+        + _fence("RUNE HAZARD 2")
+        + "## Aftermath\n"
+        + _fence("LOOSE STONE HAZARD 1")
+        + "# Appendix 2: Subtier 3–4 Statistics\n### Encounter A4\n"
+        + _fence("RUNE HAZARD 2")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 3–4", None, "Subtier 3–4"]
