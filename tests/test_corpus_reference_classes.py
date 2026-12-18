@@ -19,7 +19,12 @@ from pfsrd2.corpus_creatures import (
     review_kind,
     write_review,
 )
-from pfsrd2.corpus_markdown import _link_trait_list, _section_rules, titlecase
+from pfsrd2.corpus_markdown import (
+    _link_ability_traits,
+    _link_trait_list,
+    _section_rules,
+    titlecase,
+)
 from pfsrd2.creatures import _creature_trait_pre_process
 from pfsrd2.trait import extract_starting_traits
 
@@ -158,11 +163,12 @@ def test_section_rules_are_added_before_ac_and_speed_only_when_missing():
 def test_the_review_file_is_a_tsv_with_a_header(tmp_path):
     path = tmp_path / "review.tsv"
     row = dict.fromkeys(
-        ["book", "page", "name", "class", "base", "adjustments", "reason", "printed"], "x"
+        ["kind", "book", "page", "name", "class", "base", "adjustments", "reason", "printed"], "x"
     )
     write_review(path, [row])
     head, line = path.read_text().splitlines()
-    assert head.split("\t")[3] == "class" and line.count("\t") == 7
+    assert head.split("\t")[:5] == ["kind", "book", "page", "name", "class"]
+    assert line.count("\t") == head.count("\t")
 
 
 def test_a_ledger_trait_is_written_name_only_and_any_other_unknown_fails():
@@ -257,3 +263,13 @@ def test_only_a_ledger_trait_with_no_pf2_trait_is_name_only():
         ]
     }
     assert ledger_unlinked_traits(ledger, "PZO1") == {"improvised": "a"}
+
+
+def test_site_bound_names_a_place_not_traits():
+    def traits(text):
+        raise AssertionError(f"linked as traits: {text!r}")
+
+    line = "<b>Site Bound</b> (area <b>D18</b>)"
+    assert _link_ability_traits(line, traits) == line
+    linked = _link_ability_traits("<b>Frightful Moan</b> (auditory)", lambda t: f"[{t}]")
+    assert linked == "<b>Frightful Moan</b> ([auditory])"

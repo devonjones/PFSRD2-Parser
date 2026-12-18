@@ -10,10 +10,11 @@ from types import SimpleNamespace
 import pytest
 from bs4 import BeautifulSoup
 
-from pfsrd2.creatures import _process_irw, corpus_pass, process_skills
+from pfsrd2.creatures import _process_irw, process_skills
 from pfsrd2.trait import trait_parse
 from universal.ability import _handle_aura
 from universal.spells import _parse_spell_list
+from universal.universal import corpus_pass
 
 
 def test_an_unlinked_skill_keeps_its_printed_name_and_value():

@@ -1179,6 +1179,15 @@ def aon_pass(struct, basename):
     struct["game-obj"] = parts[0].split(".")[0]
 
 
+def corpus_pass(struct, options):
+    """A block converted from the book, not AoN: the file's ID is a placeholder
+    and the book citation stands in for it (the schema takes one or the other)."""
+    corpus = getattr(options, "corpus", None)
+    if corpus:
+        del struct["aonid"]
+        struct["corpus"] = corpus
+
+
 def restructure_pass(struct, obj_name, find_object_fxn):
     sb = find_object_fxn(struct)
     struct[obj_name] = sb

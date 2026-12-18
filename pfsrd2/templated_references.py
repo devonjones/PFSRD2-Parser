@@ -16,6 +16,7 @@ unresolved, never dropped.
 
 import collections
 import csv
+import functools
 import glob
 import hashlib
 import json
@@ -180,7 +181,7 @@ def parse_count(text):
 
 # ---------------------------------------------------------------- blocks
 
-_REF_LINE = re.compile(
+REF_LINE = re.compile(
     r"^(?!\*\*)(.*(\bpage \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
 )  # pfsrd2-corpus tools/health.py REFERENCE: the citation line of a reference block
 _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
@@ -191,7 +192,7 @@ def is_reference_block(lines):
         bool(_HEADER.match(lines[0]))
         and not any(line.startswith("**AC**") for line in lines)
         and len(lines) > 1
-        and bool(_REF_LINE.match(lines[1]))
+        and bool(REF_LINE.match(lines[1]))
     )
 
 
@@ -277,7 +278,7 @@ def _resolved(obj, rec):
     return obj
 
 
-def _candidates(citations, citing, index):
+def candidates(citations, citing, index):
     """[(book, page, records)] for each cited page; a pageless self-citation
     (a sidebar) searches the whole citing book."""
     out = []
@@ -372,7 +373,7 @@ def build_reference(raw, shape, ctx, index):
     phrase = raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found = None
-    cands = _candidates(raw["citations"], ctx["source"], index)
+    cands = candidates(raw["citations"], ctx["source"], index)
     # the cited pages first; then the cited books by name, because a book's
     # page can differ from AoN's by one (Wihsaak: printed 276, AoN 275)
     tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
@@ -461,15 +462,17 @@ def _first_citation(citations, ctx):
 # ---------------------------------------------------------------- driver
 
 
+def load_records(data_dir, sub):
+    """Every pfsrd2-data record under one type directory."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True)):
+        with open(path) as fp:
+            out.append(json.load(fp))
+    return out
+
+
 def load_index(data_dir):
-
-    def load(sub):
-        out = []
-        for path in sorted(glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True)):
-            with open(path) as fp:
-                out.append(json.load(fp))
-        return out
-
+    load = functools.partial(load_records, data_dir)
     return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
 
 

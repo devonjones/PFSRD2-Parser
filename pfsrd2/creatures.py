@@ -50,6 +50,7 @@ from universal.universal import (
     aon_pass,
     build_object,
     build_objects,
+    corpus_pass,
     edition_from_alternate_link,
     edition_pass,
     entity_pass,
@@ -278,15 +279,6 @@ def _sourced_struct(filename, subtype):
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)
     return struct
-
-
-def corpus_pass(struct, options):
-    """A block converted from the book, not AoN: the file's ID is a placeholder
-    and the book citation stands in for it (the schema takes one or the other)."""
-    corpus = getattr(options, "corpus", None)
-    if corpus:
-        del struct["aonid"]
-        struct["corpus"] = corpus
 
 
 def section_pass(struct):

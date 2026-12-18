@@ -45,7 +45,8 @@ _SKILLS = {
         ]
     )
 }
-HEAD = re.compile(r"(.+?) (CREATURE) ([–-]?\d+)$")
+# The header names the block's kind, which picks the parser (pfsrd2-2cm).
+HEAD = re.compile(r"(.+?) (CREATURE|HAZARD) ([–-]?\d+)$")
 
 
 def _inline(text):
@@ -156,10 +157,25 @@ def _link_strike_traits(line, link_traits):
 
 
 def _link_ability_traits(line, link_traits):
-    """An ability's traits sit in the parentheses right after its name and glyph."""
+    """An ability's traits sit in the parentheses right after its name and glyph.
+
+    Site Bound's parentheses name a place ("(area **D18**)"), which AoN keeps
+    as the ability's text.
+    A hazard's Routine opens with its action count ("(1 action; auditory)",
+    "(2 actions)"), which AoN keeps as text before any traits.
+    """
+
+    def link(m):
+        if m[1] != "<b>Routine</b> ":
+            return f"{m[1]}({link_traits(m[2])})"
+        count, _, traits = m[2].partition("; ")
+        # every AoN Routine opens with one ("2 actions", "1 per PC")
+        assert re.search(r"\baction|\bper\b", count), f"Routine with no action count: {m[2]!r}"
+        return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
+
     return re.sub(
-        r"^(<b>[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
-        lambda m: f"{m[1]}({link_traits(m[2])})",
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        link,
         line,
         count=1,
     )
@@ -375,8 +391,9 @@ def statblock_html(
     assert edition in ("legacy", "remastered"), edition
     lines = join_wrapped([line for line in block.split("\n") if line.strip()])
     m = HEAD.match(lines[0])
-    assert m, f"not a creature header: {lines[0]!r}"
+    assert m, f"not a stat block header: {lines[0]!r}"
     name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")
+    hazard = kind == "Hazard"
     out = [
         f'<h1 class="title">{html.escape(titlecase(name))}' f"<span>{kind} {level}</span></h1>",
     ]
@@ -401,10 +418,12 @@ def statblock_html(
         elif _is_hanging(line):
             body = _inline(line)
             if re.match(r"\*\*(Melee|Ranged)\*\*", line):
-                body = _link_strike_traits(_add_map(body), link_traits)
+                # AoN prints no multiple attack penalty on a hazard's Strike
+                body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
             else:
                 body = _link_ability_traits(body, link_traits)
-            out.append(f'<span class="hanging-indent">{body}</span>')
+            # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
+            out.append(body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>')
         elif line.startswith("**Skills**"):
             out.append(_link_skills(_inline(line), skill_names, unlinked_skills, counts) + "<br>")
         else:
