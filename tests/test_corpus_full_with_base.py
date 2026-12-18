@@ -9,8 +9,8 @@ The creatures are invented; the cited base (Bestiary 334 Wolf) is pfsrd2-data's.
 
 import json
 
-from pfsrd2.corpus_creatures import review_kind
-from pfsrd2.templated_references import base_line
+from pfsrd2.corpus_creatures import KINDS, _without_base, review_kind
+from pfsrd2.templated_references import Index, base_line, find_base, parse_citations
 from tests.test_corpus_hazards import _GRINDER, _convert, _needs_data, _ref
 
 _WOLF = "e8f380ba948bb720cdfe0852f541a522"  # pfsrd2-data monsters/bestiary/wolf.json
@@ -50,6 +50,32 @@ def test_a_block_with_no_traits_line_is_a_restating_reference_not_a_base_line():
     assert base_line(["URUSHIL CREATURE 18", "Female demon", *lines[1:]]) is None
 
 
+def test_the_base_line_and_the_rule_above_it_leave_the_body():
+    # the parser drops stray text on a traits line, so only this sees a cite left behind
+    lines = ["ASH HOUND CREATURE 3", "[N]", "---", "Variant wolf (Page 12)", "**Perception** +9"]
+    body, base = _without_base(KINDS["CREATURE"], lines, "\n".join(lines), "Ash Hound")
+    assert body == "ASH HOUND CREATURE 3\n[N]\n**Perception** +9"
+    assert base["phrase"] == "Variant wolf" and base["citations"] == [(None, [12])]
+
+
+def _rec(name, book, page):
+    return {"name": name, "game-id": name, "sources": [{"name": book, "page": page}]}
+
+
+def test_a_base_one_page_off_is_found_in_its_cited_book_not_inferred():
+    wolf = _rec("Wolf", "Bestiary", 333)
+    found, inferred = find_base(
+        "Wolf", parse_citations("*Pathfinder Bestiary* 334"), "Book X", Index([wolf], [], [])
+    )
+    assert found == ("Bestiary", 334, wolf, []) and not inferred
+
+
+def test_an_uncited_base_defaults_to_the_citing_book_not_inferred():
+    wolf = _rec("Wolf", "Book X", 5)
+    found, inferred = find_base("Wolf", [], "Book X", Index([wolf], [], []))
+    assert found == ("Book X", None, wolf, []) and not inferred
+
+
 def test_a_cite_after_the_first_stat_is_not_a_base_line():
     # an Items line citing a poison's book is gear, not what the creature was built from
     lines = ["ASH HOUND CREATURE 3", "[N]", "**Perception** +9", "*Pathfinder Bestiary* 51"]
@@ -62,7 +88,7 @@ def test_a_full_block_with_a_base_converts_without_it_and_reviews_the_base(tmp_p
     counts, review, out, _ = _convert(tmp_path, monkeypatch, md, kind="CREATURE")
 
     rec = json.loads((out / "ash_hound.json").read_text())
-    assert "Bestiary" not in json.dumps(rec["stat_block"]["creature_type"])
+    assert "Variant wolf" not in json.dumps(rec)
     assert counts["full"] == 1
     (row,) = review
     assert row["class"] == "full-with-base" and row["name"] == "Ash Hound"
