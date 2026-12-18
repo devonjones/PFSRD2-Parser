@@ -6,8 +6,10 @@ from bs4 import BeautifulSoup
 from pfsrd2.spell import (
     _classify_cast_text,
     _clean_spell_name,
+    _content_filter,
     _extract_heightened,
     _extract_legacy_marker,
+    _extract_spell_name,
     _extract_stat_fields,
     _extract_traits,
     _label_to_key,
@@ -15,6 +17,7 @@ from pfsrd2.spell import (
     _parse_heightened_label,
     _split_on_hr,
     find_spell,
+    spell_link_pass,
     spell_struct_pass,
 )
 from universal.universal import extract_result_blocks, handle_alternate_link
@@ -388,7 +391,7 @@ class TestExtractHeightened:
 
     def test_multiple_heightened(self):
         spell = {}
-        text = "<b>Heightened (+1)</b> More damage<br/>" "<b>Heightened (4th)</b> Extra targets"
+        text = "<b>Heightened (+1)</b> More damage<br/><b>Heightened (4th)</b> Extra targets"
         _extract_heightened(spell, text)
         assert len(spell["heightened"]) == 2
 
@@ -612,3 +615,144 @@ class TestTitleNormalization:
         # trailing-conjunction strip runs first, so normalization sees the
         # final word positions ("Way" last, "The" mid)
         assert _clean_spell_name("Show The Way or") == "Show the Way"
+
+
+def _span(title, glyph):
+    return f"<span class='action' title='{title}'>[{glyph}]</span>"
+
+
+class TestVariableActionSpells:
+    """PFSRD2-Parser-7p7s: Heal's '[one-action] to [three-actions]' range and
+    the per-variant glyphs in its body."""
+
+    _TITLE = (
+        "<h1 class='title'>Heal  "
+        + _span("Single Action", "one-action")
+        + "  to  "
+        + _span("Three Actions", "three-actions")
+        + " <span style='margin-left:auto; margin-right:0'>Spell 1</span></h1>"
+    )
+
+    def _body(self):
+        soup = BeautifulSoup(f"<div id='main'>{self._TITLE}</div>", "html.parser")
+        _content_filter(soup)
+        h1 = soup.find("h1")
+        body = "".join(str(n) for n in h1.next_siblings)
+        variants = (
+            "<br/>"
+            + _span("Single Action", "one-action")
+            + " The spell has a range of touch."
+            + "<br/>"
+            + _span("Two Actions", "two-actions")
+            + " (concentrate) 30 feet."
+        )
+        return h1.get_text().strip() + " " + body + variants
+
+    def test_range_survives_title_move(self):
+        spell, struct = {"name": "Heal"}, {"name": "Heal"}
+        bs = BeautifulSoup(self._body(), "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        assert spell["action_type"]["name"] == "One to Three Actions"
+        assert spell["name"] == "Heal"
+
+    def test_variant_glyphs_stay_in_body(self):
+        spell, struct = {"name": "Heal"}, {"name": "Heal"}
+        bs = BeautifulSoup(self._body(), "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        titles = [s["title"] for s in bs.find_all("span", class_="action")]
+        assert titles == ["Single Action", "Two Actions"]
+
+    def test_rank_badge_still_moved(self):
+        soup = BeautifulSoup(f"<div id='main'>{self._TITLE}</div>", "html.parser")
+        _content_filter(soup)
+        assert soup.find("h1").get_text().strip() == "Heal"
+        assert "Spell 1" in soup.find("div").get_text()
+
+    def test_granted_reaction_is_not_the_cast(self):
+        """Ocular Overload casts in 10 minutes and grants a reaction; the
+        reaction's [@] in the body used to become cast.action_type."""
+        spell, struct = {"name": "Ocular Overload"}, {"name": "Ocular Overload"}
+        body = (
+            "Ocular Overload <span class='trait'><a>Uncommon</a></span><br/>"
+            "<b>Overload Vision</b> " + _span("Reaction", "reaction") + " (concentrate)"
+        )
+        bs = BeautifulSoup(body, "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        assert "action_type" not in spell
+        assert bs.find("span", class_="action")["title"] == "Reaction"
+
+    def test_body_action_after_another_tag_is_not_the_cast(self):
+        """Only a leading tag can be the cast; here the first tag is <br/>."""
+        spell, struct = {"name": "Ocular Overload"}, {"name": "Ocular Overload"}
+        body = "Ocular Overload <br/><b>Overload Vision</b> " + _span("Reaction", "reaction")
+        _extract_spell_name(BeautifulSoup(body, "html.parser"), spell, struct)
+        assert "action_type" not in spell
+
+
+def _title_soup(*parts):
+    """<div id=main><h1 class=title>Name <parts></h1></div>; strings stay text, tuples become spans."""
+    inner = "".join(p if isinstance(p, str) else _span(*p) for p in parts)
+    return BeautifulSoup(
+        f"<div id='main'><h1 class='title'>Name  {inner}</h1></div>", "html.parser"
+    )
+
+
+def _cast_action(*parts):
+    soup = _title_soup(*parts)
+    _content_filter(soup)
+    h1 = soup.find("h1")
+    body = h1.get_text().strip() + " " + "".join(str(n) for n in h1.next_siblings)
+    spell, struct = {"name": "Name"}, {"name": "Name"}
+    _extract_spell_name(BeautifulSoup(body, "html.parser"), spell, struct)
+    return spell["action_type"]["name"]
+
+
+class TestTitleActionRanges:
+    def test_or(self):
+        assert (
+            _cast_action(("Two Actions", "two-actions"), " or ", ("Three Actions", "three-actions"))
+            == "Two or Three Actions"
+        )
+
+    def test_or_more(self):
+        assert _cast_action(("Single Action", "one-action"), "  or more ") == "One Action or more"
+
+    def test_bare_or_is_not_a_range(self):
+        """ "or" with no second span is title text, not part of the action."""
+        assert _cast_action(("Single Action", "one-action"), " or ") == "One Action"
+
+    def test_no_action_spans(self):
+        soup = BeautifulSoup(
+            "<div id='main'><h1 class='title'>Fireball "
+            "<span style='margin-left:auto; margin-right:0'>Spell 3</span></h1></div>",
+            "html.parser",
+        )
+        _content_filter(soup)
+        assert soup.find("h1").get_text().strip() == "Fireball"
+        assert "Spell 3" in soup.find("div").get_text()
+
+    def test_span_outside_the_run_fails(self):
+        soup = _title_soup(("Single Action", "one-action"), " foo ", ("Two Actions", "two-actions"))
+        with pytest.raises(AssertionError, match="outside the title's action run"):
+            _content_filter(soup)
+
+    def test_unparsed_range_fails(self):
+        """A run extract_action_type only partly reads ("[#] to [###] or more")."""
+        bs = BeautifulSoup(
+            "Name "
+            + _span("Single Action", "one-action")
+            + " to "
+            + _span("Three Actions", "three-actions")
+            + " or more",
+            "html.parser",
+        )
+        with pytest.raises(AssertionError, match="unparsed text"):
+            _extract_spell_name(bs, {"name": "Name"}, {"name": "Name"})
+
+
+def test_link_pass_keeps_action_spans():
+    """Body action spans survive the link pass, so markdown renders [#]/[##]."""
+    text = "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
+    section = {"subtype": "spell", "name": "Heal", "text": text, "sections": []}
+    spell_link_pass({"sections": [section]})
+    assert BeautifulSoup(section["text"], "html.parser").find("span", class_="action")

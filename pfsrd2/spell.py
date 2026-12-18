@@ -4,7 +4,7 @@ import sys
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
-from pfsrd2.action import ACTION_TITLE_MAP
+from pfsrd2.action import extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
@@ -23,6 +23,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    is_action,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
@@ -126,19 +127,61 @@ def _content_filter(soup):
     # is just the name and they end up in the text for later extraction.
     h1 = main.find("h1", class_="title")
     if h1:
-        for span in list(h1.find_all("span")):
-            cls = span.get("class", [])
-            style = span.get("style", "")
-            if "action" in cls or "margin-left:auto" in style:
-                h1.insert_after(span)
-        # Clean up text nodes left behind after moving spans out of h1.
-        # Multi-action spells leave "or", "to", "or more" as orphaned text.
-        for node in list(h1.children):
-            if isinstance(node, NavigableString):
-                cleaned = re.sub(r"\s+(or more|or|to)\s*$", "", str(node))
-                if cleaned != str(node):
-                    node.replace_with(NavigableString(cleaned))
+        anchor = h1
+        for node in _title_action_run(h1):
+            anchor.insert_after(node)
+            anchor = node
+        for span in list(h1.find_all("span", style=lambda s: s and "margin-left:auto" in s)):
+            anchor.insert_after(span)
+            anchor = span
         _strip_cast_range_from_title(h1)
+
+
+def _is_action_span(node):
+    return isinstance(node, Tag) and node.name == "span" and is_action(node)
+
+
+_ACTION_CONNECTOR = re.compile(r"\s*(to|or)\s*$")
+_OR_MORE = re.compile(r"\s*or more\s*")
+
+
+def _is_range_connector(node):
+    """Text inside an action range: "to"/"or" before another span, or "or more"."""
+    if not isinstance(node, NavigableString):
+        return False
+    text = str(node)
+    return bool(
+        (_ACTION_CONNECTOR.match(text) and _is_action_span(node.next_sibling))
+        or _OR_MORE.fullmatch(text)
+    )
+
+
+def _take_action_run(node):
+    """Extract the action range starting at `node`: spans and their connectors, in order."""
+    run = []
+    while node is not None:
+        nxt = node.next_sibling
+        if not (_is_action_span(node) or _is_range_connector(node)):
+            break
+        run.append(node.extract())
+        node = nxt
+    return run
+
+
+def _title_action_run(h1):
+    """The h1's action spans with the "to"/"or"/"or more" text that joins them.
+
+    "Heal [one-action] to [three-actions]" yields [span, " to ", span], in
+    order, so the cast's action range survives the move out of the h1
+    (PFSRD2-Parser-7p7s). A trailing "or more" is part of the range too.
+    """
+    spans = [s for s in h1.find_all("span") if _is_action_span(s)]
+    if not spans:
+        return []
+    run = _take_action_run(spans[0])
+    leftover = [s for s in h1.find_all("span") if _is_action_span(s)]
+    assert not leftover, f"action span outside the title's action run: {h1}"
+    return run
 
 
 def _strip_cast_range_from_title(h1):
@@ -163,9 +206,11 @@ def _strip_cast_range_from_title(h1):
         if isinstance(node, Tag):
             if node.name in ("h1", "h2", "h3", "hr") or "trait" in (node.get("class") or []):
                 break
-            if "action" not in (node.get("class") or []):
+            if not _is_action_span(node):
                 continue
             following = node.next_sibling
+            if _is_range_connector(following):
+                continue  # an action range ("[#] to [###]"), kept for the cast's action_type
             if isinstance(following, NavigableString) and re.match(
                 r"\s*(to|or more|or)\b", str(following)
             ):
@@ -371,6 +416,22 @@ def _clean_spell_name(name):
     return _normalize_title_case(name.strip())
 
 
+def _extract_title_action(bs, spell):
+    """Take the cast's action (or range of actions) from the title's action run.
+
+    Only the run right after the name: action spans in the body mark the
+    1-, 2- and 3-action variants and stay in the text as [#]/[##]/[###]
+    (PFSRD2-Parser-7p7s).
+    """
+    first = next((n for n in bs.children if isinstance(n, Tag)), None)
+    if not _is_action_span(first):
+        return
+    run = _take_action_run(first)
+    rest, action = extract_action_type("".join(str(n) for n in run))
+    assert not rest, f"unparsed text in the cast's action range: {rest!r}"
+    spell["action_type"] = action
+
+
 def _extract_spell_name(bs, spell, struct):
     """Extract the spell name and optional action type from the start of text.
 
@@ -378,17 +439,7 @@ def _extract_spell_name(bs, spell, struct):
     1. PFS-link spells: h1 has PFS link, name is leading text in body
     2. Direct-name spells: h1 has the spell name, text starts with action span
     """
-    # Extract action type(s) from spans before removing them.
-    # Some spells have "Two Actions or Three Actions" — extract all.
-    action_spans = bs.find_all("span", {"class": "action"})
-    if action_spans:
-        title = action_spans[0].get("title", "")
-        if title in ACTION_TITLE_MAP:
-            spell["action_type"] = build_object(
-                "stat_block_section", "action_type", ACTION_TITLE_MAP[title]
-            )
-        for span in action_spans:
-            span.decompose()
+    _extract_title_action(bs, spell)
 
     # Try to extract name from leading text nodes
     name_parts = []
@@ -847,9 +898,8 @@ def spell_link_pass(struct):
         if links:
             linklist = section.setdefault("links", [])
             linklist.extend(links)
-        # Strip action spans
-        for span in bs.find_all("span", {"class": "action"}):
-            span.decompose()
+        # Action spans stay: markdown renders them as [#]/[##]/[###], which
+        # is how variant lines say which version they are (PFSRD2-Parser-7p7s).
         # Strip letter-spacing spans
         for span in bs.find_all("span", style=lambda s: s and "letter-spacing" in s):
             span.decompose()
