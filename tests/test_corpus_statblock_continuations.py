@@ -57,3 +57,13 @@ def test_a_blocks_subtier_comes_from_its_innermost_enclosing_heading_that_prints
         + _fence("RUNE HAZARD 2")
     )
     assert subtiers(md) == ["Subtier 1–2", "Subtier 3–4", None, "Subtier 3–4"]
+
+
+def test_a_page_running_head_does_not_end_an_appendix_subtier():
+    md = (
+        "# Unforgiving Fire\n# Appendix 1: Subtier 1–2 Statistics\n"
+        + _fence("BANDIT DISCIPLES (2) CREATURE –1")
+        + "# Unforgiving Fire\n"
+        + _fence("BANDIT DISCIPLES (2) CREATURE –1")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 1–2"]

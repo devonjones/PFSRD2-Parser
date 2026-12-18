@@ -473,8 +473,17 @@ _SUBTIER = re.compile(r"\bSubtier (\d+[–-]\d+)", re.I)
 
 def subtiers(md):
     """Per statblocks() block, the "Subtier X–Y" its innermost enclosing heading
-    prints ("### Subtier 1–2", "# Appendix 1: Subtier 1–2 Statistics"), or None."""
+    prints ("### Subtier 1–2", "# Appendix 1: Subtier 1–2 Statistics"), or None.
+
+    The book's running head (its title, reprinted as an H1 on each page) is not
+    a heading: it would end an appendix's subtier at the next page break.
+    """
     heads = [(m.start(), len(m[1]), m[2]) for m in _HEADING.finditer(md)]
+    # ponytail: the running head is taken as the H1 printed most often; a book
+    # without one loses only its most repeated H1 from nesting
+    h1 = collections.Counter(text for _, depth, text in heads if depth == 1).most_common(1)
+    running = h1[0][0] if h1 and h1[0][1] > 1 else None
+    heads = [h for h in heads if h[2] != running]
     out = []
     for _, _, start in _statblocks(md):
         enclosing = []
