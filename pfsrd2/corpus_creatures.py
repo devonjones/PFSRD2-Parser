@@ -561,15 +561,14 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 refs.append((page, lines))  # resolved after this book's own blocks
                 continue
             name = head[1].strip()
-            suffix = ""
-            if k in folds:
-                if folds[k] is None:
-                    reason = f"subtier unlabelled: {name!r} is printed at more than one level"
-                    review.append(
-                        _review(code, page, corpus_name(titlecase(name), names), "full", reason)
-                    )
-                    continue
-                suffix = f" ({folds[k]})"
+            label = folds.get(k, "")
+            if label is None:
+                reason = f"subtier unlabelled: {name!r} is printed at more than one level"
+                review.append(
+                    _review(code, page, corpus_name(titlecase(name), names), "full", reason)
+                )
+                continue
+            suffix = f" ({label})" if label else ""
             # from the header alone: an AoN record wins, so its corpus
             # copy is not parsed here (field differences are pfsrd2-5wt's)
             probe = {

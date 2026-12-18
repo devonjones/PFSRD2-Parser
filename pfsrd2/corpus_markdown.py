@@ -468,7 +468,7 @@ def statblocks(md):
 
 
 _HEADING = re.compile(r"^(#+) (.+)$", re.M)
-_SUBTIER = re.compile(r"\bSubtier (\d+[–-]\d+)", re.I)
+_SUBTIER = re.compile(r"\bSubtier (\d+)[–-](\d+)", re.I)
 
 
 def subtiers(md):
@@ -493,6 +493,7 @@ def subtiers(md):
             while enclosing and enclosing[-1][0] >= depth:
                 enclosing.pop()
             enclosing.append((depth, text))
-        found = [m[1] for _, text in reversed(enclosing) if (m := _SUBTIER.search(text))]
-        out.append(f"Subtier {found[0]}" if found else None)
+        found = [m for _, text in reversed(enclosing) if (m := _SUBTIER.search(text))]
+        # one printed subtier, one label, whatever dash or case the heading used
+        out.append(f"Subtier {found[0][1]}–{found[0][2]}" if found else None)
     return out

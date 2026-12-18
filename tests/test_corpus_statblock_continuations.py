@@ -67,3 +67,18 @@ def test_a_page_running_head_does_not_end_an_appendix_subtier():
         + _fence("BANDIT DISCIPLES (2) CREATURE –1")
     )
     assert subtiers(md) == ["Subtier 1–2", "Subtier 1–2"]
+
+
+def test_the_innermost_heading_that_prints_a_subtier_wins():
+    md = "# Appendix 1: Subtier 1–2 Statistics\n### Subtier 3–4\n" + _fence("RUNE HAZARD 2")
+    assert subtiers(md) == ["Subtier 3–4"]
+
+
+def test_a_subtier_label_is_the_same_whatever_dash_or_case_the_heading_prints():
+    md = (
+        "### subtier 1-2\n"
+        + _fence("RUNE HAZARD 0")
+        + "### SUBTIER 1–2\n"
+        + _fence("RUNE HAZARD 0")
+    )
+    assert subtiers(md) == ["Subtier 1–2", "Subtier 1–2"]

@@ -19,8 +19,9 @@ from pfsrd2.corpus_creatures import (
     convert_book,
     corpus_game_ids,
     review_kind,
+    subtier_folds,
 )
-from pfsrd2.corpus_markdown import statblock_html
+from pfsrd2.corpus_markdown import statblock_html, statblocks
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -410,3 +411,31 @@ def test_a_hazard_printed_at_two_levels_without_a_subtier_heading_goes_to_review
         ("Phoenix Runes", "subtier unlabelled"),
         ("Phoenix Runes", "subtier unlabelled"),
     ]
+
+
+def test_only_blocks_of_the_kind_being_converted_decide_a_subtier_fold():
+    creature = "**Perception** +5\n**AC** 15; **Fort** +5, **Ref** +5, **Will** +5\n**HP** 20"
+    md = (
+        "### Subtier 1–2\n"
+        + _ref("GUARDIAN CREATURE 1", creature)
+        + "\n### Subtier 3–4\n"
+        + _ref("GUARDIAN HAZARD 3", "**Stealth** DC 20")
+        + "\n"
+    )
+    blocks = statblocks(md)
+    assert subtier_folds(md, blocks, "CREATURE", {}) == {}
+    md += "### Subtier 5–6\n" + _ref("GUARDIAN CREATURE 5", creature) + "\n"
+    blocks = statblocks(md)
+    assert subtier_folds(md, blocks, "CREATURE", {}) == {0: "Subtier 1–2", 2: "Subtier 5–6"}
+
+
+def test_a_name_printed_with_different_counts_per_subtier_is_one_name_to_fold():
+    creature = "**Perception** +5\n**AC** 15; **Fort** +5, **Ref** +5, **Will** +5\n**HP** 20"
+    md = (
+        "### Subtier 1–2\n"
+        + _ref("BANDIT DISCIPLES (2) CREATURE –1", creature)
+        + "\n### Subtier 3–4\n"
+        + _ref("BANDIT DISCIPLES (3) CREATURE 2", creature)
+        + "\n"
+    )
+    assert subtier_folds(md, statblocks(md), "CREATURE", {}) == {0: "Subtier 1–2", 1: "Subtier 3–4"}
