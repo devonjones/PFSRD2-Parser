@@ -88,7 +88,12 @@ def test_parser_uses_shared_markdown_pass(module):
 @pytest.mark.parametrize(
     "module, entry, name, page",
     [
-        ("pfsrd2.condition", "parse_condition", "markdown_pass", "Conditions/Conditions.aspx.ID_1.html"),
+        (
+            "pfsrd2.condition",
+            "parse_condition",
+            "markdown_pass",
+            "Conditions/Conditions.aspx.ID_1.html",
+        ),
         ("pfsrd2.trait", "parse_trait", "markdown_pass", "Traits/Traits.aspx.ID_1.html"),
         ("pfsrd2.feat", "_feat_struct", "universal_markdown_pass", "Feats/Feats.aspx.ID_879"),
         ("pfsrd2.skill", "parse_skill", "universal_markdown_pass", "Skills/Skills.aspx.ID_1.html"),
