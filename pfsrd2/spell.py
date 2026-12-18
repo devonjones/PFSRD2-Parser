@@ -82,9 +82,9 @@ def _spell_struct(filename, options):
 
     # PFS Note HTML was removed before spell_struct_pass — assert it wasn't re-extracted
     spell = find_spell(struct)
-    assert "pfs_note" not in spell, (
-        "pfs_note unexpectedly extracted by spell_struct_pass after PFS Note HTML removal"
-    )
+    assert (
+        "pfs_note" not in spell
+    ), "pfs_note unexpectedly extracted by spell_struct_pass after PFS Note HTML removal"
 
     # Promote sources to top level early (needed by game_id_pass)
     struct["sources"] = spell["sources"]
