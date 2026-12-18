@@ -43,9 +43,14 @@ def test_the_base_line_is_the_cite_between_the_traits_and_the_first_stat():
     assert base_line(_hound(None).split("\n")[1:-1]) is None
 
 
+def test_a_block_with_no_traits_line_is_a_restating_reference_not_a_base_line():
+    lines = ["URUSHIL CREATURE 18", "Elite marilith (*Pathfinder Bestiary* 6, 81)", "**AC** 45"]
+    assert base_line(lines) is None
+
+
 def test_a_cite_after_the_first_stat_is_not_a_base_line():
     # an Items line citing a poison's book is gear, not what the creature was built from
-    lines = ["ASH HOUND CREATURE 3", "**Perception** +9", "*Pathfinder Bestiary* 51"]
+    lines = ["ASH HOUND CREATURE 3", "[N]", "**Perception** +9", "*Pathfinder Bestiary* 51"]
     assert base_line(lines) is None
 
 
@@ -72,6 +77,17 @@ def test_an_in_book_base_resolves_to_the_books_own_block_printed_later(tmp_path,
     base = json.loads((out / "ash_hound.json").read_text())["game-id"]
     (row,) = [r for r in review if r["class"] == "full-with-base"]
     assert row["name"] == "Ash Hounds" and row["base"] == base
+
+
+@_needs_data
+def test_a_base_that_resolves_to_the_block_itself_is_unresolved(tmp_path, monkeypatch):
+    # nothing at the cited page, so the search falls back to the citing book,
+    # which holds this block's own record
+    md = _page(10, _hound("*Pathfinder Bestiary* 999"))
+    _, review, _, _ = _convert(tmp_path, monkeypatch, md, kind="CREATURE")
+
+    (row,) = review
+    assert row["class"] == "full-with-base" and row["base"] == ""
 
 
 @_needs_data

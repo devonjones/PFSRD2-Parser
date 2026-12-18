@@ -631,7 +631,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             written[slug] = stats
             counts["full"] += 1
             book_recs.append(struct)
-            based.append((page, struct["name"], _COUNT.sub("", titlecase(name)), base))
+            based.append((page, struct, _COUNT.sub("", titlecase(name)), base))
             match = existing_match(struct, index, spec.level)
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
@@ -659,17 +659,26 @@ def _without_base(spec, lines, body):
     return "\n".join(keep + lines[cite + 1 :]), lines[cite]
 
 
-def full_with_base_row(code, page, name, phrase, line, source, index):
+def full_with_base_row(code, page, struct, phrase, line, source, index):
     """The review row for a full block that also prints its base ("Male ghost
     adventurer (*Pathfinder Bestiary* 166)"): the block is its own creature,
     and the base it was built from is kept as provenance (PM 2026-12-18), with
     the base's game-id when it resolves. An in-book cite ("Page 84") finds the
-    book's own blocks, so `index` holds them.
+    book's own blocks, so `index` holds them, this one included: a base that
+    resolves to the block itself is unresolved.
     """
     descriptor, cites = split_cite_line(line)
     found, _ = find_base(descriptor or phrase, parse_citations(cites), source, index)
+    base = found[2]["game-id"] if found else ""
     reason = f"full block prints its base: {line}"
-    return _review(code, page, name, "full-with-base", reason, found[2]["game-id"] if found else "")
+    return _review(
+        code,
+        page,
+        struct["name"],
+        "full-with-base",
+        reason,
+        "" if base == struct["game-id"] else base,
+    )
 
 
 def review_kind(reason):

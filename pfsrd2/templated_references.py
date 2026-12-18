@@ -396,12 +396,16 @@ def base_line(lines):
     "OTARI ILVASHTI CREATURE 9 / [UNIQUE] ... / --- / Male ghost adventurer
     (*Pathfinder Bestiary* 166) / **Perception** +18": the cite line between
     the traits and the first stat names what the creature was built from. It
-    is not a stat (the parser would read it as the creature's type).
+    is not a stat (the parser would read it as the creature's type). A block
+    with no traits line is a reference that restates stats ("URUSHIL CREATURE
+    18 / Elite marilith (...) / **Initiative** ... / **AC** 45"), not this.
     """
-    for k, line in enumerate(lines[1:], 1):
+    if len(lines) < 2 or not lines[1].startswith("["):
+        return None
+    for k, line in enumerate(lines[2:], 2):
         if line.startswith("**"):
             return None
-        if line != "---" and not line.startswith("[") and REF_LINE.match(line):
+        if line != "---" and REF_LINE.match(line):
             return k
     return None
 
