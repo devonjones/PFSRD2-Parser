@@ -23,6 +23,11 @@ class TestMarkdownDivStripping:
         assert "<div" not in struct["text"]
         assert "Some text" in struct["text"]
 
+    def test_whitespace_only_div_stripped(self):
+        struct = {"text": "<div> </div><i>Some</i> text"}
+        markdown_pass(struct, "test", "/test")
+        assert struct["text"] == "*Some* text"
+
     def test_non_empty_div_rejected(self):
         """Non-empty divs indicate unparsed content and must fail validation."""
         struct = {"text": "<div>Content inside div</div>"}
