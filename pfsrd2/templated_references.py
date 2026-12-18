@@ -196,22 +196,28 @@ def is_reference_block(lines):
     )
 
 
+def split_cite_line(line):
+    """(descriptor, citation run) of a cite line: "Male ghost adventurer
+    (*Pathfinder Bestiary* 166)" -> ("Male ghost adventurer", "*Pathfinder
+    Bestiary* 166"); "*Pathfinder Bestiary* 340" has no descriptor."""
+    descriptor, _, cites = line.partition("(")
+    if not cites:
+        descriptor, cites = "", line
+    return descriptor.strip(), cites.rstrip(") ").strip()
+
+
 def parse_reference_block(lines):
     """The printed parts of a reference block, unresolved."""
     head = _HEADER.match(lines[0])
     name, count, level = head[1], head[2], int(head[3].replace("–", "-"))
-    cite_line = lines[1]
-    descriptor, _, cites = cite_line.partition("(")
-    if not cites:  # "*Pathfinder Bestiary* 340": no descriptor
-        descriptor, cites = "", cite_line
-    cites = cites.rstrip(") ")
+    descriptor, cites = split_cite_line(lines[1])
     return {
         "name": name,
         "count": count,
         "level": level,
-        "descriptor": descriptor.strip(),
+        "descriptor": descriptor,
         "citations": parse_citations(cites.split(";")[0]),  # after ";" is a printed change
-        "cited_label_text": cites.strip(),
+        "cited_label_text": cites,
         "printed": _printed_stats(lines[2:], level),
     }
 
@@ -363,6 +369,43 @@ def _source(book, page, index):
     }
 
 
+def find_base(phrase, citations, source, index):
+    """((book, page, record, leading words), inferred) for the base a printed
+    phrase names under its citations, or (None, False).
+
+    The cited pages first; then the cited books by name, because a book's
+    page can differ from AoN's by one (Wihsaak: printed 276, AoN 275); then
+    the citing book, the default for an uncited base (PM, 2026-12-11); last,
+    a name unique anywhere (inferred).
+    """
+    cands = candidates(citations, source, index)
+    tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
+    if source:
+        tries.append((source, None, index.by_book.get(source, [])))
+    for book, page, recs in tries:
+        rec, lead = split_base(phrase, recs)
+        if rec:
+            return (book, page, rec, lead), False
+    found = _unique_by_name(phrase, index)
+    return found, found is not None
+
+
+def base_line(lines):
+    """Index of the base a full stat block prints before its stats, or None.
+
+    "OTARI ILVASHTI CREATURE 9 / [UNIQUE] ... / --- / Male ghost adventurer
+    (*Pathfinder Bestiary* 166) / **Perception** +18": the cite line between
+    the traits and the first stat names what the creature was built from. It
+    is not a stat (the parser would read it as the creature's type).
+    """
+    for k, line in enumerate(lines[1:], 1):
+        if line.startswith("**"):
+            return None
+        if line != "---" and not line.startswith("[") and REF_LINE.match(line):
+            return k
+    return None
+
+
 def build_reference(raw, shape, ctx, index):
     """A schema record from a parsed reference and its citing context.
 
@@ -372,24 +415,8 @@ def build_reference(raw, shape, ctx, index):
     """
     phrase = raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
-    found = None
-    cands = candidates(raw["citations"], ctx["source"], index)
-    # the cited pages first; then the cited books by name, because a book's
-    # page can differ from AoN's by one (Wihsaak: printed 276, AoN 275)
-    tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
-    # an uncited base defaults to the citing book (PM, 2026-12-11)
-    if ctx["source"]:
-        tries.append((ctx["source"], None, index.by_book.get(ctx["source"], [])))
-    for book, page, recs in tries:
-        rec, lead = split_base(phrase, recs)
-        if rec:
-            found = (book, page, rec, lead)
-            break
+    found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
     ruled = not raw["descriptor"] or self_cited
-    inferred = False
-    if not found:
-        found = _unique_by_name(phrase, index)
-        inferred = found is not None
     if found:
         book, page, rec, lead = found
         # cite where the base record is; the printed citation is cited_label
