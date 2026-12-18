@@ -681,6 +681,13 @@ class TestVariableActionSpells:
         assert "action_type" not in spell
         assert bs.find("span", class_="action")["title"] == "Reaction"
 
+    def test_body_action_after_another_tag_is_not_the_cast(self):
+        """Only a leading tag can be the cast; here the first tag is <br/>."""
+        spell, struct = {"name": "Ocular Overload"}, {"name": "Ocular Overload"}
+        body = "Ocular Overload <br/><b>Overload Vision</b> " + _span("Reaction", "reaction")
+        _extract_spell_name(BeautifulSoup(body, "html.parser"), spell, struct)
+        assert "action_type" not in spell
+
 
 def _title_soup(*parts):
     """<div id=main><h1 class=title>Name <parts></h1></div>; strings stay text, tuples become spans."""
