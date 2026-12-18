@@ -13,9 +13,12 @@ from pfsrd2.corpus_creatures import (
     corpus_name,
     reference_class,
     reference_row,
+    review_kind,
     write_review,
 )
-from pfsrd2.corpus_markdown import _section_rules
+from pfsrd2.corpus_markdown import _link_trait_list, _section_rules
+from pfsrd2.creatures import _creature_trait_pre_process
+from pfsrd2.trait import extract_starting_traits
 
 
 def _ref(*kinds, level=3):
@@ -69,7 +72,7 @@ def test_cross_check_applies_elite_and_weak_to_the_base():
     assert base_mismatch(_seen(8), _ref(level=2), _base()) == ""
     # elite printed, but the numbers are the base's: a mismatch, not an override
     assert base_mismatch(_seen(8), _ref("elite", level=2), _base()) == (
-        "level 2 vs base 2+1; Perception +8 vs base +8"
+        "level 2 vs 3 (base 2); Perception +8 vs base +8"
     )
 
 
@@ -160,8 +163,6 @@ def test_the_review_file_is_a_tsv_with_a_header(tmp_path):
 
 
 def test_a_ledger_trait_is_written_name_only_and_any_other_unknown_fails():
-    from pfsrd2.corpus_markdown import _link_trait_list
-
     counts = collections.Counter()
     known = {"agile": 170}.get
     out = _link_trait_list("agile, improvised", known, {}, counts, {"improvised": "entry"})
@@ -172,9 +173,6 @@ def test_a_ledger_trait_is_written_name_only_and_any_other_unknown_fails():
 
 
 def test_a_name_only_trait_skips_the_trait_db():
-    from pfsrd2.creatures import _creature_trait_pre_process
-    from pfsrd2.trait import extract_starting_traits
-
     text, traits = extract_starting_traits("(<i data-unlinked>improvised</i>) rest")
     assert text == "rest"
     assert traits == [
@@ -182,3 +180,58 @@ def test_a_name_only_trait_skips_the_trait_db():
     ]
     assert _creature_trait_pre_process(traits[0], None, None) is True
     assert "unlinked" not in traits[0]  # the in-flight mark never reaches the output
+
+
+def test_review_kind_buckets_every_reason_the_converter_writes():
+    assert review_kind("base unresolved: *Pathfinder Bestiary* 89") == "base unresolved"
+    assert review_kind("printed alteration of the base") == "delta"
+    assert review_kind("situational: encounter state; Perception +5 vs base +7") == "situational"
+    assert review_kind("template adjustment: not cross-checked") == "template"
+    assert review_kind("same name and level") == "existing match"
+    assert review_kind("level 0 vs 1 (base -1)") == "level/Perception mismatch"
+    assert review_kind("Perception +13 vs base +7") == "level/Perception mismatch"
+    with pytest.raises(AssertionError, match="unknown review reason"):
+        review_kind("something new")
+
+
+def test_elite_on_level_0_or_weak_on_level_1_moves_two_levels():
+    assert (
+        base_mismatch(
+            _seen(10),
+            _ref("elite", level=2),
+            _base(level=0, perception=8),
+        )
+        == ""
+    )
+    assert base_mismatch(_seen(6), _ref("weak", level=-1), _base(level=1, perception=8)) == ""
+    assert base_mismatch(_seen(10), _ref("elite", level=1), _base(level=0, perception=8))
+
+
+def test_an_in_book_reference_resolves_only_to_exactly_one_own_block():
+    raw = {"name": "BOG LURKER", "descriptor": "", "citations": [(None, [43])]}
+    for own in (
+        [],
+        [{"name": "Bog Lurker", "game-id": "a"}, {"name": "Bog Lurker", "game-id": "b"}],
+    ):
+        ref = {"base": {"name": "Bog Lurker"}, "adjustments": []}
+        _in_book_base(ref, raw, own, {})
+        assert "game-id" not in ref["base"]
+
+
+def test_every_printed_encounter_count_form_is_dropped():
+    for printed in (
+        "Icy Rats (2)",
+        "Icy Rats (2 or 4)",
+        "Icy Rats (2 OR 4)",
+        "Icy Rats (2, 3 or 4)",
+    ):
+        assert corpus_name(printed, {}) == "Icy Rats"
+
+
+def test_linked_and_name_only_traits_mix_in_one_list():
+    text, traits = extract_starting_traits(
+        '(<a game-obj="Traits" aonid="170">agile</a>, <i data-unlinked>improvised</i>) rest'
+    )
+    assert text == "rest"
+    assert [t["name"] for t in traits] == ["agile", "improvised"]
+    assert "link" in traits[0] and traits[1]["unlinked"] is True

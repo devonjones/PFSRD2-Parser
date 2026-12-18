@@ -10,6 +10,9 @@ import os
 
 import pytest
 
+from pfsrd2.corpus_creatures import classify_book
+from pfsrd2.templated_references import load_index
+
 
 def _find_data():
     d = os.path.dirname(os.path.abspath(__file__))
@@ -43,9 +46,6 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def classes():
-    from pfsrd2.corpus_creatures import classify_book
-    from pfsrd2.templated_references import load_index
-
     index = load_index(_DATA)
     out = {}
     for code, (_, slug) in _BOOKS.items():

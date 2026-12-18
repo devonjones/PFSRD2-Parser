@@ -156,7 +156,7 @@ def _slug(name):
 
 # An encounter count printed in a header ("ICY RATS (2)", "ORC BRUTES (2 OR 4)")
 # is encounter data, not part of the creature's name.
-_COUNT = re.compile(r"\s*\(\d+(?:,? (?:or|OR) \d+)*\)$")
+_COUNT = re.compile(r"\s*\(\d+(?:(?:,|,? or|,? OR) \d+)*\)$")
 
 
 def ledger_corpus_names(ledger, code):
@@ -175,11 +175,21 @@ def corpus_name(printed, names):
 
 
 # A reference block line that only restates initiative or Perception; any
-# other line is a printed alteration of the base (pfsrd2-7ar rule 2).
+# other line is a printed alteration of the base.
 _RESTATED = re.compile(r"\*\*(Initiative|Perception)\b")
 # "+5 (+7 while not distracted)": a value that holds only in this encounter
 _SITUATIONAL = re.compile(r"\([+-]\d+ (?:while|when|if|against|vs\.?)\b", re.I)
 _ADJUST_STEP = {"elite": 1, "weak": -1}
+
+
+def _adjusted_level(level, kinds):
+    # elite on level -1 or 0, and weak on level 1, move two levels
+    for kind in kinds:
+        if (kind, level) in (("elite", -1), ("elite", 0), ("weak", 1)):
+            level += 2 * _ADJUST_STEP[kind]
+        else:
+            level += _ADJUST_STEP[kind]
+    return level
 
 
 def reference_class(lines, ref):
@@ -211,8 +221,8 @@ def _printed_perception(lines):
 
 
 def base_mismatch(lines, ref, by_id):
-    """Why the printed level/Perception disagree with the base after its
-    elite/weak adjustments, or "" when they agree."""
+    """Why this block needs review ("" if level/Perception agree with the
+    base after elite/weak; a template is never cross-checked)."""
     kinds = [a["kind"] for a in ref["adjustments"]]
     if "template" in kinds:
         return "template adjustment: not cross-checked"
@@ -220,8 +230,9 @@ def base_mismatch(lines, ref, by_id):
     step = sum(_ADJUST_STEP[k] for k in kinds)
     level = ref["printed"]["level"]
     diffs = []
-    if level != _level(base) + step:
-        diffs.append(f"level {level} vs base {_level(base)}{step:+d}")
+    expected = _adjusted_level(_level(base), kinds)
+    if level != expected:
+        diffs.append(f"level {level} vs {expected} (base {_level(base)})")
     perception = _printed_perception(lines)
     if perception is not None and perception != _perception(base) + 2 * step:
         diffs.append(f"Perception {perception:+d} vs base {_perception(base):+d}")
@@ -379,7 +390,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
             if is_reference_block(lines) or not _CREATURE.match(head):
                 continue
             name = head.rsplit(" CREATURE", 1)[0].strip()
-            # rule 3.1 from the header alone: an AoN record wins, so its corpus
+            # from the header alone: an AoN record wins, so its corpus
             # copy is not parsed here (field differences are pfsrd2-5wt's)
             probe = {"name": corpus_name(titlecase(name), names), "sources": [{"page": int(page)}]}
             probe["sources"][0]["name"] = meta["source"]
@@ -415,12 +426,6 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
             ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
                 failures.append((name, "".join(traceback.format_exception(e)).strip()))
                 continue
-            counts["full"] += 1
-            book_recs.append(struct)
-            match = existing_match(struct, index)
-            if match:
-                review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
-                continue
             slug = _slug(struct["name"])
             # the same creature may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
@@ -431,12 +436,33 @@ def convert_book(code, corpus_dir, data_dir, out_dir):
                 ), f"{code}: {struct['name']!r} printed twice with different stat blocks"
                 continue
             written[slug] = body
+            counts["full"] += 1
+            book_recs.append(struct)
+            match = existing_match(struct, index)
+            if match:
+                review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
+                continue
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
     refs = classify_book(code, md, meta, index, counts, book_recs, names)
     review += [row for _, _, row in refs if row]
     return failures, counts, review
+
+
+def review_kind(reason):
+    """The run report's bucket for a review row's reason."""
+    for prefix, kind in (
+        ("base unresolved", "base unresolved"),
+        ("printed alteration", "delta"),
+        ("situational", "situational"),
+        ("template", "template"),
+        ("same name and level", "existing match"),
+    ):
+        if reason.startswith(prefix):
+            return kind
+    assert reason.startswith(("level ", "Perception ")), f"unknown review reason: {reason!r}"
+    return "level/Perception mismatch"
 
 
 def write_review(path, rows):
