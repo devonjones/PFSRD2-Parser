@@ -156,9 +156,13 @@ def _link_strike_traits(line, link_traits):
 
 
 def _link_ability_traits(line, link_traits):
-    """An ability's traits sit in the parentheses right after its name and glyph."""
+    """An ability's traits sit in the parentheses right after its name and glyph.
+
+    Site Bound's parentheses name a place ("(area **D18**)"), which AoN keeps
+    as the ability's text.
+    """
     return re.sub(
-        r"^(<b>[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
         lambda m: f"{m[1]}({link_traits(m[2])})",
         line,
         count=1,

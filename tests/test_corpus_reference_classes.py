@@ -257,3 +257,15 @@ def test_only_a_ledger_trait_with_no_pf2_trait_is_name_only():
         ]
     }
     assert ledger_unlinked_traits(ledger, "PZO1") == {"improvised": "a"}
+
+
+def test_site_bound_names_a_place_not_traits():
+    from pfsrd2.corpus_markdown import _link_ability_traits
+
+    def traits(text):
+        raise AssertionError(f"linked as traits: {text!r}")
+
+    line = "<b>Site Bound</b> (area <b>D18</b>)"
+    assert _link_ability_traits(line, traits) == line
+    linked = _link_ability_traits("<b>Frightful Moan</b> (auditory)", lambda t: f"[{t}]")
+    assert linked == "<b>Frightful Moan</b> ([auditory])"
