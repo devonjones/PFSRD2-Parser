@@ -4,12 +4,12 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.spell import (
-    _content_filter,
-    _extract_spell_name,
     _classify_cast_text,
     _clean_spell_name,
+    _content_filter,
     _extract_heightened,
     _extract_legacy_marker,
+    _extract_spell_name,
     _extract_stat_fields,
     _extract_traits,
     _label_to_key,
@@ -390,7 +390,7 @@ class TestExtractHeightened:
 
     def test_multiple_heightened(self):
         spell = {}
-        text = "<b>Heightened (+1)</b> More damage<br/>" "<b>Heightened (4th)</b> Extra targets"
+        text = "<b>Heightened (+1)</b> More damage<br/><b>Heightened (4th)</b> Extra targets"
         _extract_heightened(spell, text)
         assert len(spell["heightened"]) == 2
 
@@ -625,7 +625,9 @@ class TestVariableActionSpells:
     the per-variant glyphs in its body."""
 
     _TITLE = (
-        "<h1 class='title'>Heal  " + _span("Single Action", "one-action") + "  to  "
+        "<h1 class='title'>Heal  "
+        + _span("Single Action", "one-action")
+        + "  to  "
         + _span("Three Actions", "three-actions")
         + " <span style='margin-left:auto; margin-right:0'>Spell 1</span></h1>"
     )
@@ -636,8 +638,12 @@ class TestVariableActionSpells:
         h1 = soup.find("h1")
         body = "".join(str(n) for n in h1.next_siblings)
         variants = (
-            "<br/>" + _span("Single Action", "one-action") + " The spell has a range of touch."
-            + "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
+            "<br/>"
+            + _span("Single Action", "one-action")
+            + " The spell has a range of touch."
+            + "<br/>"
+            + _span("Two Actions", "two-actions")
+            + " (concentrate) 30 feet."
         )
         return h1.get_text().strip() + " " + body + variants
 
@@ -660,3 +666,16 @@ class TestVariableActionSpells:
         _content_filter(soup)
         assert soup.find("h1").get_text().strip() == "Heal"
         assert "Spell 1" in soup.find("div").get_text()
+
+    def test_granted_reaction_is_not_the_cast(self):
+        """Ocular Overload casts in 10 minutes and grants a reaction; the
+        reaction's [@] in the body used to become cast.action_type."""
+        spell, struct = {"name": "Ocular Overload"}, {"name": "Ocular Overload"}
+        body = (
+            "Ocular Overload <span class='trait'><a>Uncommon</a></span><br/>"
+            "<b>Overload Vision</b> " + _span("Reaction", "reaction") + " (concentrate)"
+        )
+        bs = BeautifulSoup(body, "html.parser")
+        _extract_spell_name(bs, spell, struct)
+        assert "action_type" not in spell
+        assert bs.find("span", class_="action")["title"] == "Reaction"

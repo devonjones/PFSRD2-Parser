@@ -81,9 +81,9 @@ def _spell_struct(filename, options):
 
     # PFS Note HTML was removed before spell_struct_pass — assert it wasn't re-extracted
     spell = find_spell(struct)
-    assert (
-        "pfs_note" not in spell
-    ), "pfs_note unexpectedly extracted by spell_struct_pass after PFS Note HTML removal"
+    assert "pfs_note" not in spell, (
+        "pfs_note unexpectedly extracted by spell_struct_pass after PFS Note HTML removal"
+    )
 
     # Promote sources to top level early (needed by game_id_pass)
     struct["sources"] = spell["sources"]
@@ -157,11 +157,13 @@ def _title_action_run(h1):
     node = spans[0]
     while node is not None:
         nxt = node.next_sibling
-        if _is_action_span(node):
-            run.append(node.extract())
-        elif isinstance(node, NavigableString) and (
-            (_ACTION_CONNECTOR.match(str(node)) and _is_action_span(nxt))
-            or re.fullmatch(r"\s*or more\s*", str(node))
+        if (
+            _is_action_span(node)
+            or isinstance(node, NavigableString)
+            and (
+                (_ACTION_CONNECTOR.match(str(node)) and _is_action_span(nxt))
+                or re.fullmatch(r"\s*or more\s*", str(node))
+            )
         ):
             run.append(node.extract())
         elif not (isinstance(node, NavigableString) and not node.strip()):
@@ -197,9 +199,7 @@ def _strip_cast_range_from_title(h1):
             if "action" not in (node.get("class") or []):
                 continue
             following = node.next_sibling
-            if _ACTION_CONNECTOR.match(str(following)) and _is_action_span(
-                following.next_sibling
-            ):
+            if _ACTION_CONNECTOR.match(str(following)) and _is_action_span(following.next_sibling):
                 continue  # "[one-action] to [three-actions]" is the range itself
             if re.fullmatch(r"\s*or more\s*", str(following)):
                 continue  # "[one-action] or more" is the range itself
@@ -423,7 +423,11 @@ def _extract_title_action(bs, spell):
         nxt = node.next_sibling
         if not (
             _is_action_span(node)
-            or (isinstance(node, NavigableString) and _ACTION_CONNECTOR.match(str(node)) and _is_action_span(nxt))
+            or (
+                isinstance(node, NavigableString)
+                and _ACTION_CONNECTOR.match(str(node))
+                and _is_action_span(nxt)
+            )
             or (isinstance(node, NavigableString) and re.fullmatch(r"\s*or more\s*", str(node)))
         ):
             break
