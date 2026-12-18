@@ -590,10 +590,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
                 continue
-            body, base = _without_base(spec, lines, body)
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
             try:
+                body, base = _without_base(spec, lines, body, _COUNT.sub("", titlecase(name)))
                 with open(html, "w") as fp:
                     fp.write(
                         statblock_html(
@@ -631,7 +631,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             written[slug] = stats
             counts["full"] += 1
             book_recs.append(struct)
-            based.append((page, struct, _COUNT.sub("", titlecase(name)), base))
+            based.append((page, struct, base))
             match = existing_match(struct, index, spec.level)
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
@@ -641,25 +641,36 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 json.dump(struct, fp, indent=2, sort_keys=True)
                 fp.write("\n")
     both = Index([*index.all, *book_recs], [], [])
-    review += [full_with_base_row(code, *b, meta["source"], both) for b in based if b[-1]]
+    review += [
+        full_with_base_row(code, page, struct, base, meta["source"], both)
+        for page, struct, base in based
+        if base
+    ]
     review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs)
     return failures, counts, review
 
 
-def _without_base(spec, lines, body):
-    """(the block's body without the base line it prints, that line or None).
+def _without_base(spec, lines, body, name):
+    """(the block's body without the base line it prints, that base or None).
 
     The base is provenance, not a stat (a review row keeps it); the rule
-    printed above it goes with it.
+    printed above it goes with it. The line must be a citation: an italic
+    line with no page ("*The air smells of ash.*") fails this block.
     """
     cite = spec.base_line(lines)
     if cite is None:
         return body, None
+    descriptor, cites = split_cite_line(lines[cite])
+    base = {
+        "line": lines[cite],
+        "phrase": descriptor or name,
+        "citations": parse_citations(cites),
+    }
     keep = lines[: cite - 1] if lines[cite - 1] == "---" else lines[:cite]
-    return "\n".join(keep + lines[cite + 1 :]), lines[cite]
+    return "\n".join(keep + lines[cite + 1 :]), base
 
 
-def full_with_base_row(code, page, struct, phrase, line, source, index):
+def full_with_base_row(code, page, struct, base, source, index):
     """The review row for a full block that also prints its base ("Male ghost
     adventurer (*Pathfinder Bestiary* 166)"): the block is its own creature,
     and the base it was built from is kept as provenance (PM 2026-12-18), with
@@ -667,17 +678,16 @@ def full_with_base_row(code, page, struct, phrase, line, source, index):
     book's own blocks, so `index` holds them, this one included: a base that
     resolves to the block itself is unresolved.
     """
-    descriptor, cites = split_cite_line(line)
-    found, _ = find_base(descriptor or phrase, parse_citations(cites), source, index)
-    base = found[2]["game-id"] if found else ""
-    reason = f"full block prints its base: {line}"
+    found, _ = find_base(base["phrase"], base["citations"], source, index)
+    game_id = found[2]["game-id"] if found else ""
+    reason = f"full block prints its base: {base['line']}"
     return _review(
         code,
         page,
         struct["name"],
         "full-with-base",
         reason,
-        "" if base == struct["game-id"] else base,
+        "" if game_id == struct["game-id"] else game_id,
     )
 
 

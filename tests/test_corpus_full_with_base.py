@@ -11,7 +11,7 @@ import json
 
 from pfsrd2.corpus_creatures import review_kind
 from pfsrd2.templated_references import base_line
-from tests.test_corpus_hazards import _convert, _needs_data, _ref
+from tests.test_corpus_hazards import _GRINDER, _convert, _needs_data, _ref
 
 _WOLF = "e8f380ba948bb720cdfe0852f541a522"  # pfsrd2-data monsters/bestiary/wolf.json
 
@@ -97,3 +97,42 @@ def test_an_unresolved_base_is_still_reviewed_with_no_game_id(tmp_path, monkeypa
 
     (row,) = review
     assert row["class"] == "full-with-base" and row["base"] == ""
+
+
+@_needs_data
+def test_an_italic_line_that_is_no_citation_fails_its_block_only(tmp_path, monkeypatch):
+    md = (
+        _page(10, _hound("*The air smells of ash.*"))
+        + "\n"
+        + _page(12, _hound(None, "EMBER HOUND"))
+    )
+    _, review, out, failures = _convert(
+        tmp_path, monkeypatch, md, kind="CREATURE", failures_ok=True
+    )
+
+    ((name, err),) = failures
+    assert name == "ASH HOUND" and "citation with no page" in err
+    assert [p.name for p in out.iterdir()] == ["ember_hound.json"] and review == []
+
+
+@_needs_data
+def test_a_base_line_printed_straight_after_the_traits_is_dropped(tmp_path, monkeypatch):
+    lines = _hound("Variant wolf (*Pathfinder Bestiary* 334)").split("\n")
+    del lines[3]  # the rule between the traits and the base line
+    _, review, out, _ = _convert(
+        tmp_path, monkeypatch, _page(10, "\n".join(lines)), kind="CREATURE"
+    )
+
+    assert (out / "ash_hound.json").exists()
+    (row,) = review
+    assert row["base"] == _WOLF
+
+
+@_needs_data
+def test_a_hazard_keeps_a_cite_after_its_traits_as_main_does(tmp_path, monkeypatch):
+    # the full-with-base decision is for creatures; hazards are pfsrd2-i24's
+    md = _GRINDER.replace("[TRAP]\n", "[TRAP]\n---\n*Pathfinder GM Core* 107\n")
+    _, review, out, _ = _convert(tmp_path, monkeypatch, _page(10, md))
+
+    assert "*Pathfinder GM Core* 107" in (out / "clatter_grinder.json").read_text()
+    assert review == []
