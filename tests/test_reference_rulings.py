@@ -6,6 +6,7 @@ import collections
 
 import pytest
 
+import pfsrd2.corpus_creatures as cc
 from pfsrd2.corpus_creatures import classify_book
 from pfsrd2.templated_references import Index, book_blocks
 
@@ -145,6 +146,23 @@ def test_the_base_family_is_description():
         _one("EKIMILIXUS CREATURE 12", "Velstrac interlocutor (*Pathfinder Bestiary* 284)", index)
 
 
+def test_an_in_book_page_cite_may_print_the_name_plural():
+    lurker = _creature("Mire Lurker", "m" * 32, 29, book="Battlecry!")
+    out, failures = _classify(
+        _ref("MIRE LURKERS (2) CREATURE 1", "Page 29\n**Items** a net"), [lurker]
+    )
+    assert failures == [] and [row["base"] for _, _, row in out] == ["m" * 32]
+
+
+def test_two_blocks_of_that_name_on_the_page_fail():
+    twins = [
+        _creature("Mire Lurker", "1" * 32, 29, book="Battlecry!"),
+        _creature("Mire Lurker", "2" * 32, 29, book="Battlecry!"),
+    ]
+    out, [(name, error)] = _classify(_ref("MIRE LURKER CREATURE 1", "Page 29"), twins)
+    assert out == [] and "2 blocks named 'Mire Lurker'" in error
+
+
 def test_a_family_of_several_words_is_description():
     index = _index(_creature("Interlocutor", "i" * 32, 284, family="Animated Object"))
     ref = _one(
@@ -165,8 +183,6 @@ def test_a_block_printed_twice_resolves_by_name_off_both_pages():
 
 
 def test_a_bad_hazard_reference_fails_only_itself(monkeypatch):
-    import pfsrd2.corpus_creatures as cc
-
     def row(code, page, lines, source, index, counts):
         assert lines[0] != "BAD", "bad hazard"
         return {"name": lines[0]}
