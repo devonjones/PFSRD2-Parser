@@ -189,6 +189,27 @@ def test_a_creature_printed_twice_alike_is_written_once(tmp_path, monkeypatch):
     assert counts["full"] == 1
 
 
+def test_an_in_book_cite_of_the_second_printing_finds_the_block(tmp_path, monkeypatch):
+    # "SKULKER / Page 30" cites the second printing of a block written once
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = "".join(
+        _SMALL.format(pdf=p + 1, page=p, hp=20).replace("FEN SKULKER", "SKULKER") for p in (4, 30)
+    )
+    md += "<!-- page pdf=41 printed=40 -->\n```statblock\nSKULKER CREATURE 1\nPage 30\n"
+    md += "**Initiative** Perception +6\n**Items** a net\n```\n"
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, review = convert_book("PZO99999", str(corpus), _DATA, str(out))
+    rec = json.loads((out / "skulker.json").read_text())
+    assert failures == [] and [row["base"] for row in review] == [rec["game-id"]]
+
+
 def test_a_creature_printed_twice_differently_fails(tmp_path, monkeypatch):
     with pytest.raises(AssertionError, match="printed twice with different stat blocks"):
         _convert_twice(tmp_path, monkeypatch, 21)

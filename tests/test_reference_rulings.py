@@ -1,5 +1,5 @@
-"""The seven wave-0 reference blocks that failed their whole book (pfsrd2-1cj),
-on invented text: each PM ruling (2026-12-18), and one bad block failing only
+"""The wave-0 reference blocks that failed their whole book (pfsrd2-1cj), on
+invented text: each PM ruling (2026-12-18), and one bad block failing only
 itself. Names are the books' own; stats and ids are invented."""
 
 import collections
@@ -37,7 +37,6 @@ def _one(header, cite, index):
     return ref
 
 
-# Ralthiss (PZOPFS0103) and Kharostan (PZO90155): "Page N" and no descriptor
 _META = {"source": "Battlecry!", "edition": "legacy", "printing": "First"}
 
 
@@ -49,6 +48,7 @@ def _classify(md, book_recs, index=None):
     return out, failures
 
 
+# Ralthiss (PZOPFS0103) and Kharostan (PZO90155): "Page N" and no descriptor
 def test_an_in_book_page_cite_is_the_book_block_of_that_name_on_that_page():
     twins = [
         _creature("Ralthiss", "2" * 32, 29, book="Battlecry!"),
@@ -108,7 +108,12 @@ _LURKER = _index(_creature("Mire Lurker", "a" * 32, 999))
 # Kyrion (PZO90150), Grunka and Pelmo (PZO90157): description words
 @pytest.mark.parametrize(
     "descriptor",
-    ["Chaotic neutral mire lurker", "true neutral mire lurker", "Female and male mire lurkers"],
+    [
+        "Chaotic neutral mire lurker",
+        "true neutral mire lurker",
+        "Neutral mire lurker",
+        "Female and male mire lurkers",
+    ],
 )
 def test_printed_description_is_not_an_adjustment(descriptor):
     ref = _one("KYRION CREATURE 10", f"{descriptor} (*Pathfinder Bestiary* 999)", _LURKER)
@@ -138,6 +143,42 @@ def test_the_base_family_is_description():
     index = _index(_creature("Interlocutor", "i" * 32, 284))
     with pytest.raises(AssertionError, match=r"\['velstrac'\]"):
         _one("EKIMILIXUS CREATURE 12", "Velstrac interlocutor (*Pathfinder Bestiary* 284)", index)
+
+
+def test_a_family_of_several_words_is_description():
+    index = _index(_creature("Interlocutor", "i" * 32, 284, family="Animated Object"))
+    ref = _one(
+        "EKIMILIXUS CREATURE 12", "Animated object interlocutor (*Pathfinder Bestiary* 284)", index
+    )
+    assert ref["base"]["game-id"] == "i" * 32 and ref["adjustments"] == []
+
+
+def test_a_block_printed_twice_resolves_by_name_off_both_pages():
+    # one block printed on pages 4 and 30 is one record listed twice; a cite of
+    # neither page still finds it by name
+    lurker = _creature("Mire Lurker", "m" * 32, 4, book="Battlecry!")
+    again = {**lurker, "sources": [{"name": "Battlecry!", "page": 30}]}
+    out, failures = _classify(
+        _ref("MIRE LURKER CREATURE 1", "Page 31\n**Items** a net"), [lurker, again]
+    )
+    assert failures == [] and [row["base"] for _, _, row in out] == ["m" * 32]
+
+
+def test_a_bad_hazard_reference_fails_only_itself(monkeypatch):
+    import pfsrd2.corpus_creatures as cc
+
+    def row(code, page, lines, source, index, counts):
+        assert lines[0] != "BAD", "bad hazard"
+        return {"name": lines[0]}
+
+    monkeypatch.setattr(cc, "hazard_reference_row", row)
+    failures = []
+    rows = cc._hazard_reference_rows(
+        "PZO99999", "", _META, _index(), None, [], {}, [(1, ["BAD"]), (2, ["GOOD"])], failures
+    )
+    assert rows == [{"name": "GOOD"}]
+    [(name, error)] = failures
+    assert name == "BAD" and "bad hazard" in error
 
 
 def test_a_bad_reference_block_fails_only_itself():

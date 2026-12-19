@@ -324,8 +324,11 @@ def _undescribed(words, family):
     spelled-out alignment, the base's own family ("Velstrac interlocutor",
     Ekimilixus PZO90159) and an "and" between two description words ("Female
     and male goblin warriors", Grunka and Pelmo PZO90157) describe the NPC."""
-    words = _SPELLED_ALIGNMENT.sub(_ALIGNED, " ".join(words).lower()).split()
-    desc = [w in (_ALIGNED, family) or w in _DESCRIPTION for w in words]
+    text = _SPELLED_ALIGNMENT.sub(_ALIGNED, " ".join(words).lower())
+    if family:  # a family can be several words ("Animated Object")
+        text = re.sub(rf"\b{re.escape(family)}\b", _ALIGNED, text)
+    words = text.split()
+    desc = [w == _ALIGNED or w in _DESCRIPTION for w in words]
     return [
         w
         for k, w in enumerate(words)
