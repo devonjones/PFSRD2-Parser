@@ -336,8 +336,8 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     A block that fails goes to `failures` as (name, traceback), like a full
     block: one bad reference never fails its book (pfsrd2-1cj).
     """
-    both = index.with_creatures(book_recs)
-    by_id = {rec["game-id"]: rec for rec in both.all}
+    own = Index(book_recs, [], [])
+    by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
     seen, out = {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = [line for line in body.split("\n") if line.strip()]
@@ -348,7 +348,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             raw = parse_reference_block(lines)
             name = printed_name(raw["name"])
             ctx = _reference_ctx(meta, code, name, page, k, seen)
-            ref = build_reference(raw, "reference_block", ctx, both)
+            ref = build_reference(raw, "reference_block", ctx, index, own)
             _in_book_base(ref, raw, book_recs, names)
             row = reference_row(code, page, lines, ref, by_id, counts)
         except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
@@ -463,7 +463,7 @@ def _creature_reference_rows(code, md, meta, index, counts, book_recs, names, re
 
 
 def _hazard_reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures):
-    both = index.with_creatures(book_recs)
+    both = Index([*index.all, *book_recs], [], [])
     rows = []
     for page, lines in refs:
         try:

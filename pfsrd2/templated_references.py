@@ -263,12 +263,6 @@ class Index:
             self.templates.setdefault(rec["name"].lower(), []).append(rec)
         self.sources = {s["name"]: s for s in sources}
 
-    def with_creatures(self, extra):
-        """This index with more creature records (a book's own new blocks)."""
-        out = Index([*self.all, *extra], [], [])
-        out.templates, out.sources = self.templates, self.sources
-        return out
-
     def template(self, name, edition):
         recs = self.templates.get(name.lower(), [])
         recs = sorted(recs, key=lambda r: r["edition"] != edition)  # the reference's edition first
@@ -469,9 +463,9 @@ def _assert_no_tie(phrase, rec, recs, book, page):
 
 def _in_book_block(ctx, citations, index):
     """(book, page, record, []) for a reference that prints only a page of its
-    own book ("RALTHISS CREATURE 2 / Page 29"): the block of its own name on
-    that page, which tells same-named blocks apart (PZOPFS0103's level 2 and
-    level 4 Ralthiss). PM 2026-12-18."""
+    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of its own
+    name on that page, which tells same-named blocks apart (PZOPFS0103's level
+    2 and level 4 Ralthiss; PM 2026-12-18). None if there is none."""
     pages = [p for label, ps in citations if label is None for p in ps]
     want = _words(ctx["name"])
     found = {
@@ -481,7 +475,8 @@ def _in_book_block(ctx, citations, index):
         if len(_words(rec["name"])) == len(want) and _tail_match(want, _words(rec["name"]))
     }  # plurals allowed: "Fen Skulkers" is the Fen Skulker block
     found = list(found.values())
-    assert found, f"in-book base on page {pages} has no block named {ctx['name']!r}"
+    if not found:
+        return None
     assert (
         len(found) == 1
     ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
@@ -509,19 +504,19 @@ def base_line(lines):
     return None
 
 
-def build_reference(raw, shape, ctx, index):
+def build_reference(raw, shape, ctx, index, own=None):
     """A schema record from a parsed reference and its citing context.
 
     ctx: name, book (PZO code), source (registered name of the citing book,
     or None if it is not on AoN), edition, printing, page, occurrence,
-    location.
+    location. own: an Index of the citing book's own new blocks, tried when
+    `index` has no base for a "Page N" self-citation.
     """
     phrase = raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
-    if not raw["descriptor"] and any(label is None and pages for label, pages in raw["citations"]):
-        found, inferred = _in_book_block(ctx, raw["citations"], index), False
-    else:
-        found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
+    found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
+    if not found and own is not None and not raw["descriptor"]:
+        found = _in_book_block(ctx, raw["citations"], own)
     base_rec = None
     ruled = not raw["descriptor"] or self_cited
     if found:
@@ -537,6 +532,7 @@ def build_reference(raw, shape, ctx, index):
     else:
         lead, rest = _peel(phrase.split(), self_cited)
         book, pages = _first_citation(raw["citations"], ctx)
+        assert rest, f"in-book base on page {pages} has no block named {ctx['name']!r}"
         page = pages[0] if pages else ctx["page"]
         base = {"name": printed_name(" ".join(rest))}
         _resolved(base, None)

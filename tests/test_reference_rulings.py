@@ -38,23 +38,37 @@ def _one(header, cite, index):
 
 
 # Ralthiss (PZOPFS0103) and Kharostan (PZO90155): "Page N" and no descriptor
-def test_an_in_book_page_cite_is_the_block_of_that_name_on_that_page():
-    index = _index(
+_META = {"source": "Battlecry!", "edition": "legacy", "printing": "First"}
+
+
+def _classify(md, book_recs, index=None):
+    failures = []
+    out = classify_book(
+        "PZO99999", md, _META, index or _index(), collections.Counter(), book_recs, {}, failures
+    )
+    return out, failures
+
+
+def test_an_in_book_page_cite_is_the_book_block_of_that_name_on_that_page():
+    twins = [
         _creature("Ralthiss", "2" * 32, 29, book="Battlecry!"),
         _creature("Ralthiss", "4" * 32, 33, book="Battlecry!"),
+    ]
+    md = _ref("RALTHISS CREATURE 2", "Page 29; art on page 38\n**Items** a whip") + _ref(
+        "RALTHISS CREATURE 4", "Page 33; art on page 38\n**Items** a whip"
     )
-    md = _ref("RALTHISS CREATURE 2", "Page 29; art on page 38") + _ref(
-        "RALTHISS CREATURE 4", "Page 33; art on page 38"
-    )
-    low, high = book_blocks("PZO99999", md, _CTX, index)
-    assert low["base"]["game-id"] == "2" * 32 and high["base"]["game-id"] == "4" * 32
-    assert low["adjustments"] == high["adjustments"] == []
+    out, failures = _classify(md, twins)
+    assert failures == []
+    assert [row["base"] for _, _, row in out] == ["2" * 32, "4" * 32]
 
 
 def test_an_in_book_page_with_no_block_of_that_name_fails():
-    index = _index(_creature("Ralthiss", "2" * 32, 30, book="Battlecry!"))
-    with pytest.raises(AssertionError, match=r"in-book base on page \[29\] has no block named"):
-        _one("RALTHISS CREATURE 2", "Page 29", index)
+    out, [(name, error)] = _classify(
+        _ref("RALTHISS CREATURE 2", "Page 29"),
+        [_creature("Ralthiss", "2" * 32, 30, book="Battlecry!")],
+    )
+    assert out == [] and name == "Ralthiss"
+    assert "in-book base on page [29] has no block named 'Ralthiss'" in error
 
 
 # Ralldar (PZO90145): the cite names the family page, the variant follows it
@@ -79,6 +93,13 @@ def test_two_bases_equally_near_fail():
     )
     with pytest.raises(AssertionError, match="equally near"):
         _one(*_RALLDAR, index)
+
+
+def test_one_record_listed_twice_is_no_tie():
+    # a reprint is one object in two files (Kishi: Bestiary 3 and Pathfinder #146)
+    greater = _creature("Greater Barghest", "g" * 32, 37)
+    ref = _one(*_RALLDAR, _index(greater, dict(greater)))
+    assert ref["base"]["game-id"] == "g" * 32
 
 
 _LURKER = _index(_creature("Mire Lurker", "a" * 32, 999))
@@ -123,9 +144,6 @@ def test_a_bad_reference_block_fails_only_itself():
     md = _ref("RALTHISS CREATURE 2", "Page 29") + _ref(
         "MIRE LURKER CREATURE 1", "*Pathfinder Bestiary* 999"
     )
-    meta = {"source": "Battlecry!", "edition": "legacy", "printing": "First"}
-    failures = []
-    out = classify_book("PZO99999", md, meta, _LURKER, collections.Counter(), [], {}, failures)
-    assert [name for name, _, _ in out] == ["Mire Lurker"]
-    [(name, error)] = failures
+    out, [(name, error)] = _classify(md, [], _LURKER)
+    assert [n for n, _, _ in out] == ["Mire Lurker"]
     assert name == "Ralthiss" and "in-book base on page [29] has no block named" in error
