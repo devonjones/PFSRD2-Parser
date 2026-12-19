@@ -53,10 +53,9 @@ def classes():
             meta = {"source": json.load(fp)["name"], "edition": "legacy", "printing": "unknown"}
         with open(_md(code)) as fp:
             md = fp.read()
-        # the book's ledger names, as production passes; no full blocks are
-        # converted here, so an in-book "Page N" reference stays unresolved
+        # the book's ledger names, as production passes
         names = ledger_corpus_names(load_ledger(), code)
-        out[code] = classify_book(code, md, meta, index, collections.Counter(), [], names)
+        out[code] = classify_book(code, md, meta, index, collections.Counter(), [], names, [])
     return out
 
 
