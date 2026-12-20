@@ -838,6 +838,13 @@ def _structure_stealth(hazard):
     raw = hazard.get("stealth")
     if not raw:
         return
+    stealth = build_object("stat_block_section", "stealth", "Stealth")
+    # "The bomb uses Oggvurm's initiative roll as its Stealth roll" names no
+    # number at all, so it is kept as printed. One with a digit must parse.
+    if not re.search(r"\d", raw):
+        stealth["note"] = raw.strip()
+        hazard["stealth"] = stealth
+        return
     match = _STEALTH.match(raw.strip())
     # A bare number says neither which it is nor which the hazard needs, and
     # guessing from the complexity would be wrong 25 times over — the corpus
@@ -847,7 +854,6 @@ def _structure_stealth(hazard):
         'DC ("DC 37") for a simple hazard or a signed modifier ("+17") for a complex '
         "one, and this is neither"
     )
-    stealth = build_object("stat_block_section", "stealth", "Stealth")
     if match.group("dc"):
         stealth["dc"] = int(match.group("dcval"))
     else:

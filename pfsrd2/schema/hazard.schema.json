@@ -901,6 +901,25 @@
           "required": [
             "value"
           ]
+        },
+        {
+          "required": [
+            "note"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "dc"
+                ]
+              },
+              {
+                "required": [
+                  "value"
+                ]
+              }
+            ]
+          }
         }
       ],
       "properties": {
@@ -914,7 +933,7 @@
           ]
         },
         "note": {
-          "description": "Anything published after the value.",
+          "description": "Anything published after the value, or the whole entry when it prints no number (\"uses Oggvurm's initiative roll as its Stealth roll\").",
           "type": "string"
         },
         "proficiency": {

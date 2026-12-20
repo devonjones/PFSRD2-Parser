@@ -770,9 +770,44 @@ class TestStealth:
         assert "proficiency" not in hazard["stealth"]
         assert hazard["stealth"]["note"] == "the lake is obvious"
 
-    def test_an_unparseable_stealth_fails_loudly(self):
+    def test_a_stealth_with_no_number_is_kept_as_a_note(self):
+        # PZO90159 p58, Clockwork Poison Bomb (pfsrd2 dodz)
+        text = "The bomb uses Oggvurm’s initiative roll as its Stealth roll"
+        hazard = _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
+        assert hazard["stealth"] == {
+            "type": "stat_block_section",
+            "subtype": "stealth",
+            "name": "Stealth",
+            "note": text,
+        }
+
+    def test_an_unparseable_stealth_with_a_number_fails_loudly(self):
         with pytest.raises(AssertionError, match="and this is neither"):
-            _parsed(text=self.SOURCE + "<b>Stealth</b> obvious")
+            _parsed(text=self.SOURCE + "<b>Stealth</b> obvious within 30 feet")
+
+    @pytest.mark.parametrize(
+        "stealth, valid",
+        [
+            ({"note": "uses Oggvurm's initiative"}, True),
+            ({"dc": 30, "note": "behind the arras"}, True),
+            ({"value": 17}, True),
+            ({}, False),
+            ({"dc": 30, "value": 17}, False),
+        ],
+    )
+    def test_the_schema_takes_a_note_alone_but_never_beside_both_forms(self, stealth, valid):
+        import jsonschema
+
+        with open(
+            os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "schema", "hazard.schema.json")
+        ) as f:
+            schema = json.load(f)
+        definition = {
+            **schema["definitions"]["hazard_stealth"],
+            "definitions": schema["definitions"],
+        }
+        record = {"type": "stat_block_section", "subtype": "stealth", "name": "Stealth", **stealth}
+        assert jsonschema.Draft7Validator(definition).is_valid(record) is valid
 
     def test_a_bare_number_fails_loudly(self):
         # It says neither which it is nor which the hazard needs, and the
