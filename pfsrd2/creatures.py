@@ -24,6 +24,7 @@ from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_aonid,
     fetch_monster_family_by_link,
 )
+from pfsrd2.sql.spells import fetch_spell_by_aonid
 from pfsrd2.sql.traits import (
     EXPECTED_TRAIT_SCHEMA_VERSION,
     fetch_trait_by_name,
@@ -218,6 +219,7 @@ def _finish_creature(struct, options):
     index_pass(struct, find_stat_block(struct))
     corpus_pass(struct, options)
     restructure_pass(struct, "stat_block", find_stat_block)
+    spell_link_edition_pass(struct)
     # md5("{source}: {page}: {name}") from sources[0], as every game object.
     # A corpus block cites the AoN source name, so it shares the id of the
     # same creature on AoN (PFSRD2-Parser-odnx).
@@ -644,6 +646,41 @@ def stub_body_pass(struct):
             defense.setdefault(key, []).append(ability)
     if "automatic_abilities" in defense and not automatic:
         del defense["automatic_abilities"]
+
+
+def _spell_list_links(obj):
+    if isinstance(obj, dict):
+        if obj.get("subtype") == "spell":
+            yield from (l for l in obj.get("links", []) if l.get("game-obj") == "Spells")
+        for v in obj.values():
+            yield from _spell_list_links(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _spell_list_links(v)
+
+
+def spell_link_edition_pass(struct):
+    """Point a remastered creature's spell-list links at remastered spells.
+
+    AoN often links a remastered stat block's spells to the legacy page (heal
+    148, not 1554). The legacy spell's alternate_link names its remastered
+    counterpart; a legacy spell without one keeps its link. A legacy creature
+    keeps what AoN prints (PFSRD2-Parser-dzgy).
+    """
+    if struct.get("edition") != "remastered":
+        return
+    links = list(_spell_list_links(struct.get("stat_block")))
+    if not links:
+        return
+    with get_db_connection(get_db_path("pfsrd2.db")) as conn:
+        curs = conn.cursor()
+        for link in links:
+            spell = fetch_spell_by_aonid(curs, link["aonid"])
+            assert (
+                spell
+            ), f"Spell {link['aonid']} ({link['name']}) not in pfsrd2.db: run pf2_spell_load"
+            if spell["edition"] == "legacy" and spell["alternate_aonid"]:
+                link["aonid"] = spell["alternate_aonid"]
 
 
 def monster_family_db_pass(struct):

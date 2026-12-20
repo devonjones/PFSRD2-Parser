@@ -1,0 +1,66 @@
+def create_spells_table(curs):
+    # Only what an edition pass on spell links needs (PFSRD2-Parser-dzgy).
+    sql = """
+CREATE TABLE spells (
+  aonid INTEGER PRIMARY KEY,
+  edition TEXT NOT NULL,
+  alternate_aonid INTEGER
+)
+"""
+    curs.execute(sql)
+
+
+def truncate_spells(curs):
+    curs.execute("DELETE FROM spells")
+
+
+def insert_spell(curs, aonid, edition, alternate_aonid):
+    sql = """
+INSERT INTO spells
+ (aonid, edition, alternate_aonid)
+ VALUES
+ (?, ?, ?)
+"""
+    curs.execute(sql, [aonid, edition, alternate_aonid])
+
+
+def fetch_spell_by_aonid(curs, aonid):
+    curs.execute("SELECT * FROM spells WHERE aonid = ?", [aonid])
+    return curs.fetchone()
+
+
+def spell_row(spell):
+    """(aonid, edition, alternate_aonid) for one spell record.
+
+    alternate_aonid is the one Spells alternate of the other edition. A legacy
+    wish also has a Rituals alternate; it is not a spell, so it is skipped.
+    """
+    alts = spell.get("alternate_link") or []
+    if isinstance(alts, dict):
+        alts = [alts]
+    edition = spell["edition"]
+    other = [
+        a["aonid"] for a in alts if a["game-obj"] == "Spells" and a["alternate_type"] != edition
+    ]
+    # A remastered spell may fold several legacy ones (light: 171 and 58), so
+    # only a legacy spell must have at most one counterpart.
+    assert (
+        edition != "legacy" or len(other) <= 1
+    ), f"{spell['name']} ({spell['aonid']}): several remastered spells {other}"
+    return spell["aonid"], edition, (other[0] if other else None)
+
+
+def load_spells(curs, spells):
+    """Replace the spells table with one row per aonid.
+
+    A reprint writes the newest object to every filename it owns, so one aonid
+    can appear in several files: those copies must agree.
+    """
+    rows = {}
+    for spell in spells:
+        row = spell_row(spell)
+        assert rows.setdefault(row[0], row) == row, f"aonid {row[0]}: {rows[row[0]]} != {row}"
+    truncate_spells(curs)
+    for row in rows.values():
+        insert_spell(curs, *row)
+    return len(rows)

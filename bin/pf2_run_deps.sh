@@ -10,6 +10,8 @@ rm -f ~/.pfsrd2/pfsrd2.db
 "$BIN_DIR/pf2_source_load" -o "$PF2_DATA_DIR"
 "$BIN_DIR/pf2_run_traits.sh"
 "$BIN_DIR/pf2_trait_load" -o "$PF2_DATA_DIR"
+"$BIN_DIR/pf2_run_spells.sh"
+"$BIN_DIR/pf2_spell_load" -o "$PF2_DATA_DIR"
 "$BIN_DIR/pf2_run_monster_abilities.sh"
 "$BIN_DIR/pf2_monster_ability_load" -o "$PF2_DATA_DIR"
 "$BIN_DIR/pf2_run_armor_groups.sh"
