@@ -713,9 +713,15 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
             if slug in written:
                 first_stats, first = written[slug]
-                assert (
-                    first_stats == stats
-                ), f"{code}: {struct['name']!r} printed twice with different stat blocks"
+                if first_stats != stats:  # this block fails, not the book (pfsrd2-qz6)
+                    pages = f"pages {first['sources'][0]['page']} and {page}"
+                    failures.append(
+                        (
+                            name,
+                            f"{struct['name']!r} printed twice with different stat blocks: {pages}",
+                        )
+                    )
+                    continue
                 # an in-book reference may cite either printing ("Page 30")
                 book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
                 continue
