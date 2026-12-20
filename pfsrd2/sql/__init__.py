@@ -19,6 +19,7 @@ from pfsrd2.sql.sources import (
     create_sources_index,
     create_sources_table,
 )
+from pfsrd2.sql.spells import create_spells_table
 from pfsrd2.sql.traits import (
     create_trait_link_index,
     create_trait_link_table,
@@ -196,6 +197,17 @@ def create_db_v_12(conn, curs, ver, source=None):
     return ver
 
 
+def create_db_v_13(conn, curs, ver, source=None):
+    if ver >= 13:
+        return ver
+    ver = 13
+    # Rows come from pf2_spell_load, so run it after this migration.
+    create_spells_table(curs)
+    set_version(curs, ver)
+    conn.commit()
+    return ver
+
+
 def dict_factory(cursor, row):
     d = {}
     for idx, col in enumerate(cursor.description):
@@ -215,6 +227,7 @@ _MIGRATIONS = (
     create_db_v_10,
     create_db_v_11,
     create_db_v_12,
+    create_db_v_13,
 )
 DB_VERSION = len(_MIGRATIONS) + 1
 
