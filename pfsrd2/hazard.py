@@ -828,7 +828,7 @@ _STEALTH = re.compile(
 
 
 # "The bomb uses Oggvurm's initiative roll as its Stealth roll": no number to parse.
-_PROSE_STEALTH = re.compile(r"\buses \S.* initiative roll as its Stealth roll\b", re.I)
+_PROSE_STEALTH = re.compile(r"(?:the \S.* )?uses \S.* initiative roll as its Stealth roll\.?", re.I)
 
 
 def _structure_stealth(hazard):
@@ -845,7 +845,7 @@ def _structure_stealth(hazard):
         return
     stealth = build_object("stat_block_section", "stealth", "Stealth")
     # Any other wording must parse.
-    if not re.search(r"\d", raw) and _PROSE_STEALTH.search(raw):
+    if not re.search(r"\d", raw) and _PROSE_STEALTH.fullmatch(raw):
         stealth["note"] = raw.strip()
         hazard["stealth"] = stealth
         return
