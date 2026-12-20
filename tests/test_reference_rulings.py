@@ -204,3 +204,23 @@ def test_a_bad_reference_block_fails_only_itself():
     out, [(name, error)] = _classify(md, [], _LURKER)
     assert [n for n, _, _ in out] == ["Mire Lurker"]
     assert name == "Ralthiss" and "in-book base on page [29] has no block named" in error
+
+
+def test_a_longer_printed_name_is_not_the_shorter_block_on_the_page():
+    out, failures = _classify(
+        _ref("GIANT MIRE LURKER CREATURE 1", "Page 29\n**Items** a net"),
+        [_creature("Mire Lurker", "m" * 32, 29, book="Battlecry!")],
+    )
+    [(_, _, row)] = out
+    assert failures == [] and row["base"] == "" and row["reason"] == "base unresolved: Page 29"
+
+
+def test_a_printed_descriptor_names_the_base_not_the_header():
+    blocks = [
+        _creature("Mire Lurker", "m" * 32, 29, book="Battlecry!"),
+        _creature("Bog Lurker", "b" * 32, 29, book="Battlecry!"),
+    ]
+    out, failures = _classify(
+        _ref("MIRE LURKER CREATURE 1", "Bog lurker (page 29)\n**Items** a net"), blocks
+    )
+    assert failures == [] and [row["base"] for _, _, row in out] == ["b" * 32]
