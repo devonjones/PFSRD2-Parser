@@ -187,7 +187,23 @@ REF_LINE = re.compile(
 _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
 
 
+def reference_lines(lines):
+    """A block's lines without the traits line, and the rule under it, that
+    some books print between a reference's header and its cite: "CROWD WITH
+    TRASH HAZARD 2 / [COMPLEX] [MECHANICAL] / --- / Page 32" reads as "CROWD
+    WITH TRASH HAZARD 2 / Page 32". The cited base carries the traits."""
+    if (
+        len(lines) > 3
+        and lines[1].startswith("[")
+        and lines[2] == "---"
+        and REF_LINE.match(lines[3])
+    ):
+        return [lines[0], *lines[3:]]
+    return lines
+
+
 def is_reference_block(lines):
+    lines = reference_lines(lines)
     return (
         bool(_HEADER.match(lines[0]))
         and not any(line.startswith("**AC**") for line in lines)
@@ -615,7 +631,7 @@ def book_blocks(code, md, ctx_base, index, seen=None):
 
     seen, out = seen if seen is not None else {}, []
     for k, (body, page) in enumerate(statblocks(md)):
-        lines = [line for line in body.split("\n") if line.strip()]
+        lines = reference_lines([line for line in body.split("\n") if line.strip()])
         if not is_reference_block(lines):
             continue
         raw = parse_reference_block(lines)

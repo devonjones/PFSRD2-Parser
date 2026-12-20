@@ -8,7 +8,7 @@ import pytest
 
 import pfsrd2.corpus_creatures as cc
 from pfsrd2.corpus_creatures import classify_book
-from pfsrd2.templated_references import Index, book_blocks
+from pfsrd2.templated_references import Index, book_blocks, is_reference_block, reference_lines
 
 _CTX = {"book": "PZO99999", "source": "Battlecry!", "edition": "legacy", "printing": "First"}
 _SOURCES = [{"name": "Bestiary", "aonid": 1}, {"name": "Battlecry!", "aonid": 3}]
@@ -224,3 +224,61 @@ def test_a_printed_descriptor_names_the_base_not_the_header():
         _ref("MIRE LURKER CREATURE 1", "Bog lurker (page 29)\n**Items** a net"), blocks
     )
     assert failures == [] and [row["base"] for _, _, row in out] == ["b" * 32]
+
+
+# pfsrd2-h4o: some books print the traits line, and a rule, between a
+# reference's header and its cite (PZOPFS0103 Skeletal Champion)
+_TRAITS = "[NE] [MEDIUM] [SKELETON] [UNDEAD]\n---\n"
+
+
+def test_a_traits_line_before_the_cite_is_still_a_reference():
+    champion = _creature("Skeletal Champion", "s" * 32, 298)
+    md = _ref("SKELETAL CHAMPION CREATURE 1", _TRAITS + "*Pathfinder Bestiary* 298")
+    out, failures = _classify(md, [], _index(champion))
+    assert failures == [] and out == [("Skeletal Champion", "plain", None)]
+    (ref,) = book_blocks("PZO99999", md, _CTX, _index(champion))
+    assert ref["base"]["game-id"] == "s" * 32 and ref["printed"]["initiative"] == 9
+
+
+def test_a_traits_line_and_a_cite_before_the_ac_is_a_full_block():
+    lines = ["OTARI CREATURE 9", "[UNIQUE]", "---", "Male ghost (*Pathfinder Bestiary* 166)"]
+    assert not is_reference_block([*lines, "**AC** 27"])
+    assert not cc.is_hazard_reference(
+        ["PIT HAZARD 0", "[TRAP]", "---", "Page 12", "**Description** A pit."]
+    )
+    assert reference_lines(lines) == ["OTARI CREATURE 9", lines[3]]
+
+
+def _hazard(name, gid, book, page, dc):
+    return {
+        "name": name,
+        "game-id": gid,
+        "sources": [{"name": book, "page": page}],
+        "hazard": {"level": 0, "stealth": {"dc": dc}},
+    }
+
+
+def test_a_hazard_reference_prefers_the_book_page_it_cites():
+    # PZOPFQ0001 Hidden Pit: "*Pathfinder Core Rulebook* 522 (see page 12)";
+    # page 12 is the book's own printing, built from the CRB's
+    crb = _hazard("Hidden Pit", "c" * 32, "Core Rulebook", 522, 18)
+    own = _hazard("Hidden Pit", "o" * 32, "Battlecry!", 12, 20)
+    lines = ["HIDDEN PIT HAZARD 0", "[MECHANICAL] [TRAP]", "---"]
+    cite = "*Pathfinder Core Rulebook* 522 (see page 12)"
+    assert cc.is_hazard_reference([*lines, cite, "**Stealth** DC 20"])
+    counts = collections.Counter()
+    index = Index([crb, own], [], [])
+    row = cc.hazard_reference_row(
+        "PZO99999", 7, [*lines, cite, "**Stealth** DC 20"], "Battlecry!", index, counts
+    )
+    assert row is None and counts == {"hazard-reference-plain": 1}
+    # with no page of its own, the CRB's is the base
+    row = cc.hazard_reference_row(
+        "PZO99999",
+        7,
+        [*lines, "*Pathfinder Core Rulebook* 522", "**Stealth** DC 20"],
+        "Battlecry!",
+        index,
+        counts,
+    )
+    assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
