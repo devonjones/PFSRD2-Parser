@@ -771,9 +771,14 @@ class TestStealth:
         assert "proficiency" not in hazard["stealth"]
         assert hazard["stealth"]["note"] == "the lake is obvious"
 
-    def test_a_stealth_with_no_number_is_kept_as_a_note(self):
-        # PZO90159 p58, Clockwork Poison Bomb
-        text = "The bomb uses Oggvurm’s initiative roll as its Stealth roll"
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "The bomb uses Oggvurm’s initiative roll as its Stealth roll",  # PZO90159 p58
+            "THE BOMB USES OGGVURM’S INITIATIVE ROLL AS ITS STEALTH ROLL",
+        ],
+    )
+    def test_a_stealth_with_no_number_is_kept_as_a_note(self, text):
         hazard = _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
         assert hazard["stealth"] == {
             "type": "stat_block_section",
@@ -782,7 +787,17 @@ class TestStealth:
             "note": text,
         }
 
-    @pytest.mark.parametrize("text", ["obvious within 30 feet", "obvious", "DC", "+ten"])
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "obvious within 30 feet",
+            "obvious",
+            "DC",
+            "+ten",
+            "initiative +ten",
+            "The bomb uses a +10 initiative roll as its Stealth roll",
+        ],
+    )
     def test_an_unparseable_stealth_fails_loudly(self, text):
         with pytest.raises(AssertionError, match="and this is neither"):
             _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")

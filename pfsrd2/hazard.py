@@ -827,6 +827,10 @@ _STEALTH = re.compile(
 )
 
 
+# "The bomb uses Oggvurm's initiative roll as its Stealth roll": no number to parse.
+_PROSE_STEALTH = re.compile(r"\buses \S.* initiative roll as its Stealth roll\b", re.I)
+
+
 def _structure_stealth(hazard):
     """Stealth is a DC for a simple hazard and a modifier for a complex one.
 
@@ -840,9 +844,8 @@ def _structure_stealth(hazard):
     if not raw:
         return
     stealth = build_object("stat_block_section", "stealth", "Stealth")
-    # "The bomb uses Oggvurm's initiative roll as its Stealth roll" names no
-    # number at all, so it is kept as printed. Any other wording must parse.
-    if not re.search(r"\d", raw) and "initiative" in raw.lower():
+    # Any other wording must parse.
+    if not re.search(r"\d", raw) and _PROSE_STEALTH.search(raw):
         stealth["note"] = raw.strip()
         hazard["stealth"] = stealth
         return
