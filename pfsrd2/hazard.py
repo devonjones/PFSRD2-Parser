@@ -833,15 +833,16 @@ def _structure_stealth(hazard):
     GM Core 100: the entry "lists the Stealth modifier for a complex hazard's
     initiative or the Stealth DC to detect a simple hazard, followed by the
     minimum proficiency rank to detect the hazard (if any)". Both are kept as
-    published rather than converted into one another.
+    published rather than converted into one another. One that names an
+    initiative roll and no number is kept whole as a note.
     """
     raw = hazard.get("stealth")
     if not raw:
         return
     stealth = build_object("stat_block_section", "stealth", "Stealth")
     # "The bomb uses Oggvurm's initiative roll as its Stealth roll" names no
-    # number at all, so it is kept as printed. One with a digit must parse.
-    if not re.search(r"\d", raw):
+    # number at all, so it is kept as printed. Any other wording must parse.
+    if not re.search(r"\d", raw) and "initiative" in raw.lower():
         stealth["note"] = raw.strip()
         hazard["stealth"] = stealth
         return

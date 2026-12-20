@@ -3,6 +3,7 @@
 import json
 import os
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
@@ -771,7 +772,7 @@ class TestStealth:
         assert hazard["stealth"]["note"] == "the lake is obvious"
 
     def test_a_stealth_with_no_number_is_kept_as_a_note(self):
-        # PZO90159 p58, Clockwork Poison Bomb (pfsrd2 dodz)
+        # PZO90159 p58, Clockwork Poison Bomb
         text = "The bomb uses Oggvurm’s initiative roll as its Stealth roll"
         hazard = _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
         assert hazard["stealth"] == {
@@ -781,9 +782,10 @@ class TestStealth:
             "note": text,
         }
 
-    def test_an_unparseable_stealth_with_a_number_fails_loudly(self):
+    @pytest.mark.parametrize("text", ["obvious within 30 feet", "obvious", "DC", "+ten"])
+    def test_an_unparseable_stealth_fails_loudly(self, text):
         with pytest.raises(AssertionError, match="and this is neither"):
-            _parsed(text=self.SOURCE + "<b>Stealth</b> obvious within 30 feet")
+            _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
 
     @pytest.mark.parametrize(
         "stealth, valid",
@@ -793,11 +795,10 @@ class TestStealth:
             ({"value": 17}, True),
             ({}, False),
             ({"dc": 30, "value": 17}, False),
+            ({"note": "uses Oggvurm's initiative", "proficiency": "expert"}, False),
         ],
     )
     def test_the_schema_takes_a_note_alone_but_never_beside_both_forms(self, stealth, valid):
-        import jsonschema
-
         with open(
             os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "schema", "hazard.schema.json")
         ) as f:

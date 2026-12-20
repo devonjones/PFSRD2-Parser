@@ -475,6 +475,8 @@ def _stealth_mismatch(lines, base):
         )
         if stealth is None:
             return f"Stealth {printed} vs base with no Stealth"
+        if "dc" not in stealth and "value" not in stealth:
+            return f"Stealth {printed} vs base {stealth['note']!r}"
         base_text, base_dc = _stealth(
             *(("dc", stealth["dc"]) if "dc" in stealth else ("value", stealth["value"]))
         )

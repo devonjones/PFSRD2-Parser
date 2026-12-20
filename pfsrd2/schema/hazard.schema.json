@@ -890,7 +890,7 @@
     },
     "hazard_stealth": {
       "additionalProperties": false,
-      "description": "A hazard's Stealth entry. GM Core 100: a DC to detect a simple hazard, or an initiative modifier for a complex one, with the minimum proficiency rank to detect it if one is given. Which form appears is reported as published and is NOT derived from the complexity: 563 of 588 hazards follow the convention, but 19 Complex hazards publish a DC and 6 Simple ones publish a modifier, so a consumer should read the form present rather than assume it from the complexity field.",
+      "description": "A hazard's Stealth entry. GM Core 100: a DC to detect a simple hazard, or an initiative modifier for a complex one, with the minimum proficiency rank to detect it if one is given. Which form appears is reported as published and is NOT derived from the complexity: 563 of 588 hazards follow the convention, but 19 Complex hazards publish a DC and 6 Simple ones publish a modifier, so a consumer should read the form present rather than assume it from the complexity field. A Stealth that prints no number (\"uses Oggvurm's initiative roll as its Stealth roll\") has only a note: neither dc nor value.",
       "oneOf": [
         {
           "required": [
@@ -903,9 +903,6 @@
           ]
         },
         {
-          "required": [
-            "note"
-          ],
           "not": {
             "anyOf": [
               {
@@ -917,9 +914,17 @@
                 "required": [
                   "value"
                 ]
+              },
+              {
+                "required": [
+                  "proficiency"
+                ]
               }
             ]
-          }
+          },
+          "required": [
+            "note"
+          ]
         }
       ],
       "properties": {
