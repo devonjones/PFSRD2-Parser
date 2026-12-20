@@ -237,6 +237,22 @@ def test_a_creature_printed_twice_differently_fails_only_that_block(tmp_path, mo
     )
 
 
+def test_only_an_agreeing_repeat_is_citable_by_its_own_page():
+    from pfsrd2.corpus_creatures import _record_repeat
+
+    first = {"name": "Fen Skulker", "sources": [{"name": "Bestiary", "page": 4}]}
+    failures, book_recs = [], []
+    _record_repeat(
+        ({"hp": 20}, first), {"hp": 21}, "Fen Skulker", "FEN SKULKER", "30", failures, book_recs
+    )
+    assert book_recs == [] and len(failures) == 1
+    _record_repeat(
+        ({"hp": 20}, first), {"hp": 20}, "Fen Skulker", "FEN SKULKER", "30", failures, book_recs
+    )
+    assert book_recs == [{**first, "sources": [{"name": "Bestiary", "page": 30}]}]
+    assert len(failures) == 1
+
+
 def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
     # Bestiary's Wolf, printed on its own page: the header gives AoN's game-id,
     # so the AoN record wins and the body (here not even a stat block) is never read

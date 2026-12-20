@@ -153,8 +153,12 @@ def test_a_hazard_printed_twice_alike_is_one_record_and_unlike_fails(tmp_path, m
     assert [p.name for p in out.iterdir()] == ["clatter_grinder.json"]
 
     other = _GRINDER.replace("**HP** 40 (BT 20)", "**HP** 60 (BT 30)")
-    with pytest.raises(AssertionError, match="printed twice with different stat blocks"):
-        _convert(tmp_path / "b", monkeypatch, _book(other))
+    _, _, out, failures = _convert(tmp_path / "b", monkeypatch, _book(other), failures_ok=True)
+    assert [error for _, error in failures] == [
+        "'Clatter Grinder' printed twice with different stat blocks: pages 10 and 12"
+    ]
+    struct = json.loads((out / "clatter_grinder.json").read_text())
+    assert struct["hazard"]["hp"] == 40
 
 
 @_needs_data

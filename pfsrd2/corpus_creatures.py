@@ -600,6 +600,20 @@ def subtier_folds(md, blocks, kind, names):
     return {k: labels[k] for k, name in names_at.items() if len(levels[name]) > 1}
 
 
+def _record_repeat(first_printing, stats, struct_name, name, page, failures, book_recs):
+    """A block printed again on `page`. If it agrees with its first printing,
+    an in-book reference may cite either page ("Page 30"); if not, it fails
+    alone and the first printing stands."""
+    first_stats, first = first_printing
+    if first_stats != stats:
+        pages = f"pages {first['sources'][0]['page']} and {page}"
+        failures.append(
+            (name, f"{struct_name!r} printed twice with different stat blocks: {pages}")
+        )
+        return
+    book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -712,18 +726,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             # encounter and an appendix): one record, if the blocks agree
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
             if slug in written:
-                first_stats, first = written[slug]
-                if first_stats != stats:  # this block fails, not the book (pfsrd2-qz6)
-                    pages = f"pages {first['sources'][0]['page']} and {page}"
-                    failures.append(
-                        (
-                            name,
-                            f"{struct['name']!r} printed twice with different stat blocks: {pages}",
-                        )
-                    )
-                    continue
-                # an in-book reference may cite either printing ("Page 30")
-                book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
+                _record_repeat(
+                    written[slug], stats, struct["name"], name, page, failures, book_recs
+                )
                 continue
             written[slug] = stats, struct
             counts["full"] += 1
