@@ -39,6 +39,7 @@ def _creature(name, gid, aonid, book="Bestiary", page=999, edition="legacy", obj
         "edition": edition,
         "game-obj": obj,
         "sources": [{"name": book, "page": page}],
+        "stat_block": {"creature_type": {}},
     }
 
 

@@ -307,15 +307,44 @@ def candidates(citations, citing, index):
 _DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
     a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
 }
+# the nine alignments spelled out, and "true neutral" ("Chaotic neutral young
+# red dragon", Kyrion PZO90150; PM 2026-12-18)
+_SPELLED_ALIGNMENT = re.compile(
+    r"\b(?:(?:lawful|chaotic|neutral) (?:good|evil)|(?:lawful|chaotic|true) neutral|neutral)\b"
+)
+_ALIGNED = "<alignment>"
+# ancestries the Gamemastery Guide's "NPC Ancestry Adjustments" (204) apply to
+# an NPC: printed adjustments, not description ("NG male half-elf hunter
+# (*Pathfinder Gamemastery Guide* 204, 219)", Jiareff PZO90156; PM 2026-12-18)
+_ANCESTRY = {"half-elf"}
 
 
-def adjustments_for(words, ruled, edition, index):
+def _undescribed(words, family):
+    """The printed words that are not description: besides _DESCRIPTION, a
+    spelled-out alignment, the base's own family ("Velstrac interlocutor",
+    Ekimilixus PZO90159) and an "and" between two description words ("Female
+    and male goblin warriors", Grunka and Pelmo PZO90157) describe the NPC."""
+    text = _SPELLED_ALIGNMENT.sub(_ALIGNED, " ".join(words).lower())
+    if family:  # a family can be several words ("Animated Object")
+        text = re.sub(rf"\b{re.escape(family)}\b", _ALIGNED, text)
+    words = text.split()
+    desc = [w == _ALIGNED or w in _DESCRIPTION for w in words]
+    return [
+        w
+        for k, w in enumerate(words)
+        if not desc[k]
+        and not (w == "and" and 0 < k < len(words) - 1 and desc[k - 1] and desc[k + 1])
+    ]
+
+
+def adjustments_for(words, ruled, edition, index, base=None):
     """Adjustments from the words printed before the base, innermost first.
 
-    "elite"/"weak" are always adjustments. Other words are one template
+    "elite"/"weak" and an NPC ancestry ("half-elf") are always adjustments. Other words are one template
     adjustment when `ruled` (the header names the variant, or the book cites
     its own rules for it: "Rumored ... (page 61, ...)"); otherwise they are
     description ("Male", "Female human nephilim") and not adjustments.
+    `base` is the resolved base record, or None.
     """
     out, other = [], []
     for word in words:
@@ -335,6 +364,8 @@ def adjustments_for(words, ruled, edition, index):
                     index.template(kind, edition),
                 )
             )
+        elif word.lower() in _ANCESTRY:
+            out.append(_template(word, edition, index))
         elif re.search(
             r"['’]s$", word
         ):  # a possessive names an owner ("Verdure's Moonflower"), not a variant
@@ -344,11 +375,19 @@ def adjustments_for(words, ruled, edition, index):
     if other and ruled:
         out.append(_template(" ".join(other), edition, index))
     elif other:  # unruled: must be description, never a silently dropped template
-        unknown = [w for w in other if w.lower() not in _DESCRIPTION]
+        unknown = _undescribed(other, _family(base))
         assert (
             not unknown
         ), f"unruled words before the base, neither description nor adjustment: {unknown}"
     return list(reversed(out))  # printed outermost-first; the schema wants innermost first
+
+
+def _family(rec):
+    """The record's creature family, lower case, or None."""
+    if rec is None:
+        return None
+    family = rec["stat_block"]["creature_type"].get("family")
+    return family["name"].lower() if family else None
 
 
 def _template(name, edition, index):
@@ -378,13 +417,21 @@ def find_base(phrase, citations, source, index):
     """((book, page, record, leading words), inferred) for the base a printed
     phrase names under its citations, or (None, False).
 
-    The cited pages first; then the cited books by name, because a book's
+    The cited pages first, each with the three pages after it; then the cited books by name, because a book's
     page can differ from AoN's by one (Wihsaak: printed 276, AoN 275); then
     the citing book, the default for an uncited base (PM, 2026-12-11); last,
     a name unique anywhere (inferred).
     """
     cands = candidates(citations, source, index)
-    tries = cands + [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
+    for book, page, recs in cands:
+        if page is not None:
+            recs = _window(book, page, index)
+        rec, lead = split_base(phrase, recs)
+        if rec:
+            if page is not None:
+                _assert_no_tie(phrase, rec, recs, book, page)
+            return (book, page, rec, lead), False
+    tries = [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
     if source:
         tries.append((source, None, index.by_book.get(source, [])))
     for book, page, recs in tries:
@@ -393,6 +440,51 @@ def find_base(phrase, citations, source, index):
             return (book, page, rec, lead), False
     found = _unique_by_name(phrase, index)
     return found, found is not None
+
+
+def _window(book, page, index):
+    """The records `book` prints from `page` to `page` + 3: a cite can name the
+    family's first page and the variant follow it ("Male greater barghest
+    (*Pathfinder Bestiary* 36)": Greater Barghest is on 37, Ralldar PZO90145;
+    PM 2026-12-18). Never the whole book."""
+    out = {}
+    for p in range(page, page + 4):
+        for rec in index.by_page.get((book, p), []):
+            out.setdefault(rec["game-id"], rec)
+    return list(out.values())
+
+
+def _assert_no_tie(phrase, rec, recs, book, page):
+    words, size = _words(phrase), len(_words(rec["name"]))
+    tied = [
+        r["name"]
+        for r in recs
+        if r is not rec and len(_words(r["name"])) == size and _tail_match(words, _words(r["name"]))
+    ]
+    assert not tied, f"{phrase!r} names {[rec['name'], *tied]} equally near {book} {page}"
+
+
+def _in_book_block(ctx, citations, index):
+    """(book, page, record, []) for a reference that prints only a page of its
+    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of its own
+    name on that page, which tells same-named blocks apart (PZOPFS0103's level
+    2 and level 4 Ralthiss; PM 2026-12-18). None if there is none."""
+    pages = [p for label, ps in citations if label is None for p in ps]
+    want = _words(ctx["name"])
+    found = {
+        rec["game-id"]: (p, rec)
+        for p in pages
+        for rec in index.by_page.get((ctx["source"], p), [])
+        if len(_words(rec["name"])) == len(want) and _tail_match(want, _words(rec["name"]))
+    }  # plurals allowed: "Fen Skulkers" is the Fen Skulker block
+    found = list(found.values())
+    if not found:
+        return None
+    assert (
+        len(found) == 1
+    ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
+    page, rec = found[0]
+    return ctx["source"], page, rec, []
 
 
 def base_line(lines):
@@ -415,16 +507,20 @@ def base_line(lines):
     return None
 
 
-def build_reference(raw, shape, ctx, index):
+def build_reference(raw, shape, ctx, index, own=None):
     """A schema record from a parsed reference and its citing context.
 
     ctx: name, book (PZO code), source (registered name of the citing book,
     or None if it is not on AoN), edition, printing, page, occurrence,
-    location.
+    location. own: an Index of the citing book's own new blocks, tried when
+    `index` has no base for a "Page N" self-citation.
     """
     phrase = raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
+    if not found and own is not None and not raw["descriptor"]:
+        found = _in_book_block(ctx, raw["citations"], own)
+    base_rec = None
     ruled = not raw["descriptor"] or self_cited
     if found:
         book, page, rec, lead = found
@@ -432,12 +528,14 @@ def build_reference(raw, shape, ctx, index):
         # (a print page can differ from AoN's, or cite the elite rules page)
         page = next(src["page"] for src in rec["sources"] if src["name"] == book)
         base = {"name": rec["name"], "edition": rec["edition"]}
+        base_rec = rec
         _resolved(base, rec)
         if inferred:
             base["inferred"] = True
     else:
         lead, rest = _peel(phrase.split(), self_cited)
         book, pages = _first_citation(raw["citations"], ctx)
+        assert rest, f"in-book base on page {pages} has no block named {ctx['name']!r}"
         page = pages[0] if pages else ctx["page"]
         base = {"name": printed_name(" ".join(rest))}
         _resolved(base, None)
@@ -447,7 +545,7 @@ def build_reference(raw, shape, ctx, index):
         "name": ctx["name"],
         "game-id": reference_game_id(ctx["book"], ctx["page"], ctx["name"], ctx["occurrence"]),
         "base": base,
-        "adjustments": adjustments_for(lead, ruled, ctx["edition"], index),
+        "adjustments": adjustments_for(lead, ruled, ctx["edition"], index, base_rec),
         "cited_source": _source(
             book or ctx["source"], page if page is not None else ctx["page"], index
         ),
