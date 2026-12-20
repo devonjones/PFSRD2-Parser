@@ -16,6 +16,7 @@ from pfsrd2.corpus_creatures import book_meta, convert_book
 from pfsrd2.corpus_markdown import copyright_entries
 from pfsrd2.license import POR_SECTION, get_ogl_license, license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.source import license_pass_source
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -218,6 +219,24 @@ def test_a_book_not_on_aon_gets_a_source_record_from_its_copyright_page(tmp_path
     assert section["text"].startswith("<b>Pathfinder Core Rulebook (Second Edition)</b>")
     assert "Wizards" not in section["text"]
     assert record["license"]["sections"] == [section, POR_SECTION]  # as AoN's source records
+
+
+_POR_TEXT = (
+    "<b>Pathfinder Open Reference</b> © 2023 Masterwork Tools LLC,"
+    " Authors: Devon Jones, Monica Jones."
+)
+
+
+@pytest.mark.parametrize("edition", ["legacy", "remastered"])
+def test_an_aon_source_record_is_attributed_to_us_only_under_the_ogl(edition):
+    struct = {"name": "Core Rulebook", "edition": edition}
+    license_pass_source(struct)
+    por = [s for s in struct["license"]["sections"] if s["name"] == "Pathfinder Open Reference"]
+    if edition == "legacy":
+        assert struct["license"]["name"] == "OPEN GAME LICENSE Version 1.0a"
+        assert [s["text"] for s in por] == [_POR_TEXT]
+    else:
+        assert struct["license"]["name"] != "OPEN GAME LICENSE Version 1.0a" and por == []
 
 
 def test_a_book_not_on_aon_without_a_release_date_fails_naming_the_book(tmp_path):
