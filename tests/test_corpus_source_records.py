@@ -137,6 +137,15 @@ def test_section_15_entries_join_a_wrapped_credit_and_stop_at_the_staff_list():
     assert entries[-1][1] == f"<b>{_TITLE}</b> © 2019, Paizo Inc.; Author: Nobody Real."
 
 
+def test_a_section_15_entry_broken_across_lines_reads_as_one_line():
+    md = _SECTION_15.replace(
+        "Paizo Inc.; Author:\n\nNobody Real.", "Paizo Inc.;\nAuthor:\n\nNobody  Real."
+    )
+    assert copyright_entries(md, "PZOPFS9999")[-1][1] == (
+        f"<b>{_TITLE}</b> © 2019, Paizo Inc.; Author: Nobody Real."
+    )
+
+
 def test_section_15_entries_may_print_their_titles_unbolded():
     md = _SECTION_15.replace("**", "").replace("PAIZO INC.", "**PAIZO INC**.")  # as PZOPFQ0001
     assert copyright_entries(md, "PZOPFS9999")[-1] == (
@@ -217,6 +226,9 @@ def test_a_book_not_on_aon_gets_a_source_record_from_its_copyright_page(tmp_path
     (section,) = meta["license_sections"]
     assert section["name"] == _TITLE
     assert section["text"].startswith("<b>Pathfinder Core Rulebook (Second Edition)</b>")
+    assert section["text"].endswith(
+        f"<br/><b>{_TITLE}</b> © 2019, Paizo Inc.; Author: Nobody Real."
+    )
     assert "Wizards" not in section["text"]
     assert record["license"]["sections"] == [section, POR_SECTION]  # as AoN's source records
 
@@ -237,6 +249,11 @@ def test_an_aon_source_record_is_attributed_to_us_only_under_the_ogl(edition):
         assert [s["text"] for s in por] == [_POR_TEXT]
     else:
         assert struct["license"]["name"] != "OPEN GAME LICENSE Version 1.0a" and por == []
+
+
+def test_a_source_license_that_cannot_be_built_fails_the_source():
+    with pytest.raises(KeyError):
+        license_pass_source({"edition": "legacy"})  # no name to license
 
 
 def test_a_book_not_on_aon_without_a_release_date_fails_naming_the_book(tmp_path):

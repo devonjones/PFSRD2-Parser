@@ -50,6 +50,7 @@
   ],
   "properties": {
     "aonid": {
+      "description": "Archives of Nethys id. Exactly one of aonid and corpus is present.",
       "type": "integer"
     },
     "corpus": {

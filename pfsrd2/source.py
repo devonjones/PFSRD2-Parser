@@ -286,15 +286,11 @@ def create_source_filename(jsondir, struct):
 
 
 def license_pass_source(struct):
-    try:
-        # Add a license object to the struct, using OGL for legacy and ORC for remastered
-        if struct.get("edition") == "legacy":
-            struct["license"] = ogl_source_license(struct)
-        else:
-            struct["license"] = get_orc_license([struct])
-    except Exception as e:
-        print(f"Error in license_pass_source: {e}")
-        print(f"Struct: {struct}")
+    """OGL plus our attribution for a legacy source, ORC for a remastered one."""
+    if struct.get("edition") == "legacy":
+        struct["license"] = ogl_source_license(struct)
+    else:
+        struct["license"] = get_orc_license([struct])
 
 
 def convert_entities_pass(struct):
