@@ -45,6 +45,7 @@ from pfsrd2.templated_references import (
     parse_citations,
     parse_reference_block,
     printed_name,
+    reference_lines,
     split_cite_line,
 )
 from universal.files import char_replace
@@ -401,7 +402,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
     seen, out = {}, []
     for k, (body, page) in enumerate(statblocks(md)):
-        lines = [line for line in body.split("\n") if line.strip()]
+        lines = reference_lines([line for line in body.split("\n") if line.strip()])
         if not is_reference_block(lines):
             continue
         name = lines[0]
@@ -440,6 +441,7 @@ def is_hazard_reference(lines):
     ("SPEAR LAUNCHER HAZARD 2" / "Page 24", "QUICKSAND HAZARD 3" /
     "*Pathfinder GM Core* 107"). Every printed hazard has a Description, so a
     cite line before one is not a reference."""
+    lines = reference_lines(lines)
     return (
         len(lines) > 1
         and bool(REF_LINE.match(lines[1]))
@@ -481,22 +483,36 @@ def _stealth_mismatch(lines, base):
     return ""
 
 
-def hazard_reference_row(code, page, lines, source, index, counts):
-    """The review row for a hazard reference block, or None when it resolves.
-
-    The cited (book, page) must hold exactly one hazard of the printed level;
-    an in-book page also finds this book's own new hazards (index includes
-    them). A restated Stealth must match the base's; any other printed line is
-    a delta. A reference never becomes a hazard here.
-    """
-    head = HEAD.match(lines[0])
-    name, level = _COUNT.sub("", titlecase(head[1])), int(head[3].replace("–", "-"))
-    at_page = [
-        rec for _, _, recs in candidates(parse_citations(lines[1]), source, index) for rec in recs
-    ]
+def _hazards_at(cites, name, level, source, index):
+    """(every hazard on the cited pages, those of this level and, if several, name)."""
+    at_page = [rec for _, _, recs in candidates(cites, source, index) for rec in recs]
     base = [rec for rec in at_page if rec["hazard"]["level"] == level]
     if len(base) > 1:  # several hazards of that level on the cited page
         base = [rec for rec in base if rec["name"].lower() == name.lower()]
+    return at_page, base
+
+
+def hazard_reference_row(code, page, lines, source, index, counts):
+    """The review row for a hazard reference block, or None when it resolves.
+
+    The cited (book, page) must hold exactly one hazard of the printed level,
+    the book's own cited pages tried first; an in-book page also finds this
+    book's own new hazards (index includes them). A restated Stealth must
+    match the base's; any other printed line is a delta. A reference never
+    becomes a hazard here.
+    """
+    lines = reference_lines(lines)
+    head = HEAD.match(lines[0])
+    name, level = _COUNT.sub("", titlecase(head[1])), int(head[3].replace("–", "-"))
+    cites = parse_citations(lines[1])
+    # the book's own page first: "*Pathfinder Core Rulebook* 522 (see page
+    # 12)" is the hazard this book prints on page 12, built from the CRB's.
+    # It must print it by name: a lone hazard of that level is not enough there
+    own = [c for c in cites if c[0] is None]
+    at_page, base = _hazards_at(own, name, level, source, index)
+    base = [rec for rec in base if rec["name"].lower() == name.lower()]
+    if len(base) != 1:
+        at_page, base = _hazards_at(cites, name, level, source, index)
     delta = any(not _RESTATED_STEALTH.match(line) for line in lines[2:])
     counts[f"hazard-reference-{'delta' if delta else 'plain'}"] += 1
     if len(base) != 1:

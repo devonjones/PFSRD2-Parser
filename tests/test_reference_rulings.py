@@ -8,7 +8,7 @@ import pytest
 
 import pfsrd2.corpus_creatures as cc
 from pfsrd2.corpus_creatures import classify_book
-from pfsrd2.templated_references import Index, book_blocks
+from pfsrd2.templated_references import Index, book_blocks, is_reference_block, reference_lines
 
 _CTX = {"book": "PZO99999", "source": "Battlecry!", "edition": "legacy", "printing": "First"}
 _SOURCES = [{"name": "Bestiary", "aonid": 1}, {"name": "Battlecry!", "aonid": 3}]
@@ -224,3 +224,97 @@ def test_a_printed_descriptor_names_the_base_not_the_header():
         _ref("MIRE LURKER CREATURE 1", "Bog lurker (page 29)\n**Items** a net"), blocks
     )
     assert failures == [] and [row["base"] for _, _, row in out] == ["b" * 32]
+
+
+# pfsrd2-h4o: some books print the traits line, and a rule, between a
+# reference's header and its cite (PZOPFS0103 Skeletal Champion)
+_TRAITS = "[NE] [MEDIUM] [SKELETON] [UNDEAD]\n---\n"
+
+
+def test_a_traits_line_before_the_cite_is_still_a_reference():
+    champion = _creature("Skeletal Champion", "s" * 32, 298)
+    md = _ref("SKELETAL CHAMPION CREATURE 1", _TRAITS + "*Pathfinder Bestiary* 298")
+    out, failures = _classify(md, [], _index(champion))
+    assert failures == [] and out == [("Skeletal Champion", "plain", None)]
+    (ref,) = book_blocks("PZO99999", md, _CTX, _index(champion))
+    assert ref["cited_label"] == "*Pathfinder Bestiary* 298"
+    assert ref["base"]["game-id"] == "s" * 32 and ref["printed"]["initiative"] == 9
+
+
+_CHAMPION = ["SKELETAL CHAMPION CREATURE 1", "[NE] [UNDEAD]", "---", "*Pathfinder Bestiary* 298"]
+
+
+def test_the_traits_line_and_rule_before_a_cite_are_dropped():
+    assert reference_lines(_CHAMPION) == [_CHAMPION[0], _CHAMPION[3]]
+    assert is_reference_block(_CHAMPION)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        _CHAMPION[:3],  # no cite
+        [_CHAMPION[0], "NE UNDEAD", *_CHAMPION[2:]],  # no traits line
+        [*_CHAMPION[:2], "Variant skeleton", _CHAMPION[3]],  # no rule
+        [*_CHAMPION[:3], "**Initiative** Perception +9"],  # a stat, not a cite
+    ],
+)
+def test_lines_not_shaped_traits_rule_cite_are_kept(lines):
+    assert reference_lines(lines) == lines
+
+
+def test_a_cite_between_the_traits_and_the_ac_is_a_full_block_not_a_reference():
+    assert not is_reference_block([*_CHAMPION, "**AC** 27"])
+
+
+def test_a_hazard_with_a_description_is_not_a_reference():
+    lines = ["PIT HAZARD 0", "[TRAP]", "---", "Page 12", "**Description** A pit."]
+    assert not cc.is_hazard_reference(lines)
+
+
+def _hazard(name, gid, book, page, dc):
+    return {
+        "name": name,
+        "game-id": gid,
+        "sources": [{"name": book, "page": page}],
+        "hazard": {"level": 0, "stealth": {"dc": dc}},
+    }
+
+
+# PZOPFQ0001 Hidden Pit: "*Pathfinder Core Rulebook* 522 (see page 12)"; page
+# 12 is the book's own printing, built from the CRB's
+_PIT = ["HIDDEN PIT HAZARD 0", "[MECHANICAL] [TRAP]", "---"]
+_PIT_CITE = "*Pathfinder Core Rulebook* 522 (see page 12)"
+_CRB_PIT = _hazard("Hidden Pit", "c" * 32, "Core Rulebook", 522, 18)
+
+
+def _pit_row(cite, *hazards):
+    counts = collections.Counter()
+    lines = [*_PIT, cite, "**Stealth** DC 20"]
+    row = cc.hazard_reference_row(
+        "PZO99999", 7, lines, "Battlecry!", Index(hazards, [], []), counts
+    )
+    return row, counts
+
+
+def test_a_hazard_reference_prefers_the_book_page_it_cites():
+    assert cc.is_hazard_reference([*_PIT, _PIT_CITE, "**Stealth** DC 20"])
+    own = _hazard("Hidden Pit", "o" * 32, "Battlecry!", 12, 20)
+    row, counts = _pit_row(_PIT_CITE, _CRB_PIT, own)
+    assert row is None and counts == {"hazard-reference-plain": 1}
+
+
+def test_a_hazard_reference_with_no_page_of_its_own_takes_the_cited_book():
+    own = _hazard("Hidden Pit", "o" * 32, "Battlecry!", 12, 20)
+    row, _ = _pit_row("*Pathfinder Core Rulebook* 522", _CRB_PIT, own)
+    assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
+
+
+def test_a_hazard_missing_from_its_own_page_falls_back_to_the_cited_book():
+    row, _ = _pit_row(_PIT_CITE, _CRB_PIT)
+    assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
+
+
+def test_another_hazard_on_its_own_page_is_not_the_base():
+    rockfall = _hazard("Rockfall", "r" * 32, "Battlecry!", 12, 20)
+    row, _ = _pit_row(_PIT_CITE, _CRB_PIT, rockfall)
+    assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
