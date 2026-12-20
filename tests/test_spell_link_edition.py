@@ -10,12 +10,6 @@ import pfsrd2.creatures as creatures
 from pfsrd2.creatures import spell_link_edition_pass
 from pfsrd2.sql import create_db, dict_factory
 from pfsrd2.sql.spells import create_spells_table, load_spells, read_spell_files, spell_row
-from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
-    _CREATURE,
-    _options,
-    needs_site,
-    store,
-)
 
 HEAL_LEGACY = {
     "name": "heal",
@@ -193,13 +187,17 @@ def test_non_spell_links_in_a_spell_list_are_left_alone(spell_db):
     assert _aonids(struct) == [1554]
 
 
-@needs_site
-@pytest.mark.usefixtures("store")
-def test_parse_creature_runs_the_spell_link_edition_pass(monkeypatch):
-    seen = []
-    monkeypatch.setattr(creatures, "spell_link_edition_pass", seen.append)
-    struct = creatures.parse_creature(str(_CREATURE), _options(True))
-    assert seen == [struct]
+def test_finish_creature_runs_the_pass_after_restructure(monkeypatch):
+    # Every call in _finish_creature is stubbed, so this runs without the site
+    # or a store (CI has neither).
+    calls = []
+    for name in creatures._finish_creature.__code__.co_names:
+        if callable(getattr(creatures, name, None)):
+            monkeypatch.setattr(creatures, name, lambda *a, _n=name, **k: calls.append(_n))
+    options = type("Options", (), {"skip_schema": True})()
+    creatures._finish_creature({"name": "Acolyte"}, options)
+    i = calls.index("restructure_pass")
+    assert calls[i + 1] == "spell_link_edition_pass"
 
 
 def test_a_new_store_has_the_spells_table(tmp_path):
@@ -208,3 +206,11 @@ def test_a_new_store_has_the_spells_table(tmp_path):
     tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
     assert "spells" in tables
+
+
+def test_a_creature_without_spell_links_opens_no_store(monkeypatch):
+    def no_store(path):
+        raise AssertionError("opened the store")
+
+    monkeypatch.setattr(creatures, "get_db_connection", no_store)
+    spell_link_edition_pass(_creature("remastered"))
