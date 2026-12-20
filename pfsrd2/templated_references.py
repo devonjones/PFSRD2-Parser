@@ -340,7 +340,7 @@ def _undescribed(words, family):
 def adjustments_for(words, ruled, edition, index, base=None):
     """Adjustments from the words printed before the base, innermost first.
 
-    "elite"/"weak" are always adjustments. Other words are one template
+    "elite"/"weak" and an NPC ancestry ("half-elf") are always adjustments. Other words are one template
     adjustment when `ruled` (the header names the variant, or the book cites
     its own rules for it: "Rumored ... (page 61, ...)"); otherwise they are
     description ("Male", "Female human nephilim") and not adjustments.
