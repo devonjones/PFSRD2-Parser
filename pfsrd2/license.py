@@ -114,7 +114,10 @@ def get_orc_license(sources):
     return result
 
 
-def get_ogl_license(sources):
+def get_ogl_license(sources, fallback=None):
+    """The OGL with each source's section 15 entry from the store. `fallback`
+    is a book's own printed entries, used for a source the store lacks: with
+    it, a source neither has is an error."""
     path = get_db_path("open_game_license_version_10a.json")
     with open(path) as f:
         license_data = json.load(f)
@@ -122,6 +125,11 @@ def get_ogl_license(sources):
     license["subtype"] = "license"
     license["license"] = license["name"]
     sec_8 = license_data["sections"]
+    if fallback is not None:
+        sec_8 = sec_8 + fallback  # after the store's, so the store wins
+        named = {sec["name"] for sec in sec_8}
+        missing = [s["name"] for s in sources if s["name"] not in named]
+        assert not missing, f"no section 15 entry for {missing}"
     result = get_license(license, license, sec_8, sources)
     for source in sources:
         found = any(sec["name"] == source["name"] for sec in sec_8)
@@ -130,15 +138,17 @@ def get_ogl_license(sources):
     return result
 
 
-def license_pass(struct, sources=None):
+def license_pass(struct, sources=None, fallback=None):
     """The license for struct's sources, or for the given books when content
-    printed in other books (a feat's called actions) shares struct's page."""
+    printed in other books (a feat's called actions) shares struct's page.
+    `fallback` is get_ogl_license's: a book's printed section 15 entries."""
     if sources is None:
         sources = struct["sources"]
     if "edition" in struct and struct["edition"] == "remastered":
+        assert fallback is None, "a printed section 15 is OGL only"
         license = get_orc_license(sources)
     else:
-        license = get_ogl_license(sources)
+        license = get_ogl_license(sources, fallback)
     struct["license"] = license
 
 

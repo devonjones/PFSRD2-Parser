@@ -1256,6 +1256,19 @@ def canonical_source_name(name):
     return name
 
 
+def register_source_name(name):
+    """Register a source built from the book itself (a corpus book not on AoN).
+
+    Its name is the book's own copyright page title, so it is canonical by
+    construction; once its record is in pfsrd2-data/sources the registry
+    rebuild lists it too.
+    """
+    global _SOURCE_NAMES
+    if _SOURCE_NAMES is None:
+        _SOURCE_NAMES = frozenset(get_data("source_names.json"))
+    _SOURCE_NAMES |= {name}
+
+
 _SOURCE_LABELS = None
 
 

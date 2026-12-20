@@ -467,6 +467,32 @@ def statblocks(md):
     return [(body, page) for body, page, _ in _statblocks(md)]
 
 
+_COPYRIGHT = re.compile(r"^15\. COPYRIGHT NOTICE (.*)$", re.M)
+_ENTRY = re.compile(r"(\*{0,2})([^*©]+)\1 © \d{4},")
+
+
+def copyright_entries(md):
+    """The book's printed OGL section 15 entries, [(title, html)], in order.
+
+    An entry is a paragraph that opens with a title and a © year; a paragraph
+    after an entry that breaks mid-credit ("Author:") continues it. The list
+    ends at the first paragraph that is neither ("**PAIZO INC**.").
+    """
+    (m,) = _COPYRIGHT.finditer(md)
+    entries = []
+    for para in [m[1], *md[m.end() :].split("\n\n")]:
+        para = " ".join(para.split())
+        if not para:
+            continue
+        if _ENTRY.match(para):
+            entries.append(para)
+        elif entries and entries[-1].endswith(":"):
+            entries[-1] += " " + para
+        else:
+            break
+    return [(_ENTRY.match(e)[2].strip(), _inline(e)) for e in entries]
+
+
 _HEADING = re.compile(r"^(#+) (.+)$", re.M)
 _SUBTIER = re.compile(r"\bSubtier (\d+)[–-](\d+)", re.I)
 
