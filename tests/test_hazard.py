@@ -801,6 +801,12 @@ class TestStealth:
             "initiative roll as its Stealth roll",
             "DC thirty; the bomb uses Oggvurm's initiative roll as its Stealth roll",
             "uses Oggvurm's initiative roll as its Stealth roll, or DC thirty",
+            "The bomb uses DC thirty initiative roll as its Stealth roll",
+            "uses +ten (expert) initiative roll as its Stealth roll",
+            "the DC thirty uses Oggvurm's initiative roll as its Stealth roll",
+            "uses a initiative roll as its Stealth roll",
+            "It ticks. The bomb uses Oggvurm's initiative roll as its Stealth roll",
+            "The bomb uses Oggvurm's initiative roll as its Stealth roll.",
         ],
     )
     def test_an_unparseable_stealth_fails_loudly(self, text):
