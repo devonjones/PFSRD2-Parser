@@ -100,10 +100,10 @@ def corpus_source(code, corpus_dir, row):
         f" {row['book_edition']!r}"
     )
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
-        entries = copyright_entries(fp.read())
+        entries = copyright_entries(fp.read(), code)
     titles = [title for title, _ in entries]
-    assert len(titles) > 2 and titles[0].startswith("Open Game License"), titles
-    assert titles[1] == "System Reference Document", titles
+    assert len(titles) > 2 and titles[0].startswith("Open Game License"), (code, titles)
+    assert titles[1] == "System Reference Document", (code, titles)
     record = {
         "name": titles[-1],
         "type": "source",

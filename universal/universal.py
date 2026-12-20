@@ -1242,8 +1242,9 @@ def canonical_source_name(name):
     """`name` if it is a registered source name; fails on anything else.
 
     The registry is AoN's book names (pfsrd2/data/source_names.json, rebuilt
-    by pf2_run_sources.sh). game-id hashes the name, so a variant spelling
-    would silently mint a different id; it must fail here instead.
+    by pf2_run_sources.sh), plus any corpus book register_source_name added.
+    game-id hashes the name, so a variant spelling would silently mint a
+    different id; it must fail here instead.
     """
     global _SOURCE_NAMES
     if _SOURCE_NAMES is None:

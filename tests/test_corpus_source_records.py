@@ -6,12 +6,16 @@ OGL section 15 the way the PFS scenarios do, and one hazard.
 
 import json
 import os
+import runpy
+import sys
 
+import jsonschema
 import pytest
 
 from pfsrd2.corpus_creatures import book_meta, convert_book
 from pfsrd2.corpus_markdown import copyright_entries
 from pfsrd2.license import get_ogl_license, license_pass
+from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -32,6 +36,23 @@ _needs_data = pytest.mark.skipif(
     ),
     reason="needs pfsrd2-data and pfsrd2.db",
 )
+
+
+@pytest.fixture(autouse=True)
+def _license_store(request, tmp_path, monkeypatch):
+    """A stub OGL store, so these tests run without ~/.pfsrd2 (CI). Tests
+    that need the real data keep the real store."""
+    if request.node.get_closest_marker("skipif"):
+        return
+    store = {
+        "name": "OPEN GAME LICENSE Version 1.0a",
+        "text": "ogl",
+        "sections": [{"name": "Core Rulebook", "type": "section", "text": "store"}],
+    }
+    path = tmp_path / "open_game_license_version_10a.json"
+    path.write_text(json.dumps(store))
+    monkeypatch.setattr("pfsrd2.license.get_db_path", lambda _name: str(path))
+
 
 _TITLE = "Pathfinder Society Scenario #9–99: The Invented Vault"
 
@@ -65,7 +86,24 @@ CLATTER GRINDER HAZARD 5
 **Ranged** [one-action] gear +15, **Damage** 2d8+6 bludgeoning
 ```"""
 
-_MD = f"<!-- page pdf=11 printed=10 -->\n{_HAZARD}\n<!-- page pdf=30 printed= -->\n{_SECTION_15}"
+_LURKER = """```statblock
+MIRE LURKER CREATURE 3
+[N] [MEDIUM] [ANIMAL]
+**Perception** +9; low-light vision
+**Skills** Athletics +11, Stealth +8
+**Str** +4, **Dex** +2, **Con** +3, **Int** –4, **Wis** +1, **Cha** –2
+---
+**AC** 18; **Fort** +10, **Ref** +7, **Will** +6
+**HP** 45
+---
+**Speed** 25 feet, swim 25 feet
+**Melee** [one-action] claw +12 (agile), **Damage** 1d8+6 slashing
+```"""
+
+_MD = (
+    f"<!-- page pdf=11 printed=10 -->\n{_HAZARD}\n<!-- page pdf=12 printed=11 -->\n{_LURKER}\n"
+    f"<!-- page pdf=30 printed= -->\n{_SECTION_15}"
+)
 
 
 def _tsv(edition="legacy", release_date="2019-08-01"):
@@ -78,16 +116,16 @@ def _tsv(edition="legacy", release_date="2019-08-01"):
     )
 
 
-def _corpus(tmp_path, **row):
+def _corpus(tmp_path, md=_MD, **row):
     corpus = tmp_path / "corpus"
     (corpus / "PZOPFS9999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_tsv(**row))
-    (corpus / "PZOPFS9999" / "PZOPFS9999.md").write_text(_MD)
+    (corpus / "PZOPFS9999" / "PZOPFS9999.md").write_text(md)
     return str(corpus)
 
 
 def test_section_15_entries_join_a_wrapped_credit_and_stop_at_the_staff_list():
-    entries = copyright_entries(_SECTION_15)
+    entries = copyright_entries(_SECTION_15, "PZOPFS9999")
 
     assert [title for title, _ in entries] == [
         "Open Game License v 1.0a",
@@ -99,11 +137,46 @@ def test_section_15_entries_join_a_wrapped_credit_and_stop_at_the_staff_list():
 
 
 def test_section_15_entries_may_print_their_titles_unbolded():
-    md = _SECTION_15.replace("**", "").replace("PAIZO INC.", "PAIZO INC")
-    assert copyright_entries(md)[-1] == (
+    md = _SECTION_15.replace("**", "").replace("PAIZO INC.", "**PAIZO INC**.")  # as PZOPFQ0001
+    assert copyright_entries(md, "PZOPFS9999")[-1] == (
         _TITLE,
         f"{_TITLE} © 2019, Paizo Inc.; Author: Nobody Real.",
     )
+
+
+def test_a_section_15_title_may_touch_its_copyright_sign():
+    md = _SECTION_15.replace("Vault** © 2019", "Vault**© 2019")
+    assert copyright_entries(md, "PZOPFS9999")[-1][0] == _TITLE
+
+
+def test_section_15_ending_at_an_unknown_paragraph_fails_naming_the_book():
+    # stopping there would name the book after the Core Rulebook line
+    md = _SECTION_15.replace(
+        "**Pathfinder Society Scenario", "A stray line.\n\n**Pathfinder Society Scenario"
+    )
+    with pytest.raises(AssertionError, match="PZOPFS9999: section 15 ends at 'A stray line.'"):
+        copyright_entries(md, "PZOPFS9999")
+
+
+def test_a_book_without_one_section_15_notice_fails_naming_the_book():
+    with pytest.raises(AssertionError, match="PZOPFS9999: 0 section 15 notices"):
+        copyright_entries("no notice here", "PZOPFS9999")
+    with pytest.raises(AssertionError, match="PZOPFS9999: 2 section 15 notices"):
+        copyright_entries(_SECTION_15 + "\n" + _SECTION_15, "PZOPFS9999")
+
+
+def test_a_section_15_without_the_srd_line_fails(tmp_path):
+    md = _MD.replace("**System Reference Document**", "**Some Other Document**")
+    with pytest.raises(AssertionError, match="PZOPFS9999"):
+        book_meta("PZOPFS9999", _corpus(tmp_path, md), _DATA)
+
+
+def test_a_source_record_has_exactly_one_of_aonid_and_corpus(tmp_path):
+    record = book_meta("PZOPFS9999", _corpus(tmp_path), _DATA)["record"]
+    neither = {k: v for k, v in record.items() if k != "corpus"}
+    for bad in ({**record, "aonid": 1}, neither):
+        with pytest.raises(jsonschema.ValidationError):
+            validate_against_schema(bad, "source.schema.json")
 
 
 def test_a_book_not_on_aon_gets_a_source_record_from_its_copyright_page(tmp_path):
@@ -142,9 +215,9 @@ def test_the_ogl_takes_a_printed_entry_for_a_source_the_store_lacks():
 
 
 def test_the_store_entry_wins_over_a_printed_one():
-    store = get_ogl_license([{"name": "Core Rulebook"}])["sections"]
     printed = {**_ENTRY, "name": "Core Rulebook"}
-    assert get_ogl_license([{"name": "Core Rulebook"}], [printed])["sections"] == store
+    (section,) = get_ogl_license([{"name": "Core Rulebook"}], [printed])["sections"]
+    assert section["text"] == "store"
 
 
 def test_a_source_neither_has_fails_only_when_a_book_prints_its_own():
@@ -180,3 +253,36 @@ def test_a_hazard_from_a_book_not_on_aon_cites_its_source_record(tmp_path, monke
     assert source["link"]["game-obj"] == "Sources" and "aonid" not in source["link"]
     assert struct["corpus"]["book"] == "PZOPFS9999" and struct["edition"] == "legacy"
     assert _TITLE in [section["name"] for section in struct["license"]["sections"]]
+
+
+@_needs_data
+def test_a_creature_from_a_book_not_on_aon_is_licensed_by_its_section_15(tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
+    out = tmp_path / "json"
+
+    failures, _, _ = convert_book("PZOPFS9999", _corpus(tmp_path), _DATA, str(out), "CREATURE")
+
+    assert failures == []
+    (path,) = out.iterdir()
+    struct = json.loads(path.read_text())
+    assert struct["sources"][0]["name"] == _TITLE
+    assert _TITLE in [section["name"] for section in struct["license"]["sections"]]
+
+
+@_needs_data
+def test_the_bin_script_writes_the_source_record_of_a_book_not_on_aon(tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
+    corpus = _corpus(tmp_path)
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    argv = ["pf2_corpus_creatures", "-o", str(tmp_path / "out"), "-c", corpus, "--data", _DATA]
+    review = ["--review", str(tmp_path / "review.tsv")]
+    monkeypatch.setattr(sys, "argv", [*argv, *review, "PZOPFS9999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 0
+    slug = "pathfinder_society_scenario_999_the_invented_vault"
+    record = json.loads((tmp_path / "out" / "sources" / f"{slug}.json").read_text())
+    assert record == book_meta("PZOPFS9999", corpus, _DATA)["record"]
+    assert (tmp_path / "out" / "hazards" / slug / "clatter_grinder.json").exists()
