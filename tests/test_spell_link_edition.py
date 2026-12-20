@@ -8,7 +8,7 @@ import pytest
 
 import pfsrd2.creatures as creatures
 from pfsrd2.creatures import spell_link_edition_pass
-from pfsrd2.sql import dict_factory
+from pfsrd2.sql import create_db, dict_factory
 from pfsrd2.sql.spells import create_spells_table, load_spells, read_spell_files, spell_row
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _CREATURE,
@@ -200,3 +200,11 @@ def test_parse_creature_runs_the_spell_link_edition_pass(monkeypatch):
     monkeypatch.setattr(creatures, "spell_link_edition_pass", seen.append)
     struct = creatures.parse_creature(str(_CREATURE), _options(True))
     assert seen == [struct]
+
+
+def test_a_new_store_has_the_spells_table(tmp_path):
+
+    conn = create_db(str(tmp_path / "pfsrd2.db"))
+    tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn.close()
+    assert "spells" in tables
