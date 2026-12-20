@@ -138,6 +138,20 @@ def get_ogl_license(sources, fallback=None):
     return result
 
 
+POR_SECTION = {
+    "name": "Pathfinder Open Reference",
+    "type": "section",
+    "text": "<b>Pathfinder Open Reference</b> © 2023 Masterwork Tools LLC, Authors: Devon Jones, Monica Jones.",
+}
+
+
+def ogl_source_license(source, fallback=None):
+    """A legacy source record's own license: its OGL entry, then ours."""
+    license = get_ogl_license([source], fallback)
+    license["sections"].append(dict(POR_SECTION))
+    return license
+
+
 def license_pass(struct, sources=None, fallback=None):
     """The license for struct's sources, or for the given books when content
     printed in other books (a feat's called actions) shares struct's page.

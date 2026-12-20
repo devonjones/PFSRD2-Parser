@@ -493,11 +493,13 @@ def copyright_entries(md, book):
             continue
         if _ENTRY.match(para):
             entries.append(para)
-        elif entries and entries[-1].endswith(":"):
-            entries[-1] += " " + para
-        else:
-            assert _SECTION_15_END.match(para), f"{book}: section 15 ends at {para[:60]!r}"
+        elif _SECTION_15_END.match(para):
             break
+        else:
+            assert entries and entries[-1].endswith(
+                ":"
+            ), f"{book}: section 15 ends at {para[:60]!r}"
+            entries[-1] += " " + para
     return [(_ENTRY.match(e)[2].strip(), _inline(e)) for e in entries]
 
 

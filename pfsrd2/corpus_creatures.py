@@ -27,7 +27,7 @@ from pfsrd2.corpus_markdown import (
 )
 from pfsrd2.creatures import parse_creature
 from pfsrd2.hazard import parse_hazard
-from pfsrd2.license import get_ogl_license
+from pfsrd2.license import ogl_source_license
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.source import game_id_pass_source
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -118,7 +118,7 @@ def corpus_source(code, corpus_dir, row):
     ]
     game_id_pass_source(record)
     register_source_name(record["name"])
-    record["license"] = get_ogl_license([record], sections)
+    record["license"] = ogl_source_license(record, sections)
     validate_against_schema(record, "source.schema.json")
     return record, sections
 

@@ -14,7 +14,7 @@ import pytest
 
 from pfsrd2.corpus_creatures import book_meta, convert_book
 from pfsrd2.corpus_markdown import copyright_entries
-from pfsrd2.license import get_ogl_license, license_pass
+from pfsrd2.license import POR_SECTION, get_ogl_license, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -106,12 +106,12 @@ _MD = (
 )
 
 
-def _tsv(edition="legacy", release_date="2019-08-01"):
+def _tsv(edition="legacy", release_date="2019-08-01", aon_source="not in pfsrd2-data sources"):
     return (
         "code\tbook_edition\tprinting\tprinting_evidence\tpdf_created\tpdf_modified\t"
         "source_file\taon_source\taon_edition\taon_errata\tedition_match\tpdf_vs_aon_errata\t"
         "release_date\trelease_date_evidence\n"
-        f"PZOPFS9999\t{edition}\tunknown\tx\t\t\tx\tnot in pfsrd2-data sources"
+        f"PZOPFS9999\t{edition}\tunknown\tx\t\t\tx\t{aon_source}"
         f"\t\t\t\t\t{release_date}\tx\n"
     )
 
@@ -149,6 +149,19 @@ def test_a_section_15_title_may_touch_its_copyright_sign():
     assert copyright_entries(md, "PZOPFS9999")[-1][0] == _TITLE
 
 
+@pytest.mark.parametrize(
+    "end", ["> [!panel] > **PAIZO INC**", "This product is compliant with the Open Game License."]
+)
+def test_section_15_ends_at_a_staff_panel_or_the_compliance_line(end):
+    md = _SECTION_15.replace("**PAIZO INC**.", end)
+    assert copyright_entries(md, "PZOPFS9999")[-1][0] == _TITLE
+
+
+def test_a_credit_ending_in_a_colon_stops_at_the_staff_list():
+    md = _SECTION_15.replace("Author:\n\nNobody Real.", "Author:")
+    assert copyright_entries(md, "PZOPFS9999")[-1][1].endswith("Author:")
+
+
 def test_section_15_ending_at_an_unknown_paragraph_fails_naming_the_book():
     # stopping there would name the book after the Core Rulebook line
     md = _SECTION_15.replace(
@@ -169,6 +182,17 @@ def test_a_section_15_without_the_srd_line_fails(tmp_path):
     md = _MD.replace("**System Reference Document**", "**Some Other Document**")
     with pytest.raises(AssertionError, match="PZOPFS9999"):
         book_meta("PZOPFS9999", _corpus(tmp_path, md), _DATA)
+
+
+def test_a_section_15_not_opening_with_the_ogl_fails(tmp_path):
+    md = _MD.replace("**Open Game License v 1.0a**", "**Some Other License**")
+    with pytest.raises(AssertionError, match="PZOPFS9999"):
+        book_meta("PZOPFS9999", _corpus(tmp_path, md), _DATA)
+
+
+def test_a_book_marked_not_on_aon_gets_a_source_record_too(tmp_path):
+    meta = book_meta("PZOPFS9999", _corpus(tmp_path, aon_source="not on AoN"), _DATA)
+    assert meta["record"]["corpus"]["book"] == "PZOPFS9999"
 
 
 def test_a_source_record_has_exactly_one_of_aonid_and_corpus(tmp_path):
@@ -193,7 +217,7 @@ def test_a_book_not_on_aon_gets_a_source_record_from_its_copyright_page(tmp_path
     assert section["name"] == _TITLE
     assert section["text"].startswith("<b>Pathfinder Core Rulebook (Second Edition)</b>")
     assert "Wizards" not in section["text"]
-    assert record["license"]["sections"] == [section]
+    assert record["license"]["sections"] == [section, POR_SECTION]  # as AoN's source records
 
 
 def test_a_book_not_on_aon_without_a_release_date_fails_naming_the_book(tmp_path):

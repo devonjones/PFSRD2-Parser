@@ -1238,6 +1238,13 @@ def test_key_is_value(k, v):
 _SOURCE_NAMES = None
 
 
+def _source_names():
+    global _SOURCE_NAMES
+    if _SOURCE_NAMES is None:
+        _SOURCE_NAMES = frozenset(get_data("source_names.json"))
+    return _SOURCE_NAMES
+
+
 def canonical_source_name(name):
     """`name` if it is a registered source name; fails on anything else.
 
@@ -1246,10 +1253,7 @@ def canonical_source_name(name):
     game-id hashes the name, so a variant spelling would silently mint a
     different id; it must fail here instead.
     """
-    global _SOURCE_NAMES
-    if _SOURCE_NAMES is None:
-        _SOURCE_NAMES = frozenset(get_data("source_names.json"))
-    assert name in _SOURCE_NAMES, (
+    assert name in _source_names(), (
         f"Unregistered source name {name!r}: if it is a new book, run"
         " bin/pf2_run_sources.sh to register it (rebuilds pfsrd2/data/source_names.json;"
         " don't edit that file by hand)"
@@ -1265,9 +1269,7 @@ def register_source_name(name):
     rebuild lists it too.
     """
     global _SOURCE_NAMES
-    if _SOURCE_NAMES is None:
-        _SOURCE_NAMES = frozenset(get_data("source_names.json"))
-    _SOURCE_NAMES |= {name}
+    _SOURCE_NAMES = _source_names() | {name}
 
 
 _SOURCE_LABELS = None
@@ -1288,7 +1290,7 @@ def source_name_for_label(label):
     label = " ".join(label.replace("\u00a0", " ").replace("*", " ").split())
     if label in _SOURCE_LABELS:
         return canonical_source_name(_SOURCE_LABELS[label])
-    names = _SOURCE_NAMES if _SOURCE_NAMES is not None else frozenset(get_data("source_names.json"))
+    names = _source_names()
     for candidate in (label, label.removeprefix("Pathfinder ")):
         if candidate in names:
             return canonical_source_name(candidate)
