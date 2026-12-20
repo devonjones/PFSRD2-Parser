@@ -232,7 +232,7 @@ def _finish_creature(struct, options):
 
     universal_monster_ability_db_pass(struct, fxn_handle_trait_template=_handle_trait_template)
     ability_enrichment_pass(struct)
-    license_pass(struct)
+    license_pass(struct, fallback=getattr(options, "license_sections", None))
     license_consolidation_pass(struct)
     action_glyph_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)

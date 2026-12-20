@@ -6,7 +6,7 @@ from hashlib import md5
 from bs4 import BeautifulSoup
 from dateutil import parser as dateparser
 
-from pfsrd2.license import get_ogl_license, get_orc_license
+from pfsrd2.license import get_orc_license, ogl_source_license
 from pfsrd2.schema import validate_against_schema
 from universal.files import char_replace, makedirs
 from universal.universal import (
@@ -286,23 +286,11 @@ def create_source_filename(jsondir, struct):
 
 
 def license_pass_source(struct):
-    try:
-        # Add a license object to the struct, using OGL for legacy and ORC for remastered
-        if struct.get("edition") == "legacy":
-            # Use get_ogl_license to build the license, passing the current struct as the only source
-            struct["license"] = get_ogl_license([struct])
-            struct["license"]["sections"].append(
-                {
-                    "name": "Pathfinder Open Reference",
-                    "type": "section",
-                    "text": "<bPathfinder Open Reference</b> © 2023 Masterwork Tools LLC, Authors: Devon Jones, Monica Jones.",
-                }
-            )
-        else:
-            struct["license"] = get_orc_license([struct])
-    except Exception as e:
-        print(f"Error in license_pass_source: {e}")
-        print(f"Struct: {struct}")
+    """OGL plus our attribution for a legacy source, ORC for a remastered one."""
+    if struct.get("edition") == "legacy":
+        struct["license"] = ogl_source_license(struct)
+    else:
+        struct["license"] = get_orc_license([struct])
 
 
 def convert_entities_pass(struct):

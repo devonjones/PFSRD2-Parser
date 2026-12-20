@@ -467,6 +467,42 @@ def statblocks(md):
     return [(body, page) for body, page, _ in _statblocks(md)]
 
 
+_COPYRIGHT = re.compile(r"^15\. COPYRIGHT NOTICE (.*)$", re.M)
+_ENTRY = re.compile(r"(\*{0,2})([^*©]+)\1 ?© \d{4},")
+# what the books print after their last entry: the staff list, alone or in a
+# panel, or the compatibility line
+_SECTION_15_END = re.compile(r"(> \[!panel\] > )?\*\*PAIZO INC\*\*|This product is compliant")
+
+
+def copyright_entries(md, book):
+    """The book's printed OGL section 15 entries, [(title, html)], in order.
+
+    An entry is a paragraph that opens with a title and a © year; a paragraph
+    after an entry that breaks mid-credit ("Author:") continues it. The list
+    ends at what the books print after it (_SECTION_15_END); any other
+    paragraph there fails, since stopping on it would name the book after an
+    earlier entry.
+    """
+    notices = list(_COPYRIGHT.finditer(md))
+    assert len(notices) == 1, f"{book}: {len(notices)} section 15 notices"
+    (m,) = notices
+    entries = []
+    for para in [m[1], *md[m.end() :].split("\n\n")]:
+        para = " ".join(para.split())
+        if not para:
+            continue
+        if _ENTRY.match(para):
+            entries.append(para)
+        elif _SECTION_15_END.match(para):
+            break
+        else:
+            assert entries and entries[-1].endswith(
+                ":"
+            ), f"{book}: section 15 ends at {para[:60]!r}"
+            entries[-1] += " " + para
+    return [(_ENTRY.match(e)[2].strip(), _inline(e)) for e in entries]
+
+
 _HEADING = re.compile(r"^(#+) (.+)$", re.M)
 _SUBTIER = re.compile(r"\bSubtier (\d+)[–-](\d+)", re.I)
 

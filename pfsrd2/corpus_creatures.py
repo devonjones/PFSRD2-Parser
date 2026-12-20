@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 from pfsrd2.corpus_markdown import (
     HEAD,
+    copyright_entries,
     join_wrapped,
     statblock_html,
     statblocks,
@@ -26,6 +27,9 @@ from pfsrd2.corpus_markdown import (
 )
 from pfsrd2.creatures import parse_creature
 from pfsrd2.hazard import parse_hazard
+from pfsrd2.license import ogl_source_license
+from pfsrd2.schema import validate_against_schema
+from pfsrd2.source import game_id_pass_source
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
 from pfsrd2.templated_references import (
@@ -43,14 +47,33 @@ from pfsrd2.templated_references import (
     printed_name,
     split_cite_line,
 )
-from universal.universal import game_id_pass
+from universal.files import char_replace
+from universal.universal import game_id_pass, register_source_name
+
+NOT_ON_AON = ("not on AoN", "not in pfsrd2-data sources")
 
 
 def book_meta(code, corpus_dir, data_dir):
-    """The book's AoN source and printing, from the corpus printings.tsv."""
+    """The book's source and printing, from the corpus printings.tsv.
+
+    A book on AoN cites its AoN source record. A book not on AoN gets `record`,
+    a source record built from the book (corpus_source), and `license_sections`,
+    its printed section 15 entries for license_pass; its source link carries no
+    aonid ("Sources.aspx?ID=" leaves game-obj only).
+    """
     with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
         (row,) = [r for r in csv.DictReader(fp, delimiter="\t") if r["code"] == code]
-    assert row["aon_source"] != "not on AoN", f"{code}: no AoN source to cite"
+    if row["aon_source"] in NOT_ON_AON:
+        record, sections = corpus_source(code, corpus_dir, row)
+        return {
+            "source": record["name"],
+            "source_aonid": "",
+            "edition": record["edition"],
+            "printing": row["printing"],
+            "slug": char_replace(record["name"]),
+            "record": record,
+            "license_sections": sections,
+        }
     with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
         source = json.load(fp)
     return {
@@ -59,7 +82,45 @@ def book_meta(code, corpus_dir, data_dir):
         "edition": row["book_edition"],
         "printing": row["printing"],
         "slug": row["aon_source"],
+        "record": None,
+        "license_sections": None,
     }
+
+
+def corpus_source(code, corpus_dir, row):
+    """(source record, [section 15 entry]) for a book not on AoN.
+
+    The title and the license entry are the book's own, from its printed
+    section 15 (every entry after the OGL and SRD ones, as AoN's license
+    sections carry the Core Rulebook line); date and edition are printings.tsv's.
+    """
+    assert row["release_date"], f"{code}: no release_date in printings.tsv"
+    assert row["book_edition"] == "legacy", (
+        f"{code}: built from its OGL section 15, but printings.tsv edition is"
+        f" {row['book_edition']!r}"
+    )
+    with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
+        entries = copyright_entries(fp.read(), code)
+    titles = [title for title, _ in entries]
+    assert len(titles) > 2 and titles[0].startswith("Open Game License"), (code, titles)
+    assert titles[1] == "System Reference Document", (code, titles)
+    record = {
+        "name": titles[-1],
+        "type": "source",
+        "game-obj": "Sources",
+        "corpus": {"book": code, "printing": row["printing"]},
+        "edition": "legacy",
+        "release_date": row["release_date"],
+        "schema_version": 1.0,
+    }
+    sections = [
+        {"name": record["name"], "type": "section", "text": "<br/>".join(t for _, t in entries[2:])}
+    ]
+    game_id_pass_source(record)
+    register_source_name(record["name"])
+    record["license"] = ogl_source_license(record, sections)
+    validate_against_schema(record, "source.schema.json")
+    return record, sections
 
 
 def ledger_names(ledger, code, field):
@@ -559,7 +620,13 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
         md = fp.read()
     review, book_recs = [], []
     written, failures = {}, []
-    options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=False, subtype="creature")
+    options = SimpleNamespace(
+        stdout=False,
+        dryrun=True,
+        skip_schema=False,
+        subtype="creature",
+        license_sections=meta["license_sections"],
+    )
     refs, based = [], []
     blocks = statblocks(md)
     folds = subtier_folds(md, blocks, kind, names)

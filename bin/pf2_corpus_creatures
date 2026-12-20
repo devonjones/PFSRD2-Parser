@@ -4,7 +4,8 @@
 usage: pf2_corpus_creatures -o DATA_DIR --review TSV CODE [CODE ...]
 Writes DATA_DIR/monsters/<book source>/<creature>.json and
 DATA_DIR/hazards/<book source>/<hazard>.json for each block not already in
-pfsrd2-data, and the blocks that need a human to TSV. Prints each failure;
+pfsrd2-data, DATA_DIR/sources/<book source>.json for a book not on AoN, and
+the blocks that need a human to TSV. Prints each failure;
 exits nonzero if any block failed.
 """
 import argparse
@@ -13,6 +14,8 @@ import os
 import sys
 
 from pfsrd2.corpus_creatures import KINDS, book_meta, convert_book, review_kind, write_review
+from pfsrd2.source import write_source
+from universal.files import makedirs
 
 
 def main():
@@ -32,7 +35,10 @@ def main():
     assert args.data, "set --data or source bin/dir.conf"
     failed, review = 0, []
     for code in args.codes:
-        slug = book_meta(code, args.corpus, args.data)["slug"]
+        meta = book_meta(code, args.corpus, args.data)
+        slug = meta["slug"]
+        if meta["record"]:
+            write_source(makedirs(args.output, "sources"), meta["record"])
         for kind, spec in KINDS.items():
             out = os.path.join(args.output, spec.dir, slug)
             failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)

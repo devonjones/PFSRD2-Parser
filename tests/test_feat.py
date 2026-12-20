@@ -1267,7 +1267,9 @@ class TestLicensedBooks:
         for kind in ("ogl", "orc"):
             monkeypatch.setattr(
                 f"pfsrd2.license.get_{kind}_license",
-                lambda sources, kind=kind: built.setdefault(kind, [s["name"] for s in sources])
+                lambda sources, fallback=None, kind=kind: built.setdefault(
+                    kind, [s["name"] for s in sources]
+                )
                 and {"sections": []},
             )
         consolidated = []
@@ -1298,6 +1300,8 @@ class TestLicensedBooks:
 )
 def test_license_pass_licenses(args, licensed, monkeypatch):
     seen = []
-    monkeypatch.setattr("pfsrd2.license.get_ogl_license", lambda sources: seen.append(sources))
+    monkeypatch.setattr(
+        "pfsrd2.license.get_ogl_license", lambda sources, fallback=None: seen.append(sources)
+    )
     license_pass({"sources": [{"name": "Core Rulebook"}]}, *args)
     assert seen == licensed
