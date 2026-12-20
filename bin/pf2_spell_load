@@ -1,20 +1,9 @@
 #!/usr/bin/env python
 import argparse
-import glob
-import json
-import os
 import sys
 
 from pfsrd2.sql import create_db, get_db_path
-from pfsrd2.sql.spells import load_spells
-
-
-def read_spells(output):
-    path = os.path.join(output, "spells")
-    assert os.path.isdir(path), f"JSON Directory doesn't exist: {path}"
-    for f in sorted(glob.glob(os.path.join(path, "**", "*.json"), recursive=True)):
-        with open(f) as fp:
-            yield json.load(fp)
+from pfsrd2.sql.spells import load_spells, read_spell_files
 
 
 def main():
@@ -24,9 +13,8 @@ def main():
     parser.add_argument("-o", "--output", required=True, help="Top level pfsrd2-data directory")
     options = parser.parse_args()
     with create_db(get_db_path("pfsrd2.db")) as conn:
-        count = load_spells(conn.cursor(), read_spells(options.output))
+        count = load_spells(conn.cursor(), read_spell_files(options.output))
         conn.commit()
-    assert count, f"no spells under {options.output}"
     sys.stderr.write(f"{count} spells loaded\n")
 
 

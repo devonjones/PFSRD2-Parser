@@ -1,9 +1,14 @@
+import glob
+import json
+import os
+
+
 def create_spells_table(curs):
     # Only what an edition pass on spell links needs (PFSRD2-Parser-dzgy).
     sql = """
 CREATE TABLE spells (
   aonid INTEGER PRIMARY KEY,
-  edition TEXT NOT NULL,
+  edition TEXT NOT NULL CHECK (edition IN ('legacy', 'remastered')),
   alternate_aonid INTEGER
 )
 """
@@ -32,7 +37,7 @@ def fetch_spell_by_aonid(curs, aonid):
 def spell_row(spell):
     """(aonid, edition, alternate_aonid) for one spell record.
 
-    alternate_aonid is the one Spells alternate of the other edition. A legacy
+    alternate_aonid is the first Spells alternate of the other edition. A legacy
     wish also has a Rituals alternate; it is not a spell, so it is skipped.
     """
     alts = spell.get("alternate_link") or []
@@ -60,7 +65,21 @@ def load_spells(curs, spells):
     for spell in spells:
         row = spell_row(spell)
         assert rows.setdefault(row[0], row) == row, f"aonid {row[0]}: {rows[row[0]]} != {row}"
+    assert rows, "no spells to load"
+    for aonid, edition, alt in rows.values():
+        # The pass follows only legacy -> remastered, so that hop must land.
+        assert (
+            edition != "legacy" or alt is None or rows.get(alt, (0, ""))[1] == "remastered"
+        ), f"legacy spell {aonid}: alternate {alt} is not a loaded remastered spell"
     truncate_spells(curs)
     for row in rows.values():
         insert_spell(curs, *row)
     return len(rows)
+
+
+def read_spell_files(data_dir):
+    path = os.path.join(data_dir, "spells")
+    assert os.path.isdir(path), f"JSON Directory doesn't exist: {path}"
+    for f in sorted(glob.glob(os.path.join(path, "**", "*.json"), recursive=True)):
+        with open(f) as fp:
+            yield json.load(fp)

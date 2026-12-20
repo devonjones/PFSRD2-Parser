@@ -1,7 +1,7 @@
 """A remastered creature's spell-list links move to the remastered spell
 (PFSRD2-Parser-dzgy)."""
 
-import contextlib
+import json
 import sqlite3
 
 import pytest
@@ -9,7 +9,13 @@ import pytest
 import pfsrd2.creatures as creatures
 from pfsrd2.creatures import spell_link_edition_pass
 from pfsrd2.sql import dict_factory
-from pfsrd2.sql.spells import create_spells_table, load_spells, spell_row
+from pfsrd2.sql.spells import create_spells_table, load_spells, read_spell_files, spell_row
+from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
+    _CREATURE,
+    _options,
+    needs_site,
+    store,
+)
 
 HEAL_LEGACY = {
     "name": "heal",
@@ -25,7 +31,7 @@ HEAL = {
 }
 WISH = {
     "name": "wish",
-    "aonid": 365,
+    "aonid": 377,
     "edition": "legacy",
     "alternate_link": [
         {"game-obj": "Rituals", "aonid": 125, "alternate_type": "remastered"},
@@ -34,7 +40,7 @@ WISH = {
 }
 LIGHT = {
     "name": "light",
-    "aonid": 1600,
+    "aonid": 1585,
     "edition": "remastered",
     "alternate_link": [
         {"game-obj": "Spells", "aonid": 171, "alternate_type": "legacy"},
@@ -42,6 +48,7 @@ LIGHT = {
     ],
 }
 SHIELD_LEGACY = {"name": "shield", "aonid": 280, "edition": "legacy"}
+WISH_REMASTERED = {"name": "wish", "aonid": 1592, "edition": "remastered"}
 
 
 @pytest.fixture
@@ -50,9 +57,9 @@ def spell_db(monkeypatch):
     conn.row_factory = dict_factory
     curs = conn.cursor()
     create_spells_table(curs)
-    load_spells(curs, [HEAL_LEGACY, HEAL, WISH, SHIELD_LEGACY])
+    load_spells(curs, [HEAL_LEGACY, HEAL, WISH, WISH_REMASTERED, SHIELD_LEGACY])
     monkeypatch.setattr(creatures, "get_db_path", lambda name: name)
-    monkeypatch.setattr(creatures, "get_db_connection", lambda path: contextlib.nullcontext(conn))
+    monkeypatch.setattr(creatures, "get_db_connection", lambda path: conn)
     return conn
 
 
@@ -72,13 +79,13 @@ def _aonids(struct):
 
 
 def test_spell_row_takes_the_spell_alternate_not_the_ritual():
-    assert spell_row(WISH) == (365, "legacy", 1592)
+    assert spell_row(WISH) == (377, "legacy", 1592)
     assert spell_row(HEAL_LEGACY) == (148, "legacy", 1554)
     assert spell_row(SHIELD_LEGACY) == (280, "legacy", None)
 
 
 def test_a_remastered_spell_may_fold_several_legacy_spells():
-    assert spell_row(LIGHT) == (1600, "remastered", 171)
+    assert spell_row(LIGHT) == (1585, "remastered", 171)
 
 
 def test_a_legacy_spell_with_two_remastered_spells_fails():
@@ -92,12 +99,13 @@ def test_reprint_copies_of_one_aonid_must_agree():
     curs = sqlite3.connect(":memory:").cursor()
     create_spells_table(curs)
     assert load_spells(curs, [HEAL_LEGACY, HEAL_LEGACY, HEAL]) == 2
+    assert curs.execute("SELECT COUNT(*) FROM spells").fetchone() == (2,)
     with pytest.raises(AssertionError, match="aonid 148"):
         load_spells(curs, [HEAL_LEGACY, dict(HEAL_LEGACY, alternate_link=None)])
 
 
 def test_remastered_creature_moves_legacy_links(spell_db):
-    struct = _creature("remastered", _link("heal", 148), _link("wish", 365))
+    struct = _creature("remastered", _link("heal", 148), _link("wish", 377))
     spell_link_edition_pass(struct)
     assert _aonids(struct) == [1554, 1592]
 
@@ -126,3 +134,69 @@ def test_links_outside_spell_lists_are_left_alone(spell_db):
     struct["stat_block"]["abilities"] = [ability]
     spell_link_edition_pass(struct)
     assert ability["links"][0]["aonid"] == 148
+
+
+def test_a_same_edition_alternate_is_ignored():
+    odd = dict(
+        HEAL, alternate_link={"game-obj": "Spells", "aonid": 9, "alternate_type": "remastered"}
+    )
+    assert spell_row(odd) == (1554, "remastered", None)
+
+
+def test_a_reload_replaces_the_table():
+    curs = sqlite3.connect(":memory:").cursor()
+    create_spells_table(curs)
+    load_spells(curs, [HEAL_LEGACY, HEAL])
+    load_spells(curs, [SHIELD_LEGACY])
+    assert curs.execute("SELECT aonid FROM spells").fetchall() == [(280,)]
+
+
+def test_an_empty_load_fails_before_truncating():
+    curs = sqlite3.connect(":memory:").cursor()
+    create_spells_table(curs)
+    load_spells(curs, [SHIELD_LEGACY])
+    with pytest.raises(AssertionError, match="no spells to load"):
+        load_spells(curs, [])
+    assert curs.execute("SELECT COUNT(*) FROM spells").fetchone() == (1,)
+
+
+def test_a_legacy_alternate_must_be_a_loaded_remastered_spell():
+    curs = sqlite3.connect(":memory:").cursor()
+    create_spells_table(curs)
+    with pytest.raises(AssertionError, match="legacy spell 148: alternate 1554"):
+        load_spells(curs, [HEAL_LEGACY])
+
+
+def test_the_table_refuses_an_unknown_edition():
+    curs = sqlite3.connect(":memory:").cursor()
+    create_spells_table(curs)
+    with pytest.raises(sqlite3.IntegrityError):
+        curs.execute("INSERT INTO spells VALUES (1, 'premaster', NULL)")
+
+
+def test_read_spell_files_reads_nested_books(tmp_path):
+    book = tmp_path / "spells" / "player_core"
+    book.mkdir(parents=True)
+    (book / "heal.json").write_text(json.dumps(HEAL))
+    assert list(read_spell_files(str(tmp_path))) == [HEAL]
+    with pytest.raises(AssertionError, match="JSON Directory doesn't exist"):
+        list(read_spell_files(str(tmp_path / "nowhere")))
+
+
+def test_non_spell_links_in_a_spell_list_are_left_alone(spell_db):
+    struct = _creature("remastered", _link("heal", 148))
+    item = {"type": "link", "game-obj": "Equipment", "name": "wand", "alt": "wand", "aonid": 148}
+    find = struct["stat_block"]["offense"]["offensive_actions"][0]["spells"]["spell_list"][0]
+    find["spells"][0]["links"].append(item)
+    spell_link_edition_pass(struct)
+    assert item["aonid"] == 148
+    assert _aonids(struct) == [1554]
+
+
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_parse_creature_runs_the_spell_link_edition_pass(monkeypatch):
+    seen = []
+    monkeypatch.setattr(creatures, "spell_link_edition_pass", seen.append)
+    struct = creatures.parse_creature(str(_CREATURE), _options(True))
+    assert seen == [struct]

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+from contextlib import closing
 from pprint import pprint
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -73,6 +74,7 @@ from universal.universal import (
     source_pass,
     string_with_modifiers,
     string_with_modifiers_from_string_list,
+    test_key_is_value,
     walk,
 )
 from universal.utils import (
@@ -649,14 +651,9 @@ def stub_body_pass(struct):
 
 
 def _spell_list_links(obj):
-    if isinstance(obj, dict):
-        if obj.get("subtype") == "spell":
-            yield from (l for l in obj.get("links", []) if l.get("game-obj") == "Spells")
-        for v in obj.values():
-            yield from _spell_list_links(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _spell_list_links(v)
+    spells = []
+    walk(obj, test_key_is_value("subtype", "spell"), lambda spell, _parent: spells.append(spell))
+    return [l for s in spells for l in s.get("links", []) if l["game-obj"] == "Spells"]
 
 
 def spell_link_edition_pass(struct):
@@ -667,12 +664,12 @@ def spell_link_edition_pass(struct):
     counterpart; a legacy spell without one keeps its link. A legacy creature
     keeps what AoN prints (PFSRD2-Parser-dzgy).
     """
-    if struct.get("edition") != "remastered":
+    if struct["edition"] != "remastered":
         return
-    links = list(_spell_list_links(struct.get("stat_block")))
+    links = _spell_list_links(struct["stat_block"])
     if not links:
         return
-    with get_db_connection(get_db_path("pfsrd2.db")) as conn:
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
         for link in links:
             spell = fetch_spell_by_aonid(curs, link["aonid"])
