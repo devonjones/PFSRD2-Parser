@@ -776,6 +776,7 @@ class TestStealth:
         [
             "The bomb uses Oggvurm’s initiative roll as its Stealth roll",  # PZO90159 p58
             "THE BOMB USES OGGVURM’S INITIATIVE ROLL AS ITS STEALTH ROLL",
+            "The bomb uses Oggvurm's initiative roll as its Stealth roll",
         ],
     )
     def test_a_stealth_with_no_number_is_kept_as_a_note(self, text):
@@ -807,6 +808,7 @@ class TestStealth:
             "uses a initiative roll as its Stealth roll",
             "It ticks. The bomb uses Oggvurm's initiative roll as its Stealth roll",
             "The bomb uses Oggvurm's initiative roll as its Stealth roll.",
+            "uses 10's initiative roll as its Stealth roll",
         ],
     )
     def test_an_unparseable_stealth_fails_loudly(self, text):

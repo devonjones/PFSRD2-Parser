@@ -844,7 +844,6 @@ def _structure_stealth(hazard):
     if not raw:
         return
     stealth = build_object("stat_block_section", "stealth", "Stealth")
-    # Any other wording must parse.
     if not re.search(r"\d", raw) and _PROSE_STEALTH.fullmatch(raw):
         stealth["note"] = raw
         hazard["stealth"] = stealth
