@@ -506,11 +506,13 @@ def hazard_reference_row(code, page, lines, source, index, counts):
     name, level = _COUNT.sub("", titlecase(head[1])), int(head[3].replace("–", "-"))
     cites = parse_citations(lines[1])
     # the book's own page first: "*Pathfinder Core Rulebook* 522 (see page
-    # 12)" is the hazard this book prints on page 12, built from the CRB's
-    for group in ([c for c in cites if c[0] is None], cites):
-        at_page, base = _hazards_at(group, name, level, source, index)
-        if len(base) == 1:
-            break
+    # 12)" is the hazard this book prints on page 12, built from the CRB's.
+    # It must print it by name: a lone hazard of that level is not enough there
+    own = [c for c in cites if c[0] is None]
+    at_page, base = _hazards_at(own, name, level, source, index)
+    base = [rec for rec in base if rec["name"].lower() == name.lower()]
+    if len(base) != 1:
+        at_page, base = _hazards_at(cites, name, level, source, index)
     delta = any(not _RESTATED_STEALTH.match(line) for line in lines[2:])
     counts[f"hazard-reference-{'delta' if delta else 'plain'}"] += 1
     if len(base) != 1:
