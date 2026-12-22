@@ -13,6 +13,7 @@ import json
 import multiprocessing
 import os
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
@@ -24,7 +25,7 @@ BLOG_SIZE = (1200, 2000)
 CANDIDATES = 25  # originals verified per blog image
 MIN_INLIERS = 6
 _RATIO = 0.8  # Lowe's ratio test
-_CHUNK = 16384  # descriptors per block: keeps each product in cache
+_CHUNK = 16384  # descriptors per block
 _ART_FOLDERS = (
     "Ancestries",
     "Archetypes",
@@ -32,7 +33,6 @@ _ART_FOLDERS = (
     "Class",
     "Classes",
     "Deities",
-    "Equipment",
     "Monsters",
     "NPCs",
     "Shields",
@@ -40,14 +40,20 @@ _ART_FOLDERS = (
     "Treasure",
     "Weapons",
 )
+_OTHER_FOLDERS = ("Actions", "Icons", "Rules")  # icons and rules diagrams
 
 
 def originals(images_dir):
     """Paths, relative to images_dir, of the AoN files that are art: not icons,
     logos or the Sidebar_* heading glyphs."""
+    folders = {e.name for e in os.scandir(images_dir) if e.is_dir()}
+    unknown = folders.difference(_ART_FOLDERS, _OTHER_FOLDERS)
+    assert not unknown, f"are these folders of {images_dir} art? {sorted(unknown)}"
     found = []
     for folder in _ART_FOLDERS:
-        found += glob.glob(os.path.join(glob.escape(images_dir), folder, "*"))
+        files = glob.glob(os.path.join(glob.escape(images_dir), folder, "*"))
+        assert files, f"no images in {images_dir}/{folder}"
+        found += files
     names = (os.path.relpath(p, images_dir) for p in found)
     return sorted(n for n in names if not os.path.basename(n).startswith("Sidebar_"))
 
@@ -192,7 +198,44 @@ def _match_file(item):
     return sha256, _index.match(features(gray(path), BLOG_SIZE))
 
 
-def run(data_dir, images_dir, out_path, workers, limit=None, log=print):
+def _workers(count, initializer, *args):
+    # Not fork: it can deadlock once OpenCV or numpy has started threads. Not
+    # multiprocessing.Pool: it waits forever for a worker that was killed.
+    context = multiprocessing.get_context("forkserver")
+    return ProcessPoolExecutor(count, context, initializer, args)
+
+
+def _build_index(images_dir, workers):
+    names = originals(images_dir)
+    paths = [os.path.join(images_dir, n) for n in names]
+    with _workers(workers, cv2.setNumThreads, 1) as pool:
+        return Index.build(names, pool.map(_original_features, paths, chunksize=16))
+
+
+def _match_all(todo, index, out_path, workers, log):
+    shared = f"{out_path}.descriptors.npy"
+    try:
+        np.save(shared, index.descriptors)
+        args = (shared, index.names, index.points, index.frames, index.starts)
+        with _workers(workers, _load_index, *args) as pool, open(out_path, "a") as fp:
+            for n, (sha256, matches) in enumerate(pool.map(_match_file, todo), 1):
+                fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
+                fp.flush()
+                if n % 100 == 0:
+                    log(f"{n}/{len(todo)}")
+    finally:
+        if os.path.exists(shared):
+            os.remove(shared)
+
+
+def _done(out_path):
+    if not os.path.exists(out_path):
+        return set()
+    with open(out_path) as fp:
+        return {json.loads(line)["sha256"] for line in fp}
+
+
+def run(data_dir, images_dir, out_path, workers, *, limit=None, log=print):
     """bin/pf2_blog_match: match every sidecar's image, once per sha256, against the
     originals under images_dir, appending one JSON line per image to out_path. Images
     already there are skipped. Returns how many are left, which only limit makes nonzero."""
@@ -201,36 +244,12 @@ def run(data_dir, images_dir, out_path, workers, limit=None, log=print):
         for path, s in sidecars(data_dir)
     }
     assert blog, f"no blog_images sidecars under {data_dir}"
-    names = originals(images_dir)
-    assert names, f"no originals under {images_dir}"
     with exclusive(out_path):
-        done = set()
-        if os.path.exists(out_path):
-            with open(out_path) as fp:
-                done = {json.loads(line)["sha256"] for line in fp}
-        left = sorted(blog.keys() - done)
+        left = sorted(blog.keys() - _done(out_path))
         todo = [(sha256, blog[sha256]) for sha256 in left[:limit]]
-        log(
-            f"{len(names)} originals, {len(blog)} blog images, {len(done)} done, {len(todo)} to match"
-        )
+        log(f"{len(blog)} blog images, {len(blog) - len(left)} done, {len(todo)} to match")
         if todo:
-            _match_all(todo, images_dir, names, out_path, workers, log)
+            index = _build_index(images_dir, workers)
+            log(f"{len(index.names)} originals")
+            _match_all(todo, index, out_path, workers, log)
     return len(left) - len(todo)
-
-
-def _match_all(todo, images_dir, names, out_path, workers, log):
-    # not fork: it can deadlock once OpenCV or numpy has started threads
-    context = multiprocessing.get_context("forkserver")
-    with context.Pool(workers, cv2.setNumThreads, (1,)) as pool:
-        paths = [os.path.join(images_dir, n) for n in names]
-        index = Index.build(names, pool.map(_original_features, paths, 16))
-    shared = f"{out_path}.descriptors.npy"
-    np.save(shared, index.descriptors)
-    args = (shared, names, index.points, index.frames, index.starts)
-    with context.Pool(workers, _load_index, args) as pool, open(out_path, "a") as fp:
-        for n, (sha256, matches) in enumerate(pool.imap_unordered(_match_file, todo), 1):
-            fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
-            fp.flush()
-            if n % 100 == 0:
-                log(f"{n}/{len(todo)}")
-    os.remove(shared)

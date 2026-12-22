@@ -1,5 +1,7 @@
 import json
 import os
+import runpy
+from concurrent.futures.process import BrokenProcessPool
 
 import pytest
 
@@ -44,12 +46,12 @@ def test_a_rescaled_crop_finds_its_original_and_records_the_transform(index):
 
 def test_the_transform_is_in_the_files_own_pixels():
     big = cv2.resize(_art(1), (1600, 1600))  # larger than ORIGINAL_SIZE
-    page = np.full((3000, 3000), 255, np.uint8)  # larger than BLOG_SIZE
-    page[500:2100, 900:2500] = big
+    page = np.full((2000, 2000), 255, np.uint8)  # larger than BLOG_SIZE, by another factor
+    page[300:1900, 200:1800] = big
     (match,) = _match(Index.build(["b"], [features(big, ORIGINAL_SIZE)]), page)
     (a, _, x), (_, d, y) = match["transform"]
     assert [a, d] == pytest.approx([1, 1], abs=0.02)
-    assert [x, y] == pytest.approx([900, 500], abs=10)
+    assert [x, y] == pytest.approx([200, 300], abs=10)
 
 
 def test_a_composite_finds_every_original(index):
@@ -58,7 +60,13 @@ def test_a_composite_finds_every_original(index):
     page[700:900, 800:1000] = cv2.resize(_art(4), (200, 200))
     matches = _match(index, page)
     assert {m["original"] for m in matches} == {"a", "e"}
-    assert [m["inliers"] for m in matches] == sorted((m["inliers"] for m in matches), reverse=True)
+
+
+def test_matches_come_strongest_first(index, monkeypatch):
+    page = np.hstack([_art(0), cv2.resize(_art(4)[:200, :200], (400, 400))])
+    for order in ([0, 4], [4, 0]):
+        monkeypatch.setattr(index, "candidates", lambda _, order=order: order)
+        assert [m["original"] for m in _match(index, page)] == ["a", "e"]
 
 
 @pytest.mark.parametrize("image", [_art(50), np.full((300, 300), 255, np.uint8)])
@@ -100,18 +108,38 @@ def _pair(place, copies=1, source=lambda p: p):
 
 
 def test_verify_needs_distinct_points_clear_matches_and_a_sane_scale():
-    assert _pair(lambda p: p)["inliers"] == 30
+    whole = _pair(lambda p: p)
+    assert (whole["inliers"], whole["matched"]) == (30, 30)
     assert _pair(lambda p: p, copies=2) is None  # every feature has two equal matches
     assert _pair(lambda p: (200, 200)) is None
     assert _pair(lambda p: p, source=lambda p: (200, 200)) is None
     two = lambda p: (100 if p[0] < 200 else 300, 100)  # noqa: E731
     assert _pair(two, source=two) is None  # any two points fit some transform
     assert _pair(lambda p: p * 50) is None
+    assert _pair(lambda p: p * 0.02) is None
 
 
-def test_sixteen_bit_images_are_read_as_eight(tmp_path):
-    cv2.imwrite(str(tmp_path / "a.png"), np.full((4, 4), 65535, np.uint16))
-    assert blog_match.gray(str(tmp_path / "a.png")).tolist() == [[255] * 4] * 4
+def test_features_keeps_at_most_the_count_asked_for():
+    points, descriptors, _ = features(_art(1), (640, 50))
+    assert len(points) == len(descriptors) == 50
+
+
+@pytest.mark.parametrize(
+    "pixel, grey",
+    [(np.uint16(0x4000), 63), (np.uint8([255, 0, 0]), 29), (np.uint8([0, 0, 255]), 76)],
+)
+def test_gray_reads_sixteen_bit_and_colour_images(tmp_path, pixel, grey):
+    cv2.imwrite(str(tmp_path / "a.png"), np.full((4, 4, *pixel.shape), pixel))
+    assert blog_match.gray(str(tmp_path / "a.png")).tolist() == [[grey] * 4] * 4
+
+
+def test_gray_refuses_what_it_cannot_read(tmp_path):
+    (tmp_path / "a.png").write_text("not an image")
+    with pytest.raises(AssertionError, match="unreadable image"):
+        blog_match.gray(str(tmp_path / "a.png"))
+    cv2.imwrite(str(tmp_path / "a.tiff"), np.zeros((4, 4), np.float32))
+    with pytest.raises(AssertionError, match="float32 pixels"):
+        blog_match.gray(str(tmp_path / "a.tiff"))
 
 
 def test_transparency_is_flattened_onto_white(tmp_path):
@@ -123,10 +151,11 @@ def test_transparency_is_flattened_onto_white(tmp_path):
 
 
 @pytest.fixture
-def folders(tmp_path):
+def folders(tmp_path, monkeypatch):
     """(data_dir, images_dir, out_path) with one original, a, and blog images x (a) and y (not)."""
+    monkeypatch.setattr(blog_match, "_ART_FOLDERS", ("Monsters",))
     images, blog = tmp_path / "Images", tmp_path / "data" / "blog_images" / "2024" / "post"
-    for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Logos/a.png"):
+    for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Icons/a.png"):
         (images / name).parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(images / name), _art(0))
     blog.mkdir(parents=True)
@@ -161,9 +190,40 @@ def test_run_refuses_a_second_run_on_the_same_output(folders):
         _run(folders)
 
 
-@pytest.mark.parametrize("which, message", [(0, "no blog_images sidecars"), (1, "no originals")])
-def test_run_needs_both_sides(folders, tmp_path, which, message):
-    broken = list(folders)
-    broken[which] = str(tmp_path / "empty")
-    with pytest.raises(AssertionError, match=message):
-        _run(broken)
+def test_run_needs_sidecars(folders, tmp_path):
+    with pytest.raises(AssertionError, match="no blog_images sidecars"):
+        _run((str(tmp_path / "empty"), *folders[1:]))
+
+
+def test_every_art_folder_must_have_images_and_every_folder_be_known(folders, monkeypatch):
+    os.mkdir(os.path.join(folders[1], "Vehicles"))
+    with pytest.raises(AssertionError, match="Vehicles"):
+        _run(folders)
+    monkeypatch.setattr(blog_match, "_ART_FOLDERS", ("Monsters", "Vehicles"))
+    with pytest.raises(AssertionError, match="no images in .*Vehicles"):
+        _run(folders)
+
+
+def _die(_):
+    os._exit(1)
+
+
+def test_a_killed_worker_stops_the_run_and_leaves_no_index_behind(folders, monkeypatch):
+    monkeypatch.setattr(blog_match, "_match_file", _die)
+    with pytest.raises(BrokenProcessPool):
+        _run(folders)
+    assert not os.path.exists(folders[2] + ".descriptors.npy")
+
+
+@pytest.mark.parametrize("args, limit, left, status", [([], None, 0, 0), (["5"], 5, 2, 3)])
+def test_the_command_passes_its_arguments_and_reports_what_is_left(
+    monkeypatch, args, limit, left, status
+):
+    calls = []
+    monkeypatch.setattr(blog_match, "run", lambda *a, **k: calls.append((a, k["limit"])) or left)
+    monkeypatch.setenv("PF2_DATA_DIR", "/data")
+    monkeypatch.setenv("PF2_WEB_DIR", "/web")
+    monkeypatch.setattr("sys.argv", ["pf2_blog_match", "out", "4", *args])
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_blog_match")
+    assert runpy.run_path(script)["main"]() == status
+    assert calls == [(("/data", "/web/Images", "out", 4), limit)]
