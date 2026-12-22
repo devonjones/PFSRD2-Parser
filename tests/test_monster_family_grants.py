@@ -257,3 +257,22 @@ def test_a_family_with_no_template_changes_grants_nothing():
     _consolidate_creation_changes(struct)
     _attach_grant_changes(struct)
     assert "changes" not in struct["monster_family"]
+
+
+def test_a_listed_section_is_granted_without_a_grant_sentence(capsys):
+    section = _section("Graveknight Abilities", [_ability("Ruinous Weapons", "...")])
+    section["text"] = "A graveknight gains the graveknight and undead traits. <b>Ruinous</b>"
+    struct = _template_family(section)
+    struct["monster_family"]["name"] = "Graveknight"
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    _, grant = struct["monster_family"]["changes"]
+    assert grant["text"] == "Graveknight Abilities"
+    assert (
+        grant["effects"][0]["source"] == "$.sections[?(@.name=='Graveknight Abilities')].abilities"
+    )
+    assert capsys.readouterr().err == ""
+    # the same wording in another family stays ungranted
+    struct = _template_family(section)
+    _consolidate_creation_changes(struct)
+    assert len(struct["monster_family"]["changes"]) == 1

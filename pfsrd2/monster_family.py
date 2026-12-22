@@ -471,6 +471,17 @@ _CHOICE = re.compile(r"\b(?:select|substitut\w*|one of these)\b", re.IGNORECASE)
 _TIER = re.compile(r"\badditional\b[^.]*\babilities\b", re.IGNORECASE)
 
 
+# Sections that grant outright without a grant sentence of their own. Each was
+# read by a person: add one only with the reason.
+_GRANTED_WITHOUT_A_GRANT_SENTENCE = {
+    # The next section, Alternate Graveknight Abilities, says "the abilities
+    # listed above are standard for a graveknight" (Monster Core)
+    ("Graveknight", "Graveknight Abilities"),
+    # "Each harrowkin ... has the following shared abilities" (Pathfinder #192)
+    ("Harrowkin", "Harrowkin Abilities"),
+}
+
+
 def _grant_skip_reason(intro):
     """None if this ability section's intro grants its abilities outright."""
     grant = GRANTS_ABILITIES.search(intro)
@@ -492,13 +503,15 @@ def _grant_section_change(family, section, subtype_change, all_changes):
     wording shows up instead of silently granting nothing.
     """
     intro = f"{section['name']} {get_text(BeautifulSoup(section.get('text', '').split('<b')[0], 'html.parser'))}"
-    reason = _grant_skip_reason(intro)
+    listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
+    reason = None if listed else _grant_skip_reason(intro)
     if reason is None:
-        sentence = GRANTS_ABILITIES.search(intro)
-        start = intro.rfind(". ", 0, sentence.start()) + 1
-        end = intro.find(".", sentence.end())
         change = copy.deepcopy({k: v for k, v in subtype_change.items() if k != "links"})
-        change["text"] = intro[start : end + 1 if end >= 0 else None].strip()
+        if not listed:
+            sentence = GRANTS_ABILITIES.search(intro)
+            start = intro.rfind(". ", 0, sentence.start()) + 1
+            end = intro.find(".", sentence.end())
+            change["text"] = intro[start : end + 1 if end >= 0 else None].strip()
         all_changes.append(change)
         return True
     if "Abilities" in section["name"]:
