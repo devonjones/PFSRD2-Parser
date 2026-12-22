@@ -208,6 +208,15 @@ def test_every_art_folder_must_have_images_and_every_folder_be_known(folders, mo
         _run(folders)
 
 
+def test_a_run_that_fails_part_way_keeps_what_it_finished(folders):
+    with open(os.path.join(folders[0], "blog_images/2024/post/y.png"), "w") as fp:
+        fp.write("not an image")
+    with pytest.raises(AssertionError, match="unreadable image"):
+        _run(folders)
+    with open(folders[2]) as fp:
+        assert [json.loads(line)["sha256"] for line in fp] == ["x"]
+
+
 def _die(_):
     os._exit(1)
 
