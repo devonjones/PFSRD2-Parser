@@ -733,7 +733,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 struct = spec.parse(html, options)
                 struct["name"] = corpus_name(struct["name"], names) + suffix
                 identity_pass(struct, aliases, counts)
-            except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
+            except (
+                Exception
+            ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
                 failures.append((name, _traceback(e)))
                 continue
             slug = _slug(struct["name"])

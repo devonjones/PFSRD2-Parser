@@ -424,9 +424,9 @@ def adjustments_for(words, ruled, edition, index, base=None):
         out.append(_template(" ".join(other), edition, index))
     elif other:  # unruled: must be description, never a silently dropped template
         unknown = _undescribed(other, _family(base))
-        assert not unknown, (
-            f"unruled words before the base, neither description nor adjustment: {unknown}"
-        )
+        assert (
+            not unknown
+        ), f"unruled words before the base, neither description nor adjustment: {unknown}"
     return list(reversed(out))  # printed outermost-first; the schema wants innermost first
 
 
@@ -517,9 +517,9 @@ def _inner_base(phrase, recs, book, page):
     if not found:
         return None, None
     best = found[max(found)]
-    assert len(best) == 1, (
-        f"{phrase!r} names {[r['name'] for r, _ in best.values()]} equally near {book} {page}"
-    )
+    assert (
+        len(best) == 1
+    ), f"{phrase!r} names {[r['name'] for r, _ in best.values()]} equally near {book} {page}"
     return next(iter(best.values()))
 
 
@@ -561,9 +561,9 @@ def _in_book_block(ctx, citations, index):
     found = list(found.values())
     if not found:
         return None
-    assert len(found) == 1, (
-        f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
-    )
+    assert (
+        len(found) == 1
+    ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
     page, rec = found[0]
     return ctx["source"], page, rec, []
 
