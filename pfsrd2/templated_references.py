@@ -59,7 +59,8 @@ def parse_citations(text):
     for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
         if m[1] is not None:
             label, run = _volume_outside(m[1].strip(), m[2])
-            pages = _pages(run)
+            label, lead = _adjustments_page_inside(label)
+            pages = lead + _pages(run)
             if not pages:
                 label, _, tail = label.rpartition(" ")
                 assert tail.isdigit(), f"citation with no page: {m[0]!r}"
@@ -82,6 +83,21 @@ def _volume_outside(label, run):
     if m and find_source_name_for_label(f"{label} {m[1]}") is not None:
         return f"{label} {m[1]}", m[2]
     return label, run
+
+
+def _adjustments_page_inside(label):
+    """(label, [6]) when the italics run over page 6, the elite and weak
+    adjustments page: "*Pathfinder Bestiary 6*, 201" is Bestiary pages 6 and
+    201 (pfsrd2-zts0). Only when the label with the 6 is no registered book
+    and the label without it is; else (label, [])."""
+    head, _, tail = label.rpartition(" ")
+    if (
+        tail == "6"
+        and find_source_name_for_label(label) is None
+        and find_source_name_for_label(head)
+    ):
+        return head, [6]
+    return label, []
 
 
 def _pages(run):

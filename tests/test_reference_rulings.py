@@ -604,3 +604,55 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
 
     (tmp_path / "data" / "templated_references" / "wave0.jsonl").write_text('{"cut')
     assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
+
+
+# italics run over page 6, the elite and weak adjustments page (pfsrd2-zts0)
+_CROCODILE = ("ELITE CROCODILE CREATURE 3", "*Pathfinder Bestiary 6*, 67")
+
+
+@pytest.mark.parametrize(
+    "cite, want",
+    [
+        ("*Pathfinder Bestiary 6*, 201", [("Pathfinder Bestiary", [6, 201])]),
+        ("*Pathfinder Bestiary* 6, 67", [("Pathfinder Bestiary", [6, 67])]),
+        ("*Pathfinder Bestiary 2*, 50", [("Pathfinder Bestiary 2", [50])]),
+        ("*Pathfinder Bestiary 2* 6, 50", [("Pathfinder Bestiary 2", [6, 50])]),
+        ("*Pathfinder Bestiary 7*, 201", [("Pathfinder Bestiary 7", [201])]),
+        ("*Gnome Ghost Stories 6*, 3", [("Gnome Ghost Stories 6", [3])]),
+    ],
+)
+def test_page_six_inside_the_italics_is_a_page(cite, want):
+    assert tr.parse_citations(cite) == want
+
+
+def test_a_page_six_cite_resolves_the_base_on_the_cited_page():
+    index = _index(
+        _creature("Crocodile", "c" * 32, 67), _creature("Crocodile", "d" * 32, 5, "Bestiary 2")
+    )
+    ref = _one(*_CROCODILE, index)
+    assert ref["base"]["game-id"] == "c" * 32 and "inferred" not in ref["base"]
+    assert ref["cited_label"] == _CROCODILE[1]  # as printed
+
+
+def test_a_page_six_cite_resolves_on_the_full_block_path_too():
+    cites = tr.parse_citations("*Pathfinder Bestiary 6*, 169")
+    found, _ = tr.find_base("ghast", cites, "Battlecry!", _index(_creature("Ghast", "g" * 32, 169)))
+    assert found[2]["game-id"] == "g" * 32
+
+
+def test_a_registered_book_ending_in_six_keeps_its_name(monkeypatch):
+    real = tr.find_source_name_for_label
+    monkeypatch.setattr(
+        tr,
+        "find_source_name_for_label",
+        lambda lb: "B6" if lb == "Pathfinder Bestiary 6" else real(lb),
+    )
+    assert tr.parse_citations("*Pathfinder Bestiary 6*, 201") == [("Pathfinder Bestiary 6", [201])]
+
+
+@pytest.mark.parametrize("label", ["Pathfinder Bestiary 6", "Bestiary 6"])
+def test_no_bestiary_6_is_registered(label):
+    # PF2 has no Bestiary 6, so the page-6 rule reads these labels as page 6.
+    # If PF1's real Bestiary 6 is registered, the rule would stop firing for the
+    # PF2 books that print the overrun: guard them before registering it.
+    assert tr.find_source_name_for_label(label) is None
