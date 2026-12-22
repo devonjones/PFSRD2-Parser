@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from pfsrd2.change_extraction import (
     parse_adjustments_table,
     parse_change,
 )
-from pfsrd2.enrichment.change_extractor import name_filter
+from pfsrd2.enrichment.change_extractor import GRANTS_ABILITIES, choice_bounds, name_filter
 from pfsrd2.enrichment.level_scaling import level_scaling_effects_pass
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -430,6 +431,8 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
+            if all_changes and _grant_section_change(mf["name"], section, change, all_changes):
+                subtype["_granted"] = True
         # Recurse into subsections
         child_subtypes = []
         for sub in section.get("sections", []):
@@ -459,6 +462,48 @@ def _consolidate_creation_changes(struct):
         mf["changes"] = all_changes
     if subtypes:
         mf["subtypes"] = subtypes
+
+
+# "Any creature under a nosferatu's thrall gains the following abilities" grants
+# them to another creature, not to the one the family is applied to.
+_OTHER_TARGET = re.compile(r"\bany creature\b[^.]*$", re.IGNORECASE)
+_CHOICE = re.compile(r"\b(?:select|substitut\w*|one of these)\b", re.IGNORECASE)
+_TIER = re.compile(r"\badditional\b[^.]*\babilities\b", re.IGNORECASE)
+
+
+def _grant_skip_reason(intro):
+    """None if this ability section's intro grants its abilities outright."""
+    grant = GRANTS_ABILITIES.search(intro)
+    if grant:
+        return "other target" if _OTHER_TARGET.search(intro[: grant.start()]) else None
+    if choice_bounds(intro) is not None or _CHOICE.search(intro):
+        return "choice list"
+    if _TIER.search(intro):
+        return "optional tier"
+    return "no grant sentence"
+
+
+def _grant_section_change(family, section, subtype_change, all_changes):
+    """Add a section's abilities to a template family's changes if it grants them.
+
+    The engine applies only the family's changes, never its subtypes, so a
+    section saying "All ghosts gain the following abilities." granted nothing
+    (521Studios-g8mx). Skipped "<X> Abilities" sections are logged, so a new
+    wording shows up instead of silently granting nothing.
+    """
+    intro = f"{section['name']} {get_text(BeautifulSoup(section.get('text', '').split('<b')[0], 'html.parser'))}"
+    reason = _grant_skip_reason(intro)
+    if reason is None:
+        sentence = GRANTS_ABILITIES.search(intro)
+        start = intro.rfind(". ", 0, sentence.start()) + 1
+        end = intro.find(".", sentence.end())
+        change = copy.deepcopy({k: v for k, v in subtype_change.items() if k != "links"})
+        change["text"] = intro[start : end + 1 if end >= 0 else None].strip()
+        all_changes.append(change)
+        return True
+    if "Abilities" in section["name"]:
+        sys.stderr.write(f"{family}: not granted ({reason}): {section['name'][:60]}\n")
+    return False
 
 
 def _markdown_pass(struct):
@@ -711,16 +756,28 @@ def _grant_change(ability):
 
 
 def _attach_grant_changes(struct):
-    """Append each subtype's held grant changes to its changes."""
+    """Append each subtype's held grant changes to its changes.
+
+    A section the family grants outright also hands them to the family's own
+    changes, the only ones the engine applies.
+    """
+    mf = struct["monster_family"]
 
     def _attach(subtypes):
         for subtype in subtypes:
+            granted = subtype.pop("_granted", False)
             if "_grants" in subtype:
-                subtype.setdefault("changes", []).extend(subtype.pop("_grants"))
+                grants = subtype.pop("_grants")
+                subtype.setdefault("changes", []).extend(grants)
+                if granted:
+                    mf["changes"].extend(copy.deepcopy(grants))
             _attach(subtype.get("subtypes", []))
 
     _attach(struct["monster_family"].get("subtypes", []))
-    assert "_grants" not in json.dumps(struct), f"{struct['name']}: a grant line was not attached"
+    leftover = json.dumps(struct)
+    assert (
+        "_grants" not in leftover and "_granted" not in leftover
+    ), f"{struct['name']}: a grant line was not attached"
 
 
 def _extract_abilities_from_bs(bs):

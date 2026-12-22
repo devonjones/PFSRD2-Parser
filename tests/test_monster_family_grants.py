@@ -11,6 +11,7 @@ from pfsrd2.monster_family import (
     _attach_grant_changes,
     _consolidate_creation_changes,
     _grant_change,
+    _grant_skip_reason,
     _lift_stat_line_grants,
 )
 
@@ -24,7 +25,7 @@ def _section(name, abilities, sections=()):
 
 
 def _family(*sections):
-    return {"name": "Lich", "sections": list(sections), "monster_family": {}}
+    return {"name": "Lich", "sections": list(sections), "monster_family": {"name": "Lich"}}
 
 
 def _effects(change):
@@ -188,3 +189,71 @@ def test_a_singular_weakness_list_becomes_weakness_items():
 def test_an_immunity_with_a_value_fails_loudly():
     with pytest.raises(AssertionError):
         _grant_change(_ability("Immunities", "fire 5"))
+
+
+@pytest.mark.parametrize(
+    "intro, reason",
+    [
+        ("Ghost Abilities All ghosts gain the following abilities.", None),
+        ("Lich Abilities A lich gains the following abilities.", None),
+        ("It retains its spellcasting, and gains the abilities listed below.", None),
+        ("Any creature under a nosferatu's thrall gains the following abilities.", "other target"),
+        ("Special Abilities Select one or two of the following abilities.", "choice list"),
+        ("You can create a more unusual lich by substituting any one of these.", "choice list"),
+        (
+            "Powerful vampires gain additional vampire abilities, as detailed below.",
+            "optional tier",
+        ),
+        ("Zombies may gain the following abilities.", "no grant sentence"),
+        ("A graveknight gains the graveknight and undead traits.", "no grant sentence"),
+    ],
+)
+def test_only_an_outright_grant_sentence_grants_a_section(intro, reason):
+    assert _grant_skip_reason(intro) == reason
+
+
+def _template_family(*sections):
+    struct = _family(*sections)
+    struct["sections"].insert(
+        0, {"name": "Creating a Lich", "text": "", "sections": [], "changes": [{"text": "x"}]}
+    )
+    return struct
+
+
+def test_a_granting_section_reaches_the_family_changes_once_with_its_grants(capsys):
+    granted = _section(
+        "Lich Abilities", [_ability("Drain Soul Cage", "..."), _ability("Immunities", "poison")]
+    )
+    granted["text"] = (
+        "A lich gains the undead trait. A lich gains the following abilities. <b>Drain</b>"
+    )
+    pool = _section("Alternate Lich Abilities", [_ability("Blasphemous Utterances", "...")])
+    pool["text"] = "Substitute any one of the following abilities."
+    struct = _template_family(granted, pool)
+    _lift_stat_line_grants(struct)
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    changes = struct["monster_family"]["changes"]
+    assert [c["text"] for c in changes] == [
+        "x",
+        "A lich gains the following abilities.",
+        "<b>Immunities</b> poison",
+    ]
+    (add,) = changes[1]["effects"]
+    assert add["source"] == "$.sections[?(@.name=='Lich Abilities')].abilities"
+    assert "_granted" not in str(struct)
+    assert capsys.readouterr().err == "Lich: not granted (choice list): Alternate Lich Abilities\n"
+    # the subtypes are unchanged: still one per section, each with its own change
+    subtypes = struct["monster_family"]["subtypes"]
+    assert [len(st["changes"]) for st in subtypes] == [2, 1]
+
+
+def test_a_family_with_no_template_changes_grants_nothing():
+    # Dragon families print "They gain the following ability: Change Shape",
+    # but a family that is not a template has no changes for the engine to apply
+    section = _section("Shape-Changing Dragons", [_ability("Change Shape", "...")])
+    section["text"] = "Some dragons can take humanoid forms. They gain the following ability:"
+    struct = _family(section)
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    assert "changes" not in struct["monster_family"]
