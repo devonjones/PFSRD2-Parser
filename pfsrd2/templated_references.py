@@ -607,9 +607,10 @@ def build_reference(raw, shape, ctx, index, own=None):
     phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
-    assert (
-        found or "ruled_base" not in ctx
-    ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} names no record"
+    if "ruled_base" in ctx:  # only the cited pages or books, never a fallback
+        assert (
+            found and not inferred and found[1] is not None
+        ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} is not in a cited book"
     if not found and own is not None and not raw["descriptor"]:
         found = _in_book_block(ctx, raw["citations"], own)
     base_rec = None
@@ -707,11 +708,14 @@ def ledger_reference_bases(ledger, code):
     page holds no record of its printed name ("MAJORDOMO CREATURE 4 /
     *Pathfinder Bestiary* 289" is the Shadow there; pfsrd2-1yr). The ruled name
     is then looked up on the cited pages like a printed one."""
-    return {
-        e["creature"]: e["aon"]
-        for e in ledger["entries"]
-        if e["book"] == code and e["field"] == "reference.base"
-    }
+    out = {}
+    for e in ledger["entries"]:
+        if e["book"] == code and e["field"] == "reference.base":
+            assert (
+                e["creature"] not in out
+            ), f"{code}: two reference.base rulings for {e['creature']!r}"
+            out[e["creature"]] = e["aon"]
+    return out
 
 
 def rule_base(ctx, raw, ruled_bases, used):
@@ -731,7 +735,7 @@ def assert_bases_used(code, ruled_bases, used):
     assert not stale, f"{code}: ledgered reference bases match no reference block: {stale}"
 
 
-def book_blocks(code, md, ctx_base, index, seen=None, ruled_bases=None):
+def book_blocks(code, md, ctx_base, index, seen=None, *, ruled_bases=None):
     """Records for every reference block in one book's markdown. ruled_bases:
     ledger_reference_bases for the book."""
 
@@ -912,7 +916,7 @@ def generate(corpus_dir, data_dir, ledger, divergences):
             md = fp.read()
         seen = {}  # occurrence counts are per page and name, across shapes
         records += book_blocks(
-            code, md, ctx, index, seen, ledger_reference_bases(divergences, code)
+            code, md, ctx, index, seen, ruled_bases=ledger_reference_bases(divergences, code)
         )
         records += book_prose(code, md, ctx, ledger, index, seen)
         records += book_encounters(code, md, ctx, index, seen)

@@ -384,7 +384,7 @@ def test_a_ledgered_base_never_replaces_a_printed_descriptor():
 
 
 def test_a_ledgered_base_that_names_no_record_fails():
-    with pytest.raises(AssertionError, match="names no record"):
+    with pytest.raises(AssertionError, match="not in a cited book"):
         _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadwo"})
 
 
@@ -393,3 +393,46 @@ def test_a_ledger_entry_that_matches_no_block_fails(monkeypatch):
         _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadow", "Butler": "Shadow"})
     with pytest.raises(AssertionError, match="match no reference block"):
         _majordomo(monkeypatch, [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}])
+
+
+def test_two_rulings_for_one_reference_fail():
+    ledger = {"entries": [_MAJORDOMO, {**_MAJORDOMO, "aon": "Greater Shadow"}]}
+    with pytest.raises(AssertionError, match="two reference.base rulings"):
+        ledger_reference_bases(ledger, "PZO99999")
+
+
+def test_a_ledgered_base_outside_the_cited_books_fails():
+    # Shadow is only in Bestiary 2: a unique-name fallback is not the cited book
+    elsewhere = Index(
+        [_creature("Shadow", "s" * 32, 50, book="Bestiary 2")],
+        [],
+        [*_SOURCES, {"name": "Bestiary 2", "aonid": 4}],
+    )
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, elsewhere, ruled_bases={"Majordomo": "Shadow"})
+
+
+def test_a_ruled_block_that_fails_keeps_its_own_error(monkeypatch):
+    def broken(*args):
+        raise ValueError("bad header")
+
+    monkeypatch.setattr(cc, "_reference_ctx", broken)
+    out, failures = _majordomo(monkeypatch, [_MAJORDOMO])
+    assert out == [] and [n for n, _ in failures] == ["Majordomo"]
+    assert "bad header" in failures[0][1]
+
+
+def test_generate_applies_the_ledgered_base(tmp_path, monkeypatch):
+    import pfsrd2.templated_references as tr
+
+    book = tmp_path / "PZO99999"
+    book.mkdir()
+    (book / "PZO99999.md").write_text(_ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289"))
+    (tmp_path / "printings.tsv").write_text(
+        "code\taon_source\tbook_edition\tprinting\nPZO99999\tnot on AoN\tlegacy\tFirst\n"
+    )
+    shadows = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    monkeypatch.setattr(tr, "load_index", lambda data_dir: shadows)
+    records, _ = tr.generate(str(tmp_path), "unused", [], {"entries": [_MAJORDOMO]})
+    assert [r["base"].get("game-id") for r in records] == ["s" * 32]

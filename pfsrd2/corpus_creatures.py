@@ -404,7 +404,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     own = Index(book_recs, [], [])
     by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
     ruled_bases, used = ledger_reference_bases(load_ledger(), code), set()
-    seen, out = {}, []
+    seen, out, failed_before = {}, [], len(failures)
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
         if not is_reference_block(lines):
@@ -422,7 +422,8 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             failures.append((name, _traceback(e)))
             continue
         out.append((name, reference_class(lines, ref), row))
-    assert_bases_used(code, ruled_bases, used)
+    if len(failures) == failed_before:  # a failed block may be the ruled one: its own error stands
+        assert_bases_used(code, ruled_bases, used)
     return out
 
 

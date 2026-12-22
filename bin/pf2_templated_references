@@ -11,6 +11,7 @@ import sys
 
 import jsonschema
 
+from pfsrd2.corpus_creatures import load_ledger
 from pfsrd2.templated_references import assert_not_creature_keys, generate
 from universal.files import load_game_id_aliases
 
@@ -25,9 +26,7 @@ def main():
         os.path.join(here, "..", "pfsrd2", "schema", "templated_creature_reference.schema.json")
     ) as fp:
         validator = jsonschema.Draft7Validator(json.load(fp))
-    with open(os.path.join(here, "..", "overrides", "corpus_divergences.json")) as fp:
-        divergences = json.load(fp)
-    records, summary = generate(corpus_dir, data_dir, ledger, divergences)
+    records, summary = generate(corpus_dir, data_dir, ledger, load_ledger())
     for record in records:
         validator.validate(record)
     assert_not_creature_keys(
