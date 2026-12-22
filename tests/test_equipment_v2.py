@@ -7,7 +7,10 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.equipment import (
+    EQUIPMENT_TYPES,
+    _content_filter_v2,
     _extract_nav_categories,
+    _parse_variant_section,
     _remove_supplementary_sections,
     _restructure_h1_title,
     _sidebar_filter,
@@ -15,7 +18,7 @@ from pfsrd2.equipment import (
     restructure_equipment_v2_pass,
 )
 from pfsrd2.schema import get_schema
-from universal.universal import edition_from_alternate_link
+from universal.universal import edition_from_alternate_link, parse_universal
 from universal.utils import (
     extract_modifier,
     extract_pfs_availability,
@@ -449,6 +452,40 @@ class TestRemoveEmptyLinks:
         # Empty PFS link removed, PFS Note link kept
         assert len(anchors) == 1
         assert "PFS Note" in anchors[0].get_text()
+
+
+_NOTE = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br>'
+
+
+@pytest.mark.parametrize("note", ["", _NOTE])
+@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+def test_a_variant_carries_the_pfs_of_its_own_icon(tmp_path, icon, note):
+    img = (
+        '<a href="PFS.aspx"><span style="float:left;">'
+        f'<img alt="PFS {icon}" src="i.png"></span></a>'
+        if icon
+        else ""
+    )
+    page = tmp_path / "Equipment.aspx.ID_1.html"
+    page.write_text(
+        '<html><body><div id="main"><hr><h1 class="title"><a href="PFS.aspx"><img alt="PFS Standard">'
+        '</a></h1><a href="Equipment.aspx?ID=1">Wayfinder</a><b>Source</b> x<br>'
+        f'<h2 class="title">{img}Lesser Wayfinder<span>Item 6</span></h2>'
+        f'<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><br>{note}<hr>Body.'
+        "</div></body></html>"
+    )
+    # Through parse_universal, which drops the icon itself
+    details = parse_universal(
+        str(page), max_title=1, cssclass="main", pre_filters=[_content_filter_v2]
+    )
+    text = "".join(d["text"] for d in details if isinstance(d, dict))
+    soup = BeautifulSoup(text, "html.parser")
+    config = EQUIPMENT_TYPES["equipment"]
+    variant, _ = _parse_variant_section(soup.h2, config, "Wayfinder")
+    want = {"type": "stat_block_section", "subtype": "pfs", "availability": icon or "Not listed"}
+    assert variant["pfs"] == (want | {"note": "Ask first."} if note else want)
+    assert variant["name"] == "Lesser Wayfinder"
+    jsonschema.validate(variant["pfs"], get_schema("equipment.schema.json")["definitions"]["pfs"])
 
 
 # ---------------------------------------------------------------------------

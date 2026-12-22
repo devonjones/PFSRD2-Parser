@@ -60,6 +60,7 @@ from universal.utils import (
     handle_trait_value,
     has_name,
     is_tag_named,
+    normalize_pfs_to_object,
     parse_section_modifiers,
     rebuilt_split_modifiers,
     recursive_filter_entities,
@@ -583,6 +584,12 @@ def _content_filter_v2(soup):
     if h1:
         _restructure_h1_title(main, h1)
 
+    # parse_universal drops the icons, so each variant's h2 carries its own status
+    for h2 in main.find_all("h2", class_="title"):
+        availability = extract_pfs_availability(h2)
+        if availability:
+            h2["data-pfs"] = availability
+
     _remove_supplementary_sections(main)
     _remove_empty_links(main)
 
@@ -1074,12 +1081,9 @@ def _parse_variant_section(
     # Extract traits from variant (some variants have their own traits like Uncommon)
     _extract_traits(bs, variant_sb)
 
-    # Extract PFS Note from variant (some variants have their own PFS Notes)
-    # Use variant_sb as the target since variants don't have a top-level pfs field
-    variant_pfs_holder = {"pfs": "Standard"}
-    extract_pfs_note(bs, variant_pfs_holder)
-    if isinstance(variant_pfs_holder["pfs"], dict) and "note" in variant_pfs_holder["pfs"]:
-        variant_sb["pfs"] = variant_pfs_holder["pfs"]
+    variant_sb["pfs"] = h2_tag.get("data-pfs", "Not listed")
+    extract_pfs_note(bs, variant_sb)
+    normalize_pfs_to_object(variant_sb)
 
     # Extract inline intelligent item stats BEFORE stats extraction
     # (stats extraction would consume Perception/Skills/etc. bolds)
