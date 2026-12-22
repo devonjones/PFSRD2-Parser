@@ -466,7 +466,10 @@ def test_change_shape_borrowed_from_a_creature_of_several_words():
     assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
 
 
-@pytest.mark.parametrize("text", ["As a free action.", "As human or wolf.", "As human form."])
+@pytest.mark.parametrize(
+    "text",
+    ["As a free action.", "As human or wolf.", "As human form.", "As described in its stat block."],
+)
 def test_change_shape_prose_after_as_is_not_a_creature(text):
     with pytest.raises(AssertionError, match="does not fit the change shape grammar"):
         _parsed(text, "change shape")

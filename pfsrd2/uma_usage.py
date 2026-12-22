@@ -53,9 +53,12 @@ _FORM = (
     r"(?:(?P<size>(?:Tiny|Small|Medium|Large|Huge|Gargantuan)) )?"
     r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b|, DC \d)[^.();])*[^.();\s,])"
 )
+# a word of a borrowed creature's name ("As summer hora queen."); a function
+# word means prose ("As described in its stat block.", "As human or wolf.")
+_NAME_WORD = r"(?!(?:a|an|the|or|and|in|its|of|to|by|for|with|form)\b)[a-z]+"
 _ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
 _GRAMMARS["change shape"] = (
-    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>(?!(?:a|an|the)\b)[a-z]+(?: (?!(?:or|and|form)\b)[a-z]+)*?)(?:; |(?=\.$)))?"
+    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>{_NAME_WORD}(?: {_NAME_WORD})*?)(?:; |(?=\.$)))?"
     rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?)"
     r"(?P<suffix>(?: \([^)]*\))?(?:\.(?: .*)?)?)$"
 )
