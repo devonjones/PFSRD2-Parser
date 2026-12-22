@@ -623,7 +623,7 @@ When AoN has HTML bugs, the approach is:
 wget -rp http://2e.aonprd.com
 
 # 2. Transform for minimal diffs
-xmllint --format --html --htmlout $file > $file.html  # Pretty print
+/usr/bin/xmllint --format --html $file > $file.html    # Pretty print
 sed -e ':a;N;$!ba;s/\n//g' $file.html                 # Remove all newlines
 sed -e 's/>/>\n/g' $file.html                         # Add newline after each >
 

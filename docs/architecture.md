@@ -119,20 +119,22 @@ clean HTML.
 - This is what PFSRD2-Parser reads: the parsers use whatever branch is checked
   out in `pfsrd2-web`, so work on `main` in a separate worktree
 
-Only the types with a `3.*.sh` script are normalised (`.html` filenames).
-`4.everything_else.sh` just moves files into folders, so those types are still
-raw HTML. To normalise one before writing its parser, do it on `main` and merge
+Normalised pages have `.html` filenames. The rest are raw: the types that
+`4.everything_else.sh` only moves into folders, plus Feats and Spells, whose
+`3.*.sh` scripts were not run on the current download. To normalise one before writing its parser, do it on `main` and merge
 into `modified`, as was done for Rules.
 
 **Workflow when AoN updates:**
 ```bash
-# 1. Download onto a new branch (download.sh commits it and writes a tarball)
-git checkout upstream
-git checkout -b download/20260209
+# Separate worktrees, so the parsers keep reading modified
+# 1. Download onto a new branch (download.sh commits, pushes and writes a tarball)
+git worktree add -b download/20260209 ../pfsrd2-web-download upstream
+cd ../pfsrd2-web-download
 ./download.sh
 
 # 2. Replace the tree on main and normalise it
-git checkout main
+git worktree add ../pfsrd2-web-main main
+cd ../pfsrd2-web-main
 rm -rf 2e.aonprd.com
 tar -zxf ../pfsrd2-web.download.2026-02-09.tar.gz
 ./1.start.sh           # Normalize filenames
@@ -141,8 +143,8 @@ tar -zxf ../pfsrd2-web.download.2026-02-09.tar.gz
 # See readme.md for missing files and redirect copies
 git add . && git commit -m "Download from 2/9/2026"
 
-# 3. Merge main into modified
-git checkout modified
+# 3. Merge main into modified (no parser running)
+cd ../pfsrd2-web
 git merge main
 # A conflict means AoN changed something we had fixed:
 # keep our fix, accept AoN's, or update ours.
