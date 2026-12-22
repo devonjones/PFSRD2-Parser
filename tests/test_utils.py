@@ -1,9 +1,11 @@
 import importlib
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2.schema import get_schema
 from pfsrd2.sql.traits import strip_nested_metadata
 from universal.universal import get_links
 from universal.utils import (
@@ -296,13 +298,13 @@ class TestPfsPass:
         assert section["text"].startswith("Body.")
         assert "PFS" not in section["text"]
 
-    def test_no_icon_is_standard(self):
+    def test_no_icon_is_not_listed(self):
         struct = {}
         pfs_pass(struct, {"text": "Body."}, [None])
         assert struct["pfs"] == {
             "type": "stat_block_section",
             "subtype": "pfs",
-            "availability": "Standard",
+            "availability": "Not listed",
         }
 
     def test_filter_that_never_ran_fails(self):
@@ -351,7 +353,8 @@ def test_parser_takes_pfs_from_the_title_icon(
     )
     with pytest.raises(_Stop):
         getattr(mod, parse)(str(page), SimpleNamespace(stdout=True, subtype="disease"))
-    assert seen["pfs"]["availability"] == (icon or "Standard")
+    assert seen["pfs"]["availability"] == (icon or "Not listed")
+    jsonschema.validate(seen["pfs"], get_schema(f"{module}.schema.json")["definitions"]["pfs"])
 
 
 class TestTrimBreaks:

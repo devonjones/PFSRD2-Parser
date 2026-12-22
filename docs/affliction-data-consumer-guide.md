@@ -26,7 +26,7 @@ The contract is `affliction.schema.1.0.json`, shipped with the data.
 
 Levels run **0 to 20** on 97 documents; 2 publish no number (see
 [level is optional](#level-is-optional)). 54 legacy, 45 remastered. Every
-document is PFS `Standard`.
+document is PFS `Not listed`: AoN shows no PFS status for them.
 
 **Key on `game-id`**, as with every other content type — all 99 are unique.
 `aonid` is *not* a key on its own: only 78 are distinct, because `Curses` and
