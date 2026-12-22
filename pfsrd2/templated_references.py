@@ -55,7 +55,8 @@ def parse_citations(text):
     out = []
     for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
         if m[1] is not None:
-            label, pages = m[1].strip(), _pages(m[2])
+            label, run = _volume_outside(m[1].strip(), m[2])
+            pages = _pages(run)
             if not pages:
                 label, _, tail = label.rpartition(" ")
                 assert tail.isdigit(), f"citation with no page: {m[0]!r}"
@@ -66,6 +67,26 @@ def parse_citations(text):
         else:
             out.append((None, []))
     return out
+
+
+def _volume_outside(label, run):
+    """(label, page run) with a volume number printed after the italics moved
+    back into the label: "*Pathfinder Bestiary* 2 249" is Bestiary 2 page 249
+    (AV1 Dream Spiders), not Bestiary pages 2 and 249. Only a bare number
+    followed by a space and another number, and only when the longer label is
+    a registered book."""
+    m = re.match(r"(\d+) +(\d.*)", run)
+    if m and _is_book_label(f"{label} {m[1]}"):
+        return f"{label} {m[1]}", m[2]
+    return label, run
+
+
+def _is_book_label(label):
+    try:
+        source_name_for_label(label)
+    except AssertionError:  # source_name_for_label's "unknown label": a known, exact case
+        return False
+    return True
 
 
 def _pages(run):
@@ -82,8 +103,13 @@ def _words(name):
 
 def _same_word(printed, name):
     """A printed word matches a record's word, allowing the plural."""
-    return printed in (name, name + "s", name + "es") or (
-        name.endswith("y") and printed == name[:-1] + "ies"
+    return (
+        printed in (name, name + "s", name + "es")
+        or (name.endswith("y") and printed == name[:-1] + "ies")
+        # the two irregular plurals the books print: "Weak Violet Fungi" (Violet
+        # Fungus), "Erinyes" (Erinys); AV1/AV2, pfsrd2-1yr
+        or (name.endswith("us") and printed == name[:-2] + "i")
+        or (name.endswith("ys") and printed == name[:-2] + "yes")
     )
 
 
@@ -221,6 +247,9 @@ def split_cite_line(line):
     Bestiary* 166"); "*Pathfinder Bestiary* 340" has no descriptor, nor has
     "*Pathfinder Core Rulebook* 522 (see page 12)", whose parenthesis cites
     the book's own page."""
+    # "Giant maggot *(Pathfinder Bestiary 2* 120)": the italics opened before
+    # the parenthesis (AV1 Mudlicker Maggot); the label is inside it
+    line = line.replace("*(", "(*")
     descriptor, _, cites = line.partition("(")
     if not cites or _BARE_CITE.match(descriptor):
         return "", line.strip()
@@ -323,6 +352,9 @@ def candidates(citations, citing, index):
 _DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
     a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
 }
+# words printed after a base that name the NPC's job, not another creature
+# ("Female zebub quartermaster", Azvalvigander PZO90164; pfsrd2-1yr)
+_ROLE_WORDS = {"quartermaster"}
 # the nine alignments spelled out, and "true neutral" ("Chaotic neutral young
 # red dragon", Kyrion PZO90150; PM 2026-12-18)
 _SPELLED_ALIGNMENT = re.compile(
@@ -392,9 +424,9 @@ def adjustments_for(words, ruled, edition, index, base=None):
         out.append(_template(" ".join(other), edition, index))
     elif other:  # unruled: must be description, never a silently dropped template
         unknown = _undescribed(other, _family(base))
-        assert (
-            not unknown
-        ), f"unruled words before the base, neither description nor adjustment: {unknown}"
+        assert not unknown, (
+            f"unruled words before the base, neither description nor adjustment: {unknown}"
+        )
     return list(reversed(out))  # printed outermost-first; the schema wants innermost first
 
 
@@ -447,6 +479,10 @@ def find_base(phrase, citations, source, index):
             if page is not None:
                 _assert_no_tie(phrase, rec, recs, book, page)
             return (book, page, rec, lead), False
+        if page is not None:
+            rec, lead = _inner_base(phrase, recs, book, page)
+            if rec:
+                return (book, page, rec, lead), False
     tries = [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
     if source:
         tries.append((source, None, index.by_book.get(source, [])))
@@ -456,6 +492,35 @@ def find_base(phrase, citations, source, index):
             return (book, page, rec, lead), False
     found = _unique_by_name(phrase, index)
     return found, found is not None
+
+
+def _inner_base(phrase, recs, book, page):
+    """(record, leading words) for a cited-page record whose whole name is
+    printed inside the phrase, followed only by its family or a ruled role
+    word: "Female evangelist velstrac" is Evangelist (family Velstrac),
+    "Female zebub quartermaster" is Zebub (a role); AV1/AV2, pfsrd2-1yr. Any
+    other trailing word may name another creature ("wolf lord" is not a Wolf),
+    so it stays unresolved. Only on the cited pages; a tie fails. (None, None)
+    if nothing matches."""
+    words, shown = _words(phrase), phrase.split()
+    found = {}
+    for rec in recs:
+        cw = _words(rec["name"])
+        allowed = _ROLE_WORDS | set(_words(_family(rec) or ""))
+        for i in range(len(words) - len(cw)):  # stops short of the tail split_base tried
+            name_here = all(
+                _same_word(w, c) for w, c in zip(words[i : i + len(cw)], cw, strict=True)
+            )
+            if name_here and all(w in allowed for w in words[i + len(cw) :]):
+                found.setdefault(len(cw), {})[rec["game-id"]] = (rec, shown[:i])
+                break
+    if not found:
+        return None, None
+    best = found[max(found)]
+    assert len(best) == 1, (
+        f"{phrase!r} names {[r['name'] for r, _ in best.values()]} equally near {book} {page}"
+    )
+    return next(iter(best.values()))
 
 
 def _window(book, page, index):
@@ -496,9 +561,9 @@ def _in_book_block(ctx, citations, index):
     found = list(found.values())
     if not found:
         return None
-    assert (
-        len(found) == 1
-    ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
+    assert len(found) == 1, (
+        f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
+    )
     page, rec = found[0]
     return ctx["source"], page, rec, []
 
@@ -700,7 +765,6 @@ def book_prose(code, md, ctx_base, ledger, index, seen=None):
         )
         used.add(key)
         for ref in entries[key].get("refs", []):
-
             ref = dict(ref, name=printed_name(ref["name"]))
             raw = {
                 "descriptor": ref["phrase"],

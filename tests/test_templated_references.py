@@ -12,6 +12,7 @@ from pfsrd2.templated_references import (
     book_blocks,
     book_encounters,
     book_prose,
+    parse_citations,
     parse_count,
     printed_name,
     reference_game_id,
@@ -274,3 +275,115 @@ def test_a_possessive_in_a_header_names_an_owner_not_an_adjustment():
     )
     (ref,) = book_blocks("PZO99999", md, _CTX, _INDEX)
     assert ref["adjustments"] == [] and ref["base"]["game-id"] == "a" * 32
+
+
+# ------------------------------------------------- pfsrd2-1yr: AV1/AV2 bases
+
+
+def _with_family(rec, family):
+    rec["stat_block"]["creature_type"]["family"] = {"name": family}
+    return rec
+
+
+_B2 = [
+    _creature("Dream Spider", "1" * 32, 9101, book="Bestiary 2", page=249),
+    _creature("Giant Maggot", "2" * 32, 9102, book="Bestiary 2", page=120),
+    _creature("Giant Fly", "3" * 32, 9103, book="Bestiary 2", page=120),
+    _with_family(_creature("Evangelist", "4" * 32, 9104, book="Bestiary 2", page=282), "Velstrac"),
+    _creature("Zebub", "5" * 32, 9105, book="Bestiary 2", page=72),
+    _creature("Wolf", "0" * 32, 9100, book="Bestiary", page=334),
+    _creature("Violet Fungus", "6" * 32, 9106, book="Bestiary 2", page=286),
+    _creature("Erinys", "7" * 32, 9107, book="Bestiary", page=89),
+    _creature("Decoy", "8" * 32, 9108, book="Bestiary", page=249),
+]
+
+
+_B2_INDEX = Index(
+    _B2,
+    [_template("Weak", "9" * 32, 2, "legacy")],
+    [*_INDEX.sources.values(), {"name": "Bestiary 2", "aonid": 4}],
+)
+
+
+def _block(header, cite):
+    return f"<!-- page pdf=11 printed=10 -->\n```statblock\n{header}\n{cite}\n**Initiative** Perception +1\n```\n"
+
+
+def _base(header, cite, index=_B2_INDEX):
+    (ref,) = book_blocks("PZO99999", _block(header, cite), _CTX, index)
+    return ref["base"].get("game-id"), [a["name"] for a in ref["adjustments"]]
+
+
+def test_a_volume_number_printed_after_the_italics_is_part_of_the_label():
+    # AV1 Dream Spiders: Bestiary 2 page 249, not Bestiary pages 2 and 249
+    assert parse_citations("*Pathfinder Bestiary* 2 249") == [("Pathfinder Bestiary 2", [249])]
+    assert _base("DREAM SPIDERS (2) CREATURE 0", "*Pathfinder Bestiary* 2 249") == ("1" * 32, [])
+
+
+def test_a_number_after_the_italics_stays_a_page_unless_it_names_a_book():
+    assert parse_citations("*Pathfinder Bestiary* 6, 340") == [("Pathfinder Bestiary", [6, 340])]
+    assert parse_citations("*Pathfinder Core Rulebook* 2 249") == [
+        ("Pathfinder Core Rulebook", [2, 249])
+    ]
+
+
+def test_italics_opened_before_the_parenthesis_still_cite_the_book():
+    # AV1 Mudlicker Maggot: "Giant maggot *(Pathfinder Bestiary 2* 120)"
+    assert _base("MUDLICKER MAGGOT CREATURE 0", "Giant maggot *(Pathfinder Bestiary 2* 120)") == (
+        "2" * 32,
+        [],
+    )
+
+
+def test_a_base_printed_inside_its_descriptor_resolves_on_the_cited_page():
+    # AV1 Vaulgrist / AV2 Cratonys: "Female evangelist velstrac" is Evangelist
+    cite = "Female evangelist velstrac (*Pathfinder Bestiary 2* 282)"
+    assert _base("VAULGRIST CREATURE 6", cite) == ("4" * 32, [])
+
+
+def test_a_ruled_role_word_may_follow_the_base():
+    # AV2 Azvalvigander: "Female zebub quartermaster" is Zebub
+    cite = "Female zebub quartermaster (*Pathfinder Bestiary 2* 72)"
+    assert _base("AZVALVIGANDER CREATURE 3", cite) == ("5" * 32, [])
+
+
+def test_an_unruled_word_after_the_base_leaves_it_unresolved():
+    # "wolf lord" may be another creature, so it is not read as Wolf
+    (ref,) = book_blocks(
+        "PZO99999",
+        _block("ASH HOUND CREATURE 3", "Male wolf lord (*Pathfinder Bestiary* 334)"),
+        _CTX,
+        _B2_INDEX,
+    )
+    assert ref["base"].get("unresolved")
+
+
+def test_two_records_named_inside_a_descriptor_fail():
+    twin = _with_family(
+        _creature("Evangelist", "e" * 31 + "1", 9111, book="Bestiary 2", page=283), "Velstrac"
+    )
+    index = Index([*_B2, twin], [], _B2_INDEX.sources.values())
+    cite = "Female evangelist velstrac (*Pathfinder Bestiary 2* 282)"
+    with pytest.raises(AssertionError, match="equally near"):
+        _base("VAULGRIST CREATURE 6", cite, index)
+
+
+def test_a_name_inside_a_descriptor_needs_a_cited_page():
+    # the inner match is grounded by the cite: with no page it is not tried
+    index = Index(_B2, [], [*_INDEX.sources.values(), {"name": "Bestiary 2", "aonid": 4}])
+    ref = book_blocks(
+        "PZO99999",
+        _block("VAULGRIST CREATURE 6", "Female evangelist velstrac (see sidebar)"),
+        _CTX,
+        index,
+    )
+    assert ref[0]["base"].get("unresolved")
+
+
+def test_irregular_plurals_name_their_base():
+    # AV2 Erinyes (Erinys), AV1 Weak Violet Fungi (Violet Fungus)
+    assert _base("ERINYES (2) CREATURE 8", "*Pathfinder Bestiary* 89") == ("7" * 32, [])
+    assert _base("WEAK VIOLET FUNGI (2) CREATURE 2", "*Pathfinder Bestiary 2* 6, 286") == (
+        "6" * 32,
+        ["Weak"],
+    )
