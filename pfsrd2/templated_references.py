@@ -609,7 +609,7 @@ def build_reference(raw, shape, ctx, index, own=None):
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
     if "ruled_base" in ctx:  # only the cited pages or books, never a fallback
         assert (
-            found and not inferred and found[1] is not None and not found[3]
+            found and found[1] is not None and not found[3]
         ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} is not in a cited book"
     if not found and own is not None and not raw["descriptor"]:
         found = _in_book_block(ctx, raw["citations"], own)

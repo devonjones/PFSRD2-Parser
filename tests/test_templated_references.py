@@ -374,8 +374,10 @@ def test_the_longest_name_inside_a_descriptor_wins():
 
 
 def test_one_record_listed_twice_is_no_tie():
-    evangelist = _B2[3]
-    found = _inner_base("Female evangelist velstrac", [evangelist, evangelist], "Bestiary 2", 282)
+    evangelist = _B2[3]  # a copy: the same record twice, not the same object (keyed on game-id)
+    found = _inner_base(
+        "Female evangelist velstrac", [evangelist, dict(evangelist)], "Bestiary 2", 282
+    )
     assert found == (evangelist, ["Female"])
 
 
