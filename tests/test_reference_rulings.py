@@ -396,6 +396,15 @@ def test_a_ledger_entry_that_matches_no_block_fails(monkeypatch):
         _majordomo(monkeypatch, [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}])
 
 
+def test_a_ruling_under_an_unlisted_book_fails(tmp_path):
+    (tmp_path / "printings.tsv").write_text(
+        "code\taon_source\tbook_edition\tprinting\nPZO99999\tnot on AoN\tlegacy\tFirst\n"
+    )
+    typo = {"entries": [{**_MAJORDOMO, "book": "PZO9999"}]}
+    with pytest.raises(AssertionError, match=r"not in printings.tsv: \['PZO9999'\]"):
+        tr.generate(str(tmp_path), "unused", [], typo)
+
+
 def test_two_rulings_for_one_reference_fail():
     ledger = {"entries": [_MAJORDOMO, {**_MAJORDOMO, "aon": "Greater Shadow"}]}
     with pytest.raises(AssertionError, match="two reference.base rulings"):

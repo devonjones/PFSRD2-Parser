@@ -98,8 +98,8 @@ def _same_word(printed, name):
     return (
         printed in (name, name + "s", name + "es")
         or (name.endswith("y") and printed == name[:-1] + "ies")
-        # the two irregular plurals the books print: "Weak Violet Fungi" (Violet
-        # Fungus), "Erinyes" (Erinys); AV1/AV2, pfsrd2-1yr
+        # -us/-i and -ys/-yes: "Weak Violet Fungi" (Violet Fungus), "Erinyes"
+        # (Erinys); AV1/AV2, pfsrd2-1yr
         or (name.endswith("us") and printed == name[:-2] + "i")
         or (name.endswith("ys") and printed == name[:-2] + "yes")
     )
@@ -723,6 +723,15 @@ def rule_base(ctx, raw, ruled_bases, used):
     ctx["ruled_base"] = ruled_bases[ctx["name"]]
 
 
+def assert_ruled_books_known(ledger, codes):
+    """A reference.base ruling under a book code the corpus does not list is a
+    typo that would never be read, so never reported stale."""
+    unknown = sorted(
+        {e["book"] for e in ledger["entries"] if e["field"] == "reference.base"} - codes
+    )
+    assert not unknown, f"reference.base rulings for books not in printings.tsv: {unknown}"
+
+
 def assert_bases_used(code, ruled_bases, used):
     stale = sorted(set(ruled_bases) - used)
     assert not stale, f"{code}: ledgered reference bases match no reference block: {stale}"
@@ -890,6 +899,7 @@ def generate(corpus_dir, data_dir, ledger, divergences):
     records = []
     with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
         books = list(csv.DictReader(fp, delimiter="\t"))
+    assert_ruled_books_known(divergences, {row["code"] for row in books})
     for row in books:
         code = row["code"]
         path = os.path.join(corpus_dir, code, code + ".md")
