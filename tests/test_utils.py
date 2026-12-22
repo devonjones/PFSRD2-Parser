@@ -296,13 +296,13 @@ class TestPfsPass:
         assert section["text"].startswith("Body.")
         assert "PFS" not in section["text"]
 
-    def test_no_icon_is_standard(self):
+    def test_no_icon_is_not_listed(self):
         struct = {}
         pfs_pass(struct, {"text": "Body."}, [None])
         assert struct["pfs"] == {
             "type": "stat_block_section",
             "subtype": "pfs",
-            "availability": "Standard",
+            "availability": "Not listed",
         }
 
     def test_filter_that_never_ran_fails(self):
@@ -351,7 +351,7 @@ def test_parser_takes_pfs_from_the_title_icon(
     )
     with pytest.raises(_Stop):
         getattr(mod, parse)(str(page), SimpleNamespace(stdout=True, subtype="disease"))
-    assert seen["pfs"]["availability"] == (icon or "Standard")
+    assert seen["pfs"]["availability"] == (icon or "Not listed")
 
 
 class TestTrimBreaks:

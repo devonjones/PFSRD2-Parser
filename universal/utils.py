@@ -662,10 +662,10 @@ def pfs_icon_filter(found):
 def pfs_pass(struct, section, found):
     """Set struct["pfs"] from pfs_icon_filter's result and the PFS Note in section["text"].
 
-    A page with no icon counts as Standard.
+    A page with no icon says "Not listed": we do not know its status.
     """
     (availability,) = found
-    struct["pfs"] = availability or "Standard"
+    struct["pfs"] = availability or "Not listed"
     bs = BeautifulSoup(section["text"], "html.parser")
     extract_pfs_note(bs, struct)
     section["text"] = str(bs)
