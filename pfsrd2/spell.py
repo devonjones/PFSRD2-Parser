@@ -33,6 +33,7 @@ from universal.universal import (
 from universal.utils import (
     content_filter,
     get_text,
+    pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
     sidebar_filter,
@@ -54,11 +55,12 @@ def parse_spell(filename, options):
 def _spell_struct(filename, options):
     """Every pass up to a validated spell; parse_spell decides whether to write it."""
     basename = os.path.basename(filename)
+    pfs_found = []
     details = parse_universal(
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[_content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), _content_filter, sidebar_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
@@ -66,9 +68,9 @@ def _spell_struct(filename, options):
     struct = restructure_spell_pass(details)
     if alternate_links:
         struct["alternate_link"] = alternate_links
-    # Extract PFS before spell_struct_pass so the PFS Note HTML is removed
+    # Before spell_struct_pass, so the PFS Note HTML is removed
     # before bold-label extraction sees it
-    pfs_pass(struct, find_spell(struct))
+    pfs_pass(struct, find_spell(struct), pfs_found)
 
     spell_struct_pass(struct)
 

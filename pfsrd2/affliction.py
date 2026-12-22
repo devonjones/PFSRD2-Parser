@@ -59,6 +59,7 @@ from universal.utils import (
     flatten_fields,
     get_text,
     nodes_after,
+    pfs_icon_filter,
     pfs_pass,
     plain_text,
     remove_empty_fields,
@@ -114,13 +115,14 @@ def parse_affliction(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    pfs_found = []
     details = parse_universal(
         filename,
         max_title=4,
         cssclass="main",
         # content_filter bare, as hazards do: the badge IS the level, and
         # parse_universal turns it into `subname` for restructure to read.
-        pre_filters=[content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), content_filter, sidebar_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
@@ -133,7 +135,7 @@ def parse_affliction(filename, options):
     if alternate_link:
         struct["alternate_link"] = alternate_link
 
-    pfs_pass(struct, find_affliction(struct))
+    pfs_pass(struct, find_affliction(struct), pfs_found)
 
     affliction_extract_pass(struct)
     source_pass(struct, find_affliction)

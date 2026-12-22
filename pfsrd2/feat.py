@@ -39,6 +39,7 @@ from universal.utils import (
     get_text,
     has_name,
     next_content_sibling,
+    pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
     sidebar_filter,
@@ -61,18 +62,19 @@ def parse_feat(filename, options):
 def _feat_struct(filename, options):
     """Every pass up to a validated feat; parse_feat decides whether to write it."""
     basename = os.path.basename(filename)
+    pfs_found = []
     details = parse_universal(
         filename,
         max_title=4,
         cssclass="main",
-        pre_filters=[_content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), _content_filter, sidebar_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     alternate_link = handle_alternate_link(details, allow_multiple=True)
     struct = restructure_feat_pass(details)
 
-    pfs_pass(struct, find_feat(struct))
+    pfs_pass(struct, find_feat(struct), pfs_found)
 
     if alternate_link:
         if isinstance(alternate_link, list):
