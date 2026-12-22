@@ -88,8 +88,8 @@ def _volume_outside(label, run):
 def _adjustments_page_inside(label):
     """(label, [6]) when the italics run over page 6, the elite and weak
     adjustments page: "*Pathfinder Bestiary 6*, 201" is Bestiary pages 6 and
-    201 (PZOPFS0106, PZOPFS0107; pfsrd2-zts0). Only when the label with the 6
-    is no registered book and the label without it is; else (label, [])."""
+    201 (pfsrd2-zts0). Only when the label with the 6 is no registered book
+    and the label without it is; else (label, [])."""
     head, _, tail = label.rpartition(" ")
     if (
         tail == "6"

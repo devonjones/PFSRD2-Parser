@@ -606,8 +606,7 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
     assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
 
 
-# PZOPFS0106/0107 run the italics over page 6, the elite and weak
-# adjustments page (pfsrd2-zts0)
+# italics run over page 6, the elite and weak adjustments page (pfsrd2-zts0)
 _CROCODILE = ("ELITE CROCODILE CREATURE 3", "*Pathfinder Bestiary 6*, 67")
 
 
