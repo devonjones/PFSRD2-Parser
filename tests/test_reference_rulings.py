@@ -582,14 +582,18 @@ def _run_bin(tmp_path, monkeypatch, meta):
 
 def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monkeypatch, capsys):
     _two_books(tmp_path, monkeypatch, _ref("GHOUL CREATURE 2", "*Pathfinder Bestiary* 289"))
-    code, clean = _run_bin(tmp_path, monkeypatch, _book_meta)
-    assert code == 0
-    assert len(clean.splitlines()) == 2
 
     def meta(code, corpus_dir, data_dir):
         if code == "PZO99998":
             raise AssertionError("PZO99998: 0 section 15 notices")
         return _book_meta(code, corpus_dir, data_dir)
+
+    code, first = _run_bin(tmp_path, monkeypatch, meta)  # no wave0.jsonl to carry from yet
+    assert (code, len(first.splitlines())) == (1, 1)
+    code, clean = _run_bin(tmp_path, monkeypatch, _book_meta)
+    assert code == 0
+    assert len(clean.splitlines()) == 2
+    capsys.readouterr()
 
     code, after = _run_bin(tmp_path, monkeypatch, meta)
     assert code == 1

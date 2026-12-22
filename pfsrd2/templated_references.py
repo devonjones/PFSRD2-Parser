@@ -472,8 +472,7 @@ def find_base(phrase, citations, source, index):
             if rec:
                 return (book, page, rec, lead), False
     tries = [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
-    if source:
-        tries.append((source, None, index.by_book.get(source, [])))
+    tries.append((source, None, index.by_book.get(source, [])))
     for book, page, recs in tries:
         rec, lead = split_base(phrase, recs)
         if rec:
