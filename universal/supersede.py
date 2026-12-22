@@ -87,7 +87,7 @@ def newer_page_path(filename, newer):
     web_dir = os.path.dirname(os.path.dirname(os.path.abspath(filename)))
     obj = newer["game-obj"]
     stem = f"{web_dir}/{obj}/{obj}.aspx.ID_{newer['aonid']}"
-    # Feats and Spells pages are saved without an extension; the rest end in .html.
+    # Pages of a type that was never formatted have no extension; the rest end in .html.
     paths = [p for p in (f"{stem}.html", stem) if os.path.exists(p)]
     assert paths, f"The more recent version {stem}.html was not scraped"
     return paths[0]

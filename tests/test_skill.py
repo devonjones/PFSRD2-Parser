@@ -7,7 +7,6 @@ from pfsrd2.skill import (
     _SKILL_BOLD_LABELS,
     KINGDOM_ATTRIBUTES,
     SKILL_ATTRIBUTES,
-    _clean_html_fields,
     _clean_skill_text,
     _content_filter,
     _extract_action_text,
@@ -729,24 +728,6 @@ class TestPromoteSkillFields:
         _promote_skill_fields(struct, skill)
         assert "links" not in struct
         assert skill["links"] == [{"name": "link1"}]
-
-
-class TestCleanHtmlFields:
-    def test_renames_html_to_text(self):
-        struct = {"sections": [{"html": "content", "name": "Test"}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "content"
-        assert "html" not in struct["sections"][0]
-
-    def test_recursive(self):
-        struct = {"sections": [{"name": "Outer", "sections": [{"html": "inner", "name": "Inner"}]}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["sections"][0]["text"] == "inner"
-
-    def test_no_html_unchanged(self):
-        struct = {"sections": [{"text": "already text", "name": "Test"}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "already text"
 
 
 class TestDegreeEffectsSurviveTheCopyLists:

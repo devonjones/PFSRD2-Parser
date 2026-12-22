@@ -8,7 +8,6 @@ from pfsrd2.spell import (
     _clean_spell_name,
     _content_filter,
     _extract_heightened,
-    _extract_legacy_marker,
     _extract_spell_name,
     _extract_stat_fields,
     _extract_traits,
@@ -241,25 +240,6 @@ class TestExtractTraits:
         spell = {}
         _extract_traits(bs, spell)
         assert "traits" not in spell
-
-
-# --- _extract_legacy_marker ---
-
-
-class TestExtractLegacyMarker:
-    def test_adds_legacy_section(self):
-        struct = {"sections": []}
-        bs = BeautifulSoup('<h3 class="title">Legacy Content</h3>', "html.parser")
-        _extract_legacy_marker(bs, struct)
-        assert len(struct["sections"]) == 1
-        assert struct["sections"][0]["name"] == "Legacy Content"
-        assert not bs.find("h3")  # h3 decomposed
-
-    def test_no_legacy_marker(self):
-        struct = {"sections": []}
-        bs = BeautifulSoup("<p>Regular content</p>", "html.parser")
-        _extract_legacy_marker(bs, struct)
-        assert len(struct["sections"]) == 0
 
 
 # --- extract_result_blocks ---

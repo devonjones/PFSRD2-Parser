@@ -638,6 +638,33 @@ def extract_pfs_note(bs, struct):
     }
 
 
+def pfs_pass(struct, section):
+    """Move the PFS icon and PFS Note out of section["text"] into struct["pfs"]."""
+    struct["pfs"] = "Standard"
+    if "text" in section:
+        bs = BeautifulSoup(section["text"], "html.parser")
+        struct["pfs"] = extract_pfs_availability(bs)
+        extract_pfs_note(bs, struct)
+        section["text"] = str(bs)
+    normalize_pfs_to_object(struct)
+
+
+def trim_breaks(text):
+    """Drop <br>s and whitespace from both ends."""
+    text = re.sub(r"^(\s*<br/?>)+", "", text)
+    return re.sub(r"(<br/?>\s*)+$", "", text).strip()
+
+
+def clean_html_fields(struct):
+    """Rename 'html' keys to 'text' in sections recursively."""
+    for section in struct.get("sections", []):
+        if "html" in section:
+            section["text"] = section["html"]
+            del section["html"]
+        if "sections" in section:
+            clean_html_fields(section)
+
+
 def sidebar_filter(soup):
     """Unwrap sidebar-nofloat divs. sidebarlook is handled by handle_alternate_link."""
     for div in soup.find_all("div", {"class": "sidebar-nofloat"}):

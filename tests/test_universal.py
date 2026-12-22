@@ -13,11 +13,15 @@ from pfsrd2.monster_template import monster_template_struct_pass
 from universal.universal import (
     assert_every_degree_was_modelled,
     degree_effects_for,
+    edition_pass,
     extract_bold_fields,
     extract_degree_effects,
+    extract_field_links,
+    extract_legacy_marker,
     extract_result_blocks,
     extract_sources_from_bs,
     get_links,
+    link_pass,
 )
 
 # --- extract_sources_from_bs ---
@@ -1391,3 +1395,59 @@ class TestGetLinksUnwrapWhitespace:
 
     def test_single_tab_and_space_become_one_space(self):
         assert self._unwrapped('a\t<a href="Traits.aspx?ID=1"> x</a>')[0] == "a x"
+
+
+_TRAIT_LINK = '<a href="Traits.aspx?ID=1" game-obj="Traits" aonid="1">fire</a>'
+_ACTION = '<span class="action" title="Single Action">[one-action]</span>'
+
+
+class TestExtractFieldLinks:
+    def test_adds_to_the_links_already_there(self):
+        section = {"text": f" A {_TRAIT_LINK} spell. ", "links": [{"name": "old"}]}
+        extract_field_links(section, "text")
+        assert section["text"] == "A fire spell."
+        assert [link["name"] for link in section["links"]] == ["old", "fire"]
+
+    def test_keep_false_unwraps_but_drops_the_link(self):
+        section = {"name": _TRAIT_LINK}
+        extract_field_links(section, "name", keep=False)
+        assert section == {"name": "fire"}
+
+    def test_missing_field_is_left_missing(self):
+        section = {"name": "x"}
+        extract_field_links(section, "text")
+        assert section == {"name": "x"}
+
+    def test_no_links_adds_no_links_key(self):
+        section = {"text": "plain"}
+        extract_field_links(section, "text")
+        assert section == {"text": "plain"}
+
+    @pytest.mark.parametrize("drop, stays", [(False, True), (True, False)])
+    def test_action_icons_go_only_when_asked(self, drop, stays):
+        section = {"text": f'{_ACTION} Strike<span style="letter-spacing:-2px"> </span>'}
+        extract_field_links(section, "text", drop_actions=drop)
+        assert ("one-action" in section["text"]) is stays
+        assert "letter-spacing" not in section["text"]
+        assert "Strike" in section["text"]
+
+
+def test_link_pass_keeps_text_links_and_drops_name_links_at_every_depth():
+    inner = {"name": _TRAIT_LINK, "text": _TRAIT_LINK}
+    link_pass({"sections": [{"name": "Outer", "sections": [inner]}]})
+    assert (inner["name"], inner["text"]) == ("fire", "fire")
+    assert len(inner["links"]) == 1
+
+
+class TestExtractLegacyMarker:
+    def test_edition_pass_finds_the_marker(self):
+        struct = {"sections": []}
+        bs = BeautifulSoup('<h3 class="title">Legacy Content</h3>Text', "html.parser")
+        extract_legacy_marker(bs, struct)
+        assert str(bs) == "Text"
+        assert edition_pass(struct["sections"]) == "legacy"
+
+    def test_no_marker(self):
+        struct = {"sections": []}
+        extract_legacy_marker(BeautifulSoup("<h3>Other</h3>", "html.parser"), struct)
+        assert struct == {"sections": []}

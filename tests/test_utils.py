@@ -4,10 +4,13 @@ from bs4 import BeautifulSoup
 from pfsrd2.sql.traits import strip_nested_metadata
 from universal.universal import get_links
 from universal.utils import (
+    clean_html_fields,
     content_filter,
     filter_entities,
+    pfs_pass,
     recursive_filter_entities,
     strip_block_tags,
+    trim_breaks,
 )
 
 
@@ -245,3 +248,53 @@ class TestStripBlockTagsExtraTags:
         assert "<h2>" not in struct["text"]
         assert "<h3>" not in struct["text"]
         assert "heading" in struct["text"]
+
+
+class TestPfsPass:
+    def test_icon_and_note_move_out_of_the_text(self):
+        section = {
+            "text": '<a href="PFS.aspx"><img alt="PFS Limited"/></a>Body.<br/><br/>'
+            '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.'
+        }
+        struct = {}
+        pfs_pass(struct, section)
+        assert struct["pfs"]["availability"] == "Limited"
+        assert struct["pfs"]["note"] == "Ask first."
+        assert section["text"].startswith("Body.")
+        assert "PFS" not in section["text"]
+
+    def test_no_text_is_standard(self):
+        struct = {}
+        section = {"name": "Bare"}
+        pfs_pass(struct, section)
+        assert struct["pfs"] == {
+            "type": "stat_block_section",
+            "subtype": "pfs",
+            "availability": "Standard",
+        }
+        assert section == {"name": "Bare"}
+
+
+class TestTrimBreaks:
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            (" <br/> <br>\n One<br/>Two <br/>\n<br> ", "One<br/>Two"),
+            ("<br/><br/>", ""),
+            ("plain", "plain"),
+        ],
+    )
+    def test_only_the_ends(self, text, expected):
+        assert trim_breaks(text) == expected
+
+
+class TestCleanHtmlFields:
+    def test_renames_at_every_depth(self):
+        inner = {"name": "Inner", "html": "inner html"}
+        plain = {"name": "Plain", "text": "already text"}
+        struct = {"sections": [{"name": "Outer", "html": "outer html", "sections": [inner]}, plain]}
+        clean_html_fields(struct)
+        assert struct["sections"][0]["text"] == "outer html"
+        assert "html" not in struct["sections"][0]
+        assert inner == {"name": "Inner", "text": "inner html"}
+        assert plain == {"name": "Plain", "text": "already text"}

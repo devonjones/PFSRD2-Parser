@@ -8,7 +8,6 @@ from bs4 import BeautifulSoup
 from pfsrd2.feat import (
     _attach_archetype_note,
     _clean_feat_text,
-    _clean_html_fields,
     _detect_archetype_level,
     _extract_action_type,
     _extract_archetypes,
@@ -1200,36 +1199,6 @@ class TestPromoteFeatFields:
         struct = {"name": "", "sections": [feat]}
         _promote_feat_fields(struct, feat)
         assert struct["sources"] == []
-
-
-# --- _clean_html_fields ---
-
-
-class TestCleanHtmlFields:
-    def test_renames_html_to_text(self):
-        struct = {"sections": [{"name": "Desc", "html": "<p>Content</p>", "sections": []}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "<p>Content</p>"
-        assert "html" not in struct["sections"][0]
-
-    def test_recursive_rename(self):
-        struct = {
-            "sections": [
-                {
-                    "name": "Outer",
-                    "html": "outer html",
-                    "sections": [{"name": "Inner", "html": "inner html", "sections": []}],
-                }
-            ]
-        }
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "outer html"
-        assert struct["sections"][0]["sections"][0]["text"] == "inner html"
-
-    def test_no_html_key_is_noop(self):
-        struct = {"sections": [{"name": "Test", "text": "already text", "sections": []}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "already text"
 
 
 class TestLicensedBooks:
