@@ -346,6 +346,13 @@ class TestExtractResultBlocks:
 
 
 class TestExtractHeightened:
+    def test_breaks_around_each_entry_are_dropped(self):
+        spell = {}
+        _extract_heightened(
+            spell, "<b>Heightened (4th)</b> Two.<br/><br/><b>Heightened (6th)</b><br/>Three.<br/>"
+        )
+        assert [h["text"] for h in spell["heightened"]] == ["Two.", "Three."]
+
     def test_increment_heightened(self):
         spell = {}
         text = "<b>Heightened (+1)</b> Damage increases by 1d6"
@@ -728,6 +735,25 @@ class TestTitleActionRanges:
         )
         with pytest.raises(AssertionError, match="unparsed text"):
             _extract_spell_name(bs, {"name": "Name"}, {"name": "Name"})
+
+
+def test_link_pass_collects_links_from_every_place_a_spell_has_them():
+    link = '<a href="Traits.aspx?ID=1" game-obj="Traits" aonid="1">fire</a>'
+    defense = {"failure": link}
+    heightened = {"text": link}
+    form = {"text": link}
+    section = {
+        "subtype": "spell",
+        "name": link,
+        "text": link,
+        "defense": defense,
+        "heightened": [heightened],
+        "deity_forms": [form],
+    }
+    spell_link_pass({"sections": [section]})
+    assert (section["name"], section["text"], defense["failure"]) == ("fire", "fire", "fire")
+    assert (heightened["text"], form["text"]) == ("fire", "fire")
+    assert [len(d["links"]) for d in (section, defense, heightened, form)] == [2, 1, 1, 1]
 
 
 def test_link_pass_keeps_action_spans():

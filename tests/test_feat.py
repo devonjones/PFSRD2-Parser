@@ -1107,7 +1107,7 @@ class TestFeatLinkPassAbilities:
                         {
                             "name": "Archer",
                             "type": "feat_archetype",
-                            "note": 'This <a href="Archetypes.aspx?ID=47" game-obj="Archetypes" aonid="47">archetype</a> offers it differently.',
+                            "note": '<span class="action">[one-action]</span> This <a href="Archetypes.aspx?ID=47" game-obj="Archetypes" aonid="47">archetype</a> offers it differently.',
                         }
                     ],
                     "sections": [],
@@ -1116,7 +1116,7 @@ class TestFeatLinkPassAbilities:
         }
         feat_link_pass(struct)
         arch = struct["sections"][0]["archetype"][0]
-        assert "<a " not in arch["note"]
+        assert arch["note"] == "This archetype offers it differently."
         assert "links" in arch
 
 

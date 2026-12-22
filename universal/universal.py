@@ -1400,7 +1400,7 @@ def extract_field_links(section, field, keep=True, drop_actions=False):
 
 def link_pass(struct):
     """Extract links from every section's text; links in names are dropped."""
-    for section in struct.get("sections", []):
+    for section in struct["sections"]:
         extract_field_links(section, "name", keep=False)
         extract_field_links(section, "text")
         link_pass(section)

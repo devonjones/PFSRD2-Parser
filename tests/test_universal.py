@@ -1447,10 +1447,15 @@ def test_feats_and_skills_drop_action_icons_and_stat_block_name_links(subtype, r
 
 
 def test_link_pass_keeps_text_links_and_drops_name_links_at_every_depth():
-    inner = {"name": _TRAIT_LINK, "text": _TRAIT_LINK}
+    inner = {"name": _TRAIT_LINK, "text": _TRAIT_LINK, "sections": []}
     link_pass({"sections": [{"name": "Outer", "sections": [inner]}]})
     assert (inner["name"], inner["text"]) == ("fire", "fire")
     assert len(inner["links"]) == 1
+
+
+def test_link_pass_fails_without_sections():
+    with pytest.raises(KeyError, match="sections"):
+        link_pass({"name": "Bare"})
 
 
 class TestExtractLegacyMarker:

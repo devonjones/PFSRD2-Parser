@@ -830,7 +830,7 @@ def _build_spell_defense(spell):
         elif save_name:
             defense["text"] = save_name
 
-    # Move result blocks into defense (still HTML, processed by link_pass later)
+    # Move result blocks into defense (still HTML, processed by spell_link_pass later)
     for key in result_keys:
         if key in spell:
             defense[key] = spell.pop(key)
