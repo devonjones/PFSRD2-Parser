@@ -3,6 +3,9 @@ invented text: each PM ruling (2026-12-18), and one bad block failing only
 itself. Names are the books' own; stats and ids are invented."""
 
 import collections
+import os
+import runpy
+import sys
 
 import pytest
 
@@ -46,6 +49,10 @@ def _one(header, cite, index):
 
 
 _META = {"source": "Battlecry!", "edition": "legacy", "printing": "First"}
+
+
+def _book_meta(code, corpus_dir, data_dir, record=None):
+    return {**_META, "record": record}
 
 
 def _classify(md, book_recs, index=None):
@@ -402,7 +409,7 @@ def test_a_ruling_under_an_unlisted_book_fails(tmp_path):
     )
     typo = {"entries": [{**_MAJORDOMO, "book": "PZO9999"}]}
     with pytest.raises(AssertionError, match=r"not in printings.tsv: \['PZO9999'\]"):
-        tr.generate(str(tmp_path), "unused", [], typo)
+        tr.generate(str(tmp_path), "unused", [], typo, _book_meta)
 
 
 def test_two_rulings_for_one_reference_fail():
@@ -474,5 +481,76 @@ def test_generate_applies_the_ledgered_base(tmp_path, monkeypatch):
     )
     shadows = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
     monkeypatch.setattr(tr, "load_index", lambda data_dir: shadows)
-    records, _ = tr.generate(str(tmp_path), "unused", [], {"entries": [_MAJORDOMO]})
+    records, _ = tr.generate(str(tmp_path), "unused", [], {"entries": [_MAJORDOMO]}, _book_meta)
     assert [r["base"].get("game-id") for r in records] == ["s" * 32]
+
+
+def _two_books(tmp_path, monkeypatch, second_md):
+    for code, md in (
+        ("PZO99998", second_md),
+        ("PZO99999", _ref("GHOUL CREATURE 2", "*Pathfinder Bestiary* 289")),
+    ):
+        (tmp_path / code).mkdir()
+        (tmp_path / code / f"{code}.md").write_text(md)
+    (tmp_path / "printings.tsv").write_text(
+        "code\taon_source\tbook_edition\tprinting\n"
+        "PZO99998\tnot on AoN\tlegacy\tFirst\nPZO99999\tnot on AoN\tlegacy\tFirst\n"
+    )
+    monkeypatch.setattr(
+        tr, "load_index", lambda data_dir: _index(_creature("Ghoul", "a" * 32, 289))
+    )
+
+
+def test_generate_lists_a_failing_book_and_keeps_the_others(tmp_path, monkeypatch):
+    _two_books(tmp_path, monkeypatch, "")
+
+    def meta(code, corpus_dir, data_dir):
+        if code == "PZO99998":
+            raise AssertionError("PZO99998: 0 section 15 notices")
+        return _book_meta(code, corpus_dir, data_dir)
+
+    records, summary = tr.generate(str(tmp_path), "unused", [], {"entries": []}, meta)
+    assert [r["base"].get("game-id") for r in records] == ["a" * 32]  # PZO99999 still lands
+    assert summary["failed_books"] == [
+        ["PZO99998", "AssertionError: PZO99998: 0 section 15 notices"]
+    ]
+
+
+def test_generate_cites_a_book_not_on_aon_by_its_own_record(tmp_path, monkeypatch):
+    _two_books(tmp_path, monkeypatch, _ref("GHOUL CREATURE 2", "Page 12"))
+    own = {"name": "Battlecry!", "corpus": {"book": "PZO99998"}}
+    ghoul = _creature("Ghoul", "b" * 32, 12, book="Battlecry!")  # the book's own, converted
+    battlecry_off_aon = Index([ghoul], [], [{"name": "Bestiary", "aonid": 1}])
+    monkeypatch.setattr(tr, "load_index", lambda data_dir: battlecry_off_aon)
+
+    def meta(code, corpus_dir, data_dir):
+        return _book_meta(code, corpus_dir, data_dir, own if code == "PZO99998" else None)
+
+    records, summary = tr.generate(str(tmp_path), "unused", [], {"entries": []}, meta)
+    assert summary["failed_books"] == []
+    (mine,) = [r for r in records if r["corpus"]["book"] == "PZO99998"]
+    assert mine["base"]["game-id"] == "b" * 32
+
+
+def test_the_bin_script_writes_the_good_books_and_exits_1_on_a_failed_one(
+    tmp_path, monkeypatch, capsys
+):
+    _two_books(tmp_path, monkeypatch, "")
+
+    def meta(code, corpus_dir, data_dir):
+        if code == "PZO99998":
+            raise AssertionError("PZO99998: 0 section 15 notices")
+        return _book_meta(code, corpus_dir, data_dir)
+
+    monkeypatch.setattr(cc, "book_meta", meta)
+    monkeypatch.setattr(cc, "load_ledger", lambda: {"entries": []})  # not the real books
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_templated_references")
+    data = tmp_path / "data"
+    monkeypatch.setattr(sys, "argv", ["pf2_templated_references", str(tmp_path), str(data)])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 1
+    assert "BOOK FAIL\tPZO99998\tAssertionError" in capsys.readouterr().err
+    assert len((data / "templated_references" / "wave0.jsonl").read_text().splitlines()) == 1

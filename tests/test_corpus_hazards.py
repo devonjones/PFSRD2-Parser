@@ -500,3 +500,20 @@ def test_a_corpus_record_without_its_book_fails():
     bad = {"name": "Bad", "sources": [{"name": "Bestiary", "page": 1}], "corpus": {}}
     with pytest.raises(KeyError, match="book"):
         _without_own_output(Index([bad], [], []), "PZO1")
+
+
+@_needs_data
+def test_the_bin_script_lists_a_failing_book_and_converts_the_others(tmp_path, monkeypatch, capsys):
+    corpus = _corpus(tmp_path, monkeypatch, _book(_LURKER), "PZO99999")
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    argv = ["pf2_corpus_creatures", "-o", str(tmp_path / "out"), "-c", str(corpus)]
+    review = ["--review", str(tmp_path / "review.tsv")]
+    # PZO00000 has no printings.tsv row, so its book_meta fails (9qvq)
+    monkeypatch.setattr(sys, "argv", [*argv, "--data", _DATA, *review, "PZO00000", "PZO99999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 1
+    assert "PZO00000\tbook\tBOOK FAIL\tValueError" in capsys.readouterr().out
+    assert (tmp_path / "out" / "monsters" / "bestiary" / "mire_lurker.json").exists()

@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from pfsrd2.corpus_aliases import aon_records, corpus_aliases, merge
+from pfsrd2.corpus_aliases import aon_records, corpus_aliases, generate, merge, wave_books
 from universal.files import load_game_id_aliases, vanished_game_ids
 
 _AON = {3308: ("aon-id", "Heliocoprion")}
@@ -96,3 +96,22 @@ def test_aon_records_skip_corpus_written_records(tmp_path):
     )
     with pytest.raises(KeyError, match="aonid"):  # neither AoN's nor the book's
         aon_records(str(tmp_path))
+
+
+def test_only_books_on_aon_get_aliases(tmp_path):
+    rows = [("PZO1", "bestiary"), ("PZO2", "not on AoN"), ("PZO3", "not in pfsrd2-data sources")]
+    for code, _ in rows:
+        (tmp_path / code).mkdir()
+        (tmp_path / code / f"{code}.md").write_text("")
+    tsv = "".join(f"{code}\t{src}\n" for code, src in rows)
+    (tmp_path / "printings.tsv").write_text("code\taon_source\n" + tsv)
+    assert wave_books(str(tmp_path)) == ["PZO1"]  # neither sentinel has AoN ids to alias (9qvq)
+
+
+def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
+    (tmp_path / "PZO1").mkdir()
+    (tmp_path / "PZO1" / "PZO1.md").write_text("")
+    (tmp_path / "printings.tsv").write_text("code\taon_source\nPZO1\tno_such_source\n")
+    (tmp_path / "data" / "monsters").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match=r"^PZO1: FileNotFoundError: .*no_such_source\.json"):
+        generate(str(tmp_path), str(tmp_path / "data"), {"entries": []}, [])

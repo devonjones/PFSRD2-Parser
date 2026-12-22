@@ -5,8 +5,9 @@ usage: pf2_corpus_creatures -o DATA_DIR --review TSV CODE [CODE ...]
 Writes DATA_DIR/monsters/<book source>/<creature>.json and
 DATA_DIR/hazards/<book source>/<hazard>.json for each block not already in
 pfsrd2-data, DATA_DIR/sources/<book source>.json for a book not on AoN, and
-the blocks that need a human to TSV. Prints each failure;
-exits nonzero if any block failed.
+the blocks that need a human to TSV. Prints each failure; a book that
+fails is listed (BOOK FAIL) and the others still convert. Exits nonzero if any
+block or book failed.
 """
 import argparse
 import collections
@@ -16,6 +17,27 @@ import sys
 from pfsrd2.corpus_creatures import KINDS, book_meta, convert_book, review_kind, write_review
 from pfsrd2.source import write_source
 from universal.files import makedirs
+
+
+def convert(code, args):
+    """(review rows, failed blocks) for one book, its counts printed to stderr."""
+    meta = book_meta(code, args.corpus, args.data)
+    slug = meta["slug"]
+    if meta["record"]:
+        write_source(makedirs(args.output, "sources"), meta["record"])
+    review, failed = [], 0
+    for kind, spec in KINDS.items():
+        out = os.path.join(args.output, spec.dir, slug)
+        failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)
+        review += [{"kind": kind.lower(), **row} for row in rows]
+        for name, err in failures:
+            print(f"{code}\t{kind.lower()}\t{name}\t{err.splitlines()[-1][:200]}")
+        failed += len(failures)
+        # a jump in any of these is a corpus change to look at, not noise
+        for rule, n in sorted(counts.items()):
+            print(f"{code}\t{kind.lower()}\tfired\t{rule}\t{n}", file=sys.stderr)
+        print(f"{code}\t{kind.lower()}\tfailed\t{len(failures)}", file=sys.stderr)
+    return review, failed
 
 
 def main():
@@ -35,21 +57,14 @@ def main():
     assert args.data, "set --data or source bin/dir.conf"
     failed, review = 0, []
     for code in args.codes:
-        meta = book_meta(code, args.corpus, args.data)
-        slug = meta["slug"]
-        if meta["record"]:
-            write_source(makedirs(args.output, "sources"), meta["record"])
-        for kind, spec in KINDS.items():
-            out = os.path.join(args.output, spec.dir, slug)
-            failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)
-            review += [{"kind": kind.lower(), **row} for row in rows]
-            for name, err in failures:
-                print(f"{code}\t{kind.lower()}\t{name}\t{err.splitlines()[-1][:200]}")
-            failed += len(failures)
-            # a jump in any of these is a corpus change to look at, not noise
-            for rule, n in sorted(counts.items()):
-                print(f"{code}\t{kind.lower()}\tfired\t{rule}\t{n}", file=sys.stderr)
-            print(f"{code}\t{kind.lower()}\tfailed\t{len(failures)}", file=sys.stderr)
+        try:
+            rows, n = convert(code, args)
+        except Exception as e:  # noqa: BLE001 - listed as BOOK FAIL; the run exits 1 (9qvq)
+            print(f"{code}\tbook\tBOOK FAIL\t{type(e).__name__}: {e}"[:300])
+            failed += 1
+            continue
+        review += rows
+        failed += n
     write_review(args.review, review)
     for kind, n in sorted(collections.Counter(review_kind(r["reason"]) for r in review).items()):
         print(f"review\t{kind}\t{n}", file=sys.stderr)

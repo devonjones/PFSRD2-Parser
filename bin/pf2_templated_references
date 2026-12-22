@@ -4,6 +4,8 @@
 usage: pf2_templated_references CORPUS_DATA_DIR [PF2_DATA_DIR]
 Reads the committed corpus markdown read-only. Every record is validated
 against templated_creature_reference.schema.json; the summary goes to stderr.
+A book that fails is listed (BOOK FAIL) and the others still land; the exit
+status is then 1.
 """
 import json
 import os
@@ -11,7 +13,7 @@ import sys
 
 import jsonschema
 
-from pfsrd2.corpus_creatures import load_ledger
+from pfsrd2.corpus_creatures import book_meta, load_ledger
 from pfsrd2.templated_references import assert_not_creature_keys, generate
 from universal.files import load_game_id_aliases
 
@@ -26,7 +28,7 @@ def main():
         os.path.join(here, "..", "pfsrd2", "schema", "templated_creature_reference.schema.json")
     ) as fp:
         validator = jsonschema.Draft7Validator(json.load(fp))
-    records, summary = generate(corpus_dir, data_dir, ledger, load_ledger())
+    records, summary = generate(corpus_dir, data_dir, ledger, load_ledger(), book_meta)
     for record in records:
         validator.validate(record)
     assert_not_creature_keys(
@@ -38,6 +40,9 @@ def main():
         for record in records:
             fp.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
     print(json.dumps(summary, indent=1), file=sys.stderr)
+    for code, err in summary["failed_books"]:  # the good books landed; these did not (9qvq)
+        print(f"BOOK FAIL\t{code}\t{err}", file=sys.stderr)
+    return 1 if summary["failed_books"] else 0
 
 
 if __name__ == "__main__":
