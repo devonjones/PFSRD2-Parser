@@ -648,3 +648,11 @@ def test_a_registered_book_ending_in_six_keeps_its_name(monkeypatch):
         lambda lb: "B6" if lb == "Pathfinder Bestiary 6" else real(lb),
     )
     assert tr.parse_citations("*Pathfinder Bestiary 6*, 201") == [("Pathfinder Bestiary 6", [201])]
+
+
+@pytest.mark.parametrize("label", ["Pathfinder Bestiary 6", "Bestiary 6"])
+def test_no_bestiary_6_is_registered(label):
+    # PF2 has no Bestiary 6, so the page-6 rule reads these labels as page 6.
+    # If PF1's real Bestiary 6 is registered, the rule would stop firing for the
+    # PF2 books that print the overrun: guard them before registering it.
+    assert tr.find_source_name_for_label(label) is None
