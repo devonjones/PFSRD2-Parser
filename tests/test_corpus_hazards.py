@@ -346,6 +346,11 @@ def _base(stealth):
         ("**Stealth** –2", {"value": -2}, ""),  # a negative printed with an en dash
         ("**Stealth** –2", {"value": 2}, "Stealth -2 vs base +2"),
         ("**Stealth** +21 (expert)", {"dc": 31}, ""),
+        (
+            "**Stealth** +21",
+            {"note": "uses X's initiative"},
+            'Stealth +21 vs base "uses X\'s initiative"',
+        ),
     ],
 )
 def test_a_restated_stealth_is_compared_with_the_base_as_a_dc(line, stealth, reason):

@@ -3,6 +3,7 @@
 import json
 import os
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
@@ -770,9 +771,72 @@ class TestStealth:
         assert "proficiency" not in hazard["stealth"]
         assert hazard["stealth"]["note"] == "the lake is obvious"
 
-    def test_an_unparseable_stealth_fails_loudly(self):
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "The bomb uses Oggvurm’s initiative roll as its Stealth roll",  # PZO90159 p58
+            "THE BOMB USES OGGVURM’S INITIATIVE ROLL AS ITS STEALTH ROLL",
+            "The bomb uses Oggvurm's initiative roll as its Stealth roll",
+        ],
+    )
+    def test_a_stealth_with_no_number_is_kept_as_a_note(self, text):
+        hazard = _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
+        assert hazard["stealth"] == {
+            "type": "stat_block_section",
+            "subtype": "stealth",
+            "name": "Stealth",
+            "note": text,
+        }
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "obvious within 30 feet",
+            "obvious",
+            "DC",
+            "+ten",
+            "initiative +ten",
+            "The bomb uses a +10 initiative roll as its Stealth roll",
+            "uses Oggvurm's initiative",
+            "uses the initiative of the guards",
+            "initiative roll as its Stealth roll",
+            "DC thirty; the bomb uses Oggvurm's initiative roll as its Stealth roll",
+            "uses Oggvurm's initiative roll as its Stealth roll, or DC thirty",
+            "The bomb uses DC thirty initiative roll as its Stealth roll",
+            "uses +ten (expert) initiative roll as its Stealth roll",
+            "the DC thirty uses Oggvurm's initiative roll as its Stealth roll",
+            "uses a initiative roll as its Stealth roll",
+            "It ticks. The bomb uses Oggvurm's initiative roll as its Stealth roll",
+            "The bomb uses Oggvurm's initiative roll as its Stealth roll.",
+            "uses 10's initiative roll as its Stealth roll",
+        ],
+    )
+    def test_an_unparseable_stealth_fails_loudly(self, text):
         with pytest.raises(AssertionError, match="and this is neither"):
-            _parsed(text=self.SOURCE + "<b>Stealth</b> obvious")
+            _parsed(text=self.SOURCE + f"<b>Stealth</b> {text}")
+
+    @pytest.mark.parametrize(
+        "stealth, valid",
+        [
+            ({"note": "uses Oggvurm's initiative"}, True),
+            ({"dc": 30, "note": "behind the arras"}, True),
+            ({"value": 17}, True),
+            ({}, False),
+            ({"dc": 30, "value": 17}, False),
+            ({"note": "uses Oggvurm's initiative", "proficiency": "expert"}, False),
+        ],
+    )
+    def test_the_schema_takes_a_note_alone_but_never_beside_both_forms(self, stealth, valid):
+        with open(
+            os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "schema", "hazard.schema.json")
+        ) as f:
+            schema = json.load(f)
+        definition = {
+            **schema["definitions"]["hazard_stealth"],
+            "definitions": schema["definitions"],
+        }
+        record = {"type": "stat_block_section", "subtype": "stealth", "name": "Stealth", **stealth}
+        assert jsonschema.Draft7Validator(definition).is_valid(record) is valid
 
     def test_a_bare_number_fails_loudly(self):
         # It says neither which it is nor which the hazard needs, and the

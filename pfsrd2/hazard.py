@@ -827,16 +827,26 @@ _STEALTH = re.compile(
 )
 
 
+# "The bomb uses Oggvurm's initiative roll as its Stealth roll": no number to parse.
+_PROSE_STEALTH = re.compile(r"(?:the \w+ )?uses \w+['’]s initiative roll as its Stealth roll", re.I)
+
+
 def _structure_stealth(hazard):
     """Stealth is a DC for a simple hazard and a modifier for a complex one.
 
     GM Core 100: the entry "lists the Stealth modifier for a complex hazard's
     initiative or the Stealth DC to detect a simple hazard, followed by the
     minimum proficiency rank to detect the hazard (if any)". Both are kept as
-    published rather than converted into one another.
+    published rather than converted into one another. One that names an
+    initiative roll and no number is kept whole as a note.
     """
     raw = hazard.get("stealth")
     if not raw:
+        return
+    stealth = build_object("stat_block_section", "stealth", "Stealth")
+    if not re.search(r"\d", raw) and _PROSE_STEALTH.fullmatch(raw):
+        stealth["note"] = raw
+        hazard["stealth"] = stealth
         return
     match = _STEALTH.match(raw.strip())
     # A bare number says neither which it is nor which the hazard needs, and
@@ -847,7 +857,6 @@ def _structure_stealth(hazard):
         'DC ("DC 37") for a simple hazard or a signed modifier ("+17") for a complex '
         "one, and this is neither"
     )
-    stealth = build_object("stat_block_section", "stealth", "Stealth")
     if match.group("dc"):
         stealth["dc"] = int(match.group("dcval"))
     else:
