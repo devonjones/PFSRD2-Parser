@@ -1132,7 +1132,7 @@ class TestDetectArchetypeLevel:
         monkeypatch.setattr(glob, "glob", lambda p: sorted(found(p)))  # "10" sorts before "8"
         for level in levels:
             (tmp_path / f"Feats.aspx.ID_364.ArchLevel_{level}{html}").write_text("")
-        (tmp_path / f"Feats.aspx.ID_36.ArchLevel_2{html}").write_text("")
+        (tmp_path / f"Feats.aspx.ID_3640.ArchLevel_2{html}").write_text("")
         feat = {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 2}
         _detect_archetype_level({"sections": [feat]}, str(tmp_path / f"Feats.aspx.ID_364{html}"))
         assert feat["archetype_level"] == levels[0]
