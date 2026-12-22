@@ -51,7 +51,7 @@ from pfsrd2.templated_references import (
     rule_base,
     split_cite_line,
 )
-from universal.files import char_replace
+from universal.files import char_replace, load_game_id_aliases
 from universal.universal import game_id_pass, register_source_name
 
 NOT_ON_AON = ("not on AoN", "not in pfsrd2-data sources")
@@ -634,6 +634,24 @@ def _without_own_output(index, code, own_source=None):
     return Index(keep, templates, sources.values())
 
 
+def _aliased_ids(data_dir):
+    """alias -> game-id. Any alias, whatever its reason, retires its id: a
+    record written under one would be live and an alias at once, which the
+    index build refuses (pfsrd2-2zvr). A missing file would turn that off."""
+    path = os.path.join(data_dir, "game_id_aliases.json")
+    assert os.path.exists(path), f"no {path}"
+    return {a["alias"]: a["game-id"] for a in load_game_id_aliases(path)}
+
+
+def _aliased_row(code, page, probe, aliased):
+    """The review row for a block whose header id is an alias, else None."""
+    target = aliased.get(probe["game-id"])
+    if target is None:
+        return None
+    reason = f"aliased: {probe['game-id']} -> {target} in game_id_aliases.json"
+    return _review(code, page, probe["name"], "full", reason, target)
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -654,6 +672,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     spec = KINDS[kind]
     index = _without_own_output(spec.index(data_dir), code, meta["record"])
     ids = {rec["game-id"] for rec in index.all}
+    aliased = _aliased_ids(data_dir)
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
     present = {
@@ -711,6 +730,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             )
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
+                continue
+            if row := _aliased_row(code, page, probe, aliased):
+                review.append(row)
                 continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
@@ -824,6 +846,7 @@ def review_kind(reason):
         ("Stealth ", "Stealth mismatch"),
         ("subtier unlabelled", "subtier unlabelled"),
         ("full block prints its base", "full with base"),
+        ("aliased: ", "aliased"),
     ):
         if reason.startswith(prefix):
             return kind

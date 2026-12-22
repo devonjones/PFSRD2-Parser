@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from pfsrd2.corpus_creatures import (
+    _aliased_ids,
     _in_book_base,
     base_mismatch,
     corpus_name,
@@ -197,6 +198,7 @@ def test_review_kind_buckets_every_reason_the_converter_writes():
     assert review_kind("situational: encounter state; Perception +5 vs base +7") == "situational"
     assert review_kind("template adjustment: not cross-checked") == "template"
     assert review_kind("same name and level") == "existing match"
+    assert review_kind("aliased: aaa -> bbb in game_id_aliases.json") == "aliased"
     assert review_kind("level 0 vs 1 (base -1)") == "level/Perception mismatch"
     assert review_kind("Perception +13 vs base +7") == "level/Perception mismatch"
     with pytest.raises(AssertionError, match="unknown review reason"):
@@ -273,3 +275,14 @@ def test_site_bound_names_a_place_not_traits():
     assert _link_ability_traits(line, traits) == line
     linked = _link_ability_traits("<b>Frightful Moan</b> (auditory)", lambda t: f"[{t}]")
     assert linked == "<b>Frightful Moan</b> ([auditory])"
+
+
+def test_the_alias_file_must_exist(tmp_path):
+    # pfsrd2-2zvr: without it the alias skip would silently be off
+    with pytest.raises(AssertionError, match="game_id_aliases.json"):
+        _aliased_ids(str(tmp_path))
+    (tmp_path / "game_id_aliases.json").write_text(
+        '[{"alias": "a", "game-id": "b", "reason": "aon_id_changed"},'
+        ' {"alias": "c", "game-id": "d", "reason": "reprint_override"}]'
+    )
+    assert _aliased_ids(str(tmp_path)) == {"a": "b", "c": "d"}  # every reason counts
