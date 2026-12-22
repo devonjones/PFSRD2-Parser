@@ -19,27 +19,20 @@ from universal.universal import (
     restructure_pass,
     source_pass,
 )
-from universal.utils import bs_pop_spaces, get_text
+from universal.utils import bs_pop_spaces, content_filter, get_text
 
 
-def _nav_filter(soup):
-    """Remove navigation elements before the <hr> and unwrap the content span."""
-    main = soup.find(id="main")
-    if not main:
-        return
-    hr = main.find("hr")
-    if not hr:
-        return
-    # Remove everything before and including the <hr>
-    for sibling in list(hr.previous_siblings):
-        sibling.extract()
-    hr.extract()
-    # Unwrap the content span so h1/h2/etc become direct children of main
-    # (In old HTML they were direct children of the container div)
-    for span in main.find_all("span", recursive=False):
-        if span.find("h1"):
-            span.unwrap()
-            break
+def _details(filename):
+    return entity_pass(
+        parse_universal(
+            filename,
+            subtitle_text=True,
+            max_title=4,
+            cssclass="main",
+            # shared filter: it drops AoN's agreement banner (PFSRD2-Parser-1lj1)
+            pre_filters=[content_filter],
+        )
+    )
 
 
 def parse_source(filename, options):
@@ -47,15 +40,7 @@ def parse_source(filename, options):
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = {"name": basename, "type": "source"}
-    details = parse_universal(
-        filename,
-        subtitle_text=True,
-        max_title=4,
-        cssclass="main",
-        pre_filters=[_nav_filter],
-    )
-    details = entity_pass(details)
-    struct = restructure_source_pass(details)
+    struct = restructure_source_pass(_details(filename))
     drop_contents_pass(struct)
     source_struct_pass(struct)
     source_pass(struct, find_source)
