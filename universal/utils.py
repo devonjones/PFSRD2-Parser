@@ -652,7 +652,7 @@ def pfs_icon_filter(found):
     """
 
     def read_icon(soup):
-        icons = soup.select('#main img[alt^="PFS"]')
+        icons = soup.select('img[alt^="PFS"]')
         assert len(icons) < 2, f"More than one PFS icon on the page: {icons}"
         found.append(_pfs_availability(icons[0]) if icons else None)
 

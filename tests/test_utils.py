@@ -255,13 +255,12 @@ class TestStripBlockTagsExtraTags:
 
 
 def _title(icon, name, badge):
-    """A title as AoN writes it, with the icon in a <span> of its own."""
-    img = f'<img alt="PFS {icon}" src="PFS_{icon}.png">' if icon else ""
-    span = f'<span style="float:left;">{img}</span>' if icon else ""
-    return (
-        f'<h1 class="title"><a href="PFS.aspx">{span}</a>{name}'
-        f' <span style="margin-left:auto; margin-right:0">{badge}</span></h1>'
-    )
+    """A title as AoN writes it: with an icon, the <h1> holds nothing else."""
+    rest = f'{name} <span style="margin-left:auto; margin-right:0">{badge}</span>'
+    if not icon:
+        return f'<h1 class="title">{rest}</h1>'
+    img = f'<img alt="PFS {icon}" src="PFS_{icon}.png">'
+    return f'<h1 class="title"><a href="PFS.aspx"><span style="float:left;">{img}</span></a></h1>{rest}'
 
 
 class TestPfsIconFilter:
@@ -277,6 +276,11 @@ class TestPfsIconFilter:
         page = _title("Limited", "X", "Feat 1") + _title("Standard", "Y", "Feat 2")
         with pytest.raises(AssertionError, match="More than one PFS icon"):
             pfs_icon_filter([])(BeautifulSoup(f'<div id="main">{page}</div>', "lxml"))
+
+    def test_unreadable_icon_fails(self):
+        soup = BeautifulSoup('<img alt="PFS_Limited">', "lxml")
+        with pytest.raises(AssertionError, match="doesn't match expected format"):
+            pfs_icon_filter([])(soup)
 
 
 class TestPfsPass:
@@ -314,14 +318,18 @@ class _Stop(Exception):
     pass
 
 
-@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted"])
+_FEAT = ("feat", "_feat_struct", "feat_extract_pass", '<a href="Feats.aspx?ID=1">X</a>', "Feat 1")
+_SPELL = ("spell", "_spell_struct", "spell_struct_pass", "X", "Spell 1")
+_ICONS = ["Standard", "Limited", "Restricted", None]
+
+
 @pytest.mark.parametrize(
-    "module, parse, next_pass, name, badge",
-    [
-        ("feat", "_feat_struct", "feat_extract_pass", '<a href="Feats.aspx?ID=1">X</a>', "Feat 1"),
-        ("spell", "_spell_struct", "spell_struct_pass", "X", "Spell 1"),
-        ("hazard", "parse_hazard", "hazard_extract_pass", "X", "Hazard 1"),
-        ("affliction", "parse_affliction", "affliction_extract_pass", "X", "Disease 1"),
+    "module, parse, next_pass, name, badge, icon",
+    [(*parser, icon) for parser in (_FEAT, _SPELL) for icon in _ICONS]
+    + [
+        # AoN puts no icon on these pages.
+        ("hazard", "parse_hazard", "hazard_extract_pass", "X", "Hazard 1", None),
+        ("affliction", "parse_affliction", "affliction_extract_pass", "X", "Disease 1", None),
     ],
 )
 def test_parser_takes_pfs_from_the_title_icon(
@@ -343,7 +351,7 @@ def test_parser_takes_pfs_from_the_title_icon(
     )
     with pytest.raises(_Stop):
         getattr(mod, parse)(str(page), SimpleNamespace(stdout=True, subtype="disease"))
-    assert seen["pfs"]["availability"] == icon
+    assert seen["pfs"]["availability"] == (icon or "Standard")
 
 
 class TestTrimBreaks:
