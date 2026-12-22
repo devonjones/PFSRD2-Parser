@@ -169,7 +169,8 @@ def _link_ability_traits(line, link_traits):
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
-        r"^(<b>(?!Site Bound</b>)[^<]+</b>" r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>"
+        r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
         # an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
         r"(?: (?:or|to) <span class=\"action\"[^>]*>[^<]*</span>)?)? )\(([^)]*)\)",
         link,
@@ -288,20 +289,24 @@ _PRINTED_SHAPES = [
         r"\(imprecise\) (within their entire bound [^;,(]+?)(?: \(([^()]*)\))?(?=[;,]|$)",
         lambda m: f"(imprecise; {m[1]}{f' [{m[2]}]' if m[2] else ''})",
     ),
-    # an in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
-    # "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". Left in, it
-    # reads as a trait, a modifier or a sense range (PZO12015, pfsrd2-dlyf.1).
-    # Another book's page, "(*GM Core*, page 248)", is kept: after its title.
-    (
-        "in-book-page-cite",
-        r" \((?:see )?page \d+\)|(?<!\*)[;,] page \d+(?=\))|(?<=\()page \d+, ",
-        "",
-    ),
 ]
 
 
+# An in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
+# "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". Left in, it
+# reads as a trait, a modifier or a sense range (PZO12015, pfsrd2-dlyf.1).
+# Another book's page, "(*GM Core*, page 248)", is kept: after its title.
+# It runs before the other forms: a cite in a Strike's parens hides the ";"
+# that strike-semicolon reads.
+_PAGE_CITE = (
+    "in-book-page-cite",
+    r" \((?:see )?page \d+\)|(?<!\*)[;,] page \d+(?=\))|(?<=\()page \d+, ",
+    "",
+)
+
+
 def _printed_to_aon(line, counts):
-    for name, pattern, repl in _PRINTED_FORMS + _PRINTED_SHAPES:
+    for name, pattern, repl in [_PAGE_CITE, *_PRINTED_FORMS, *_PRINTED_SHAPES]:
         line, n = re.subn(pattern, repl, line)
         counts[name] += n
     return line

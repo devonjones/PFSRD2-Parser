@@ -22,6 +22,11 @@ def test_a_strike_wrapped_after_its_semicolon_joins_as_one_strike():
     assert "</a>), <b>Damage</b> 3d4+9 fire" in _html("\n".join(lines))
 
 
+def test_a_page_cite_does_not_hide_a_strikes_semicolon():
+    html = _html("**Melee** [one-action] claw +9 (agile; page 313); **Damage** 1d6 slashing")
+    assert '(<a href="Traits.aspx?ID=1">agile</a>), <b>Damage</b> 1d6 slashing' in html
+
+
 def test_a_strike_wrapped_with_no_punctuation_still_gets_a_comma():
     lines = join_wrapped(["**Melee** [one-action] fist +9 (agile)", "**Damage** 1d6 fire"])
     assert lines == ["**Melee** [one-action] fist +9 (agile), **Damage** 1d6 fire"]
