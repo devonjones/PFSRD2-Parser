@@ -4,16 +4,32 @@
 usage: pf2_templated_references CORPUS_DATA_DIR [PF2_DATA_DIR]
 Reads the committed corpus markdown read-only. Every record is validated
 against templated_creature_reference.schema.json; the summary goes to stderr.
+A book that fails is listed (BOOK FAIL) and keeps its previous records; the
+others still land, and the exit status is then 1.
 """
+import csv
 import json
 import os
 import sys
 
 import jsonschema
 
-from pfsrd2.corpus_creatures import load_ledger
+from pfsrd2.corpus_creatures import book_meta, load_ledger
 from pfsrd2.templated_references import assert_not_creature_keys, generate
 from universal.files import load_game_id_aliases
+
+
+def _previous(path):
+    if not os.path.exists(path):
+        return []
+    with open(path) as fp:
+        return [json.loads(line) for line in fp]
+
+
+def _book_order(corpus_dir):
+    with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
+        order = {row["code"]: i for i, row in enumerate(csv.DictReader(fp, delimiter="\t"))}
+    return lambda record: order[record["corpus"]["book"]]
 
 
 def main():
@@ -26,18 +42,26 @@ def main():
         os.path.join(here, "..", "pfsrd2", "schema", "templated_creature_reference.schema.json")
     ) as fp:
         validator = jsonschema.Draft7Validator(json.load(fp))
-    records, summary = generate(corpus_dir, data_dir, ledger, load_ledger())
+    records, summary = generate(corpus_dir, data_dir, ledger, load_ledger(), book_meta)
+    out = os.path.join(data_dir, "templated_references", "wave0.jsonl")
+    failed = {code for code, _ in summary["failed_books"]}
+    if failed:
+        carried = [r for r in _previous(out) if r["corpus"]["book"] in failed]
+        summary["records_carried_forward"] = len(carried)
+        records = sorted(records + carried, key=_book_order(corpus_dir))
     for record in records:
         validator.validate(record)
     assert_not_creature_keys(
         records, load_game_id_aliases(os.path.join(data_dir, "game_id_aliases.json"))
     )
-    out_dir = os.path.join(data_dir, "templated_references")
-    os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, "wave0.jsonl"), "w") as fp:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as fp:
         for record in records:
             fp.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
     print(json.dumps(summary, indent=1), file=sys.stderr)
+    for code, err in summary["failed_books"]:
+        print(f"BOOK FAIL\t{code}\t{err}", file=sys.stderr)
+    return 1 if summary["failed_books"] else 0
 
 
 if __name__ == "__main__":

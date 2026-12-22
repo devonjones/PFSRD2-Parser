@@ -11,7 +11,7 @@ import glob
 import json
 import os
 
-from pfsrd2.corpus_creatures import corpus_game_ids
+from pfsrd2.corpus_creatures import NOT_ON_AON, corpus_game_ids
 
 PERMANENT = "aon_id_changed"
 
@@ -35,7 +35,7 @@ def wave_books(corpus_dir):
     return [
         r["code"]
         for r in rows
-        if r["aon_source"] != "not on AoN"
+        if r["aon_source"] not in NOT_ON_AON
         and os.path.exists(os.path.join(corpus_dir, r["code"], r["code"] + ".md"))
     ]
 
@@ -79,7 +79,11 @@ def generate(corpus_dir, data_dir, ledger, existing):
     ids = {gid for gid, _ in aon.values()}
     misses = {}
     for code in wave_books(corpus_dir):
-        for name, _page, gid in corpus_game_ids(code, corpus_dir, data_dir, ledger):
+        try:
+            book = corpus_game_ids(code, corpus_dir, data_dir, ledger)
+        except Exception as e:  # still fail-fast, the checks span every book; name it (9qvq)
+            raise RuntimeError(f"{code}: {type(e).__name__}: {e}") from e
+        for name, _page, gid in book:
             if gid not in ids:
                 misses[(code, name)] = gid
     unmatched = [e for e in ledger["entries"] if e["field"] == "identity.unmatched"]

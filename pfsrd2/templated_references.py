@@ -22,9 +22,12 @@ import hashlib
 import json
 import os
 import re
+import sys
+import traceback
 
 from pfsrd2.corpus_markdown import statblocks, titlecase
 from universal.universal import find_source_name_for_label, source_name_for_label
+from universal.utils import error_line
 
 TYPE = "templated_creature_reference"
 _ADJUST = {"elite": "elite", "weak": "weak"}
@@ -469,8 +472,7 @@ def find_base(phrase, citations, source, index):
             if rec:
                 return (book, page, rec, lead), False
     tries = [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
-    if source:
-        tries.append((source, None, index.by_book.get(source, [])))
+    tries.append((source, None, index.by_book.get(source, [])))
     for book, page, recs in tries:
         rec, lead = split_base(phrase, recs)
         if rec:
@@ -581,7 +583,7 @@ def build_reference(raw, shape, ctx, index, own=None):
     """A schema record from a parsed reference and its citing context.
 
     ctx: name, book (PZO code), source (registered name of the citing book,
-    or None if it is not on AoN), edition, printing, page, occurrence,
+    for a book not on AoN its own record's), edition, printing, page, occurrence,
     location; ruled_base, if the ledger names the base for a printed name that
     names none (pfsrd2-1yr). own: an Index of the citing book's own new blocks,
     tried when `index` has no base for a "Page N" self-citation.
@@ -883,12 +885,15 @@ def book_encounters(code, md, ctx_base, index, seen=None):
     return out
 
 
-def generate(corpus_dir, data_dir, ledger, divergences):
+def generate(corpus_dir, data_dir, ledger, divergences, book_meta):
     """(records, summary) for every corpus book. ledger: the prose ledger;
-    divergences: overrides/corpus_divergences.json."""
+    divergences: overrides/corpus_divergences.json; book_meta: corpus_creatures'
+    (passed in, as that module imports this one). A book that fails is listed
+    in summary["failed_books"] as [code, error] and the rest still run: fail the
+    book, not the corpus (PFSRD2-Parser-9qvq)."""
 
     index = load_index(data_dir)
-    records = []
+    records, failed, metas = [], [], {}
     with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
         books = list(csv.DictReader(fp, delimiter="\t"))
     assert_ruled_books_known(divergences, {row["code"] for row in books})
@@ -897,24 +902,19 @@ def generate(corpus_dir, data_dir, ledger, divergences):
         path = os.path.join(corpus_dir, code, code + ".md")
         if not os.path.exists(path):
             continue
-        source = None
-        if row["aon_source"] != "not on AoN":
-            with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
-                source = json.load(fp)["name"]
-        ctx = {
-            "book": code,
-            "source": source,
-            "edition": row["book_edition"],
-            "printing": row["printing"],
-        }
-        with open(path) as fp:
-            md = fp.read()
-        seen = {}  # occurrence counts are per page and name, across shapes
-        records += book_blocks(
-            code, md, ctx, index, seen, ruled_bases=ledger_reference_bases(divergences, code)
-        )
-        records += book_prose(code, md, ctx, ledger, index, seen)
-        records += book_encounters(code, md, ctx, index, seen)
+        try:
+            meta = book_meta(code, corpus_dir, data_dir)
+        except Exception as e:  # noqa: BLE001 - listed in failed_books; the CLI exits nonzero
+            _book_failed(failed, code, e)
+            continue
+        metas[code] = (path, meta)
+        if meta["record"]:  # every book can cite one not on AoN, whatever the order
+            index.sources[meta["record"]["name"]] = meta["record"]
+    for code, (path, meta) in metas.items():
+        try:
+            records += _book_references(code, path, meta, ledger, divergences, index)
+        except Exception as e:  # noqa: BLE001 - listed in failed_books; the CLI exits nonzero
+            _book_failed(failed, code, e)
     ids = [r["game-id"] for r in records]
     assert len(ids) == len(set(ids)), "two references share a game-id"
     summary = {
@@ -922,8 +922,32 @@ def generate(corpus_dir, data_dir, ledger, divergences):
         "by_shape": dict(collections.Counter(r["shape"] for r in records)),
         "base_unresolved": sum("unresolved" in r["base"] for r in records),
         "adjustments_unresolved": sum("unresolved" in a for r in records for a in r["adjustments"]),
+        "failed_books": failed,
     }
     return records, summary
+
+
+def _book_failed(failed, code, e):
+    print(f"{code}: book failed", file=sys.stderr)
+    traceback.print_exc()
+    failed.append([code, error_line(e)[:300]])
+
+
+def _book_references(code, path, meta, ledger, divergences, index):
+    ctx = {
+        "book": code,
+        "source": meta["source"],
+        "edition": meta["edition"],
+        "printing": meta["printing"],
+    }
+    with open(path) as fp:
+        md = fp.read()
+    seen = {}  # occurrence counts are per page and name, across shapes
+    out = book_blocks(
+        code, md, ctx, index, seen, ruled_bases=ledger_reference_bases(divergences, code)
+    )
+    out += book_prose(code, md, ctx, ledger, index, seen)
+    return out + book_encounters(code, md, ctx, index, seen)
 
 
 def assert_not_creature_keys(records, aliases):

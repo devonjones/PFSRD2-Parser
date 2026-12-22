@@ -757,3 +757,8 @@ def flatten_fields(section, keys):
         if not isinstance(value, str) or "<" not in value:
             continue
         section[key] = flatten_field_links(value, section.setdefault("links", []))
+
+
+def error_line(e):
+    """'Type: message' on one line, for a TSV or log row."""
+    return f"{type(e).__name__}: {' '.join(str(e).split())}"
