@@ -54,6 +54,12 @@ def test_a_versatile_pair_before_another_trait_is_one_trait():
     assert '>versatile B or P</a>, <a href="Traits.aspx?ID=2">magical</a>)' in html
 
 
+def test_a_versatile_pair_is_two_letters_not_a_word():
+    # "versatile B, Piercing" is no pair: left as printed, the stray word fails
+    with pytest.raises(AssertionError, match="unknown trait: 'Piercing'"):
+        _html("**Melee** [one-action] fetch +41 (versatile B, Piercing), **Damage** 4d8 slashing")
+
+
 def test_an_empty_skill_entry_fails_with_the_line():
     with pytest.raises(AssertionError, match="empty skill entry"):
         process_skills(("Skills", '<a game-obj="Skills" aonid="16">Stealth</a> +12, ', None, None))
@@ -131,6 +137,15 @@ def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():
                 "field": "statistics.skills[].name",
                 "printed": "Intimidate",
                 "aon": "Intimidation",
+            },
+            # another field's entry is not a skill mapping
+            {
+                "id": "x-trait",
+                "book": "PZO12015",
+                "creature": "Other",
+                "field": "traits[].name",
+                "printed": "fey",
+                "aon": "Fey",
             },
             # an unlinked skill (aon null) is not a mapping
             {
