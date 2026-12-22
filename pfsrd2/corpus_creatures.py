@@ -634,6 +634,24 @@ def _without_own_output(index, code, own_source=None):
     return Index(keep, templates, sources.values())
 
 
+def _aliased_ids(data_dir):
+    """alias -> game-id. Any alias, whatever its reason, retires its id: a
+    record written under one would be live and an alias at once, which the
+    index build refuses (pfsrd2-2zvr). A missing file would turn that off."""
+    path = os.path.join(data_dir, "game_id_aliases.json")
+    assert os.path.exists(path), f"no {path}"
+    return {a["alias"]: a["game-id"] for a in load_game_id_aliases(path)}
+
+
+def _aliased_row(code, page, probe, aliased):
+    """The review row for a block whose header id is an alias, else None."""
+    target = aliased.get(probe["game-id"])
+    if target is None:
+        return None
+    reason = f"aliased: {probe['game-id']} -> {target} in game_id_aliases.json"
+    return _review(code, page, probe["name"], "full", reason, target)
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -654,12 +672,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     spec = KINDS[kind]
     index = _without_own_output(spec.index(data_dir), code, meta["record"])
     ids = {rec["game-id"] for rec in index.all}
-    # a corpus id the alias file retires is a creature AoN already has
-    # (an AoN typo the ledger keeps unmatched): never a second record
-    aliased = {
-        a["alias"]: a["game-id"]
-        for a in load_game_id_aliases(os.path.join(data_dir, "game_id_aliases.json"))
-    }
+    aliased = _aliased_ids(data_dir)
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
     present = {
@@ -718,10 +731,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
                 continue
-            if probe["game-id"] in aliased:
-                target = aliased[probe["game-id"]]
-                reason = f"aliased: {probe['game-id']} -> {target} in game_id_aliases.json"
-                review.append(_review(code, page, probe["name"], "full", reason, target))
+            if row := _aliased_row(code, page, probe, aliased):
+                review.append(row)
                 continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")

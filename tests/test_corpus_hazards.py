@@ -450,6 +450,7 @@ def test_a_regen_overwrites_its_own_output_but_not_an_aon_record(tmp_path, monke
     data = tmp_path / "data"
     (data / "hazards" / "book").mkdir(parents=True)
     (data / "sources").symlink_to(os.path.join(_DATA, "sources"))
+    (data / "game_id_aliases.json").write_text("[]")  # convert_book asserts it exists
     corpus = _corpus(tmp_path, monkeypatch, _book(""), "PZO99999")
     first = tmp_path / "first"
     convert_book("PZO99999", str(corpus), str(data), str(first), "HAZARD")
