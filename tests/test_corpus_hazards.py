@@ -488,6 +488,14 @@ def test_only_this_books_corpus_output_leaves_the_index():
     assert [r["name"] for r in index.by_page[("Bestiary", 1)]] == ["Aon", "Theirs"]
 
 
+def test_a_book_not_on_aon_brings_its_own_source_into_the_index():
+    earlier = {"name": "PFS 9-99", "corpus": {"book": "PZO1"}, "release_date": "old"}
+    fresh = {"name": "PFS 9-99", "corpus": {"book": "PZO1"}, "release_date": "new"}
+    aon = {"name": "Bestiary", "aonid": 1}
+    index = _without_own_output(Index([], [], [aon, earlier]), "PZO1", fresh)
+    assert index.sources == {"Bestiary": aon, "PFS 9-99": fresh}  # the fresh copy wins (cuy3)
+
+
 def test_a_corpus_record_without_its_book_fails():
     bad = {"name": "Bad", "sources": [{"name": "Bestiary", "page": 1}], "corpus": {}}
     with pytest.raises(KeyError, match="book"):

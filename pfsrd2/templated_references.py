@@ -439,18 +439,10 @@ def _template(name, edition, index):
 def _source(book, page, index):
     src = index.sources.get(book)
     assert src, f"cited book {book!r} has no pfsrd2-data source (not on AoN?)"
-    return {
-        "type": "source",
-        "name": book,
-        "page": page,
-        "link": {
-            "type": "link",
-            "name": book,
-            "alt": book,
-            "game-obj": "Sources",
-            "aonid": src["aonid"],
-        },
-    }
+    link = {"type": "link", "name": book, "alt": book, "game-obj": "Sources"}
+    if "corpus" not in src:  # a corpus-built source has no aonid (cuy3)
+        link["aonid"] = src["aonid"]
+    return {"type": "source", "name": book, "page": page, "link": link}
 
 
 def find_base(phrase, citations, source, index):
