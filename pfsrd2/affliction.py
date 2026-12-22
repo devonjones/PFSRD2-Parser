@@ -55,13 +55,11 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
-    extract_pfs_availability,
-    extract_pfs_note,
     flatten_field_links,
     flatten_fields,
     get_text,
     nodes_after,
-    normalize_pfs_to_object,
+    pfs_pass,
     plain_text,
     remove_empty_fields,
     sidebar_filter,
@@ -135,12 +133,7 @@ def parse_affliction(filename, options):
     if alternate_link:
         struct["alternate_link"] = alternate_link
 
-    affliction = find_affliction(struct)
-    bs = BeautifulSoup(affliction["text"], "html.parser")
-    struct["pfs"] = extract_pfs_availability(bs)
-    extract_pfs_note(bs, struct)
-    affliction["text"] = str(bs)
-    normalize_pfs_to_object(struct)
+    pfs_pass(struct, find_affliction(struct))
 
     affliction_extract_pass(struct)
     source_pass(struct, find_affliction)

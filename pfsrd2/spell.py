@@ -17,11 +17,12 @@ from universal.universal import (
     build_object,
     edition_pass,
     entity_pass,
+    extract_field_links,
+    extract_legacy_marker,
     extract_link,
     extract_result_blocks,
     extract_sources_from_bs,
     game_id_pass,
-    get_links,
     handle_alternate_link,
     is_action,
     parse_universal,
@@ -31,13 +32,12 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
-    extract_pfs_availability,
-    extract_pfs_note,
     get_text,
-    normalize_pfs_to_object,
+    pfs_pass,
     remove_empty_fields,
     sidebar_filter,
     strip_block_tags,
+    trim_breaks,
 )
 
 
@@ -68,15 +68,7 @@ def _spell_struct(filename, options):
         struct["alternate_link"] = alternate_links
     # Extract PFS before spell_struct_pass so the PFS Note HTML is removed
     # before bold-label extraction sees it
-    spell = find_spell(struct)
-    if "text" in spell:
-        bs = BeautifulSoup(spell["text"], "html.parser")
-        struct["pfs"] = extract_pfs_availability(bs)
-        extract_pfs_note(bs, struct)
-        spell["text"] = str(bs)
-    else:
-        struct["pfs"] = "Standard"
-    normalize_pfs_to_object(struct)
+    pfs_pass(struct, find_spell(struct))
 
     spell_struct_pass(struct)
 
@@ -333,7 +325,7 @@ def spell_struct_pass(struct):
     _extract_traits(bs, spell)
 
     # Extract Legacy Content marker
-    _extract_legacy_marker(bs, struct)
+    extract_legacy_marker(bs, struct)
 
     # Extract source
     spell["sources"] = extract_sources_from_bs(bs)
@@ -361,10 +353,7 @@ def spell_struct_pass(struct):
     for ul in bs.find_all("ul"):
         if not ul.get_text(strip=True):
             ul.decompose()
-    text = str(bs).strip()
-    text = re.sub(r"^(<br/?>[\s]*)+", "", text)
-    text = re.sub(r"(<br/?>[\s]*)+$", "", text)
-    spell["text"] = text.strip()
+    spell["text"] = trim_breaks(str(bs))
 
 
 # Minor words that stay lowercase mid-title (AoN page titles capitalize
@@ -484,20 +473,6 @@ def _extract_traits(bs, spell):
         span.decompose()
     if traits:
         spell["traits"] = traits
-
-
-def _extract_legacy_marker(bs, struct):
-    """Extract Legacy Content h3 marker into a section for edition detection."""
-    h3 = bs.find("h3", string=lambda s: s and "Legacy Content" in s)
-    if h3:
-        struct["sections"].append(
-            {
-                "type": "section",
-                "name": "Legacy Content",
-                "sections": [],
-            }
-        )
-        h3.decompose()
 
 
 def _extract_stat_fields(spell, text):
@@ -622,10 +597,7 @@ def _extract_heightened(spell, text):
                     break
             parts.append(str(node))
             node = node.next_sibling
-        value = "".join(parts).strip()
-        value = re.sub(r"^(<br/?>[\s]*)+", "", value)
-        value = re.sub(r"(<br/?>[\s]*)+$", "", value)
-        entry["text"] = value
+        entry["text"] = trim_breaks("".join(parts))
         heightened.append(entry)
     if heightened:
         spell["heightened"] = heightened
@@ -858,7 +830,7 @@ def _build_spell_defense(spell):
         elif save_name:
             defense["text"] = save_name
 
-    # Move result blocks into defense (still HTML, processed by link_pass later)
+    # Move result blocks into defense (still HTML, processed by spell_link_pass later)
     for key in result_keys:
         if key in spell:
             defense[key] = spell.pop(key)
@@ -890,36 +862,21 @@ def spell_link_pass(struct):
         "cost",
     ]
 
-    def _handle_text_field(section, field):
-        if field not in section:
-            return
-        bs = BeautifulSoup(section[field], "html.parser")
-        links = get_links(bs, unwrap=True)
-        if links:
-            linklist = section.setdefault("links", [])
-            linklist.extend(links)
-        # Action spans stay: markdown renders them as [#]/[##]/[###], which
-        # is how variant lines say which version they are (PFSRD2-Parser-7p7s).
-        # Strip letter-spacing spans
-        for span in bs.find_all("span", style=lambda s: s and "letter-spacing" in s):
-            span.decompose()
-        section[field] = str(bs).strip()
-
     def _process_section(section):
-        _handle_text_field(section, "name")
+        extract_field_links(section, "name")
         for field in _LINK_FIELDS:
-            _handle_text_field(section, field)
+            extract_field_links(section, field)
         # Process defense result block fields
         defense = section.get("defense")
         if defense and isinstance(defense, dict):
             for field in DEGREE_FIELDS:
-                _handle_text_field(defense, field)
+                extract_field_links(defense, field)
         # Process heightened entries
         for h in section.get("heightened", []):
-            _handle_text_field(h, "text")
+            extract_field_links(h, "text")
         # Process deity form entries
         for df in section.get("deity_forms", []):
-            _handle_text_field(df, "text")
+            extract_field_links(df, "text")
         for s in section.get("sections", []):
             _process_section(s)
 

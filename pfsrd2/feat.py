@@ -20,12 +20,12 @@ from universal.universal import (
     edition_pass,
     entity_pass,
     extract_bold_fields,
+    extract_field_links,
     extract_link,
     extract_result_blocks,
     extract_source,
     extract_sources_from_bs,
     game_id_pass,
-    get_links,
     handle_alternate_link,
     is_action,
     parse_universal,
@@ -34,17 +34,17 @@ from universal.universal import (
     source_pass,
 )
 from universal.utils import (
+    clean_html_fields,
     content_filter,
-    extract_pfs_availability,
-    extract_pfs_note,
     get_text,
     has_name,
     next_content_sibling,
-    normalize_pfs_to_object,
+    pfs_pass,
     remove_empty_fields,
     sidebar_filter,
     starts_a_blank_line,
     strip_block_tags,
+    trim_breaks,
 )
 
 
@@ -72,16 +72,7 @@ def _feat_struct(filename, options):
     alternate_link = handle_alternate_link(details, allow_multiple=True)
     struct = restructure_feat_pass(details)
 
-    # Extract PFS availability from img + PFS Note from HTML
-    feat = find_feat(struct)
-    if "text" in feat:
-        bs = BeautifulSoup(feat["text"], "html.parser")
-        struct["pfs"] = extract_pfs_availability(bs)
-        extract_pfs_note(bs, struct)
-        feat["text"] = str(bs)
-    else:
-        struct["pfs"] = "Standard"
-    normalize_pfs_to_object(struct)
+    pfs_pass(struct, find_feat(struct))
 
     if alternate_link:
         if isinstance(alternate_link, list):
@@ -340,10 +331,7 @@ def feat_extract_pass(struct):
     _take_addendum_sources(feat, bs)
 
     # 9. Clean remaining text
-    text = str(bs).strip()
-    text = re.sub(r"^(<br/?>[\s]*)+", "", text)
-    text = re.sub(r"(<br/?>[\s]*)+$", "", text)
-    feat["text"] = text.strip()
+    feat["text"] = trim_breaks(str(bs))
 
 
 def _detect_archetype_level(struct, filename):
@@ -766,28 +754,14 @@ _LINK_FIELDS = [
 def feat_link_pass(struct):
     """Extract links from text fields and unwrap anchor tags."""
 
-    def _handle_text_field(section, field, keep=True):
-        if field not in section:
-            return
-        bs = BeautifulSoup(section[field], "html.parser")
-        links = get_links(bs, unwrap=True)
-        if len(links) > 0 and keep:
-            linklist = section.setdefault("links", [])
-            linklist.extend(links)
-        for span in bs.find_all("span", {"class": "action"}):
-            span.decompose()
-        for span in bs.find_all("span", style=lambda s: s and "letter-spacing" in s):
-            span.decompose()
-        section[field] = str(bs).strip()
-
     def _process_section(section):
         keep_name_links = section.get("type") == "section"
-        _handle_text_field(section, "name", keep_name_links)
+        extract_field_links(section, "name", keep_name_links, drop_actions=True)
         for field in _LINK_FIELDS:
-            _handle_text_field(section, field)
+            extract_field_links(section, field, drop_actions=True)
         for arch in section.get("archetype", []):
             if isinstance(arch, dict) and "note" in arch:
-                _handle_text_field(arch, "note")
+                extract_field_links(arch, "note", drop_actions=True)
         for s in section.get("sections", []):
             _process_section(s)
         for ability in section.get("abilities", []):
@@ -808,7 +782,7 @@ def feat_cleanup_pass(struct):
 
     _clean_feat_text(feat)
     _promote_feat_fields(struct, feat)
-    _clean_html_fields(struct)
+    clean_html_fields(struct)
 
 
 def _clean_feat_text(feat):
@@ -872,13 +846,3 @@ def _promote_feat_fields(struct, feat):
 
     if "sections" in feat:
         del feat["sections"]
-
-
-def _clean_html_fields(struct):
-    """Rename 'html' keys to 'text' in sections recursively."""
-    for section in struct.get("sections", []):
-        if "html" in section:
-            section["text"] = section["html"]
-            del section["html"]
-        if "sections" in section:
-            _clean_html_fields(section)

@@ -31,14 +31,15 @@ from universal.universal import (
     entity_pass,
     extract_sources_from_bs,
     game_id_pass,
-    get_links,
     handle_alternate_link,
+    link_pass,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
     source_pass,
 )
 from universal.utils import (
+    clean_html_fields,
     get_text,
     normalize_dashes,
     parse_defense_line,
@@ -79,7 +80,7 @@ def _parse_monster_family(filename, options):
     _extract_creation_changes(struct)
     _extract_section_abilities(struct)
     _lift_stat_line_grants(struct)
-    monster_family_link_pass(struct)
+    link_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "monster_family", find_monster_family)
     _consolidate_creation_changes(struct)
@@ -852,29 +853,6 @@ def _is_spell_level(text):
     return bool(text.startswith("Cantrips") or text == "Rituals")
 
 
-def monster_family_link_pass(struct):
-    """Extract links from text and name fields throughout the struct."""
-
-    def _handle_text_field(section, field, keep=True):
-        if field not in section:
-            return
-        bs = BeautifulSoup(section[field], "html.parser")
-        links = get_links(bs, unwrap=True)
-        if len(links) > 0 and keep:
-            linklist = section.setdefault("links", [])
-            linklist.extend(links)
-        section[field] = str(bs).strip()
-
-    def _process_section(section):
-        _handle_text_field(section, "name", keep=False)
-        _handle_text_field(section, "text")
-        for s in section.get("sections", []):
-            _process_section(s)
-
-    for section in struct["sections"]:
-        _process_section(section)
-
-
 def monster_family_cleanup_pass(struct):
     """Promote fields from monster_family object to top level."""
     mf = struct.get("monster_family")
@@ -888,17 +866,7 @@ def monster_family_cleanup_pass(struct):
     if "links" in mf:
         struct["links"] = mf["links"]
         del mf["links"]
-    _clean_html_fields(struct)
-
-
-def _clean_html_fields(struct):
-    """Rename 'html' keys to 'text' in sections recursively."""
-    for section in struct.get("sections", []):
-        if "html" in section:
-            section["text"] = section["html"]
-            del section["html"]
-        if "sections" in section:
-            _clean_html_fields(section)
+    clean_html_fields(struct)
 
 
 def write_monster_family(jsondir, struct, source):

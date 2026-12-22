@@ -18,9 +18,9 @@ from universal.universal import (
     aon_pass,
     build_object,
     entity_pass,
+    extract_field_links,
     extract_sources_from_bs,
     game_id_pass,
-    get_links,
     handle_alternate_link,
     parse_universal,
     remove_empty_sections_pass,
@@ -28,6 +28,7 @@ from universal.universal import (
     source_pass,
 )
 from universal.utils import (
+    clean_html_fields,
     content_filter,
     get_text,
     remove_empty_fields,
@@ -437,28 +438,12 @@ _LINK_FIELDS = [
 
 
 def skill_link_pass(struct):
-    def _handle_text_field(section, field, keep=True):
-        if field not in section:
-            return
-        bs = BeautifulSoup(section[field], "html.parser")
-        links = get_links(bs, unwrap=True)
-        if len(links) > 0 and keep:
-            linklist = section.setdefault("links", [])
-            linklist.extend(links)
-        # Strip action spans from names
-        for span in bs.find_all("span", {"class": "action"}):
-            span.decompose()
-        # Strip letter-spacing spans (trait separators)
-        for span in bs.find_all("span", style=lambda s: s and "letter-spacing" in s):
-            span.decompose()
-        section[field] = str(bs).strip()
-
     def _process_section(section):
         # Keep links from names for plain sections, discard for actions
         keep_name_links = section.get("type") == "section"
-        _handle_text_field(section, "name", keep_name_links)
+        extract_field_links(section, "name", keep_name_links, drop_actions=True)
         for field in _LINK_FIELDS:
-            _handle_text_field(section, field)
+            extract_field_links(section, field, drop_actions=True)
         for s in section.get("sections", []):
             _process_section(s)
 
@@ -504,23 +489,13 @@ def _promote_skill_fields(struct, skill):
         del skill["sections"]
 
 
-def _clean_html_fields(struct):
-    """Rename 'html' keys to 'text' in sections recursively."""
-    for section in struct.get("sections", []):
-        if "html" in section:
-            section["text"] = section["html"]
-            del section["html"]
-        if "sections" in section:
-            _clean_html_fields(section)
-
-
 def skill_cleanup_pass(struct):
     assert "skill" in struct, f"No skill object found in struct: {struct.get('name')}"
     skill = struct["skill"]
 
     _clean_skill_text(skill)
     _promote_skill_fields(struct, skill)
-    _clean_html_fields(struct)
+    clean_html_fields(struct)
 
     # Verify skill object is clean
     expected_keys = {

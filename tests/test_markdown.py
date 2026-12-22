@@ -185,7 +185,7 @@ def test_parser_uses_shared_markdown_pass(module):
             "Conditions/Conditions.aspx.ID_1.html",
         ),
         ("pfsrd2.trait", "parse_trait", "markdown_pass", "Traits/Traits.aspx.ID_1.html"),
-        ("pfsrd2.feat", "_feat_struct", "universal_markdown_pass", "Feats/Feats.aspx.ID_879"),
+        ("pfsrd2.feat", "_feat_struct", "universal_markdown_pass", "Feats/Feats.aspx.ID_879.html"),
         ("pfsrd2.skill", "parse_skill", "universal_markdown_pass", "Skills/Skills.aspx.ID_1.html"),
     ],
 )

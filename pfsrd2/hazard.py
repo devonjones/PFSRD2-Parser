@@ -61,16 +61,14 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
-    extract_pfs_availability,
-    extract_pfs_note,
     flatten_field_links,
     flatten_fields,
     get_text,
     handle_trait_value,
     next_content_sibling,
     nodes_after,
-    normalize_pfs_to_object,
     parse_defense_line,
+    pfs_pass,
     plain_text,
     remove_empty_fields,
     sidebar_filter,
@@ -152,12 +150,7 @@ def parse_hazard(filename, options):
             alternate_link[0] if isinstance(alternate_link, list) else alternate_link
         )
 
-    hazard = find_hazard(struct)
-    bs = BeautifulSoup(hazard["text"], "html.parser")
-    struct["pfs"] = extract_pfs_availability(bs)
-    extract_pfs_note(bs, struct)
-    hazard["text"] = str(bs)
-    normalize_pfs_to_object(struct)
+    pfs_pass(struct, find_hazard(struct))
 
     hazard_extract_pass(struct)
     source_pass(struct, find_hazard)

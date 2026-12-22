@@ -8,7 +8,6 @@ from pfsrd2.spell import (
     _clean_spell_name,
     _content_filter,
     _extract_heightened,
-    _extract_legacy_marker,
     _extract_spell_name,
     _extract_stat_fields,
     _extract_traits,
@@ -243,25 +242,6 @@ class TestExtractTraits:
         assert "traits" not in spell
 
 
-# --- _extract_legacy_marker ---
-
-
-class TestExtractLegacyMarker:
-    def test_adds_legacy_section(self):
-        struct = {"sections": []}
-        bs = BeautifulSoup('<h3 class="title">Legacy Content</h3>', "html.parser")
-        _extract_legacy_marker(bs, struct)
-        assert len(struct["sections"]) == 1
-        assert struct["sections"][0]["name"] == "Legacy Content"
-        assert not bs.find("h3")  # h3 decomposed
-
-    def test_no_legacy_marker(self):
-        struct = {"sections": []}
-        bs = BeautifulSoup("<p>Regular content</p>", "html.parser")
-        _extract_legacy_marker(bs, struct)
-        assert len(struct["sections"]) == 0
-
-
 # --- extract_result_blocks ---
 
 
@@ -366,6 +346,13 @@ class TestExtractResultBlocks:
 
 
 class TestExtractHeightened:
+    def test_breaks_around_each_entry_are_dropped(self):
+        spell = {}
+        _extract_heightened(
+            spell, "<b>Heightened (4th)</b> Two.<br/><br/><b>Heightened (6th)</b><br/>Three.<br/>"
+        )
+        assert [h["text"] for h in spell["heightened"]] == ["Two.", "Three."]
+
     def test_increment_heightened(self):
         spell = {}
         text = "<b>Heightened (+1)</b> Damage increases by 1d6"
@@ -426,6 +413,17 @@ class TestSpellSources:
             "Pathfinder #158: Sixty Feet Under",
         ]
         assert spell["saving_throw"] == "Fortitude"
+
+    def test_the_legacy_marker_and_outer_breaks_leave_the_text(self):
+        html = (
+            '<h3>Legacy Content</h3><b>Source</b> <a href="Sources.aspx?ID=146">'
+            "<i>Impossible Lands pg. 225</i></a><hr/><br/>The creature falls.<br/>"
+        )
+        spell = {"type": "stat_block_section", "subtype": "spell", "name": "X", "text": html}
+        struct = {"name": "X", "sections": [spell]}
+        spell_struct_pass(struct)
+        assert spell["text"] == "The creature falls."
+        assert [s["name"] for s in struct["sections"]] == ["X", "Legacy Content"]
 
     def test_a_spell_with_no_source_fails(self):
         spell = {"type": "stat_block_section", "subtype": "spell", "name": "X"}
@@ -750,9 +748,33 @@ class TestTitleActionRanges:
             _extract_spell_name(bs, {"name": "Name"}, {"name": "Name"})
 
 
+def test_link_pass_collects_links_from_every_place_a_spell_has_them():
+    link = '<a href="Traits.aspx?ID=1" game-obj="Traits" aonid="1">fire</a>'
+    defense = {"failure": link}
+    heightened = {"text": link}
+    form = {"text": link}
+    nested = {"text": link}
+    section = {
+        "subtype": "spell",
+        "name": link,
+        "text": link,
+        "defense": defense,
+        "heightened": [heightened],
+        "deity_forms": [form],
+        "sections": [nested],
+    }
+    spell_link_pass({"sections": [section]})
+    assert (section["name"], section["text"], defense["failure"]) == ("fire", "fire", "fire")
+    assert (heightened["text"], form["text"], nested["text"]) == ("fire", "fire", "fire")
+    places = (section, defense, heightened, form, nested)
+    assert [len(d["links"]) for d in places] == [2, 1, 1, 1, 1]
+
+
 def test_link_pass_keeps_action_spans():
     """Body action spans survive the link pass, so markdown renders [#]/[##]."""
     text = "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
-    section = {"subtype": "spell", "name": "Heal", "text": text, "sections": []}
+    heightened = {"text": text}
+    section = {"subtype": "spell", "name": "Heal", "text": text, "heightened": [heightened]}
     spell_link_pass({"sections": [section]})
-    assert BeautifulSoup(section["text"], "html.parser").find("span", class_="action")
+    for entry in (section, heightened):
+        assert BeautifulSoup(entry["text"], "html.parser").find("span", class_="action")

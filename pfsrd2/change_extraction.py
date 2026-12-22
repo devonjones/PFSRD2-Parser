@@ -60,11 +60,7 @@ def parse_change(li):
     # Unwrap action spans — keep text
     for span in li.find_all("span", {"class": "action"}):
         span.unwrap()
-    text = str(li).strip()
-    # Clean leading/trailing br
-    text = re.sub(r"^(<br/?>[\s]*)+", "", text)
-    text = re.sub(r"(<br/?>[\s]*)+$", "", text)
-    change["text"] = text.strip()
+    change["text"] = str(li)
     # Remove empty name — text is the content
     del change["name"]
     return change

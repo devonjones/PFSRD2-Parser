@@ -27,7 +27,7 @@ from universal.universal import (
     extract_result_blocks,
     get_links,
 )
-from universal.utils import get_text, nodes_after, split_maintain_parens
+from universal.utils import get_text, nodes_after, split_maintain_parens, trim_breaks
 
 # Default set of bold-labeled fields recognized across all parsers.
 # Parsers can pass a custom set to restrict or extend.
@@ -305,11 +305,9 @@ def parse_ability_from_html(
         ability.setdefault("links", []).extend(links)
 
     # Set remaining text
-    text = str(bs).strip()
-    text = re.sub(r"^(<br/?>[\s]*)+", "", text)
-    text = re.sub(r"(<br/?>[\s]*)+$", "", text)
-    if text.strip():
-        ability["text"] = text.strip()
+    text = trim_breaks(str(bs))
+    if text:
+        ability["text"] = text
 
     _split_roll(ability)
 

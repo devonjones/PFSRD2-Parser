@@ -32,12 +32,13 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    link_pass,
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
     source_pass,
 )
-from universal.utils import get_text, remove_empty_fields, strip_block_tags
+from universal.utils import clean_html_fields, get_text, remove_empty_fields, strip_block_tags
 
 # Section intros that unconditionally grant their abilities (vs choose-from
 # pools, which the engine must never auto-apply).
@@ -81,7 +82,7 @@ def _parse_monster_template(filename, options):
     source_pass(struct, find_monster_template)
     _extract_changes_pass(struct)
     _extract_adjustments_pass(struct)
-    monster_template_link_pass(struct)
+    link_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "monster_template", find_monster_template)
     remove_empty_sections_pass(struct)
@@ -432,29 +433,6 @@ def _extract_adjustments_pass(struct):
 # Raw extraction code has moved to pfsrd2/change_extraction.py (shared).
 
 
-def monster_template_link_pass(struct):
-    """Extract links from text and name fields throughout the struct."""
-
-    def _handle_text_field(section, field, keep=True):
-        if field not in section:
-            return
-        bs = BeautifulSoup(section[field], "html.parser")
-        links = get_links(bs, unwrap=True)
-        if len(links) > 0 and keep:
-            linklist = section.setdefault("links", [])
-            linklist.extend(links)
-        section[field] = str(bs).strip()
-
-    def _process_section(section):
-        _handle_text_field(section, "name", keep=False)
-        _handle_text_field(section, "text")
-        for s in section.get("sections", []):
-            _process_section(s)
-
-    for section in struct["sections"]:
-        _process_section(section)
-
-
 def monster_template_cleanup_pass(struct):
     """Promote fields from monster_template object to top level."""
     mt = struct.get("monster_template")
@@ -471,7 +449,7 @@ def monster_template_cleanup_pass(struct):
     if "sections" in mt:
         del mt["sections"]
     mt.pop("_ul_changes_extracted", None)
-    _clean_html_fields(struct)
+    clean_html_fields(struct)
 
 
 def reorder_changes_pass(struct):
@@ -498,16 +476,6 @@ def reorder_changes_pass(struct):
     # change, preserving relative order within both groups.
     insert_at = next(i for i, c in enumerate(rest) if c.get("change_category") == "level")
     mt["changes"] = rest[:insert_at] + hp_changes + rest[insert_at:]
-
-
-def _clean_html_fields(struct):
-    """Rename 'html' keys to 'text' in sections recursively."""
-    for section in struct.get("sections", []):
-        if "html" in section:
-            section["text"] = section["html"]
-            del section["html"]
-        if "sections" in section:
-            _clean_html_fields(section)
 
 
 def write_monster_template(jsondir, struct, source):

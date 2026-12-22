@@ -8,7 +8,6 @@ from bs4 import BeautifulSoup
 from pfsrd2.feat import (
     _attach_archetype_note,
     _clean_feat_text,
-    _clean_html_fields,
     _detect_archetype_level,
     _extract_action_type,
     _extract_archetypes,
@@ -617,6 +616,11 @@ class TestFeatExtractPass:
         assert sources[1]["errata"]["name"] == "1.1"
         assert all(s["note"]["href"] == "Feats.aspx?ID=5880" for s in sources)
 
+    def test_outer_breaks_leave_the_text(self):
+        struct = self._make_struct(FEAT_1167_SOURCE + "<br/>You are unstoppable.<br/>")
+        feat_extract_pass(struct)
+        assert find_feat(struct)["text"] == "You are unstoppable."
+
     _MWANGI = (
         '<b>Source</b> <a href="Sources.aspx?ID=39" game-obj="Sources" aonid="39">'
         "<i>Advanced Player's Guide pg. 168</i></a><br/><hr/>Choose a dragon."
@@ -1108,7 +1112,7 @@ class TestFeatLinkPassAbilities:
                         {
                             "name": "Archer",
                             "type": "feat_archetype",
-                            "note": 'This <a href="Archetypes.aspx?ID=47" game-obj="Archetypes" aonid="47">archetype</a> offers it differently.',
+                            "note": '<span class="action">[one-action]</span> This <a href="Archetypes.aspx?ID=47" game-obj="Archetypes" aonid="47">archetype</a> offers it differently.',
                         }
                     ],
                     "sections": [],
@@ -1117,7 +1121,7 @@ class TestFeatLinkPassAbilities:
         }
         feat_link_pass(struct)
         arch = struct["sections"][0]["archetype"][0]
-        assert "<a " not in arch["note"]
+        assert arch["note"] == "This archetype offers it differently."
         assert "links" in arch
 
 
@@ -1200,36 +1204,6 @@ class TestPromoteFeatFields:
         struct = {"name": "", "sections": [feat]}
         _promote_feat_fields(struct, feat)
         assert struct["sources"] == []
-
-
-# --- _clean_html_fields ---
-
-
-class TestCleanHtmlFields:
-    def test_renames_html_to_text(self):
-        struct = {"sections": [{"name": "Desc", "html": "<p>Content</p>", "sections": []}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "<p>Content</p>"
-        assert "html" not in struct["sections"][0]
-
-    def test_recursive_rename(self):
-        struct = {
-            "sections": [
-                {
-                    "name": "Outer",
-                    "html": "outer html",
-                    "sections": [{"name": "Inner", "html": "inner html", "sections": []}],
-                }
-            ]
-        }
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "outer html"
-        assert struct["sections"][0]["sections"][0]["text"] == "inner html"
-
-    def test_no_html_key_is_noop(self):
-        struct = {"sections": [{"name": "Test", "text": "already text", "sections": []}]}
-        _clean_html_fields(struct)
-        assert struct["sections"][0]["text"] == "already text"
 
 
 class TestLicensedBooks:

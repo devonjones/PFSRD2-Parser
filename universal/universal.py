@@ -1377,6 +1377,35 @@ def get_links(bs, unwrap=False):
     return links
 
 
+def extract_field_links(section, field, keep=True, drop_actions=False):
+    """Move the links in section[field] to section["links"], leaving their text.
+
+    keep=False drops the links. drop_actions removes action icons, which
+    otherwise stay for markdown to render as [#].
+    """
+    if field not in section:
+        return
+    bs = BeautifulSoup(section[field], "html.parser")
+    links = get_links(bs, unwrap=True)
+    if links and keep:
+        section.setdefault("links", []).extend(links)
+    if drop_actions:
+        for span in bs.find_all("span", {"class": "action"}):
+            span.decompose()
+    # Trait separators
+    for span in bs.find_all("span", style=lambda s: s and "letter-spacing" in s):
+        span.decompose()
+    section[field] = str(bs).strip()
+
+
+def link_pass(struct):
+    """Extract links from every section's text; links in names are dropped."""
+    for section in struct["sections"]:
+        extract_field_links(section, "name", keep=False)
+        extract_field_links(section, "text")
+        link_pass(section)
+
+
 def link_modifiers(modifiers):
     for m in modifiers:
         bs = BeautifulSoup(m["name"], "html.parser")
@@ -1543,6 +1572,14 @@ def link_objects(objects):
                 # TODO: fix []
                 raise AssertionError(objects)
     return objects
+
+
+def extract_legacy_marker(bs, struct):
+    """Move the Legacy Content heading into a section for edition_pass to find."""
+    h3 = bs.find("h3", string=lambda s: s and "Legacy Content" in s)
+    if h3:
+        struct["sections"].append({"type": "section", "name": "Legacy Content", "sections": []})
+        h3.decompose()
 
 
 def edition_pass(details):

@@ -27,12 +27,6 @@ class TestParseChange:
         assert len(change["links"]) == 1
         assert change["links"][0]["name"] == "undead"
 
-    def test_strips_leading_trailing_br(self):
-        li = _make_li("<br/>Add the undead trait.<br/>")
-        change = parse_change(li)
-        assert not change["text"].startswith("<br")
-        assert not change["text"].endswith("<br/>")
-
     def test_removes_empty_name(self):
         li = _make_li("Some change text.")
         change = parse_change(li)
