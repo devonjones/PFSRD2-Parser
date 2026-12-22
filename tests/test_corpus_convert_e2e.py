@@ -10,18 +10,9 @@ import os
 import pytest
 
 from pfsrd2.sql import get_db_path
+from tests.aon_data import aon_data
 
-
-def _find_data():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while d != os.path.dirname(d):
-        if os.path.isdir(os.path.join(d, "pfsrd2-data", "sources")):
-            return os.path.join(d, "pfsrd2-data")
-        d = os.path.dirname(d)
-    return ""
-
-
-_DATA = _find_data()
+_DATA = aon_data()
 
 pytestmark = pytest.mark.skipif(
     not (

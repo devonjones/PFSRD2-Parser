@@ -12,18 +12,9 @@ import pytest
 
 from pfsrd2.corpus_creatures import classify_book, ledger_corpus_names, load_ledger
 from pfsrd2.templated_references import load_index
+from tests.aon_data import aon_data
 
-
-def _find_data():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while d != os.path.dirname(d):
-        if os.path.isdir(os.path.join(d, "pfsrd2-data", "sources")):
-            return os.path.join(d, "pfsrd2-data")
-        d = os.path.dirname(d)
-    return ""
-
-
-_DATA = _find_data()
+_DATA = aon_data()
 _BOOKS = {
     "PZO9555": ("~/pfsrd2-corpus-wave0-data", "the_fall_of_plaguestone"),
     "PZO90163": ("~/pfsrd2-corpus-data/full", "pathfinder_163_ruins_of_gauntlight"),

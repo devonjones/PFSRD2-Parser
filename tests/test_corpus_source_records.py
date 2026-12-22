@@ -19,18 +19,9 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.source import license_pass_source
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+from tests.aon_data import aon_data
 
-
-def _find_data():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while d != os.path.dirname(d):
-        if os.path.isdir(os.path.join(d, "pfsrd2-data", "sources")):
-            return os.path.join(d, "pfsrd2-data")
-        d = os.path.dirname(d)
-    return ""
-
-
-_DATA = _find_data()
+_DATA = aon_data()
 _needs_data = pytest.mark.skipif(
     not (
         os.path.isdir(os.path.join(_DATA, "hazards")) and os.path.exists(get_db_path("pfsrd2.db"))

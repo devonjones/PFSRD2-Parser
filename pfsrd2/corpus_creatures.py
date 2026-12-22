@@ -623,6 +623,15 @@ def _record_repeat(first_printing, stats, struct_name, name, page, failures, boo
     book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
 
 
+def _without_own_output(index, code):
+    """The index less this book's earlier corpus output, which a regen
+    rewrites: left in, it would make every block "present" and skip it, or
+    tie with its fresh copy (PFSRD2-Parser-1uuo)."""
+    keep = [rec for rec in index.all if rec.get("corpus", {}).get("book") != code]
+    templates = [rec for recs in index.templates.values() for rec in recs]
+    return Index(keep, templates, index.sources.values())
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -641,7 +650,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     aliases = ledger_identity_aliases(ledger, code)
     names = ledger_corpus_names(ledger, code)
     spec = KINDS[kind]
-    index = spec.index(data_dir)
+    index = _without_own_output(spec.index(data_dir), code)
     ids = {rec["game-id"] for rec in index.all}
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
