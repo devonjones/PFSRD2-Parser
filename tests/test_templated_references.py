@@ -6,8 +6,10 @@ import os
 import jsonschema
 import pytest
 
+import pfsrd2.templated_references as tr
 from pfsrd2.templated_references import (
     Index,
+    _inner_base,
     assert_not_creature_keys,
     book_blocks,
     book_encounters,
@@ -322,9 +324,19 @@ def test_a_volume_number_printed_after_the_italics_is_part_of_the_label():
 
 def test_a_number_after_the_italics_stays_a_page_unless_it_names_a_book():
     assert parse_citations("*Pathfinder Bestiary* 6, 340") == [("Pathfinder Bestiary", [6, 340])]
+    assert parse_citations("*Pathfinder Bestiary* 2, 249") == [("Pathfinder Bestiary", [2, 249])]
     assert parse_citations("*Pathfinder Core Rulebook* 2 249") == [
         ("Pathfinder Core Rulebook", [2, 249])
     ]
+
+
+def test_only_an_unknown_label_reads_as_not_a_book(monkeypatch):
+    def broken(label):
+        raise AssertionError(f"Unregistered source name {label!r}")
+
+    monkeypatch.setattr(tr, "source_name_for_label", broken)
+    with pytest.raises(AssertionError, match="Unregistered"):
+        parse_citations("*Pathfinder Bestiary* 2 249")
 
 
 def test_italics_opened_before_the_parenthesis_still_cite_the_book():
@@ -345,6 +357,26 @@ def test_a_ruled_role_word_may_follow_the_base():
     # AV2 Azvalvigander: "Female zebub quartermaster" is Zebub
     cite = "Female zebub quartermaster (*Pathfinder Bestiary 2* 72)"
     assert _base("AZVALVIGANDER CREATURE 3", cite) == ("5" * 32, [])
+
+
+def test_words_before_an_inner_base_are_still_adjustments():
+    cite = "Weak female zebub quartermaster (*Pathfinder Bestiary 2* 72)"
+    assert _base("AZVALVIGANDER CREATURE 3", cite) == ("5" * 32, ["Weak"])
+
+
+def test_the_longest_name_inside_a_descriptor_wins():
+    fire = _with_family(
+        _creature("Fire Evangelist", "f" * 32, 9112, book="Bestiary 2", page=282), "Velstrac"
+    )
+    index = Index([*_B2, fire], [], _B2_INDEX.sources.values())
+    cite = "Female fire evangelist velstrac (*Pathfinder Bestiary 2* 282)"
+    assert _base("VAULGRIST CREATURE 6", cite, index) == ("f" * 32, [])
+
+
+def test_one_record_listed_twice_is_no_tie():
+    evangelist = _B2[3]
+    found = _inner_base("Female evangelist velstrac", [evangelist, evangelist], "Bestiary 2", 282)
+    assert found == (evangelist, ["Female"])
 
 
 def test_an_unruled_word_after_the_base_leaves_it_unresolved():
@@ -370,11 +402,12 @@ def test_two_records_named_inside_a_descriptor_fail():
 
 def test_a_name_inside_a_descriptor_needs_a_cited_page():
     # the inner match is grounded by the cite: with no page it is not tried
+    # the citing book holds the Evangelist, so only the missing page stops it
     index = Index(_B2, [], [*_INDEX.sources.values(), {"name": "Bestiary 2", "aonid": 4}])
     ref = book_blocks(
         "PZO99999",
         _block("VAULGRIST CREATURE 6", "Female evangelist velstrac (see sidebar)"),
-        _CTX,
+        {**_CTX, "source": "Bestiary 2"},
         index,
     )
     assert ref[0]["base"].get("unresolved")

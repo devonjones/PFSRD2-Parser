@@ -84,7 +84,9 @@ def _volume_outside(label, run):
 def _is_book_label(label):
     try:
         source_name_for_label(label)
-    except AssertionError:  # source_name_for_label's "unknown label": a known, exact case
+    except AssertionError as e:
+        if not str(e).startswith("Unknown book label"):
+            raise
         return False
     return True
 
@@ -465,7 +467,8 @@ def find_base(phrase, citations, source, index):
     """((book, page, record, leading words), inferred) for the base a printed
     phrase names under its citations, or (None, False).
 
-    The cited pages first, each with the three pages after it; then the cited books by name, because a book's
+    The cited pages first, each with the three pages after it (the phrase's
+    tail, else a name inside it: `_inner_base`); then the cited books by name, because a book's
     page can differ from AoN's by one (Wihsaak: printed 276, AoN 275); then
     the citing book, the default for an uncited base (PM, 2026-12-11); last,
     a name unique anywhere (inferred).
@@ -507,13 +510,17 @@ def _inner_base(phrase, recs, book, page):
     for rec in recs:
         cw = _words(rec["name"])
         allowed = _ROLE_WORDS | set(_words(_family(rec) or ""))
-        for i in range(len(words) - len(cw)):  # stops short of the tail split_base tried
-            name_here = all(
-                _same_word(w, c) for w, c in zip(words[i : i + len(cw)], cw, strict=True)
-            )
-            if name_here and all(w in allowed for w in words[i + len(cw) :]):
-                found.setdefault(len(cw), {})[rec["game-id"]] = (rec, shown[:i])
-                break
+        i = next(
+            (
+                i
+                for i in range(len(words) - len(cw))  # stops short of the tail split_base tried
+                if _tail_match(words[: i + len(cw)], cw)
+                and allowed.issuperset(words[i + len(cw) :])
+            ),
+            None,
+        )
+        if i is not None:
+            found.setdefault(len(cw), {})[rec["game-id"]] = (rec, shown[:i])
     if not found:
         return None, None
     best = found[max(found)]
@@ -600,6 +607,9 @@ def build_reference(raw, shape, ctx, index, own=None):
     phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
+    assert (
+        found or "ruled_base" not in ctx
+    ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} names no record"
     if not found and own is not None and not raw["descriptor"]:
         found = _in_book_block(ctx, raw["citations"], own)
     base_rec = None
@@ -692,9 +702,40 @@ def load_index(data_dir):
     return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
 
 
-def book_blocks(code, md, ctx_base, index, seen=None):
-    """Records for every reference block in one book's markdown."""
+def ledger_reference_bases(ledger, code):
+    """Printed reference name -> the base it names, for a reference whose cite
+    page holds no record of its printed name ("MAJORDOMO CREATURE 4 /
+    *Pathfinder Bestiary* 289" is the Shadow there; pfsrd2-1yr). The ruled name
+    is then looked up on the cited pages like a printed one."""
+    return {
+        e["creature"]: e["aon"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "reference.base"
+    }
 
+
+def rule_base(ctx, raw, ruled_bases, used):
+    """Put the ledgered base, if any, in ctx; a ruling never replaces a printed
+    descriptor, whose template words it would drop."""
+    if ctx["name"] not in ruled_bases:
+        return
+    used.add(ctx["name"])
+    assert not raw[
+        "descriptor"
+    ], f"{ctx['name']!r}: ledgered base, but the block prints {raw['descriptor']!r}"
+    ctx["ruled_base"] = ruled_bases[ctx["name"]]
+
+
+def assert_bases_used(code, ruled_bases, used):
+    stale = sorted(set(ruled_bases) - used)
+    assert not stale, f"{code}: ledgered reference bases match no reference block: {stale}"
+
+
+def book_blocks(code, md, ctx_base, index, seen=None, ruled_bases=None):
+    """Records for every reference block in one book's markdown. ruled_bases:
+    ledger_reference_bases for the book."""
+
+    ruled_bases, used = ruled_bases or {}, set()
     seen, out = seen if seen is not None else {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
@@ -707,7 +748,9 @@ def book_blocks(code, md, ctx_base, index, seen=None):
         ctx = dict(
             ctx_base, name=name, page=int(page), occurrence=seen[key], location=f"statblock {k}"
         )
+        rule_base(ctx, raw, ruled_bases, used)
         out.append(build_reference(raw, "reference_block", ctx, index))
+    assert_bases_used(code, ruled_bases, used)
     return out
 
 
@@ -842,8 +885,9 @@ def book_encounters(code, md, ctx_base, index, seen=None):
     return out
 
 
-def generate(corpus_dir, data_dir, ledger):
-    """(records, summary) for every corpus book."""
+def generate(corpus_dir, data_dir, ledger, divergences):
+    """(records, summary) for every corpus book. ledger: the prose ledger;
+    divergences: overrides/corpus_divergences.json."""
 
     index = load_index(data_dir)
     records = []
@@ -867,7 +911,9 @@ def generate(corpus_dir, data_dir, ledger):
         with open(path) as fp:
             md = fp.read()
         seen = {}  # occurrence counts are per page and name, across shapes
-        records += book_blocks(code, md, ctx, index, seen)
+        records += book_blocks(
+            code, md, ctx, index, seen, ledger_reference_bases(divergences, code)
+        )
         records += book_prose(code, md, ctx, ledger, index, seen)
         records += book_encounters(code, md, ctx, index, seen)
     ids = [r["game-id"] for r in records]

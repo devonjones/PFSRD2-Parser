@@ -35,17 +35,20 @@ from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
 from pfsrd2.templated_references import (
     REF_LINE,
     Index,
+    assert_bases_used,
     base_line,
     build_reference,
     candidates,
     find_base,
     is_reference_block,
+    ledger_reference_bases,
     load_index,
     load_records,
     parse_citations,
     parse_reference_block,
     printed_name,
     reference_lines,
+    rule_base,
     split_cite_line,
 )
 from universal.files import char_replace
@@ -246,18 +249,6 @@ def ledger_corpus_names(ledger, code):
     }
 
 
-def ledger_reference_bases(ledger, code):
-    """Printed reference name -> the base it names, for a reference whose cite
-    page holds no record of its printed name ("MAJORDOMO CREATURE 4 /
-    *Pathfinder Bestiary* 289" is the Shadow there; pfsrd2-1yr). The ruled name
-    is then looked up on the cited pages like a printed one."""
-    return {
-        e["creature"]: e["aon"]
-        for e in ledger["entries"]
-        if e["book"] == code and e["field"] == "reference.base"
-    }
-
-
 def corpus_name(printed, names):
     name = _COUNT.sub("", printed)
     return names.get(name, name)
@@ -412,7 +403,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     """
     own = Index(book_recs, [], [])
     by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
-    ruled_bases = ledger_reference_bases(load_ledger(), code)
+    ruled_bases, used = ledger_reference_bases(load_ledger(), code), set()
     seen, out = {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
@@ -423,8 +414,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             raw = parse_reference_block(lines)
             name = printed_name(raw["name"])
             ctx = _reference_ctx(meta, code, name, page, k, seen)
-            if name in ruled_bases:
-                ctx["ruled_base"] = ruled_bases[name]
+            rule_base(ctx, raw, ruled_bases, used)
             ref = build_reference(raw, "reference_block", ctx, index, own)
             _in_book_base(ref, raw, book_recs, names)
             row = reference_row(code, page, lines, ref, by_id, counts)
@@ -432,6 +422,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             failures.append((name, _traceback(e)))
             continue
         out.append((name, reference_class(lines, ref), row))
+    assert_bases_used(code, ruled_bases, used)
     return out
 
 

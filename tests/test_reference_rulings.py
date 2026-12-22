@@ -8,7 +8,13 @@ import pytest
 
 import pfsrd2.corpus_creatures as cc
 from pfsrd2.corpus_creatures import classify_book
-from pfsrd2.templated_references import Index, book_blocks, is_reference_block, reference_lines
+from pfsrd2.templated_references import (
+    Index,
+    book_blocks,
+    is_reference_block,
+    ledger_reference_bases,
+    reference_lines,
+)
 
 _CTX = {"book": "PZO99999", "source": "Battlecry!", "edition": "legacy", "printing": "First"}
 _SOURCES = [{"name": "Bestiary", "aonid": 1}, {"name": "Battlecry!", "aonid": 3}]
@@ -344,3 +350,46 @@ def test_a_ledgered_base_resolves_on_the_cited_page(monkeypatch):
 def test_without_the_ledger_entry_a_role_name_stays_unresolved(monkeypatch):
     out, failures = _majordomo(monkeypatch, [])
     assert failures == [] and [row["base"] for _, _, row in out] == [""]
+
+
+_MAJORDOMO = {
+    "book": "PZO99999",
+    "creature": "Majordomo",
+    "field": "reference.base",
+    "aon": "Shadow",
+}
+
+
+def test_a_ledgered_base_counts_only_for_its_own_book_and_field():
+    other_book = {**_MAJORDOMO, "book": "PZO11111", "aon": "Greater Shadow"}
+    other_field = {**_MAJORDOMO, "field": "corpus.name", "aon": "Butler"}
+    ledger = {"entries": [_MAJORDOMO, other_book, other_field]}
+    assert ledger_reference_bases(ledger, "PZO99999") == {"Majordomo": "Shadow"}
+
+
+def _ruled(cite, ruled):
+    shadows = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    md = _ref("MAJORDOMO CREATURE 4", cite)
+    return book_blocks("PZO99999", md, _CTX, shadows, ruled_bases=ruled)
+
+
+def test_the_written_record_takes_the_ledgered_base():
+    (ref,) = _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadow"})
+    assert ref["base"]["game-id"] == "s" * 32
+
+
+def test_a_ledgered_base_never_replaces_a_printed_descriptor():
+    with pytest.raises(AssertionError, match="ledgered base, but the block prints"):
+        _ruled("Elite butler (*Pathfinder Bestiary* 289)", {"Majordomo": "Shadow"})
+
+
+def test_a_ledgered_base_that_names_no_record_fails():
+    with pytest.raises(AssertionError, match="names no record"):
+        _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadwo"})
+
+
+def test_a_ledger_entry_that_matches_no_block_fails(monkeypatch):
+    with pytest.raises(AssertionError, match="match no reference block"):
+        _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadow", "Butler": "Shadow"})
+    with pytest.raises(AssertionError, match="match no reference block"):
+        _majordomo(monkeypatch, [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}])
