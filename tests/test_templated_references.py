@@ -10,6 +10,7 @@ import pfsrd2.templated_references as tr
 from pfsrd2.templated_references import (
     Index,
     _inner_base,
+    _source,
     assert_not_creature_keys,
     book_blocks,
     book_encounters,
@@ -425,3 +426,13 @@ def test_irregular_plurals_name_their_base():
         "6" * 32,
         ["Weak"],
     )
+
+
+def test_a_citation_links_an_aon_source_by_aonid_and_a_corpus_source_without():
+    aon = {"name": "Bestiary", "aonid": 7}
+    book = {"name": "PFS 9-99", "corpus": {"book": "PZOPFS9999"}}
+    index = Index([], [], [aon, book])
+    assert _source("Bestiary", 3, index)["link"]["aonid"] == 7
+    assert "aonid" not in _source("PFS 9-99", 3, index)["link"]  # cuy3
+    with pytest.raises(KeyError):  # neither AoN's nor the corpus's
+        _source("Odd", 3, Index([], [], [{"name": "Odd"}]))
