@@ -15,11 +15,10 @@ def _page(payload):
     return f"<html><body><script>{payload}</script></body></html>"
 
 
-def _post(slug, *, legacy="", components="", author="", thumbnail="[]", extra=""):
+def _post(slug, *, legacy="", components="", author="", thumbnail="[]"):
     return (
         "window.__NUXT__=(function(a,b,c){"
-        + extra
-        + "return {data:[{article:{_raw:{system:{type:a},elements:{"
+        "return {data:[{article:{_raw:{system:{type:a},elements:{"
         f'url_slug:{{type:"url_slug",value:"{slug}"}},'
         f'legacy_content:{{type:"text",value:"{legacy}"}},'
         f'thumbnail:{{type:"asset",value:{thumbnail}}},'
@@ -180,6 +179,12 @@ def test_images_fails_on_a_missing_key(path):
     del found[key]
     with pytest.raises(KeyError, match=key):
         images(body)
+
+
+@pytest.mark.parametrize("element, key", [({}, "type"), ({"type": "rich_text"}, "modular_content")])
+def test_linked_fails_on_a_missing_key(element, key):
+    with pytest.raises(KeyError, match=key):
+        blog_crawl._linked(element)
 
 
 def test_components_that_link_each_other_are_kept_once():
