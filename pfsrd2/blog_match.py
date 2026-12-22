@@ -2,8 +2,8 @@
 
 The blog crops, rescales and composes art, so whole-image comparison misses
 most of it. Each original's SIFT features are matched against a blog image's,
-and a match must agree on one similarity transform (scale, rotation, shift).
-One blog image can hold several originals.
+and a match must agree on one similarity transform (scale, rotation, shift, and
+perhaps a flip). One blog image can hold several originals.
 
 The numbers are evidence only: deciding which matches count is a later step.
 """
@@ -169,6 +169,20 @@ def verify(original, blog):
     }
 
 
+def match_both_ways(index, image):
+    """Matches of a grey blog image, as it is or flipped, strongest first. A symmetric
+    original fits both ways: the stronger one stands."""
+    found = [{**m, "mirrored": False} for m in index.match(features(image, BLOG_SIZE))]
+    for m in index.match(features(cv2.flip(image, 1), BLOG_SIZE)):
+        (a, b, x), y_row = m["transform"]  # to the flipped image; make it the file's own
+        x_row = [-a, -b, round(image.shape[1] - 1 - x, 4)]
+        found.append({**m, "transform": [x_row, y_row], "mirrored": True})
+    best = {}
+    for m in sorted(found, key=lambda m: -m["inliers"]):
+        best.setdefault(m["original"], m)
+    return list(best.values())
+
+
 def coverage(transform, original_frame, blog_frame):
     """(share of the original inside the blog image, share of the blog image it covers)."""
     h, w, _ = original_frame
@@ -196,7 +210,7 @@ def _original_features(path):
 
 def _match_file(item):
     sha256, path = item
-    return sha256, _index.match(features(gray(path), BLOG_SIZE))
+    return sha256, match_both_ways(_index, gray(path))
 
 
 def _workers(count, initializer, *args):
@@ -231,7 +245,8 @@ def _match_all(todo, index, out_path, workers, log):
         open(out_path, "a") as fp,
     ):
         for n, (sha256, matches) in enumerate(pool.map(_match_file, todo), 1):
-            fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
+            row = {"sha256": sha256, "both_ways": True, "matches": matches}
+            fp.write(json.dumps(row) + "\n")
             fp.flush()
             if n % 100 == 0:
                 log(f"{n}/{len(todo)}")
@@ -241,7 +256,10 @@ def _done(out_path):
     if not os.path.exists(out_path):
         return set()
     with open(out_path) as fp:
-        return {json.loads(line)["sha256"] for line in fp}
+        rows = [json.loads(line) for line in fp]
+    both_ways = all("both_ways" in r for r in rows)
+    assert both_ways, f"{out_path} predates mirrored matching: start a new file"
+    return {r["sha256"] for r in rows}
 
 
 def run(data_dir, images_dir, out_path, workers, *, limit=None, log=print):
