@@ -606,14 +606,33 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
     assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
 
 
-# PZOPFS0107 misprints "Pathfinder Bestiary 6" for the PF2 Bestiary (pfsrd2-zts0)
-_CROCODILE = ("CROCODILE CREATURE 2", "Elite crocodile (*Pathfinder Bestiary 6* 67)")
+# PZOPFS0107 runs the italics over page 6 of its elite cites (pfsrd2-zts0)
+_FLOODED = "Pathfinder Society Scenario #1–07: Flooded King's Court"
+_CROCODILE = ("ELITE CROCODILE CREATURE 3", "*Pathfinder Bestiary 6*, 67")
 
 
-def test_a_misprinted_label_is_read_as_the_book_it_means_in_that_book_only():
-    index = _index(_creature("Crocodile", "c" * 32, 67))
-    (ref,) = book_blocks("PZOPFS0107", _ref(*_CROCODILE), {**_CTX, "book": "PZOPFS0107"}, index)
-    assert ref["base"]["game-id"] == "c" * 32
-    assert ref["cited_label"] == "*Pathfinder Bestiary 6* 67"  # as printed
+def test_a_misprinted_cite_is_read_as_the_pages_it_means_in_that_book_only():
+    index = _index(
+        _creature("Crocodile", "c" * 32, 67), _creature("Crocodile", "d" * 32, 5, "Bestiary 2")
+    )
+    ctx = {**_CTX, "book": "PZOPFS0107", "source": _FLOODED}
+    (ref,) = book_blocks("PZOPFS0107", _ref(*_CROCODILE), ctx, index)
+    assert ref["base"]["game-id"] == "c" * 32 and "inferred" not in ref["base"]
+    assert ref["cited_label"] == _CROCODILE[1]  # as printed
     with pytest.raises(AssertionError, match="Unknown book label 'Pathfinder Bestiary 6'"):
         _one(*_CROCODILE, index)
+
+
+def test_a_misprinted_cite_resolves_on_the_full_block_path_too():
+    cites = tr.parse_citations("*Pathfinder Bestiary 6*, 169")
+    assert tr._as_meant(cites, _FLOODED) == [("Pathfinder Bestiary", [6, 169])]
+    found, _ = tr.find_base("ghast", cites, _FLOODED, _index(_creature("Ghast", "g" * 32, 169)))
+    assert found[2]["game-id"] == "g" * 32
+
+
+def test_an_unresolved_misprinted_cite_still_names_the_book_it_means():
+    ctx = {**_CTX, "book": "PZOPFS0107", "source": _FLOODED}
+    (ref,) = book_blocks(
+        "PZOPFS0107", _ref("ELITE BOGEYMAN CREATURE 3", _CROCODILE[1]), ctx, _index()
+    )
+    assert ref["base"]["unresolved"] and ref["cited_source"]["name"] == "Bestiary"

@@ -45,12 +45,17 @@ def reference_game_id(book, page, name, occurrence):
 
 # ---------------------------------------------------------------- citations
 
-# Labels a book misprints, keyed by (book, printed label): the label it means.
+# Citations a book misprints, keyed by (citing source, printed label): the
+# label and leading pages it means.
 MISPRINTED_LABELS = {
-    # Prints "Pathfinder Bestiary 6, 67/169" (pdf p10 twice, p15, p20, p24,
-    # p28), but pages 67 (Crocodile) and 169 (Ghast) are the PF2 Bestiary's
+    # PZOPFS0107 runs the italics over the page number of its elite cites,
+    # "*Pathfinder Bestiary 6*, 67" (pdf p10 twice, p24, p28), where it means
+    # Bestiary pages 6 (elite adjustments) and 67, as it prints on p15 and p20
     # (PM ruling, pfsrd2-zts0).
-    ("PZOPFS0107", "Pathfinder Bestiary 6"): "Pathfinder Bestiary",
+    (
+        "Pathfinder Society Scenario #1–07: Flooded King's Court",
+        "Pathfinder Bestiary 6",
+    ): ("Pathfinder Bestiary", [6]),
 }
 
 
@@ -292,6 +297,15 @@ def cited_book(label, citing_source):
     return citing_source if label is None else source_name_for_label(label)
 
 
+def _as_meant(citations, citing_source):
+    """citations with the citing book's MISPRINTED_LABELS corrected."""
+    out = []
+    for label, pages in citations:
+        fix = MISPRINTED_LABELS.get((citing_source, label))
+        out.append((fix[0], fix[1] + pages) if fix else (label, pages))
+    return out
+
+
 # ---------------------------------------------------------------- resolution
 
 
@@ -341,7 +355,7 @@ def candidates(citations, citing, index):
     """[(book, page, records)] for each cited page; a pageless self-citation
     (a sidebar) searches the whole citing book."""
     out = []
-    for label, pages in citations:
+    for label, pages in _as_meant(citations, citing):
         book = cited_book(label, citing)
         if not pages:
             out.append((book, None, index.by_book.get(book, [])))
@@ -596,13 +610,6 @@ def build_reference(raw, shape, ctx, index, own=None):
     names none (pfsrd2-1yr). own: an Index of the citing book's own new blocks,
     tried when `index` has no base for a "Page N" self-citation.
     """
-    raw = {
-        **raw,
-        "citations": [
-            (MISPRINTED_LABELS.get((ctx["book"], label), label), pages)
-            for label, pages in raw["citations"]
-        ],
-    }
     phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
@@ -680,7 +687,7 @@ def _peel(words, self_cited):
 
 
 def _first_citation(citations, ctx):
-    for label, pages in citations:
+    for label, pages in _as_meant(citations, ctx["source"]):
         return cited_book(label, ctx["source"]), pages
     return ctx["source"], []
 
