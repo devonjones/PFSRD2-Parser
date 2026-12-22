@@ -338,3 +338,31 @@ def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, mo
     assert failures == [] and not out.exists()
     [row] = review
     assert row["class"] == "full" and row["reason"] == "same name and level" and row["base"]
+
+
+def test_a_block_whose_corpus_id_is_an_alias_writes_no_record(tmp_path, monkeypatch):
+    # pfsrd2-2zvr: game_id_aliases.json retires the corpus id of a block the
+    # ledger keeps unmatched (an AoN typo: Helicoprion/Heliocoprion), so AoN
+    # already has the creature; a second record breaks the index build
+    import pfsrd2.corpus_creatures as cc
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    cc.convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "first"))
+    corpus_id = json.loads((tmp_path / "first" / "mire_lurker.json").read_text())["game-id"]
+    target = "f" * 32
+    monkeypatch.setattr(
+        cc, "load_game_id_aliases", lambda path: [{"alias": corpus_id, "game-id": target}]
+    )
+
+    out = tmp_path / "json"
+    failures, _, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out))
+
+    assert failures == [] and not out.exists()
+    assert [(r["name"], r["base"], cc.review_kind(r["reason"])) for r in review] == [
+        ("Mire Lurker", target, "aliased")
+    ]

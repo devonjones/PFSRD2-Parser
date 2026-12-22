@@ -197,6 +197,7 @@ def test_review_kind_buckets_every_reason_the_converter_writes():
     assert review_kind("situational: encounter state; Perception +5 vs base +7") == "situational"
     assert review_kind("template adjustment: not cross-checked") == "template"
     assert review_kind("same name and level") == "existing match"
+    assert review_kind("aliased: aaa -> bbb in game_id_aliases.json") == "aliased"
     assert review_kind("level 0 vs 1 (base -1)") == "level/Perception mismatch"
     assert review_kind("Perception +13 vs base +7") == "level/Perception mismatch"
     with pytest.raises(AssertionError, match="unknown review reason"):

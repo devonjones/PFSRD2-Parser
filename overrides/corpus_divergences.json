@@ -1712,7 +1712,7 @@
       "printed": "Helicoprion",
       "aon": 3308,
       "reason": "aon_typo",
-      "evidence": "Print names it 'Helicoprion'; AoN (aonid 3308) has 'Heliocoprion'. HTML fix pending (PFSRD2-Parser-rajn); when it lands this entry goes and an aon_id_changed alias records the AoN id change.",
+      "evidence": "Print names it 'Helicoprion'; AoN (aonid 3308) has 'Heliocoprion'. The AoN HTML fix is pfsrd2-nf04 (not for now); when it lands this entry goes and an aon_id_changed alias records the AoN id change.",
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     },
     {
@@ -1723,7 +1723,7 @@
       "printed": "Woolly Wrangler",
       "aon": 3477,
       "reason": "aon_typo",
-      "evidence": "Print names it 'Woolly Wrangler'; AoN (aonid 3477) has 'Wooly Wrangler'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "evidence": "Print names it 'Woolly Wrangler'; AoN (aonid 3477) has 'Wooly Wrangler'. The AoN HTML fix is pfsrd2-nf04 (not for now); then an aon_id_changed alias replaces this.",
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     },
     {
@@ -1734,7 +1734,7 @@
       "printed": "Girtablilu Sentry",
       "aon": 4413,
       "reason": "aon_typo",
-      "evidence": "Print names it 'Girtablilu Sentry'; AoN (aonid 4413) has 'Girtabliu Sentry'. HTML fix pending (PFSRD2-Parser-rajn); then an aon_id_changed alias replaces this.",
+      "evidence": "Print names it 'Girtablilu Sentry'; AoN (aonid 4413) has 'Girtabliu Sentry'. The AoN HTML fix is pfsrd2-nf04 (not for now); then an aon_id_changed alias replaces this.",
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     },
     {

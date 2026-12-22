@@ -51,7 +51,7 @@ from pfsrd2.templated_references import (
     rule_base,
     split_cite_line,
 )
-from universal.files import char_replace
+from universal.files import char_replace, load_game_id_aliases
 from universal.universal import game_id_pass, register_source_name
 
 NOT_ON_AON = ("not on AoN", "not in pfsrd2-data sources")
@@ -654,6 +654,12 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     spec = KINDS[kind]
     index = _without_own_output(spec.index(data_dir), code, meta["record"])
     ids = {rec["game-id"] for rec in index.all}
+    # a corpus id the alias file retires is a creature AoN already has
+    # (an AoN typo the ledger keeps unmatched): never a second record
+    aliased = {
+        a["alias"]: a["game-id"]
+        for a in load_game_id_aliases(os.path.join(data_dir, "game_id_aliases.json"))
+    }
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
     present = {
@@ -711,6 +717,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             )
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
+                continue
+            if probe["game-id"] in aliased:
+                target = aliased[probe["game-id"]]
+                reason = f"aliased: {probe['game-id']} -> {target} in game_id_aliases.json"
+                review.append(_review(code, page, probe["name"], "full", reason, target))
                 continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
@@ -824,6 +835,7 @@ def review_kind(reason):
         ("Stealth ", "Stealth mismatch"),
         ("subtier unlabelled", "subtier unlabelled"),
         ("full block prints its base", "full with base"),
+        ("aliased: ", "aliased"),
     ):
         if reason.startswith(prefix):
             return kind
