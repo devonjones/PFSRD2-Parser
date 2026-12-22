@@ -30,18 +30,48 @@ def index():
 
 
 def _match(index, image):
-    return index.match(features(image, BLOG_SIZE))
+    return blog_match.match_both_ways(index, image)
 
 
 def test_a_rescaled_crop_finds_its_original_and_records_the_transform(index):
     crop = cv2.resize(_art(1)[100:300, 100:300], None, fx=1.5, fy=1.5)
     (match,) = _match(index, crop)
-    assert match["original"] == "b"
+    assert match["original"] == "b" and match["mirrored"] is False
     (a, _, x), (_, d, y) = match["transform"]
     assert [a, d] == pytest.approx([1.5, 1.5], abs=0.03)
     assert [x, y] == pytest.approx([-150, -150], abs=5)
     assert match["original_visible"] == pytest.approx(0.25, abs=0.02)
     assert match["blog_covered"] == pytest.approx(1, abs=0.02)
+
+
+@pytest.mark.parametrize(
+    "place, linear, shift",
+    [(np.fliplr, [-3, 0, 0, 3], [1400, 100]), (np.transpose, [0, 3, 3, 0], [200, 100])],
+)
+def test_flipped_art_is_found_and_placed_in_the_unflipped_file(index, place, linear, shift):
+    page = np.full((2400, 3000), 255, np.uint8)  # larger than BLOG_SIZE
+    page[100:1300, 200:1400] = place(cv2.resize(_art(1), (1200, 1200)))
+    (match,) = _match(index, page)
+    assert match["original"] == "b" and match["mirrored"] is True
+    (a, b, x), (c, d, y) = match["transform"]
+    assert [a, b, c, d] == pytest.approx(linear, abs=0.05)
+    assert [x, y] == pytest.approx(shift, abs=10)
+
+
+@pytest.mark.parametrize("mirrored", [False, True])
+def test_a_nearly_symmetric_original_is_reported_once_the_stronger_way(mirrored):
+    half = _art(1)[:, :200]
+    art = np.hstack([half, cv2.flip(half, 1)])
+    art[:150, 200:] = _art(7)[:150, :200]  # what tells the two ways apart
+    one = Index.build(["s"], [features(art, ORIGINAL_SIZE)])
+    page = cv2.flip(art, 1) if mirrored else art
+    ways = [
+        blog_match.verify(one.original(0), features(p, BLOG_SIZE))["inliers"]
+        for p in (page, cv2.flip(page, 1))
+    ]
+    (match,) = _match(one, page)
+    assert match["inliers"] == max(ways) > min(ways)
+    assert match["mirrored"] is mirrored
 
 
 def test_the_transform_is_in_the_files_own_pixels():
@@ -69,6 +99,14 @@ def test_matches_come_strongest_first(index, monkeypatch):
     for order in ([0, 4], [4, 0]):
         monkeypatch.setattr(index, "candidates", lambda _, order=order: order)
         assert [m["original"] for m in _match(index, page)] == ["a", "e"]
+
+
+def test_a_stronger_flipped_match_comes_before_a_weaker_plain_one(index):
+    part = np.full((400, 400), 255, np.uint8)
+    part[:150] = _art(4)[:150]
+    page = np.hstack([cv2.flip(_art(0), 1), part])
+    matches = _match(index, page)
+    assert [(m["original"], m["mirrored"]) for m in matches] == [("a", True), ("e", False)]
 
 
 @pytest.mark.parametrize("image", [_art(50), np.full((300, 300), 255, np.uint8)])
@@ -156,7 +194,8 @@ def test_transparency_is_flattened_onto_white(tmp_path):
 
 @pytest.fixture
 def folders(tmp_path, monkeypatch):
-    """(data_dir, images_dir, out_path) with one original, a, and blog images x (a) and y (not)."""
+    """(data_dir, images_dir, out_path) with one original, a, and blog images x (a, flipped) and
+    y (not)."""
     monkeypatch.setattr(blog_match, "_ART_FOLDERS", ("Monsters",))
     images, blog = tmp_path / "Images", tmp_path / "data" / "blog_images" / "2024" / "post"
     for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Icons/a.png", "logo.png"):
@@ -164,7 +203,7 @@ def folders(tmp_path, monkeypatch):
         cv2.imwrite(str(images / name), _art(0))
     blog.mkdir(parents=True)
     for sha256, seed in (("x", 0), ("y", 9)):
-        cv2.imwrite(str(blog / f"{sha256}.png"), _art(seed))
+        cv2.imwrite(str(blog / f"{sha256}.png"), cv2.flip(_art(seed), 1))
         for copy in "12":  # two posts can show one image
             sidecar = {"sha256": sha256, "image": f"{sha256}.png"}
             (blog / f"{sha256}{copy}.json").write_text(json.dumps(sidecar))

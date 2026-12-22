@@ -2,8 +2,8 @@
 
 The blog crops, rescales and composes art, so whole-image comparison misses
 most of it. Each original's SIFT features are matched against a blog image's,
-and a match must agree on one similarity transform (scale, rotation, shift).
-One blog image can hold several originals.
+and a match must agree on one similarity transform (scale, rotation, shift, and
+perhaps a flip). One blog image can hold several originals.
 
 The numbers are evidence only: deciding which matches count is a later step.
 """
@@ -169,6 +169,22 @@ def verify(original, blog):
     }
 
 
+def match_both_ways(index, image):
+    """Matches of a grey blog image, as it is or flipped, strongest first. A symmetric
+    original fits both ways: the stronger one stands."""
+    best = {}
+    for mirrored in (False, True):
+        found = index.match(features(cv2.flip(image, 1) if mirrored else image, BLOG_SIZE))
+        for m in found:
+            if mirrored:  # from the flipped image to the blog file's own pixels
+                a, b, x = m["transform"][0]
+                m["transform"][0] = [-a, -b, round(image.shape[1] - 1 - x, 4)]
+            m["mirrored"] = mirrored
+            if m["original"] not in best or m["inliers"] > best[m["original"]]["inliers"]:
+                best[m["original"]] = m
+    return sorted(best.values(), key=lambda m: -m["inliers"])
+
+
 def coverage(transform, original_frame, blog_frame):
     """(share of the original inside the blog image, share of the blog image it covers)."""
     h, w, _ = original_frame
@@ -196,7 +212,7 @@ def _original_features(path):
 
 def _match_file(item):
     sha256, path = item
-    return sha256, _index.match(features(gray(path), BLOG_SIZE))
+    return sha256, match_both_ways(_index, gray(path))
 
 
 def _workers(count, initializer, *args):
