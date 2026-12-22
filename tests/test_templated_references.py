@@ -352,6 +352,8 @@ def test_a_base_printed_inside_its_descriptor_resolves_on_the_cited_page():
     # AV1 Vaulgrist / AV2 Cratonys: "Female evangelist velstrac" is Evangelist
     cite = "Female evangelist velstrac (*Pathfinder Bestiary 2* 282)"
     assert _base("VAULGRIST CREATURE 6", cite) == ("4" * 32, [])
+    (ref,) = book_blocks("PZO99999", _block("VAULGRIST CREATURE 6", cite), _CTX, _B2_INDEX)
+    assert "inferred" not in ref["base"]  # found on the cited page, not guessed
 
 
 def test_a_ruled_role_word_may_follow_the_base():
