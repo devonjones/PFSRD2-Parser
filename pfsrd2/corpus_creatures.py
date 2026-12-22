@@ -651,6 +651,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     names = ledger_corpus_names(ledger, code)
     spec = KINDS[kind]
     index = _without_own_output(spec.index(data_dir), code)
+    if meta["record"]:  # a book not on AoN cites itself by the record built from it (cuy3)
+        index.sources[meta["record"]["name"]] = meta["record"]
     ids = {rec["game-id"] for rec in index.all}
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")

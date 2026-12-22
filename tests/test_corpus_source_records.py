@@ -337,3 +337,25 @@ def test_the_bin_script_writes_the_source_record_of_a_book_not_on_aon(tmp_path, 
     record = json.loads((tmp_path / "out" / "sources" / f"{slug}.json").read_text())
     assert record == book_meta("PZOPFS9999", corpus, _DATA)["record"]
     assert (tmp_path / "out" / "hazards" / slug / "clatter_grinder.json").exists()
+
+
+_SELF_CITE = """```statblock
+MIRE LURKERS (2) CREATURE 3
+Page 11
+**Initiative** Perception +9
+```"""
+
+
+@_needs_data
+def test_a_book_not_on_aon_resolves_a_reference_that_cites_itself(tmp_path, monkeypatch):
+    # pfsrd2-data has no source record for this book yet: its first conversion
+    # must still cite itself (PFSRD2-Parser-cuy3)
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
+    md = _MD.replace(
+        "<!-- page pdf=30", f"<!-- page pdf=13 printed=12 -->\n{_SELF_CITE}\n<!-- page pdf=30"
+    )
+    corpus = _corpus(tmp_path, md=md)
+
+    failures, _, _ = convert_book("PZOPFS9999", corpus, _DATA, str(tmp_path / "json"), "CREATURE")
+
+    assert failures == []
