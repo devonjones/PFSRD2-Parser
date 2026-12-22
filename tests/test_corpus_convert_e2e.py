@@ -383,12 +383,19 @@ def test_a_creature_scoped_skill_misprint_links_for_that_creature_only(tmp_path,
         {"id": "t-misprint", "book": "PZO99999", "creature": "Fen Skulker"}
         | {"field": "statistics.skills[].name", "printed": "Intimidate", "aon": "Intimidation"}
     )
+    # and a book-wide rule, which still applies alongside the creature's entry
+    ledger["standing_rules"].append(
+        {"id": "t-book", "book": "PZO99999", "field": "statistics.skills[].name"}
+        | {"printed_to_aon": {"Sneak": "Stealth"}}
+    )
     monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
-    block = _SMALL.replace("**Perception** +6\n", "**Perception** +6\n**Skills** Intimidate +5\n")
+    block = _SMALL.replace(
+        "**Perception** +6\n", "**Perception** +6\n**Skills** Intimidate +5, Sneak +4\n"
+    )
     md = block.format(pdf=5, page=4, hp=20) + block.format(pdf=31, page=30, hp=20).replace(
         "FEN SKULKER", "BOG SKULKER"
     )
@@ -398,6 +405,7 @@ def test_a_creature_scoped_skill_misprint_links_for_that_creature_only(tmp_path,
     assert [name for name, _ in failures] == ["BOG SKULKER"]
     assert "unknown skill: 'Intimidate'" in failures[0][1]
     rec = json.loads((out / "fen_skulker.json").read_text())
-    (skill,) = rec["stat_block"]["statistics"]["skills"]
-    assert skill["name"] == "Intimidate" and skill["link"]["aonid"] == 7
+    intimidate, sneak = rec["stat_block"]["statistics"]["skills"]
+    assert intimidate["name"] == "Intimidate" and intimidate["link"]["aonid"] == 7
+    assert sneak["name"] == "Sneak" and sneak["link"]["aonid"] == 15  # Stealth
     assert counts["t-misprint"] == 1
