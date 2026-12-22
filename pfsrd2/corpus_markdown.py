@@ -169,8 +169,7 @@ def _link_ability_traits(line, link_traits):
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
-        r"^(<b>(?!Site Bound</b>)[^<]+</b>"
-        r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>" r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
         # an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
         r"(?: (?:or|to) <span class=\"action\"[^>]*>[^<]*</span>)?)? )\(([^)]*)\)",
         link,
