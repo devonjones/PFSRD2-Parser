@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Download blog post images pass 1 missed (PFSRD2-Parser-ncr7).
+"""Download the blog images we lack and write their DATA_DIR/blog_images/ sidecars (PFSRD2-Parser-ncr7).
 
 usage: pf2_blog_images OUT_DIR [DATA_DIR [WEB_ROOT]]
   OUT_DIR   image store, outside the repos (e.g. ~/.cache/blog-images)

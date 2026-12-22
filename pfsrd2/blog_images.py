@@ -1,8 +1,9 @@
-"""Download the blog post images pass 1 missed (PFSRD2-Parser-ncr7).
+"""Download the blog post images pass 1 missed and write their sidecars (PFSRD2-Parser-ncr7).
 
 The post bodies blog_crawl saved name every image; pass-1 sidecars name the
 ones we hold. The rest are fetched into a store of <sha256><ext> files, with
 state.json mapping each url to its outcome. A rerun skips urls already done.
+write_sidecars then gives every image of every post a blog_images/ sidecar.
 """
 
 import glob
@@ -11,14 +12,21 @@ import http.client
 import json
 import os
 import re
+import shutil
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from pfsrd2.blog_crawl import DELAY, USER_AGENT, _now, _write_json, exclusive, images
+from pfsrd2.schema import validate_against_schema
 
 MAX_FAILURES = 10  # in a row: the site is down or refusing us, so stop asking
+LICENSE = {
+    "policy": "Paizo Community Use Policy",
+    "policy_url": "https://paizo.com/licenses/communityuse",
+    "notes": "Blog-published artwork is CUP-eligible; photographs are not.",
+}
 _EXTENSIONS = {
     "image/jpeg": ".jpg",
     "image/jpg": ".jpg",
@@ -40,24 +48,36 @@ def canonical(url):
     return f"https://{host}{path}"
 
 
-def wanted(blog_dir):
-    """Canonical urls of every image in the saved post bodies."""
-    urls = set()
-    for path in glob.glob(os.path.join(glob.escape(blog_dir), "*.json")):
+def posts(blog_dir):
+    """Every saved post body."""
+    for path in sorted(glob.glob(os.path.join(glob.escape(blog_dir), "*.json"))):
         if os.path.basename(path) != "state.json":
             with open(path) as fp:
-                urls |= {canonical(i["url"]) for i in images(json.load(fp))}
-    return urls
+                yield json.load(fp)
+
+
+def wanted(blog_dir):
+    """Canonical urls of every image in the saved post bodies."""
+    return {canonical(i["url"]) for post in posts(blog_dir) for i in images(post)}
+
+
+def sidecars(data_dir):
+    """(path, sidecar) for every blog image sidecar."""
+    pattern = os.path.join(glob.escape(data_dir), "blog_images", "**", "*.json")
+    for path in sorted(glob.glob(pattern, recursive=True)):
+        with open(path) as fp:
+            yield path, json.load(fp)
 
 
 def held(data_dir):
-    """Canonical urls of the images pass-1 sidecars describe."""
-    urls = set()
-    pattern = os.path.join(glob.escape(data_dir), "blog_images", "**", "*.json")
-    for path in glob.glob(pattern, recursive=True):
-        with open(path) as fp:
-            urls.add(canonical(json.load(fp)["provenance"]["image_url"]))
-    return urls
+    """{canonical url: (image file, sidecar)} for the images we have sidecars for."""
+    return {
+        canonical(s["provenance"]["image_url"]): (
+            os.path.join(os.path.dirname(path), s["image"]),
+            s,
+        )
+        for path, s in sidecars(data_dir)
+    }
 
 
 def fetch(url):
@@ -89,7 +109,7 @@ def download(urls, out_dir, fetch=fetch, sleep=time.sleep, log=print):
             status = state[url]["status"]
             if status != "ok":
                 log(f"{url}: {status}")
-            answered = status == "ok" or status in ("http 404", "http 410")
+            answered = status in ("ok", "http 404", "http 410") or status.startswith("not an image")
             failures = 0 if answered else failures + 1
             if failures == MAX_FAILURES:
                 raise SystemExit(f"{failures} failures in a row; stopped at {url}")
@@ -122,9 +142,96 @@ def _download_one(url, out_dir, fetch):
     }
 
 
+def write_sidecars(data_dir, blog_dir, store, log=print):
+    """A sidecar, with its image file beside it, for each image of each post that
+    has none. Images whose download failed are skipped. Returns how many were written."""
+    with open(os.path.join(store, "state.json")) as fp:
+        state = json.load(fp)
+    sources = {
+        url: (path, s["sha256"], s["bytes"], s["content_type"], s["crawled_at"])
+        for url, (path, s) in held(data_dir).items()
+    }
+    for url, s in state.items():
+        if s["status"] == "ok":
+            path = os.path.join(store, s["file"])
+            sources[url] = (path, s["sha256"], s["bytes"], s["content_type"], s["fetched_at"])
+    done = {
+        (s["provenance"]["post_slug"], canonical(s["provenance"]["image_url"]))
+        for _, s in sidecars(data_dir)
+    }
+    written = skipped = 0
+    for post in posts(blog_dir):
+        for image in images(post):
+            url = canonical(image["url"])
+            if (post["slug"], url) in done:
+                continue
+            done.add((post["slug"], url))
+            if url not in sources:
+                skipped += 1
+                continue
+            _write_sidecar(data_dir, post, image, url, sources[url])
+            written += 1
+    log(f"{written} sidecars written, {skipped} images not downloaded")
+    return written
+
+
+def _write_sidecar(data_dir, post, image, url, source):
+    path, sha256, size, content_type, fetched_at = source
+    elements = post["article"]["elements"]
+    date = elements["post_date"]["value"]
+    slug = post["slug"]
+    assert slug and ".." not in slug and not slug.startswith("/"), f"unsafe slug {slug!r}"
+    folder = os.path.join(data_dir, "blog_images", date[:4], slug)
+    name = _file_name(folder, url)
+    if image["era"] == "legacy":
+        described = {"alt": image["alt"]}
+    else:
+        described = {"asset_name": image["name"], "asset_description": image["alt"]}
+    sidecar = {
+        "type": "blog_image",
+        "schema_version": "1.0",
+        "name": name,
+        "image": name,
+        "sha256": sha256,
+        "bytes": size,
+        "content_type": content_type,
+        "provenance": {
+            "source": "public_page",
+            "post_slug": slug,
+            "post_url": post["url"],
+            "post_title": post["article"]["system"]["name"],
+            "post_year": int(date[:4]),
+            "post_date": date,
+            "post_tags": [t["name"] for t in elements["tags"]["value"]],
+            "post_authors": elements["author"]["value"],
+            "image_url": url,
+            "image_role": image["role"],
+            **described,
+        },
+        "license": LICENSE,
+        "subject": None,
+        "crawled_at": fetched_at,
+    }
+    validate_against_schema(sidecar, "blog_image.schema.json")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, name)
+    shutil.copyfile(path, target)
+    _write_json(target + ".json", sidecar)
+
+
+def _file_name(folder, url):
+    """The url's own file name, with a hash of the url added when another image has it."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", urllib.parse.unquote(url.rsplit("/", 1)[-1]))
+    if os.path.exists(os.path.join(folder, name + ".json")):
+        stem, ext = os.path.splitext(name)
+        name = f"{stem}-{hashlib.sha256(url.encode()).hexdigest()[:8]}{ext}"
+    return name
+
+
 def run(data_dir, blog_dir, out_dir, download=download, log=print):
-    """bin/pf2_blog_images: download what the posts show and pass 1 lacks. Returns the exit status."""
-    have, want = held(data_dir), wanted(blog_dir)
+    """bin/pf2_blog_images: download what the posts show and we lack, then write
+    sidecars. Returns the exit status."""
+    have, want = set(held(data_dir)), wanted(blog_dir)
     assert have, f"no blog_images sidecars under {data_dir}"
     assert want, f"no crawled posts under {blog_dir}"
     log(f"{len(want)} images in posts, {len(want & have)} held")
@@ -132,4 +239,5 @@ def run(data_dir, blog_dir, out_dir, download=download, log=print):
     state = download(todo, out_dir, log=log)
     failed = [u for u in todo if state[u]["status"] != "ok"]
     log(f"{len(todo) - len(failed)} ok, {len(failed)} not")
+    write_sidecars(data_dir, blog_dir, out_dir, log=log)
     return 1 if failed else 0

@@ -26,11 +26,12 @@ def _post(slug, *, legacy="", components="", author="", thumbnail="[]", extra=""
         f'author:{{type:"modular_content",value:[{author}]}}'
         "}}},modular_content:{"
         'comp_1:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:['
-        '{name:"Wyrm.jpg",url:"https://assets.example/Wyrm.jpg",description:"a wyrm"}]},'
+        '{name:"Wyrm.jpg",type:"image/jpeg",url:"https://assets.example/Wyrm.jpg",description:"a wyrm"},'
+        '{name:"Wyrm.mp4",type:"video/mp4",url:"https://assets.example/Wyrm.mp4"}]},'
         'more:{type:"modular_content",value:["comp_2"]}}}},'
         'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}},'
         'jane:{_raw:{system:{type:"blog_author"},elements:{avatar:{type:"asset",value:['
-        '{name:"JaneDoe.jpg",url:"https://assets.example/JaneDoe.jpg"}]}}}}'
+        '{name:"JaneDoe.jpg",type:"image/jpeg",url:"https://assets.example/JaneDoe.jpg"}]}}}}'
         "}}]}"
         '}("blog_entry","\\u003Cp\\u003Ehi\\u003C\\u002Fp\\u003E",void 0))'
     )
@@ -47,12 +48,13 @@ def test_a_legacy_post_yields_its_body_images_with_absolute_urls():
             "role": "body",
             "url": "https://cdn.paizo.com/image/content/Wyrm_180.jpeg",
             "alt": None,
+            "name": None,
         }
     ]
 
 
 def test_a_kontent_post_yields_header_and_component_images_and_follows_nested_components():
-    thumb = '[{name:"Head.jpg",url:"https://assets.example/Head.jpg",description:"a header"}]'
+    thumb = '[{name:"Head.jpg",type:"image/jpeg",url:"https://assets.example/Head.jpg",description:"a header"}]'
     body = extract(
         _page(_post("new-post", components='"comp_1"', author='"jane"', thumbnail=thumb)),
         "new-post",
@@ -85,7 +87,7 @@ def test_legacy_img_variants_take_the_biggest_rendition_unescaped_with_alt():
 
 
 def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
-    nested = '[{name:"Deep.jpg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
+    nested = '[{name:"Deep.jpg",type:"image/jpeg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
     inline = (
         'images:{"img-1":{image_id:"img-1",url:"https://assets.example/Inline.png",'
         'description:"inline"}},'

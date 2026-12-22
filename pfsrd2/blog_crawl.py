@@ -75,25 +75,36 @@ def _linked(element):
 
 
 def images(body):
-    """[{era, role, url, alt}] in page order: the thumbnail (role header),
+    """[{era, role, url, alt, name}] in page order: the thumbnail (role header),
     then body images: legacy <img> tags, Kontent component assets (nested
-    components included), inline rich-text images."""
+    components included), inline rich-text images. Video assets are left out;
+    name is the Kontent asset's, None for the other two."""
     elements = body["article"]["elements"]
-    out = [_asset("header", a) for a in elements.get("thumbnail", {}).get("value", [])]
+    out = _assets("header", elements.get("thumbnail", {}).get("value", []))
     out += [
-        {"era": "legacy", "role": "body", "url": url, "alt": alt}
+        {"era": "legacy", "role": "body", "url": url, "alt": alt, "name": None}
         for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
     ]
     for component in body["components"].values():  # extract() already closed over nesting
         for element in component["elements"].values():
             if element["type"] == "asset":
-                out += [_asset("body", a) for a in element["value"]]
+                out += _assets("body", element["value"])
     out += [_asset("body", i) for i in elements.get("content", {}).get("images", {}).values()]
     return out
 
 
+def _assets(role, assets):
+    return [_asset(role, a) for a in assets if a["type"].startswith("image/")]
+
+
 def _asset(role, asset):
-    return {"era": "kontent", "role": role, "url": asset["url"], "alt": asset.get("description")}
+    return {
+        "era": "kontent",
+        "role": role,
+        "url": asset["url"],
+        "alt": asset.get("description"),
+        "name": asset.get("name"),
+    }
 
 
 class _ImgParser(HTMLParser):
