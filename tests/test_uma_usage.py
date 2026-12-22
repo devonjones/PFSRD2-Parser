@@ -458,6 +458,31 @@ def test_change_shape_borrowed_from_another_creature():
     assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
 
 
+def test_change_shape_borrowed_from_a_creature_of_several_words():
+    # Oceanid Queen, Asterid Queen (PZO12015, pfsrd2-dlyf.1)
+    assert _parsed("As summer hora queen.", "change shape")["as_creature"] == "summer hora queen"
+    ability = _parsed("as summer hora queen; human with fist for 1d4 bludgeoning.", "change shape")
+    assert ability["as_creature"] == "summer hora queen"
+    assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "As a free action.",
+        "As human or wolf.",
+        "As human form.",
+        "As described in its stat block.",
+        "As described above.",
+        "As noted above.",
+        "As asterid queen.",
+    ],
+)
+def test_change_shape_prose_after_as_is_not_a_creature(text):
+    with pytest.raises(AssertionError, match="does not fit the change shape grammar"):
+        _parsed(text, "change shape")
+
+
 def test_change_shape_dc_alone():
     assert _parsed("DC 36", "change shape")["saving_throw"][0]["dc"] == 36
 

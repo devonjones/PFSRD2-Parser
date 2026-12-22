@@ -371,9 +371,18 @@ def universal_handle_special_senses(parts):
 
             groups = m.groups()
             assert len(groups) == 3, groups
+            # a qualifier after the range: "scent (imprecise) 30 feet
+            # (humanoids only)" (Bagman, PZO12015)
+            unit, _, qualifier = groups[2].partition(" (")
+            if qualifier:
+                assert (
+                    qualifier.endswith(")") and "(" not in qualifier
+                ), f"Bad sense qualifier: {text}"
+                range["modifiers"] = link_values(
+                    modifiers_from_string_list([qualifier[:-1].strip()])
+                )
             range["range"] = int(groups[1])
-            range["text"] = f"{groups[1]} {groups[2]}"
-            unit = groups[2]
+            range["text"] = f"{groups[1]} {unit}"
             if unit == "ft.":
                 unit = "feet"
             if unit == "mile":

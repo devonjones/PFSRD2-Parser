@@ -53,9 +53,14 @@ _FORM = (
     r"(?:(?P<size>(?:Tiny|Small|Medium|Large|Huge|Gargantuan)) )?"
     r"(?P<form>[A-Za-z][a-z]*(?: [a-z]+){0,2}) with (?P<details>(?:(?!, or\b|, DC \d)[^.();])*[^.();\s,])"
 )
+# Borrowed creatures named in more than one word ("As summer hora queen.",
+# PZO12015). Prose can open the same way ("As described above."), so a name
+# off this list must be one word; add a new one here when a book prints it.
+_MULTIWORD_AS_CREATURES = ["summer hora queen"]
+_AS_CREATURE = "|".join([*map(re.escape, _MULTIWORD_AS_CREATURES), "[a-z]+"])
 _ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
 _GRAMMARS["change shape"] = (
-    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>[a-z]+)(?:; |(?=\.$)))?"
+    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>{_AS_CREATURE})(?:; |(?=\.$)))?"
     rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?)"
     r"(?P<suffix>(?: \([^)]*\))?(?:\.(?: .*)?)?)$"
 )

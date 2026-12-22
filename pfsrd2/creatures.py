@@ -1555,6 +1555,9 @@ def process_skills(section):
     skills = []
     for part in parts:
         children = list(BeautifulSoup(part, "html.parser").children)
+        # an empty entry: a stray comma, or the next field run on ("...,
+        # Stealth +12, **Str** +2", Orphne PZO12015, a corpus defect)
+        assert children, f"empty skill entry in: {section[1]!r}"
         a = children.pop(0)
         if a.name == "a":
             name, link = extract_link(a)
@@ -1589,9 +1592,9 @@ def process_skills(section):
 
 
 def process_attr(section):
-    assert section[0] in ["Str", "Dex", "Con", "Int", "Wis", "Cha"]
-    assert section[2] is None
-    assert section[3] is None
+    assert section[0] in ["Str", "Dex", "Con", "Int", "Wis", "Cha"], f"not an attribute: {section}"
+    assert section[2] is None, f"attribute with a link: {section}"
+    assert section[3] is None, f"attribute with a modifier: {section}"
     value = int(section[1].replace(",", "").replace("+", ""))
     return value
 

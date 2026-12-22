@@ -142,12 +142,7 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
 
 
 def _link_strike_traits(line, link_traits):
-    """A Strike's traits sit in the parentheses before its Damage.
-
-    The book ends some with a cross-reference ("sweep; page 313"); AoN does
-    not print it, and it is navigation, not a trait.
-    """
-    line = re.sub(r"; page \d+\)(?=, <b>Damage</b>)", ")", line, count=1)
+    """A Strike's traits sit in the parentheses before its Damage."""
     return re.sub(
         r"\(([^)]*)\)(?=, <b>Damage</b>)",
         lambda m: f"({link_traits(m[1])})",
@@ -174,7 +169,9 @@ def _link_ability_traits(line, link_traits):
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
-        r"^(<b>(?!Site Bound</b>)[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>" r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
+        # an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
+        r"(?: (?:or|to) <span class=\"action\"[^>]*>[^<]*</span>)?)? )\(([^)]*)\)",
         link,
         line,
         count=1,
@@ -277,11 +274,38 @@ _PRINTED_SHAPES = [
     # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
+    # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
+    # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
+    # Fetch); AoN prints the pair in one trait ("versatile S or P")
+    ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
+    # "tremorsense (imprecise) within their entire bound area (home, bath, and so
+    # on)" -> "tremorsense (imprecise; within their entire bound area [home, bath,
+    # and so on])": AoN puts the bound inside the parens (Domovoi), and
+    # a nested paren becomes [ ] as in hp-part-first (PZO12015 Kikimora, Bannik,
+    # House Spirit Mob; pfsrd2-dlyf.2)
+    (
+        "sense-bound-outside-parens",
+        r"\(imprecise\) (within their entire bound [^;,(]+?)(?: \(([^()]*)\))?(?=[;,]|$)",
+        lambda m: f"(imprecise; {m[1]}{f' [{m[2]}]' if m[2] else ''})",
+    ),
+]
+
+
+# An in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
+# "(as asterid, page 134)", "(page 40, DC 26)". Left in, it reads as a trait, a
+# modifier or a sense range (PZO12015, pfsrd2-dlyf.1). Parens holding a title
+# ("(*GM Core*, page 248)", "(page 61, *Pathfinder Bestiary* 43)") keep it:
+# that page is another book's. These run before the other forms: a cite in a
+# Strike's parens hides the ";" that strike-semicolon reads.
+_PAGE_CITES = [
+    ("in-book-page-cite", r" \((?:see )?page \d+\)", ""),
+    ("in-book-page-cite", r"\(([^()*]*?)[;,] page \d+\)", r"(\1)"),
+    ("in-book-page-cite", r"\(page \d+[;,] ([^()*]*)\)", r"(\1)"),
 ]
 
 
 def _printed_to_aon(line, counts):
-    for name, pattern, repl in _PRINTED_FORMS + _PRINTED_SHAPES:
+    for name, pattern, repl in _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES:
         line, n = re.subn(pattern, repl, line)
         counts[name] += n
     return line
@@ -352,7 +376,9 @@ def join_wrapped(lines):
             and re.match(r"\*\*(Damage|Effect)\*\* ", line)
         )
         if strike_tail:
-            out[-1] += ", " + line
+            # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
+            # strike-semicolon then makes it AoN's comma
+            out[-1] += (" " if out[-1].endswith(";") else ", ") + line
         elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:

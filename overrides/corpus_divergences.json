@@ -1794,6 +1794,16 @@
       "aon": "Shadow",
       "evidence": "PZO90163 md ~line 1195: the reference block names a role, not a creature, and prints only CREATURE 4 and Initiative Stealth +14; the area text says she functions as a standard shadow. Bestiary p289 prints Shadow (level 4, Stealth +14) and Greater Shadow (level 7, Stealth +20), so the printed block matches Shadow with no alteration.",
       "encoding": "The reference's base is the Shadow on Bestiary p289 (pfsrd2-1yr; PM ruling 2026-12-22: ledger it once the printed block is shown to match)."
+    },
+    {
+      "id": "pzo12015-sangoi-intimidate",
+      "book": "PZO12015",
+      "creature": "Sangoi",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint; Sangoi is not on AoN to compare.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling, pfsrd2-dlyf): no book-wide alias, so the misprint is not accepted elsewhere."
     }
   ]
 }
