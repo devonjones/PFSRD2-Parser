@@ -210,9 +210,47 @@ def test_an_in_book_cite_of_the_second_printing_finds_the_block(tmp_path, monkey
     assert failures == [] and [row["base"] for row in review] == [rec["game-id"]]
 
 
-def test_a_creature_printed_twice_differently_fails(tmp_path, monkeypatch):
-    with pytest.raises(AssertionError, match="printed twice with different stat blocks"):
-        _convert_twice(tmp_path, monkeypatch, 21)
+def test_a_creature_printed_twice_differently_fails_only_that_block(tmp_path, monkeypatch):
+    # pfsrd2-qz6: the repeat fails, the first printing and the book's other
+    # creatures (here printed after it) are still written
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=5, page=4, hp=20) + _SMALL.format(pdf=31, page=30, hp=21)
+    md += _SMALL.format(pdf=41, page=40, hp=20).replace("FEN SKULKER", "MARSH SKULKER")
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, _, _ = convert_book("PZO99999", str(corpus), _DATA, str(out))
+    [(name, error)] = failures
+    assert name == "FEN SKULKER"
+    assert error == "'Fen Skulker' printed twice with different stat blocks: pages 4 and 30"
+    assert sorted(p.name for p in out.iterdir()) == ["fen_skulker.json", "marsh_skulker.json"]
+    assert (
+        json.loads((out / "fen_skulker.json").read_text())["stat_block"]["defense"]["hitpoints"][0][
+            "hp"
+        ]
+        == 20
+    )
+
+
+def test_only_an_agreeing_repeat_is_citable_by_its_own_page():
+    from pfsrd2.corpus_creatures import _record_repeat
+
+    first = {"name": "Fen Skulker", "sources": [{"name": "Bestiary", "page": 4}]}
+    failures, book_recs = [], []
+    _record_repeat(
+        ({"hp": 20}, first), {"hp": 21}, "Fen Skulker", "FEN SKULKER", "30", failures, book_recs
+    )
+    assert book_recs == [] and len(failures) == 1
+    _record_repeat(
+        ({"hp": 20}, first), {"hp": 20}, "Fen Skulker", "FEN SKULKER", "30", failures, book_recs
+    )
+    assert book_recs == [{**first, "sources": [{"name": "Bestiary", "page": 30}]}]
+    assert len(failures) == 1
 
 
 def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
