@@ -174,7 +174,9 @@ def _link_ability_traits(line, link_traits):
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
-        r"^(<b>(?!Site Bound</b>)[^<]+</b>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        r"^(<b>(?!Site Bound</b>)[^<]+</b>" r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
+        # an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
+        r"(?: (?:or|to) <span class=\"action\"[^>]*>[^<]*</span>)?)? )\(([^)]*)\)",
         link,
         line,
         count=1,
@@ -277,6 +279,10 @@ _PRINTED_SHAPES = [
     # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
+    # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
+    # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
+    # Fetch); AoN prints the pair in one trait ("versatile S or P")
+    ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
 ]
 
 
@@ -352,7 +358,9 @@ def join_wrapped(lines):
             and re.match(r"\*\*(Damage|Effect)\*\* ", line)
         )
         if strike_tail:
-            out[-1] += ", " + line
+            # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
+            # strike-semicolon then makes it AoN's comma
+            out[-1] += (" " if out[-1].endswith(";") else ", ") + line
         elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:

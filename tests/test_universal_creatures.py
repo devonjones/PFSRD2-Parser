@@ -38,6 +38,18 @@ class TestUniversalHandleSpecialSenses:
         assert result[0]["name"] == "blindsense"
         assert len(result[0]["modifiers"]) == 1
 
+    def test_qualifier_after_the_range_is_a_range_modifier(self):
+        # dlyf.3, Bagman (PZO12015)
+        (sense,) = universal_handle_special_senses(["scent (imprecise) 30 feet (humanoids only)"])
+        assert sense["name"] == "scent"
+        assert [m["name"] for m in sense["modifiers"]] == ["imprecise"]
+        assert sense["range"]["text"] == "30 feet"
+        assert [m["name"] for m in sense["range"]["modifiers"]] == ["humanoids only"]
+
+    def test_a_range_unit_still_must_be_a_unit(self):
+        with pytest.raises(AssertionError, match="Bad special sense range"):
+            universal_handle_special_senses(["scent (imprecise) 30 yards (humanoids only)"])
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -1589,9 +1589,9 @@ def process_skills(section):
 
 
 def process_attr(section):
-    assert section[0] in ["Str", "Dex", "Con", "Int", "Wis", "Cha"]
-    assert section[2] is None
-    assert section[3] is None
+    assert section[0] in ["Str", "Dex", "Con", "Int", "Wis", "Cha"], f"not an attribute: {section}"
+    assert section[2] is None, f"attribute with a link: {section}"
+    assert section[3] is None, f"attribute with a modifier: {section}"
     value = int(section[1].replace(",", "").replace("+", ""))
     return value
 
