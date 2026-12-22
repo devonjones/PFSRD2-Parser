@@ -24,7 +24,7 @@ import os
 import re
 
 from pfsrd2.corpus_markdown import statblocks, titlecase
-from universal.universal import source_name_for_label
+from universal.universal import find_source_name_for_label, source_name_for_label
 
 TYPE = "templated_creature_reference"
 _ADJUST = {"elite": "elite", "weak": "weak"}
@@ -55,7 +55,8 @@ def parse_citations(text):
     out = []
     for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
         if m[1] is not None:
-            label, pages = m[1].strip(), _pages(m[2])
+            label, run = _volume_outside(m[1].strip(), m[2])
+            pages = _pages(run)
             if not pages:
                 label, _, tail = label.rpartition(" ")
                 assert tail.isdigit(), f"citation with no page: {m[0]!r}"
@@ -66,6 +67,18 @@ def parse_citations(text):
         else:
             out.append((None, []))
     return out
+
+
+def _volume_outside(label, run):
+    """(label, page run) with a volume number printed after the italics moved
+    back into the label: "*Pathfinder Bestiary* 2 249" is Bestiary 2 page 249
+    (AV1 Dream Spiders), not Bestiary pages 2 and 249. Only a bare number
+    followed by a space and another number, and only when the longer label is
+    a registered book."""
+    m = re.match(r"(\d+) +(\d.*)", run)
+    if m and find_source_name_for_label(f"{label} {m[1]}") is not None:
+        return f"{label} {m[1]}", m[2]
+    return label, run
 
 
 def _pages(run):
@@ -82,8 +95,13 @@ def _words(name):
 
 def _same_word(printed, name):
     """A printed word matches a record's word, allowing the plural."""
-    return printed in (name, name + "s", name + "es") or (
-        name.endswith("y") and printed == name[:-1] + "ies"
+    return (
+        printed in (name, name + "s", name + "es")
+        or (name.endswith("y") and printed == name[:-1] + "ies")
+        # -us/-i and -ys/-yes: "Weak Violet Fungi" (Violet Fungus), "Erinyes"
+        # (Erinys); AV1/AV2, pfsrd2-1yr
+        or (name.endswith("us") and printed == name[:-2] + "i")
+        or (name.endswith("ys") and printed == name[:-2] + "yes")
     )
 
 
@@ -221,6 +239,9 @@ def split_cite_line(line):
     Bestiary* 166"); "*Pathfinder Bestiary* 340" has no descriptor, nor has
     "*Pathfinder Core Rulebook* 522 (see page 12)", whose parenthesis cites
     the book's own page."""
+    # "Giant maggot *(Pathfinder Bestiary 2* 120)": the italics opened before
+    # the parenthesis (AV1 Mudlicker Maggot); the label is inside it
+    line = line.replace("*(", "(*")
     descriptor, _, cites = line.partition("(")
     if not cites or _BARE_CITE.match(descriptor):
         return "", line.strip()
@@ -320,9 +341,12 @@ def candidates(citations, citing, index):
 
 # words printed before a base that describe the NPC, not adjust it
 # ("Male", "CN female human tiefling"); anything else unruled fails
-_DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
+_DESCRIPTION = {"male", "female", "nonbinary", "human", "tiefling", "nephilim"} | {
     a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
 }
+# words printed after a base that name the NPC's job, not another creature
+# ("Female zebub quartermaster", Azvalvigander PZO90164; pfsrd2-1yr)
+_ROLE_WORDS = {"quartermaster"}
 # the nine alignments spelled out, and "true neutral" ("Chaotic neutral young
 # red dragon", Kyrion PZO90150; PM 2026-12-18)
 _SPELLED_ALIGNMENT = re.compile(
@@ -433,7 +457,8 @@ def find_base(phrase, citations, source, index):
     """((book, page, record, leading words), inferred) for the base a printed
     phrase names under its citations, or (None, False).
 
-    The cited pages first, each with the three pages after it; then the cited books by name, because a book's
+    The cited pages first, each with the three pages after it (the phrase's
+    tail, else a name inside it: `_inner_base`); then the cited books by name, because a book's
     page can differ from AoN's by one (Wihsaak: printed 276, AoN 275); then
     the citing book, the default for an uncited base (PM, 2026-12-11); last,
     a name unique anywhere (inferred).
@@ -447,6 +472,10 @@ def find_base(phrase, citations, source, index):
             if page is not None:
                 _assert_no_tie(phrase, rec, recs, book, page)
             return (book, page, rec, lead), False
+        if page is not None:
+            rec, lead = _inner_base(phrase, recs, book, page)
+            if rec:
+                return (book, page, rec, lead), False
     tries = [(b, p, index.by_book.get(b, [])) for b, p, _ in cands if p is not None]
     if source:
         tries.append((source, None, index.by_book.get(source, [])))
@@ -456,6 +485,39 @@ def find_base(phrase, citations, source, index):
             return (book, page, rec, lead), False
     found = _unique_by_name(phrase, index)
     return found, found is not None
+
+
+def _inner_base(phrase, recs, book, page):
+    """(record, leading words) for a cited-page record whose whole name is
+    printed inside the phrase, followed only by its family or a ruled role
+    word: "Female evangelist velstrac" is Evangelist (family Velstrac),
+    "Female zebub quartermaster" is Zebub (a role); AV1/AV2, pfsrd2-1yr. Any
+    other trailing word may name another creature ("wolf lord" is not a Wolf),
+    so it stays unresolved. Only on the cited pages; a tie fails. (None, None)
+    if nothing matches."""
+    words, shown = _words(phrase), phrase.split()
+    found = {}
+    for rec in recs:
+        cw = _words(rec["name"])
+        allowed = _ROLE_WORDS | set(_words(_family(rec) or ""))
+        i = next(
+            (
+                i
+                for i in range(len(words) - len(cw))  # stops short of the tail split_base tried
+                if _tail_match(words[: i + len(cw)], cw)
+                and allowed.issuperset(words[i + len(cw) :])
+            ),
+            None,
+        )
+        if i is not None:
+            found.setdefault(len(cw), {})[rec["game-id"]] = (rec, shown[:i])
+    if not found:
+        return None, None
+    best = found[max(found)]
+    assert (
+        len(best) == 1
+    ), f"{phrase!r} names {[r['name'] for r, _ in best.values()]} equally near {book} {page}"
+    return next(iter(best.values()))
 
 
 def _window(book, page, index):
@@ -528,12 +590,17 @@ def build_reference(raw, shape, ctx, index, own=None):
 
     ctx: name, book (PZO code), source (registered name of the citing book,
     or None if it is not on AoN), edition, printing, page, occurrence,
-    location. own: an Index of the citing book's own new blocks, tried when
-    `index` has no base for a "Page N" self-citation.
+    location; ruled_base, if the ledger names the base for a printed name that
+    names none (pfsrd2-1yr). own: an Index of the citing book's own new blocks,
+    tried when `index` has no base for a "Page N" self-citation.
     """
-    phrase = raw["descriptor"] or ctx["name"]
+    phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
+    if "ruled_base" in ctx:  # only the cited pages or books, never a fallback
+        assert (
+            found and found[1] is not None and not found[3]
+        ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} is not in a cited book"
     if not found and own is not None and not raw["descriptor"]:
         found = _in_book_block(ctx, raw["citations"], own)
     base_rec = None
@@ -626,9 +693,55 @@ def load_index(data_dir):
     return Index(load("monsters") + load("npcs"), load("monster_templates"), load("sources"))
 
 
-def book_blocks(code, md, ctx_base, index, seen=None):
-    """Records for every reference block in one book's markdown."""
+def ledger_reference_bases(ledger, code):
+    """Printed reference name -> the base it names, for a reference whose cite
+    page holds no record of its printed name ("MAJORDOMO CREATURE 4 /
+    *Pathfinder Bestiary* 289" is the Shadow there; pfsrd2-1yr). The ruled name
+    is then looked up on the cited pages like a printed one."""
+    out = {}
+    for e in ledger["entries"]:
+        if e["book"] == code and e["field"] == "reference.base":
+            assert (
+                e["creature"] not in out
+            ), f"{code}: two reference.base rulings for {e['creature']!r}"
+            assert e[
+                "aon"
+            ], f"{code}: the reference.base ruling for {e['creature']!r} names no base"
+            out[e["creature"]] = e["aon"]
+    return out
 
+
+def rule_base(ctx, raw, ruled_bases, used):
+    """Put the ledgered base, if any, in ctx; a ruling never replaces a printed
+    descriptor, whose template words it would drop."""
+    if ctx["name"] not in ruled_bases:
+        return
+    used.add(ctx["name"])
+    assert not raw[
+        "descriptor"
+    ], f"{ctx['name']!r}: ledgered base, but the block prints {raw['descriptor']!r}"
+    ctx["ruled_base"] = ruled_bases[ctx["name"]]
+
+
+def assert_ruled_books_known(ledger, codes):
+    """A reference.base ruling under a book code the corpus does not list is a
+    typo that would never be read, so never reported stale."""
+    unknown = sorted(
+        {e["book"] for e in ledger["entries"] if e["field"] == "reference.base"} - codes
+    )
+    assert not unknown, f"reference.base rulings for books not in printings.tsv: {unknown}"
+
+
+def assert_bases_used(code, ruled_bases, used):
+    stale = sorted(set(ruled_bases) - used)
+    assert not stale, f"{code}: ledgered reference bases match no reference block: {stale}"
+
+
+def book_blocks(code, md, ctx_base, index, seen=None, *, ruled_bases=None):
+    """Records for every reference block in one book's markdown. ruled_bases:
+    ledger_reference_bases for the book."""
+
+    ruled_bases, used = ruled_bases or {}, set()
     seen, out = seen if seen is not None else {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
@@ -641,7 +754,9 @@ def book_blocks(code, md, ctx_base, index, seen=None):
         ctx = dict(
             ctx_base, name=name, page=int(page), occurrence=seen[key], location=f"statblock {k}"
         )
+        rule_base(ctx, raw, ruled_bases, used)
         out.append(build_reference(raw, "reference_block", ctx, index))
+    assert_bases_used(code, ruled_bases, used)
     return out
 
 
@@ -700,7 +815,6 @@ def book_prose(code, md, ctx_base, ledger, index, seen=None):
         )
         used.add(key)
         for ref in entries[key].get("refs", []):
-
             ref = dict(ref, name=printed_name(ref["name"]))
             raw = {
                 "descriptor": ref["phrase"],
@@ -777,13 +891,15 @@ def book_encounters(code, md, ctx_base, index, seen=None):
     return out
 
 
-def generate(corpus_dir, data_dir, ledger):
-    """(records, summary) for every corpus book."""
+def generate(corpus_dir, data_dir, ledger, divergences):
+    """(records, summary) for every corpus book. ledger: the prose ledger;
+    divergences: overrides/corpus_divergences.json."""
 
     index = load_index(data_dir)
     records = []
     with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
         books = list(csv.DictReader(fp, delimiter="\t"))
+    assert_ruled_books_known(divergences, {row["code"] for row in books})
     for row in books:
         code = row["code"]
         path = os.path.join(corpus_dir, code, code + ".md")
@@ -802,7 +918,9 @@ def generate(corpus_dir, data_dir, ledger):
         with open(path) as fp:
             md = fp.read()
         seen = {}  # occurrence counts are per page and name, across shapes
-        records += book_blocks(code, md, ctx, index, seen)
+        records += book_blocks(
+            code, md, ctx, index, seen, ruled_bases=ledger_reference_bases(divergences, code)
+        )
         records += book_prose(code, md, ctx, ledger, index, seen)
         records += book_encounters(code, md, ctx, index, seen)
     ids = [r["game-id"] for r in records]

@@ -35,17 +35,20 @@ from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
 from pfsrd2.templated_references import (
     REF_LINE,
     Index,
+    assert_bases_used,
     base_line,
     build_reference,
     candidates,
     find_base,
     is_reference_block,
+    ledger_reference_bases,
     load_index,
     load_records,
     parse_citations,
     parse_reference_block,
     printed_name,
     reference_lines,
+    rule_base,
     split_cite_line,
 )
 from universal.files import char_replace
@@ -400,7 +403,8 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     """
     own = Index(book_recs, [], [])
     by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
-    seen, out = {}, []
+    ruled_bases, used = ledger_reference_bases(load_ledger(), code), set()
+    seen, out, failed_before = {}, [], len(failures)
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
         if not is_reference_block(lines):
@@ -410,6 +414,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             raw = parse_reference_block(lines)
             name = printed_name(raw["name"])
             ctx = _reference_ctx(meta, code, name, page, k, seen)
+            rule_base(ctx, raw, ruled_bases, used)
             ref = build_reference(raw, "reference_block", ctx, index, own)
             _in_book_base(ref, raw, book_recs, names)
             row = reference_row(code, page, lines, ref, by_id, counts)
@@ -417,6 +422,8 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             failures.append((name, _traceback(e)))
             continue
         out.append((name, reference_class(lines, ref), row))
+    if len(failures) == failed_before:  # a failed block may be the ruled one: its own error stands
+        assert_bases_used(code, ruled_bases, used)
     return out
 
 

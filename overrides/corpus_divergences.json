@@ -1817,6 +1817,16 @@
       "aon": "7",
       "evidence": "PZO90147: the TRAPPED LATHE HAZARD 10 block is on printed 6. AoN (Hazards ID 72) cites Pathfinder #147 pg. 7. The page choice follows no print rule, so it is ledgered like Vidileth.",
       "encoding": "The record's sources[].page stays as printed (6); game-id is computed with the AoN page so the corpus block and AoN record share one identity and the block counts as present."
+    },
+    {
+      "id": "pzo90163-majordomo-reference-base",
+      "book": "PZO90163",
+      "creature": "Majordomo",
+      "field": "reference.base",
+      "printed": "MAJORDOMO CREATURE 4 / *Pathfinder Bestiary* 289",
+      "aon": "Shadow",
+      "evidence": "PZO90163 md ~line 1195: the reference block names a role, not a creature, and prints only CREATURE 4 and Initiative Stealth +14; the area text says she functions as a standard shadow. Bestiary p289 prints Shadow (level 4, Stealth +14) and Greater Shadow (level 7, Stealth +20), so the printed block matches Shadow with no alteration.",
+      "encoding": "The reference's base is the Shadow on Bestiary p289 (pfsrd2-1yr; PM ruling 2026-12-22: ledger it once the printed block is shown to match)."
     }
   ]
 }

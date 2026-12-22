@@ -7,8 +7,15 @@ import collections
 import pytest
 
 import pfsrd2.corpus_creatures as cc
+import pfsrd2.templated_references as tr
 from pfsrd2.corpus_creatures import classify_book
-from pfsrd2.templated_references import Index, book_blocks, is_reference_block, reference_lines
+from pfsrd2.templated_references import (
+    Index,
+    book_blocks,
+    is_reference_block,
+    ledger_reference_bases,
+    reference_lines,
+)
 
 _CTX = {"book": "PZO99999", "source": "Battlecry!", "edition": "legacy", "printing": "First"}
 _SOURCES = [{"name": "Bestiary", "aonid": 1}, {"name": "Battlecry!", "aonid": 3}]
@@ -114,6 +121,7 @@ _LURKER = _index(_creature("Mire Lurker", "a" * 32, 999))
         "true neutral mire lurker",
         "Neutral mire lurker",
         "Female and male mire lurkers",
+        "Nonbinary mire lurker",  # PZO90146 Chioma, "Nonbinary choral angel"
     ],
 )
 def test_printed_description_is_not_an_adjustment(descriptor):
@@ -318,3 +326,153 @@ def test_another_hazard_on_its_own_page_is_not_the_base():
     rockfall = _hazard("Rockfall", "r" * 32, "Battlecry!", 12, 20)
     row, _ = _pit_row(_PIT_CITE, _CRB_PIT, rockfall)
     assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
+
+
+# AV1 Majordomo (pfsrd2-1yr): the printed name is a role, so the ledger names the base
+def _majordomo(monkeypatch, entries):
+    monkeypatch.setattr(cc, "load_ledger", lambda: {"standing_rules": [], "entries": entries})
+    index = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    return _classify(
+        _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289\n**Items** a ledger"), [], index
+    )
+
+
+def test_a_ledgered_base_resolves_on_the_cited_page(monkeypatch):
+    entry = {
+        "book": "PZO99999",
+        "creature": "Majordomo",
+        "field": "reference.base",
+        "aon": "Shadow",
+    }
+    out, failures = _majordomo(monkeypatch, [entry])
+    assert failures == [] and [row["base"] for _, _, row in out] == ["s" * 32]
+
+
+def test_without_the_ledger_entry_a_role_name_stays_unresolved(monkeypatch):
+    out, failures = _majordomo(monkeypatch, [])
+    assert failures == [] and [row["base"] for _, _, row in out] == [""]
+
+
+_MAJORDOMO = {
+    "book": "PZO99999",
+    "creature": "Majordomo",
+    "field": "reference.base",
+    "aon": "Shadow",
+}
+
+
+def test_a_ledgered_base_counts_only_for_its_own_book_and_field():
+    other_book = {**_MAJORDOMO, "book": "PZO11111", "aon": "Greater Shadow"}
+    other_field = {**_MAJORDOMO, "field": "corpus.name", "aon": "Butler"}
+    ledger = {"entries": [_MAJORDOMO, other_book, other_field]}
+    assert ledger_reference_bases(ledger, "PZO99999") == {"Majordomo": "Shadow"}
+
+
+def _ruled(cite, ruled):
+    shadows = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    md = _ref("MAJORDOMO CREATURE 4", cite)
+    return book_blocks("PZO99999", md, _CTX, shadows, ruled_bases=ruled)
+
+
+def test_the_written_record_takes_the_ledgered_base():
+    (ref,) = _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadow"})
+    assert ref["base"]["game-id"] == "s" * 32
+
+
+def test_a_ledgered_base_never_replaces_a_printed_descriptor():
+    with pytest.raises(AssertionError, match="ledgered base, but the block prints"):
+        _ruled("Elite butler (*Pathfinder Bestiary* 289)", {"Majordomo": "Shadow"})
+
+
+def test_a_ledgered_base_that_names_no_record_fails():
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadwo"})
+
+
+def test_a_ledger_entry_that_matches_no_block_fails(monkeypatch):
+    with pytest.raises(AssertionError, match="match no reference block"):
+        _ruled("*Pathfinder Bestiary* 289", {"Majordomo": "Shadow", "Butler": "Shadow"})
+    with pytest.raises(AssertionError, match="match no reference block"):
+        _majordomo(monkeypatch, [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}])
+
+
+def test_a_ruling_under_an_unlisted_book_fails(tmp_path):
+    (tmp_path / "printings.tsv").write_text(
+        "code\taon_source\tbook_edition\tprinting\nPZO99999\tnot on AoN\tlegacy\tFirst\n"
+    )
+    typo = {"entries": [{**_MAJORDOMO, "book": "PZO9999"}]}
+    with pytest.raises(AssertionError, match=r"not in printings.tsv: \['PZO9999'\]"):
+        tr.generate(str(tmp_path), "unused", [], typo)
+
+
+def test_two_rulings_for_one_reference_fail():
+    ledger = {"entries": [_MAJORDOMO, {**_MAJORDOMO, "aon": "Greater Shadow"}]}
+    with pytest.raises(AssertionError, match="two reference.base rulings"):
+        ledger_reference_bases(ledger, "PZO99999")
+
+
+def test_a_ledgered_base_must_name_the_whole_record():
+    # "Greater Shadow" must not resolve to Shadow plus an invented "Greater" template
+    shadow = _index(_creature("Shadow", "s" * 32, 289))
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, shadow, ruled_bases={"Majordomo": "Greater Shadow"})
+
+
+@pytest.mark.parametrize("aon", [None, ""])
+def test_a_ruling_that_names_no_base_fails(aon):
+    with pytest.raises(AssertionError, match="names no base"):
+        ledger_reference_bases({"entries": [{**_MAJORDOMO, "aon": aon}]}, "PZO99999")
+
+
+def test_a_ledgered_base_only_in_the_citing_book_fails():
+    # Shadow is only in the citing book: its default for an uncited base is not a citation
+    here = _index(_creature("Shadow", "s" * 32, 12, book="Battlecry!"))
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, here, ruled_bases={"Majordomo": "Shadow"})
+
+
+def test_an_earlier_books_failure_does_not_hide_a_stale_ruling(monkeypatch):
+    stale = [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}]
+    monkeypatch.setattr(cc, "load_ledger", lambda: {"standing_rules": [], "entries": stale})
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    index = _index(_creature("Shadow", "s" * 32, 289))
+    failures = [("Earlier", "an earlier book's traceback")]
+    with pytest.raises(AssertionError, match="match no reference block"):
+        classify_book("PZO99999", md, _META, index, collections.Counter(), [], {}, failures)
+
+
+def test_a_ledgered_base_outside_the_cited_books_fails():
+    # Shadow is only in Bestiary 2: a unique-name fallback is not the cited book
+    elsewhere = Index(
+        [_creature("Shadow", "s" * 32, 50, book="Bestiary 2")],
+        [],
+        [*_SOURCES, {"name": "Bestiary 2", "aonid": 4}],
+    )
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, elsewhere, ruled_bases={"Majordomo": "Shadow"})
+
+
+def test_a_ruled_block_that_fails_keeps_its_own_error(monkeypatch):
+    def broken(*args):
+        raise ValueError("bad header")
+
+    monkeypatch.setattr(cc, "_reference_ctx", broken)
+    out, failures = _majordomo(monkeypatch, [_MAJORDOMO])
+    assert out == [] and [n for n, _ in failures] == ["Majordomo"]
+    assert "bad header" in failures[0][1]
+
+
+def test_generate_applies_the_ledgered_base(tmp_path, monkeypatch):
+    book = tmp_path / "PZO99999"
+    book.mkdir()
+    (book / "PZO99999.md").write_text(_ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289"))
+    (tmp_path / "printings.tsv").write_text(
+        "code\taon_source\tbook_edition\tprinting\nPZO99999\tnot on AoN\tlegacy\tFirst\n"
+    )
+    shadows = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    monkeypatch.setattr(tr, "load_index", lambda data_dir: shadows)
+    records, _ = tr.generate(str(tmp_path), "unused", [], {"entries": [_MAJORDOMO]})
+    assert [r["base"].get("game-id") for r in records] == ["s" * 32]
