@@ -280,7 +280,7 @@ _PRINTED_SHAPES = [
     ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
     # "tremorsense (imprecise) within their entire bound area (home, bath, and so
     # on)" -> "tremorsense (imprecise; within their entire bound area [home, bath,
-    # and so on])": AoN puts the bound inside the parens (Domovoi, Kikimora), and
+    # and so on])": AoN puts the bound inside the parens (Domovoi), and
     # a nested paren becomes [ ] as in hp-part-first (PZO12015 Kikimora, Bannik,
     # House Spirit Mob; pfsrd2-dlyf.2)
     (
@@ -292,20 +292,20 @@ _PRINTED_SHAPES = [
 
 
 # An in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
-# "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". Left in, it
-# reads as a trait, a modifier or a sense range (PZO12015, pfsrd2-dlyf.1).
-# Another book's page, "(*GM Core*, page 248)", is kept: after its title.
-# It runs before the other forms: a cite in a Strike's parens hides the ";"
-# that strike-semicolon reads.
-_PAGE_CITE = (
-    "in-book-page-cite",
-    r" \((?:see )?page \d+\)|(?<!\*)[;,] page \d+(?=\))|(?<=\()page \d+, ",
-    "",
-)
+# "(as asterid, page 134)", "(page 40, DC 26)". Left in, it reads as a trait, a
+# modifier or a sense range (PZO12015, pfsrd2-dlyf.1). Parens holding a title
+# ("(*GM Core*, page 248)", "(page 61, *Pathfinder Bestiary* 43)") keep it:
+# that page is another book's. These run before the other forms: a cite in a
+# Strike's parens hides the ";" that strike-semicolon reads.
+_PAGE_CITES = [
+    ("in-book-page-cite", r" \((?:see )?page \d+\)", ""),
+    ("in-book-page-cite", r"\(([^()*]*?)[;,] page \d+\)", r"(\1)"),
+    ("in-book-page-cite", r"\(page \d+[;,] ([^()*]*)\)", r"(\1)"),
+]
 
 
 def _printed_to_aon(line, counts):
-    for name, pattern, repl in [_PAGE_CITE, *_PRINTED_FORMS, *_PRINTED_SHAPES]:
+    for name, pattern, repl in _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES:
         line, n = re.subn(pattern, repl, line)
         counts[name] += n
     return line

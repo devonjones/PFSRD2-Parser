@@ -468,7 +468,15 @@ def test_change_shape_borrowed_from_a_creature_of_several_words():
 
 @pytest.mark.parametrize(
     "text",
-    ["As a free action.", "As human or wolf.", "As human form.", "As described in its stat block."],
+    [
+        "As a free action.",
+        "As human or wolf.",
+        "As human form.",
+        "As described in its stat block.",
+        "As described above.",
+        "As noted above.",
+        "As asterid queen.",
+    ],
 )
 def test_change_shape_prose_after_as_is_not_a_creature(text):
     with pytest.raises(AssertionError, match="does not fit the change shape grammar"):

@@ -70,6 +70,9 @@ def test_an_empty_skill_entry_fails_with_the_line():
         ("the Evergrove (see page 189) in", "the Evergrove in"),
         # another book's page is not an in-book cite
         ("injury poisons (*GM Core*, page 248)", "injury poisons (*GM Core*, page 248)"),
+        ("(*Pathfinder Bestiary* 6, page 81)", "(*Pathfinder Bestiary* 6, page 81)"),
+        ("(page 61, *Pathfinder Bestiary* 43)", "(page 61, *Pathfinder Bestiary* 43)"),
+        ("Rend (page 70; at will)", "Rend (at will)"),
         ("described on page 139 of *Player Core*", "described on page 139 of *Player Core*"),
     ],
 )
