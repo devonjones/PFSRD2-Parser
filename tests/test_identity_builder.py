@@ -920,6 +920,8 @@ def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
     _write(tmp_path / "monsters" / "b" / "hodag.json", _creature("Hodag", family_aonid=9))
     _write(tmp_path / "npcs" / "x" / "guard.json", _creature("Guard"))
     _write(tmp_path / "monsters" / "b" / "page.json", {"type": "other", "name": "Swarmling"})
+    book = {k: v for k, v in _creature("Mire Lurker").items() if k != "aonid"}
+    _write(tmp_path / "monsters" / "b" / "mire_lurker.json", {**book, "corpus": {"book": "PZO1"}})
     fam = {
         "name": "Hodags",
         "aonid": 9,
@@ -939,6 +941,7 @@ def test_load_corpus_reads_monsters_npcs_and_families(tmp_path):
     )
     assert hodag["slot"] == "0:automatic"  # the slot ability_usage_enrichment joins on
     assert "Swarmling" in names  # non-creature names still feed family_words
+    assert "Mire Lurker" not in names  # a corpus-written record is not AoN's
     assert families[9]["alternate_aonid"] == 8 and list(families[9]["abilities"]) == ["trackless"]
 
 

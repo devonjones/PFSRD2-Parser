@@ -93,12 +93,15 @@ def _load(path):
 
 def load_corpus(data_dir):
     """(usages, families, names): usages from creature and NPC JSON, abilities from
-    family JSON, and the creature and NPC page names (for family_words)."""
+    family JSON, and the creature and NPC page names (for family_words). AoN's
+    records only: a corpus-written one has no aonid (PFSRD2-Parser-3ry4)."""
     usages, names = [], []
     for f in sorted(glob.glob(f"{data_dir}/monsters/**/*.json", recursive=True)) + sorted(
         glob.glob(f"{data_dir}/npcs/**/*.json", recursive=True)
     ):
         d = _load(f)
+        if "corpus" in d:
+            continue
         names.append(d["name"])
         if d["type"] != "creature":
             continue

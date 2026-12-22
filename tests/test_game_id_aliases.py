@@ -87,4 +87,12 @@ def test_aon_records_skip_corpus_written_records(tmp_path):
     corpus = {"corpus": {"book": "PZO1"}, "game-id": "b" * 32, "name": "Mire Lurker"}
     (tmp_path / "monsters" / "book" / "wolf.json").write_text(json.dumps(aon))
     (tmp_path / "monsters" / "book" / "mire_lurker.json").write_text(json.dumps(corpus))
-    assert aon_records(str(tmp_path)) == {7: ("a" * 32, "Wolf")}
+    (tmp_path / "npcs" / "book").mkdir(parents=True)
+    npc = {"aonid": 8, "game-id": "d" * 32, "name": "Guard"}
+    (tmp_path / "npcs" / "book" / "guard.json").write_text(json.dumps(npc))
+    assert aon_records(str(tmp_path)) == {7: ("a" * 32, "Wolf"), 8: ("d" * 32, "Guard")}
+    (tmp_path / "monsters" / "book" / "neither.json").write_text(
+        json.dumps({"game-id": "c" * 32, "name": "X"})
+    )
+    with pytest.raises(KeyError, match="aonid"):  # neither AoN's nor the book's
+        aon_records(str(tmp_path))
