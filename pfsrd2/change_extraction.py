@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup, NavigableString
 
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.universal import build_object, get_links
-from universal.utils import get_text, trim_breaks
+from universal.utils import get_text
 
 
 def collect_ability_nodes(bs):
@@ -60,7 +60,7 @@ def parse_change(li):
     # Unwrap action spans — keep text
     for span in li.find_all("span", {"class": "action"}):
         span.unwrap()
-    change["text"] = trim_breaks(str(li))
+    change["text"] = str(li)
     # Remove empty name — text is the content
     del change["name"]
     return change

@@ -1437,10 +1437,10 @@ class TestExtractFieldLinks:
 @pytest.mark.parametrize("subtype, run", [("feat", feat_link_pass), ("skill", skill_link_pass)])
 def test_feats_and_skills_drop_action_icons_and_stat_block_name_links(subtype, run):
     name = f"{_TRAIT_LINK} {_ACTION}"
-    base = {"type": "stat_block_section", "subtype": subtype, "sections": []}
-    block = {**base, "name": name, "text": f"{_ACTION} Strike"}
     plain = {"type": "section", "name": name, "sections": []}
-    run({"name": "x", "sections": [block, plain]})
+    base = {"type": "stat_block_section", "subtype": subtype, "sections": [plain]}
+    block = {**base, "name": name, "text": f"{_ACTION} Strike"}
+    run({"name": "x", "sections": [block]})
     assert block == {**base, "name": "fire", "text": "Strike"}
     assert plain["name"] == "fire"
     assert [link["name"] for link in plain["links"]] == ["fire"]

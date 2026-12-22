@@ -616,6 +616,11 @@ class TestFeatExtractPass:
         assert sources[1]["errata"]["name"] == "1.1"
         assert all(s["note"]["href"] == "Feats.aspx?ID=5880" for s in sources)
 
+    def test_outer_breaks_leave_the_text(self):
+        struct = self._make_struct(FEAT_1167_SOURCE + "<br/>You are unstoppable.<br/>")
+        feat_extract_pass(struct)
+        assert find_feat(struct)["text"] == "You are unstoppable."
+
     _MWANGI = (
         '<b>Source</b> <a href="Sources.aspx?ID=39" game-obj="Sources" aonid="39">'
         "<i>Advanced Player's Guide pg. 168</i></a><br/><hr/>Choose a dragon."

@@ -414,6 +414,17 @@ class TestSpellSources:
         ]
         assert spell["saving_throw"] == "Fortitude"
 
+    def test_the_legacy_marker_and_outer_breaks_leave_the_text(self):
+        html = (
+            '<h3>Legacy Content</h3><b>Source</b> <a href="Sources.aspx?ID=146">'
+            "<i>Impossible Lands pg. 225</i></a><hr/><br/>The creature falls.<br/>"
+        )
+        spell = {"type": "stat_block_section", "subtype": "spell", "name": "X", "text": html}
+        struct = {"name": "X", "sections": [spell]}
+        spell_struct_pass(struct)
+        assert spell["text"] == "The creature falls."
+        assert [s["name"] for s in struct["sections"]] == ["X", "Legacy Content"]
+
     def test_a_spell_with_no_source_fails(self):
         spell = {"type": "stat_block_section", "subtype": "spell", "name": "X"}
         spell.update(text="<b>Saving Throw</b> Fortitude<hr/>Text", sections=[])
@@ -742,6 +753,7 @@ def test_link_pass_collects_links_from_every_place_a_spell_has_them():
     defense = {"failure": link}
     heightened = {"text": link}
     form = {"text": link}
+    nested = {"text": link}
     section = {
         "subtype": "spell",
         "name": link,
@@ -749,11 +761,13 @@ def test_link_pass_collects_links_from_every_place_a_spell_has_them():
         "defense": defense,
         "heightened": [heightened],
         "deity_forms": [form],
+        "sections": [nested],
     }
     spell_link_pass({"sections": [section]})
     assert (section["name"], section["text"], defense["failure"]) == ("fire", "fire", "fire")
-    assert (heightened["text"], form["text"]) == ("fire", "fire")
-    assert [len(d["links"]) for d in (section, defense, heightened, form)] == [2, 1, 1, 1]
+    assert (heightened["text"], form["text"], nested["text"]) == ("fire", "fire", "fire")
+    places = (section, defense, heightened, form, nested)
+    assert [len(d["links"]) for d in places] == [2, 1, 1, 1, 1]
 
 
 def test_link_pass_keeps_action_spans():
