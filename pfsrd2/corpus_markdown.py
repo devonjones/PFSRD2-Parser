@@ -142,12 +142,7 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
 
 
 def _link_strike_traits(line, link_traits):
-    """A Strike's traits sit in the parentheses before its Damage.
-
-    The book ends some with a cross-reference ("sweep; page 313"); AoN does
-    not print it, and it is navigation, not a trait.
-    """
-    line = re.sub(r"; page \d+\)(?=, <b>Damage</b>)", ")", line, count=1)
+    """A Strike's traits sit in the parentheses before its Damage."""
     return re.sub(
         r"\(([^)]*)\)(?=, <b>Damage</b>)",
         lambda m: f"({link_traits(m[1])})",
@@ -283,6 +278,26 @@ _PRINTED_SHAPES = [
     # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
     # Fetch); AoN prints the pair in one trait ("versatile S or P")
     ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
+    # an in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
+    # "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". AoN never
+    # prints it; it is navigation, and the rule it points to is linked by name
+    # (universal_monster_ability). PZO12015 prints it on every line kind, and
+    # left in it reads as a trait, a modifier or a sense range (pfsrd2-dlyf.1).
+    # "tremorsense (imprecise) within their entire bound area (home, bath, and so
+    # on)" -> "tremorsense (imprecise; within their entire bound area [home, bath,
+    # and so on])": AoN puts the bound inside the parens (Domovoi, Kikimora), and
+    # a nested paren becomes [ ] as in hp-part-first (PZO12015 Kikimora, Bannik,
+    # House Spirit Mob; pfsrd2-dlyf.2)
+    (
+        "sense-bound-outside-parens",
+        r"\(imprecise\) (within their entire bound [^;,(]+?)(?: \(([^()]*)\))?(?=[;,]|$)",
+        lambda m: f"(imprecise; {m[1]}{f' [{m[2]}]' if m[2] else ''})",
+    ),
+    (
+        "in-book-page-cite",
+        r" \((?:see )?page \d+\)|[;,] page \d+(?=\))|(?<=\()page \d+, ",
+        "",
+    ),
 ]
 
 

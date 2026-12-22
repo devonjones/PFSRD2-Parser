@@ -55,7 +55,7 @@ _FORM = (
 )
 _ANY_FORM = re.sub(r"\(\?P<\w+>", "(?:", _FORM)
 _GRAMMARS["change shape"] = (
-    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>[a-z]+)(?:; |(?=\.$)))?"
+    rf"^(?=DC |[Aa]s |{_ANY_FORM})(?:DC (?P<dc>\d+)|(?:[Aa]s (?P<as_creature>[a-z]+(?: [a-z]+)*?)(?:; |(?=\.$)))?"
     rf"(?P<forms>{_ANY_FORM}(?:, or {_ANY_FORM})*)?)"
     r"(?P<suffix>(?: \([^)]*\))?(?:\.(?: .*)?)?)$"
 )

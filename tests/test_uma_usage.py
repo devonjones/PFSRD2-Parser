@@ -458,6 +458,14 @@ def test_change_shape_borrowed_from_another_creature():
     assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
 
 
+def test_change_shape_borrowed_from_a_creature_of_several_words():
+    # Oceanid Queen, Asterid Queen (PZO12015, pfsrd2-dlyf.1)
+    assert _parsed("As summer hora queen.", "change shape")["as_creature"] == "summer hora queen"
+    ability = _parsed("as summer hora queen; human with fist for 1d4 bludgeoning.", "change shape")
+    assert ability["as_creature"] == "summer hora queen"
+    assert ability["forms"] == [{"form": "human", "details": "fist for 1d4 bludgeoning"}]
+
+
 def test_change_shape_dc_alone():
     assert _parsed("DC 36", "change shape")["saving_throw"][0]["dc"] == 36
 
