@@ -457,6 +457,10 @@ CREATURE_SPANS_ALLOWED = [
     "Zombie Owlbear",
     "Zombie Shambler",
     "Zombie Snake",
+    # Change Shape embeds a full Strike for the human form ("They gain the
+    # following unarmed attack: **Melee** [one-action] fist ..."), as the AoN
+    # entries above do (PZO12015, pfsrd2-dlyf)
+    "Selkie",
 ]
 
 # Degrees whose dice the extractor reads correctly but attributes wrongly. The

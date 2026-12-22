@@ -46,6 +46,10 @@ class TestUniversalHandleSpecialSenses:
         assert sense["range"]["text"] == "30 feet"
         assert [m["name"] for m in sense["range"]["modifiers"]] == ["humanoids only"]
 
+    def test_a_nested_qualifier_after_the_range_fails(self):
+        with pytest.raises(AssertionError, match="Bad sense qualifier"):
+            universal_handle_special_senses(["scent (imprecise) 30 feet (humanoids (only))"])
+
     def test_a_range_unit_still_must_be_a_unit(self):
         with pytest.raises(AssertionError, match="Bad special sense range"):
             universal_handle_special_senses(["scent (imprecise) 30 yards (humanoids only)"])

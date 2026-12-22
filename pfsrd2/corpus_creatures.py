@@ -146,6 +146,16 @@ def ledger_unlinked_skills(ledger, code):
     }
 
 
+def ledger_creature_skill_names(ledger, code):
+    """Creature -> {printed skill: (entry id, AoN skill)}: a misprint the ledger
+    maps for that one creature, so the misprint is accepted nowhere else."""
+    names = collections.defaultdict(dict)
+    for e in ledger["entries"]:
+        if e["book"] == code and e["field"] == "statistics.skills[].name" and e["aon"]:
+            names[e["creature"]][e["printed"]] = (e["id"], e["aon"])
+    return names
+
+
 def ledger_unlinked_traits(ledger, code):
     """Printed trait with no PF2 trait -> ledger entry id (per-entry, as printed)."""
     return {
@@ -666,6 +676,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     skills = ledger_names(ledger, code, "statistics.skills[].name")
     traits = ledger_names(ledger, code, "traits[].name")
     unlinked = ledger_unlinked_skills(ledger, code)
+    creature_skills = ledger_creature_skill_names(ledger, code)
     unlinked_traits = ledger_unlinked_traits(ledger, code)
     aliases = ledger_identity_aliases(ledger, code)
     names = ledger_corpus_names(ledger, code)
@@ -747,7 +758,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                             page,
                             edition,
                             trait_aonid,
-                            skills,
+                            {**skills, **creature_skills.get(probe["name"], {})},
                             counts,
                             traits,
                             unlinked,

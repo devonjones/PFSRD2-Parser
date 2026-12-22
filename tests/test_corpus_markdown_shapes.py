@@ -4,7 +4,10 @@ import collections
 
 import pytest
 
+from pfsrd2.corpus_creatures import ledger_creature_skill_names
 from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
+from pfsrd2.creatures import process_skills
+from universal.creatures import universal_handle_special_senses
 
 _TRAITS = {"agile": 1, "magical": 2, "versatile": 3, "emotion": 4, "mental": 5}
 
@@ -24,8 +27,11 @@ def test_a_strike_wrapped_with_no_punctuation_still_gets_a_comma():
     assert lines == ["**Melee** [one-action] fist +9 (agile), **Damage** 1d6 fire"]
 
 
-def test_traits_after_an_action_range_are_linked():
-    html = _html("**Heart’s Desire** [two-actions] or [three-actions] (emotion, mental) It wants.")
+@pytest.mark.parametrize("joiner", ["or", "to"])
+def test_traits_after_an_action_range_are_linked(joiner):
+    html = _html(
+        f"**Heart’s Desire** [two-actions] {joiner} [three-actions] (emotion, mental) It wants."
+    )
     assert '(<a href="Traits.aspx?ID=4">emotion</a>, <a href="Traits.aspx?ID=5">mental</a>)' in html
 
 
@@ -36,9 +42,14 @@ def test_a_versatile_pair_printed_as_a_list_is_one_trait():
     assert '<a href="Traits.aspx?ID=3">versatile B or P</a>)' in html
 
 
-def test_an_empty_skill_entry_fails_with_the_line():
-    from pfsrd2.creatures import process_skills
+def test_a_versatile_pair_before_another_trait_is_one_trait():
+    html = _html(
+        "**Melee** [one-action] fetch +41 (versatile B, P, magical), **Damage** 4d8 slashing"
+    )
+    assert '>versatile B or P</a>, <a href="Traits.aspx?ID=2">magical</a>)' in html
 
+
+def test_an_empty_skill_entry_fails_with_the_line():
     with pytest.raises(AssertionError, match="empty skill entry"):
         process_skills(("Skills", '<a game-obj="Skills" aonid="16">Stealth</a> +12, ', None, None))
 
@@ -52,7 +63,8 @@ def test_an_empty_skill_entry_fails_with_the_line():
         ("starshine (as asterid, page 134) until", "starshine (as asterid) until"),
         ("*curse of verse* (page 40, DC 26)", "*curse of verse* (DC 26)"),
         ("the Evergrove (see page 189) in", "the Evergrove in"),
-        # another book's page, in prose, is not an in-book cite
+        # another book's page is not an in-book cite
+        ("injury poisons (*GM Core*, page 248)", "injury poisons (*GM Core*, page 248)"),
         ("described on page 139 of *Player Core*", "described on page 139 of *Player Core*"),
     ],
 )
@@ -77,6 +89,10 @@ def test_an_in_book_page_cite_is_dropped_and_counted(printed, aon):
             "tremorsense (imprecise) within their entire bound bath; darkvision",
             "tremorsense (imprecise; within their entire bound bath); darkvision",
         ),
+        (
+            "tremorsense (imprecise) within their entire bound home, darkvision",
+            "tremorsense (imprecise; within their entire bound home), darkvision",
+        ),
     ],
 )
 def test_a_bound_printed_outside_the_sense_parens_moves_inside(printed, aon):
@@ -86,8 +102,6 @@ def test_a_bound_printed_outside_the_sense_parens_moves_inside(printed, aon):
 
 
 def test_a_bound_sense_parses_as_aon_does():
-    from universal.creatures import universal_handle_special_senses
-
     (sense,) = universal_handle_special_senses(
         [
             _printed_to_aon(
@@ -97,3 +111,45 @@ def test_a_bound_sense_parses_as_aon_does():
     )
     assert sense["name"] == "tremorsense"
     assert [m["name"] for m in sense["modifiers"]] == ["imprecise; within their entire bound home"]
+
+
+def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():
+    ledger = {
+        "entries": [
+            {
+                "id": "x-sangoi-intimidate",
+                "book": "PZO12015",
+                "creature": "Sangoi",
+                "field": "statistics.skills[].name",
+                "printed": "Intimidate",
+                "aon": "Intimidation",
+            },
+            # an unlinked skill (aon null) is not a mapping
+            {
+                "id": "x-unlinked",
+                "book": "PZO12015",
+                "creature": "Other",
+                "field": "statistics.skills[].name",
+                "printed": "Sense Motive",
+                "aon": None,
+            },
+        ]
+    }
+    names = ledger_creature_skill_names(ledger, "PZO12015")
+    assert names == {"Sangoi": {"Intimidate": ("x-sangoi-intimidate", "Intimidation")}}
+    assert ledger_creature_skill_names(ledger, "PZO2102") == {}
+    counts = collections.Counter()
+    html = statblock_html(
+        "SANGOI CREATURE 7\n**Skills** Intimidate +13",
+        "Feybound",
+        9,
+        145,
+        "remastered",
+        _TRAITS.get,
+        names["Sangoi"],
+        counts,
+    )
+    assert '<a href="Skills.aspx?ID=' in html and ">Intimidate</a> +13" in html
+    assert counts["x-sangoi-intimidate"] == 1
+    with pytest.raises(AssertionError, match="unknown skill: 'Intimidate'"):
+        _html("**Skills** Intimidate +13")

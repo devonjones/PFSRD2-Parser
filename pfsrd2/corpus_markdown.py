@@ -278,11 +278,6 @@ _PRINTED_SHAPES = [
     # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
     # Fetch); AoN prints the pair in one trait ("versatile S or P")
     ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
-    # an in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
-    # "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". AoN never
-    # prints it; it is navigation, and the rule it points to is linked by name
-    # (universal_monster_ability). PZO12015 prints it on every line kind, and
-    # left in it reads as a trait, a modifier or a sense range (pfsrd2-dlyf.1).
     # "tremorsense (imprecise) within their entire bound area (home, bath, and so
     # on)" -> "tremorsense (imprecise; within their entire bound area [home, bath,
     # and so on])": AoN puts the bound inside the parens (Domovoi, Kikimora), and
@@ -293,9 +288,13 @@ _PRINTED_SHAPES = [
         r"\(imprecise\) (within their entire bound [^;,(]+?)(?: \(([^()]*)\))?(?=[;,]|$)",
         lambda m: f"(imprecise; {m[1]}{f' [{m[2]}]' if m[2] else ''})",
     ),
+    # an in-book cross-reference: "Knockdown (page 210)", "(sweep; page 313)",
+    # "(as asterid, page 134)", "*curse of verse* (page 40, DC 26)". Left in, it
+    # reads as a trait, a modifier or a sense range (PZO12015, pfsrd2-dlyf.1).
+    # Another book's page, "(*GM Core*, page 248)", is kept: after its title.
     (
         "in-book-page-cite",
-        r" \((?:see )?page \d+\)|[;,] page \d+(?=\))|(?<=\()page \d+, ",
+        r" \((?:see )?page \d+\)|(?<!\*)[;,] page \d+(?=\))|(?<=\()page \d+, ",
         "",
     ),
 ]
