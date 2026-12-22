@@ -38,9 +38,10 @@ def test_canonical_gives_one_spelling_per_image(url, expected):
     assert canonical(url) == expected
 
 
-def test_canonical_rejects_a_url_that_is_not_web():
+@pytest.mark.parametrize("url", ["data:image/png;base64,AAAA", "ftp://paizo.com/a.jpg"])
+def test_canonical_rejects_a_url_that_is_not_web(url):
     with pytest.raises(AssertionError):
-        canonical("data:image/png;base64,AAAA")
+        canonical(url)
 
 
 def test_fetch_identifies_itself_and_returns_the_bytes_and_type(monkeypatch):
@@ -71,19 +72,20 @@ def _fetcher(answers, calls):
     return fetch
 
 
-def test_download_stores_images_and_a_rerun_retries_only_failures(tmp_path):
+@pytest.mark.parametrize("error", [http.client.IncompleteRead(b""), TimeoutError("slow")])
+def test_download_stores_images_and_a_rerun_retries_only_failures(tmp_path, error):
     out, calls, naps = str(tmp_path), [], []
     answers = {
         A: (b"same", "image/jpeg"),
         B: (b"same", "image/jpeg"),
-        C: http.client.IncompleteRead(b""),
+        C: error,
     }
     state = download([A, B, C], out, _fetcher(answers, calls), naps.append, lambda m: None)
     assert naps == [blog_images.DELAY] * 2
     assert state[A]["file"] == state[B]["file"]  # same bytes, one file
     with open(os.path.join(out, state[A]["file"]), "rb") as fp:
         assert fp.read() == b"same"
-    assert state[C]["status"].startswith("network: IncompleteRead")
+    assert state[C]["status"].startswith(f"network: {type(error).__name__}")
 
     calls.clear()
     answers[C] = (b"new", "image/png")
@@ -153,7 +155,7 @@ def tree(tmp_path):
         "bytes": 4,
         "content_type": "image/jpeg",
         "crawled_at": "then",
-        "provenance": {"post_slug": "p", "image_url": A},
+        "provenance": {"post_slug": "p", "image_url": A.replace("https://cdn", "http://static3")},
     }
     (folder / "a.jpg.json").write_text(json.dumps(sidecar))
     (paths[1] / "state.json").write_text("{}")
