@@ -493,6 +493,20 @@ def parse_section_modifiers(section, key):
     return section
 
 
+def _pfs_availability(pfs_img):
+    """The availability a PFS icon stands for: Standard, Limited or Restricted."""
+    pfs_alt = pfs_img.get("alt", "")
+    match = re.match(r"PFS\s+(\w+)", pfs_alt, re.IGNORECASE)
+    assert match, f"PFS img found but alt text doesn't match expected format: '{pfs_alt}'"
+    availability = match.group(1).capitalize()
+    assert availability in (
+        "Standard",
+        "Limited",
+        "Restricted",
+    ), f"Unknown PFS availability: '{availability}' (from alt text: '{pfs_alt}')"
+    return availability
+
+
 def extract_pfs_availability(bs):
     """Extract PFS availability from an img tag in the content.
 
@@ -508,15 +522,7 @@ def extract_pfs_availability(bs):
     if not pfs_img:
         return "Standard"
 
-    pfs_alt = pfs_img.get("alt", "")
-    match = re.match(r"PFS\s+(\w+)", pfs_alt, re.IGNORECASE)
-    assert match, f"PFS img found but alt text doesn't match expected format: '{pfs_alt}'"
-    availability = match.group(1).capitalize()
-    assert availability in (
-        "Standard",
-        "Limited",
-        "Restricted",
-    ), f"Unknown PFS availability: '{availability}' (from alt text: '{pfs_alt}')"
+    availability = _pfs_availability(pfs_img)
 
     # Remove the img and clean up empty parent wrappers
     parent = pfs_img.parent
@@ -638,10 +644,29 @@ def extract_pfs_note(bs, struct):
     }
 
 
-def pfs_pass(struct, section):
-    """Move the PFS icon and PFS Note out of section["text"] into struct["pfs"]."""
+def pfs_icon_filter(found):
+    """A pre-filter that appends the page's PFS availability to found, None if it has no icon.
+
+    The icon has to be read from the page: AoN wraps it in a <span> inside the
+    title, and title_pass drops that span as an empty subtitle.
+    """
+
+    def read_icon(soup):
+        icons = soup.select('img[alt^="PFS"]')
+        assert len(icons) < 2, f"More than one PFS icon on the page: {icons}"
+        found.append(_pfs_availability(icons[0]) if icons else None)
+
+    return read_icon
+
+
+def pfs_pass(struct, section, found):
+    """Set struct["pfs"] from pfs_icon_filter's result and the PFS Note in section["text"].
+
+    A page with no icon counts as Standard.
+    """
+    (availability,) = found
+    struct["pfs"] = availability or "Standard"
     bs = BeautifulSoup(section["text"], "html.parser")
-    struct["pfs"] = extract_pfs_availability(bs)
     extract_pfs_note(bs, struct)
     section["text"] = str(bs)
     normalize_pfs_to_object(struct)

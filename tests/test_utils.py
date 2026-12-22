@@ -1,3 +1,6 @@
+import importlib
+from types import SimpleNamespace
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -7,6 +10,7 @@ from universal.utils import (
     clean_html_fields,
     content_filter,
     filter_entities,
+    pfs_icon_filter,
     pfs_pass,
     recursive_filter_entities,
     strip_block_tags,
@@ -250,14 +254,43 @@ class TestStripBlockTagsExtraTags:
         assert "heading" in struct["text"]
 
 
+def _title(icon, name, badge):
+    """A title as AoN writes it: with an icon, the <h1> holds nothing else."""
+    rest = f'{name} <span style="margin-left:auto; margin-right:0">{badge}</span>'
+    if not icon:
+        return f'<h1 class="title">{rest}</h1>'
+    img = f'<img alt="PFS {icon}" src="PFS_{icon}.png">'
+    return f'<h1 class="title"><a href="PFS.aspx"><span style="float:left;">{img}</span></a></h1>{rest}'
+
+
+class TestPfsIconFilter:
+    @pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+    def test_reads_the_title_icon_and_leaves_the_page_alone(self, icon):
+        soup = BeautifulSoup(f'<div id="main">{_title(icon, "X", "Feat 1")}</div>', "lxml")
+        before, found = str(soup), []
+        pfs_icon_filter(found)(soup)
+        assert found == [icon]
+        assert str(soup) == before
+
+    def test_two_icons_fail(self):
+        page = _title("Limited", "X", "Feat 1") + _title("Standard", "Y", "Feat 2")
+        with pytest.raises(AssertionError, match="More than one PFS icon"):
+            pfs_icon_filter([])(BeautifulSoup(f'<div id="main">{page}</div>', "lxml"))
+
+    def test_unreadable_icon_fails(self):
+        soup = BeautifulSoup('<img alt="PFS_Limited">', "lxml")
+        with pytest.raises(AssertionError, match="doesn't match expected format"):
+            pfs_icon_filter([])(soup)
+
+
 class TestPfsPass:
-    def test_icon_and_note_move_out_of_the_text(self):
+    def test_note_moves_out_of_the_text(self):
         section = {
-            "text": '<a href="PFS.aspx"><img alt="PFS Limited"/></a>Body.<br/><br/>'
+            "text": "Body.<br/><br/>"
             '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.'
         }
         struct = {}
-        pfs_pass(struct, section)
+        pfs_pass(struct, section, ["Limited"])
         assert struct["pfs"]["availability"] == "Limited"
         assert struct["pfs"]["note"] == "Ask first."
         assert section["text"].startswith("Body.")
@@ -265,16 +298,60 @@ class TestPfsPass:
 
     def test_no_icon_is_standard(self):
         struct = {}
-        pfs_pass(struct, {"text": "Body."})
+        pfs_pass(struct, {"text": "Body."}, [None])
         assert struct["pfs"] == {
             "type": "stat_block_section",
             "subtype": "pfs",
             "availability": "Standard",
         }
 
+    def test_filter_that_never_ran_fails(self):
+        with pytest.raises(ValueError, match="not enough values"):
+            pfs_pass({}, {"text": "Body."}, [])
+
     def test_no_text_fails(self):
         with pytest.raises(KeyError, match="text"):
-            pfs_pass({}, {"name": "Bare"})
+            pfs_pass({}, {"name": "Bare"}, [None])
+
+
+class _Stop(Exception):
+    pass
+
+
+_FEAT = ("feat", "_feat_struct", "feat_extract_pass", '<a href="Feats.aspx?ID=1">X</a>', "Feat 1")
+_SPELL = ("spell", "_spell_struct", "spell_struct_pass", "X", "Spell 1")
+_ICONS = ["Standard", "Limited", "Restricted", None]
+
+
+@pytest.mark.parametrize(
+    "module, parse, next_pass, name, badge, icon",
+    [(*parser, icon) for parser in (_FEAT, _SPELL) for icon in _ICONS]
+    + [
+        # AoN puts no icon on these pages.
+        ("hazard", "parse_hazard", "hazard_extract_pass", "X", "Hazard 1", None),
+        ("affliction", "parse_affliction", "affliction_extract_pass", "X", "Disease 1", None),
+    ],
+)
+def test_parser_takes_pfs_from_the_title_icon(
+    tmp_path, monkeypatch, module, parse, next_pass, name, badge, icon
+):
+    """Runs each parser up to the pass after pfs_pass, so no database is needed."""
+    seen = {}
+
+    def stop(struct):
+        seen.update(struct)
+        raise _Stop
+
+    mod = importlib.import_module(f"pfsrd2.{module}")
+    monkeypatch.setattr(mod, next_pass, stop)
+    page = tmp_path / "Page.aspx.ID_1.html"
+    page.write_text(
+        f'<html><body><div id="main"><hr>{_title(icon, name, badge)}'
+        '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><hr>Body.</div></body></html>'
+    )
+    with pytest.raises(_Stop):
+        getattr(mod, parse)(str(page), SimpleNamespace(stdout=True, subtype="disease"))
+    assert seen["pfs"]["availability"] == (icon or "Standard")
 
 
 class TestTrimBreaks:

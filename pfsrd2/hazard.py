@@ -68,6 +68,7 @@ from universal.utils import (
     next_content_sibling,
     nodes_after,
     parse_defense_line,
+    pfs_icon_filter,
     pfs_pass,
     plain_text,
     remove_empty_fields,
@@ -131,6 +132,7 @@ def parse_hazard(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    pfs_found = []
     details = parse_universal(
         filename,
         max_title=4,
@@ -138,7 +140,7 @@ def parse_hazard(filename, options):
         # content_filter is used bare, unlike feat.py which also moves the level
         # badge span out of the h1. A hazard's badge IS its level, and
         # parse_universal turns it into `subname`, which restructure reads.
-        pre_filters=[content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), content_filter, sidebar_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
@@ -150,7 +152,7 @@ def parse_hazard(filename, options):
             alternate_link[0] if isinstance(alternate_link, list) else alternate_link
         )
 
-    pfs_pass(struct, find_hazard(struct))
+    pfs_pass(struct, find_hazard(struct), pfs_found)
 
     hazard_extract_pass(struct)
     source_pass(struct, find_hazard)
