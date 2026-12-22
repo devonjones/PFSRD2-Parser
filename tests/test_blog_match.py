@@ -228,6 +228,14 @@ def test_run_skips_icons_and_logos_and_resumes(folders):
     assert not os.path.exists(folders[2] + ".descriptors.npy")
 
 
+def test_run_refuses_an_output_without_mirrored_matching(folders):
+    row = {"sha256": "x", "matches": [{"original": "Monsters/a.png", "inliers": 99}]}
+    with open(folders[2], "w") as fp:
+        fp.write(json.dumps(row) + "\n")
+    with pytest.raises(AssertionError, match="predates mirrored matching"):
+        _run(folders)
+
+
 def test_run_refuses_a_second_run_on_the_same_output(folders):
     with exclusive(folders[2]), pytest.raises(SystemExit, match="another run holds"):
         _run(folders)

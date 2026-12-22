@@ -172,17 +172,15 @@ def verify(original, blog):
 def match_both_ways(index, image):
     """Matches of a grey blog image, as it is or flipped, strongest first. A symmetric
     original fits both ways: the stronger one stands."""
+    found = [{**m, "mirrored": False} for m in index.match(features(image, BLOG_SIZE))]
+    for m in index.match(features(cv2.flip(image, 1), BLOG_SIZE)):
+        (a, b, x), y_row = m["transform"]  # to the flipped image; make it the file's own
+        x_row = [-a, -b, round(image.shape[1] - 1 - x, 4)]
+        found.append({**m, "transform": [x_row, y_row], "mirrored": True})
     best = {}
-    for mirrored in (False, True):
-        found = index.match(features(cv2.flip(image, 1) if mirrored else image, BLOG_SIZE))
-        for m in found:
-            if mirrored:  # from the flipped image to the blog file's own pixels
-                a, b, x = m["transform"][0]
-                m["transform"][0] = [-a, -b, round(image.shape[1] - 1 - x, 4)]
-            m["mirrored"] = mirrored
-            if m["original"] not in best or m["inliers"] > best[m["original"]]["inliers"]:
-                best[m["original"]] = m
-    return sorted(best.values(), key=lambda m: -m["inliers"])
+    for m in sorted(found, key=lambda m: -m["inliers"]):
+        best.setdefault(m["original"], m)
+    return list(best.values())
 
 
 def coverage(transform, original_frame, blog_frame):
@@ -257,7 +255,10 @@ def _done(out_path):
     if not os.path.exists(out_path):
         return set()
     with open(out_path) as fp:
-        return {json.loads(line)["sha256"] for line in fp}
+        rows = [json.loads(line) for line in fp]
+    one_way = any("mirrored" not in m for r in rows for m in r["matches"])
+    assert not one_way, f"{out_path} predates mirrored matching: start a new file"
+    return {r["sha256"] for r in rows}
 
 
 def run(data_dir, images_dir, out_path, workers, *, limit=None, log=print):
