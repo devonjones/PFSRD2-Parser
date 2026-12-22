@@ -1,0 +1,32 @@
+#!/usr/bin/env python
+"""Find AoN originals inside the blog images (PFSRD2-Parser-t2ix). Needs opencv-python-headless.
+
+usage: OPENBLAS_NUM_THREADS=1 pf2_blog_match OUT WORKERS [LIMIT]
+  OUT      JSON lines, one per blog image, outside the repos
+  WORKERS  processes, about 1 GB in all for the shared index
+  LIMIT    images to match in this run (default: all)
+Reads $PF2_DATA_DIR/blog_images and $PF2_WEB_DIR/Images. Resumable: rerun to
+continue. Exits 3 while LIMIT leaves images unmatched.
+"""
+import os
+import sys
+
+from pfsrd2.blog_match import run
+
+
+def main():
+    if len(sys.argv) not in (3, 4):
+        sys.exit(__doc__)
+    left = run(
+        os.environ["PF2_DATA_DIR"],
+        os.path.join(os.environ["PF2_WEB_DIR"], "Images"),
+        sys.argv[1],
+        int(sys.argv[2]),
+        limit=int(sys.argv[3]) if len(sys.argv) == 4 else None,
+        log=lambda m: print(m, flush=True),
+    )
+    return 3 if left else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
