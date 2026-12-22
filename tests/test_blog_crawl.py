@@ -1,6 +1,7 @@
 """blog_crawl and nuxt_payload on invented payloads (no Paizo text)."""
 
 import json
+import re
 import urllib.error
 
 import pytest
@@ -14,23 +15,23 @@ def _page(payload):
     return f"<html><body><script>{payload}</script></body></html>"
 
 
-def _post(slug, *, legacy="", components="", author="", thumbnail="[]", extra=""):
+def _post(slug, *, legacy="", components="", author="", thumbnail="[]"):
     return (
         "window.__NUXT__=(function(a,b,c){"
-        + extra
-        + "return {data:[{article:{_raw:{system:{type:a},elements:{"
+        "return {data:[{article:{_raw:{system:{type:a},elements:{"
         f'url_slug:{{type:"url_slug",value:"{slug}"}},'
         f'legacy_content:{{type:"text",value:"{legacy}"}},'
         f'thumbnail:{{type:"asset",value:{thumbnail}}},'
-        f'content:{{type:"rich_text",value:b,modular_content:[{components}]}},'
+        f'content:{{type:"rich_text",value:b,modular_content:[{components}],images:{{}}}},'
         f'author:{{type:"modular_content",value:[{author}]}}'
         "}}},modular_content:{"
         'comp_1:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:['
-        '{name:"Wyrm.jpg",url:"https://assets.example/Wyrm.jpg",description:"a wyrm"}]},'
+        '{name:"Wyrm.jpg",type:"image/jpeg",url:"https://assets.example/Wyrm.jpg",description:"a wyrm"},'
+        '{name:"Wyrm.mp4",type:"video/mp4",url:"https://assets.example/Wyrm.mp4"}]},'
         'more:{type:"modular_content",value:["comp_2"]}}}},'
         'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}},'
         'jane:{_raw:{system:{type:"blog_author"},elements:{avatar:{type:"asset",value:['
-        '{name:"JaneDoe.jpg",url:"https://assets.example/JaneDoe.jpg"}]}}}}'
+        '{name:"JaneDoe.jpg",type:"image/jpeg",url:"https://assets.example/JaneDoe.jpg"}]}}}}'
         "}}]}"
         '}("blog_entry","\\u003Cp\\u003Ehi\\u003C\\u002Fp\\u003E",void 0))'
     )
@@ -47,12 +48,13 @@ def test_a_legacy_post_yields_its_body_images_with_absolute_urls():
             "role": "body",
             "url": "https://cdn.paizo.com/image/content/Wyrm_180.jpeg",
             "alt": None,
+            "name": None,
         }
     ]
 
 
 def test_a_kontent_post_yields_header_and_component_images_and_follows_nested_components():
-    thumb = '[{name:"Head.jpg",url:"https://assets.example/Head.jpg",description:"a header"}]'
+    thumb = '[{name:"Head.jpg",type:"image/jpeg",url:"https://assets.example/Head.jpg",description:"a header"}]'
     body = extract(
         _page(_post("new-post", components='"comp_1"', author='"jane"', thumbnail=thumb)),
         "new-post",
@@ -85,10 +87,10 @@ def test_legacy_img_variants_take_the_biggest_rendition_unescaped_with_alt():
 
 
 def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
-    nested = '[{name:"Deep.jpg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
+    nested = '[{name:"Deep.jpg",type:"image/jpeg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
     inline = (
         'images:{"img-1":{image_id:"img-1",url:"https://assets.example/Inline.png",'
-        'description:"inline"}},'
+        'description:"inline"}}'
     )
     post = (
         _post("n", components='"comp_1"')
@@ -96,7 +98,7 @@ def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
             'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}}',
             f'comp_2:{{_raw:{{system:{{type:"para"}},elements:{{image:{{type:"asset",value:{nested}}}}}}}}}',
         )
-        .replace('content:{type:"rich_text",', "content:{" + inline + 'type:"rich_text",')
+        .replace("images:{}", inline)
     )
     assert [
         (i["role"], i["url"].rsplit("/", 1)[-1]) for i in images(extract(_page(post), "n"))
@@ -109,7 +111,7 @@ def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
 
 def test_a_second_crawl_of_the_same_directory_refuses_to_start(tmp_path):
     def nested_crawl(url):
-        with pytest.raises(SystemExit, match="another crawl"):
+        with pytest.raises(SystemExit, match="another run"):
             crawl(["b"], str(tmp_path), fetch=None, sleep=None, log=lambda *_: None)
         return _page(_post("a"))
 
@@ -148,10 +150,41 @@ def test_extract_fails_on_payloads_that_are_not_one_whole_post():
         extract(_page(_post("x", components='"nope"')), "x")
     with pytest.raises(AssertionError, match="author nobody not in payload"):
         extract(_page(_post("x", author='"nobody"')), "x")
-    bare = _post("x").replace('legacy_content:{type:"text",value:""},', "")
-    bare = bare.replace('content:{type:"rich_text",value:b,modular_content:[]},', "")
-    with pytest.raises(AssertionError, match="neither content nor legacy_content"):
-        extract(_page(bare), "x")
+
+
+@pytest.mark.parametrize("name", ["url_slug", "thumbnail", "content", "legacy_content", "author"])
+def test_extract_names_an_element_the_post_lacks(name):
+    post = re.sub(rf"\b{name}:{{type:", "renamed:{type:", _post("x"))
+    with pytest.raises(AssertionError, match=f"no \\['{name}'\\]"):
+        extract(_page(post), "x")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("legacy_content", "value"),
+        ("content", "images"),
+        ("thumbnail", "value"),
+        ("thumbnail", "value", 0, "name"),
+        ("thumbnail", "value", 0, "description"),
+    ],
+)
+def test_images_fails_on_a_missing_key(path):
+    thumb = '[{name:"H.jpg",type:"image/jpeg",url:"https://assets.example/H.jpg",description:"h"}]'
+    body = extract(_page(_post("x", thumbnail=thumb)), "x")
+    *parents, key = path
+    found = body["article"]["elements"]
+    for part in parents:
+        found = found[part]
+    del found[key]
+    with pytest.raises(KeyError, match=key):
+        images(body)
+
+
+@pytest.mark.parametrize("element, key", [({}, "type"), ({"type": "rich_text"}, "modular_content")])
+def test_linked_fails_on_a_missing_key(element, key):
+    with pytest.raises(KeyError, match=key):
+        blog_crawl._linked(element)
 
 
 def test_components_that_link_each_other_are_kept_once():

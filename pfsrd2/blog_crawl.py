@@ -9,6 +9,7 @@ Pacing is robots.txt's Crawl-delay: 10. state.json makes a run resumable:
 it records each slug's outcome, and a rerun skips slugs already done.
 """
 
+import contextlib
 import fcntl
 import glob
 import http.client
@@ -41,13 +42,13 @@ def extract(html, slug):
     assert len(posts) == 1, f"{slug}: {len(posts)} articles in payload"
     post = posts[0]
     article = post["article"]["_raw"]
-    found = article["elements"].get("url_slug", {}).get("value")
+    elements = article["elements"]
+    missing = {"url_slug", "thumbnail", "content", "legacy_content", "author"} - elements.keys()
+    assert not missing, f"{slug}: post has no {sorted(missing)}"
+    found = elements["url_slug"]["value"]
     assert found == slug, f"{slug}: payload is for {found!r}"
-    assert (
-        "content" in article["elements"] or "legacy_content" in article["elements"]
-    ), f"{slug}: post has neither content nor legacy_content"
     components = {}
-    pending = list(article["elements"].get("content", {}).get("modular_content", []))
+    pending = _linked(elements["content"])
     while pending:  # components can nest
         name = pending.pop(0)
         if name in components:
@@ -58,7 +59,7 @@ def extract(html, slug):
         for element in item["_raw"]["elements"].values():
             pending += _linked(element)
     avatars = []  # for classifying sidecars by role; the author items themselves aren't kept
-    for name in _linked(article["elements"].get("author", {})):
+    for name in _linked(elements["author"]):
         item = post["modular_content"].get(name)
         assert item, f"{slug}: author {name} not in payload"
         avatars += [a["name"] for a in item["_raw"]["elements"].get("avatar", {}).get("value", [])]
@@ -68,31 +69,42 @@ def extract(html, slug):
 def _linked(element):
     """Codenames an element links to: rich text lists them under
     modular_content, a linked-items element under value."""
-    if element.get("type") == "modular_content":
+    if element["type"] == "modular_content":
         return list(element["value"])
-    return list(element.get("modular_content", []))
+    return list(element["modular_content"]) if element["type"] == "rich_text" else []
 
 
 def images(body):
-    """[{era, role, url, alt}] in page order: the thumbnail (role header),
+    """[{era, role, url, alt, name}] in page order: the thumbnail (role header),
     then body images: legacy <img> tags, Kontent component assets (nested
-    components included), inline rich-text images."""
+    components included), inline rich-text images. Assets that aren't images (video) are left out;
+    name is the Kontent asset's, None for the other two."""
     elements = body["article"]["elements"]
-    out = [_asset("header", a) for a in elements.get("thumbnail", {}).get("value", [])]
+    out = _assets("header", elements["thumbnail"]["value"])
     out += [
-        {"era": "legacy", "role": "body", "url": url, "alt": alt}
-        for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
+        {"era": "legacy", "role": "body", "url": url, "alt": alt, "name": None}
+        for url, alt in _legacy_images(elements["legacy_content"]["value"])
     ]
     for component in body["components"].values():  # extract() already closed over nesting
         for element in component["elements"].values():
             if element["type"] == "asset":
-                out += [_asset("body", a) for a in element["value"]]
-    out += [_asset("body", i) for i in elements.get("content", {}).get("images", {}).values()]
+                out += _assets("body", element["value"])
+    out += [_asset("body", i, name=None) for i in elements["content"]["images"].values()]
     return out
 
 
-def _asset(role, asset):
-    return {"era": "kontent", "role": role, "url": asset["url"], "alt": asset.get("description")}
+def _assets(role, assets):
+    return [_asset(role, a, a["name"]) for a in assets if a["type"].startswith("image/")]
+
+
+def _asset(role, asset, name):
+    return {
+        "era": "kontent",
+        "role": role,
+        "url": asset["url"],
+        "alt": asset["description"],
+        "name": name,
+    }
 
 
 class _ImgParser(HTMLParser):
@@ -163,22 +175,31 @@ def file_for(slug):
     return urllib.parse.quote(slug, safe="") + ".json"
 
 
-def fetch(url):
+def open_url(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    return urllib.request.urlopen(request, timeout=60)
+
+
+def fetch(url):
+    with open_url(url) as response:
         return response.read().decode("utf-8", errors="replace")
 
 
 def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
-    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json.
-    A second crawl of the same out_dir fails at once rather than clobber state.json."""
-    state_path = os.path.join(out_dir, "state.json")
+    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json."""
+    with exclusive(os.path.join(out_dir, "state.json")):
+        return _crawl(slugs, out_dir, fetch, sleep, log)
+
+
+@contextlib.contextmanager
+def exclusive(state_path):
+    """Hold state_path's lock. A second run fails at once rather than clobber the state."""
     with open(state_path + ".lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the process dies
         except BlockingIOError:
-            raise SystemExit(f"another crawl holds {state_path}.lock") from None
-        return _crawl(slugs, out_dir, fetch, sleep, log)
+            raise SystemExit(f"another run holds {state_path}.lock") from None
+        yield
 
 
 def _crawl(slugs, out_dir, fetch, sleep, log):
@@ -215,13 +236,17 @@ def _crawl(slugs, out_dir, fetch, sleep, log):
     return state
 
 
-def sidecar_slugs(data_dir):
-    """Post slugs named by pass-1 blog_images sidecars."""
-    slugs = set()
-    for path in glob.glob(os.path.join(data_dir, "blog_images", "**", "*.json"), recursive=True):
+def sidecars(data_dir):
+    """(path, sidecar) for every blog image sidecar."""
+    pattern = os.path.join(glob.escape(data_dir), "blog_images", "**", "*.json")
+    for path in sorted(glob.glob(pattern, recursive=True)):
         with open(path) as fp:
-            slugs.add(json.load(fp)["provenance"]["post_slug"])
-    return slugs
+            yield path, json.load(fp)
+
+
+def sidecar_slugs(data_dir):
+    """Post slugs named by blog_images sidecars."""
+    return {s["provenance"]["post_slug"] for _, s in sidecars(data_dir)}
 
 
 def run(data_dir, out_dir, crawl=crawl, log=print):
