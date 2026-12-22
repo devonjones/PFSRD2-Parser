@@ -24,7 +24,7 @@ import os
 import re
 
 from pfsrd2.corpus_markdown import statblocks, titlecase
-from universal.universal import source_name_for_label
+from universal.universal import find_source_name_for_label, source_name_for_label
 
 TYPE = "templated_creature_reference"
 _ADJUST = {"elite": "elite", "weak": "weak"}
@@ -76,19 +76,9 @@ def _volume_outside(label, run):
     followed by a space and another number, and only when the longer label is
     a registered book."""
     m = re.match(r"(\d+) +(\d.*)", run)
-    if m and _is_book_label(f"{label} {m[1]}"):
+    if m and find_source_name_for_label(f"{label} {m[1]}") is not None:
         return f"{label} {m[1]}", m[2]
     return label, run
-
-
-def _is_book_label(label):
-    try:
-        source_name_for_label(label)
-    except AssertionError as e:
-        if not str(e).startswith("Unknown book label"):
-            raise
-        return False
-    return True
 
 
 def _pages(run):

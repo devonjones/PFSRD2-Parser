@@ -330,11 +330,12 @@ def test_a_number_after_the_italics_stays_a_page_unless_it_names_a_book():
     ]
 
 
-def test_only_an_unknown_label_reads_as_not_a_book(monkeypatch):
+def test_a_registry_error_is_not_read_as_not_a_book(monkeypatch):
+    # only an unknown label is "not a book"; a label mapped to an unregistered name fails
     def broken(label):
         raise AssertionError(f"Unregistered source name {label!r}")
 
-    monkeypatch.setattr(tr, "source_name_for_label", broken)
+    monkeypatch.setattr(tr, "find_source_name_for_label", broken)
     with pytest.raises(AssertionError, match="Unregistered"):
         parse_citations("*Pathfinder Bestiary* 2 249")
 

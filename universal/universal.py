@@ -1276,7 +1276,17 @@ _SOURCE_LABELS = None
 
 
 def source_name_for_label(label):
-    """The registered source name a printed book label cites; fails if none.
+    """The registered source name a printed book label cites; fails if none."""
+    name = find_source_name_for_label(label)
+    assert name is not None, (
+        f"Unknown book label {label!r}: add it to pfsrd2/data/source_labels.json"
+        " (printed label -> registered source name)"
+    )
+    return name
+
+
+def find_source_name_for_label(label):
+    """The registered source name a printed book label cites, or None.
 
     Rules, in order: italics markers and non-breaking spaces are printing,
     not the label; a registered name is itself; a "Pathfinder " prefix is
@@ -1294,10 +1304,7 @@ def source_name_for_label(label):
     for candidate in (label, label.removeprefix("Pathfinder ")):
         if candidate in names:
             return canonical_source_name(candidate)
-    raise AssertionError(
-        f"Unknown book label {label!r}: add it to pfsrd2/data/source_labels.json"
-        " (printed label -> registered source name)"
-    )
+    return None
 
 
 def game_id_pass(struct):
