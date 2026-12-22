@@ -52,6 +52,8 @@ def test_the_transform_is_in_the_files_own_pixels():
     (a, _, x), (_, d, y) = match["transform"]
     assert [a, d] == pytest.approx([1, 1], abs=0.02)
     assert [x, y] == pytest.approx([200, 300], abs=10)
+    assert match["original_visible"] == pytest.approx(1, abs=0.01)
+    assert match["blog_covered"] == pytest.approx(0.64, abs=0.02)
 
 
 def test_a_composite_finds_every_original(index):
@@ -110,6 +112,8 @@ def _pair(place, copies=1, source=lambda p: p):
 def test_verify_needs_distinct_points_clear_matches_and_a_sane_scale():
     whole = _pair(lambda p: p)
     assert (whole["inliers"], whole["matched"]) == (30, 30)
+    some_astray = _pair(lambda p: p if p[0] < 300 else (0, 0))
+    assert some_astray["inliers"] < some_astray["matched"] == 30
     assert _pair(lambda p: p, copies=2) is None  # every feature has two equal matches
     assert _pair(lambda p: (200, 200)) is None
     assert _pair(lambda p: p, source=lambda p: (200, 200)) is None
@@ -155,7 +159,7 @@ def folders(tmp_path, monkeypatch):
     """(data_dir, images_dir, out_path) with one original, a, and blog images x (a) and y (not)."""
     monkeypatch.setattr(blog_match, "_ART_FOLDERS", ("Monsters",))
     images, blog = tmp_path / "Images", tmp_path / "data" / "blog_images" / "2024" / "post"
-    for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Icons/a.png"):
+    for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Icons/a.png", "logo.png"):
         (images / name).parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(images / name), _art(0))
     blog.mkdir(parents=True)

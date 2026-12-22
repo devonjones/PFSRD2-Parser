@@ -8,6 +8,7 @@ One blog image can hold several originals.
 The numbers are evidence only: deciding which matches count is a later step.
 """
 
+import contextlib
 import glob
 import json
 import multiprocessing
@@ -212,20 +213,28 @@ def _build_index(images_dir, workers):
         return Index.build(names, pool.map(_original_features, paths, chunksize=16))
 
 
-def _match_all(todo, index, out_path, workers, log):
-    shared = f"{out_path}.descriptors.npy"
+@contextlib.contextmanager
+def _saved(descriptors, path):
     try:
-        np.save(shared, index.descriptors)
-        args = (shared, index.names, index.points, index.frames, index.starts)
-        with _workers(workers, _load_index, *args) as pool, open(out_path, "a") as fp:
-            for n, (sha256, matches) in enumerate(pool.map(_match_file, todo), 1):
-                fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
-                fp.flush()
-                if n % 100 == 0:
-                    log(f"{n}/{len(todo)}")
+        np.save(path, descriptors)
+        yield path
     finally:
-        if os.path.exists(shared):
-            os.remove(shared)
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def _match_all(todo, index, out_path, workers, log):
+    rest = index.names, index.points, index.frames, index.starts
+    with (
+        _saved(index.descriptors, f"{out_path}.descriptors.npy") as shared,
+        _workers(workers, _load_index, shared, *rest) as pool,
+        open(out_path, "a") as fp,
+    ):
+        for n, (sha256, matches) in enumerate(pool.map(_match_file, todo), 1):
+            fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
+            fp.flush()
+            if n % 100 == 0:
+                log(f"{n}/{len(todo)}")
 
 
 def _done(out_path):
