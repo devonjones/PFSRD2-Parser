@@ -1,9 +1,11 @@
 import importlib
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2.schema import get_schema
 from pfsrd2.sql.traits import strip_nested_metadata
 from universal.universal import get_links
 from universal.utils import (
@@ -352,6 +354,7 @@ def test_parser_takes_pfs_from_the_title_icon(
     with pytest.raises(_Stop):
         getattr(mod, parse)(str(page), SimpleNamespace(stdout=True, subtype="disease"))
     assert seen["pfs"]["availability"] == (icon or "Not listed")
+    jsonschema.validate(seen["pfs"], get_schema(f"{module}.schema.json")["definitions"]["pfs"])
 
 
 class TestTrimBreaks:
