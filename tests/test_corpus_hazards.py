@@ -16,6 +16,7 @@ import pytest
 from pfsrd2.corpus_creatures import (
     _RESTATED_STEALTH,
     _stealth_mismatch,
+    _without_own_output,
     convert_book,
     corpus_game_ids,
     review_kind,
@@ -24,6 +25,7 @@ from pfsrd2.corpus_creatures import (
 from pfsrd2.corpus_markdown import statblock_html, statblocks
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+from pfsrd2.templated_references import Index
 from tests.aon_data import aon_data
 
 _DATA = aon_data()
@@ -467,3 +469,26 @@ def test_a_regen_overwrites_its_own_output_but_not_an_aon_record(tmp_path, monke
     )
     assert failures == [] and counts["full-present"] == 1
     assert not (tmp_path / "aon").exists() or not list((tmp_path / "aon").iterdir())
+
+
+def test_only_this_books_corpus_output_leaves_the_index():
+    def rec(name, **extra):
+        return {"name": name, "sources": [{"name": "Bestiary", "page": 1}], **extra}
+
+    aon, mine, theirs = (
+        rec("Aon"),
+        rec("Mine", corpus={"book": "PZO1"}),
+        rec("Theirs", corpus={"book": "PZO2"}),
+    )
+    template = {"name": "Elite", "edition": "legacy"}
+    source = {"name": "Bestiary"}
+    index = _without_own_output(Index([aon, mine, theirs], [template], [source]), "PZO1")
+    assert [r["name"] for r in index.all] == ["Aon", "Theirs"]  # another book's record still counts
+    assert index.templates == {"elite": [template]} and index.sources == {"Bestiary": source}
+    assert [r["name"] for r in index.by_page[("Bestiary", 1)]] == ["Aon", "Theirs"]
+
+
+def test_a_corpus_record_without_its_book_fails():
+    bad = {"name": "Bad", "sources": [{"name": "Bestiary", "page": 1}], "corpus": {}}
+    with pytest.raises(KeyError, match="book"):
+        _without_own_output(Index([bad], [], []), "PZO1")

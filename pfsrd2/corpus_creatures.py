@@ -627,7 +627,7 @@ def _without_own_output(index, code):
     """The index less this book's earlier corpus output, which a regen
     rewrites: left in, it would make every block "present" and skip it, or
     tie with its fresh copy (PFSRD2-Parser-1uuo)."""
-    keep = [rec for rec in index.all if rec.get("corpus", {}).get("book") != code]
+    keep = [rec for rec in index.all if "corpus" not in rec or rec["corpus"]["book"] != code]
     templates = [rec for recs in index.templates.values() for rec in recs]
     return Index(keep, templates, index.sources.values())
 
