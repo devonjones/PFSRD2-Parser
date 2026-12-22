@@ -133,6 +133,7 @@ def _post(slug, *urls):
     elements = {
         "legacy_content": {"value": "".join(f'<img src="{u}" alt="a wyrm">' for u in urls)},
         "thumbnail": {"value": []},
+        "content": {"images": {}},
         "post_date": {"value": "2009-07-21T07:00:00Z"},
         "tags": {"value": [{"codename": "art", "name": "Art"}]},
         "author": {"value": ["jane"]},

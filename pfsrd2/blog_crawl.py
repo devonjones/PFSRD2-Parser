@@ -83,15 +83,13 @@ def images(body):
     out = _assets("header", elements["thumbnail"]["value"])
     out += [
         {"era": "legacy", "role": "body", "url": url, "alt": alt, "name": None}
-        for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
+        for url, alt in _legacy_images(elements["legacy_content"]["value"])
     ]
     for component in body["components"].values():  # extract() already closed over nesting
         for element in component["elements"].values():
             if element["type"] == "asset":
                 out += _assets("body", element["value"])
-    out += [
-        _asset("body", i, name=None) for i in elements.get("content", {}).get("images", {}).values()
-    ]
+    out += [_asset("body", i, name=None) for i in elements["content"]["images"].values()]
     return out
 
 

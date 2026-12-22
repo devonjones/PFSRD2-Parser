@@ -22,7 +22,7 @@ def _post(slug, *, legacy="", components="", author="", thumbnail="[]", extra=""
         f'url_slug:{{type:"url_slug",value:"{slug}"}},'
         f'legacy_content:{{type:"text",value:"{legacy}"}},'
         f'thumbnail:{{type:"asset",value:{thumbnail}}},'
-        f'content:{{type:"rich_text",value:b,modular_content:[{components}]}},'
+        f'content:{{type:"rich_text",value:b,modular_content:[{components}],images:{{}}}},'
         f'author:{{type:"modular_content",value:[{author}]}}'
         "}}},modular_content:{"
         'comp_1:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:['
@@ -90,7 +90,7 @@ def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
     nested = '[{name:"Deep.jpg",type:"image/jpeg",url:"https://assets.example/Deep.jpg",description:"deep"}]'
     inline = (
         'images:{"img-1":{image_id:"img-1",url:"https://assets.example/Inline.png",'
-        'description:"inline"}},'
+        'description:"inline"}}'
     )
     post = (
         _post("n", components='"comp_1"')
@@ -98,7 +98,7 @@ def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
             'comp_2:{_raw:{system:{type:"para"},elements:{image:{type:"asset",value:[]}}}}',
             f'comp_2:{{_raw:{{system:{{type:"para"}},elements:{{image:{{type:"asset",value:{nested}}}}}}}}}',
         )
-        .replace('content:{type:"rich_text",', "content:{" + inline + 'type:"rich_text",')
+        .replace("images:{}", inline)
     )
     assert [
         (i["role"], i["url"].rsplit("/", 1)[-1]) for i in images(extract(_page(post), "n"))
@@ -151,7 +151,7 @@ def test_extract_fails_on_payloads_that_are_not_one_whole_post():
     with pytest.raises(AssertionError, match="author nobody not in payload"):
         extract(_page(_post("x", author='"nobody"')), "x")
     bare = _post("x").replace('legacy_content:{type:"text",value:""},', "")
-    bare = bare.replace('content:{type:"rich_text",value:b,modular_content:[]},', "")
+    bare = bare.replace('content:{type:"rich_text",value:b,modular_content:[],images:{}},', "")
     with pytest.raises(AssertionError, match="neither content nor legacy_content"):
         extract(_page(bare), "x")
 
