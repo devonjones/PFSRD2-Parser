@@ -318,3 +318,28 @@ def test_another_hazard_on_its_own_page_is_not_the_base():
     rockfall = _hazard("Rockfall", "r" * 32, "Battlecry!", 12, 20)
     row, _ = _pit_row(_PIT_CITE, _CRB_PIT, rockfall)
     assert row["base"] == "c" * 32 and row["reason"] == "Stealth DC 20 vs base DC 18"
+
+
+# AV1 Majordomo (pfsrd2-1yr): the printed name is a role, so the ledger names the base
+def _majordomo(monkeypatch, entries):
+    monkeypatch.setattr(cc, "load_ledger", lambda: {"standing_rules": [], "entries": entries})
+    index = _index(_creature("Greater Shadow", "g" * 32, 289), _creature("Shadow", "s" * 32, 289))
+    return _classify(
+        _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289\n**Items** a ledger"), [], index
+    )
+
+
+def test_a_ledgered_base_resolves_on_the_cited_page(monkeypatch):
+    entry = {
+        "book": "PZO99999",
+        "creature": "Majordomo",
+        "field": "reference.base",
+        "aon": "Shadow",
+    }
+    out, failures = _majordomo(monkeypatch, [entry])
+    assert failures == [] and [row["base"] for _, _, row in out] == ["s" * 32]
+
+
+def test_without_the_ledger_entry_a_role_name_stays_unresolved(monkeypatch):
+    out, failures = _majordomo(monkeypatch, [])
+    assert failures == [] and [row["base"] for _, _, row in out] == [""]

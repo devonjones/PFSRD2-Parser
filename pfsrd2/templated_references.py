@@ -593,10 +593,11 @@ def build_reference(raw, shape, ctx, index, own=None):
 
     ctx: name, book (PZO code), source (registered name of the citing book,
     or None if it is not on AoN), edition, printing, page, occurrence,
-    location. own: an Index of the citing book's own new blocks, tried when
-    `index` has no base for a "Page N" self-citation.
+    location; ruled_base, if the ledger names the base for a printed name that
+    names none (pfsrd2-1yr). own: an Index of the citing book's own new blocks,
+    tried when `index` has no base for a "Page N" self-citation.
     """
-    phrase = raw["descriptor"] or ctx["name"]
+    phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
     if not found and own is not None and not raw["descriptor"]:

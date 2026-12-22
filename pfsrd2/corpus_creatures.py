@@ -246,6 +246,18 @@ def ledger_corpus_names(ledger, code):
     }
 
 
+def ledger_reference_bases(ledger, code):
+    """Printed reference name -> the base it names, for a reference whose cite
+    page holds no record of its printed name ("MAJORDOMO CREATURE 4 /
+    *Pathfinder Bestiary* 289" is the Shadow there; pfsrd2-1yr). The ruled name
+    is then looked up on the cited pages like a printed one."""
+    return {
+        e["creature"]: e["aon"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "reference.base"
+    }
+
+
 def corpus_name(printed, names):
     name = _COUNT.sub("", printed)
     return names.get(name, name)
@@ -400,6 +412,7 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
     """
     own = Index(book_recs, [], [])
     by_id = {rec["game-id"]: rec for rec in [*index.all, *book_recs]}
+    ruled_bases = ledger_reference_bases(load_ledger(), code)
     seen, out = {}, []
     for k, (body, page) in enumerate(statblocks(md)):
         lines = reference_lines([line for line in body.split("\n") if line.strip()])
@@ -410,6 +423,8 @@ def classify_book(code, md, meta, index, counts, book_recs, names, failures):
             raw = parse_reference_block(lines)
             name = printed_name(raw["name"])
             ctx = _reference_ctx(meta, code, name, page, k, seen)
+            if name in ruled_bases:
+                ctx["ruled_base"] = ruled_bases[name]
             ref = build_reference(raw, "reference_block", ctx, index, own)
             _in_book_base(ref, raw, book_recs, names)
             row = reference_row(code, page, lines, ref, by_id, counts)
@@ -718,9 +733,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
                 struct = spec.parse(html, options)
                 struct["name"] = corpus_name(struct["name"], names) + suffix
                 identity_pass(struct, aliases, counts)
-            except (
-                Exception
-            ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
+            except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
                 failures.append((name, _traceback(e)))
                 continue
             slug = _slug(struct["name"])
