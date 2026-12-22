@@ -245,7 +245,8 @@ def _match_all(todo, index, out_path, workers, log):
         open(out_path, "a") as fp,
     ):
         for n, (sha256, matches) in enumerate(pool.map(_match_file, todo), 1):
-            fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")
+            row = {"sha256": sha256, "both_ways": True, "matches": matches}
+            fp.write(json.dumps(row) + "\n")
             fp.flush()
             if n % 100 == 0:
                 log(f"{n}/{len(todo)}")
@@ -256,8 +257,8 @@ def _done(out_path):
         return set()
     with open(out_path) as fp:
         rows = [json.loads(line) for line in fp]
-    one_way = any("mirrored" not in m for r in rows for m in r["matches"])
-    assert not one_way, f"{out_path} predates mirrored matching: start a new file"
+    both_ways = all("both_ways" in r for r in rows)
+    assert both_ways, f"{out_path} predates mirrored matching: start a new file"
     return {r["sha256"] for r in rows}
 
 

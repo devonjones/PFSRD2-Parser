@@ -229,9 +229,10 @@ def test_run_skips_icons_and_logos_and_resumes(folders):
 
 
 def test_run_refuses_an_output_without_mirrored_matching(folders):
-    row = {"sha256": "x", "matches": [{"original": "Monsters/a.png", "inliers": 99}]}
+    new = {"sha256": "x", "both_ways": True, "matches": []}
+    old = {"sha256": "y", "matches": []}
     with open(folders[2], "w") as fp:
-        fp.write(json.dumps(row) + "\n")
+        fp.writelines(json.dumps(row) + "\n" for row in (new, old, new))
     with pytest.raises(AssertionError, match="predates mirrored matching"):
         _run(folders)
 
