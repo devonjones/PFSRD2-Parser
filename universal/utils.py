@@ -640,12 +640,10 @@ def extract_pfs_note(bs, struct):
 
 def pfs_pass(struct, section):
     """Move the PFS icon and PFS Note out of section["text"] into struct["pfs"]."""
-    struct["pfs"] = "Standard"
-    if "text" in section:
-        bs = BeautifulSoup(section["text"], "html.parser")
-        struct["pfs"] = extract_pfs_availability(bs)
-        extract_pfs_note(bs, struct)
-        section["text"] = str(bs)
+    bs = BeautifulSoup(section["text"], "html.parser")
+    struct["pfs"] = extract_pfs_availability(bs)
+    extract_pfs_note(bs, struct)
+    section["text"] = str(bs)
     normalize_pfs_to_object(struct)
 
 

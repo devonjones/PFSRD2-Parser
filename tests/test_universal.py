@@ -7,9 +7,11 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.affliction import _extract_sources as affliction_extract_sources
+from pfsrd2.feat import feat_link_pass
 from pfsrd2.hazard import _extract_sources as hazard_extract_sources
 from pfsrd2.monster_family import monster_family_struct_pass
 from pfsrd2.monster_template import monster_template_struct_pass
+from pfsrd2.skill import skill_link_pass
 from universal.universal import (
     assert_every_degree_was_modelled,
     degree_effects_for,
@@ -1430,6 +1432,18 @@ class TestExtractFieldLinks:
         assert ("one-action" in section["text"]) is stays
         assert "letter-spacing" not in section["text"]
         assert "Strike" in section["text"]
+
+
+@pytest.mark.parametrize("subtype, run", [("feat", feat_link_pass), ("skill", skill_link_pass)])
+def test_feats_and_skills_drop_action_icons_and_stat_block_name_links(subtype, run):
+    name = f"{_TRAIT_LINK} {_ACTION}"
+    base = {"type": "stat_block_section", "subtype": subtype, "sections": []}
+    block = {**base, "name": name, "text": f"{_ACTION} Strike"}
+    plain = {"type": "section", "name": name, "sections": []}
+    run({"name": "x", "sections": [block, plain]})
+    assert block == {**base, "name": "fire", "text": "Strike"}
+    assert plain["name"] == "fire"
+    assert [link["name"] for link in plain["links"]] == ["fire"]
 
 
 def test_link_pass_keeps_text_links_and_drops_name_links_at_every_depth():

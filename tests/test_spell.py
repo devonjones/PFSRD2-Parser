@@ -733,6 +733,8 @@ class TestTitleActionRanges:
 def test_link_pass_keeps_action_spans():
     """Body action spans survive the link pass, so markdown renders [#]/[##]."""
     text = "<br/>" + _span("Two Actions", "two-actions") + " (concentrate) 30 feet."
-    section = {"subtype": "spell", "name": "Heal", "text": text, "sections": []}
+    heightened = {"text": text}
+    section = {"subtype": "spell", "name": "Heal", "text": text, "heightened": [heightened]}
     spell_link_pass({"sections": [section]})
-    assert BeautifulSoup(section["text"], "html.parser").find("span", class_="action")
+    for entry in (section, heightened):
+        assert BeautifulSoup(entry["text"], "html.parser").find("span", class_="action")

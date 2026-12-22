@@ -74,7 +74,7 @@ Key schema decisions:
 ## Lessons Learned
 
 ### Pipeline Ordering Matters
-- **Ability extraction MUST run before link pass** — `monster_family_link_pass` unwraps `<a>` tags, destroying the `game-obj="Traits"` attributes that `extract_starting_traits` needs.
+- **Ability extraction MUST run before link pass** — `link_pass` unwraps `<a>` tags, destroying the `game-obj="Traits"` attributes that `extract_starting_traits` needs.
 - **UMA DB pass MUST run after edition detection** — needs `struct["edition"]` to pick the right DB record.
 - **Trait extraction needs two passes** — traits can appear before OR after action spans.
 - **Enrichment DB writes MUST be sequential** — SQLite silently drops concurrent writes. Never run parsers in parallel when they write to enrichment.db.

@@ -263,16 +263,18 @@ class TestPfsPass:
         assert section["text"].startswith("Body.")
         assert "PFS" not in section["text"]
 
-    def test_no_text_is_standard(self):
+    def test_no_icon_is_standard(self):
         struct = {}
-        section = {"name": "Bare"}
-        pfs_pass(struct, section)
+        pfs_pass(struct, {"text": "Body."})
         assert struct["pfs"] == {
             "type": "stat_block_section",
             "subtype": "pfs",
             "availability": "Standard",
         }
-        assert section == {"name": "Bare"}
+
+    def test_no_text_fails(self):
+        with pytest.raises(KeyError, match="text"):
+            pfs_pass({}, {"name": "Bare"})
 
 
 class TestTrimBreaks:
