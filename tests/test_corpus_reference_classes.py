@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from pfsrd2.corpus_creatures import (
+    _aliased_ids,
     _in_book_base,
     base_mismatch,
     corpus_name,
@@ -278,9 +279,10 @@ def test_site_bound_names_a_place_not_traits():
 
 def test_the_alias_file_must_exist(tmp_path):
     # pfsrd2-2zvr: without it the alias skip would silently be off
-    from pfsrd2.corpus_creatures import _aliased_ids
-
     with pytest.raises(AssertionError, match="game_id_aliases.json"):
         _aliased_ids(str(tmp_path))
-    (tmp_path / "game_id_aliases.json").write_text('[{"alias": "a", "game-id": "b"}]')
-    assert _aliased_ids(str(tmp_path)) == {"a": "b"}
+    (tmp_path / "game_id_aliases.json").write_text(
+        '[{"alias": "a", "game-id": "b", "reason": "aon_id_changed"},'
+        ' {"alias": "c", "game-id": "d", "reason": "reprint_override"}]'
+    )
+    assert _aliased_ids(str(tmp_path)) == {"a": "b", "c": "d"}  # every reason counts
