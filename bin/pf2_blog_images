@@ -1,0 +1,28 @@
+#!/usr/bin/env python
+"""Download blog post images pass 1 missed (PFSRD2-Parser-ncr7).
+
+usage: pf2_blog_images OUT_DIR [DATA_DIR [WEB_ROOT]]
+  OUT_DIR   image store, outside the repos (e.g. ~/.cache/blog-images)
+  DATA_DIR  pfsrd2-data (default $PF2_DATA_DIR)
+  WEB_ROOT  pfsrd2-web (default: the parent of $PF2_WEB_DIR)
+Resumable: rerun to continue; failed urls are retried.
+"""
+import os
+import sys
+
+from pfsrd2.blog_images import run
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    data_dir = sys.argv[2] if len(sys.argv) > 2 else os.environ["PF2_DATA_DIR"]
+    web_root = (
+        sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.environ["PF2_WEB_DIR"].rstrip("/"))
+    )
+    blog_dir = os.path.join(web_root, "paizo.com", "blog")
+    return run(data_dir, blog_dir, sys.argv[1], log=lambda m: print(m, flush=True))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

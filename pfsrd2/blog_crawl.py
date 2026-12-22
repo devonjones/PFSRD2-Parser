@@ -9,6 +9,7 @@ Pacing is robots.txt's Crawl-delay: 10. state.json makes a run resumable:
 it records each slug's outcome, and a rerun skips slugs already done.
 """
 
+import contextlib
 import fcntl
 import glob
 import http.client
@@ -170,15 +171,20 @@ def fetch(url):
 
 
 def crawl(slugs, out_dir, fetch=fetch, sleep=time.sleep, log=print):
-    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json.
-    A second crawl of the same out_dir fails at once rather than clobber state.json."""
-    state_path = os.path.join(out_dir, "state.json")
+    """Fetch each slug not already done; write <slug>.json; record outcomes in state.json."""
+    with exclusive(os.path.join(out_dir, "state.json")):
+        return _crawl(slugs, out_dir, fetch, sleep, log)
+
+
+@contextlib.contextmanager
+def exclusive(state_path):
+    """Hold state_path's lock. A second run fails at once rather than clobber the state."""
     with open(state_path + ".lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the process dies
         except BlockingIOError:
             raise SystemExit(f"another crawl holds {state_path}.lock") from None
-        return _crawl(slugs, out_dir, fetch, sleep, log)
+        yield
 
 
 def _crawl(slugs, out_dir, fetch, sleep, log):
