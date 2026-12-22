@@ -198,3 +198,12 @@ def test_shared_content_filter_drops_the_agreement_banner_and_the_nav():
     assert "Moving Forward" not in main.get_text()
     assert main.find("hr") is None
     assert main.find("h1").get_text() == "Form Up"
+
+
+def test_the_sources_parser_reads_a_page_with_the_agreement_banner(tmp_path):
+    from pfsrd2.source import _details
+
+    page = tmp_path / "Sources.aspx.ID_355.html"
+    page.write_text(HTML5_AGREEMENT_BANNER)
+    first = _details(str(page))[0]  # was the banner's text (PFSRD2-Parser-1lj1)
+    assert isinstance(first, dict) and first["name"] == "Form Up"
