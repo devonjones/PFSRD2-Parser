@@ -356,6 +356,8 @@ def test_a_book_not_on_aon_resolves_a_reference_that_cites_itself(tmp_path, monk
     )
     corpus = _corpus(tmp_path, md=md)
 
-    failures, _, _ = convert_book("PZOPFS9999", corpus, _DATA, str(tmp_path / "json"), "CREATURE")
+    failures, counts, _ = convert_book(
+        "PZOPFS9999", corpus, _DATA, str(tmp_path / "json"), "CREATURE"
+    )
 
-    assert failures == []
+    assert failures == [] and counts["reference-plain"] == 1  # resolved, not skipped
