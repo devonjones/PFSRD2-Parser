@@ -604,3 +604,16 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
 
     (tmp_path / "data" / "templated_references" / "wave0.jsonl").write_text('{"cut')
     assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
+
+
+# PZOPFS0107 misprints "Pathfinder Bestiary 6" for the PF2 Bestiary (pfsrd2-zts0)
+_CROCODILE = ("CROCODILE CREATURE 2", "Elite crocodile (*Pathfinder Bestiary 6* 67)")
+
+
+def test_a_misprinted_label_is_read_as_the_book_it_means_in_that_book_only():
+    index = _index(_creature("Crocodile", "c" * 32, 67))
+    (ref,) = book_blocks("PZOPFS0107", _ref(*_CROCODILE), {**_CTX, "book": "PZOPFS0107"}, index)
+    assert ref["base"]["game-id"] == "c" * 32
+    assert ref["cited_label"] == "*Pathfinder Bestiary 6* 67"  # as printed
+    with pytest.raises(AssertionError, match="Unknown book label 'Pathfinder Bestiary 6'"):
+        _one(*_CROCODILE, index)

@@ -45,6 +45,14 @@ def reference_game_id(book, page, name, occurrence):
 
 # ---------------------------------------------------------------- citations
 
+# Labels a book misprints, keyed by (book, printed label): the label it means.
+MISPRINTED_LABELS = {
+    # Prints "Pathfinder Bestiary 6, 67/169" (pdf p10 twice, p15, p20, p24,
+    # p28), but pages 67 (Crocodile) and 169 (Ghast) are the PF2 Bestiary's
+    # (PM ruling, pfsrd2-zts0).
+    ("PZOPFS0107", "Pathfinder Bestiary 6"): "Pathfinder Bestiary",
+}
+
 
 def parse_citations(text):
     """[(label or None, [pages])] from a printed citation run; None = this book.
@@ -588,6 +596,13 @@ def build_reference(raw, shape, ctx, index, own=None):
     names none (pfsrd2-1yr). own: an Index of the citing book's own new blocks,
     tried when `index` has no base for a "Page N" self-citation.
     """
+    raw = {
+        **raw,
+        "citations": [
+            (MISPRINTED_LABELS.get((ctx["book"], label), label), pages)
+            for label, pages in raw["citations"]
+        ],
+    }
     phrase = ctx.get("ruled_base") or raw["descriptor"] or ctx["name"]
     self_cited = any(label is None for label, _ in raw["citations"])
     found, inferred = find_base(phrase, raw["citations"], ctx["source"], index)
