@@ -7,6 +7,7 @@ import collections
 import pytest
 
 import pfsrd2.corpus_creatures as cc
+import pfsrd2.templated_references as tr
 from pfsrd2.corpus_creatures import classify_book
 from pfsrd2.templated_references import (
     Index,
@@ -401,6 +402,38 @@ def test_two_rulings_for_one_reference_fail():
         ledger_reference_bases(ledger, "PZO99999")
 
 
+def test_a_ledgered_base_must_name_the_whole_record():
+    # "Greater Shadow" must not resolve to Shadow plus an invented "Greater" template
+    shadow = _index(_creature("Shadow", "s" * 32, 289))
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, shadow, ruled_bases={"Majordomo": "Greater Shadow"})
+
+
+@pytest.mark.parametrize("aon", [None, ""])
+def test_a_ruling_that_names_no_base_fails(aon):
+    with pytest.raises(AssertionError, match="names no base"):
+        ledger_reference_bases({"entries": [{**_MAJORDOMO, "aon": aon}]}, "PZO99999")
+
+
+def test_a_ledgered_base_only_in_the_citing_book_fails():
+    # Shadow is only in the citing book: its default for an uncited base is not a citation
+    here = _index(_creature("Shadow", "s" * 32, 12, book="Battlecry!"))
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    with pytest.raises(AssertionError, match="not in a cited book"):
+        book_blocks("PZO99999", md, _CTX, here, ruled_bases={"Majordomo": "Shadow"})
+
+
+def test_an_earlier_books_failure_does_not_hide_a_stale_ruling(monkeypatch):
+    stale = [_MAJORDOMO, {**_MAJORDOMO, "creature": "Butler"}]
+    monkeypatch.setattr(cc, "load_ledger", lambda: {"standing_rules": [], "entries": stale})
+    md = _ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289")
+    index = _index(_creature("Shadow", "s" * 32, 289))
+    failures = [("Earlier", "an earlier book's traceback")]
+    with pytest.raises(AssertionError, match="match no reference block"):
+        classify_book("PZO99999", md, _META, index, collections.Counter(), [], {}, failures)
+
+
 def test_a_ledgered_base_outside_the_cited_books_fails():
     # Shadow is only in Bestiary 2: a unique-name fallback is not the cited book
     elsewhere = Index(
@@ -424,8 +457,6 @@ def test_a_ruled_block_that_fails_keeps_its_own_error(monkeypatch):
 
 
 def test_generate_applies_the_ledgered_base(tmp_path, monkeypatch):
-    import pfsrd2.templated_references as tr
-
     book = tmp_path / "PZO99999"
     book.mkdir()
     (book / "PZO99999.md").write_text(_ref("MAJORDOMO CREATURE 4", "*Pathfinder Bestiary* 289"))
