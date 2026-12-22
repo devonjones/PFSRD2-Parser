@@ -1,15 +1,19 @@
 """blog_images on invented posts and urls; nothing touches the network."""
 
+import email
 import hashlib
 import http.client
+import io
 import json
 import os
 import urllib.error
+import urllib.request
+import urllib.response
 
 import jsonschema
 import pytest
 
-from pfsrd2 import blog_images
+from pfsrd2 import blog_crawl, blog_images
 from pfsrd2.blog_images import canonical, download, run, write_sidecars
 from pfsrd2.schema import validate_against_schema
 
@@ -21,6 +25,7 @@ A, B, C = (f"https://cdn.paizo.com/image/content/{n}.jpg" for n in "abc")
     [
         ("http://static3.paizo.com/image/content/a.jpg", A),
         ("https://paizo.com/image/content/a.jpg?w=300", A),
+        ("https://www.paizo.com/image/content/a.jpg", A),
         (A, A),
         ("https://cdn.paizo.com/image/content/Riding Horse.jpg", A[:-5] + "Riding%20Horse.jpg"),
         ("https://cdn.paizo.com/image/content/Riding%20Horse.jpg", A[:-5] + "Riding%20Horse.jpg"),
@@ -33,9 +38,23 @@ def test_canonical_gives_one_spelling_per_image(url, expected):
     assert canonical(url) == expected
 
 
-def test_canonical_rejects_a_url_that_is_not_web():
+@pytest.mark.parametrize("url", ["data:image/png;base64,AAAA", "ftp://paizo.com/a.jpg"])
+def test_canonical_rejects_a_url_that_is_not_web(url):
     with pytest.raises(AssertionError):
-        canonical("data:image/png;base64,AAAA")
+        canonical(url)
+
+
+def test_fetch_identifies_itself_and_returns_the_bytes_and_type(monkeypatch):
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append((request.full_url, request.get_header("User-agent"), timeout))
+        headers = email.message_from_string("Content-Type: image/png; charset=x")
+        return urllib.response.addinfourl(io.BytesIO(b"img"), headers, A)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert blog_images.fetch(A) == (b"img", "image/png")
+    assert calls == [(A, blog_crawl.USER_AGENT, 60)]
 
 
 def _http_error(code):
@@ -53,19 +72,20 @@ def _fetcher(answers, calls):
     return fetch
 
 
-def test_download_stores_images_and_a_rerun_retries_only_failures(tmp_path):
+@pytest.mark.parametrize("error", [http.client.IncompleteRead(b""), TimeoutError("slow")])
+def test_download_stores_images_and_a_rerun_retries_only_failures(tmp_path, error):
     out, calls, naps = str(tmp_path), [], []
     answers = {
         A: (b"same", "image/jpeg"),
         B: (b"same", "image/jpeg"),
-        C: http.client.IncompleteRead(b""),
+        C: error,
     }
     state = download([A, B, C], out, _fetcher(answers, calls), naps.append, lambda m: None)
     assert naps == [blog_images.DELAY] * 2
     assert state[A]["file"] == state[B]["file"]  # same bytes, one file
     with open(os.path.join(out, state[A]["file"]), "rb") as fp:
         assert fp.read() == b"same"
-    assert state[C]["status"].startswith("network: IncompleteRead")
+    assert state[C]["status"].startswith(f"network: {type(error).__name__}")
 
     calls.clear()
     answers[C] = (b"new", "image/png")
@@ -113,6 +133,7 @@ def _post(slug, *urls):
     elements = {
         "legacy_content": {"value": "".join(f'<img src="{u}" alt="a wyrm">' for u in urls)},
         "thumbnail": {"value": []},
+        "content": {"images": {}},
         "post_date": {"value": "2009-07-21T07:00:00Z"},
         "tags": {"value": [{"codename": "art", "name": "Art"}]},
         "author": {"value": ["jane"]},
@@ -124,7 +145,7 @@ def _post(slug, *urls):
 @pytest.fixture
 def tree(tmp_path):
     """A data dir holding A for post "p", and an empty blog dir and store."""
-    paths = [tmp_path / n for n in ("data", "blog", "store")]
+    paths = [tmp_path / n for n in ("data[1]", "blog[1]", "store")]
     folder = paths[0] / "blog_images" / "2009" / "p"
     for path in (folder, *paths[1:]):
         path.mkdir(parents=True)
@@ -135,7 +156,7 @@ def tree(tmp_path):
         "bytes": 4,
         "content_type": "image/jpeg",
         "crawled_at": "then",
-        "provenance": {"post_slug": "p", "image_url": A},
+        "provenance": {"post_slug": "p", "image_url": A.replace("https://cdn", "http://static3")},
     }
     (folder / "a.jpg.json").write_text(json.dumps(sidecar))
     (paths[1] / "state.json").write_text("{}")
@@ -177,6 +198,8 @@ def test_write_sidecars_covers_each_post_that_shows_an_image(tree):
     assert (data / "blog_images/2009/q/a.jpg").read_bytes() == b"held"
     assert (data / "blog_images/2009/q/b.jpg").read_bytes() == b"new"
     b = written["2009/q/b.jpg.json"]
+    assert written["2009/q/a.jpg.json"]["crawled_at"] == "then"
+    assert b["crawled_at"] == state[B]["fetched_at"]
     validate_against_schema(b, "blog_image.schema.json")
     assert b["sha256"] == hashlib.sha256(b"new").hexdigest()
     assert b["provenance"] == {
@@ -273,6 +296,14 @@ def test_run_refuses_to_start_without_its_inputs(tree, tmp_path, missing, messag
     paths = {"data": str(data), "blog": str(blog), missing: str(tmp_path / "nowhere")}
     with pytest.raises(AssertionError, match=message):
         run(paths["data"], paths["blog"], str(store), download=None, log=lambda m: None)
+
+
+def test_run_creates_its_store(tree, tmp_path):
+    data, blog, _ = tree
+    _save(blog, _post("p", A))
+    out = tmp_path / "new" / "store"
+    assert run(str(data), str(blog), str(out), log=lambda m: None) == 0
+    assert out.is_dir()
 
 
 def test_run_holds_its_lock_until_the_sidecars_are_written(tree, monkeypatch):

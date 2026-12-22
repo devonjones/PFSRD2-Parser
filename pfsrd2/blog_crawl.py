@@ -42,13 +42,13 @@ def extract(html, slug):
     assert len(posts) == 1, f"{slug}: {len(posts)} articles in payload"
     post = posts[0]
     article = post["article"]["_raw"]
-    found = article["elements"].get("url_slug", {}).get("value")
+    elements = article["elements"]
+    missing = {"url_slug", "thumbnail", "content", "legacy_content", "author"} - elements.keys()
+    assert not missing, f"{slug}: post has no {sorted(missing)}"
+    found = elements["url_slug"]["value"]
     assert found == slug, f"{slug}: payload is for {found!r}"
-    assert (
-        "content" in article["elements"] or "legacy_content" in article["elements"]
-    ), f"{slug}: post has neither content nor legacy_content"
     components = {}
-    pending = list(article["elements"].get("content", {}).get("modular_content", []))
+    pending = _linked(elements["content"])
     while pending:  # components can nest
         name = pending.pop(0)
         if name in components:
@@ -59,7 +59,7 @@ def extract(html, slug):
         for element in item["_raw"]["elements"].values():
             pending += _linked(element)
     avatars = []  # for classifying sidecars by role; the author items themselves aren't kept
-    for name in _linked(article["elements"].get("author", {})):
+    for name in _linked(elements["author"]):
         item = post["modular_content"].get(name)
         assert item, f"{slug}: author {name} not in payload"
         avatars += [a["name"] for a in item["_raw"]["elements"].get("avatar", {}).get("value", [])]
@@ -69,9 +69,9 @@ def extract(html, slug):
 def _linked(element):
     """Codenames an element links to: rich text lists them under
     modular_content, a linked-items element under value."""
-    if element.get("type") == "modular_content":
+    if element["type"] == "modular_content":
         return list(element["value"])
-    return list(element.get("modular_content", []))
+    return list(element["modular_content"]) if element["type"] == "rich_text" else []
 
 
 def images(body):
@@ -83,15 +83,13 @@ def images(body):
     out = _assets("header", elements["thumbnail"]["value"])
     out += [
         {"era": "legacy", "role": "body", "url": url, "alt": alt, "name": None}
-        for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
+        for url, alt in _legacy_images(elements["legacy_content"]["value"])
     ]
     for component in body["components"].values():  # extract() already closed over nesting
         for element in component["elements"].values():
             if element["type"] == "asset":
                 out += _assets("body", element["value"])
-    out += [
-        _asset("body", i, name=None) for i in elements.get("content", {}).get("images", {}).values()
-    ]
+    out += [_asset("body", i, name=None) for i in elements["content"]["images"].values()]
     return out
 
 
@@ -104,7 +102,7 @@ def _asset(role, asset, name):
         "era": "kontent",
         "role": role,
         "url": asset["url"],
-        "alt": asset.get("description"),
+        "alt": asset["description"],
         "name": name,
     }
 
