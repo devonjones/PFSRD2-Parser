@@ -1,6 +1,7 @@
 """blog_crawl and nuxt_payload on invented payloads (no Paizo text)."""
 
 import json
+import re
 import urllib.error
 
 import pytest
@@ -150,10 +151,35 @@ def test_extract_fails_on_payloads_that_are_not_one_whole_post():
         extract(_page(_post("x", components='"nope"')), "x")
     with pytest.raises(AssertionError, match="author nobody not in payload"):
         extract(_page(_post("x", author='"nobody"')), "x")
-    bare = _post("x").replace('legacy_content:{type:"text",value:""},', "")
-    bare = bare.replace('content:{type:"rich_text",value:b,modular_content:[],images:{}},', "")
-    with pytest.raises(AssertionError, match="neither content nor legacy_content"):
-        extract(_page(bare), "x")
+
+
+@pytest.mark.parametrize("name", ["url_slug", "thumbnail", "content", "legacy_content", "author"])
+def test_extract_names_an_element_the_post_lacks(name):
+    post = re.sub(rf"\b{name}:{{type:", "renamed:{type:", _post("x"))
+    with pytest.raises(AssertionError, match=f"no \\['{name}'\\]"):
+        extract(_page(post), "x")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("legacy_content", "value"),
+        ("content", "images"),
+        ("thumbnail", "value"),
+        ("thumbnail", "value", 0, "name"),
+        ("thumbnail", "value", 0, "description"),
+    ],
+)
+def test_images_fails_on_a_missing_key(path):
+    thumb = '[{name:"H.jpg",type:"image/jpeg",url:"https://assets.example/H.jpg",description:"h"}]'
+    body = extract(_page(_post("x", thumbnail=thumb)), "x")
+    *parents, key = path
+    found = body["article"]["elements"]
+    for part in parents:
+        found = found[part]
+    del found[key]
+    with pytest.raises(KeyError, match=key):
+        images(body)
 
 
 def test_components_that_link_each_other_are_kept_once():
