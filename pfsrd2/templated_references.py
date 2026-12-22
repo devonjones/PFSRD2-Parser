@@ -45,19 +45,6 @@ def reference_game_id(book, page, name, occurrence):
 
 # ---------------------------------------------------------------- citations
 
-# Citations a book misprints, keyed by (citing source, printed label): the
-# label and leading pages it means.
-MISPRINTED_LABELS = {
-    # PZOPFS0107 runs the italics over the page number of its elite cites,
-    # "*Pathfinder Bestiary 6*, 67" (pdf p10 twice, p24, p28), where it means
-    # Bestiary pages 6 (elite adjustments) and 67, as it prints on p15 and p20
-    # (PM ruling, pfsrd2-zts0).
-    (
-        "Pathfinder Society Scenario #1–07: Flooded King's Court",
-        "Pathfinder Bestiary 6",
-    ): ("Pathfinder Bestiary", [6]),
-}
-
 
 def parse_citations(text):
     """[(label or None, [pages])] from a printed citation run; None = this book.
@@ -72,7 +59,8 @@ def parse_citations(text):
     for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
         if m[1] is not None:
             label, run = _volume_outside(m[1].strip(), m[2])
-            pages = _pages(run)
+            label, lead = _adjustments_page_inside(label)
+            pages = lead + _pages(run)
             if not pages:
                 label, _, tail = label.rpartition(" ")
                 assert tail.isdigit(), f"citation with no page: {m[0]!r}"
@@ -95,6 +83,21 @@ def _volume_outside(label, run):
     if m and find_source_name_for_label(f"{label} {m[1]}") is not None:
         return f"{label} {m[1]}", m[2]
     return label, run
+
+
+def _adjustments_page_inside(label):
+    """(label, [6]) when the italics run over page 6, the elite and weak
+    adjustments page: "*Pathfinder Bestiary 6*, 201" is Bestiary pages 6 and
+    201 (PZOPFS0106, PZOPFS0107; pfsrd2-zts0). Only when the label with the 6
+    is no registered book and the label without it is; else (label, [])."""
+    head, _, tail = label.rpartition(" ")
+    if (
+        tail == "6"
+        and find_source_name_for_label(label) is None
+        and find_source_name_for_label(head)
+    ):
+        return head, [6]
+    return label, []
 
 
 def _pages(run):
@@ -297,15 +300,6 @@ def cited_book(label, citing_source):
     return citing_source if label is None else source_name_for_label(label)
 
 
-def _as_meant(citations, citing_source):
-    """citations with the citing book's MISPRINTED_LABELS corrected."""
-    out = []
-    for label, pages in citations:
-        fix = MISPRINTED_LABELS.get((citing_source, label))
-        out.append((fix[0], fix[1] + pages) if fix else (label, pages))
-    return out
-
-
 # ---------------------------------------------------------------- resolution
 
 
@@ -355,7 +349,7 @@ def candidates(citations, citing, index):
     """[(book, page, records)] for each cited page; a pageless self-citation
     (a sidebar) searches the whole citing book."""
     out = []
-    for label, pages in _as_meant(citations, citing):
+    for label, pages in citations:
         book = cited_book(label, citing)
         if not pages:
             out.append((book, None, index.by_book.get(book, [])))
@@ -687,7 +681,7 @@ def _peel(words, self_cited):
 
 
 def _first_citation(citations, ctx):
-    for label, pages in _as_meant(citations, ctx["source"]):
+    for label, pages in citations:
         return cited_book(label, ctx["source"]), pages
     return ctx["source"], []
 

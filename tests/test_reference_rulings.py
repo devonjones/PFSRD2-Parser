@@ -606,33 +606,46 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
     assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
 
 
-# PZOPFS0107 runs the italics over page 6 of its elite cites (pfsrd2-zts0)
-_FLOODED = "Pathfinder Society Scenario #1–07: Flooded King's Court"
+# PZOPFS0106/0107 run the italics over page 6, the elite and weak
+# adjustments page (pfsrd2-zts0)
 _CROCODILE = ("ELITE CROCODILE CREATURE 3", "*Pathfinder Bestiary 6*, 67")
 
 
-def test_a_misprinted_cite_is_read_as_the_pages_it_means_in_that_book_only():
+@pytest.mark.parametrize(
+    "cite, want",
+    [
+        ("*Pathfinder Bestiary 6*, 201", [("Pathfinder Bestiary", [6, 201])]),
+        ("*Pathfinder Bestiary* 6, 67", [("Pathfinder Bestiary", [6, 67])]),
+        ("*Pathfinder Bestiary 2*, 50", [("Pathfinder Bestiary 2", [50])]),
+        ("*Pathfinder Bestiary 2* 6, 50", [("Pathfinder Bestiary 2", [6, 50])]),
+        ("*Pathfinder Bestiary 7*, 201", [("Pathfinder Bestiary 7", [201])]),
+        ("*Gnome Ghost Stories 6*, 3", [("Gnome Ghost Stories 6", [3])]),
+    ],
+)
+def test_page_six_inside_the_italics_is_a_page(cite, want):
+    assert tr.parse_citations(cite) == want
+
+
+def test_a_page_six_cite_resolves_the_base_on_the_cited_page():
     index = _index(
         _creature("Crocodile", "c" * 32, 67), _creature("Crocodile", "d" * 32, 5, "Bestiary 2")
     )
-    ctx = {**_CTX, "book": "PZOPFS0107", "source": _FLOODED}
-    (ref,) = book_blocks("PZOPFS0107", _ref(*_CROCODILE), ctx, index)
+    ref = _one(*_CROCODILE, index)
     assert ref["base"]["game-id"] == "c" * 32 and "inferred" not in ref["base"]
     assert ref["cited_label"] == _CROCODILE[1]  # as printed
-    with pytest.raises(AssertionError, match="Unknown book label 'Pathfinder Bestiary 6'"):
-        _one(*_CROCODILE, index)
 
 
-def test_a_misprinted_cite_resolves_on_the_full_block_path_too():
+def test_a_page_six_cite_resolves_on_the_full_block_path_too():
     cites = tr.parse_citations("*Pathfinder Bestiary 6*, 169")
-    assert tr._as_meant(cites, _FLOODED) == [("Pathfinder Bestiary", [6, 169])]
-    found, _ = tr.find_base("ghast", cites, _FLOODED, _index(_creature("Ghast", "g" * 32, 169)))
+    found, _ = tr.find_base("ghast", cites, "Battlecry!", _index(_creature("Ghast", "g" * 32, 169)))
     assert found[2]["game-id"] == "g" * 32
 
 
-def test_an_unresolved_misprinted_cite_still_names_the_book_it_means():
-    ctx = {**_CTX, "book": "PZOPFS0107", "source": _FLOODED}
-    (ref,) = book_blocks(
-        "PZOPFS0107", _ref("ELITE BOGEYMAN CREATURE 3", _CROCODILE[1]), ctx, _index()
+def test_a_registered_book_ending_in_six_keeps_its_name(monkeypatch):
+    real = tr.find_source_name_for_label
+    monkeypatch.setattr(
+        tr,
+        "find_source_name_for_label",
+        lambda lb: "B6" if lb == "Pathfinder Bestiary 6" else real(lb),
     )
-    assert ref["base"]["unresolved"] and ref["cited_source"]["name"] == "Bestiary"
+    assert tr.parse_citations("*Pathfinder Bestiary 6*, 201") == [("Pathfinder Bestiary 6", [201])]
