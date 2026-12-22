@@ -47,4 +47,7 @@ def aon_data():
                 dest = os.path.join(view, os.path.relpath(path, real))
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 os.symlink(path, dest)
+    os.symlink(
+        os.path.join(real, "game_id_aliases.json"), os.path.join(view, "game_id_aliases.json")
+    )
     return view

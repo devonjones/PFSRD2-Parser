@@ -338,3 +338,36 @@ def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, mo
     assert failures == [] and not out.exists()
     [row] = review
     assert row["class"] == "full" and row["reason"] == "same name and level" and row["base"]
+
+
+def test_a_block_whose_corpus_id_is_an_alias_writes_no_record(tmp_path, monkeypatch):
+    # pfsrd2-2zvr: an id that is live and an alias at once breaks the index
+    # build. The skip is from the header, so a block that would fail to parse
+    # still gets the row (the trait is unknown)
+    import pfsrd2.corpus_creatures as cc
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    cc.convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "first"))
+    corpus_id = json.loads((tmp_path / "first" / "mire_lurker.json").read_text())["game-id"]
+    target = "f" * 32
+    aliases_path = os.path.join(_DATA, "game_id_aliases.json")
+
+    def aliases(path):
+        assert path == aliases_path
+        return [{"alias": corpus_id, "game-id": target}]
+
+    monkeypatch.setattr(cc, "load_game_id_aliases", aliases)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD.replace("[ANIMAL]", "[ANIMAL] [PAGE 231]"))
+
+    out = tmp_path / "json"
+    failures, _, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out))
+
+    assert failures == [] and not out.exists()
+    assert [(r["name"], r["base"], cc.review_kind(r["reason"])) for r in review] == [
+        ("Mire Lurker", target, "aliased")
+    ]
