@@ -22,9 +22,12 @@ import hashlib
 import json
 import os
 import re
+import sys
+import traceback
 
 from pfsrd2.corpus_markdown import statblocks, titlecase
 from universal.universal import find_source_name_for_label, source_name_for_label
+from universal.utils import error_line
 
 TYPE = "templated_creature_reference"
 _ADJUST = {"elite": "elite", "weak": "weak"}
@@ -891,7 +894,7 @@ def generate(corpus_dir, data_dir, ledger, divergences, book_meta):
     book, not the corpus (PFSRD2-Parser-9qvq)."""
 
     index = load_index(data_dir)
-    records, failed = [], []
+    records, failed, metas = [], [], {}
     with open(os.path.join(corpus_dir, "printings.tsv")) as fp:
         books = list(csv.DictReader(fp, delimiter="\t"))
     assert_ruled_books_known(divergences, {row["code"] for row in books})
@@ -902,9 +905,17 @@ def generate(corpus_dir, data_dir, ledger, divergences, book_meta):
             continue
         try:
             meta = book_meta(code, corpus_dir, data_dir)
+        except Exception as e:  # noqa: BLE001 - listed in failed_books; the CLI exits nonzero
+            _book_failed(failed, code, e)
+            continue
+        metas[code] = (path, meta)
+        if meta["record"]:  # every book can cite one not on AoN, whatever the order
+            index.sources[meta["record"]["name"]] = meta["record"]
+    for code, (path, meta) in metas.items():
+        try:
             records += _book_references(code, path, meta, ledger, divergences, index)
         except Exception as e:  # noqa: BLE001 - listed in failed_books; the CLI exits nonzero
-            failed.append([code, f"{type(e).__name__}: {e}"[:300]])
+            _book_failed(failed, code, e)
     ids = [r["game-id"] for r in records]
     assert len(ids) == len(set(ids)), "two references share a game-id"
     summary = {
@@ -917,9 +928,13 @@ def generate(corpus_dir, data_dir, ledger, divergences, book_meta):
     return records, summary
 
 
+def _book_failed(failed, code, e):
+    print(f"{code}: book failed", file=sys.stderr)
+    traceback.print_exc()
+    failed.append([code, error_line(e)[:300]])
+
+
 def _book_references(code, path, meta, ledger, divergences, index):
-    if meta["record"]:  # a book not on AoN cites itself by the record built from it
-        index.sources[meta["record"]["name"]] = meta["record"]
     ctx = {
         "book": code,
         "source": meta["source"],

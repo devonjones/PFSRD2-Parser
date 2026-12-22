@@ -35,7 +35,7 @@ def wave_books(corpus_dir):
     return [
         r["code"]
         for r in rows
-        if r["aon_source"] not in NOT_ON_AON  # both sentinels (9qvq)
+        if r["aon_source"] not in NOT_ON_AON
         and os.path.exists(os.path.join(corpus_dir, r["code"], r["code"] + ".md"))
     ]
 

@@ -13,19 +13,22 @@ import argparse
 import collections
 import os
 import sys
+import traceback
 
 from pfsrd2.corpus_creatures import KINDS, book_meta, convert_book, review_kind, write_review
 from pfsrd2.source import write_source
 from universal.files import makedirs
+from universal.utils import error_line
 
 
-def convert(code, args):
-    """(review rows, failed blocks) for one book, its counts printed to stderr."""
+def convert(code, args, review):
+    """Failed blocks for one book; adds its review rows to `review` a kind at a
+    time, so a book that fails partway keeps the rows of the kinds it wrote."""
     meta = book_meta(code, args.corpus, args.data)
     slug = meta["slug"]
     if meta["record"]:
         write_source(makedirs(args.output, "sources"), meta["record"])
-    review, failed = [], 0
+    failed = 0
     for kind, spec in KINDS.items():
         out = os.path.join(args.output, spec.dir, slug)
         failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)
@@ -37,7 +40,7 @@ def convert(code, args):
         for rule, n in sorted(counts.items()):
             print(f"{code}\t{kind.lower()}\tfired\t{rule}\t{n}", file=sys.stderr)
         print(f"{code}\t{kind.lower()}\tfailed\t{len(failures)}", file=sys.stderr)
-    return review, failed
+    return failed
 
 
 def main():
@@ -58,13 +61,11 @@ def main():
     failed, review = 0, []
     for code in args.codes:
         try:
-            rows, n = convert(code, args)
+            failed += convert(code, args, review)
         except Exception as e:  # noqa: BLE001 - listed as BOOK FAIL; the run exits 1 (9qvq)
-            print(f"{code}\tbook\tBOOK FAIL\t{type(e).__name__}: {e}"[:300])
+            traceback.print_exc()
+            print(f"{code}\tbook\tBOOK FAIL\t{error_line(e)}"[:300])
             failed += 1
-            continue
-        review += rows
-        failed += n
     write_review(args.review, review)
     for kind, n in sorted(collections.Counter(review_kind(r["reason"]) for r in review).items()):
         print(f"review\t{kind}\t{n}", file=sys.stderr)
