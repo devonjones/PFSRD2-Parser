@@ -1,5 +1,7 @@
 """Unit tests for feat.py helper functions."""
 
+import glob
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -1123,46 +1125,24 @@ class TestFeatLinkPassAbilities:
 
 
 class TestDetectArchetypeLevel:
-    def test_detects_level_from_archlevel_file(self, tmp_path):
-        """Creates a fake ArchLevel file and verifies detection."""
-        base = tmp_path / "Feats.aspx.ID_364"
-        base.write_text("base file")
-        archlevel = tmp_path / "Feats.aspx.ID_364.ArchLevel_4"
-        archlevel.write_text("variant")
-        struct = {
-            "sections": [
-                {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 2}
-            ]
-        }
-        _detect_archetype_level(struct, str(base))
-        feat = find_feat(struct)
-        assert feat["archetype_level"] == 4
+    @pytest.mark.parametrize("html", ["", ".html"])
+    @pytest.mark.parametrize("levels", [[4], [8, 10, 18]])
+    def test_records_every_level(self, tmp_path, monkeypatch, html, levels):
+        found = glob.glob
+        monkeypatch.setattr(glob, "glob", lambda p: sorted(found(p)))  # "10" sorts before "8"
+        for level in levels:
+            (tmp_path / f"Feats.aspx.ID_364.ArchLevel_{level}{html}").write_text("")
+        (tmp_path / f"Feats.aspx.ID_36.ArchLevel_2{html}").write_text("")
+        feat = {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 2}
+        _detect_archetype_level({"sections": [feat]}, str(tmp_path / f"Feats.aspx.ID_364{html}"))
+        assert feat["archetype_level"] == levels[0]
+        assert feat["archetype_levels"] == levels
 
     def test_no_archlevel_file(self, tmp_path):
-        """No ArchLevel file means no archetype_level field."""
-        base = tmp_path / "Feats.aspx.ID_100"
-        base.write_text("base file")
-        struct = {
-            "sections": [
-                {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 1}
-            ]
-        }
-        _detect_archetype_level(struct, str(base))
-        feat = find_feat(struct)
+        feat = {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 1}
+        _detect_archetype_level({"sections": [feat]}, str(tmp_path / "Feats.aspx.ID_100"))
         assert "archetype_level" not in feat
-
-    def test_extracts_correct_level_number(self, tmp_path):
-        base = tmp_path / "Feats.aspx.ID_1499"
-        base.write_text("base")
-        archlevel = tmp_path / "Feats.aspx.ID_1499.ArchLevel_10"
-        archlevel.write_text("variant")
-        struct = {
-            "sections": [
-                {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 8}
-            ]
-        }
-        _detect_archetype_level(struct, str(base))
-        assert find_feat(struct)["archetype_level"] == 10
+        assert "archetype_levels" not in feat
 
 
 # --- _clean_feat_text ---

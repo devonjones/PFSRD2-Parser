@@ -347,16 +347,18 @@ def feat_extract_pass(struct):
 
 
 def _detect_archetype_level(struct, filename):
-    """If an ArchLevel variant file exists, set archetype_level on the feat."""
-    pattern = filename + ".ArchLevel_*"
-    matches = glob.glob(pattern)
-    if not matches:
-        return
-    # Extract the level number from the first match
-    m = re.search(r"\.ArchLevel_(\d+)$", matches[0])
-    if m:
+    """Record the levels this feat's ArchLevel variant pages give it.
+
+    Archetypes can offer one feat at different levels; archetype_level is the lowest.
+    """
+    levels = sorted(
+        int(re.search(r"\.ArchLevel_(\d+)(\.html)?$", path)[1])
+        for path in glob.glob(filename.removesuffix(".html") + ".ArchLevel_*")
+    )
+    if levels:
         feat = find_feat(struct)
-        feat["archetype_level"] = int(m.group(1))
+        feat["archetype_level"] = levels[0]
+        feat["archetype_levels"] = levels
 
 
 def _extract_action_type(feat):
