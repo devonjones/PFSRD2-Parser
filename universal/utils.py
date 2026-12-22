@@ -516,11 +516,11 @@ def extract_pfs_availability(bs):
     Removes the img (and its parent PFS link/span if empty after removal)
     from the soup.
 
-    Returns the availability string, or "Standard" if no PFS img found.
+    Returns the availability string, or None if no PFS img found.
     """
     pfs_img = bs.find("img", alt=lambda s: s and s.startswith("PFS"))
     if not pfs_img:
-        return "Standard"
+        return None
 
     availability = _pfs_availability(pfs_img)
 

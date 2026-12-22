@@ -54,6 +54,7 @@ from universal.utils import (
     clear_garbage,
     clear_tags,
     content_filter,
+    extract_pfs_availability,
     extract_pfs_note,
     get_text,
     handle_trait_value,
@@ -471,13 +472,7 @@ def _restructure_h1_title(main, h1):
         level_span.decompose()
 
     # Extract PFS status from img alt text
-    pfs_img = h1.find("img", alt=lambda s: s and s.startswith("PFS "))
-    pfs_status = "Standard"
-    if pfs_img:
-        pfs_alt = pfs_img.get("alt", "")
-        match = re.match(r"PFS\s+(\w+)", pfs_alt, re.IGNORECASE)
-        assert match, f"PFS img found but alt text doesn't match expected format: '{pfs_alt}'"
-        pfs_status = match.group(1).capitalize()
+    pfs_status = extract_pfs_availability(h1) or "Not listed"
 
     # Resolve the item name and set it as h1 text
     name = _resolve_item_name(h1)
@@ -625,7 +620,7 @@ def restructure_equipment_v2_pass(details, equipment_type):
     raw_name = first.get("name", "")
 
     # Parse metadata prefix
-    meta_match = re.match(r"__EQ_META:(\w+):(-?\d+)__\s*(.*)", raw_name)
+    meta_match = re.match(r"__EQ_META:([\w ]+):(-?\d+)__\s*(.*)", raw_name)
     if not meta_match:
         raise AssertionError(f"Missing __EQ_META__ prefix in section name. Raw: '{raw_name}'")
 
@@ -827,7 +822,7 @@ def restructure_equipment_pass(details, equipment_type):
     name = details["name"]
     text = details["text"]
     level = details["level"]  # Level field (0 if not specified)
-    pfs = details["pfs"]  # PFS field (Standard, Limited, or Restricted)
+    pfs = details["pfs"]  # PFS field (Standard, Limited, Restricted, or Not listed)
 
     # Build stat block section
     sb = {

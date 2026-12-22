@@ -1,5 +1,6 @@
 """Unit tests for creatures.py helper functions."""
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
@@ -16,10 +17,12 @@ from pfsrd2.creatures import (
     action_glyph_pass,
     process_defense,
     process_items,
+    restructure_creature_pass,
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
 )
+from pfsrd2.schema import get_schema
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _CREATURE,
     _options,
@@ -840,3 +843,23 @@ class TestProcessItems:
     def test_unbalanced_parens_fail_loudly(self, html):
         with pytest.raises(AssertionError, match="unbalanced parentheses"):
             process_items(["Items", html, None, None])
+
+
+def _restructured(*icons):
+    details = [{"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []}]
+    for icon in (*icons, None):
+        img = f'<a href="PFS.aspx"><img alt="PFS {icon}"/></a>' if icon else ""
+        details.append({"name": "S", "type": "section", "text": f"{img}Body.", "sections": []})
+    return restructure_creature_pass(details, "creature", "legacy")
+
+
+@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+def test_pfs_from_the_icon_fits_the_schema(icon):
+    pfs = _restructured(icon)["pfs"]
+    assert pfs["availability"] == (icon or "Not listed")
+    jsonschema.validate(pfs, get_schema("creature.schema.json")["definitions"]["pfs"])
+
+
+def test_two_pfs_icons_fail():
+    with pytest.raises(AssertionError, match="More than one PFS icon"):
+        _restructured("Standard", "Limited")

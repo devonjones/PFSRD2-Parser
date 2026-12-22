@@ -825,17 +825,17 @@ def restructure_creature_pass(details, subtype, edition):
     del sb["subname"]
 
     # Extract PFS availability from img in section text
-    # Collect availability across all sections (first non-Standard wins)
-    pfs = "Standard"
+    icons = []
     for obj in rest:
         _mark_family_section(obj)
         if "text" in obj:
             bs = BeautifulSoup(obj["text"], "html.parser")
             availability = extract_pfs_availability(bs)
-            if availability != "Standard":
-                pfs = availability
+            if availability:
+                icons.append(availability)
             obj["text"] = str(bs)
-    top["pfs"] = pfs
+    assert len(icons) < 2, f"More than one PFS icon on the page: {icons}"
+    top["pfs"] = icons[0] if icons else "Not listed"
 
     # Extract PFS Note (only one section should have it)
     for obj in rest:

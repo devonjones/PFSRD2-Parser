@@ -2,6 +2,7 @@
 
 import os
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
@@ -13,6 +14,7 @@ from pfsrd2.equipment import (
     _strip_equipment_nav,
     restructure_equipment_v2_pass,
 )
+from pfsrd2.schema import get_schema
 from universal.universal import edition_from_alternate_link
 from universal.utils import (
     extract_modifier,
@@ -318,7 +320,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Dagger" in h1.get_text()
-        assert "__EQ_META:Standard:0__" in h1.get_text()
+        assert "__EQ_META:Not listed:0__" in h1.get_text()
 
     def test_plain_text_name_in_h1(self):
         html = """<div id="main">
@@ -329,7 +331,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Ring of Truth" in h1.get_text()
-        assert "__EQ_META:Standard:10__" in h1.get_text()
+        assert "__EQ_META:Not listed:10__" in h1.get_text()
 
     def test_level_inside_h1(self):
         html = """<div id="main">
@@ -339,7 +341,7 @@ class TestRestructureH1Title:
         main = soup.find(id="main")
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
-        assert "__EQ_META:Standard:8__" in h1.get_text()
+        assert "__EQ_META:Not listed:8__" in h1.get_text()
 
     def test_vehicle_level_span(self):
         html = """<div id="main">
@@ -350,7 +352,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Raft" in h1.get_text()
-        assert "__EQ_META:Standard:12__" in h1.get_text()
+        assert "__EQ_META:Not listed:12__" in h1.get_text()
 
     def test_negative_level(self):
         html = """<div id="main">
@@ -360,7 +362,7 @@ class TestRestructureH1Title:
         main = soup.find(id="main")
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
-        assert "__EQ_META:Standard:-1__" in h1.get_text()
+        assert "__EQ_META:Not listed:-1__" in h1.get_text()
 
     def test_pfs_limited(self):
         html = """<div id="main">
@@ -453,9 +455,9 @@ class TestRemoveEmptyLinks:
 # extract_pfs_availability
 # ---------------------------------------------------------------------------
 class TestExtractPfsAvailability:
-    def test_no_img_returns_standard(self):
+    def test_no_img_returns_none(self):
         bs = BeautifulSoup("<b>Source</b> Core", "html.parser")
-        assert extract_pfs_availability(bs) == "Standard"
+        assert extract_pfs_availability(bs) is None
 
     def test_extracts_standard(self):
         bs = BeautifulSoup('<img alt="PFS Standard" src="x.png"/>', "html.parser")
@@ -627,6 +629,22 @@ class TestRestructureEquipmentV2Pass:
         assert struct["name"] == "Raft"
         sb = struct["sections"][0]
         assert sb["level"] == -1
+
+    @pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+    def test_pfs_from_the_h1_icon_fits_the_schema(self, icon):
+        img = f'<a href="PFS.aspx"><span><img alt="PFS {icon}"/></span></a>' if icon else ""
+        soup = BeautifulSoup(
+            f'<div id="main"><h1 class="title">{img}<a href="V.aspx?ID=1">Raft</a></h1></div>',
+            "html.parser",
+        )
+        h1 = soup.h1
+        _restructure_h1_title(soup.div, h1)
+        detail = {"type": "section", "name": h1.get_text(), "text": "", "sections": []}
+        struct = restructure_equipment_v2_pass([detail], "vehicle")
+        assert (struct["name"], struct["pfs"]) == ("Raft", icon or "Not listed")
+        normalize_pfs_to_object(struct)
+        pfs = get_schema("equipment.schema.json")["definitions"]["pfs"]
+        jsonschema.validate(struct["pfs"], pfs)
 
     def test_missing_meta_prefix_asserts(self):
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]
