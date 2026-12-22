@@ -520,24 +520,22 @@ def test_the_bin_script_lists_a_failing_book_and_converts_the_others(tmp_path, m
     assert (tmp_path / "out" / "monsters" / "bestiary" / "mire_lurker.json").exists()
 
 
-def test_the_bin_script_keeps_the_review_rows_of_a_book_that_fails_partway(
-    tmp_path, monkeypatch, capsys
-):
+def test_the_bin_script_keeps_a_partly_failed_books_rows_and_goes_on(tmp_path, monkeypatch, capsys):
     record = {"game-obj": "Sources", "name": "Battlecry!"}
     meta = {"slug": "battlecry", "record": record}
     row = {"book": "PZO99999", "page": 3, "name": "Mire Lurker", "reason": "base unresolved"}
 
     def convert_book(code, corpus, data, out, kind):
-        if kind == "HAZARD":
+        if code == "PZO99999" and kind == "HAZARD":
             raise ValueError("hazard\nparse")
-        return [], {}, [row]
+        return [], {}, [{**row, "book": code}]
 
     monkeypatch.setattr(cc, "book_meta", lambda code, corpus, data: meta)
     monkeypatch.setattr(cc, "convert_book", convert_book)
     script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
     review = tmp_path / "review.tsv"
     argv = ["pf2_corpus_creatures", "-o", str(tmp_path), "--data", "unused", "--review"]
-    monkeypatch.setattr(sys, "argv", [*argv, str(review), "PZO99999"])
+    monkeypatch.setattr(sys, "argv", [*argv, str(review), "PZO99999", "PZO99998"])
 
     with pytest.raises(SystemExit) as done:
         runpy.run_path(script, run_name="__main__")
@@ -546,7 +544,7 @@ def test_the_bin_script_keeps_the_review_rows_of_a_book_that_fails_partway(
     out, err = capsys.readouterr()
     assert "PZO99999\tbook\tBOOK FAIL\tValueError: hazard parse\n" in out
     assert "Traceback" in err
-    (kept,) = list(csv.DictReader(review.open(), delimiter="\t"))
-    assert (kept["kind"], kept["name"]) == ("creature", "Mire Lurker")
-    (source,) = (tmp_path / "sources").iterdir()  # the book not on AoN gets its record
+    kept = [(r["book"], r["kind"]) for r in csv.DictReader(review.open(), delimiter="\t")]
+    assert kept == [("PZO99999", "creature"), ("PZO99998", "creature"), ("PZO99998", "hazard")]
+    (source,) = (tmp_path / "sources").iterdir()
     assert json.loads(source.read_text()) == record

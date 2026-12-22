@@ -23,7 +23,7 @@ from universal.utils import error_line
 
 def convert(code, args, review):
     """Failed blocks for one book; adds its review rows to `review` a kind at a
-    time, so a book that fails partway keeps the rows of the kinds it wrote."""
+    time, so a book that fails partway keeps the rows of the kinds it finished."""
     meta = book_meta(code, args.corpus, args.data)
     slug = meta["slug"]
     if meta["record"]:

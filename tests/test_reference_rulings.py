@@ -511,7 +511,7 @@ def test_generate_lists_a_failing_book_and_keeps_the_others(tmp_path, monkeypatc
         return _book_meta(code, corpus_dir, data_dir)
 
     records, summary = tr.generate(str(tmp_path), "unused", [], {"entries": []}, meta)
-    assert [r["base"].get("game-id") for r in records] == ["a" * 32]  # PZO99999 still lands
+    assert [r["base"].get("game-id") for r in records] == ["a" * 32]
     assert summary["failed_books"] == [
         ["PZO99998", "AssertionError: PZO99998: 0 section 15 notices"]
     ]
@@ -593,5 +593,10 @@ def test_the_bin_script_keeps_a_failed_books_records_and_exits_1(tmp_path, monke
 
     code, after = _run_bin(tmp_path, monkeypatch, meta)
     assert code == 1
-    assert "BOOK FAIL\tPZO99998\tAssertionError" in capsys.readouterr().err
-    assert sorted(after.splitlines()) == sorted(clean.splitlines())  # PZO99998's are kept
+    err = capsys.readouterr().err
+    assert "BOOK FAIL\tPZO99998\tAssertionError" in err
+    assert '"records_carried_forward": 1' in err
+    assert after == clean
+
+    (tmp_path / "data" / "templated_references" / "wave0.jsonl").write_text('{"cut')
+    assert _run_bin(tmp_path, monkeypatch, _book_meta) == (0, clean)  # a clean run never reads it
