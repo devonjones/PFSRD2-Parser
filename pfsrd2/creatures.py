@@ -1555,6 +1555,9 @@ def process_skills(section):
     skills = []
     for part in parts:
         children = list(BeautifulSoup(part, "html.parser").children)
+        # an empty entry: a stray comma, or the next field run on ("...,
+        # Stealth +12, **Str** +2", Orphne PZO12015, a corpus defect)
+        assert children, f"empty skill entry in: {section[1]!r}"
         a = children.pop(0)
         if a.name == "a":
             name, link = extract_link(a)

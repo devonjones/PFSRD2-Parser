@@ -30,3 +30,12 @@ def test_a_versatile_pair_printed_as_a_list_is_one_trait():
         "**Melee** [one-action] fetch weapon +41 (agile, versatile B, P), **Damage** 4d8 slashing"
     )
     assert '<a href="Traits.aspx?ID=3">versatile B or P</a>)' in html
+
+
+def test_an_empty_skill_entry_fails_with_the_line():
+    import pytest
+
+    from pfsrd2.creatures import process_skills
+
+    with pytest.raises(AssertionError, match="empty skill entry"):
+        process_skills(("Skills", '<a game-obj="Skills" aonid="16">Stealth</a> +12, ', None, None))
