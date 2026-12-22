@@ -17,6 +17,8 @@ from collections import Counter
 import cv2
 import numpy as np
 
+from pfsrd2.blog_crawl import exclusive, sidecars
+
 ORIGINAL_SIZE = (640, 700)  # longest side in pixels, most features kept
 BLOG_SIZE = (1200, 2000)
 CANDIDATES = 25  # originals verified per blog image
@@ -66,37 +68,39 @@ def gray(path):
 
 
 def features(image, size):
-    """(points, RootSIFT descriptors, (height, width)) of a grey image, scaled down to size."""
+    """(points, RootSIFT descriptors, (height, width, scale)) of a grey image, scaled down
+    to size. Points, height and width are of the scaled image."""
     side, count = size
-    scale = side / max(image.shape)
+    scale = min(1, side / max(image.shape))
     if scale < 1:
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     keypoints, descriptors = cv2.SIFT_create(count).detectAndCompute(image, None)
-    if descriptors is None:
-        return np.zeros((0, 2), np.float32), np.zeros((0, 128), np.float32), image.shape
+    frame = (*image.shape, scale)
+    if not keypoints:
+        return np.zeros((0, 2), np.float32), np.zeros((0, 128), np.float32), frame
     points = np.float32([k.pt for k in keypoints[:count]])
     descriptors = descriptors[:count]
     descriptors = np.sqrt(descriptors / np.maximum(descriptors.sum(1, keepdims=True), 1e-6))
-    return points, descriptors.astype(np.float32), image.shape
+    return points, descriptors.astype(np.float32), frame
 
 
 class Index:
     """The originals' features in one matrix."""
 
-    def __init__(self, names, points, descriptors, shapes, starts):
+    def __init__(self, names, points, descriptors, frames, starts):
         self.names, self.points, self.descriptors = names, points, descriptors
-        self.shapes, self.starts = shapes, starts
+        self.frames, self.starts = frames, starts
         self.owner = np.repeat(np.arange(len(names)), np.diff(starts))
 
     @classmethod
     def build(cls, names, found):
-        points, descriptors, shapes = zip(*found, strict=True)
+        points, descriptors, frames = zip(*found, strict=True)
         starts = np.cumsum([0, *(len(p) for p in points)])
-        return cls(names, np.vstack(points), np.vstack(descriptors), shapes, starts)
+        return cls(names, np.vstack(points), np.vstack(descriptors), frames, starts)
 
     def original(self, n):
         part = slice(self.starts[n], self.starts[n + 1])
-        return self.points[part], self.descriptors[part], self.shapes[n]
+        return self.points[part], self.descriptors[part], self.frames[n]
 
     def candidates(self, descriptors):
         """Originals owning the most of the 3 nearest neighbours of each blog feature."""
@@ -126,9 +130,7 @@ class Index:
 
 def verify(original, blog):
     """How the original sits in the blog image, or None if no transform fits."""
-    points, descriptors, shape = original
-    if len(points) < MIN_INLIERS:
-        return None
+    points, descriptors, frame = original
     similarity = descriptors @ blog[1].T
     rows = np.arange(len(similarity))[:, None]
     top = np.argpartition(-similarity, 1, axis=1)[:, :2]
@@ -148,7 +150,9 @@ def verify(original, blog):
     scale = float(np.hypot(transform[0, 0], transform[0, 1]))
     if inliers < MIN_INLIERS or not 0.03 < scale < 30:
         return None
-    original_part, blog_part = coverage(transform, shape, blog[2])
+    original_part, blog_part = coverage(transform, frame, blog[2])
+    transform[:, :2] *= frame[2]  # from the scaled images to the files' own pixels
+    transform /= blog[2][2]
     return {
         "inliers": inliers,
         "matched": int(good.sum()),
@@ -158,12 +162,12 @@ def verify(original, blog):
     }
 
 
-def coverage(transform, original_shape, blog_shape):
+def coverage(transform, original_frame, blog_frame):
     """(share of the original inside the blog image, share of the blog image it covers)."""
-    h, w = original_shape
+    h, w, _ = original_frame
     corners = np.float32([[[0, 0], [w, 0], [w, h], [0, h]]])
     placed = cv2.transform(corners, transform)[0]
-    h, w = blog_shape
+    h, w, _ = blog_frame
     frame = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
     area, _ = cv2.intersectConvexConvex(placed, frame)
     return round(area / cv2.contourArea(placed), 3), round(area / (h * w), 3)
@@ -174,9 +178,9 @@ _index = None  # each worker's own, over one shared copy of the descriptors
 
 def _load_index(path, *rest):
     global _index
-    names, points, shapes, starts = rest
+    names, points, frames, starts = rest
     cv2.setNumThreads(1)
-    _index = Index(names, points, np.load(path, mmap_mode="r"), shapes, starts)
+    _index = Index(names, points, np.load(path, mmap_mode="r"), frames, starts)
 
 
 def _original_features(path):
@@ -188,25 +192,41 @@ def _match_file(item):
     return sha256, _index.match(features(gray(path), BLOG_SIZE))
 
 
-def run(blog, images_dir, out_path, workers, log=print):
-    """Match {sha256: path} against the originals under images_dir, appending one JSON
-    line per blog image to out_path. Images already there are skipped."""
-    done = set()
-    if os.path.exists(out_path):
-        with open(out_path) as fp:
-            done = {json.loads(line)["sha256"] for line in fp}
-    todo = sorted((sha, path) for sha, path in blog.items() if sha not in done)
+def run(data_dir, images_dir, out_path, workers, limit=None, log=print):
+    """bin/pf2_blog_match: match every sidecar's image, once per sha256, against the
+    originals under images_dir, appending one JSON line per image to out_path. Images
+    already there are skipped. Returns how many are left, which only limit makes nonzero."""
+    blog = {
+        s["sha256"]: os.path.join(os.path.dirname(path), s["image"])
+        for path, s in sidecars(data_dir)
+    }
+    assert blog, f"no blog_images sidecars under {data_dir}"
     names = originals(images_dir)
     assert names, f"no originals under {images_dir}"
+    with exclusive(out_path):
+        done = set()
+        if os.path.exists(out_path):
+            with open(out_path) as fp:
+                done = {json.loads(line)["sha256"] for line in fp}
+        left = sorted(blog.keys() - done)
+        todo = [(sha256, blog[sha256]) for sha256 in left[:limit]]
+        log(
+            f"{len(names)} originals, {len(blog)} blog images, {len(done)} done, {len(todo)} to match"
+        )
+        if todo:
+            _match_all(todo, images_dir, names, out_path, workers, log)
+    return len(left) - len(todo)
+
+
+def _match_all(todo, images_dir, names, out_path, workers, log):
     # not fork: it can deadlock once OpenCV or numpy has started threads
     context = multiprocessing.get_context("forkserver")
     with context.Pool(workers, cv2.setNumThreads, (1,)) as pool:
         paths = [os.path.join(images_dir, n) for n in names]
         index = Index.build(names, pool.map(_original_features, paths, 16))
-    log(f"{len(names)} originals, {len(todo)} blog images to match, {len(done)} done")
     shared = f"{out_path}.descriptors.npy"
     np.save(shared, index.descriptors)
-    args = (shared, names, index.points, index.shapes, index.starts)
+    args = (shared, names, index.points, index.frames, index.starts)
     with context.Pool(workers, _load_index, args) as pool, open(out_path, "a") as fp:
         for n, (sha256, matches) in enumerate(pool.imap_unordered(_match_file, todo), 1):
             fp.write(json.dumps({"sha256": sha256, "matches": matches}) + "\n")

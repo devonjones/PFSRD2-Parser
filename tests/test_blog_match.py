@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -6,6 +7,7 @@ cv2 = pytest.importorskip("cv2")
 np = pytest.importorskip("numpy")
 
 from pfsrd2 import blog_match  # noqa: E402
+from pfsrd2.blog_crawl import exclusive  # noqa: E402
 from pfsrd2.blog_match import BLOG_SIZE, ORIGINAL_SIZE, Index, features  # noqa: E402
 
 
@@ -40,6 +42,16 @@ def test_a_rescaled_crop_finds_its_original_and_records_the_transform(index):
     assert match["blog_covered"] == pytest.approx(1, abs=0.02)
 
 
+def test_the_transform_is_in_the_files_own_pixels():
+    big = cv2.resize(_art(1), (1600, 1600))  # larger than ORIGINAL_SIZE
+    page = np.full((3000, 3000), 255, np.uint8)  # larger than BLOG_SIZE
+    page[500:2100, 900:2500] = big
+    (match,) = _match(Index.build(["b"], [features(big, ORIGINAL_SIZE)]), page)
+    (a, _, x), (_, d, y) = match["transform"]
+    assert [a, d] == pytest.approx([1, 1], abs=0.02)
+    assert [x, y] == pytest.approx([900, 500], abs=10)
+
+
 def test_a_composite_finds_every_original(index):
     page = _art(99, 1200)
     page[100:500, 100:500] = _art(0)
@@ -54,6 +66,54 @@ def test_unrelated_art_and_a_blank_image_match_nothing(index, image):
     assert _match(index, image) == []
 
 
+def test_a_featureless_original_and_a_one_feature_blog_image_match_nothing(index):
+    blank = features(np.full((300, 300), 255, np.uint8), ORIGINAL_SIZE)
+    art = features(_art(1), ORIGINAL_SIZE)
+    (match,) = _match(Index.build(["blank", "b"], [blank, art]), _art(1))
+    assert match["original"] == "b"
+    assert blog_match.verify(blank, art) is None
+    points, descriptors, frame = art
+    assert index.match((points[:1], descriptors[:1], frame)) == []
+
+
+def test_candidates_are_found_in_every_block(index, monkeypatch):
+    monkeypatch.setattr(blog_match, "_CHUNK", 500)
+    monkeypatch.setattr(blog_match, "CANDIDATES", 1)
+    assert [index.candidates(features(_art(n), BLOG_SIZE)[1]) for n in range(6)] == [
+        [n] for n in range(6)
+    ]
+
+
+def _pair(place, copies=1, source=lambda p: p):
+    """verify() on 30 made-up features, each put in the blog image at place(point)
+    and in the original at source(point)."""
+    rng = np.random.default_rng(3)
+    points = rng.uniform(0, 400, (30, 2)).astype(np.float32)
+    descriptors = rng.random((30, 128), np.float32) ** 4
+    descriptors /= np.linalg.norm(descriptors, axis=1, keepdims=True)
+    there = np.float32([place(p) for p in points])
+    points = np.float32([source(p) for p in points])
+    noisy = descriptors + rng.normal(0, 0.005, (copies, 30, 128)).astype(np.float32)
+    noisy /= np.linalg.norm(noisy, axis=2, keepdims=True)
+    blog = np.vstack([there + 50 * n for n in range(copies)]), noisy.reshape(-1, 128)
+    return blog_match.verify((points, descriptors, (400, 400, 1)), (*blog, (400, 400, 1)))
+
+
+def test_verify_needs_distinct_points_clear_matches_and_a_sane_scale():
+    assert _pair(lambda p: p)["inliers"] == 30
+    assert _pair(lambda p: p, copies=2) is None  # every feature has two equal matches
+    assert _pair(lambda p: (200, 200)) is None
+    assert _pair(lambda p: p, source=lambda p: (200, 200)) is None
+    two = lambda p: (100 if p[0] < 200 else 300, 100)  # noqa: E731
+    assert _pair(two, source=two) is None  # any two points fit some transform
+    assert _pair(lambda p: p * 50) is None
+
+
+def test_sixteen_bit_images_are_read_as_eight(tmp_path):
+    cv2.imwrite(str(tmp_path / "a.png"), np.full((4, 4), 65535, np.uint16))
+    assert blog_match.gray(str(tmp_path / "a.png")).tolist() == [[255] * 4] * 4
+
+
 def test_transparency_is_flattened_onto_white(tmp_path):
     image = np.zeros((4, 4, 4), np.uint8)
     image[0, 0] = (0, 0, 0, 255)
@@ -62,20 +122,48 @@ def test_transparency_is_flattened_onto_white(tmp_path):
     assert flat[0, 0] == 0 and flat[1, 1] == 255
 
 
-def test_run_skips_icons_and_logos_and_resumes(tmp_path):
-    images, out = tmp_path / "Images", tmp_path / "matches.jsonl"
+@pytest.fixture
+def folders(tmp_path):
+    """(data_dir, images_dir, out_path) with one original, a, and blog images x (a) and y (not)."""
+    images, blog = tmp_path / "Images", tmp_path / "data" / "blog_images" / "2024" / "post"
     for name in ("Monsters/a.png", "Monsters/Sidebar_a.png", "Logos/a.png"):
         (images / name).parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(images / name), _art(0))
-    cv2.imwrite(str(tmp_path / "x.png"), _art(0))
-    cv2.imwrite(str(tmp_path / "y.png"), _art(9))
-    blog = {"x": str(tmp_path / "x.png")}
-    blog_match.run(blog, str(images), str(out), 1, log=lambda m: None)
-    blog["x"] = "gone"  # already matched, so not read again
-    blog["y"] = str(tmp_path / "y.png")
-    blog_match.run(blog, str(images), str(out), 1, log=lambda m: None)
-    lines = [json.loads(line) for line in out.read_text().splitlines()]
+    blog.mkdir(parents=True)
+    for sha256, seed in (("x", 0), ("y", 9)):
+        cv2.imwrite(str(blog / f"{sha256}.png"), _art(seed))
+        for copy in "12":  # two posts can show one image
+            sidecar = {"sha256": sha256, "image": f"{sha256}.png"}
+            (blog / f"{sha256}{copy}.json").write_text(json.dumps(sidecar))
+    return str(tmp_path / "data"), str(images), str(tmp_path / "matches.jsonl")
+
+
+def _run(folders, **kwargs):
+    return blog_match.run(*folders, 1, log=lambda m: None, **kwargs)
+
+
+def test_run_skips_icons_and_logos_and_resumes(folders):
+    assert _run(folders, limit=1) == 1
+    os.remove(os.path.join(folders[0], "blog_images/2024/post/x.png"))  # done: not read again
+    assert _run(folders) == 0
+    assert _run(folders) == 0
+    with open(folders[2]) as fp:
+        lines = [json.loads(line) for line in fp]
     assert [(r["sha256"], [m["original"] for m in r["matches"]]) for r in lines] == [
         ("x", ["Monsters/a.png"]),
         ("y", []),
     ]
+    assert not os.path.exists(folders[2] + ".descriptors.npy")
+
+
+def test_run_refuses_a_second_run_on_the_same_output(folders):
+    with exclusive(folders[2]), pytest.raises(SystemExit, match="another run holds"):
+        _run(folders)
+
+
+@pytest.mark.parametrize("which, message", [(0, "no blog_images sidecars"), (1, "no originals")])
+def test_run_needs_both_sides(folders, tmp_path, which, message):
+    broken = list(folders)
+    broken[which] = str(tmp_path / "empty")
+    with pytest.raises(AssertionError, match=message):
+        _run(broken)
