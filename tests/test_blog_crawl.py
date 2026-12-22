@@ -111,7 +111,7 @@ def test_nested_component_assets_and_inline_rich_text_images_are_body_images():
 
 def test_a_second_crawl_of_the_same_directory_refuses_to_start(tmp_path):
     def nested_crawl(url):
-        with pytest.raises(SystemExit, match="another crawl"):
+        with pytest.raises(SystemExit, match="another run"):
             crawl(["b"], str(tmp_path), fetch=None, sleep=None, log=lambda *_: None)
         return _page(_post("a"))
 

@@ -77,10 +77,10 @@ def _linked(element):
 def images(body):
     """[{era, role, url, alt, name}] in page order: the thumbnail (role header),
     then body images: legacy <img> tags, Kontent component assets (nested
-    components included), inline rich-text images. Video assets are left out;
+    components included), inline rich-text images. Assets that aren't images (video) are left out;
     name is the Kontent asset's, None for the other two."""
     elements = body["article"]["elements"]
-    out = _assets("header", elements.get("thumbnail", {}).get("value", []))
+    out = _assets("header", elements["thumbnail"]["value"])
     out += [
         {"era": "legacy", "role": "body", "url": url, "alt": alt, "name": None}
         for url, alt in _legacy_images(elements.get("legacy_content", {}).get("value", ""))
@@ -89,21 +89,23 @@ def images(body):
         for element in component["elements"].values():
             if element["type"] == "asset":
                 out += _assets("body", element["value"])
-    out += [_asset("body", i) for i in elements.get("content", {}).get("images", {}).values()]
+    out += [
+        _asset("body", i, name=None) for i in elements.get("content", {}).get("images", {}).values()
+    ]
     return out
 
 
 def _assets(role, assets):
-    return [_asset(role, a) for a in assets if a["type"].startswith("image/")]
+    return [_asset(role, a, a["name"]) for a in assets if a["type"].startswith("image/")]
 
 
-def _asset(role, asset):
+def _asset(role, asset, name):
     return {
         "era": "kontent",
         "role": role,
         "url": asset["url"],
         "alt": asset.get("description"),
-        "name": asset.get("name"),
+        "name": name,
     }
 
 
@@ -175,9 +177,13 @@ def file_for(slug):
     return urllib.parse.quote(slug, safe="") + ".json"
 
 
-def fetch(url):
+def open_url(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    return urllib.request.urlopen(request, timeout=60)
+
+
+def fetch(url):
+    with open_url(url) as response:
         return response.read().decode("utf-8", errors="replace")
 
 
@@ -194,7 +200,7 @@ def exclusive(state_path):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released when the process dies
         except BlockingIOError:
-            raise SystemExit(f"another crawl holds {state_path}.lock") from None
+            raise SystemExit(f"another run holds {state_path}.lock") from None
         yield
 
 
@@ -232,13 +238,17 @@ def _crawl(slugs, out_dir, fetch, sleep, log):
     return state
 
 
-def sidecar_slugs(data_dir):
-    """Post slugs named by pass-1 blog_images sidecars."""
-    slugs = set()
-    for path in glob.glob(os.path.join(data_dir, "blog_images", "**", "*.json"), recursive=True):
+def sidecars(data_dir):
+    """(path, sidecar) for every blog image sidecar."""
+    pattern = os.path.join(glob.escape(data_dir), "blog_images", "**", "*.json")
+    for path in sorted(glob.glob(pattern, recursive=True)):
         with open(path) as fp:
-            slugs.add(json.load(fp)["provenance"]["post_slug"])
-    return slugs
+            yield path, json.load(fp)
+
+
+def sidecar_slugs(data_dir):
+    """Post slugs named by blog_images sidecars."""
+    return {s["provenance"]["post_slug"] for _, s in sidecars(data_dir)}
 
 
 def run(data_dir, out_dir, crawl=crawl, log=print):

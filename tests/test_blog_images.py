@@ -1,10 +1,12 @@
 """blog_images on invented posts and urls; nothing touches the network."""
 
 import hashlib
+import http.client
 import json
 import os
 import urllib.error
 
+import jsonschema
 import pytest
 
 from pfsrd2 import blog_images
@@ -24,6 +26,7 @@ A, B, C = (f"https://cdn.paizo.com/image/content/{n}.jpg" for n in "abc")
         ("https://cdn.paizo.com/image/content/Riding%20Horse.jpg", A[:-5] + "Riding%20Horse.jpg"),
         ("https://assets.example:443/x/Wyrm.png", "https://assets.example/x/Wyrm.png"),
         ("https://notpaizo.com/a.jpg", "https://notpaizo.com/a.jpg"),
+        ("https://cdnpaizo.com/a.jpg", "https://cdnpaizo.com/a.jpg"),
     ],
 )
 def test_canonical_gives_one_spelling_per_image(url, expected):
@@ -51,14 +54,18 @@ def _fetcher(answers, calls):
 
 
 def test_download_stores_images_and_a_rerun_retries_only_failures(tmp_path):
-    out, calls, naps = str(tmp_path / "store"), [], []
-    answers = {A: (b"same", "image/jpeg"), B: (b"same", "image/jpeg"), C: TimeoutError("slow")}
+    out, calls, naps = str(tmp_path), [], []
+    answers = {
+        A: (b"same", "image/jpeg"),
+        B: (b"same", "image/jpeg"),
+        C: http.client.IncompleteRead(b""),
+    }
     state = download([A, B, C], out, _fetcher(answers, calls), naps.append, lambda m: None)
     assert naps == [blog_images.DELAY] * 2
     assert state[A]["file"] == state[B]["file"]  # same bytes, one file
     with open(os.path.join(out, state[A]["file"]), "rb") as fp:
         assert fp.read() == b"same"
-    assert state[C]["status"].startswith("network: TimeoutError")
+    assert state[C]["status"].startswith("network: IncompleteRead")
 
     calls.clear()
     answers[C] = (b"new", "image/png")
@@ -76,26 +83,36 @@ def test_a_reply_that_is_not_an_image_is_recorded_and_not_stored(tmp_path, answe
     assert not [n for n in os.listdir(tmp_path) if not n.startswith("state.json")]
 
 
-def test_failures_in_a_row_stop_the_run_but_missing_images_do_not(tmp_path):
-    urls = [f"{A}{n}" for n in range(blog_images.MAX_FAILURES + 5)]
-    quiet = {"sleep": lambda s: None, "log": lambda m: None}
-    for n, answer in enumerate((_http_error(404), (b"x", "video/mp4"))):
-        calls = []
-        download(
-            urls, str(tmp_path / str(n)), _fetcher(dict.fromkeys(urls, answer), calls), **quiet
-        )
-        assert calls == urls
+QUIET = {"sleep": lambda s: None, "log": lambda m: None}
+URLS = [f"{A}{n:02}" for n in range(3 * blog_images.MAX_FAILURES)]
+
+
+def test_failures_in_a_row_stop_the_run_with_every_outcome_saved(tmp_path):
     calls = []
+    fetch = _fetcher(dict.fromkeys(URLS, _http_error(403)), calls)
     with pytest.raises(SystemExit):
-        fetch = _fetcher(dict.fromkeys(urls, _http_error(403)), calls)
-        download(urls, str(tmp_path / "403"), fetch, **quiet)
-    assert calls == urls[: blog_images.MAX_FAILURES]
+        download(URLS, str(tmp_path), fetch, **QUIET)
+    assert calls == URLS[: blog_images.MAX_FAILURES]
+    assert set(json.loads((tmp_path / "state.json").read_text())) == set(calls)
+
+
+@pytest.mark.parametrize(
+    "answer", [(b"x", "image/png"), (b"x", "video/mp4"), _http_error(404), _http_error(410)]
+)
+def test_any_real_answer_restarts_the_count_of_failures(tmp_path, answer):
+    calls = []
+    answers = dict.fromkeys(URLS, _http_error(403))
+    for url in URLS[blog_images.MAX_FAILURES - 1 :: blog_images.MAX_FAILURES]:
+        answers[url] = answer
+    download(URLS, str(tmp_path), _fetcher(answers, calls), **QUIET)
+    assert calls == URLS
 
 
 def _post(slug, *urls):
     """A saved post whose legacy body shows urls."""
     elements = {
         "legacy_content": {"value": "".join(f'<img src="{u}" alt="a wyrm">' for u in urls)},
+        "thumbnail": {"value": []},
         "post_date": {"value": "2009-07-21T07:00:00Z"},
         "tags": {"value": [{"codename": "art", "name": "Art"}]},
         "author": {"value": ["jane"]},
@@ -131,15 +148,14 @@ def _save(blog, *posts):
 
 
 def _store(store, **files):
-    """Download outcomes: {url name: bytes, or None for a failure}."""
+    """The state after downloading {url name: bytes, or None for a failure}."""
     answers = {
         f"https://cdn.paizo.com/image/content/{n}.jpg": (
             _http_error(404) if data is None else (data, "image/jpeg")
         )
         for n, data in files.items()
     }
-    quiet = {"sleep": lambda s: None, "log": lambda m: None}
-    download(list(answers), str(store), _fetcher(answers, []), **quiet)
+    return download(list(answers), str(store), _fetcher(answers, []), **QUIET)
 
 
 def _written(data):
@@ -154,8 +170,8 @@ def test_write_sidecars_covers_each_post_that_shows_an_image(tree):
     data, blog, store = tree
     # p already has A; q shows A (held by p) and B (downloaded); C failed to download
     _save(blog, _post("p", A), _post("q", A.replace("cdn", "static1"), B, B, C))
-    _store(store, b=b"new", c=None)
-    assert write_sidecars(str(data), str(blog), str(store), log=lambda m: None) == 2
+    state = _store(store, b=b"new", c=None)
+    assert write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None) == 2
     written = _written(data)
     assert set(written) == {"2009/q/a.jpg.json", "2009/q/b.jpg.json"}
     assert (data / "blog_images/2009/q/a.jpg").read_bytes() == b"held"
@@ -176,7 +192,7 @@ def test_write_sidecars_covers_each_post_that_shows_an_image(tree):
         "image_role": "body",
         "alt": "a wyrm",
     }
-    assert write_sidecars(str(data), str(blog), str(store), log=lambda m: None) == 0
+    assert write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None) == 0
 
 
 def test_a_kontent_image_keeps_its_asset_name_and_description(tree):
@@ -185,8 +201,8 @@ def test_a_kontent_image_keeps_its_asset_name_and_description(tree):
     asset = {"type": "image/jpeg", "url": B, "name": "Wyrm.jpg", "description": "Art by Jane"}
     post["article"]["elements"]["thumbnail"] = {"value": [asset]}
     _save(blog, post)
-    _store(store, b=b"new")
-    write_sidecars(str(data), str(blog), str(store), log=lambda m: None)
+    state = _store(store, b=b"new")
+    write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None)
     provenance = _written(data)["2009/q/b.jpg.json"]["provenance"]
     assert (provenance["asset_name"], provenance["asset_description"]) == (
         "Wyrm.jpg",
@@ -200,17 +216,35 @@ def test_a_kontent_image_keeps_its_asset_name_and_description(tree):
 def test_a_slug_that_would_leave_the_data_dir_is_refused(tree, slug):
     data, blog, store = tree
     (blog / "odd.json").write_text(json.dumps(_post(slug, B)))
-    _store(store, b=b"new")
+    state = _store(store, b=b"new")
     with pytest.raises(AssertionError, match="unsafe slug"):
-        write_sidecars(str(data), str(blog), str(store), log=lambda m: None)
+        write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None)
+
+
+def test_a_file_name_is_made_safe(tree):
+    data, blog, store = tree
+    _save(blog, _post("q", "https://cdn.paizo.com/image/content/Riding Horse (1).jpg"))
+    state = _store(store, **{"Riding%20Horse%20%281%29": b"new"})
+    write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None)
+    assert set(_written(data)) == {"2009/q/Riding_Horse__1_.jpg.json"}
+
+
+def test_an_invalid_sidecar_stops_the_run_and_writes_nothing(tree):
+    data, blog, store = tree
+    held = data / "blog_images/2009/p/a.jpg.json"
+    held.write_text(held.read_text().replace("0" * 64, "not a hash"))
+    _save(blog, _post("q", A))
+    with pytest.raises(jsonschema.ValidationError):
+        write_sidecars(str(data), str(blog), str(store), {}, log=lambda m: None)
+    assert not (data / "blog_images/2009/q").exists()
 
 
 def test_two_images_with_one_file_name_get_two_sidecars(tree):
     data, blog, store = tree
     other = "https://cdn.paizo.com/image/content/old/b.jpg"
     _save(blog, _post("q", B, other))
-    _store(store, **{"b": b"one", "old/b": b"two"})
-    assert write_sidecars(str(data), str(blog), str(store), log=lambda m: None) == 2
+    state = _store(store, **{"b": b"one", "old/b": b"two"})
+    assert write_sidecars(str(data), str(blog), str(store), state, log=lambda m: None) == 2
     for sidecar in _written(data).values():
         image = data / "blog_images/2009/q" / sidecar["image"]
         assert hashlib.sha256(image.read_bytes()).hexdigest() == sidecar["sha256"]
@@ -225,9 +259,34 @@ def test_run_fetches_only_what_we_lack_and_reports_failure(tree, status, code):
 
     def fake(urls, out_dir, log):
         asked.append(urls)
-        _store(store, b=b"new" if status == "ok" else None)
-        return {u: {"status": status} for u in urls}
+        return _store(store, b=b"new" if status == "ok" else None)
 
     result = run(str(data), str(blog), str(store), download=fake, log=lambda m: None)
     assert (result, asked) == (code, [[B]])
     assert len(_written(data)) == (1 if status == "ok" else 0)
+
+
+@pytest.mark.parametrize("missing, message", [("data", "sidecars"), ("blog", "posts")])
+def test_run_refuses_to_start_without_its_inputs(tree, tmp_path, missing, message):
+    data, blog, store = tree
+    _save(blog, _post("q", B))
+    paths = {"data": str(data), "blog": str(blog), missing: str(tmp_path / "nowhere")}
+    with pytest.raises(AssertionError, match=message):
+        run(paths["data"], paths["blog"], str(store), download=None, log=lambda m: None)
+
+
+def test_run_holds_its_lock_until_the_sidecars_are_written(tree, monkeypatch):
+    data, blog, store = tree
+    _save(blog, _post("q", B))
+    args = (str(data), str(blog), str(store))
+    refused = []
+
+    def second_run(*_, **__):
+        with pytest.raises(SystemExit, match="another run holds"):
+            run(*args, download=None, log=lambda m: None)
+        refused.append(True)
+        return {B: {"status": "ok"}}
+
+    monkeypatch.setattr(blog_images, "write_sidecars", second_run)
+    run(*args, download=second_run, log=lambda m: None)
+    assert refused == [True, True]

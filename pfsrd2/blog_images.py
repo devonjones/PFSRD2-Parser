@@ -3,7 +3,8 @@
 The post bodies blog_crawl saved name every image; pass-1 sidecars name the
 ones we hold. The rest are fetched into a store of <sha256><ext> files, with
 state.json mapping each url to its outcome. A rerun skips urls already done.
-write_sidecars then gives every image of every post a blog_images/ sidecar.
+write_sidecars then gives each image we have the bytes for a blog_images/
+sidecar in every post that shows it.
 """
 
 import glob
@@ -16,9 +17,16 @@ import shutil
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 
-from pfsrd2.blog_crawl import DELAY, USER_AGENT, _now, _write_json, exclusive, images
+from pfsrd2.blog_crawl import (
+    DELAY,
+    _now,
+    _write_json,
+    exclusive,
+    images,
+    open_url,
+    sidecars,
+)
 from pfsrd2.schema import validate_against_schema
 
 MAX_FAILURES = 10  # in a row: the site is down or refusing us, so stop asking
@@ -37,12 +45,12 @@ _EXTENSIONS = {
 
 
 def canonical(url):
-    """One spelling per image: https, no port or query, and cdn.paizo.com for the
-    other paizo.com hosts (static1-4 only redirect there)."""
+    """One spelling per image: https, no port or query, and cdn.paizo.com for
+    paizo.com, www and static1-4 (which only redirect there)."""
     parts = urllib.parse.urlsplit(url)
     host = parts.hostname
     assert host and parts.scheme in ("http", "https"), f"not a web url: {url!r}"
-    if re.fullmatch(r"(static\d|cdn|www)?\.?paizo\.com", host):
+    if re.fullmatch(r"((static\d|cdn|www)\.)?paizo\.com", host):
         host = "cdn.paizo.com"
     path = urllib.parse.quote(urllib.parse.unquote(parts.path))
     return f"https://{host}{path}"
@@ -61,58 +69,41 @@ def wanted(blog_dir):
     return {canonical(i["url"]) for post in posts(blog_dir) for i in images(post)}
 
 
-def sidecars(data_dir):
-    """(path, sidecar) for every blog image sidecar."""
-    pattern = os.path.join(glob.escape(data_dir), "blog_images", "**", "*.json")
-    for path in sorted(glob.glob(pattern, recursive=True)):
-        with open(path) as fp:
-            yield path, json.load(fp)
-
-
 def held(data_dir):
-    """{canonical url: (image file, sidecar)} for the images we have sidecars for."""
-    return {
-        canonical(s["provenance"]["image_url"]): (
-            os.path.join(os.path.dirname(path), s["image"]),
-            s,
-        )
-        for path, s in sidecars(data_dir)
-    }
+    """Canonical urls of the images we have sidecars for."""
+    return {canonical(s["provenance"]["image_url"]) for _, s in sidecars(data_dir)}
 
 
 def fetch(url):
     """(bytes, content type). A short read raises IncompleteRead."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with open_url(url) as response:
         return response.read(), response.headers.get_content_type()
 
 
 def download(urls, out_dir, fetch=fetch, sleep=time.sleep, log=print):
     """Fetch each url not already done into out_dir; returns the state."""
-    os.makedirs(out_dir, exist_ok=True)
     state_path = os.path.join(out_dir, "state.json")
-    with exclusive(state_path):
-        state = {}
-        if os.path.exists(state_path):
-            with open(state_path) as fp:
-                state = json.load(fp)
-        todo = [u for u in urls if state.get(u, {}).get("status") != "ok"]
-        log(f"{len(todo)} to fetch, {len(urls) - len(todo)} already done")
-        failures = 0
-        for n, url in enumerate(todo):
-            if n:
-                sleep(DELAY)
-            if n % 100 == 0:
-                log(f"{n}/{len(todo)} {_now()}")
-            state[url] = _download_one(url, out_dir, fetch)
-            _write_json(state_path, state)  # after every image: a kill loses at most one
-            status = state[url]["status"]
-            if status != "ok":
-                log(f"{url}: {status}")
-            answered = status in ("ok", "http 404", "http 410") or status.startswith("not an image")
-            failures = 0 if answered else failures + 1
-            if failures == MAX_FAILURES:
-                raise SystemExit(f"{failures} failures in a row; stopped at {url}")
+    state = {}
+    if os.path.exists(state_path):
+        with open(state_path) as fp:
+            state = json.load(fp)
+    todo = [u for u in urls if state.get(u, {}).get("status") != "ok"]
+    log(f"{len(todo)} to fetch, {len(urls) - len(todo)} already done")
+    failures = 0
+    for n, url in enumerate(todo):
+        if n:
+            sleep(DELAY)
+        if n % 100 == 0:
+            log(f"{n}/{len(todo)} {_now()}")
+        state[url] = _download_one(url, out_dir, fetch)
+        _write_json(state_path, state)  # after every image: a kill loses at most one
+        status = state[url]["status"]
+        if status != "ok":
+            log(f"{url}: {status}")
+        answered = status in ("ok", "http 404", "http 410") or status.startswith("not an image")
+        failures = 0 if answered else failures + 1
+        if failures == MAX_FAILURES:
+            raise SystemExit(f"{failures} failures in a row; stopped at {url}")
     return state
 
 
@@ -142,19 +133,11 @@ def _download_one(url, out_dir, fetch):
     }
 
 
-def write_sidecars(data_dir, blog_dir, store, log=print):
+def write_sidecars(data_dir, blog_dir, store, state, log=print):
     """A sidecar, with its image file beside it, for each image of each post that
-    has none. Images whose download failed are skipped. Returns how many were written."""
-    with open(os.path.join(store, "state.json")) as fp:
-        state = json.load(fp)
-    sources = {
-        url: (path, s["sha256"], s["bytes"], s["content_type"], s["crawled_at"])
-        for url, (path, s) in held(data_dir).items()
-    }
-    for url, s in state.items():
-        if s["status"] == "ok":
-            path = os.path.join(store, s["file"])
-            sources[url] = (path, s["sha256"], s["bytes"], s["content_type"], s["fetched_at"])
+    has none. state is download's, for the files in store; an image whose download
+    failed is skipped. Returns how many were written."""
+    sources = _sources(data_dir, store, state)
     done = {
         (s["provenance"]["post_slug"], canonical(s["provenance"]["image_url"]))
         for _, s in sidecars(data_dir)
@@ -175,8 +158,23 @@ def write_sidecars(data_dir, blog_dir, store, log=print):
     return written
 
 
+def _sources(data_dir, store, state):
+    """{canonical url: (image file, the sidecar fields that describe its bytes)}."""
+    keys = ("sha256", "bytes", "content_type")
+    sources = {}
+    for path, s in sidecars(data_dir):
+        file = os.path.join(os.path.dirname(path), s["image"])
+        fields = {"crawled_at": s["crawled_at"], **{k: s[k] for k in keys}}
+        sources[canonical(s["provenance"]["image_url"])] = (file, fields)
+    for url, s in state.items():
+        if s["status"] == "ok":
+            fields = {"crawled_at": s["fetched_at"], **{k: s[k] for k in keys}}
+            sources[url] = (os.path.join(store, s["file"]), fields)
+    return sources
+
+
 def _write_sidecar(data_dir, post, image, url, source):
-    path, sha256, size, content_type, fetched_at = source
+    path, fields = source
     elements = post["article"]["elements"]
     date = elements["post_date"]["value"]
     slug = post["slug"]
@@ -192,9 +190,7 @@ def _write_sidecar(data_dir, post, image, url, source):
         "schema_version": "1.0",
         "name": name,
         "image": name,
-        "sha256": sha256,
-        "bytes": size,
-        "content_type": content_type,
+        **fields,
         "provenance": {
             "source": "public_page",
             "post_slug": slug,
@@ -210,7 +206,6 @@ def _write_sidecar(data_dir, post, image, url, source):
         },
         "license": LICENSE,
         "subject": None,
-        "crawled_at": fetched_at,
     }
     validate_against_schema(sidecar, "blog_image.schema.json")
     os.makedirs(folder, exist_ok=True)
@@ -231,13 +226,15 @@ def _file_name(folder, url):
 def run(data_dir, blog_dir, out_dir, download=download, log=print):
     """bin/pf2_blog_images: download what the posts show and we lack, then write
     sidecars. Returns the exit status."""
-    have, want = set(held(data_dir)), wanted(blog_dir)
+    have, want = held(data_dir), wanted(blog_dir)
     assert have, f"no blog_images sidecars under {data_dir}"
     assert want, f"no crawled posts under {blog_dir}"
     log(f"{len(want)} images in posts, {len(want & have)} held")
     todo = sorted(want - have)
-    state = download(todo, out_dir, log=log)
-    failed = [u for u in todo if state[u]["status"] != "ok"]
-    log(f"{len(todo) - len(failed)} ok, {len(failed)} not")
-    write_sidecars(data_dir, blog_dir, out_dir, log=log)
+    os.makedirs(out_dir, exist_ok=True)
+    with exclusive(os.path.join(out_dir, "state.json")):
+        state = download(todo, out_dir, log=log)
+        failed = [u for u in todo if state[u]["status"] != "ok"]
+        log(f"{len(todo) - len(failed)} ok, {len(failed)} not")
+        write_sidecars(data_dir, blog_dir, out_dir, state, log=log)
     return 1 if failed else 0
