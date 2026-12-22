@@ -114,6 +114,7 @@ _LURKER = _index(_creature("Mire Lurker", "a" * 32, 999))
         "true neutral mire lurker",
         "Neutral mire lurker",
         "Female and male mire lurkers",
+        "Nonbinary mire lurker",  # PZO90146 Chioma, "Nonbinary choral angel"
     ],
 )
 def test_printed_description_is_not_an_adjustment(descriptor):

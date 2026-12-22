@@ -349,7 +349,7 @@ def candidates(citations, citing, index):
 
 # words printed before a base that describe the NPC, not adjust it
 # ("Male", "CN female human tiefling"); anything else unruled fails
-_DESCRIPTION = {"male", "female", "human", "tiefling", "nephilim"} | {
+_DESCRIPTION = {"male", "female", "nonbinary", "human", "tiefling", "nephilim"} | {
     a.lower() for a in ("LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE")
 }
 # words printed after a base that name the NPC's job, not another creature
