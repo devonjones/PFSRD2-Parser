@@ -17,13 +17,15 @@ PERMANENT = "aon_id_changed"
 
 
 def aon_records(data_dir):
-    """aonid -> (game-id, name), over monsters and npcs."""
+    """aonid -> (game-id, name), over monsters and npcs. A corpus-written
+    record has no aonid: it is the book's, not AoN's (PFSRD2-Parser-3ry4)."""
     out = {}
     for sub in ("monsters", "npcs"):
         for path in glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True):
             with open(path) as fp:
                 rec = json.load(fp)
-            out[rec["aonid"]] = (rec["game-id"], rec["name"])
+            if "corpus" not in rec:
+                out[rec["aonid"]] = (rec["game-id"], rec["name"])
     return out
 
 

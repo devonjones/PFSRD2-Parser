@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from pfsrd2.corpus_aliases import corpus_aliases, merge
+from pfsrd2.corpus_aliases import aon_records, corpus_aliases, merge
 from universal.files import load_game_id_aliases, vanished_game_ids
 
 _AON = {3308: ("aon-id", "Heliocoprion")}
@@ -79,3 +79,12 @@ def test_the_run_gate_fails_on_a_vanished_id_and_passes_when_aliased(tmp_path):
     assert _check("--before", str(before), "--aliases", str(aliases), str(data)) == 1
     aliases.write_text(json.dumps([{"alias": "old", "game-id": "new", "reason": "aon_id_changed"}]))
     assert _check("--before", str(before), "--aliases", str(aliases), str(data)) == 0
+
+
+def test_aon_records_skip_corpus_written_records(tmp_path):
+    (tmp_path / "monsters" / "book").mkdir(parents=True)
+    aon = {"aonid": 7, "game-id": "a" * 32, "name": "Wolf"}
+    corpus = {"corpus": {"book": "PZO1"}, "game-id": "b" * 32, "name": "Mire Lurker"}
+    (tmp_path / "monsters" / "book" / "wolf.json").write_text(json.dumps(aon))
+    (tmp_path / "monsters" / "book" / "mire_lurker.json").write_text(json.dumps(corpus))
+    assert aon_records(str(tmp_path)) == {7: ("a" * 32, "Wolf")}
