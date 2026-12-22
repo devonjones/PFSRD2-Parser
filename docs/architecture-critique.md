@@ -623,7 +623,7 @@ When AoN has HTML bugs, the approach is:
 wget -rp http://2e.aonprd.com
 
 # 2. Transform for minimal diffs
-xmllint --format --html --htmlout $file > $file.html  # Pretty print
+/usr/bin/xmllint --format --html $file > $file.html    # Pretty print
 sed -e ':a;N;$!ba;s/\n//g' $file.html                 # Remove all newlines
 sed -e 's/>/>\n/g' $file.html                         # Add newline after each >
 
@@ -631,9 +631,9 @@ sed -e 's/>/>\n/g' $file.html                         # Add newline after each >
 ```
 
 **Git Workflow in pfsrd2-web:**
-1. `upstream` branch: Clean downloads from AoN (transformed)
-2. `modified` branch: upstream + your HTML fixes
-3. On AoN update: merge upstream → modified, resolve conflicts
+1. `main` branch: Clean downloads from AoN (transformed)
+2. `modified` branch: main + your HTML fixes
+3. On AoN update: merge main → modified, resolve conflicts
 4. Git tracks: What's from AoN vs what you fixed
 
 **Why This is Brilliant:**
@@ -654,7 +654,7 @@ AoN Website
     ↓ wget
 Raw HTML Download
     ↓ Transform (xmllint + sed)
-Normalized HTML [upstream branch]
+Normalized HTML [main branch]
     ↓ Merge
 HTML Fixes [modified branch] ← Fix AoN bugs here
     ↓ PFSRD2-Parser
@@ -1673,7 +1673,7 @@ Show what passes extracted what fields
    - Iterative improvement is supported
 
 4. **Git-native infrastructure is elegant**
-   - pfsrd2-web branches for HTML curation (upstream + modified)
+   - pfsrd2-web branches for HTML curation (main + modified)
    - pfsrd2-data branches for schema versioning
    - No separate version management needed
    - Stability for consumers, freedom to evolve

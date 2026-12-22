@@ -30,7 +30,7 @@ The PFSRD2-Parser is **part of a larger data curation pipeline**, not just an HT
                              │ Transform (pfsrd2-web/*.sh)
                              ↓
 ┌─────────────────────────────────────────────────────────────┐
-│ 3. Normalized HTML [upstream branch]                        │
+│ 3. Normalized HTML [main branch]                            │
 │    - xmllint --format (pretty print)                        │
 │    - One tag per line (minimal git diffs)                   │
 │    - Organized into directories                             │
@@ -77,7 +77,7 @@ mv Monsters.aspx* Monsters/
 
 # 4. Transform HTML for minimal diffs
 for file in Monsters/*ID*[0-9]; do
-  xmllint --format --html --htmlout --pretty 2 $file > $file.html
+  /usr/bin/xmllint --format --html --pretty 2 $file > $file.html
   sed -i -e ':a;N;$!ba;s/\n//g' $file.html       # Remove ALL newlines
   sed -i -e 's/>/>\n/g' $file.html                # Add newline after each >
   rm $file
@@ -106,48 +106,56 @@ This means:
 
 #### Git Branch Strategy in pfsrd2-web
 
-**Two branches:**
+**`download/<date>` branches:** the raw wget tree, committed as fetched. They
+start from `upstream`, which is an old raw download plus `download.sh`, not
+clean HTML.
 
-**`upstream` branch:**
-- Clean downloads from AoN after transform
+**`main` branch:**
+- The latest download after the normalise scripts, plus pages refetched since
 - Represents "what AoN publishes"
-- Never has manual edits
-- Updated when downloading new AoN data
 
 **`modified` branch:**
-- Starts from upstream
-- Contains HTML fixes for AoN bugs
-- Contains data corrections
-- This is what PFSRD2-Parser reads
+- `main` plus our HTML fixes and data corrections
+- This is what PFSRD2-Parser reads: the parsers use whatever branch is checked
+  out in `pfsrd2-web`, so work on `main` in a separate worktree
+
+Normalised pages have `.html` filenames. The rest are raw: the types that
+`4.everything_else.sh` only moves into folders, plus Feats and Spells, whose
+`3.*.sh` scripts were not run on the current download. To normalise one before writing its parser, do it on `main` and merge
+into `modified`, as was done for Rules.
 
 **Workflow when AoN updates:**
 ```bash
-# 1. Create new upstream branch
-git checkout -b upstream-2026-01-11
-cd 2e.aonprd.com && rm -rf *
+# Separate worktrees, so the parsers keep reading modified
+# 1. Download onto a new branch (download.sh commits and writes a tarball)
+git worktree add -b download/20260209 ../pfsrd2-web-download upstream
+cd ../pfsrd2-web-download
+./download.sh
+git push -u origin download/20260209
 
-# 2. Download and transform
-../download.sh          # wget from AoN
-../1.start.sh          # Normalize filenames
-../2.images.sh         # Organize images
-../3.6.monsters.sh     # Transform monsters HTML
-# ... other transform scripts
+# 2. Replace the tree on main and normalise it
+git worktree add ../pfsrd2-web-main main
+cd ../pfsrd2-web-main
+git pull
+rm -rf 2e.aonprd.com
+tar -zxf ../pfsrd2-web.download.2026-02-09.tar.gz
+./1.start.sh           # Normalize filenames
+./2.images.sh          # Organize images
+./3.6.monsters.sh      # ... and the other 3.* and 4.* scripts
+# See readme.md for missing files and redirect copies
+git add . && git commit -m "Download from 2/9/2026" && git push
 
-# 3. Commit transformed HTML
-git add .
-git commit -m "2026-01-11 AoN download"
-
-# 4. Merge into modified branch
-git checkout modified
-git merge upstream-2026-01-11
-
-# 5. Resolve conflicts (AoN changes vs your fixes)
-# - Keep your fixes where AoN still has bugs
-# - Accept AoN changes where they fixed issues
-# - Update your fixes if AoN structure changed
-
-git commit -m "Merge AoN 2026-01-11 update"
+# 3. Merge main into modified (no parser running)
+cd ../pfsrd2-web
+git merge main
+# A conflict means AoN changed something we had fixed:
+# keep our fix, accept AoN's, or update ours.
+git worktree remove ../pfsrd2-web-download
+git worktree remove ../pfsrd2-web-main
 ```
+
+Single-page refetches go the same way: onto `main`, then merged into
+`modified`. Never fetch straight into `modified`.
 
 ### Why Fix HTML in Source, Not Code
 
@@ -214,7 +222,7 @@ The complete system uses three repositories:
 **pfsrd2-web** (HTML source):
 - Downloads and transforms HTML from AoN
 - Maintains HTML bug fixes
-- Branches: upstream (clean AoN) + modified (fixed)
+- Branches: main (normalized AoN) + modified (fixed)
 
 **PFSRD2-Parser** (parsing code):
 - Python parsers for each content type
