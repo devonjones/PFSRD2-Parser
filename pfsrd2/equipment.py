@@ -575,12 +575,12 @@ def _content_filter_v2(soup):
 
     # parse_universal drops the icons, so each variant's h2 carries its own status
     for h2 in main.find_all("h2", class_="title"):
-        availability = extract_pfs_availability(h2)
-        if availability:
-            assert _VARIANT_HEADING.search(
-                get_text(h2)
-            ), f"PFS icon on a heading that is not a variant: {get_text(h2).strip()!r}"
-            h2["data-pfs"] = availability
+        if _VARIANT_HEADING.search(get_text(h2)):
+            availability = extract_pfs_availability(h2)
+            if availability:
+                h2["data-pfs"] = availability
+    # Reading an icon removes it, so one left here would come out as "Not listed"
+    assert not main.select('img[alt^="PFS"]'), "PFS icon outside the item and variant headings"
 
     _remove_supplementary_sections(main)
     _remove_empty_links(main)

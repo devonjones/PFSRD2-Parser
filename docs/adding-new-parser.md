@@ -973,7 +973,6 @@ def _normalize_item_hitpoints(sb):
 working sequence for equipment: read it rather than a copy here.
 
 **Key insights:**
-- Link accounting happens BEFORE trait enrichment (which adds database links)
 - Normalization happens AFTER extraction but BEFORE schema validation
 - Edition determination happens BEFORE trait enrichment (needed for edition-aware lookups)
 - Schema validation is the final check before writing

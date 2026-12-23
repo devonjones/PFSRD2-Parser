@@ -9,10 +9,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2 import equipment
 from pfsrd2.equipment import (
-    EQUIPMENT_TYPES,
-    _content_filter_v2,
     _extract_nav_categories,
-    _parse_variant_section,
     _remove_supplementary_sections,
     _restructure_h1_title,
     _sidebar_filter,
@@ -20,7 +17,7 @@ from pfsrd2.equipment import (
     restructure_equipment_v2_pass,
 )
 from pfsrd2.schema import get_schema
-from universal.universal import edition_from_alternate_link, parse_universal
+from universal.universal import edition_from_alternate_link
 from universal.utils import (
     extract_modifier,
     extract_pfs_availability,
@@ -447,73 +444,81 @@ class TestRemoveEmptyLinks:
 _NOTE = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br>'
 
 
-@pytest.mark.parametrize("note", ["", _NOTE])
-@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
-def test_a_variant_carries_the_pfs_of_its_own_icon(tmp_path, icon, note):
-    img = (
-        '<a href="PFS.aspx"><span style="float:left;">'
-        f'<img alt="PFS {icon}" src="i.png"></span></a>'
-        if icon
+def _icon(status):
+    return (
+        f'<a href="PFS.aspx"><span><img alt="PFS {status}" src="i.png"></span></a>'
+        if status
         else ""
     )
-    page = tmp_path / "Equipment.aspx.ID_1.html"
-    page.write_text(
-        '<html><body><div id="main"><hr><h1 class="title"><a href="PFS.aspx"><img alt="PFS Standard">'
-        '</a></h1><a href="Equipment.aspx?ID=1">Wayfinder</a><b>Source</b> x<br>'
-        f'<h2 class="title">{img}Lesser Wayfinder<span>Item 6</span></h2>'
-        f'<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><br>{note}<hr>Body.'
-        '<h2 class="title"><a href="PFS.aspx"><img alt="PFS Limited"></a>Greater Wayfinder'
-        "<span>Item 9</span></h2>"
-        '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><hr>Body.'
-        "</div></body></html>"
-    )
-    # Through parse_universal, which drops the icon itself
-    details = parse_universal(
-        str(page), max_title=1, cssclass="main", pre_filters=[_content_filter_v2]
-    )
-    text = "".join(d["text"] for d in details if isinstance(d, dict))
-    soup = BeautifulSoup(text, "html.parser")
-    config = EQUIPMENT_TYPES["equipment"]
-    variant, greater = (
-        _parse_variant_section(h2, config, "Wayfinder")[0] for h2 in soup.find_all("h2")
-    )
-    assert greater["pfs"]["availability"] == "Limited"
-    want = {"type": "stat_block_section", "subtype": "pfs", "availability": icon or "Not listed"}
-    assert variant["pfs"] == (want | {"note": "Ask first."} if note else want)
-    assert variant["name"] == "Lesser Wayfinder"
-    jsonschema.validate(variant["pfs"], get_schema("equipment.schema.json")["definitions"]["pfs"])
+
+
+def _pfs(status, note):
+    pfs = {"type": "stat_block_section", "subtype": "pfs", "availability": status or "Not listed"}
+    return pfs | {"note": "Ask first."} if note else pfs
+
+
+@pytest.fixture
+def parse_page(tmp_path, monkeypatch):
+    """Run a page's #main content through the whole equipment pipeline."""
+    # The licenses and traits are in ~/.pfsrd2, which CI doesn't have; no pass here touches pfs
+    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
+        monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
+
+    def parse(content):
+        page = tmp_path / "Equipment.aspx.ID_1.html"
+        page.write_text(
+            '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1">'
+            f"<u>Adventuring Gear</u></a></h1><hr>{content}</div></body></html>"
+        )
+        options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
+        return equipment._equipment_struct(str(page), options)
+
+    return parse
+
+
+def _heading(tag, icon, name, level):
+    return f'<{tag} class="title">{icon}{name}<span>{level}</span></{tag}>{_SOURCE}'
+
+
+_SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Player Core pg. 1</i></a><br>'
 
 
 @pytest.mark.parametrize("note", ["", _NOTE])
 @pytest.mark.parametrize("icon", ["Limited", None])
-def test_the_pipeline_gives_an_item_its_pfs_status_and_note(tmp_path, monkeypatch, icon, note):
-    # These read ~/.pfsrd2, which CI doesn't have; none of them touches pfs
-    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
-        monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
-    img = f'<a href="PFS.aspx"><img alt="PFS {icon}"></a>' if icon else ""
-    page = tmp_path / "Equipment.aspx.ID_1.html"
-    page.write_text(
-        '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1"><u>Adventuring Gear</u>'
-        f'</a></h1><hr><h1 class="title">{img}<a href="Equipment.aspx?ID=1">Wayfinder</a>'
-        '<span>Item 1</span></h1><b>Source</b> <a href="Sources.aspx?ID=1"><i>Player Core pg. 1</i>'
-        f"</a><br>{note}<hr>Body.</div></body></html>"
-    )
-    options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
-    want = {"type": "stat_block_section", "subtype": "pfs", "availability": icon or "Not listed"}
-    struct = equipment._equipment_struct(str(page), options)
-    assert struct["pfs"] == (want | {"note": "Ask first."} if note else want)
+def test_an_item_carries_the_pfs_of_its_own_icon(parse_page, icon, note):
+    struct = parse_page(_heading("h1", _icon(icon), "Wayfinder", "Item 1") + note + "<hr>Body.")
+    assert struct["pfs"] == _pfs(icon, note)
 
 
-@pytest.mark.parametrize("heading", ["", "Crafting the Wayfinder"])
-def test_a_pfs_icon_on_a_heading_that_is_no_variant_fails(heading):
-    # Nothing reads the icon there, so the item would come out as "Not listed"
-    soup = BeautifulSoup(
-        '<div id="main"><hr><h1 class="title">Wayfinder</h1>'
-        f'<h2 class="title"><img alt="PFS Standard">{heading}</h2></div>',
-        "html.parser",
+@pytest.mark.parametrize("level", ["Item 6", "Item -1", "Vehicle 6", "1 Sharpness Point"])
+@pytest.mark.parametrize("note", ["", _NOTE])
+@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+def test_a_variant_carries_the_pfs_of_its_own_icon(parse_page, icon, note, level):
+    struct = parse_page(
+        _heading("h1", _icon("Standard"), "Wayfinder", "Item 1")
+        + "<hr>Body."
+        + _heading("h2", _icon(icon), "Lesser Wayfinder", level)
+        + f"{note}<hr>Body."
+        + _heading("h2", _icon("Limited"), "Greater Wayfinder", "Item 9")
+        + "<hr>Body."
     )
-    with pytest.raises(AssertionError, match="PFS icon on a heading that is not a variant"):
-        _content_filter_v2(soup)
+    lesser, greater = struct["stat_block"]["variants"]
+    assert lesser["name"].startswith("Lesser Wayfinder")
+    assert lesser["pfs"] == _pfs(icon, note)
+    assert greater["pfs"] == _pfs("Limited", "")
+    assert struct["pfs"] == _pfs("Standard", "")
+    jsonschema.validate(lesser["pfs"], get_schema("equipment.schema.json")["definitions"]["pfs"])
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["{}", '<h2 class="title">{}</h2>', '<h2 class="title">{}Crafting</h2>', "<h3>{}Item 6</h3>"],
+)
+def test_a_pfs_icon_nothing_reads_fails(parse_page, stray):
+    # It would come out as "Not listed"
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<hr>Body." + stray.format(_icon("Limited"))
+    with pytest.raises(AssertionError, match="PFS icon outside"):
+        parse_page(page)
 
 
 # ---------------------------------------------------------------------------
