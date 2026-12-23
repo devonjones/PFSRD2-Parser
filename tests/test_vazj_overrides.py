@@ -18,10 +18,12 @@ def _entries(key, name, text_part):
 
 
 def test_military_athletics_is_the_guerrilla_rule():
-    # Same printed sentence in both NPC Core entries; one is a family, one a template.
     (military,) = _entries("overrides", "Military", "Athletics")
     (guerrilla,) = _entries("overrides", "Guerrilla", "Athletics")
     assert military["source_type"] == "monster_family"
+    assert military["change_text"] == (
+        "<li>If the creature has the Athletics skill, reduce its modifier by 2.</li>"
+    )
     assert military["enriched"] == guerrilla["enriched"]
     (effect,) = military["enriched"]["effects"]
     assert effect["value"] == -2
@@ -31,5 +33,6 @@ def test_herexen_weapon_swap_is_effectless_and_quarantined():
     (override,) = _entries("overrides", "Herexen", "favored weapon")
     (quarantine,) = _entries("quarantines", "Herexen", "favored weapon")
     assert override["change_text"] == quarantine["change_text"] == HEREXEN
+    assert override["source_type"] == quarantine["source_type"] == "monster_family"
     assert override["enriched"]["effects"] == []
     assert quarantine["reason"].startswith("conditional_on_choice:")
