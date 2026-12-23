@@ -390,7 +390,7 @@ def equipment_markdown_valid_set(struct, name, path, validset):
 
 
 # ============================================================================
-# V2 ENTRY POINT - uses parse_universal instead of parse_equipment_html
+# ENTRY POINT - parse_universal with equipment-specific pre-filters
 # ============================================================================
 
 
@@ -558,6 +558,9 @@ def _remove_empty_links(main):
             a.decompose()
 
 
+_VARIANT_HEADING = re.compile(r"(?:Item|Vehicle)\s+-?\d+|Sharpness\s+Points?")
+
+
 def _content_filter_v2(soup):
     """Pre-filter for parse_universal: equipment-specific HTML restructuring."""
     main = soup.find(id="main")
@@ -574,6 +577,9 @@ def _content_filter_v2(soup):
     for h2 in main.find_all("h2", class_="title"):
         availability = extract_pfs_availability(h2)
         if availability:
+            assert _VARIANT_HEADING.search(
+                get_text(h2)
+            ), f"PFS icon on a heading that is not a variant: {get_text(h2).strip()!r}"
             h2["data-pfs"] = availability
 
     _remove_supplementary_sections(main)
@@ -837,11 +843,7 @@ def section_pass(struct, config, debug=False):
 
     # --- Variant detection (generic/equipment only) ---
     h2_tags = bs.find_all("h2", class_="title")
-    variant_h2s = [
-        h2
-        for h2 in h2_tags
-        if re.search(r"(?:Item|Vehicle)\s+-?\d+|Sharpness\s+Points?", get_text(h2))
-    ]
+    variant_h2s = [h2 for h2 in h2_tags if _VARIANT_HEADING.search(get_text(h2))]
     if variant_h2s:
         first_h2 = variant_h2s[0]
         main_parts = []

@@ -1,11 +1,13 @@
 """Tests for equipment.py parse_universal rebuild functions."""
 
 import os
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2 import equipment
 from pfsrd2.equipment import (
     EQUIPMENT_TYPES,
     _content_filter_v2,
@@ -480,6 +482,38 @@ def test_a_variant_carries_the_pfs_of_its_own_icon(tmp_path, icon, note):
     assert variant["pfs"] == (want | {"note": "Ask first."} if note else want)
     assert variant["name"] == "Lesser Wayfinder"
     jsonschema.validate(variant["pfs"], get_schema("equipment.schema.json")["definitions"]["pfs"])
+
+
+@pytest.mark.parametrize("note", ["", _NOTE])
+@pytest.mark.parametrize("icon", ["Limited", None])
+def test_the_pipeline_gives_an_item_its_pfs_status_and_note(tmp_path, monkeypatch, icon, note):
+    # These read ~/.pfsrd2, which CI doesn't have; none of them touches pfs
+    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
+        monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
+    img = f'<a href="PFS.aspx"><img alt="PFS {icon}"></a>' if icon else ""
+    page = tmp_path / "Equipment.aspx.ID_1.html"
+    page.write_text(
+        '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1"><u>Adventuring Gear</u>'
+        f'</a></h1><hr><h1 class="title">{img}<a href="Equipment.aspx?ID=1">Wayfinder</a>'
+        '<span>Item 1</span></h1><b>Source</b> <a href="Sources.aspx?ID=1"><i>Player Core pg. 1</i>'
+        f"</a><br>{note}<hr>Body.</div></body></html>"
+    )
+    options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
+    want = {"type": "stat_block_section", "subtype": "pfs", "availability": icon or "Not listed"}
+    struct = equipment._equipment_struct(str(page), options)
+    assert struct["pfs"] == (want | {"note": "Ask first."} if note else want)
+
+
+@pytest.mark.parametrize("heading", ["", "Crafting the Wayfinder"])
+def test_a_pfs_icon_on_a_heading_that_is_no_variant_fails(heading):
+    # Nothing reads the icon there, so the item would come out as "Not listed"
+    soup = BeautifulSoup(
+        '<div id="main"><hr><h1 class="title">Wayfinder</h1>'
+        f'<h2 class="title"><img alt="PFS Standard">{heading}</h2></div>',
+        "html.parser",
+    )
+    with pytest.raises(AssertionError, match="PFS icon on a heading that is not a variant"):
+        _content_filter_v2(soup)
 
 
 # ---------------------------------------------------------------------------
