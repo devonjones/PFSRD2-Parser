@@ -272,7 +272,6 @@ def test_divine_sanctification(value, choice, options, note):
 
 
 _CHOICE = {"type": "stat_block_section", "subtype": "divine_sanctification"}
-_DOMAIN = {"type": "link", "name": "a", "alt": "a", "game-obj": "Domains", "aonid": 1}
 
 
 @pytest.mark.parametrize(
@@ -282,7 +281,6 @@ _DOMAIN = {"type": "link", "name": "a", "alt": "a", "game-obj": "Domains", "aoni
         ({"follower_alignments_note": "plus N"}, None),
         ({}, {}),
         ({}, {"divine_attribute": ["Wisdom", "Wisdom"]}),
-        ({}, {"domains": [_DOMAIN, _DOMAIN]}),
         ({}, {"divine_attribute_note": "x", "special": "y"}),
         ({}, {"favored_weapon_note": "x", "special": "y"}),
         ({}, {"divine_sanctification": {**_CHOICE, "choice": "none", "options": ["holy"]}}),
@@ -299,6 +297,42 @@ def test_the_schema_rejects_contradictory_fields(changes, benefits):
         deity["devotee_benefits"] = {**base, **benefits}
     with pytest.raises(jsonschema.ValidationError):
         _validate(deity)
+
+
+@pytest.mark.parametrize(
+    "field, game_obj",
+    [
+        ("feats", "Feats"),
+        ("pantheons", "Deities"),
+        ("domains", "Domains"),
+        ("alternate_domains", "Domains"),
+        ("divine_font", "Spells"),
+        ("divine_skill", "Skills"),
+        ("favored_weapon", "Weapons"),
+    ],
+)
+def test_the_schema_rejects_a_repeated_link(field, game_obj):
+    _, deity = _parse()
+    base = {"type": "stat_block_section", "subtype": "devotee_benefits"}
+    holder = deity if field in ("feats", "pantheons") else base
+    if holder is base:
+        deity["devotee_benefits"] = base
+    link = {"type": "link", "name": "a", "alt": "a", "game-obj": game_obj, "aonid": 1}
+    holder[field] = [link]
+    _validate(deity)
+    holder[field] = [link, link]
+    with pytest.raises(jsonschema.ValidationError, match="non-unique"):
+        _validate(deity)
+
+
+def test_the_schema_rejects_follower_alignments_on_a_remastered_deity():
+    schema = get_schema("deity.schema.json")
+    rule = {key: schema[key] for key in ("$schema", "if", "then")}
+    deity = {"follower_alignments": ["LG"]}
+    jsonschema.validate({"edition": "legacy", "deity": deity}, rule)
+    jsonschema.validate({"edition": "remastered", "deity": {}}, rule)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"edition": "remastered", "deity": deity}, rule)
 
 
 def test_a_sanctification_without_a_devotee_heading():
@@ -351,7 +385,6 @@ def test_divine_intercession():
     assert _names(section["links"]) == ["riches"] + ["Deception"] * 6
     assert [s["name"] for s in section["sources"]] == ["Gods & Magic"]
     assert [s["name"] for s in struct["sources"]] == ["Core Rulebook"]
-    _validate(deity)
     _validate(deity)
     del section["text"]
     with pytest.raises(jsonschema.ValidationError, match="'text' is a required property"):
