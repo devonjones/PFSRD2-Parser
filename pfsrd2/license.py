@@ -166,6 +166,15 @@ def license_pass(struct, sources=None, fallback=None):
     struct["license"] = license
 
 
+def licensed_books(sources, extra_sources):
+    """The page's books, then any other book some of its content was printed in."""
+    books = list(sources)
+    for source in extra_sources:
+        if source["name"] not in [book["name"] for book in books]:
+            books.append(source)
+    return books
+
+
 def license_consolidation_pass(struct):
     def _get_licenses(struct):
         retlist = []

@@ -4,7 +4,7 @@ import sys
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.license import license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
@@ -12,7 +12,6 @@ from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     aon_pass,
     edition_pass,
-    entity_pass,
     extract_bold_fields,
     extract_field_links,
     extract_legacy_marker,
@@ -57,8 +56,6 @@ def _domain_struct(filename, options):
         cssclass="main",
         pre_filters=[pfs_icon_filter(pfs_found), content_filter, sidebar_filter],
     )
-    details = entity_pass(details)
-    details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     alternate_link = handle_alternate_link(details)
     struct = restructure_domain_pass(details)
     if alternate_link:
@@ -175,11 +172,6 @@ def _extract_links(value, game_obj):
 
 
 def domain_license_pass(struct):
-    """License the domain's books, then the apocryphal spells' book."""
-    books = list(struct["sources"])
-    names = {book["name"] for book in books}
-    for source in struct["domain"].get("apocryphal", {}).get("sources", []):
-        if source["name"] not in names:
-            books.append(source)
-    license_pass(struct, books)
-    license_consolidation_pass(struct)
+    apocryphal = struct["domain"].get("apocryphal")
+    extra = apocryphal["sources"] if apocryphal else []
+    license_pass(struct, licensed_books(struct["sources"], extra))

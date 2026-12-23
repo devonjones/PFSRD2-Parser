@@ -6,7 +6,7 @@ import sys
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP
-from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
@@ -807,20 +807,12 @@ def _clean_feat_text(feat):
 
 
 def feat_license_pass(struct):
-    license_pass(struct, _licensed_books(struct))
+    # A called action can be from another book: Undead Master's Call Companion
+    # is from the Advanced Player's Guide (PFSRD2-Parser-4cac).
+    abilities = struct["feat"].get("abilities", [])
+    called = [source for ability in abilities for source in ability.get("sources", [])]
+    license_pass(struct, licensed_books(struct["sources"], called))
     license_consolidation_pass(struct)
-
-
-def _licensed_books(struct):
-    """The feat's books, then any other book a called action was printed in
-    (Undead Master's Call Companion, from the Advanced Player's Guide)
-    (PFSRD2-Parser-4cac)."""
-    books = list(struct["sources"])
-    for ability in struct["feat"].get("abilities", []):
-        for source in ability.get("sources", []):
-            if source["name"] not in [book["name"] for book in books]:
-                books.append(source)
-    return books
 
 
 def _take_addendum_sources(feat, soup):

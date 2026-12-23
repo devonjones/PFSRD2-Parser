@@ -1,11 +1,15 @@
 """Tests for pfsrd2/domain.py. Each input is the text parse_universal returns for a Domains page."""
 
+import json
+import re
+from hashlib import md5
+from types import SimpleNamespace
+
 import jsonschema
 import pytest
 
 from pfsrd2 import domain as domain_module
 from pfsrd2.domain import (
-    domain_license_pass,
     domain_struct_pass,
     find_domain,
     restructure_domain_pass,
@@ -133,27 +137,101 @@ def test_an_unexpected_title_fails(title, message):
         _parse(_SOURCE + _SPELLS, title)
 
 
-@pytest.mark.parametrize(
-    "apocryphal, books",
-    [
-        (["Dark Archive"], ["Core Rulebook", "Dark Archive"]),
-        (["Core Rulebook"], ["Core Rulebook"]),
-        (None, ["Core Rulebook"]),
-    ],
-)
-def test_the_apocryphal_book_joins_the_license(monkeypatch, apocryphal, books):
-    licensed = []
-    monkeypatch.setattr(domain_module, "license_pass", lambda _, sources: licensed.extend(sources))
-    monkeypatch.setattr(domain_module, "license_consolidation_pass", lambda _: None)
-    struct = {"sources": [{"name": "Core Rulebook"}], "domain": {}}
-    if apocryphal:
-        struct["domain"]["apocryphal"] = {"sources": [{"name": n} for n in apocryphal]}
-    domain_license_pass(struct)
-    assert [book["name"] for book in licensed] == books
-    assert [book["name"] for book in struct["sources"]] == ["Core Rulebook"]
-
-
-def test_a_subsection_fails():
-    details = [{"name": _ICON, "type": "section", "sections": [{"name": "X"}], "text": _TITLE}]
-    with pytest.raises(AssertionError, match="no subsections"):
+@pytest.mark.parametrize("names, message", [("X", "no subsections"), ("", "Expected one section")])
+def test_a_page_of_more_than_one_section_fails(names, message):
+    section = {"name": _ICON, "type": "section", "sections": [{"name": n} for n in names]}
+    details = [dict(section, text=_TITLE)] * (1 if names else 2)
+    with pytest.raises(AssertionError, match=message):
         restructure_domain_pass(details)
+
+
+def _page(aonid, body, sidebar=""):
+    icon = '<a href="PFS.aspx"><span style="float:left;"><img alt="PFS Limited"></span></a>'
+    return (
+        f'<html><body><div id="main"><a href="Domains.aspx">Domains</a><hr>{sidebar}\n'
+        f'<h1 class="title">{icon}</h1><a href="Domains.aspx?ID={aonid}">Duty Domain</a>'
+        f"{body}</div></body></html>"
+    )
+
+
+def _links(html):
+    """The page text above, with its links as AoN writes them."""
+    return re.sub(r'aonid="(\d+)" game-obj="(\w+)"', r'href="\2.aspx?ID=\1"', html)
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    """Parse a page to files. The books' editions, dates and licenses come from stubs, not the DB."""
+
+    def set_edition(struct):
+        # The DB has no edition for page 38's book, and overrules page 108's marker.
+        if struct["aonid"] == 108:
+            struct["edition"] = "remastered"
+
+    def fake_license(kind):
+        def build(sources, fallback=None):
+            return {"name": kind, "sections": [{"name": s["name"]} for s in sources]}
+
+        return build
+
+    monkeypatch.setattr(domain_module, "set_edition_from_db_pass", set_edition)
+    monkeypatch.setattr("pfsrd2.license.get_ogl_license", fake_license("OGL"))
+    monkeypatch.setattr("pfsrd2.license.get_orc_license", fake_license("ORC"))
+    monkeypatch.setattr("universal.supersede.assert_printed_earlier", lambda own, newer: None)
+    web = tmp_path / "web" / "Domains"
+    web.mkdir(parents=True)
+
+    def _run(pages, aonid):
+        for page_id, html in pages.items():
+            (web / f"Domains.aspx.ID_{page_id}.html").write_text(html)
+        options = SimpleNamespace(
+            output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=False
+        )
+        domain_module.parse_domain(str(web / f"Domains.aspx.ID_{aonid}.html"), options)
+        return [json.loads(p.read_text()) for p in (tmp_path / "out").rglob("*.json")]
+
+    return _run
+
+
+def test_parse_domain_writes_a_valid_record(run):
+    sidebar = (
+        '<div class="siderbarlook">There is a Remastered version '
+        '<a href="Domains.aspx?ID=108&NoRedirect=1">here</a>.</div>'
+    )
+    text = "<br/>You <u>strive</u>.<br/><br/>And <i>win</i>."
+    body = _links(_LEGACY + _SOURCE + _DEITIES + _SPELLS + text + _APOCRYPHAL)
+    (record,) = run({38: _page(38, body, sidebar)}, 38)
+
+    assert record["name"] == record["domain"]["name"] == "Duty"
+    assert (record["aonid"], record["game-obj"], record["type"]) == (38, "Domains", "domain")
+    assert record["edition"] == "legacy" and record["schema_version"] == 1.0
+    assert record["pfs"]["availability"] == "Limited"
+    assert record["alternate_link"]["aonid"] == 108
+    assert record["game-id"] == md5(b"Core Rulebook: 441: Duty").hexdigest()
+    assert "sections" not in record
+    assert record["domain"]["text"] == "You strive.  \n  \nAnd *win*."
+    assert record["domain"]["domain_spell"]["aonid"] == 404
+    # A dash is left out, not written as null.
+    assert "advanced_domain_spell" not in record["domain"]["apocryphal"]
+    books = [{"name": "Core Rulebook"}, {"name": "Dark Archive"}]
+    assert record["license"] == {"name": "OGL", "sections": books}
+    jsonschema.validate(record, get_schema("domain.schema.json"))
+
+
+def test_a_superseded_page_writes_nothing(run):
+    note = (
+        '; <strong><u><a href="Domains.aspx?ID=108">There is a more recent version of this '
+        "domain. Click here to view.</a></u></strong><br/>"
+    )
+    old = _links(_LEGACY + _SOURCE).removesuffix("<br/>") + note
+    old += _spells("—", "—") + "<br/>No information provided yet for this domain."
+    new = _links(_LEGACY + _SOURCE + _SPELLS) + "<br/>You strive."
+    pages = {38: _page(38, old), 108: _page(108, new)}
+    assert run(pages, 38) == []
+    assert [(r["aonid"], r["edition"]) for r in run(pages, 108)] == [(108, "remastered")]
+
+
+def test_a_record_that_breaks_the_schema_is_not_written(run):
+    no_page = _links(_SOURCE.replace(" pg. 441", "") + _SPELLS) + "<br/>You strive."
+    with pytest.raises(jsonschema.ValidationError, match="'page' is a required property"):
+        run({108: _page(108, no_page)}, 108)
