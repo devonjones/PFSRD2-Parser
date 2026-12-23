@@ -1,3 +1,10 @@
+# Parser -> the AoN Images folders its pages link to
+IMAGE_FOLDERS = {
+    "creature": ("Monsters", "NPCs"),
+    "equipment": ("Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"),
+    "monster_family": ("Monsters",),
+}
+
 CREATURE_ABILITY_ADDON_NAMES = [
     "Frequency",
     "Trigger",

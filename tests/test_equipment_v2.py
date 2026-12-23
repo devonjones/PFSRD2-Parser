@@ -17,6 +17,7 @@ from pfsrd2.equipment import (
     restructure_equipment_v2_pass,
 )
 from pfsrd2.schema import get_schema
+from universal import universal
 from universal.universal import edition_from_alternate_link, edition_pass
 from universal.utils import (
     extract_modifier,
@@ -496,6 +497,17 @@ def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, l
     struct = parse_page(_heading("h1", "", "Wayfinder", "Item 1") + heading + "<hr>Body.")
     assert struct["edition"] == ("legacy" if legacy else "remastered")
     assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
+
+
+@pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])
+def test_an_item_carries_the_clearance_of_its_image(parse_page, monkeypatch, folder):
+    post = {"type": "blog_post", "name": "New Gear", "url": "https://x", "date": "2024-05-01"}
+    monkeypatch.setattr(universal, "_IMAGE_CLEARANCE", {f"{folder}/Wayfinder.webp": [post]})
+    src = f"Images\\{folder}\\Wayfinder.webp"
+    image = f'<a href="{src}"><img class="thumbnail" src="{src}"></a>'
+    struct = parse_page(_heading("h1", "", "Wayfinder", "Item 1") + image + "<hr>Body.")
+    image = struct["stat_block"]["image"]
+    assert image["blog_clearance"]["posts"] == [post]
 
 
 @pytest.mark.parametrize("level", ["Item 6", "Item -1", "Vehicle 6", "1 Sharpness Point"])

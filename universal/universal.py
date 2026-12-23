@@ -3,13 +3,14 @@ import sys
 from collections import Counter
 from hashlib import md5
 from pprint import pprint
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 from pfsrd2.constants import (
     DEGREE_CONTINUES_PAST_A_PARAGRAPH_BREAK,
     DEGREE_EFFECT_NOT_THE_SUBJECTS,
+    IMAGE_FOLDERS,
 )
 from pfsrd2.data import get_data
 from pfsrd2.enrichment.regex_extractor import extract_all
@@ -1305,6 +1306,30 @@ def find_source_name_for_label(label):
         if candidate in names:
             return canonical_source_name(candidate)
     return None
+
+
+_IMAGE_CLEARANCE = None
+
+
+def image_clearance_pass(struct, parser):
+    """Add blog_clearance to each image whose own art appeared on the Paizo blog.
+
+    An image names only its file, so only the folders in IMAGE_FOLDERS for this
+    parser are looked in: Treerazer.webp is a monster and a deity.
+    """
+    global _IMAGE_CLEARANCE
+    if _IMAGE_CLEARANCE is None:
+        _IMAGE_CLEARANCE = get_data("image_clearance.json")
+
+    def _clear(image, _):
+        name = unquote(image["image"])
+        paths = [p for f in IMAGE_FOLDERS[parser] if (p := f"{f}/{name}") in _IMAGE_CLEARANCE]
+        assert len(paths) < 2, f"{name} is more than one cleared image: {paths}"
+        if paths:
+            posts = [dict(post) for post in _IMAGE_CLEARANCE[paths[0]]]
+            image["blog_clearance"] = {"type": "blog_clearance", "posts": posts}
+
+    walk(struct, test_key_is_value("type", "image"), _clear)
 
 
 def game_id_pass(struct):

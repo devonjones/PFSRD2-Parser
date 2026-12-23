@@ -33,6 +33,7 @@ from universal.universal import (
     extract_sources_from_bs,
     game_id_pass,
     handle_alternate_link,
+    image_clearance_pass,
     link_pass,
     parse_universal,
     remove_empty_sections_pass,
@@ -105,6 +106,7 @@ def _parse_monster_family(filename, options):
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
+    image_clearance_pass(struct, "monster_family")
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "monster_family.schema.json")
