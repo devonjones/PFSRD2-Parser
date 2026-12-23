@@ -22,7 +22,9 @@ def test_the_thumbnail_link_becomes_the_image(filename):
     assert details[0]["text"] == 'Cold <a href="Rules.aspx?ID=1">x</a>'
 
 
-def test_a_page_with_no_thumbnail_has_no_image():
-    details = [{"name": "Rime Dragon", "text": '<a href="Monsters.aspx?ID=1">x</a>'}]
+@pytest.mark.parametrize("href", ["Monsters.aspx?ID=1", "Images\\Treasure\\Wayfinder.webp"])
+def test_any_other_link_is_left_alone(href):
+    text = f'<a href="{href}">x</a>'
+    details = [{"name": "Rime Dragon", "text": text}]
     assert _extract_image(details) is None
-    assert details[0]["text"] == '<a href="Monsters.aspx?ID=1">x</a>'
+    assert details[0]["text"] == text
