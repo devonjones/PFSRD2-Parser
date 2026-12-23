@@ -13,11 +13,11 @@ from pfsrd2.creatures import (
     _creature_handle_value,
     _creature_trait_pre_process,
     _fill_stub,
+    _sourced_struct,
     _take_action_glyph,
     action_glyph_pass,
     process_defense,
     process_items,
-    restructure_creature_pass,
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
@@ -845,39 +845,49 @@ class TestProcessItems:
             process_items(["Items", html, None, None])
 
 
-def _restructured(*sections):
-    """A creature whose sections hold the given PFS icons, one string of icon names each."""
-    details = [{"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []}]
-    for icons in (*sections, ""):
-        img = "".join(f'<a href="PFS.aspx"><img alt="PFS {i}"/></a>' for i in icons.split())
-        details.append({"name": "S", "type": "section", "text": f"{img}Body.", "sections": []})
-    return restructure_creature_pass(details, "creature", "legacy")
+def _icon(status):
+    return f'<a href="PFS.aspx"><span><img alt="PFS {status}"/></span></a>' if status else ""
 
 
-@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
-def test_pfs_from_the_icon_fits_the_schema(icon):
-    pfs = _restructured(icon or "")["pfs"]
-    assert pfs["availability"] == (icon or "Not listed")
-    jsonschema.validate(pfs, get_schema("creature.schema.json")["definitions"]["pfs"])
+_PFS_NOTE = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br/><br/>'
 
 
-@pytest.mark.parametrize("sections", [("Standard", "Limited"), ("Standard Limited",)])
-def test_two_pfs_icons_fail(sections):
+@pytest.fixture
+def parse_troll(tmp_path, monkeypatch):
+    """Parse a creature page up to its sources, with HTML added in three places."""
+    # The page has no stat block to read
+    for name in ("creature_stat_block_pass", "source_pass", "source_edition_override_pass"):
+        monkeypatch.setattr(creatures, name, lambda *args: None)
+
+    def parse(title="", text="", nested=""):
+        page = tmp_path / "Monsters.aspx.ID_1.html"
+        page.write_text(
+            f'<html><body><div id="main"><hr><h1 class="title">{title}<a href="Monsters.aspx?ID=1">'
+            f'Troll</a></h1>{text}Big and green.<br><h1 class="title">Troll<span>Creature 5</span></h1>'
+            '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Bestiary pg. 1</i></a><br>'
+            f'<h2 class="title">Trolls</h2>Body.<h3 class="title">More</h3>{nested}Body.'
+            "</div></body></html>"
+        )
+        return _sourced_struct(str(page), "creature")
+
+    return parse
+
+
+@pytest.mark.parametrize("place", ["title", "text", "nested"])
+@pytest.mark.parametrize("status", ["Standard", "Limited", "Restricted", None])
+def test_pfs_comes_from_the_icon_wherever_it_is(parse_troll, status, place):
+    struct = parse_troll(**{place: _icon(status)})
+    assert struct["pfs"]["availability"] == (status or "Not listed")
+    assert "alt=" not in str(struct)
+    jsonschema.validate(struct["pfs"], get_schema("creature.schema.json")["definitions"]["pfs"])
+
+
+def test_two_pfs_icons_fail(parse_troll):
     with pytest.raises(AssertionError, match="More than one PFS icon"):
-        _restructured(*sections)
+        parse_troll(title=_icon("Standard"), nested=_icon("Limited"))
 
 
-def test_a_pfs_note_joins_the_icon():
-    details = [
-        {"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []},
-        {
-            "name": "S",
-            "type": "section",
-            "text": '<img alt="PFS Limited"/><u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
-            " Ask first.<br/><br/>Body.",
-            "sections": [],
-        },
-        {"name": "S", "type": "section", "text": "Body.", "sections": []},
-    ]
-    pfs = restructure_creature_pass(details, "creature", "legacy")["pfs"]
-    assert (pfs["availability"], pfs["note"]) == ("Limited", "Ask first.")
+@pytest.mark.parametrize("status", ["Limited", None])
+def test_a_pfs_note_joins_the_icon(parse_troll, status):
+    pfs = parse_troll(title=_icon(status), text=_PFS_NOTE)["pfs"]
+    assert (pfs["availability"], pfs["note"]) == (status or "Not listed", "Ask first.")

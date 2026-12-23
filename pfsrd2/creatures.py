@@ -257,18 +257,25 @@ def _write_unless_superseded(struct, options, basename, newer):
 
 def _sourced_struct(filename, subtype):
     """The passes up to a struct with its sources: enough to date a page."""
+    pfs_found = []
+
+    # Off the whole page, so no icon is missed; taking it out keeps it out of the text
+    def _take_pfs_icon(soup):
+        pfs_found.append(extract_pfs_availability(soup))
+
     details = parse_universal(
         filename,
         subtitle_text=True,
         max_title=4,
         cssclass="main",
-        pre_filters=[_content_filter],
+        pre_filters=[_take_pfs_icon, _content_filter],
     )
+    (availability,) = pfs_found
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     alternate_link = handle_alternate_link(details)
     edition = edition_pass(details)
-    struct = restructure_creature_pass(details, subtype, edition)
+    struct = restructure_creature_pass(details, subtype, edition, availability)
     if alternate_link:
         struct["alternate_link"] = alternate_link
         # Use alternate_link to correct edition if available
@@ -799,7 +806,7 @@ def _handle_trait_template(curs, ability, db_ability):
     assert False, f"Unknown trait template: {deltrait['name']}"
 
 
-def restructure_creature_pass(details, subtype, edition):
+def restructure_creature_pass(details, subtype, edition, availability):
     def _fix_name(sb):
         bs = BeautifulSoup(str(sb["name"]), "html.parser")
         sb["name"] = get_text(bs).strip()
@@ -824,18 +831,9 @@ def restructure_creature_pass(details, subtype, edition):
     sb["type"] = "stat_block"
     del sb["subname"]
 
-    # Extract PFS availability from img in section text
-    icons = []
     for obj in rest:
         _mark_family_section(obj)
-        if "text" in obj:
-            bs = BeautifulSoup(obj["text"], "html.parser")
-            availability = extract_pfs_availability(bs)
-            if availability:
-                icons.append(availability)
-            obj["text"] = str(bs)
-    assert len(icons) < 2, f"More than one PFS icon: {icons}"
-    top["pfs"] = icons[0] if icons else "Not listed"
+    top["pfs"] = availability or "Not listed"
 
     # Extract PFS Note (only one section should have it)
     for obj in rest:
