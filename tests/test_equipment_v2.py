@@ -466,13 +466,13 @@ def parse_page(tmp_path, monkeypatch):
     for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
         monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
 
-    def parse(content):
+    def parse(content, equipment_type="equipment"):
         page = tmp_path / "Equipment.aspx.ID_1.html"
         page.write_text(
             '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1">'
             f"<u>Adventuring Gear</u></a></h1><hr>{content}</div></body></html>"
         )
-        options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
+        options = SimpleNamespace(equipment_type=equipment_type, skip_schema=True)
         return equipment._equipment_struct(str(page), options)
 
     return parse
@@ -542,11 +542,40 @@ def test_an_unreadable_trait_span_under_an_h3_ability_fails(parse_page):
         parse_page(page)
 
 
-def test_a_trait_under_an_h3_ability_in_the_stats_area_fails(parse_page):
-    ability = _ABILITY_H3 + _CONCENTRATE + "<br>" + _SOURCE + "<b>Frequency</b> once<hr>You vanish."
-    page = _heading("h1", "", "Hollow Robes", "Item 13") + ability + "<hr>Robes."
-    with pytest.raises(AssertionError, match="Trait span under an h3 ability in the stats area"):
+_VANISH = _ABILITY_H3 + _CONCENTRATE + "<br>" + _SOURCE + "<b>Frequency</b> once<hr>You vanish."
+
+
+@pytest.mark.parametrize(
+    "stats",
+    [_VANISH, '<span class="trait">Illusion</span><br>'],
+    ids=["under an h3 ability", "unreadable item trait"],
+)
+def test_a_trait_span_left_in_the_stats_area_fails(parse_page, stats):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + stats + "<hr>Robes."
+    with pytest.raises(AssertionError, match="Unread trait span in the stats area"):
         parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_an_affliction_swallows_fails(parse_page):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes.<br>"
+    page += "<b>Stage 1</b> drained 1 (1 round)<br>" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_a_vehicle_drops_fails(parse_page):
+    page = _heading("h1", "", "Hollow Cart", "Vehicle 13") + "<hr>A cart.<hr>"
+    page += "<b>Speed</b> 20 feet<hr>" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page, "vehicle")
+
+
+def test_a_trait_under_an_h3_ability_on_a_weapon_is_the_abilitys(parse_page):
+    page = _heading("h1", "", "Hollow Blade", "Item 13") + _TRAIT.format(92, "Illusion")
+    struct = parse_page(page + "<br><hr>A blade." + _VANISH, "weapon")
+    assert _names(struct["stat_block"]["traits"]) == ["Illusion"]
+    (vanish,) = struct["stat_block"]["statistics"]["abilities"]
+    assert (vanish["name"], _names(vanish["traits"])) == ("Empty Robes", ["Concentrate"])
 
 
 def test_a_trait_under_an_h3_ability_in_a_variant_fails(parse_page):

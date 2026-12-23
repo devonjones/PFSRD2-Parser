@@ -2529,8 +2529,9 @@ def _extract_traits(bs, sb, h3_abilities_read_later=False):
 
     Spans under an h3 ability heading are that ability's traits. With
     h3_abilities_read_later, the caller's content goes on to
-    _extract_description, whose _extract_h3_abilities reads them, so they are
-    left in place. Without it nothing would read them, so they fail.
+    _extract_description, which hands them to _extract_h3_abilities and fails
+    if any are lost on the way, so they are left in place. Without it nothing
+    would read them, so they fail here.
     """
     traits = []
     # Match spans where any class starts with 'trait'
@@ -3847,6 +3848,11 @@ def _extract_description(bs, struct, debug=False):
     Only creates sections if there are actual headings (h2, h3) after the description.
     """
     # Split by <hr> tags to get sections
+    # _extract_traits left these for _extract_h3_abilities; count them so a
+    # span dropped on the way (stats area, vehicle sections, afflictions) fails.
+    h3_ability_trait_spans = sum(
+        1 for span in bs.find_all("span", class_=_trait_class_matcher) if _under_h3_ability(span)
+    )
     text = str(bs)
     if debug:
         bs_link_count = len(BeautifulSoup(text, "html.parser").find_all("a"))
@@ -3948,11 +3954,9 @@ def _extract_description(bs, struct, debug=False):
         # into stat_block.links so they aren't lost.
         if sections[0].strip():
             sec0_soup = BeautifulSoup(sections[0], "html.parser")
-            # Item traits are gone by now; a span left here sat under an h3
-            # ability in the stats area, which _extract_h3_abilities never sees.
             assert not sec0_soup.find(
                 "span", class_=_trait_class_matcher
-            ), "Trait span under an h3 ability in the stats area"
+            ), "Unread trait span in the stats area"
             for sidebar in sec0_soup.find_all("div", class_="sidebar"):
                 sidebar.decompose()
             sec0_remaining_links = get_links(sec0_soup, unwrap=True)
@@ -3999,7 +4003,11 @@ def _extract_description(bs, struct, debug=False):
 
     # Extract abilities from h3.title headings with action links (HTML5 format).
     # Must run before HR cleanup since h3 abilities use <hr> as field/effect separator.
-    _extract_h3_abilities(desc_soup, sb_for_abilities, debug=debug)
+    read = _extract_h3_abilities(desc_soup, sb_for_abilities, debug=debug)
+    assert read == h3_ability_trait_spans, (
+        f"{h3_ability_trait_spans - read} trait span(s) under an h3 ability never reached"
+        " _extract_h3_abilities"
+    )
 
     # After ability extraction, remove all remaining <hr> tags from desc_soup.
     # These were used as boundary markers: (1) section joins use <hr/> to
@@ -4503,7 +4511,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         debug: Enable debug output
 
     Returns:
-        int: 0 (no link accounting adjustment needed)
+        int: how many trait spans the abilities read
     """
     # Find h3.title headings that contain action links or action spans.
     # After href_filter(), <a href="Actions.aspx?ID=X"> becomes
@@ -4516,6 +4524,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         return 0
 
     abilities = []
+    trait_spans_read = 0
     for i, h3 in enumerate(h3_abilities):
         next_h3 = h3_abilities[i + 1] if i + 1 < len(h3_abilities) else None
 
@@ -4558,6 +4567,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         content_html = "".join(str(e) for e in content_elements)
         content_soup = BeautifulSoup(content_html, "html.parser")
         ability_traits = {}
+        trait_spans_read += len(content_soup.find_all("span", class_=_trait_class_matcher))
         _extract_traits(content_soup, ability_traits)
         assert not content_soup.find(
             "span", class_=_trait_class_matcher
@@ -4670,7 +4680,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         existing_abilities = stats.setdefault("abilities", [])
         existing_abilities.extend(abilities)
 
-    return 0
+    return trait_spans_read
 
 
 def _find_ability_bolds(bs):
