@@ -19,6 +19,7 @@ fi
 # Schema -> data folder mapping
 # Each line: schema_name|folder1,folder2,...
 MAPPINGS=(
+	"action|actions"
 	"item_group|armor_groups,weapon_groups"
 	"condition|conditions"
 	"creature|monsters,npcs"

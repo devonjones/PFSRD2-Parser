@@ -1,5 +1,7 @@
 """Unit tests for skill.py helper functions."""
 
+from contextlib import closing
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -10,14 +12,16 @@ from pfsrd2.skill import (
     _clean_skill_text,
     _content_filter,
     _extract_action_text,
-    _extract_action_type_from_name,
     _extract_key_ability,
-    _extract_sample_tasks,
     _promote_skill_fields,
     action_extract_pass,
+    action_link_pass,
     find_skill,
     skill_struct_pass,
 )
+from pfsrd2.sql import get_db_connection
+from pfsrd2.sql.actions import insert_action
+from universal.action_block import extract_action_type_from_name, extract_sample_tasks
 from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
 
@@ -104,28 +108,28 @@ class TestExtractActionTypeFromName:
         section = self._make_section(
             'Balance <span class="action" title="Single Action">[#]</span>'
         )
-        _extract_action_type_from_name(section)
+        extract_action_type_from_name(section)
         assert section["action_type"]["name"] == "One Action"
 
     def test_two_actions(self):
         section = self._make_section('Disarm <span class="action" title="Two Actions">[##]</span>')
-        _extract_action_type_from_name(section)
+        extract_action_type_from_name(section)
         assert section["action_type"]["name"] == "Two Actions"
 
     def test_reaction(self):
         section = self._make_section('Grab Edge <span class="action" title="Reaction">[@]</span>')
-        _extract_action_type_from_name(section)
+        extract_action_type_from_name(section)
         assert section["action_type"]["name"] == "Reaction"
 
     def test_no_action_span(self):
         section = self._make_section("Common Lore Subcategories")
-        _extract_action_type_from_name(section)
+        extract_action_type_from_name(section)
         assert "action_type" not in section
 
     def test_unknown_title_asserts(self):
         section = self._make_section('Foo <span class="action" title="Unknown Action">[?]</span>')
         with pytest.raises(AssertionError, match="Unknown action title"):
-            _extract_action_type_from_name(section)
+            extract_action_type_from_name(section)
 
 
 class TestExtractSampleTasks:
@@ -141,7 +145,7 @@ class TestExtractSampleTasks:
                 }
             ],
         }
-        _extract_sample_tasks(section)
+        extract_sample_tasks(section)
         assert "sample_tasks" in section
         tasks = section["sample_tasks"]
         assert len(tasks) == 3
@@ -160,7 +164,7 @@ class TestExtractSampleTasks:
                 }
             ],
         }
-        _extract_sample_tasks(section)
+        extract_sample_tasks(section)
         tasks = section["sample_tasks"]
         assert len(tasks) == 3
         assert all(t["proficiency"] == "untrained" for t in tasks)
@@ -179,7 +183,7 @@ class TestExtractSampleTasks:
                 },
             ],
         }
-        _extract_sample_tasks(section)
+        extract_sample_tasks(section)
         assert len(section["sections"]) == 1
         assert section["sections"][0]["name"] == "Other Section"
         assert len(section["sample_tasks"]) == 1
@@ -189,7 +193,7 @@ class TestExtractSampleTasks:
             "name": "Test",
             "sections": [{"name": "Other", "text": "nothing here"}],
         }
-        _extract_sample_tasks(section)
+        extract_sample_tasks(section)
         assert "sample_tasks" not in section
 
     def test_all_proficiency_levels(self):
@@ -206,7 +210,7 @@ class TestExtractSampleTasks:
                 }
             ],
         }
-        _extract_sample_tasks(section)
+        extract_sample_tasks(section)
         levels = [t["proficiency"] for t in section["sample_tasks"]]
         assert levels == ["untrained", "trained", "expert", "master", "legendary"]
 
@@ -458,6 +462,9 @@ class TestContentFilter:
         assert "Other span" in spans[0].text
 
 
+_BALANCE = '<a aonid="28" game-obj="Actions">Balance</a>'
+
+
 class TestActionExtractPass:
     def _make_struct(self, action_sections, section_name="Untrained Actions"):
         skill = {
@@ -475,7 +482,7 @@ class TestActionExtractPass:
 
     def test_extracts_action_with_source(self):
         action = {
-            "name": "Balance",
+            "name": _BALANCE,
             "type": "section",
             "text": '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 1</a>',
             "sections": [],
@@ -485,11 +492,11 @@ class TestActionExtractPass:
         skill = find_skill(struct)
         assert "actions" in skill
         assert skill["actions"][0]["subtype"] == "skill_action"
-        assert skill["actions"][0]["name"] == "Balance"
+        assert skill["actions"][0]["name"] == _BALANCE
 
     def test_trained_flag_set(self):
         action = {
-            "name": "Identify",
+            "name": _BALANCE,
             "type": "section",
             "text": '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 1</a>',
             "sections": [],
@@ -501,7 +508,7 @@ class TestActionExtractPass:
 
     def test_untrained_flag_set(self):
         action = {
-            "name": "Balance",
+            "name": _BALANCE,
             "type": "section",
             "text": '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 1</a>',
             "sections": [],
@@ -513,7 +520,7 @@ class TestActionExtractPass:
 
     def test_descriptive_section_attached_to_preceding_action(self):
         real_action = {
-            "name": "Balance",
+            "name": _BALANCE,
             "type": "section",
             "text": '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 1</a>',
             "sections": [],
@@ -539,7 +546,7 @@ class TestActionExtractPass:
             "sections": [],
         }
         action = {
-            "name": "Balance",
+            "name": _BALANCE,
             "type": "section",
             "text": '<b>Source</b> <a href="/Sources.aspx?ID=1">Core Rulebook pg. 1</a>',
             "sections": [],
@@ -548,7 +555,7 @@ class TestActionExtractPass:
         action_extract_pass(struct)
         skill = find_skill(struct)
         assert len(skill["actions"]) == 1
-        assert skill["actions"][0]["name"] == "Balance"
+        assert skill["actions"][0]["name"] == _BALANCE
 
     def test_non_actions_section_preserved(self):
         other = {"name": "Description", "type": "section", "text": "Desc"}
@@ -767,3 +774,70 @@ class TestDegreeEffectsSurviveTheCopyLists:
             "rejected by the schema"
         )
         assert "critical_success" not in section
+
+
+class TestActionLinks:
+    """Actions are records of their own; a skill's copy names its record."""
+
+    def _struct(self, *sections):
+        struct = _make_skill_section("Medicine")
+        struct["sections"].append(
+            {"type": "section", "name": "Medicine Trained Actions", "sections": list(sections)}
+        )
+        action_extract_pass(struct)
+        return find_skill(struct)["actions"]
+
+    def _action(self, link='<a aonid="57" game-obj="Actions">Treat Wounds</a>'):
+        source = '<b>Source</b> <a aonid="1" game-obj="Sources">Core Rulebook pg. 249</a>'
+        return {"name": link, "type": "section", "sections": [], "text": f"{source}<hr/>You treat."}
+
+    def test_heading_gives_the_action_id(self):
+        (action,) = self._struct(self._action())
+        assert (action["game-obj"], action["aonid"]) == ("Actions", 57)
+
+    def test_heading_linking_something_else_fails(self):
+        with pytest.raises(AssertionError, match="Not an action"):
+            self._struct(self._action('<a aonid="57" game-obj="Feats">Treat Wounds</a>'))
+
+    def test_degrees_after_a_table_go_to_the_action_before_it(self):
+        table = {
+            "name": "Treat Wounds",
+            "type": "section",
+            "sections": [],
+            "text": "* Optional.<br/><br/><b>Success</b> It heals.",
+        }
+        (action,) = self._struct(self._action(), table)
+        assert action["success"] == "It heals."
+        assert "success" not in action["sections"][0]
+
+    @pytest.mark.parametrize(
+        "row, error",
+        [
+            (None, "is not in pfsrd2.db"),
+            (("Treat Disease", "legacy"), "links legacy treat disease"),
+            (("Treat Wounds", "remastered"), "links remastered treat wounds"),
+        ],
+    )
+    def test_record_must_exist_and_agree(self, tmp_path, monkeypatch, row, error):
+        struct = self._linked(tmp_path, monkeypatch, row)
+        with pytest.raises(AssertionError, match=error):
+            action_link_pass(struct)
+
+    def test_record_gives_the_game_id(self, tmp_path, monkeypatch):
+        struct = self._linked(tmp_path, monkeypatch, ("Treat Wounds", "legacy"))
+        action_link_pass(struct)
+        assert struct["skill"]["actions"][0]["game-id"] == "abc"
+
+    def _linked(self, tmp_path, monkeypatch, row):
+        db = str(tmp_path / "pfsrd2.db")
+        with closing(get_db_connection(db)) as conn:
+            if row:
+                name, edition = row
+                insert_action(
+                    conn.cursor(),
+                    {"game-id": "abc", "aonid": 57, "name": name, "edition": edition},
+                )
+                conn.commit()
+        monkeypatch.setattr("pfsrd2.skill.get_db_path", lambda name: db)
+        action = {"name": "Treat Wounds", "aonid": 57}
+        return {"name": "Medicine", "edition": "legacy", "skill": {"actions": [action]}}

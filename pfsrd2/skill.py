@@ -1,24 +1,30 @@
 import json
 import os
 import sys
+from contextlib import closing
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.action import ACTION_TITLE_MAP
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql import get_db_connection, get_db_path
+from pfsrd2.sql.actions import fetch_action_by_aonid
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
-from universal.ability import parse_ability_from_html
+from universal.action_block import (
+    extract_action_text,
+    extract_action_type_from_name,
+    extract_sample_tasks,
+)
 from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.universal import (
     DEGREE_FIELDS,
     DEGREE_FIELDS_WITH_EFFECTS,
     aon_pass,
-    build_object,
     entity_pass,
     extract_field_links,
+    extract_link,
     extract_sources_from_bs,
     game_id_pass,
     handle_alternate_link,
@@ -69,6 +75,7 @@ def parse_skill(filename, options):
     game_id_pass(struct)
     skill_cleanup_pass(struct)
     set_edition_from_db_pass(struct)
+    action_link_pass(struct)
     trait_db_pass(struct)
     license_pass(struct)
     license_consolidation_pass(struct)
@@ -212,14 +219,15 @@ def action_extract_pass(struct):
             # Skip "Related Feats" — just a link, not an action
             if action_section.get("name", "").startswith("Related Feats"):
                 continue
-            _extract_action_type_from_name(action_section)
+            extract_action_type_from_name(action_section)
             if "text" in action_section:
                 _extract_action_text(action_section)
-            _extract_sample_tasks(action_section)
+            extract_sample_tasks(action_section)
             # If it has an action_type span or a source extracted from its
             # text, it's a real action. Otherwise it's a descriptive section
             # that belongs under the preceding action (or top-level).
             if "action_type" in action_section or "source" in action_section:
+                _extract_action_link(action_section)
                 action_section["type"] = "stat_block_section"
                 action_section["subtype"] = "skill_action"
                 if trained is not None:
@@ -227,6 +235,12 @@ def action_extract_pass(struct):
                 actions.append(action_section)
                 last_action = action_section
             else:
+                # AoN prints Treat Wounds' degrees after its table, in the table's section
+                degrees = action_section.keys() & set(DEGREE_FIELDS_WITH_EFFECTS)
+                if degrees and last_action is not None:
+                    assert not last_action.keys() & degrees, f"{last_action['name']}: two results"
+                    for field in degrees:
+                        last_action[field] = action_section[field]
                 # Not a real action — clean up any action-specific fields
                 # that may have been extracted from its text
                 _strip_action_fields(action_section)
@@ -241,6 +255,31 @@ def action_extract_pass(struct):
     struct["sections"] = remaining_sections
     if actions:
         skill["actions"] = actions
+
+
+def _extract_action_link(section):
+    """Keep the id of the Actions page the heading links to."""
+    _, link = extract_link(BeautifulSoup(section["name"], "html.parser").find("a"))
+    assert link["game-obj"] == "Actions", f"Not an action: {link}"
+    section["game-obj"] = link["game-obj"]
+    section["aonid"] = link["aonid"]
+
+
+def action_link_pass(struct):
+    """Give each action the game-id of its record in actions/, which holds the full text."""
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
+        curs = conn.cursor()
+        for action in struct["skill"].get("actions", []):
+            row = fetch_action_by_aonid(curs, action["aonid"])
+            assert row, (
+                f"Action {action['aonid']} ({action['name']}) is not in pfsrd2.db: run"
+                " bin/pf2_action_load -o <pfsrd2-data> (bin/pf2_run_deps.sh does)"
+            )
+            assert (row["name"], row["edition"]) == (
+                action["name"].lower(),
+                struct["edition"],
+            ), f"{struct['edition']} {action['name']} links {row['edition']} {row['name']}"
+            action["game-id"] = row["game_id"]
 
 
 _ACTION_ONLY_FIELDS = [
@@ -265,121 +304,15 @@ def _strip_action_fields(section):
         section.pop(field, None)
 
 
-_PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
-
-
-def _extract_sample_tasks(section):
-    """Extract Sample Tasks section into structured sample_tasks array."""
-    remaining = []
-    for sub in section.get("sections", []):
-        if "Sample" not in sub.get("name", "") or "Tasks" not in sub.get("name", ""):
-            remaining.append(sub)
-            continue
-        text = sub.get("text", "")
-        bs = BeautifulSoup(text, "html.parser")
-        sample_tasks = []
-        current_level = None
-        for node in bs.children:
-            if getattr(node, "name", None) == "b":
-                label = get_text(node).strip().lower()
-                if label in _PROFICIENCY_LEVELS:
-                    current_level = label
-            elif getattr(node, "name", None) == "br":
-                continue
-            elif isinstance(node, str) and current_level:
-                for task_name in node.split(","):
-                    task_name = task_name.strip()
-                    if task_name:
-                        task = build_object("stat_block_section", "sample_task", task_name)
-                        task["proficiency"] = current_level
-                        sample_tasks.append(task)
-        if sample_tasks:
-            section["sample_tasks"] = sample_tasks
-    section["sections"] = remaining
-
-
-def _extract_action_type_from_name(section):
-    """Extract action type span from section name before links are stripped."""
-    name = section.get("name", "")
-    bs = BeautifulSoup(name, "html.parser")
-    action_span = bs.find("span", {"class": "action"})
-    if action_span:
-        title = action_span.get("title", "")
-        assert title in ACTION_TITLE_MAP, f"Unknown action title: {title}"
-        section["action_type"] = build_object(
-            "stat_block_section", "action_type", ACTION_TITLE_MAP[title]
-        )
-
-
 def _extract_action_text(section):
-    """Extract traits, source, requirements, and result blocks from action text.
-
-    Delegates to the unified ability parser after extracting the skill-specific
-    source field and splitting on <hr> (pre-hr bold fields stay in the caller
-    because extract_bold_fields needs the <hr> boundary to avoid consuming
-    description text into field values).
-    """
+    """Move the action's source and fields out of its text."""
     bs = BeautifulSoup(section["text"], "html.parser")
-
-    # Source extraction stays here — skills use singular "source" field
+    # skills use a singular "source" field
     sources = extract_sources_from_bs(bs)
     if sources:
         assert len(sources) == 1, f"Skill action cites {len(sources)} books: {sources}"
         section["source"] = sources[0]
-
-    # Strip action spans — already extracted from name by
-    # _extract_action_type_from_name
-    for span in bs.find_all("span", {"class": "action"}):
-        span.decompose()
-
-    # Split on <hr>: pre-hr has traits + bold fields (requirement, etc.),
-    # post-hr has description and result blocks.
-    hr = bs.find("hr")
-    if hr:
-        pre_hr_parts = []
-        for sibling in list(hr.previous_siblings):
-            pre_hr_parts.insert(0, str(sibling))
-            sibling.extract()
-        hr.decompose()
-        pre_hr_html = "".join(pre_hr_parts).strip()
-        # Extract traits and bold fields from pre-hr area
-        pre_ability = parse_ability_from_html(
-            section.get("name", ""),
-            pre_hr_html,
-            action_type=section.get("action_type"),
-            addon_labels=_SKILL_BOLD_LABELS,
-        )
-        for key in (
-            "traits",
-            "requirement",
-            "trigger",
-            "frequency",
-            "cost",
-            "duration",
-            "effect",
-            "links",
-        ):
-            if key in pre_ability:
-                section[key] = pre_ability[key]
-
-    # Extract result blocks, links, and text from post-hr content
-    post_ability = parse_ability_from_html(
-        section.get("name", ""),
-        str(bs).strip(),
-        action_type=section.get("action_type"),
-        addon_labels=_SKILL_BOLD_LABELS,
-    )
-    for key in ("text", *DEGREE_FIELDS_WITH_EFFECTS):
-        if key in post_ability:
-            section[key] = post_ability[key]
-    # Merge links from post-hr (text links) with pre-hr links (field links)
-    if "links" in post_ability:
-        section.setdefault("links", []).extend(post_ability["links"])
-    # Also pick up traits from post-hr if any (unlikely but safe)
-    if "traits" in post_ability and "traits" not in section:
-        section["traits"] = post_ability["traits"]
-    if "text" not in post_ability:
-        section.pop("text", None)
+    extract_action_text(section, bs, _SKILL_BOLD_LABELS)
 
 
 _SKILL_BOLD_LABELS = {

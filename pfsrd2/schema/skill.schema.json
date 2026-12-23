@@ -593,6 +593,9 @@
         "action_type": {
           "$ref": "#/definitions/action_type"
         },
+        "aonid": {
+          "type": "integer"
+        },
         "cost": {
           "type": "string"
         },
@@ -620,6 +623,14 @@
         },
         "frequency": {
           "type": "string"
+        },
+        "game-id": {
+          "type": "string"
+        },
+        "game-obj": {
+          "enum": [
+            "Actions"
+          ]
         },
         "links": {
           "additionalItems": false,
@@ -683,7 +694,10 @@
       "required": [
         "name",
         "type",
-        "subtype"
+        "subtype",
+        "aonid",
+        "game-id",
+        "game-obj"
       ],
       "type": "object"
     },
