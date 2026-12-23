@@ -1439,6 +1439,7 @@ def extract_title_link(bs, game_obj):
 
 def mask_links(bs):
     """Swap each link in bs for "*" and return the links."""
+    assert "*" not in get_text(bs), f"The text already has a *: {bs}"
     links = []
     for a in bs.find_all("a"):
         links.append(extract_link(a)[1])

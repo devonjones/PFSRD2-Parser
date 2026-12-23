@@ -32,6 +32,7 @@ from universal.utils import (
     pfs_pass,
     plain_text,
     remove_empty_fields,
+    split_maintain_parens,
     strip_block_tags,
     trim_breaks,
 )
@@ -210,13 +211,12 @@ def _extract_members(value):
     bs = BeautifulSoup(value, "html.parser")
     remaining = iter(mask_links(bs))
     members = []
-    for part in get_text(bs).split(","):
+    for part in split_maintain_parens(get_text(bs), ","):
         assert part.count("*") < 2, f"Two links in one member: {value}"
         link = next(remaining) if "*" in part else None
         name = part.replace("*", link["name"]) if link else part
-        member = build_object("stat_block_section", "member", name.strip())
-        if link:
-            member["link"] = link
+        member = build_object("stat_block_section", "member", name)
+        member["link"] = link
         members.append(member)
     return members
 
@@ -312,7 +312,7 @@ def _cleric_spells(value):
     bs = BeautifulSoup(value, "html.parser")
     links = mask_links(bs)
     entry = r"(\d)(?:st|nd|rd|th): \*(?: \(([^()]+)\))?"
-    text = get_text(bs).strip()
+    text = get_text(bs)
     assert re.fullmatch(rf"{entry}(?:, {entry})*", text), f"Unknown cleric spells: {value}"
     spells = []
     for (level, note), link in zip(re.findall(entry, text), links, strict=True):

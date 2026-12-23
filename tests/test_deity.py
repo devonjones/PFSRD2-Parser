@@ -132,6 +132,7 @@ def test_links_in_edicts_and_anathema_are_kept():
 def test_aons_note_that_there_is_no_description_is_dropped():
     for note in (_NO_TEXT, _NO_TEXT.replace("no desc", "No desc").replace("of this", "for this")):
         assert "text" not in _parse(note + _FIELDS)[1]
+        assert "is old" in _parse(note + "Abadar is old.<br/>" + _FIELDS)[1]["text"]
     _, deity = _parse("Real text. " + _NO_TEXT + _FIELDS)
     assert deity["text"].startswith("Real text.")
 
@@ -141,9 +142,12 @@ def test_the_tombstone_after_a_dead_deitys_category():
     assert _parse(body)[1]["category"]["name"] == "Gods of the Inner Sea"
 
 
-def test_an_unknown_label_fails():
+@pytest.mark.parametrize(
+    "label", ["Sacred Plant", "The Lyrune-Quah (Moon Clan)", "Lyrune-Quah (Moon Clan) totems"]
+)
+def test_an_unknown_label_fails(label):
     with pytest.raises(AssertionError, match="Unknown label"):
-        _parse(_FIELDS + "<br/><b>Sacred Plant</b> fern")
+        _parse(f"{_FIELDS}<br/><b>{label}</b> fern")
 
 
 @pytest.mark.parametrize(
@@ -301,6 +305,8 @@ def test_a_sanctification_without_a_devotee_heading():
             "out of order",
         ),
         (f"<b>Cleric Spells</b> {_link(2, 'Spells', 'fang')}", "Unknown cleric spells"),
+        (f"<b>Cleric Spells</b> 1st: {_link(2, 'Spells', 'a')} or b", "Unknown cleric spells"),
+        (f"<b>Cleric Spells</b> 1st: {_link(2, 'Spells', 'a')} (*)", "already has a"),
         (
             f"<b>Cleric Spells</b> 1st: {_link(2, 'Spells', 'a')}, 1st: {_link(3, 'Spells', 'b')}",
             "out of order",
@@ -348,6 +354,19 @@ def test_an_unexpected_intercession_fails(old, new, message):
 def test_a_deity_without_a_source_fails():
     with pytest.raises(AssertionError, match="has no source"):
         _parse(before="")
+
+
+def test_a_member_can_hold_a_list_in_parentheses():
+    _, deity = _parse(
+        f"{_FIELDS}<br/><b>Pantheon Members</b> Abadar, three sisters (Desna, Shelyn)"
+    )
+    assert _names(deity["pantheon_members"]) == ["Abadar", "three sisters (Desna, Shelyn)"]
+
+
+def test_a_link_in_a_cleric_spells_note_fails():
+    spells = f"1st: {_link(2, 'Spells', 'a')} (as {_link(3, 'Spells', 'b')})"
+    with pytest.raises(ValueError, match="longer"):
+        _benefits(f"<b>Cleric Spells</b> {spells}")
 
 
 def test_two_links_in_one_member_fail():
@@ -420,11 +439,13 @@ def test_a_page_of_more_than_one_section_fails(count, message):
         restructure_deity_pass([_section(_ICON, "")] * count)
 
 
-def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
-    editions = []
-    monkeypatch.setattr(deity_module, "set_edition_from_db_pass", editions.append)
-    posts = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
-    monkeypatch.setattr("universal.universal._IMAGE_CLEARANCE", {"Deities/Abadar.png": posts})
+_POSTS = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
+
+
+def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
+    """Run parse_deity on a whole page and return the records it wrote."""
+    monkeypatch.setattr(deity_module, "set_edition_from_db_pass", set_edition)
+    monkeypatch.setattr("universal.universal._IMAGE_CLEARANCE", {"Deities/Abadar.png": _POSTS})
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license",
         lambda sources, _: {"name": "OGL", "sections": [{"name": s["name"]} for s in sources]},
@@ -449,11 +470,25 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
         f'<h1 class="title">{icon}</h1>{body}</div></body></html>'
     )
     options = SimpleNamespace(
-        output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=False
+        output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=skip_schema
     )
     deity_module.parse_deity(str(page), options)
-    (path,) = (tmp_path / "out").rglob("*.json")
-    record = json.loads(path.read_text())
+    return {path: json.loads(path.read_text()) for path in (tmp_path / "out").rglob("*.json")}
+
+
+def test_the_pipeline_validates_unless_told_to_skip(tmp_path, monkeypatch):
+    def set_edition(struct):
+        struct["edition"] = "bogus"
+
+    with pytest.raises(jsonschema.ValidationError):
+        _parse_page(tmp_path, monkeypatch, set_edition)
+    assert not list(tmp_path.rglob("*.json"))
+    assert _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=True)
+
+
+def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
+    editions = []
+    ((path, record),) = _parse_page(tmp_path, monkeypatch, editions.append).items()
 
     assert path.parent.parent.name == "deities"
     assert record["name"] == "Abadar (Master of the First Vault)"
@@ -465,7 +500,7 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     assert record["alternate_link"]["aonid"] == 277
     assert "sections" not in record
     assert record["deity"]["text"] == "A *rich* god."
-    assert record["deity"]["image"]["blog_clearance"]["posts"] == posts
+    assert record["deity"]["image"]["blog_clearance"]["posts"] == _POSTS
     assert _names(record["deity"]["devotee_benefits"]["divine_font"]) == ["heal"]
     books = [{"name": "Core Rulebook"}, {"name": "Gods & Magic"}]
     assert record["license"] == {"name": "OGL", "sections": books}
