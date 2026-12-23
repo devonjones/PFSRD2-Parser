@@ -174,17 +174,6 @@ This document covers:
 
 ## Running the Code
 
-Parser scripts can be run from any directory — they resolve their own paths via `BASH_SOURCE`:
-
-```bash
-# All of these work:
-./bin/pf2_run_creatures.sh
-PFSRD2-Parser/bin/pf2_run_creatures.sh
-/home/user/pfsrd2/PFSRD2-Parser/bin/pf2_run_creatures.sh
-```
-
-Each script sources `dir.conf` automatically using its own location. You do NOT need to `cd bin/` or manually `source dir.conf` first.
-
 ### Output Directory Handling
 
 **You don't need to delete the data directory between runs.** The parsers overwrite existing JSON files automatically. This means:
@@ -212,22 +201,6 @@ To see how content renders on the actual website, you can construct URLs from fi
 - Skill ID 5: `https://2e.aonprd.com/Skills.aspx?ID=5&NoRedirect=1`
 
 The `&NoRedirect=1` parameter prevents redirects to remastered/legacy versions, showing the specific version you're parsing.
-
-## Pipeline Architecture
-
-Each shell script in `bin/` encodes a complete pipeline for parsing a single content type:
-
-- `pf2_run_creatures.sh` - Creatures/monsters
-- `pf2_run_npcs.sh` - NPCs
-- `pf2_run_traits.sh` - Traits
-- `pf2_run_conditions.sh` - Conditions
-- `pf2_run_skills.sh` - Skills
-- `pf2_run_monster_abilities.sh` - Monster abilities
-- `pf2_run_sources.sh` - Source books
-- `pf2_run_licenses.sh` - License information
-- `pf2_run_armor.sh` - Armor
-
-These pipelines process hundreds or thousands of files, so they can take significant time to complete.
 
 ## Error Handling and Recovery
 
@@ -805,20 +778,6 @@ JSON files are the source of truth. The SQLite database (`pfsrd2/sql/`, loaded b
 ## Repository Layout and File Access
 
 `PFSRD2-Parser/`, `pfsrd2-data/` and `pfsrd2-web/` are sibling repos under `/home/devon/MasterworkTools/pfsrd2/` (paths in `bin/dir.conf`). All three are the normal working set: read and edit any of them without asking.
-
-## Parser Module Structure
-
-Each parser module in `pfsrd2/` typically follows this pattern:
-
-1. Parse HTML using BeautifulSoup
-2. Extract structured data
-3. Convert to JSON-compatible dictionary
-4. Write to output file in `pfsrd2-data/`
-
-Parsers use:
-- `beautifulsoup4` - HTML parsing
-- `lxml` - Fast XML/HTML parsing backend
-- `markdownify` - Convert HTML to Markdown (used sparingly)
 
 ## Iterative Improvement Process
 
