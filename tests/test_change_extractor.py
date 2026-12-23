@@ -1631,3 +1631,49 @@ class TestGhostCombatStats:
         assert pick["selection"]["description"].startswith("Increase the most appropriate melee")
         assert pick["selection"]["description"].endswith("other attack modifiers by 2.")
         assert {"target": pick["target"], "operation": "adjustment", "value": 2} in effects
+
+
+class TestCombatStatRiders:
+    """521Studios-1pf6: Graveknight's HP and Strike damage riders carry their
+    own amounts, separate from the lead 'by 1'."""
+
+    TEXT = (
+        "- Increase its attack rolls, AC, saving throws, Perception, and skills "
+        "by 1, its HP by 5, and its Strike damage by 1."
+    )
+
+    def test_graveknight_riders(self):
+        from pfsrd2.enrichment.change_extractor import _categorize_change_text
+
+        assert _categorize_change_text(self.TEXT) == "combat_stats"
+        effects = _build_combat_stat_effects(self.TEXT, "Graveknight")
+        hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
+        assert hp == [{"target": "$.defense.hitpoints[*].hp", "operation": "adjustment", "value": 5}]
+        dmg = [e for e in effects if "damage" in e["target"]]
+        assert dmg == [
+            {
+                "conditional": "default",
+                "target": "$.offense.offensive_actions[*].attack.damage",
+                "operation": "add_item",
+                "item": {
+                    "type": "stat_block_section",
+                    "subtype": "attack_damage",
+                    "formula": "+1",
+                    "notes": "Graveknight",
+                },
+            }
+        ]
+        ac = [e for e in effects if e["target"] == "$.defense.ac.value"]
+        assert ac[0]["value"] == 1
+
+    def test_decrease_riders_are_negative(self):
+        effects = _build_combat_stat_effects(
+            "Decrease its AC by 2, its HP by 10, and its Strike damage by 2."
+        )
+        by_target = {e["target"]: e for e in effects}
+        assert by_target["$.defense.hitpoints[*].hp"]["value"] == -10
+        assert by_target["$.offense.offensive_actions[*].attack.damage"]["item"]["formula"] == "-2"
+
+    def test_no_rider_no_effect(self):
+        effects = _build_combat_stat_effects("Increase AC and saving throws by 1.")
+        assert not any("hitpoints" in e["target"] or "damage" in e["target"] for e in effects)
