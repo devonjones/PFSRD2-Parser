@@ -2527,8 +2527,8 @@ def _under_h3_ability(span):
 def _extract_traits(bs, sb):
     """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.).
 
-    Spans under an h3 ability heading are that ability's traits, left for
-    _extract_h3_abilities.
+    Spans under an h3 ability heading are that ability's traits, which
+    _extract_h3_abilities reads.
     """
     traits = []
     # Match spans where any class starts with 'trait'
@@ -4549,6 +4549,12 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         # Build HTML from content and parse into separate soup for analysis
         content_html = "".join(str(e) for e in content_elements)
         content_soup = BeautifulSoup(content_html, "html.parser")
+        ability_traits = {}
+        _extract_traits(content_soup, ability_traits)
+        assert not content_soup.find("span", class_=_trait_class_matcher), (
+            f"Unread trait span under h3 ability '{ability_name}'"
+        )
+        content_html = str(content_soup)
 
         # Split on <hr> — before is fields (Source, Frequency, etc.), after is effect
         hr = content_soup.find("hr")
@@ -4582,7 +4588,8 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         if action_type:
             ability["action_type"] = action_type
 
-        _extract_traits(field_soup, ability)
+        if "traits" in ability_traits:
+            ability["traits"] = ability_traits["traits"]
 
         # Collect links — start with the action link from h3
         ability_links = []

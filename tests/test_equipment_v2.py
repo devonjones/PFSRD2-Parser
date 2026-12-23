@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 from pfsrd2 import equipment
 from pfsrd2.equipment import (
     _extract_nav_categories,
+    _extract_traits,
     _remove_supplementary_sections,
     _restructure_h1_title,
     _sidebar_filter,
@@ -499,21 +500,55 @@ def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, l
     assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
 
 
-def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page):
-    trait = '<span class="trait"><a href="/Traits.aspx?ID={}">{}</a></span>'
+_TRAIT = '<span class="trait"><a href="/Traits.aspx?ID={}">{}</a></span>'
+_ABILITY_H3 = (
+    '<h3 class="title"><a href="Actions.aspx?ID=3523">Empty Robes</a>'
+    '<span class="action" title="Single Action">[one-action]</span></h3>'
+)
+
+
+def _names(traits):
+    return [t["name"] for t in traits]
+
+
+@pytest.mark.parametrize("hr", ["<hr>", ""])
+def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page, hr):
     ability = (
-        '<h3 class="title"><a href="Actions.aspx?ID=3523">Empty Robes</a>'
-        '<span class="action" title="Single Action">[one-action]</span></h3>'
-        + trait.format(561, "Concentrate")
+        _ABILITY_H3
+        + _TRAIT.format(561, "Concentrate")
         + "<br>"
         + _SOURCE
-        + "<b>Frequency</b> once per hour<hr>You vanish."
+        + f"<b>Frequency</b> once per hour{hr}You vanish."
     )
-    page = _heading("h1", "", "Hollow Robes", "Item 13") + trait.format(92, "Illusion")
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + _TRAIT.format(92, "Illusion")
     struct = parse_page(page + "<br><hr>Robes." + ability)
-    assert [t["name"] for t in struct["stat_block"]["traits"]] == ["Illusion"]
+    assert _names(struct["stat_block"]["traits"]) == ["Illusion"]
     (robes,) = struct["stat_block"]["statistics"]["abilities"]
-    assert (robes["name"], [t["name"] for t in robes["traits"]]) == ("Empty Robes", ["Concentrate"])
+    assert (robes["name"], _names(robes["traits"])) == ("Empty Robes", ["Concentrate"])
+    assert "Concentrate" not in robes.get("effect", "")
+
+
+def test_an_unreadable_trait_span_under_an_h3_ability_fails(parse_page):
+    ability = (
+        _ABILITY_H3 + '<span class="trait">Concentrate</span><br>' + _SOURCE + "<hr>You vanish."
+    )
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes." + ability
+    with pytest.raises(AssertionError, match="Unread trait span under h3 ability 'Empty Robes'"):
+        parse_page(page)
+
+
+@pytest.mark.parametrize(
+    "before",
+    ["", _ABILITY_H3 + "<hr>Vanish."],
+    ids=["no ability heading", "ability heading further back"],
+)
+def test_a_trait_after_a_plain_h3_stays_the_items(before):
+    soup = BeautifulSoup(
+        before + '<h3 class="title">Notes</h3>' + _TRAIT.format(92, "Illusion"), "html.parser"
+    )
+    sb = {}
+    _extract_traits(soup, sb)
+    assert _names(sb["traits"]) == ["Illusion"]
 
 
 @pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])
