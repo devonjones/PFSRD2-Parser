@@ -272,6 +272,7 @@ def test_divine_sanctification(value, choice, options, note):
 
 
 _CHOICE = {"type": "stat_block_section", "subtype": "divine_sanctification"}
+_DOMAIN = {"type": "link", "name": "a", "alt": "a", "game-obj": "Domains", "aonid": 1}
 
 
 @pytest.mark.parametrize(
@@ -281,6 +282,7 @@ _CHOICE = {"type": "stat_block_section", "subtype": "divine_sanctification"}
         ({"follower_alignments_note": "plus N"}, None),
         ({}, {}),
         ({}, {"divine_attribute": ["Wisdom", "Wisdom"]}),
+        ({}, {"domains": [_DOMAIN, _DOMAIN]}),
         ({}, {"divine_attribute_note": "x", "special": "y"}),
         ({}, {"favored_weapon_note": "x", "special": "y"}),
         ({}, {"divine_sanctification": {**_CHOICE, "choice": "none", "options": ["holy"]}}),
@@ -312,8 +314,10 @@ def test_a_sanctification_without_a_devotee_heading():
         ("<b>Divine Sanctification</b> may choose holy", "Unknown sanctification"),
         ("<b>Divine Sanctification</b> must choose holy water", "Unknown sanctification"),
         ("<b>Divine Sanctification</b> can choose holy, unholy", "Unknown sanctification"),
+        ("<b>Divine Sanctification</b> can choose holy, can choose unholy", "Unknown sanct"),
         ("<b>Divine Attribute</b> any, though not Wisdom", "Unknown attributes"),
         (f"<b>Favored Weapon</b> {_link(356, 'Weapons', 'jaw')}; 360", "Unknown weapon note"),
+        (f"<b>Favored Weapon</b> {_link(356, 'Weapons', 'jaw')}; a claw", "Unknown weapon note"),
         (
             f"<b>Cleric Spells</b> 4th: {_link(2, 'Spells', 'a')}, 1st: {_link(3, 'Spells', 'b')}",
             "out of order",
@@ -348,6 +352,10 @@ def test_divine_intercession():
     assert [s["name"] for s in section["sources"]] == ["Gods & Magic"]
     assert [s["name"] for s in struct["sources"]] == ["Core Rulebook"]
     _validate(deity)
+    _validate(deity)
+    del section["text"]
+    with pytest.raises(jsonschema.ValidationError, match="'text' is a required property"):
+        _validate(deity)
 
 
 @pytest.mark.parametrize(

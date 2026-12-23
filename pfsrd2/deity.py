@@ -295,7 +295,7 @@ def _sanctification(value):
     """ "can choose holy or unholy", "must choose holy" or "none", and maybe a note."""
     match = re.fullmatch(
         r"(?:(can|must) choose (holy or unholy|holy|unholy)|none)"
-        r"(?:, (can choose .+)| \[Nethys Note: (.+)\])?",
+        r"(?:, (can choose .+ if .+)| \[Nethys Note: (.+)\])?",
         plain_text(value),
     )
     assert match, f"Unknown sanctification: {value}"

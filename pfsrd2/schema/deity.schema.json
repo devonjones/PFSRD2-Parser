@@ -187,7 +187,8 @@
             "$ref": "#/definitions/feat_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "follower_alignments": {
           "additionalItems": false,
@@ -236,7 +237,8 @@
             "$ref": "#/definitions/deity_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "religious_symbol": {
           "type": "string"
@@ -332,7 +334,8 @@
             "$ref": "#/definitions/domain_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "cleric_spells": {
           "additionalItems": false,
@@ -369,7 +372,8 @@
             "$ref": "#/definitions/spell_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "divine_sanctification": {
           "$ref": "#/definitions/divine_sanctification"
@@ -381,7 +385,8 @@
             "$ref": "#/definitions/skill_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "domains": {
           "additionalItems": false,
@@ -389,7 +394,8 @@
             "$ref": "#/definitions/domain_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "favored_weapon": {
           "additionalItems": false,
@@ -398,7 +404,8 @@
             "$ref": "#/definitions/weapon_link"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "favored_weapon_note": {
           "type": "string"
@@ -472,6 +479,7 @@
         "type",
         "subtype",
         "sources",
+        "text",
         "minor_boon",
         "minor_curse",
         "moderate_boon",
