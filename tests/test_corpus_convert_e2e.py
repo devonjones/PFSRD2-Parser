@@ -331,6 +331,34 @@ def test_a_corpus_only_book_end_to_end(tmp_path, monkeypatch):
     assert counts["reference-plain"] == 1 and counts["reference-delta"] == 1
 
 
+def test_a_remastered_block_is_not_licensed_for_an_earlier_blocks_trait(tmp_path, monkeypatch):
+    # PFSRD2-Parser-kjcd: Shapechanger is only in the Kingmaker Adventure Path,
+    # so its block credits that book; the next block has no such trait
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    tsv = _TSV.replace("\tlegacy\t", "\tremastered\t").replace("bestiary", "monster_core")
+    (corpus / "printings.tsv").write_text(tsv)
+    block = _SMALL.replace("[N] ", "")
+    first = block.format(pdf=5, page=4, hp=20).replace("[ANIMAL]", "[SHAPECHANGER]")
+    second = block.format(pdf=31, page=30, hp=20).replace("FEN SKULKER", "MIRE LURKER")
+    (corpus / "PZO99999" / "PZO99999.md").write_text(first + second)
+    out = tmp_path / "json"
+
+    failures, _, _ = convert_book("PZO99999", str(corpus), _DATA, str(out))
+
+    def books(name):
+        sections = json.loads((out / name).read_text())["license"]["sections"]
+        return [s["name"] for s in sections]
+
+    assert failures == []
+    assert "Kingmaker Adventure Path" in books("fen_skulker.json")
+    assert "Kingmaker Adventure Path" not in books("mire_lurker.json")
+
+
 def test_a_new_block_named_like_an_existing_creature_goes_to_review(tmp_path, monkeypatch):
     # Bestiary's Wolf is level 1 on page 334; this one is on page 4, so its
     # game-id is new, but name and level match: review, never a second Wolf

@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import sys
@@ -104,7 +105,7 @@ def get_orc_license(sources):
             license_data = json.load(f)
         return license_data["sections"]
 
-    license = ORC_LICENSE
+    license = copy.deepcopy(ORC_LICENSE)  # later passes write into it
     sec_8 = _get_sec_8()
     result = get_license(license, license["sections"][0], sec_8, sources)
     for source in sources:
@@ -126,7 +127,8 @@ def get_ogl_license(sources, fallback=None):
     license["license"] = license["name"]
     sec_8 = license_data["sections"]
     if fallback is not None:
-        sec_8 = sec_8 + fallback  # after the store's, so the store wins
+        # after the store's, so the store wins; copied, as later passes write into it
+        sec_8 = sec_8 + copy.deepcopy(fallback)
         named = {sec["name"] for sec in sec_8}
         missing = [s["name"] for s in sources if s["name"] not in named]
         assert not missing, f"no section 15 entry for {missing}"

@@ -14,7 +14,12 @@ import pytest
 
 from pfsrd2.corpus_creatures import book_meta, convert_book
 from pfsrd2.corpus_markdown import copyright_entries
-from pfsrd2.license import POR_SECTION, get_ogl_license, license_pass
+from pfsrd2.license import (
+    POR_SECTION,
+    get_ogl_license,
+    license_consolidation_pass,
+    license_pass,
+)
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.source import license_pass_source
 from pfsrd2.sql import get_db_path
@@ -287,6 +292,28 @@ def test_a_printed_section_15_never_licenses_a_remastered_page():
     struct = {"edition": "remastered", "sources": [{"name": _TITLE}]}
     with pytest.raises(AssertionError, match="OGL only"):
         license_pass(struct, fallback=[_ENTRY])
+
+
+def test_a_remastered_license_keeps_nothing_added_to_an_earlier_one():
+    # PFSRD2-Parser-kjcd: a corpus book parses every block in one process
+    def page(**extra):
+        struct = {"edition": "remastered", "sources": [{"name": "Core Rulebook"}], **extra}
+        license_pass(struct)
+        license_consolidation_pass(struct)
+        return [section["name"] for section in struct["license"]["sections"]]
+
+    plain = page()
+    assert page(trait={"license": {"sections": [{"name": "Bestiary"}]}}) == [*plain, "Bestiary"]
+    assert page() == plain
+
+
+def test_an_edit_to_a_license_never_reaches_the_printed_entry():
+    # markdown_pass rewrites section text in place, and a book's blocks and its
+    # source record all take the same printed entry
+    printed = {**_ENTRY}
+    (section,) = get_ogl_license([{"name": _TITLE}], [printed])["sections"]
+    section["text"] = "edited"
+    assert printed == _ENTRY
 
 
 @_needs_data
