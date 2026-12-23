@@ -18,7 +18,7 @@ from pfsrd2.equipment import (
 )
 from pfsrd2.schema import get_schema
 from universal import universal
-from universal.universal import edition_from_alternate_link
+from universal.universal import edition_from_alternate_link, edition_pass
 from universal.utils import (
     extract_modifier,
     extract_pfs_availability,
@@ -491,6 +491,14 @@ def test_an_item_carries_the_pfs_of_its_own_icon(parse_page, icon, note):
     assert struct["pfs"] == _pfs(icon, note)
 
 
+@pytest.mark.parametrize("legacy", [True, False])
+def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, legacy):
+    heading = '<h3 class="title">Legacy Content</h3>' if legacy else ""
+    struct = parse_page(_heading("h1", "", "Wayfinder", "Item 1") + heading + "<hr>Body.")
+    assert struct["edition"] == ("legacy" if legacy else "remastered")
+    assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
+
+
 @pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])
 def test_an_item_carries_the_clearance_of_its_image(parse_page, monkeypatch, folder):
     post = {"type": "blog_post", "name": "New Gear", "url": "https://x", "date": "2024-05-01"}
@@ -732,6 +740,35 @@ class TestRestructureEquipmentV2Pass:
         normalize_pfs_to_object(struct)
         pfs = get_schema("equipment.schema.json")["definitions"]["pfs"]
         jsonschema.validate(struct["pfs"], pfs)
+
+    @pytest.mark.parametrize("legacy", [True, False])
+    def test_the_legacy_content_heading_decides_the_edition(self, legacy):
+        heading = '<h3 class="title">Legacy Content</h3>' if legacy else ""
+        details = [
+            {
+                "type": "section",
+                "name": "__EQ_META:Standard:1__ Raft",
+                "text": f'{heading}<a aonid="77" game-obj="Vehicles">Raft</a><b>Source</b> Core',
+                "sections": [],
+            }
+        ]
+        struct = restructure_equipment_v2_pass(details, "vehicle")
+        sb, *rest = struct["sections"]  # restructure_pass lifts the stat block out first
+        assert "Legacy Content" not in sb["text"]
+        assert edition_pass(rest) == ("legacy" if legacy else "remastered")
+
+    def test_an_image_link_without_a_legacy_heading_is_lifted_out_of_the_text(self):
+        details = [
+            {
+                "type": "section",
+                "name": "__EQ_META:Standard:1__ Raft",
+                "text": '<a href="Images\\Equipment\\Raft.webp">pic</a><b>Source</b> Core',
+                "sections": [],
+            }
+        ]
+        sb = restructure_equipment_v2_pass(details, "vehicle")["sections"][0]
+        assert sb["image"]["image"] == "Raft.webp"
+        assert "Images" not in sb["text"]
 
     def test_missing_meta_prefix_asserts(self):
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]
