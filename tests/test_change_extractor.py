@@ -1687,6 +1687,7 @@ class TestCombatStatRiders:
             ("Increase AC by 1 and decrease its maximum HP by 5.", -5),
             ("Decrease AC by 1 and increase its HP by 5.", 5),
             ("Decrease AC by 1 and raise its HP by 5.", 5),
+            ("Decrease its HP by 5 and increase its AC by 1.", -5),
         ):
             effects = _build_combat_stat_effects(text)
             by_target = {e["target"]: e for e in effects}
