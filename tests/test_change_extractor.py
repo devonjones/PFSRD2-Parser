@@ -1643,12 +1643,12 @@ class TestCombatStatRiders:
     )
 
     def test_graveknight_riders(self):
-        from pfsrd2.enrichment.change_extractor import _categorize_change_text
-
         assert _categorize_change_text(self.TEXT) == "combat_stats"
         effects = _build_combat_stat_effects(self.TEXT, "Graveknight")
         hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
-        assert hp == [{"target": "$.defense.hitpoints[*].hp", "operation": "adjustment", "value": 5}]
+        assert hp == [
+            {"target": "$.defense.hitpoints[*].hp", "operation": "adjustment", "value": 5}
+        ]
         dmg = [e for e in effects if "damage" in e["target"]]
         assert dmg == [
             {
@@ -1673,6 +1673,31 @@ class TestCombatStatRiders:
         by_target = {e["target"]: e for e in effects}
         assert by_target["$.defense.hitpoints[*].hp"]["value"] == -10
         assert by_target["$.offense.offensive_actions[*].attack.damage"]["item"]["formula"] == "-2"
+
+    def test_rider_verb_sets_its_own_sign(self):
+        effects = _build_combat_stat_effects("Increase AC by 1 and decrease its HP by 5.")
+        by_target = {e["target"]: e for e in effects}
+        assert by_target["$.defense.ac.value"]["value"] == 1
+        assert by_target["$.defense.hitpoints[*].hp"]["value"] == -5
+
+    def test_hit_points_spelling(self):
+        effects = _build_combat_stat_effects("Increase its AC by 1 and its Hit Points by 10.")
+        hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
+        assert [e["value"] for e in hp] == [10]
+
+    def test_dice_amount_is_not_a_flat_rider(self):
+        effects = _build_combat_stat_effects("Increase AC by 1 and its Strike damage by 1d6.")
+        assert not any("damage" in e["target"] for e in effects)
+
+    def test_damage_rider_needs_strike(self):
+        # only "Strike damage" is a rider; ability damage is never touched
+        effects = _build_combat_stat_effects(self.TEXT.replace("Strike damage", "damage"))
+        assert not any("damage" in e["target"] for e in effects)
+
+    def test_source_name_reaches_damage_notes(self):
+        effects = _build_effects(self.TEXT, "combat_stats", "Graveknight")
+        dmg = [e for e in effects if "damage" in e["target"]]
+        assert dmg[0]["item"]["notes"] == "Graveknight"
 
     def test_no_rider_no_effect(self):
         effects = _build_combat_stat_effects("Increase AC and saving throws by 1.")

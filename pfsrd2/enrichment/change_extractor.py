@@ -1383,9 +1383,17 @@ def _build_combat_stat_effects(text, source_name=""):
 
 # Graveknight: "Increase its attack rolls, ... and skills by 1, its HP by 5,
 # and its Strike damage by 1." The lead "by N" covers only the list before
-# it; each rider clause carries its own amount (521Studios-1pf6).
-_HP_RIDER = re.compile(r"\b(?:hp|hit points) by (\d+)")
-_STRIKE_DAMAGE_RIDER = re.compile(r"\bstrike damage by (\d+)")
+# it; each rider clause carries its own amount (521Studios-1pf6). A rider
+# with its own verb takes that verb's sign; \b keeps "by 1d6" from reading +1.
+_RIDER_VERB = r"(?:\b(increase|decrease|reduce)\w* (?:its |the creature's )?)?"
+_HP_RIDER = re.compile(_RIDER_VERB + r"\b(?:hp|hit points) by (\d+)\b")
+_STRIKE_DAMAGE_RIDER = re.compile(_RIDER_VERB + r"\bstrike damage by (\d+)\b")
+
+
+def _rider_value(m, direction):
+    if m.group(1):
+        direction = 1 if m.group(1).startswith("increase") else -1
+    return int(m.group(2)) * direction
 
 
 def _combat_stat_riders(t, direction, source_name):
@@ -1396,7 +1404,7 @@ def _combat_stat_riders(t, direction, source_name):
             {
                 "target": "$.defense.hitpoints[*].hp",
                 "operation": "adjustment",
-                "value": int(m.group(1)) * direction,
+                "value": _rider_value(m, direction),
             }
         )
     m = _STRIKE_DAMAGE_RIDER.search(t)
@@ -1409,7 +1417,7 @@ def _combat_stat_riders(t, direction, source_name):
                 "target": "$.offense.offensive_actions[*].attack.damage",
                 "operation": "add_item",
                 "item": _damage_adjustment_item(
-                    int(m.group(1)) * direction, notes=source_name or None
+                    _rider_value(m, direction), notes=source_name or None
                 ),
             }
         )
