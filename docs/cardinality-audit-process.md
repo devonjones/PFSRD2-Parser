@@ -57,7 +57,7 @@ These should be small controlled vocabularies. Any unexpected value is a bug.
 -p '$.game-obj'                # Should match directory
 -p '$.stat_block.subtype'      # Should match type
 -p '$.edition'                 # legacy | remastered
--p '$.pfs'                     # Standard | Limited | Restricted | Not listed
+-p '$.pfs.availability'        # Standard | Limited | Restricted | Not listed
 
 # Nested enums
 -s action_type -f name         # One Action, Two Actions, etc.

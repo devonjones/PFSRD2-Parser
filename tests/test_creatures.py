@@ -845,21 +845,23 @@ class TestProcessItems:
             process_items(["Items", html, None, None])
 
 
-def _restructured(*icons):
+def _restructured(*sections):
+    """A creature whose sections hold the given PFS icons, one string of icon names each."""
     details = [{"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []}]
-    for icon in (*icons, None):
-        img = f'<a href="PFS.aspx"><img alt="PFS {icon}"/></a>' if icon else ""
+    for icons in (*sections, ""):
+        img = "".join(f'<a href="PFS.aspx"><img alt="PFS {i}"/></a>' for i in icons.split())
         details.append({"name": "S", "type": "section", "text": f"{img}Body.", "sections": []})
     return restructure_creature_pass(details, "creature", "legacy")
 
 
 @pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
 def test_pfs_from_the_icon_fits_the_schema(icon):
-    pfs = _restructured(icon)["pfs"]
+    pfs = _restructured(icon or "")["pfs"]
     assert pfs["availability"] == (icon or "Not listed")
     jsonschema.validate(pfs, get_schema("creature.schema.json")["definitions"]["pfs"])
 
 
-def test_two_pfs_icons_fail():
+@pytest.mark.parametrize("sections", [("Standard", "Limited"), ("Standard Limited",)])
+def test_two_pfs_icons_fail(sections):
     with pytest.raises(AssertionError, match="More than one PFS icon"):
-        _restructured("Standard", "Limited")
+        _restructured(*sections)

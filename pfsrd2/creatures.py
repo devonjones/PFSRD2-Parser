@@ -834,7 +834,7 @@ def restructure_creature_pass(details, subtype, edition):
             if availability:
                 icons.append(availability)
             obj["text"] = str(bs)
-    assert len(icons) < 2, f"More than one PFS icon on the page: {icons}"
+    assert len(icons) < 2, f"More than one PFS icon: {icons}"
     top["pfs"] = icons[0] if icons else "Not listed"
 
     # Extract PFS Note (only one section should have it)

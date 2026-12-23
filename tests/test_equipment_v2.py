@@ -472,6 +472,9 @@ def test_a_variant_carries_the_pfs_of_its_own_icon(tmp_path, icon, note):
         '</a></h1><a href="Equipment.aspx?ID=1">Wayfinder</a><b>Source</b> x<br>'
         f'<h2 class="title">{img}Lesser Wayfinder<span>Item 6</span></h2>'
         f'<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><br>{note}<hr>Body.'
+        '<h2 class="title"><a href="PFS.aspx"><img alt="PFS Limited"></a>Greater Wayfinder'
+        "<span>Item 9</span></h2>"
+        '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Book pg. 1</i></a><hr>Body.'
         "</div></body></html>"
     )
     # Through parse_universal, which drops the icon itself
@@ -481,7 +484,10 @@ def test_a_variant_carries_the_pfs_of_its_own_icon(tmp_path, icon, note):
     text = "".join(d["text"] for d in details if isinstance(d, dict))
     soup = BeautifulSoup(text, "html.parser")
     config = EQUIPMENT_TYPES["equipment"]
-    variant, _ = _parse_variant_section(soup.h2, config, "Wayfinder")
+    variant, greater = (
+        _parse_variant_section(h2, config, "Wayfinder")[0] for h2 in soup.find_all("h2")
+    )
+    assert greater["pfs"]["availability"] == "Limited"
     want = {"type": "stat_block_section", "subtype": "pfs", "availability": icon or "Not listed"}
     assert variant["pfs"] == (want | {"note": "Ask first."} if note else want)
     assert variant["name"] == "Lesser Wayfinder"
@@ -508,6 +514,11 @@ class TestExtractPfsAvailability:
     def test_extracts_restricted(self):
         bs = BeautifulSoup('<img alt="PFS Restricted" src="x.png"/>', "html.parser")
         assert extract_pfs_availability(bs) == "Restricted"
+
+    def test_two_icons_fail(self):
+        icons = '<img alt="PFS Standard"/><img alt="PFS Limited"/>'
+        with pytest.raises(AssertionError, match="More than one PFS icon"):
+            extract_pfs_availability(BeautifulSoup(icons, "html.parser"))
 
     def test_cleans_empty_parent_wrapper(self):
         bs = BeautifulSoup(

@@ -488,22 +488,11 @@ def _resolve_item_name(h1):
     """Resolve the item name from three possible h1 structures.
 
     After PFS/level extraction, the h1 may contain:
-    A) Only PFS cruft — name is a sibling <a> or text node after h1
-    B) A name link (non-PFS <a> tag)
+    A) Nothing — name is a sibling <a> or text node after h1
+    B) A name link
     C) Plain text (legacy items with no link wrapper)
-
-    Removes PFS cruft from h1 and returns the name string.
     """
-    # Remove PFS links/imgs/floating spans from h1
-    for a in list(h1.find_all("a")):
-        if "PFS" in a.get("href", ""):
-            a.decompose()
-    for img in list(h1.find_all("img")):
-        img.decompose()
-    for span in list(h1.find_all("span", style=lambda s: s and "float" in s)):
-        span.decompose()
-
-    # Case B or C: name already in h1 after PFS removal
+    # Case B or C: name already in h1
     remaining_text = get_text(h1).strip()
     if remaining_text:
         return remaining_text
@@ -774,12 +763,7 @@ def _equipment_struct(filename, options):
 
     # Normalize pfs to object form (section_pass may have already converted it
     # via extract_pfs_note; ensure consistency for items without PFS Notes)
-    if isinstance(struct.get("pfs"), str):
-        struct["pfs"] = {
-            "type": "stat_block_section",
-            "subtype": "pfs",
-            "availability": struct["pfs"],
-        }
+    normalize_pfs_to_object(struct)
 
     restructure_pass(struct, "stat_block", find_stat_block)
     normalize_numeric_fields_pass(struct, config)
