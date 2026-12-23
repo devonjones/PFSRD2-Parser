@@ -292,7 +292,7 @@ class TestTemplateCallerWriteBackOrdering:
         # once structurally and once as raw markup left in the text.
         #
         # Deleting it left the suite green. It hides from the granted-ability
-        # tests because the _GRANTS_ABILITIES / choice_bounds branch reassigns
+        # tests because the GRANTS_ABILITIES / choice_bounds branch reassigns
         # the text a few lines further down; only the plain-pool path is
         # exposed, and nothing looked at the text there.
         #

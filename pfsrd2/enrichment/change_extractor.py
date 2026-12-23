@@ -456,7 +456,8 @@ _CHOICE_BOUNDS = (
 # pools, which the engine must never auto-apply. Modal wording ("may/can/might
 # gain the following abilities") is a choice, not a grant, and stays pooled.
 GRANTS_ABILITIES = re.compile(
-    r"(?<!\bmay )(?<!\bcan )(?<!\bmight )\bgains?\s+the\s+"
+    r"(?<!\bmay )(?<!\bcan )(?<!\bmight )(?<!\bmay also )(?<!\bcan also )(?<!\bmight also )"
+    r"\bgains?\s+the\s+"
     r"(?:following\s+abilit|abilities\s+listed\s+below)",
     re.IGNORECASE,
 )
@@ -1375,19 +1376,25 @@ def _build_combat_stat_effects(text):
         effects.append(
             {"target": "$.statistics.skills[*].value", "operation": "adjustment", "value": val}
         )
-    # Ghost: "Increase the most appropriate melee attack modifier by 4 to become
-    # ghostly hand ..., and increase all other attack modifiers by 2." Every
-    # attack gets the 2 above; which one gets the rest is the user's choice.
-    chosen = re.search(r"[^.]*\bmost appropriate melee attack\b[^.]*\.", text, re.IGNORECASE)
-    if chosen:
-        effects.append(
-            {
-                "target": "$.offense.offensive_actions[*].attack.bonus.bonuses",
-                "operation": "select",
-                "selection": {"type": "select", "description": chosen[0].strip()},
-            }
-        )
+    effects.extend(_most_appropriate_attack_select(text))
     return effects
+
+
+def _most_appropriate_attack_select(text):
+    """Ghost: "Increase the most appropriate melee attack modifier by 4 to become
+    ghostly hand ..., and increase all other attack modifiers by 2." Every
+    attack gets the 2; which one gets the rest is the user's choice.
+    """
+    chosen = re.search(r"[^.]*\bmost appropriate melee attack\b[^.]*\.", text, re.IGNORECASE)
+    if not chosen:
+        return []
+    return [
+        {
+            "target": "$.offense.offensive_actions[*].attack.bonus.bonuses",
+            "operation": "select",
+            "selection": {"type": "select", "description": chosen[0].strip()},
+        }
+    ]
 
 
 def _build_damage_effects(text, source_name=""):

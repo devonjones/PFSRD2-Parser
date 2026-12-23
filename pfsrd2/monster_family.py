@@ -431,8 +431,7 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
-            if all_changes and _grant_section_change(mf["name"], section, change, all_changes):
-                subtype["_granted"] = True
+        subtype["_granted"] = _grant_section_change(mf["name"], section, subtype, all_changes)
         # Recurse into subsections
         child_subtypes = []
         for sub in section.get("sections", []):
@@ -500,36 +499,45 @@ def _grant_skip_reason(intro):
     return "no grant sentence"
 
 
-def _grant_section_change(family, section, subtype_change, all_changes):
+def _grant_sentence(intro, name):
+    """The intro's grant sentence, without the section name that heads it."""
+    sentence = GRANTS_ABILITIES.search(intro)
+    start = intro.rfind(". ", 0, sentence.start()) + 1
+    if sentence.start() > len(name):
+        # Bestiary's ghost prints its whole intro inside the section name
+        start = max(start, len(name))
+    end = intro.find(".", sentence.end())
+    return intro[start : end + 1 if end >= 0 else None].strip()
+
+
+def _grant_section_change(family, section, subtype, all_changes):
     """Add a section's abilities to a template family's changes if it grants them.
 
     The engine applies only the family's changes, never its subtypes, so a
     section saying "All ghosts gain the following abilities." granted nothing
     (521Studios-g8mx). Skipped "<X> Abilities" sections are logged, so a new
-    wording shows up instead of silently granting nothing.
+    wording shows up instead of silently granting nothing. A family with no
+    changes of its own is not a template: its sections describe its members,
+    and the engine never applies them.
     """
+    if not all_changes or not ("changes" in subtype or "_grants" in subtype):
+        return False
     # The intro is the prose before the first ability's bold name (not "<br>")
-    lead = re.split(r"<b[\s>]", section.get("text", ""), maxsplit=1)[0]
+    lead = re.split(r"<b[\s>]", section["text"], maxsplit=1)[0]
     intro = f"{section['name']} {get_text(BeautifulSoup(lead, 'html.parser'))}"
     listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
     reason = None if listed else _grant_skip_reason(intro)
-    if reason is None:
-        change = copy.deepcopy({k: v for k, v in subtype_change.items() if k != "links"})
+    if reason is not None:
+        if "Abilities" in section["name"]:
+            sys.stderr.write(f"{family}: not granted ({reason}): {section['name'][:60]}\n")
+        return False
+    if "changes" in subtype:
+        (own,) = subtype["changes"]
+        change = copy.deepcopy({k: v for k, v in own.items() if k != "links"})
         if not listed:
-            sentence = GRANTS_ABILITIES.search(intro)
-            start = intro.rfind(". ", 0, sentence.start()) + 1
-            if sentence.start() > len(section["name"]):
-                # not the section name that heads the intro ("Basic Vampire
-                # Abilities All vampires gain..."); Bestiary's ghost prints its
-                # whole intro inside the name
-                start = max(start, len(section["name"]))
-            end = intro.find(".", sentence.end())
-            change["text"] = intro[start : end + 1 if end >= 0 else None].strip()
+            change["text"] = _grant_sentence(intro, section["name"])
         all_changes.append(change)
-        return True
-    if "Abilities" in section["name"]:
-        sys.stderr.write(f"{family}: not granted ({reason}): {section['name'][:60]}\n")
-    return False
+    return True
 
 
 def _markdown_pass(struct):

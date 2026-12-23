@@ -108,3 +108,14 @@ class TestSectionGrantedAbilities:
         assert "abilities" not in mt
         change = mt["changes"][0]
         assert [a["name"] for a in change["abilities"]] == ["Hybrid Form", "Howl"]
+
+
+def test_abilities_listed_below_is_a_granting_section():
+    mt = {"name": "Divine Warden"}
+    section = _section(
+        "It retains its abilities and gains the abilities listed below.<br/>"
+        "<b>Faithful Weapon</b> Its Strikes are magical."
+    )
+    assert _try_extract_changes(section, mt)
+    (change,) = mt["changes"]
+    assert [a["name"] for a in change["abilities"]] == ["Faithful Weapon"]
