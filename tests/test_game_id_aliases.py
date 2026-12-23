@@ -5,7 +5,16 @@ import os
 
 import pytest
 
-from pfsrd2.corpus_aliases import aon_records, corpus_aliases, generate, merge, wave_books
+import pfsrd2.corpus_aliases as ca
+from pfsrd2.corpus_aliases import (
+    PERMANENT,
+    corpus_aliases,
+    generate,
+    is_miss,
+    merge,
+    published,
+    wave_books,
+)
 from universal.files import load_game_id_aliases, vanished_game_ids
 
 _AON = {3308: ("aon-id", "Heliocoprion")}
@@ -33,7 +42,7 @@ def test_an_unexplained_miss_fails():
 
 
 def test_an_entry_that_now_matches_fails_so_it_gets_removed():
-    with pytest.raises(AssertionError, match="now match AoN"):
+    with pytest.raises(AssertionError, match="no longer a miss"):
         corpus_aliases({}, [_entry("Helicoprion")], _AON)
 
 
@@ -81,21 +90,69 @@ def test_the_run_gate_fails_on_a_vanished_id_and_passes_when_aliased(tmp_path):
     assert _check("--before", str(before), "--aliases", str(aliases), str(data)) == 0
 
 
-def test_aon_records_skip_corpus_written_records(tmp_path):
+def _sb(level):
+    return {"creature_type": {"level": level}}
+
+
+def test_published_splits_aon_and_corpus_records(tmp_path):
     (tmp_path / "monsters" / "book").mkdir(parents=True)
-    aon = {"aonid": 7, "game-id": "a" * 32, "name": "Wolf"}
+    aon = {"aonid": 7, "game-id": "a" * 32, "name": "Wolf", "stat_block": _sb(1)}
     corpus = {"corpus": {"book": "PZO1"}, "game-id": "b" * 32, "name": "Mire Lurker"}
     (tmp_path / "monsters" / "book" / "wolf.json").write_text(json.dumps(aon))
     (tmp_path / "monsters" / "book" / "mire_lurker.json").write_text(json.dumps(corpus))
     (tmp_path / "npcs" / "book").mkdir(parents=True)
-    npc = {"aonid": 8, "game-id": "d" * 32, "name": "Guard"}
+    npc = {"aonid": 8, "game-id": "d" * 32, "name": "Guard", "stat_block": _sb(-1)}
     (tmp_path / "npcs" / "book" / "guard.json").write_text(json.dumps(npc))
-    assert aon_records(str(tmp_path)) == {7: ("a" * 32, "Wolf"), 8: ("d" * 32, "Guard")}
+    assert published(str(tmp_path)) == (
+        {7: ("a" * 32, "Wolf"), 8: ("d" * 32, "Guard")},
+        {"b" * 32},
+        {("wolf", 1), ("guard", -1)},
+    )
     (tmp_path / "monsters" / "book" / "neither.json").write_text(
         json.dumps({"game-id": "c" * 32, "name": "X"})
     )
     with pytest.raises(KeyError, match="aonid"):  # neither AoN's nor the book's
-        aon_records(str(tmp_path))
+        published(str(tmp_path))
+
+
+_SETS = {
+    "ids": {"aon"},
+    "permanent": {"renamed"},
+    "corpus_ids": {"corpus"},
+    "aon_name_levels": {("wolf", 1)},
+}
+
+
+def _miss(gid, level=1, entry=None, name="Wolf"):
+    return is_miss(gid, name, level, entry, **_SETS)
+
+
+def test_an_aon_id_or_a_permanent_alias_key_is_not_a_miss():
+    assert not _miss("aon")
+    assert not _miss("renamed")
+
+
+def test_a_published_corpus_record_is_not_a_miss_unless_its_entry_is_not_on_aon():
+    assert not _miss("corpus")
+    assert _miss("corpus", entry={"reason": "not_on_aon"})  # Verdure's Moonflower: still holds
+    assert not _miss("corpus", entry={"reason": "reprint_override"})  # so the entry reads stale
+
+
+def test_a_same_name_same_level_reprint_is_not_a_miss():
+    assert not _miss("other")
+    assert not _miss("other", name="Wolf (Pack Leader)")  # identity rules apply to the name
+
+
+def test_a_same_name_reprint_at_another_level_is_a_miss():
+    assert _miss("other", level=2)  # "Skeleton", "Zombie": a name alone is not the creature
+
+
+def test_a_block_with_no_aon_name_is_a_miss():
+    assert _miss("other", name="Sir Truke")
+
+
+def test_a_reprint_with_an_entry_stays_a_miss_so_the_entry_is_not_stale():
+    assert _miss("other", entry={"reason": "reprint_override"})  # Boggard Scout
 
 
 def test_only_books_on_aon_get_aliases(tmp_path):
@@ -115,3 +172,53 @@ def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
     (tmp_path / "data" / "monsters").mkdir(parents=True)
     with pytest.raises(RuntimeError, match=r"^PZO1: FileNotFoundError: .*no_such_source\.json"):
         generate(str(tmp_path), str(tmp_path / "data"), {"entries": []}, [])
+
+
+def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
+    def rec(name, gid, level=1, **extra):
+        return {"game-id": gid, "name": name, "stat_block": _sb(level), **extra}
+
+    (tmp_path / "monsters").mkdir()
+    records = {
+        "wolf": rec("Wolf", "aon-wolf", aonid=1),
+        "boar": rec("Boar", "aon-boar", aonid=2),
+        "lurker": rec("Mire Lurker", "corpus-lurker", corpus={"book": "PZO1"}),
+    }
+    for slug, r in records.items():
+        (tmp_path / "monsters" / f"{slug}.json").write_text(json.dumps(r))
+    blocks = [
+        ("Fang", 9, "aon-wolf"),  # AoN's own id, under another name
+        ("Renamed", 1, "old-id"),  # a permanent alias key
+        ("Mire Lurker", 1, "corpus-lurker"),  # published corpus record
+        ("Wolf", 1, "book-wolf"),  # same-name, same-level reprint
+        ("Boar", 3, "book-boar"),  # same name, other level: a miss
+        ("Sir Truke", 2, "book-truke"),  # no AoN name: a miss
+    ]
+    monkeypatch.setattr(ca, "wave_books", lambda _: ["PZO1"])
+    monkeypatch.setattr(
+        ca, "corpus_game_ids", lambda *_: [(n, 10, lvl, gid) for n, lvl, gid in blocks]
+    )
+    existing = [
+        {"alias": "old-id", "game-id": "aon-wolf", "reason": PERMANENT},
+        {"alias": "book-truke", "game-id": "aon-wolf", "reason": "aon_typo"},  # regenerated
+    ]
+    with pytest.raises(AssertionError) as err:
+        generate(str(tmp_path), str(tmp_path), {"entries": []}, existing)
+    assert "[('PZO1', 'Boar'), ('PZO1', 'Sir Truke')]" in str(err.value)
+    # an entry explains a miss, even one that reads as a reprint (Boggard
+    # Scout); an entry of another field does not count
+    unmatched = {"book": "PZO1", "field": "identity.unmatched"}
+    ledger = {
+        "entries": [
+            _entry("Boar", 2, "aon_typo") | unmatched,
+            _entry("Sir Truke", None, "not_on_aon") | unmatched,
+            _entry("Wolf", 1, "reprint_override") | unmatched,
+            _entry("Mire Lurker", 1, "x") | {"book": "PZO1", "field": "identity.name"},
+        ]
+    }
+    pairs = generate(str(tmp_path), str(tmp_path), ledger, existing)
+    assert [(p["alias"], p["game-id"]) for p in pairs] == [
+        ("old-id", "aon-wolf"),
+        ("book-boar", "aon-boar"),
+        ("book-wolf", "aon-wolf"),
+    ]

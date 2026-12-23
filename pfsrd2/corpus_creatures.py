@@ -19,7 +19,6 @@ from types import SimpleNamespace
 from pfsrd2.corpus_markdown import (
     HEAD,
     copyright_entries,
-    join_wrapped,
     statblock_html,
     statblocks,
     subtiers,
@@ -52,7 +51,7 @@ from pfsrd2.templated_references import (
     split_cite_line,
 )
 from universal.files import char_replace, load_game_id_aliases
-from universal.universal import game_id_pass, register_source_name
+from universal.universal import game_id_pass, parse_number, register_source_name
 
 NOT_ON_AON = ("not on AoN", "not in pfsrd2-data sources")
 
@@ -214,23 +213,44 @@ def identity_pass(struct, aliases, counts):
         counts[entry] += 1
 
 
+def block_probe(name, page, label, source, *, names, aliases):
+    """A block's header-only record, as convert_book ids it: the printed name
+    through the ledger's corpus names, its subtier label, then identity_pass.
+    corpus_game_ids uses it too, so the alias gate ids a block exactly as the
+    converter does (pfsrd2-ejt4)."""
+    suffix = f" ({label})" if label else ""
+    probe = {
+        "name": corpus_name(titlecase(name), names) + suffix,
+        "sources": [{"page": int(page), "name": source}],
+    }
+    identity_pass(probe, aliases, collections.Counter())
+    return probe
+
+
 def corpus_game_ids(code, corpus_dir, data_dir, ledger):
-    """[(name, page, game-id)] per creature block, as convert_book ids it.
+    """[(name, page, level, game-id)] per creature block convert_book would id:
+    not a reference block, nor a subtier block with no label.
 
     Header-only: no parse, so it is cheap enough to rerun as a gate.
     """
     source = book_meta(code, corpus_dir, data_dir)["source"]
     aliases = ledger_identity_aliases(ledger, code)
+    names = ledger_corpus_names(ledger, code)
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
+    blocks = statblocks(md)
+    folds = subtier_folds(md, blocks, "CREATURE", names)
     out = []
-    for body, page in statblocks(md):
-        head = HEAD.match(join_wrapped([line for line in body.split("\n") if line.strip()])[0])
-        if not head or head[2] != "CREATURE":
+    for k, (body, page) in enumerate(blocks):
+        lines = [line for line in body.split("\n") if line.strip()]
+        head = HEAD.match(lines[0])
+        if not head or head[2] != "CREATURE" or is_reference_block(lines):
             continue
-        struct = {"name": titlecase(head[1]), "sources": [{"name": source, "page": int(page)}]}
-        identity_pass(struct, aliases, collections.Counter())
-        out.append((struct["name"], page, struct["game-id"]))
+        label = folds.get(k, "")
+        if label is None:
+            continue
+        probe = block_probe(head[1].strip(), page, label, source, names=names, aliases=aliases)
+        out.append((probe["name"], page, parse_number(head[3]), probe["game-id"]))
     return out
 
 
@@ -730,12 +750,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             suffix = f" ({label})" if label else ""
             # from the header alone: an AoN record wins, so its corpus
             # copy is not parsed here (field differences are pfsrd2-5wt's)
-            probe = {
-                "name": corpus_name(titlecase(name), names) + suffix,
-                "sources": [{"page": int(page)}],
-            }
-            probe["sources"][0]["name"] = meta["source"]
-            identity_pass(probe, aliases, collections.Counter())
+            probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )
