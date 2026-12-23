@@ -205,6 +205,8 @@ def test_an_immunity_with_a_value_fails_loudly():
             "optional tier",
         ),
         ("Zombies may gain the following abilities.", "no grant sentence"),
+        ("Though rare, some dragons can shift. They gain the following ability:", "optional"),
+        ("You might adjust some abilities. All ghosts gain the following abilities.", None),
         ("A graveknight gains the graveknight and undead traits.", "no grant sentence"),
     ],
 )
@@ -276,3 +278,33 @@ def test_a_listed_section_is_granted_without_a_grant_sentence(capsys):
     struct = _template_family(section)
     _consolidate_creation_changes(struct)
     assert len(struct["monster_family"]["changes"]) == 1
+
+
+@pytest.mark.parametrize(
+    "name, text, sentence",
+    [
+        # a <br> before the grant sentence is not an ability's bold name
+        (
+            "Lich Abilities",
+            "Liches lose things.<br/> A lich gains the following abilities.<br/><b>Darkvision</b>",
+            "A lich gains the following abilities.",
+        ),
+        (
+            "Basic Vampire Abilities",
+            "All vampires gain the following abilities. <b>Drink</b>",
+            "All vampires gain the following abilities.",
+        ),
+        # Bestiary's ghost prints its whole intro inside the section name
+        (
+            "Ghost Abilities A ghost loses things. All ghosts gain the following abilities.",
+            "<b>Darkvision</b>",
+            "All ghosts gain the following abilities.",
+        ),
+    ],
+)
+def test_the_grant_change_carries_only_the_grant_sentence(name, text, sentence):
+    section = _section(name, [_ability("Darkvision", "")])
+    section["text"] = text
+    struct = _template_family(section)
+    _consolidate_creation_changes(struct)
+    assert struct["monster_family"]["changes"][1]["text"] == sentence

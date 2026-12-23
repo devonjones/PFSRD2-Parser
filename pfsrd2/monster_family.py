@@ -469,6 +469,10 @@ def _consolidate_creation_changes(struct):
 _OTHER_TARGET = re.compile(r"\bany creature\b[^.]*$", re.IGNORECASE)
 _CHOICE = re.compile(r"\b(?:select|substitut\w*|one of these)\b", re.IGNORECASE)
 _TIER = re.compile(r"\badditional\b[^.]*\babilities\b", re.IGNORECASE)
+# "Though it's uncommon, some dragons can take humanoid forms. They gain the
+# following ability:" is open to some members, not granted to all; ghost's "you
+# might need to adjust some abilities" is not
+_OPTIONAL = re.compile(r"\bsome [\w-]+ can\b", re.IGNORECASE)
 
 
 # Sections that grant outright without a grant sentence of their own. Each was
@@ -486,7 +490,9 @@ def _grant_skip_reason(intro):
     """None if this ability section's intro grants its abilities outright."""
     grant = GRANTS_ABILITIES.search(intro)
     if grant:
-        return "other target" if _OTHER_TARGET.search(intro[: grant.start()]) else None
+        if _OTHER_TARGET.search(intro[: grant.start()]):
+            return "other target"
+        return "optional" if _OPTIONAL.search(intro[: grant.start()]) else None
     if choice_bounds(intro) is not None or _CHOICE.search(intro):
         return "choice list"
     if _TIER.search(intro):
@@ -502,7 +508,9 @@ def _grant_section_change(family, section, subtype_change, all_changes):
     (521Studios-g8mx). Skipped "<X> Abilities" sections are logged, so a new
     wording shows up instead of silently granting nothing.
     """
-    intro = f"{section['name']} {get_text(BeautifulSoup(section.get('text', '').split('<b')[0], 'html.parser'))}"
+    # The intro is the prose before the first ability's bold name (not "<br>")
+    lead = re.split(r"<b[\s>]", section.get("text", ""), maxsplit=1)[0]
+    intro = f"{section['name']} {get_text(BeautifulSoup(lead, 'html.parser'))}"
     listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
     reason = None if listed else _grant_skip_reason(intro)
     if reason is None:
@@ -510,6 +518,11 @@ def _grant_section_change(family, section, subtype_change, all_changes):
         if not listed:
             sentence = GRANTS_ABILITIES.search(intro)
             start = intro.rfind(". ", 0, sentence.start()) + 1
+            if sentence.start() > len(section["name"]):
+                # not the section name that heads the intro ("Basic Vampire
+                # Abilities All vampires gain..."); Bestiary's ghost prints its
+                # whole intro inside the name
+                start = max(start, len(section["name"]))
             end = intro.find(".", sentence.end())
             change["text"] = intro[start : end + 1 if end >= 0 else None].strip()
         all_changes.append(change)
