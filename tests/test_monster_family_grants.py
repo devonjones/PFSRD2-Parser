@@ -303,6 +303,12 @@ def test_a_listed_section_is_granted_without_a_grant_sentence(family, capsys):
             "Liches lose things.<br/> A lich gains the following abilities.<br/><b>Darkvision</b>",
             "A lich gains the following abilities.",
         ),
+        # only the sentence right before the grant is cut, not the first one
+        (
+            "Lich Abilities",
+            "Liches lose things. They keep others. A lich gains the following abilities. <b>X</b>",
+            "A lich gains the following abilities.",
+        ),
         (
             "Basic Vampire Abilities",
             "All vampires gain the following abilities. <b>Drink</b>",

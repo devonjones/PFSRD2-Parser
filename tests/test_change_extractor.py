@@ -1630,5 +1630,4 @@ class TestGhostCombatStats:
         assert pick["target"] == "$.offense.offensive_actions[*].attack.bonus.bonuses"
         assert pick["selection"]["description"].startswith("Increase the most appropriate melee")
         assert pick["selection"]["description"].endswith("other attack modifiers by 2.")
-        # every attack still gets the +2
         assert {"target": pick["target"], "operation": "adjustment", "value": 2} in effects
