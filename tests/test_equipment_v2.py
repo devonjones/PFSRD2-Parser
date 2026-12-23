@@ -745,6 +745,19 @@ class TestRestructureEquipmentV2Pass:
         assert "Legacy Content" not in sb["text"]
         assert edition_pass(rest) == ("legacy" if legacy else "remastered")
 
+    def test_an_image_link_without_a_legacy_heading_is_lifted_out_of_the_text(self):
+        details = [
+            {
+                "type": "section",
+                "name": "__EQ_META:Standard:1__ Raft",
+                "text": '<a href="Images\\Equipment\\Raft.webp">pic</a><b>Source</b> Core',
+                "sections": [],
+            }
+        ]
+        sb = restructure_equipment_v2_pass(details, "vehicle")["sections"][0]
+        assert sb["image"]["image"] == "Raft.webp"
+        assert "Images" not in sb["text"]
+
     def test_missing_meta_prefix_asserts(self):
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]
         with pytest.raises(AssertionError, match="__EQ_META__"):
