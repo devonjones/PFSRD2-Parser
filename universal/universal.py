@@ -1437,15 +1437,21 @@ def extract_title_link(bs, game_obj):
     return name
 
 
+def mask_links(bs):
+    """Swap each link in bs for "*" and return the links."""
+    links = []
+    for a in bs.find_all("a"):
+        links.append(extract_link(a)[1])
+        a.replace_with("*")
+    return links
+
+
 def extract_link_list(value, game_obj, separator=r",\s*"):
     """The links in a separated list, which holds nothing else."""
     bs = BeautifulSoup(value, "html.parser")
-    links = []
-    for a in bs.find_all("a"):
-        link = extract_link(a)[1]
-        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {a}"
-        links.append(link)
-        a.replace_with("*")
+    links = mask_links(bs)
+    for link in links:
+        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {link}"
     text = get_text(bs).strip()
     assert re.fullmatch(rf"\*((?:{separator})\*)*", text), f"Text between the links: {value}"
     return links

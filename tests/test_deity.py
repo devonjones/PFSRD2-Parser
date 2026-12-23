@@ -160,9 +160,10 @@ def test_follower_alignments(value, codes, note):
     _validate(deity)
 
 
-def test_an_unknown_alignment_fails():
+@pytest.mark.parametrize("value", ["LG, XX", "None", "LG, NG; CG", "LG NG, CG"])
+def test_an_unknown_alignment_fails(value):
     with pytest.raises(AssertionError, match="Unknown alignments"):
-        _parse(f"{_FIELDS}<br/><b>Follower Alignments</b> LG, XX")
+        _parse(f"{_FIELDS}<br/><b>Follower Alignments</b> {value}")
 
 
 @pytest.mark.parametrize("label", ["Pantheon Members", "Covenant Members"])
@@ -264,6 +265,12 @@ def test_a_sanctification_without_a_devotee_heading():
     [
         ("<b>Divine Attribute</b> Luck or Wisdom", "Unknown attributes"),
         ("<b>Divine Sanctification</b> may choose holy", "Unknown sanctification"),
+        ("<b>Divine Sanctification</b> must choose holy water", "Unknown sanctification"),
+        (f"<b>Favored Weapon</b> {_link(356, 'Weapons', 'jaw')}; 360", "An ID in place"),
+        (
+            f"<b>Cleric Spells</b> 4th: {_link(2, 'Spells', 'a')}, 1st: {_link(3, 'Spells', 'b')}",
+            "out of order",
+        ),
         (f"<b>Cleric Spells</b> {_link(2, 'Spells', 'fang')}", "Unknown cleric spells"),
         (
             f"<b>Cleric Spells</b> 1st: {_link(2, 'Spells', 'a')}, 1st: {_link(3, 'Spells', 'b')}",
@@ -282,12 +289,13 @@ def test_unknown_devotee_benefits_fail(text, message):
 
 def test_divine_intercession():
     heading = _link(804, "Rules", "Divine Intercession")
-    struct, deity = _parse(_FIELDS, _section(heading, _INTERCESSION))
+    text = _INTERCESSION.replace("riches", _link(3, "Rules", "riches"))
+    struct, deity = _parse(_FIELDS, _section(heading, text))
     section = deity["divine_intercession"]
     assert section["text"] == "Abadar gives riches."
     assert section["minor_boon"] == "The Minor Boon on Deception."
     assert section["major_curse"] == "The Major Curse on Deception."
-    assert _names(section["links"]) == ["Deception"] * 6
+    assert _names(section["links"]) == ["riches"] + ["Deception"] * 6
     assert [s["name"] for s in section["sources"]] == ["Gods & Magic"]
     assert [s["name"] for s in struct["sources"]] == ["Core Rulebook"]
     _validate(deity)
@@ -319,13 +327,20 @@ def test_two_links_in_one_member_fail():
         _parse(f"{_FIELDS}<br/><b>Pantheon Members</b> {links}")
 
 
-def test_the_license_covers_the_intercessions_book(monkeypatch):
-    struct, deity = _parse(_FIELDS, _section("Divine Intercession", _INTERCESSION))
+@pytest.mark.parametrize(
+    "sections, expected",
+    [
+        ([], ["Core Rulebook"]),
+        ([_section("Divine Intercession", _INTERCESSION)], ["Core Rulebook", "Gods & Magic"]),
+    ],
+)
+def test_the_license_covers_the_intercessions_book(monkeypatch, sections, expected):
+    struct, deity = _parse(_FIELDS, *sections)
     struct["deity"] = deity
     books = []
     monkeypatch.setattr(deity_module, "license_pass", lambda _, sources: books.extend(sources))
     deity_license_pass(struct)
-    assert [book["name"] for book in books] == ["Core Rulebook", "Gods & Magic"]
+    assert [book["name"] for book in books] == expected
 
 
 def test_feats_that_require_worship():
@@ -333,6 +348,20 @@ def test_feats_that_require_worship():
     _, deity = _parse(_FIELDS, _section("Feats Requiring Worship of Achaekek...", feat))
     assert _names(deity["feats"]) == ["Red Mantis Assassin Dedication"]
     _validate(deity)
+
+
+@pytest.mark.parametrize(
+    "body, name, text",
+    [
+        ("<br/><b>Divine Sanctification</b> none", "Devotee Benefits", ""),
+        ("", "Divine Intercession", _INTERCESSION),
+        ("", "Feats Requiring Worship of Abadar", _link(1, "Feats", "Vault")),
+    ],
+)
+def test_a_repeated_section_fails(body, name, text):
+    sections = [_section(name, text) for _ in range(1 if body else 2)]
+    with pytest.raises(AssertionError, match="A second "):
+        _parse(_FIELDS + body, *sections)
 
 
 def test_a_heading_under_a_heading_fails():
@@ -363,8 +392,8 @@ def test_a_page_of_more_than_one_section_fails(count, message):
 
 
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
-    """The books' editions and licenses come from stubs, not the DB."""
-    monkeypatch.setattr(deity_module, "set_edition_from_db_pass", lambda struct: None)
+    editions = []
+    monkeypatch.setattr(deity_module, "set_edition_from_db_pass", editions.append)
     posts = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
     monkeypatch.setattr("universal.universal._IMAGE_CLEARANCE", {"Deities/Abadar.png": posts})
     monkeypatch.setattr(
@@ -380,7 +409,7 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     font = f"<b>Divine Font</b> <u>{_link(148, 'Spells', 'heal')}</u>"
     body = (
         f"{_TITLE}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
-        f'<h2 class="title">Devotee Benefits</h2>{font}'
+        f'<h2 class="title">Devotee Benefits</h2>{font}<br><b>Divine Sanctification</b> none'
         f'<h2 class="title">Divine Intercession</h2>{_INTERCESSION}'
     )
     # Turn the aonid and game-obj attributes back into the hrefs AoN writes
@@ -401,6 +430,7 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     assert record["name"] == "Abadar (Master of the First Vault)"
     assert record["game-id"] == md5(f"Core Rulebook: 437: {record['name']}".encode()).hexdigest()
     assert (record["aonid"], record["game-obj"], record["type"]) == (1, "Deities", "deity")
+    assert len(editions) == 1
     assert record["edition"] == "legacy" and record["schema_version"] == 1.0
     assert record["pfs"]["availability"] == "Limited"
     assert record["alternate_link"]["aonid"] == 277

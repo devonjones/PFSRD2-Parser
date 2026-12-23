@@ -19,9 +19,9 @@ from universal.universal import (
     extract_sources_from_bs,
     extract_title_link,
     game_id_pass,
-    get_links,
     handle_alternate_link,
     image_clearance_pass,
+    mask_links,
     parse_universal,
     restructure_pass,
 )
@@ -197,22 +197,19 @@ def _extract_alignments(deity, value):
     if value == "all":
         deity["follower_alignments"] = list(ALIGNMENTS)
         return
-    codes = re.match(r"[A-Z]+(, [A-Z]+)*", value)[0]
-    deity["follower_alignments"] = codes.split(", ")
+    match = re.fullmatch(r"([A-Z]+(?:, [A-Z]+)*)(?: (plus .+))?", value)
+    assert match, f"Unknown alignments: {value}"
+    deity["follower_alignments"] = match[1].split(", ")
     unknown = set(deity["follower_alignments"]) - set(ALIGNMENTS)
     assert not unknown, f"Unknown alignments: {value}"
-    deity["follower_alignments_note"] = value[len(codes) :].strip()
+    deity["follower_alignments_note"] = match[2]
 
 
 def _extract_members(value):
     """Members are deities, creatures or plain descriptions; a link can hold a comma."""
     bs = BeautifulSoup(value, "html.parser")
-    links = []
-    for a in bs.find_all("a"):
-        links.extend(get_links(BeautifulSoup(str(a), "html.parser")))
-        a.replace_with("*")
+    remaining = iter(mask_links(bs))
     members = []
-    remaining = iter(links)
     for part in get_text(bs).split(","):
         assert part.count("*") < 2, f"Two links in one member: {value}"
         link = next(remaining) if "*" in part else None
@@ -233,19 +230,21 @@ def _extract_quahs(deity, bs):
         found = {}
         extract_bold_fields(found, bs, {label}, decompose=True, stop_at_br=True)
         (text,) = found.values()
-        section = {"type": "section", "name": label, "text": text}
+        section = {"type": "section", "name": label, "text": text, "sections": []}
         deity.setdefault("sections", []).append(section)
 
 
 def _add_section(deity, section):
     name = plain_text(section["name"])
     if name == "Devotee Benefits":
-        deity["devotee_benefits"] = _devotee_benefits(section["text"])
+        key, value = "devotee_benefits", _devotee_benefits(section["text"])
     elif name == "Divine Intercession":
-        deity["divine_intercession"] = _divine_intercession(section["text"])
+        key, value = "divine_intercession", _divine_intercession(section["text"])
     else:
         assert name.startswith("Feats Requiring Worship of "), f"Unknown heading: {name}"
-        deity["feats"] = extract_link_list(section["text"], "Feats")
+        key, value = "feats", extract_link_list(section["text"], "Feats")
+    assert key not in deity, f"A second {key}: {name}"
+    deity[key] = value
 
 
 def _devotee_benefits(text):
@@ -265,6 +264,7 @@ def _devotee_benefits(text):
     if "favored_weapon" in fields:
         weapons, _, note = fields.pop("favored_weapon").partition(";")
         benefits["favored_weapon"] = extract_link_list(weapons, "Weapons", OR)
+        assert not note.strip().isdigit(), f"An ID in place of a weapon: {note}"
         benefits["favored_weapon_note"] = note.strip()
     if "cleric_spells" in fields:
         benefits["cleric_spells"] = _cleric_spells(fields.pop("cleric_spells"))
@@ -310,15 +310,13 @@ def _sanctification(value):
 def _cleric_spells(value):
     """ "1st: magic fang, 2nd: animal form (snake only)": each spell's level, link and note."""
     bs = BeautifulSoup(value, "html.parser")
-    links = get_links(bs)
-    for a in bs.find_all("a"):
-        a.replace_with("*")
+    links = mask_links(bs)
     entry = r"(\d)(?:st|nd|rd|th): \*(?: \(([^()]+)\))?"
     text = get_text(bs).strip()
     assert re.fullmatch(rf"{entry}(?:, {entry})*", text), f"Unknown cleric spells: {value}"
     spells = []
     for (level, note), link in zip(re.findall(entry, text), links, strict=True):
-        assert link["game-obj"] == "Spells", f"Not a spell: {link}"
+        assert link.get("game-obj") == "Spells", f"Not a spell: {link}"
         spell = {"type": "stat_block_section", "subtype": "cleric_spell"}
         spell.update({"level": int(level), "spell": link, "note": note})
         spells.append(spell)
