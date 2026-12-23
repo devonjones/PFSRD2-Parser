@@ -1,17 +1,16 @@
 import glob
 import os
 import re
-import sys
 
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP
-from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.supersede import supersede_pass, write_unless_superseded
+from universal.supersede import parse_and_write
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -50,17 +49,11 @@ from universal.utils import (
 
 
 def parse_feat(filename, options):
-    basename = os.path.basename(filename)
-    if not options.stdout:
-        sys.stderr.write(f"{basename}\n")
-    struct = _feat_struct(filename, options)
-    newer = supersede_pass(struct, filename, lambda path: _feat_struct(path, options))
-    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
-    return struct
+    return parse_and_write(filename, options, _feat_struct)
 
 
 def _feat_struct(filename, options):
-    """Every pass up to a validated feat; parse_feat decides whether to write it."""
+    """Every pass up to a validated feat; parse_and_write decides whether to write it."""
     basename = os.path.basename(filename)
     pfs_found = []
     details = parse_universal(
@@ -807,20 +800,12 @@ def _clean_feat_text(feat):
 
 
 def feat_license_pass(struct):
-    license_pass(struct, _licensed_books(struct))
+    # A called action can be from another book: Undead Master's Call Companion
+    # is from the Advanced Player's Guide (PFSRD2-Parser-4cac).
+    abilities = struct["feat"].get("abilities", [])
+    called = [source for ability in abilities for source in ability.get("sources", [])]
+    license_pass(struct, licensed_books(struct["sources"], called))
     license_consolidation_pass(struct)
-
-
-def _licensed_books(struct):
-    """The feat's books, then any other book a called action was printed in
-    (Undead Master's Call Companion, from the Advanced Player's Guide)
-    (PFSRD2-Parser-4cac)."""
-    books = list(struct["sources"])
-    for ability in struct["feat"].get("abilities", []):
-        for source in ability.get("sources", []):
-            if source["name"] not in [book["name"] for book in books]:
-                books.append(source)
-    return books
 
 
 def _take_addendum_sources(feat, soup):
