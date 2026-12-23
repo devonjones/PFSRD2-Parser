@@ -375,7 +375,8 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
     )
     assert getattr(mod, parse)("page", options) is struct
     assert built == ["page", "newer-page"]
-    assert [p.name for p in tmp_path.rglob("*.json")] == ["item.json"]
+    written = [p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.json")]
+    assert written == [f"{obj.lower()}/book/item.json"]
     superseded.append(True)
     getattr(mod, parse)("page", options)
     assert list(tmp_path.rglob("*.json")) == []

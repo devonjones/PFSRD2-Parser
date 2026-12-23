@@ -107,6 +107,14 @@ def _definition(name):
     return {"$ref": f"#/definitions/{name}", "definitions": schema["definitions"]}
 
 
+def test_a_link_in_the_text_joins_the_domains_links():
+    link = '<a aonid="620" game-obj="Deities">Ravithra</a>'
+    _, domain = _parse(_SOURCE + _SPELLS + f"<br/>Forces {link} once controlled.")
+    assert domain["text"] == "Forces Ravithra once controlled."
+    assert _names(domain["links"]) == ["Ravithra"]
+    jsonschema.validate(domain, _definition("domain"))
+
+
 def test_a_dash_is_no_spell():
     _, domain = _parse(_SOURCE + _spells("—", "—") + "<br/>No information.")
     assert domain["domain_spell"] is None and domain["advanced_domain_spell"] is None
@@ -141,6 +149,7 @@ def test_the_legacy_marker_sets_the_edition(marker, edition):
         (_SOURCE + _spells(_spell(1, "A") + ", " + _spell(2, "B"), "—"), "Expected one spell"),
         (_SOURCE + _spells(_spell(1, "A") + " (rare)", "—"), "Text between the links"),
         (_SOURCE + _spells("none", "—"), "Text between the links"),
+        (_SOURCE + _DEITIES.replace("</u>, ", "</u> ") + _SPELLS, "Text between the links"),
         (_SOURCE + _spells('<a aonid="1" game-obj="Feats">A</a>', "—"), "Not a Spells link"),
     ],
 )
