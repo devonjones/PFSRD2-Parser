@@ -2,29 +2,24 @@
 
 import copy
 import json
+import os
+import runpy
+import sys
+from collections import defaultdict
+from pathlib import Path
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
 
-from pfsrd2 import image_clearance
+import pfsrd2.data
+from pfsrd2 import creatures, image_clearance, monster_family
 from pfsrd2.data import get_data
-from pfsrd2.image_clearance import COUNTED, build_index, cleared, copy_images, original_file, run
+from pfsrd2.image_clearance import build_index, cleared, copy_images, original_file, run
 from pfsrd2.schema import get_schema
 from universal import universal
 from universal.universal import image_clearance_pass
 
-# Devon, 2026-12-23
-REFUSED = {
-    "photo",
-    "product",
-    "cover",
-    "group_banner",
-    "screenshot",
-    "partner_ad",
-    "game_card",
-    "book_page",
-    "concept_sheet",
-}
 POST = {"type": "blog_post", "name": "New Monsters", "url": "https://x/new", "date": "2024-05-01"}
 
 
@@ -49,6 +44,12 @@ def test_only_the_same_art_in_a_kind_that_counts_clears():
         _verdict("a", "Monsters/Reused.png", same_art=False),
     ]
     assert cleared(verdicts) == {"Monsters/Ogre.png": {"a", "b"}}
+
+
+@pytest.mark.parametrize("field, value", [("kind", "alonee"), ("same_art", "false")])
+def test_a_misspelt_verdict_fails(field, value):
+    with pytest.raises(AssertionError, match=value):
+        cleared([{**_verdict("a", "Monsters/Ogre.png"), field: value}])
 
 
 def test_the_index_lists_each_post_once_oldest_first(tmp_path):
@@ -109,6 +110,54 @@ def test_copy_images_copies_nothing_when_an_original_is_missing(web, tmp_path):
     assert not (tmp_path / "data").exists()
 
 
+@pytest.mark.parametrize("name", ["Ogre.png", "Images.NPCs.Ogre.png"])
+def test_copy_images_fails_on_a_namesake_in_the_same_parsers_folders(web, tmp_path, name):
+    args = ({"Monsters/Ogre.png": []}, str(web / "Images"), str(tmp_path / "data"))
+    for folder, stored in (("Deities", "Ogre.png"), ("NPCs", name)):
+        (web / "Images" / folder).mkdir()
+        (web / "Images" / folder / stored).write_bytes(b"another ogre")
+        if folder == "Deities":  # no parser reads both
+            assert copy_images(*args) == ["Monsters/Ogre.png"]
+    with pytest.raises(AssertionError, match="Monsters/Ogre.png: another image has its name"):
+        copy_images(*args)
+
+
+@pytest.fixture
+def script(monkeypatch):
+    """Run bin/pf2_image_clearance with these arguments; returns what it passed to run."""
+    monkeypatch.setenv("PF2_DATA_DIR", "env_data")
+    monkeypatch.setenv("PF2_WEB_DIR", "env_web")
+    path = Path(__file__).parents[1] / "bin" / "pf2_image_clearance"
+
+    def main(*argv):
+        calls = []
+        monkeypatch.setattr(image_clearance, "run", lambda *args: calls.append(args))
+        monkeypatch.setattr(sys, "argv", [str(path), *argv])
+        runpy.run_path(str(path), run_name="__main__")
+        return calls
+
+    return main
+
+
+@pytest.mark.parametrize(
+    "argv, dirs",
+    [
+        ((), ("env_data", "env_web")),
+        (("data",), ("data", "env_web")),
+        (("data", "web"), ("data", "web")),
+    ],
+)
+def test_the_script_takes_its_directories_from_argv_then_the_environment(script, argv, dirs):
+    index = os.path.join(os.path.dirname(pfsrd2.data.__file__), "image_clearance.json")
+    assert script(*argv) == [(*dirs, index)]
+
+
+@pytest.mark.parametrize("argv", [("--help",), ("-h",), ("a", "b", "c")])
+def test_the_script_prints_its_usage(script, argv):
+    with pytest.raises(SystemExit, match="usage: pf2_image_clearance"):
+        script(*argv)
+
+
 def test_run_writes_the_index_and_copies(web, tmp_path, monkeypatch):
     data = tmp_path / "data"
     _sidecar(data, "early", "a", "2020-01-02T17:00:00Z")
@@ -132,7 +181,7 @@ def test_the_committed_verdicts_are_one_per_pair_over_the_cutoff():
     pairs = [(v["original"], v["sha256"]) for v in verdicts]
     assert pairs == sorted(set(pairs))
     for v in verdicts:
-        assert v["inliers"] >= 20 and v["kind"] in COUNTED | REFUSED, v
+        assert v["inliers"] >= 20, v
         folder, name = v["original"].split("/")
         assert not name.startswith("Images."), v
 
@@ -178,7 +227,7 @@ def _image(name):
 def test_the_pass_marks_cleared_images_at_any_depth(index):
     family = {"family": {"image": _image("Ogre.png")}}
     struct = {"stat_block": {"image": _image("Ogre.png"), "types": [family]}}
-    image_clearance_pass(struct, ("Monsters",))
+    image_clearance_pass(struct, "monster_family")
     expected = {**_image("Ogre.png"), "blog_clearance": {"type": "blog_clearance", "posts": [POST]}}
     assert struct["stat_block"]["image"] == expected
     assert family["family"]["image"] == expected
@@ -188,21 +237,55 @@ def test_the_pass_marks_cleared_images_at_any_depth(index):
 
 def test_the_pass_decodes_a_quoted_name(index):
     image = _image("Reaper%E2%80%99s_Shadow.webp")
-    image_clearance_pass(image, ("Treasure",))
+    image_clearance_pass(image, "equipment")
     assert image["blog_clearance"]["posts"] == [POST]
 
 
 @pytest.mark.parametrize("name", ["Treerazer.webp", "Troll.png", "Sidebar_2_AdditionalLore.png"])
 def test_the_pass_leaves_an_image_from_another_folder_or_not_cleared(index, name):
     image = _image(name)
-    image_clearance_pass(image, ("Monsters", "NPCs"))
+    image_clearance_pass(image, "creature")
     assert image == _image(name)
 
 
 def test_the_pass_fails_when_a_name_is_cleared_in_two_folders(index):
     index["NPCs/Ogre.png"] = [POST]
     with pytest.raises(AssertionError, match="more than one cleared image"):
-        image_clearance_pass(_image("Ogre.png"), ("Monsters", "NPCs"))
+        image_clearance_pass(_image("Ogre.png"), "creature")
+
+
+def test_the_pass_loads_the_committed_index(monkeypatch):
+    monkeypatch.setattr(universal, "_IMAGE_CLEARANCE", None)
+    original, posts = next(
+        (o, p) for o, p in get_data("image_clearance.json").items() if o.startswith("Monsters/")
+    )
+    image = _image(original.split("/")[1])
+    image_clearance_pass(image, "creature")
+    assert image["blog_clearance"]["posts"] == posts
+
+
+@pytest.mark.parametrize(
+    "module, function, args, parser",
+    [
+        (creatures, "_finish_creature", ({"name": "Ogre"},), "creature"),
+        (
+            monster_family,
+            "_parse_monster_family",
+            ("MonsterFamilies.aspx.ID_1.html",),
+            "monster_family",
+        ),
+    ],
+)
+def test_the_parser_runs_the_pass_as_itself(monkeypatch, module, function, args, parser):
+    # Every other call is stubbed: the real ones need the site and a store (CI has neither).
+    calls = []
+    function = getattr(module, function)
+    for name in function.__code__.co_names:
+        if callable(getattr(module, name, None)):
+            monkeypatch.setattr(module, name, lambda *a, **k: defaultdict(dict))
+    monkeypatch.setattr(module, "image_clearance_pass", lambda struct, p: calls.append(p))
+    function(*args, SimpleNamespace(skip_schema=True, dryrun=True, stdout=True))
+    assert calls == [parser]
 
 
 @pytest.mark.parametrize("schema", ["creature", "equipment", "monster_family"])
@@ -211,7 +294,7 @@ def test_the_schemas_take_the_field_and_nothing_malformed(index, schema):
     image_schema = {"definitions": full["definitions"], "$ref": "#/definitions/image"}
     image = _image("Ogre.png")
     jsonschema.validate(image, image_schema)
-    image_clearance_pass(image, ("Monsters",))
+    image_clearance_pass(image, "monster_family")
     jsonschema.validate(image, image_schema)
     for broken in ({"posts": []}, {"type": "x"}, {"posts": [{**POST, "date": "May 2024"}]}):
         bad = copy.deepcopy(image)

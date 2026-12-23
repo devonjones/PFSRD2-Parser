@@ -106,7 +106,7 @@ def _parse_monster_family(filename, options):
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
-    image_clearance_pass(struct, ("Monsters",))
+    image_clearance_pass(struct, "monster_family")
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "monster_family.schema.json")

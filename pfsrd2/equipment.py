@@ -803,7 +803,7 @@ def _equipment_struct(filename, options):
     # Fix character encoding issues
     recursive_filter_entities(struct)
 
-    image_clearance_pass(struct, ("Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"))
+    image_clearance_pass(struct, "equipment")
 
     # 5. Validate
     if not options.skip_schema:

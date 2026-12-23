@@ -245,7 +245,7 @@ def _finish_creature(struct, options):
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
         struct["sections"] = []
-    image_clearance_pass(struct, ("Monsters", "NPCs"))
+    image_clearance_pass(struct, "creature")
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
