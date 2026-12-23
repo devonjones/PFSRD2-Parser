@@ -19,7 +19,6 @@ from types import SimpleNamespace
 from pfsrd2.corpus_markdown import (
     HEAD,
     copyright_entries,
-    join_wrapped,
     statblock_html,
     statblocks,
     subtiers,
@@ -214,7 +213,7 @@ def identity_pass(struct, aliases, counts):
         counts[entry] += 1
 
 
-def block_probe(name, page, label, source, names, aliases):
+def block_probe(name, page, label, source, *, names, aliases):
     """A block's header-only record, as convert_book ids it: the printed name
     through the ledger's corpus names, its subtier label, then identity_pass.
     corpus_game_ids uses it too, so the alias gate ids a block exactly as the
@@ -244,13 +243,13 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
     out = []
     for k, (body, page) in enumerate(blocks):
         lines = [line for line in body.split("\n") if line.strip()]
-        head = HEAD.match(join_wrapped(lines)[0])
+        head = HEAD.match(lines[0])
         if not head or head[2] != "CREATURE" or is_reference_block(lines):
             continue
         label = folds.get(k, "")
         if label is None:
             continue
-        probe = block_probe(head[1].strip(), page, label, source, names, aliases)
+        probe = block_probe(head[1].strip(), page, label, source, names=names, aliases=aliases)
         out.append((probe["name"], page, parse_number(head[3]), probe["game-id"]))
     return out
 
@@ -751,7 +750,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             suffix = f" ({label})" if label else ""
             # from the header alone: an AoN record wins, so its corpus
             # copy is not parsed here (field differences are pfsrd2-5wt's)
-            probe = block_probe(name, page, label, meta["source"], names, aliases)
+            probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )

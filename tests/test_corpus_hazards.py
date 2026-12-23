@@ -293,28 +293,36 @@ def test_each_kind_converts_only_its_own_blocks(tmp_path, monkeypatch):
 
 @_needs_data
 def test_corpus_game_ids_ids_each_block_as_convert_book_writes_it(tmp_path, monkeypatch):
-    # a ledger-renamed plural header and a name printed once per subtier: the
-    # alias gate must see the ids convert_book writes, or a published record
-    # reads as a miss (pfsrd2-ejt4)
+    # a ledger-renamed name printed once per subtier, under two printed forms
+    # ("Bog Rats", "Bog Rat"): the alias gate must see the ids convert_book
+    # writes, or a published record reads as a miss (pfsrd2-ejt4)
     ledger = {"standing_rules": [], "entries": []}
     ledger["entries"].append(
         {"id": "t-name", "book": "PZO99999", "field": "corpus.name"}
         | {"printed": "Bog Rats", "name": "Bog Rat"}
     )
     monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
-    rats = _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RATS (2) CREATURE 3")
-    low = "### Subtier 1–2\n" + _LURKER
-    high = "### Subtier 3–4\n" + _LURKER.replace("CREATURE 3", "CREATURE 5")
-    md = f"<!-- page pdf=11 printed=10 -->\n{rats}\n{low}\n{high}\n"
+    low = "### Subtier 1–2\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RATS (2) CREATURE 3")
+    high = "### Subtier 3–4\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RAT CREATURE 5")
+    md = f"<!-- page pdf=11 printed=10 -->\n{low}\n{high}\n"
     _, _, out, _ = _convert(tmp_path, monkeypatch, md, kind="CREATURE")
     written = {json.loads(p.read_text())["game-id"] for p in out.iterdir()}
     ids = corpus_game_ids("PZO99999", str(tmp_path / "corpus"), _DATA, ledger)
-    assert [name for name, _, _, _ in ids] == [
-        "Bog Rat",
-        "Mire Lurker (Subtier 1–2)",
-        "Mire Lurker (Subtier 3–4)",
-    ]
+    assert [name for name, _, _, _ in ids] == ["Bog Rat (Subtier 1–2)", "Bog Rat (Subtier 3–4)"]
     assert {gid for _, _, _, gid in ids} == written
+
+
+@_needs_data
+def test_corpus_game_ids_skips_only_the_blocks_convert_book_never_ids(tmp_path, monkeypatch):
+    cited = _LURKER.replace("MIRE LURKER CREATURE 3", "MIRE LURKER CREATURE 3\nPage 10")
+    ref = _ref("BOG RAT CREATURE 1", "Page 10")  # resolved to its base, never id'd
+    toads = [_LURKER.replace("MIRE LURKER CREATURE 3", f"FEN TOAD CREATURE {n}") for n in (2, 4)]
+    md = "<!-- page pdf=11 printed=10 -->\n" + "\n".join([cited, ref, *toads]) + "\n"
+    corpus = _corpus(tmp_path, monkeypatch, md, "PZO99999")
+    ids = corpus_game_ids("PZO99999", str(corpus), _DATA, {"standing_rules": [], "entries": []})
+    # a cite line under a full block's header is not a wrapped header; two
+    # levels of one name with no subtier heading are reviewed, not id'd
+    assert [name for name, _, _, _ in ids] == ["Mire Lurker"]
 
 
 @_needs_data

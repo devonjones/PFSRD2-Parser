@@ -5,6 +5,7 @@ import os
 
 import pytest
 
+import pfsrd2.corpus_aliases as ca
 from pfsrd2.corpus_aliases import (
     PERMANENT,
     corpus_aliases,
@@ -174,8 +175,6 @@ def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
 
 
 def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
-    import pfsrd2.corpus_aliases as ca
-
     def rec(name, gid, level=1, **extra):
         return {"game-id": gid, "name": name, "stat_block": _sb(level), **extra}
 
@@ -188,7 +187,7 @@ def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
     for slug, r in records.items():
         (tmp_path / "monsters" / f"{slug}.json").write_text(json.dumps(r))
     blocks = [
-        ("Wolf", 1, "aon-wolf"),  # AoN's own id
+        ("Fang", 9, "aon-wolf"),  # AoN's own id, under another name
         ("Renamed", 1, "old-id"),  # a permanent alias key
         ("Mire Lurker", 1, "corpus-lurker"),  # published corpus record
         ("Wolf", 1, "book-wolf"),  # same-name, same-level reprint
@@ -199,21 +198,27 @@ def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
     monkeypatch.setattr(
         ca, "corpus_game_ids", lambda *_: [(n, 10, lvl, gid) for n, lvl, gid in blocks]
     )
-    permanent = [{"alias": "old-id", "game-id": "aon-wolf", "reason": PERMANENT}]
+    existing = [
+        {"alias": "old-id", "game-id": "aon-wolf", "reason": PERMANENT},
+        {"alias": "book-truke", "game-id": "aon-wolf", "reason": "aon_typo"},  # regenerated
+    ]
     with pytest.raises(AssertionError) as err:
-        generate(str(tmp_path), str(tmp_path), {"entries": []}, permanent)
+        generate(str(tmp_path), str(tmp_path), {"entries": []}, existing)
     assert "[('PZO1', 'Boar'), ('PZO1', 'Sir Truke')]" in str(err.value)
-    # an entry explains a miss; one of another field does not count
+    # an entry explains a miss, even one that reads as a reprint (Boggard
+    # Scout); an entry of another field does not count
+    unmatched = {"book": "PZO1", "field": "identity.unmatched"}
     ledger = {
         "entries": [
-            _entry("Boar", 2, "aon_typo") | {"book": "PZO1", "field": "identity.unmatched"},
-            _entry("Sir Truke", None, "not_on_aon")
-            | {"book": "PZO1", "field": "identity.unmatched"},
-            _entry("Wolf", 1, "x") | {"book": "PZO1", "field": "identity.name"},
+            _entry("Boar", 2, "aon_typo") | unmatched,
+            _entry("Sir Truke", None, "not_on_aon") | unmatched,
+            _entry("Wolf", 1, "reprint_override") | unmatched,
+            _entry("Mire Lurker", 1, "x") | {"book": "PZO1", "field": "identity.name"},
         ]
     }
-    pairs = generate(str(tmp_path), str(tmp_path), ledger, permanent)
+    pairs = generate(str(tmp_path), str(tmp_path), ledger, existing)
     assert [(p["alias"], p["game-id"]) for p in pairs] == [
         ("old-id", "aon-wolf"),
         ("book-boar", "aon-boar"),
+        ("book-wolf", "aon-wolf"),
     ]
