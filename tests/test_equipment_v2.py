@@ -499,6 +499,23 @@ def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, l
     assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
 
 
+def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page):
+    trait = '<span class="trait"><a href="/Traits.aspx?ID={}">{}</a></span>'
+    ability = (
+        '<h3 class="title"><a href="Actions.aspx?ID=3523">Empty Robes</a>'
+        '<span class="action" title="Single Action">[one-action]</span></h3>'
+        + trait.format(561, "Concentrate")
+        + "<br>"
+        + _SOURCE
+        + "<b>Frequency</b> once per hour<hr>You vanish."
+    )
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + trait.format(92, "Illusion")
+    struct = parse_page(page + "<br><hr>Robes." + ability)
+    assert [t["name"] for t in struct["stat_block"]["traits"]] == ["Illusion"]
+    (robes,) = struct["stat_block"]["statistics"]["abilities"]
+    assert (robes["name"], [t["name"] for t in robes["traits"]]) == ("Empty Robes", ["Concentrate"])
+
+
 @pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])
 def test_an_item_carries_the_clearance_of_its_image(parse_page, monkeypatch, folder):
     post = {"type": "blog_post", "name": "New Gear", "url": "https://x", "date": "2024-05-01"}

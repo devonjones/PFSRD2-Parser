@@ -2514,12 +2514,28 @@ def _extract_weapon_stats(bs, stats, config):
             elem.extract()
 
 
+def _is_h3_ability(h3):
+    """An h3.title heading that _extract_h3_abilities turns into an ability."""
+    return bool(h3.find("a", attrs={"game-obj": "Actions"}) or h3.find("span", class_="action"))
+
+
+def _under_h3_ability(span):
+    h3 = span.find_previous("h3", class_="title")
+    return h3 is not None and _is_h3_ability(h3)
+
+
 def _extract_traits(bs, sb):
-    """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.)."""
+    """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.).
+
+    Spans under an h3 ability heading are that ability's traits, left for
+    _extract_h3_abilities.
+    """
     traits = []
     # Match spans where any class starts with 'trait'
     trait_spans = bs.find_all("span", class_=_trait_class_matcher)
     for span in trait_spans:
+        if _under_h3_ability(span):
+            continue
         # Filter out whitespace text nodes to get actual element children
         children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
         if len(children) == 1 and children[0].name == "a":
@@ -4486,13 +4502,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
     # <a game-obj="Actions" aonid="X">, so check game-obj attribute.
     # Some h3 abilities have empty <a> tags (decomposed by _content_filter)
     # but still have <span class="action"> — detect those too.
-    h3_abilities = []
-    for h3 in desc_soup.find_all("h3", class_="title"):
-        has_action_link = h3.find("a", attrs={"game-obj": "Actions"})
-        has_action_span = h3.find("span", class_="action")
-        if not has_action_link and not has_action_span:
-            continue
-        h3_abilities.append(h3)
+    h3_abilities = [h3 for h3 in desc_soup.find_all("h3", class_="title") if _is_h3_ability(h3)]
 
     if not h3_abilities:
         return 0
@@ -4571,6 +4581,8 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
 
         if action_type:
             ability["action_type"] = action_type
+
+        _extract_traits(field_soup, ability)
 
         # Collect links — start with the action link from h3
         ability_links = []
