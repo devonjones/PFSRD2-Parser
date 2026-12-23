@@ -5,6 +5,7 @@ import pytest
 from pfsrd2 import ability_placement
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.change_extractor import (
+    GRANTS_ABILITIES,
     _build_ability_effects,
     _build_attribute_effects,
     _build_combat_stat_effects,
@@ -19,6 +20,7 @@ from pfsrd2.enrichment.change_extractor import (
     _level_text_to_conditional,
     _mirror_creature_type_removals,
     _normalize_movement_type,
+    choice_bounds,
     enrich_change,
 )
 from pfsrd2.enrichment.change_extractor import (
@@ -1170,9 +1172,6 @@ class TestChoiceAbilityEffects:
         # Structural guarantee: parser detection IS choice_bounds, so any
         # wording that creates a choice change must produce bounds — a
         # choice pool can never fall through to auto-applied add_items.
-        from pfsrd2.enrichment.change_extractor import choice_bounds
-        from pfsrd2.monster_template import _GRANTS_ABILITIES
-
         for text in (
             "might have one or both of the following optional abilities.",
             "should typically either have all four the following abilities or just two",
@@ -1180,7 +1179,7 @@ class TestChoiceAbilityEffects:
             "gains four abilities from the list below.",
         ):
             assert choice_bounds(text) is not None
-            assert not _GRANTS_ABILITIES.search(text)
+            assert not GRANTS_ABILITIES.search(text)
 
 
 class TestSpellScopedCombatStats:
@@ -1605,3 +1604,30 @@ class TestLostResistance:
         text = "- It loses its resistance to fire damage and gains resistance to cold damage."
         enriched = json.loads(enrich_change(json.dumps({"text": text}), "X")[0])
         assert [e["item"]["name"] for e in enriched["effects"]] == ["cold"]
+
+
+class TestGhostCombatStats:
+    """521Studios-i5k4: ghost prints "saves", not "saving throws"."""
+
+    TEXT = (
+        "- Increase AC, saves, Perception, DCs, and skill modifiers by 2. Increase the most "
+        "appropriate melee attack modifier by 4 to become ghostly hand (described below), "
+        "and increase all other attack modifiers by 2."
+    )
+
+    def test_saves_reach_all_three_saves_once(self):
+        for text in (self.TEXT, "Increase saving throws and saves by 1."):
+            targets = [
+                e["target"] for e in _build_combat_stat_effects(text) if ".saves." in e["target"]
+            ]
+            assert sorted(targets) == [
+                f"$.defense.saves.{s}.value" for s in ("fort", "ref", "will")
+            ]
+
+    def test_the_ghostly_hand_strike_is_left_to_the_user(self):
+        effects = _build_combat_stat_effects(self.TEXT)
+        (pick,) = [e for e in effects if e["operation"] == "select"]
+        assert pick["target"] == "$.offense.offensive_actions[*].attack.bonus.bonuses"
+        assert pick["selection"]["description"].startswith("Increase the most appropriate melee")
+        assert pick["selection"]["description"].endswith("other attack modifiers by 2.")
+        assert {"target": pick["target"], "operation": "adjustment", "value": 2} in effects

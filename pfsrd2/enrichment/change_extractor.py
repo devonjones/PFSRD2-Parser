@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 32
+ENRICHMENT_VERSION = 33
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -449,6 +449,17 @@ _CHOICE_BOUNDS = (
             1 if _WORD_NUMBERS[m.group(1).lower()] == 1 else None,
         ),
     ),
+)
+
+
+# Section intros that unconditionally grant their abilities, vs choose-from
+# pools, which the engine must never auto-apply. Modal wording ("may/can/might
+# gain the following abilities") is a choice, not a grant, and stays pooled.
+GRANTS_ABILITIES = re.compile(
+    r"(?<!\bmay )(?<!\bcan )(?<!\bmight )(?<!\bmay also )(?<!\bcan also )(?<!\bmight also )"
+    r"\bgains?\s+the\s+"
+    r"(?:following\s+abilit|abilities\s+listed\s+below)",
+    re.IGNORECASE,
 )
 
 
@@ -1339,7 +1350,8 @@ def _build_combat_stat_effects(text):
                 "value": val,
             }
         )
-    if "saving throw" in t_generic:
+    # Ghost prints "Increase AC, saves, Perception, DCs ..." (521Studios-i5k4)
+    if re.search(r"saving throw|\bsaves\b", t_generic):
         for save in ("fort", "ref", "will"):
             effects.append(
                 {"target": f"$.defense.saves.{save}.value", "operation": "adjustment", "value": val}
@@ -1364,7 +1376,25 @@ def _build_combat_stat_effects(text):
         effects.append(
             {"target": "$.statistics.skills[*].value", "operation": "adjustment", "value": val}
         )
+    effects.extend(_most_appropriate_attack_select(text))
     return effects
+
+
+def _most_appropriate_attack_select(text):
+    """Ghost: "Increase the most appropriate melee attack modifier by 4 to become
+    ghostly hand ..., and increase all other attack modifiers by 2." Every
+    attack gets the 2; which one gets the rest is the user's choice.
+    """
+    chosen = re.search(r"[^.]*\bmost appropriate melee attack\b[^.]*\.", text, re.IGNORECASE)
+    if not chosen:
+        return []
+    return [
+        {
+            "target": "$.offense.offensive_actions[*].attack.bonus.bonuses",
+            "operation": "select",
+            "selection": {"type": "select", "description": chosen[0].strip()},
+        }
+    ]
 
 
 def _build_damage_effects(text, source_name=""):

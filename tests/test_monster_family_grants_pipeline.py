@@ -59,3 +59,21 @@ def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, mon
     conn.close()
     assert texts, "the store control: ghost's other changes should be stored"
     assert not [t for t in texts if "Immunities" in t or "Resistances" in t]
+
+
+@needs_site
+def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monkeypatch, capsys):
+    # 521Studios-g8mx: the engine applies only the family's changes
+    from pfsrd2.monster_family import parse_monster_family
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    parse_monster_family(str(_GHOST), options)
+
+    (path,) = (tmp_path / "monster_families").rglob("ghost.json")
+    changes = json.loads(path.read_text())["monster_family"]["changes"]
+    sources = [e["source"] for c in changes for e in c.get("effects", []) if "source" in e]
+    assert sources == ["$.sections[?(@.name=='Ghost Abilities')].abilities"]
+    assert [c.get("change_category") for c in changes].count("immunities") == 1
+    assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err

@@ -12,7 +12,7 @@ from pfsrd2.change_extraction import (
     parse_adjustments_table,
     parse_change,
 )
-from pfsrd2.enrichment.change_extractor import choice_bounds
+from pfsrd2.enrichment.change_extractor import GRANTS_ABILITIES, choice_bounds
 from pfsrd2.enrichment.level_scaling import level_scaling_effects_pass
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -39,15 +39,6 @@ from universal.universal import (
     source_pass,
 )
 from universal.utils import clean_html_fields, get_text, remove_empty_fields, strip_block_tags
-
-# Section intros that unconditionally grant their abilities (vs choose-from
-# pools, which the engine must never auto-apply).
-_GRANTS_ABILITIES = re.compile(
-    # Unconditional grants only: modal wording ("may/can/might gain the
-    # following abilities") is a choice, not a grant, and must stay pooled.
-    r"(?<!\bmay )(?<!\bcan )(?<!\bmight )\bgains?\s+the\s+following\s+abilit",
-    re.IGNORECASE,
-)
 
 # A template whose own stat block says to add its listed abilities ("Add the
 # listed mythic abilities up to the creature's level.") grants that pool: the
@@ -259,7 +250,7 @@ def _try_extract_changes(source_section, mt):
         listed = source_section is mt and _ADDS_LISTED.search(section_text)
         if listed or (
             source_section is not mt
-            and (_GRANTS_ABILITIES.search(section_text) or choice_bounds(section_text) is not None)
+            and (GRANTS_ABILITIES.search(section_text) or choice_bounds(section_text) is not None)
         ):
             # Mirror parse_change: links must be extracted before the text
             # is captured — raw <a> in change text fails markdown validation.
