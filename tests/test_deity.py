@@ -69,8 +69,9 @@ def _benefits(text):
 
 
 def _validate(deity):
-    definitions = get_schema("deity.schema.json")["definitions"]
-    jsonschema.validate(deity, {"$ref": "#/definitions/deity", "definitions": definitions})
+    schema = get_schema("deity.schema.json")
+    keep = {key: schema[key] for key in ("$schema", "definitions")}
+    jsonschema.validate(deity, {**keep, "$ref": "#/definitions/deity"})
 
 
 def _names(links):
@@ -252,6 +253,34 @@ def test_divine_sanctification(value, choice, options, note):
     assert sanctification["choice"] == choice
     assert sanctification.get("options") == options
     assert sanctification.get("note") == note
+
+
+_CHOICE = {"type": "stat_block_section", "subtype": "divine_sanctification"}
+
+
+@pytest.mark.parametrize(
+    "changes, benefits",
+    [
+        ({"follower_alignments": ["LG", "LG"]}, None),
+        ({"follower_alignments_note": "plus N"}, None),
+        ({}, {}),
+        ({}, {"divine_attribute": ["Wisdom", "Wisdom"]}),
+        ({}, {"divine_attribute_note": "x", "special": "y"}),
+        ({}, {"favored_weapon_note": "x", "special": "y"}),
+        ({}, {"divine_sanctification": {**_CHOICE, "choice": "none", "options": ["holy"]}}),
+        ({}, {"divine_sanctification": {**_CHOICE, "choice": "must"}}),
+        ({}, {"divine_sanctification": {**_CHOICE, "choice": "can", "options": ["holy"] * 2}}),
+    ],
+)
+def test_the_schema_rejects_contradictory_fields(changes, benefits):
+    _, deity = _parse()
+    _validate(deity)
+    deity.update(changes)
+    if benefits is not None:
+        base = {"type": "stat_block_section", "subtype": "devotee_benefits"}
+        deity["devotee_benefits"] = {**base, **benefits}
+    with pytest.raises(jsonschema.ValidationError):
+        _validate(deity)
 
 
 def test_a_sanctification_without_a_devotee_heading():

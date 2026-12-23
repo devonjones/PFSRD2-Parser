@@ -206,7 +206,8 @@
             ]
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "follower_alignments_note": {
           "type": "string"
@@ -323,6 +324,7 @@
           "favored_weapon"
         ]
       },
+      "minProperties": 3,
       "properties": {
         "alternate_domains": {
           "additionalItems": false,
@@ -354,7 +356,8 @@
             ]
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "divine_attribute_note": {
           "type": "string"
