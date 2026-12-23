@@ -50,6 +50,7 @@ from universal.universal import (
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
+    source_edition_override_pass,
     source_pass,
     take_stat_block_text,
 )
@@ -142,6 +143,7 @@ def parse_affliction(filename, options):
     aon_pass(struct, basename)
     restructure_pass(struct, "affliction", find_affliction)
     struct["edition"] = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
+    source_edition_override_pass(struct)
     drop_marker_sections(struct)
     remove_empty_sections_pass(struct)
     game_id_pass(struct)
