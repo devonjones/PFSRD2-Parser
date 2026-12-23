@@ -107,7 +107,7 @@ def test_fields():
     )
     struct, deity = _parse(body, before=_IMAGE + _SOURCE)
     assert [(s["name"], s["page"]) for s in struct["sources"]] == [("Core Rulebook", 437)]
-    assert deity["image"]["image"] == "Abadar.png"
+    assert (deity["image"]["image"], deity["image"]["game-obj"]) == ("Abadar.png", "Deities")
     assert deity["text"] == "Abadar likes Axis."
     assert _names(deity["links"]) == ["Axis"]
     assert deity["category"]["aonid"] == 1
@@ -131,7 +131,8 @@ def test_links_in_edicts_and_anathema_are_kept():
 
 
 def test_aons_note_that_there_is_no_description_is_dropped():
-    for note in (_NO_TEXT, _NO_TEXT.replace("no desc", "No desc").replace("of this", "for this")):
+    variants = [("no desc", "No desc"), ("of this", "for this"), ("deity<", "deity.<")]
+    for note in (_NO_TEXT, *(_NO_TEXT.replace(old, new) for old, new in variants)):
         assert "text" not in _parse(note + _FIELDS)[1]
         assert "is old" in _parse(note + "Abadar is old.<br/>" + _FIELDS)[1]["text"]
     _, deity = _parse("Real text. " + _NO_TEXT + _FIELDS)
@@ -317,7 +318,7 @@ def test_the_schema_rejects_contradictory_fields(changes, benefits):
         ("favored_weapon", "Weapons"),
     ],
 )
-def test_the_schema_rejects_a_repeated_link(field, game_obj):
+def test_the_schema_rejects_a_repeated_or_wrong_link(field, game_obj):
     _, deity = _parse()
     base = {"type": "stat_block_section", "subtype": "devotee_benefits"}
     holder = deity if field in ("feats", "pantheons") else base
@@ -328,6 +329,9 @@ def test_the_schema_rejects_a_repeated_link(field, game_obj):
     _validate(deity)
     holder[field] = [link, link]
     with pytest.raises(jsonschema.ValidationError, match="non-unique"):
+        _validate(deity)
+    holder[field] = [{**link, "game-obj": "Rules"}]
+    with pytest.raises(jsonschema.ValidationError, match="'Rules' is not one of"):
         _validate(deity)
 
 
