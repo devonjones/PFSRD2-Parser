@@ -646,6 +646,23 @@
    }
   },
   {
+   "source_name": "Military",
+   "source_type": "monster_family",
+   "change_text": "<li>If the creature has the Athletics skill, reduce its modifier by 2.</li>",
+   "note": "conditional skill adjustment from prose (same rule as Guerrilla)",
+   "enriched": {
+    "change_category": "skills",
+    "effects": [
+     {
+      "conditional": "$.statistics.skills[?(@.name=='Athletics')].value != null",
+      "operation": "adjustment",
+      "target": "$.statistics.skills[?(@.name=='Athletics')].value",
+      "value": -2
+     }
+    ]
+   }
+  },
+  {
    "source_name": "Kholo",
    "source_type": "monster_template",
    "change_text": "- Add a jaws Strike. It deals damage equal to the creature's lowest melee Strike.",
@@ -2049,6 +2066,16 @@
    }
   },
   {
+   "source_name": "Herexen",
+   "source_type": "monster_family",
+   "change_text": "<li>Swap out the herexen's weapon for the deity's favored weapon. If the weapon is simple, increase the damage die by one step; if it's two-handed, decrease the herexen's attack bonus with that weapon by 2.</li>",
+   "note": "deliberately effect-less: conditional_on_choice — see matching quarantine entry",
+   "enriched": {
+    "change_category": "damage",
+    "effects": []
+   }
+  },
+  {
    "source_name": "Corrupt",
    "source_type": "monster_template",
    "change_text": "- Choose an Intelligence-, Wisdom-, or Charisma-based skill that's thematically important to the creature's office, such as Legal Lore for a judge. The creature gains the official bully ability for that skill.",
@@ -2619,6 +2646,12 @@
    "source_type": "monster_family",
    "change_text": "Add Strikes, Speeds, or other abilities it would gain from its shape.",
    "reason": "gm_judgment_shape: Strikes/Speeds/abilities depend on the base creature's shape — per-creature GM content, engine cannot enumerate"
+  },
+  {
+   "source_name": "Herexen",
+   "source_type": "monster_family",
+   "change_text": "<li>Swap out the herexen's weapon for the deity's favored weapon. If the weapon is simple, increase the damage die by one step; if it's two-handed, decrease the herexen's attack bonus with that weapon by 2.</li>",
+   "reason": "conditional_on_choice: the weapon is the chosen deity's favored weapon, and the die step and attack penalty depend on that weapon — engine has no deity favored-weapon data"
   }
  ]
 }
