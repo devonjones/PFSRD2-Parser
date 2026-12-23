@@ -4551,9 +4551,9 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         content_soup = BeautifulSoup(content_html, "html.parser")
         ability_traits = {}
         _extract_traits(content_soup, ability_traits)
-        assert not content_soup.find("span", class_=_trait_class_matcher), (
-            f"Unread trait span under h3 ability '{ability_name}'"
-        )
+        assert not content_soup.find(
+            "span", class_=_trait_class_matcher
+        ), f"Unread trait span under h3 ability '{ability_name}'"
         content_html = str(content_soup)
 
         # Split on <hr> — before is fields (Source, Frequency, etc.), after is effect
