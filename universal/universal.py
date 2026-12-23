@@ -1423,6 +1423,34 @@ def extract_field_links(section, field, keep=True, drop_actions=False):
     section[field] = str(bs).strip()
 
 
+def extract_title_link(bs, game_obj):
+    """Remove a page's title link and its PFS icon, and return the title.
+
+    The title is the heading, or follows it when the heading holds the icon."""
+    for icon in bs.find_all("a", href="PFS.aspx"):
+        assert not get_text(icon).strip(), f"PFS link with text: {icon}"
+        icon.decompose()
+    title = bs.find("a")
+    assert title.get("game-obj") == game_obj, f"The page starts with {title}, not its title"
+    name = get_text(title).strip()
+    title.decompose()
+    return name
+
+
+def extract_link_list(value, game_obj, separator=r",\s*"):
+    """The links in a separated list, which holds nothing else."""
+    bs = BeautifulSoup(value, "html.parser")
+    links = []
+    for a in bs.find_all("a"):
+        link = extract_link(a)[1]
+        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {a}"
+        links.append(link)
+        a.replace_with("*")
+    text = get_text(bs).strip()
+    assert re.fullmatch(rf"\*((?:{separator})\*)*", text), f"Text between the links: {value}"
+    return links
+
+
 def link_pass(struct):
     """Extract links from every section's text; links in names are dropped."""
     for section in struct["sections"]:
