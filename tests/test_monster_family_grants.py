@@ -201,6 +201,9 @@ def test_an_immunity_with_a_value_fails_loudly():
         ("Any creature under a nosferatu's thrall gains the following abilities.", "other target"),
         ("Special Abilities Select one or two of the following abilities.", "choice list"),
         ("You can create a more unusual lich by substituting any one of these.", "choice list"),
+        # choice_bounds wording that _CHOICE alone misses
+        ("A ghoul gains two abilities from the list below.", "choice list"),
+        ("A ghoul has one or both of the following abilities.", "choice list"),
         (
             "Powerful vampires gain additional vampire abilities, as detailed below.",
             "optional tier",
@@ -221,6 +224,15 @@ def test_an_immunity_with_a_value_fails_loudly():
 )
 def test_only_an_outright_grant_sentence_grants_a_section(intro, reason):
     assert _grant_skip_reason(intro) == reason
+
+
+def test_a_skipped_section_not_named_abilities_is_not_logged(capsys):
+    section = _section("Ghoul Fever", [_ability("Fever", "...")])
+    section["text"] = "Select one of the following. <b>Fever</b>"
+    struct = _template_family(section)
+    _consolidate_creation_changes(struct)
+    assert len(struct["monster_family"]["changes"]) == 1
+    assert capsys.readouterr().err == ""
 
 
 def _template_family(*sections):
@@ -303,7 +315,7 @@ def test_a_listed_section_is_granted_without_a_grant_sentence(family, capsys):
             "Liches lose things.<br/> A lich gains the following abilities.<br/><b>Darkvision</b>",
             "A lich gains the following abilities.",
         ),
-        # only the sentence right before the grant is cut, not the first one
+        # the grant sentence starts after the nearest period before it, not the first
         (
             "Lich Abilities",
             "Liches lose things. They keep others. A lich gains the following abilities. <b>X</b>",
