@@ -8,6 +8,7 @@ diseases never called it, and kept the legacy book's name and game-id.
 
 import json
 import os
+from hashlib import md5
 from types import SimpleNamespace
 
 import pytest
@@ -22,9 +23,9 @@ _WEB = os.path.join(os.path.dirname(__file__), "..", "..", "pfsrd2-web", "2e.aon
 @pytest.mark.parametrize(
     "parse, page, subtype",
     [
-        (parse_feat, "Feats/Feats.aspx.ID_4087.html", None),  # Senses of the Bear
-        (parse_item_group, "ArmorGroups/ArmorGroups.aspx.ID_7.html", "armor_group"),  # Wood
-        (parse_affliction, "Diseases/Diseases.aspx.ID_24.html", "disease"),  # Blightburn Sickness
+        (parse_feat, "Feats/Feats.aspx.ID_4087.html", None),
+        (parse_item_group, "ArmorGroups/ArmorGroups.aspx.ID_7.html", "armor_group"),
+        (parse_affliction, "Diseases/Diseases.aspx.ID_24.html", "disease"),
     ],
 )
 def test_a_remastered_treasure_vault_page_cites_the_remastered_printing(
@@ -37,6 +38,13 @@ def test_a_remastered_treasure_vault_page_cites_the_remastered_printing(
     options.subtype = subtype
     parse(path, options)
     (out,) = [os.path.join(d, f) for d, _, fs in os.walk(tmp_path) for f in fs]
-    struct = json.load(open(out))
+    with open(out) as f:
+        struct = json.load(f)
     assert struct["edition"] == "remastered"
-    assert [s["name"] for s in struct["sources"]] == ["Treasure Vault (Remastered)"]
+    (source,) = struct["sources"]
+    assert source["name"] == "Treasure Vault (Remastered)"
+    # The rename must come before the passes that read the name
+    pre_id = f"Treasure Vault (Remastered): {source.get('page')}: {struct['name']}"
+    assert struct["game-id"] == md5(pre_id.encode()).hexdigest()
+    (licensed,) = struct["license"]["sections"][0]["sections"]
+    assert licensed["name"] == "Treasure Vault (Remastered)"
