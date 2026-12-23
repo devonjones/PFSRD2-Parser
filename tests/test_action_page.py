@@ -110,11 +110,12 @@ _SKILL = '<b>Skill </b><u><a href="Skills.aspx?ID=1">Acrobatics (Trained)</a></u
 _HEALS = "<b>Success</b> It heals."
 
 
+@pytest.mark.parametrize("end", ["", "<br>"])
 @pytest.mark.parametrize("word, trained", [("Trained", True), ("Untrained", False)])
-def test_skill_line_directly_before_the_rule(tmp_path, word, trained):
+def test_skill_line_ends_at_a_break_or_the_rule(tmp_path, word, trained, end):
     _, action = _parse(
         tmp_path,
-        f"{_SOURCE}<br>{_SKILL.replace('Trained', word)}<hr>You contort yourself.",
+        f"{_SOURCE}<br>{_SKILL.replace('Trained', word)}{end}<hr>You contort yourself.",
     )
     (check,) = action["checks"]
     assert (check["subtype"], check["name"], check["trained"]) == (
@@ -396,6 +397,13 @@ def test_two_actions_of_one_name_get_their_own_files(tmp_path):
     write_action(_written(701), str(tmp_path))
     write_action(_written(701), str(tmp_path))
     assert len(list(tmp_path.rglob("*.json"))) == 2
+
+
+def test_an_action_is_written_under_each_of_its_books(tmp_path):
+    struct = _written(1, "Leap")
+    struct["sources"].append({"name": "Core Rulebook"})
+    write_action(struct, str(tmp_path))
+    assert len(list(tmp_path.rglob("leap.json"))) == 2
 
 
 def test_an_unlisted_name_clash_fails(tmp_path):

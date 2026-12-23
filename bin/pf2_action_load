@@ -38,7 +38,7 @@ def option_parser(usage):
 
 
 def main():
-    usage = "usage: %(prog)s [options] [filenames]\nReads action json and loads it into the actions table"
+    usage = "usage: %(prog)s [options]\nReads action json and loads it into the actions table"
     parser = option_parser(usage)
     options = parser.parse_args()
     db_path = get_db_path("pfsrd2.db")

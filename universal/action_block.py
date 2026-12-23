@@ -11,7 +11,7 @@ _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
 
 def extract_sample_tasks(action, section=None):
-    """Move each Sample Tasks section, at any depth, into the action's sample_tasks."""
+    """Move the tasks of a Sample Tasks section, at any depth, into the action's sample_tasks."""
     section = section or action
     remaining = []
     for sub in section.get("sections", []):

@@ -898,8 +898,11 @@ class TestActionLinks:
         (action,) = struct["skill"]["actions"]
         assert (action["aonid"], action["game-id"]) == (57, "abc")
 
-        del action["game-id"]
-        with pytest.raises(ValidationError, match="dependency"):
-            validate_against_schema(struct, "skill.schema.json")
-        del action["aonid"], action["game-obj"]  # as in the 1.0 files already published
+        link = {key: action.pop(key) for key in ("aonid", "game-id", "game-obj")}
+        for key, value in link.items():
+            action[key] = value
+            with pytest.raises(ValidationError, match=f"dependency of '{key}'"):
+                validate_against_schema(struct, "skill.schema.json")
+            del action[key]
+        # as in the 1.0 files already published
         validate_against_schema(struct, "skill.schema.json")
