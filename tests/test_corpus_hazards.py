@@ -301,6 +301,8 @@ def test_corpus_game_ids_ids_each_block_as_convert_book_writes_it(tmp_path, monk
         {"id": "t-name", "book": "PZO99999", "field": "corpus.name"}
         | {"printed": "Bog Rats", "name": "Bog Rat"}
     )
+    rename = {"id": "t-aon", "book": "PZO99999", "field": "identity.name"}
+    ledger["entries"].append(rename | {"creature": "Bog Rat (Subtier 3–4)", "aon": "Fen Rat"})
     monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
     low = "### Subtier 1–2\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RATS (2) CREATURE 3")
     high = "### Subtier 3–4\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RAT CREATURE 5")
@@ -310,6 +312,10 @@ def test_corpus_game_ids_ids_each_block_as_convert_book_writes_it(tmp_path, monk
     ids = corpus_game_ids("PZO99999", str(tmp_path / "corpus"), _DATA, ledger)
     assert [name for name, _, _, _ in ids] == ["Bog Rat (Subtier 1–2)", "Bog Rat (Subtier 3–4)"]
     assert {gid for _, _, _, gid in ids} == written
+    # the ledger's AoN identity reaches the id, not only the printed name
+    bare = {"standing_rules": [], "entries": ledger["entries"][:1]}
+    unaliased = corpus_game_ids("PZO99999", str(tmp_path / "corpus"), _DATA, bare)
+    assert ids[0][3] == unaliased[0][3] and ids[1][3] != unaliased[1][3]
 
 
 @_needs_data
