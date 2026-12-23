@@ -288,7 +288,15 @@ def test_each_kind_converts_only_its_own_blocks(tmp_path, monkeypatch):
 
     corpus = tmp_path / "c" / "corpus"
     ids = corpus_game_ids("PZO99999", str(corpus), _DATA, {"standing_rules": [], "entries": []})
-    assert [name for name, _, _ in ids] == ["Mire Lurker"]
+    assert [name for name, _, _, _ in ids] == ["Mire Lurker"]
+
+
+@_needs_data
+def test_corpus_game_ids_reads_a_negative_level_from_the_header(tmp_path, monkeypatch):
+    rat = _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RAT CREATURE –1")
+    corpus = _corpus(tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{rat}\n", "PZO99999")
+    ids = corpus_game_ids("PZO99999", str(corpus), _DATA, {"standing_rules": [], "entries": []})
+    assert [(name, level) for name, _, level, _ in ids] == [("Bog Rat", -1)]
 
 
 @_needs_data

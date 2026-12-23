@@ -215,7 +215,7 @@ def identity_pass(struct, aliases, counts):
 
 
 def corpus_game_ids(code, corpus_dir, data_dir, ledger):
-    """[(name, page, game-id)] per creature block, as convert_book ids it.
+    """[(name, page, level, game-id)] per creature block, as convert_book ids it.
 
     Header-only: no parse, so it is cheap enough to rerun as a gate.
     """
@@ -230,7 +230,7 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
             continue
         struct = {"name": titlecase(head[1]), "sources": [{"name": source, "page": int(page)}]}
         identity_pass(struct, aliases, collections.Counter())
-        out.append((struct["name"], page, struct["game-id"]))
+        out.append((struct["name"], page, int(head[3].replace("–", "-")), struct["game-id"]))
     return out
 
 

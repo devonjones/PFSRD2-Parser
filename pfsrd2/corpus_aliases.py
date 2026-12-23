@@ -1,32 +1,38 @@
 """Corpus game-id -> AoN game-id aliases for blocks whose ids differ (pfsrd2-api).
 
-Each corpus block that misses its AoN record must be explained by an
+Each corpus block that misses its AoN record (is_miss) must be explained by an
 "identity.unmatched" ledger entry (target aonid + reason); every such entry
 must still be a miss. "aon_id_changed" entries (an AoN id that changed, old ->
 new) are permanent: they are kept as found and never regenerated.
 """
 
+import collections
 import csv
 import glob
 import json
 import os
 
-from pfsrd2.corpus_creatures import NOT_ON_AON, corpus_game_ids
+from pfsrd2.corpus_creatures import NOT_ON_AON, corpus_game_ids, identity_name
 
 PERMANENT = "aon_id_changed"
 
 
-def aon_records(data_dir):
-    """aonid -> (game-id, name), over monsters and npcs. A corpus-written
-    record has no aonid: it is the book's, not AoN's (PFSRD2-Parser-3ry4)."""
-    out = {}
+def published(data_dir):
+    """(aon, corpus_ids, reprints) over monsters and npcs: aon is aonid ->
+    (game-id, name); corpus_ids the ids of corpus-written records, which have
+    no aonid: they are the book's, not AoN's (PFSRD2-Parser-3ry4); reprints
+    the (name, level) of every AoN record."""
+    aon, corpus_ids, reprints = {}, set(), set()
     for sub in ("monsters", "npcs"):
         for path in glob.glob(os.path.join(data_dir, sub, "**", "*.json"), recursive=True):
             with open(path) as fp:
                 rec = json.load(fp)
-            if "corpus" not in rec:
-                out[rec["aonid"]] = (rec["game-id"], rec["name"])
-    return out
+            if "corpus" in rec:
+                corpus_ids.add(rec["game-id"])
+                continue
+            aon[rec["aonid"]] = (rec["game-id"], rec["name"])
+            reprints.add((rec["name"].lower(), rec["stat_block"]["creature_type"]["level"]))
+    return aon, corpus_ids, reprints
 
 
 def wave_books(corpus_dir):
@@ -74,17 +80,38 @@ def merge(existing, generated):
     return kept + generated
 
 
+def is_miss(gid, key, level, entry, ids, permanent, corpus_ids, reprints):
+    """Does this block need an identity.unmatched entry (pfsrd2-ejt4)?
+
+    Not if its id is AoN's or a permanent alias key. Not if it was published
+    as a corpus record: convert_book wrote it only after finding no AoN record
+    by id, page, or name and level (qz6). A not_on_aon entry for one still
+    holds, so it stays a miss. Not if it is a same-name, same-level reprint of
+    an AoN record: convert_book reviews those, it does not alias them. A block
+    with an entry is never a reprint: its entry says what it is.
+    """
+    if gid in ids or gid in permanent:
+        return False
+    if gid in corpus_ids:
+        return entry is not None and entry["reason"] == "not_on_aon"
+    name = identity_name(key[1], collections.Counter()).lower()
+    return entry is not None or (name, level) not in reprints
+
+
 def generate(corpus_dir, data_dir, ledger, existing):
-    aon = aon_records(data_dir)
+    aon, corpus_ids, reprints = published(data_dir)
     ids = {gid for gid, _ in aon.values()}
+    permanent = {a["alias"] for a in existing if a["reason"] == PERMANENT}
+    unmatched = [e for e in ledger["entries"] if e["field"] == "identity.unmatched"]
+    entries = {(e["book"], e["creature"]): e for e in unmatched}
     misses = {}
     for code in wave_books(corpus_dir):
         try:
             book = corpus_game_ids(code, corpus_dir, data_dir, ledger)
         except Exception as e:  # still fail-fast, the checks span every book; name it (9qvq)
             raise RuntimeError(f"{code}: {type(e).__name__}: {e}") from e
-        for name, _page, gid in book:
-            if gid not in ids:
-                misses[(code, name)] = gid
-    unmatched = [e for e in ledger["entries"] if e["field"] == "identity.unmatched"]
+        for name, _page, level, gid in book:
+            key = (code, name)
+            if is_miss(gid, key, level, entries.get(key), ids, permanent, corpus_ids, reprints):
+                misses[key] = gid
     return merge(existing, corpus_aliases(misses, unmatched, aon))
