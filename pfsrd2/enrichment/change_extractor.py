@@ -1385,9 +1385,10 @@ def _build_combat_stat_effects(text, source_name=""):
 # and its Strike damage by 1." The lead "by N" covers only the list before
 # it; each rider clause carries its own amount (521Studios-1pf6). Its sign
 # comes from the nearest verb before it ("increase AC by 1 and decrease its
-# maximum HP by 5"); the lookahead refuses dice, fractions, decimals,
-# percentages and per-level or "times" scaling.
-_RIDER_AMOUNT = r" by (\d+)(?![\w/%]|[.,]\d|\s+(?:per|times)\b)"
+# maximum HP by 5"). The amount must end its clause, so dice, fractions,
+# percentages, decimals and any level scaling ("per level", "x level",
+# "for each level") are refused rather than read as flat.
+_RIDER_AMOUNT = r" by (\d+)(?=[,.;](?!\d)|\s+and\b|\s*$)"
 _HP_RIDER = re.compile(r"\b(?:hp|hit points)" + _RIDER_AMOUNT)
 _STRIKE_DAMAGE_RIDER = re.compile(r"\bstrike damage" + _RIDER_AMOUNT)
 _SIGN_VERB = re.compile(r"\b(increase|raise|decrease|reduce|lower)")

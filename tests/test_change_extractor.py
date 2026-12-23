@@ -1701,6 +1701,9 @@ class TestCombatStatRiders:
             "Increase AC by 1 and its HP by 1,000.",
             "Increase AC by 1 and its HP by 5 per level.",
             "Increase AC by 1 and its HP by 2 times its level.",
+            "Increase AC by 1 and its HP by 5 for each level.",
+            "Increase AC by 1 and its HP by 5 × level.",
+            "Increase AC by 1 and its HP by 5 permanently.",
         ):
             effects = _build_combat_stat_effects(text)
             assert not any("hitpoints" in e["target"] for e in effects), text
@@ -1713,6 +1716,14 @@ class TestCombatStatRiders:
         effects = _build_combat_stat_effects("Increase its AC by 1 and its Hit Points by 10.")
         hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
         assert [e["value"] for e in hp] == [10]
+
+    def test_rider_clause_ends(self):
+        for text in (
+            "Increase AC by 1 and its HP by 5; it gains darkvision.",
+            "Increase AC by 1 and its HP by 5 and it gains darkvision.",
+        ):
+            hp = [e for e in _build_combat_stat_effects(text) if "hitpoints" in e["target"]]
+            assert [e["value"] for e in hp] == [5], text
 
     def test_dice_amount_is_not_a_flat_rider(self):
         effects = _build_combat_stat_effects("Increase AC by 1 and its Strike damage by 1d6.")
