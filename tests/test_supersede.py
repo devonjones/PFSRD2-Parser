@@ -349,6 +349,7 @@ def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
 _PARSERS = [
     ("pfsrd2.feat", "parse_feat", "_feat_struct", "Feats", None),
     ("pfsrd2.spell", "parse_spell", "_spell_struct", "Spells", None),
+    ("pfsrd2.domain", "parse_domain", "_domain_struct", "Domains", None),
     ("pfsrd2.equipment", "parse_equipment_v2", "_equipment_struct", "Equipment", "equipment"),
 ]
 
@@ -368,7 +369,7 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
         assert fxn_newer_struct("newer-page") is struct
         return NOTE if superseded else None
 
-    monkeypatch.setattr(mod, "supersede_pass", fake_supersede)
+    monkeypatch.setattr(mod if equipment_type else supersede, "supersede_pass", fake_supersede)
     options = SimpleNamespace(
         dryrun=False, stdout=False, output=str(tmp_path), equipment_type=equipment_type
     )

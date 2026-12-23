@@ -1,6 +1,5 @@
 import os
 import re
-import sys
 
 from bs4 import BeautifulSoup
 
@@ -8,7 +7,7 @@ from pfsrd2.license import license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.supersede import supersede_pass, write_unless_superseded
+from universal.supersede import parse_and_write
 from universal.universal import (
     aon_pass,
     edition_pass,
@@ -36,17 +35,11 @@ APOCRYPHAL_HEADING = "Apocryphal Domain Spells"
 
 
 def parse_domain(filename, options):
-    basename = os.path.basename(filename)
-    if not options.stdout:
-        sys.stderr.write(f"{basename}\n")
-    struct = _domain_struct(filename, options)
-    newer = supersede_pass(struct, filename, lambda path: _domain_struct(path, options))
-    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
-    return struct
+    return parse_and_write(filename, options, _domain_struct)
 
 
 def _domain_struct(filename, options):
-    """Every pass up to a validated domain; parse_domain decides whether to write it."""
+    """Every pass up to a validated domain; parse_and_write decides whether to write it."""
     basename = os.path.basename(filename)
     pfs_found = []
     details = parse_universal(
@@ -97,6 +90,7 @@ def domain_struct_pass(struct):
     # The title is in the heading, or after it when the heading holds the PFS icon
     bs = BeautifulSoup(domain["name"] + domain.pop("text"), "html.parser")
     for icon in bs.find_all("a", href="PFS.aspx"):
+        assert not get_text(icon).strip(), f"PFS link with text: {icon}"
         icon.decompose()
     struct["name"] = domain["name"] = _extract_name(bs)
     extract_legacy_marker(bs, struct)

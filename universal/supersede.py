@@ -18,6 +18,17 @@ from universal.files import char_replace, makedirs
 MORE_RECENT = "more recent version"
 
 
+def parse_and_write(filename, options, fxn_struct):
+    """Parse a page with fxn_struct(filename, options) and write it unless it is superseded."""
+    basename = os.path.basename(filename)
+    if not options.stdout:
+        sys.stderr.write(f"{basename}\n")
+    struct = fxn_struct(filename, options)
+    newer = supersede_pass(struct, filename, lambda path: fxn_struct(path, options))
+    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
+    return struct
+
+
 def supersede_pass(struct, filename, fxn_newer_struct):
     """The newer page's link when AoN calls this page an older printing, else None.
 

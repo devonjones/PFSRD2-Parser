@@ -1,6 +1,5 @@
 import os
 import re
-import sys
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -10,7 +9,7 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.supersede import supersede_pass, write_unless_superseded
+from universal.supersede import parse_and_write
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -43,17 +42,11 @@ from universal.utils import (
 
 
 def parse_spell(filename, options):
-    basename = os.path.basename(filename)
-    if not options.stdout:
-        sys.stderr.write(f"{basename}\n")
-    struct = _spell_struct(filename, options)
-    newer = supersede_pass(struct, filename, lambda path: _spell_struct(path, options))
-    write_unless_superseded(struct, options, basename, newer, struct["game-obj"])
-    return struct
+    return parse_and_write(filename, options, _spell_struct)
 
 
 def _spell_struct(filename, options):
-    """Every pass up to a validated spell; parse_spell decides whether to write it."""
+    """Every pass up to a validated spell; parse_and_write decides whether to write it."""
     basename = os.path.basename(filename)
     pfs_found = []
     details = parse_universal(

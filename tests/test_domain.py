@@ -79,8 +79,12 @@ def test_fields():
 
 @pytest.mark.parametrize("change", [{"game-obj": "Feats"}, {"game-obj": None}, {"aonid": None}])
 def test_the_schema_takes_only_links_of_the_right_kind(change):
-    _, domain = _parse(_SOURCE + _DEITIES + _SPELLS)
-    for link in (domain["domain_spell"], domain["deities"][0]):
+    apocryphal = _APOCRYPHAL.replace("—", _spell(1171, "Hollow Pride"))
+    _, domain = _parse(_SOURCE + _DEITIES + _SPELLS + apocryphal)
+    links = [domain["deities"][0]]
+    for section in (domain, domain["apocryphal"]):
+        links += [section["domain_spell"], section["advanced_domain_spell"]]
+    for link in links:
         original = dict(link)
         link.update(change)
         for key in [k for k, v in link.items() if v is None]:
@@ -89,6 +93,13 @@ def test_the_schema_takes_only_links_of_the_right_kind(change):
             jsonschema.validate(domain, _definition("domain"))
         link.update(original)
     jsonschema.validate(domain, _definition("domain"))
+
+
+def test_the_schema_takes_no_empty_deities():
+    _, domain = _parse(_SOURCE + _SPELLS)
+    jsonschema.validate(domain, _definition("domain"))
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(dict(domain, deities=[]), _definition("domain"))
 
 
 def _definition(name):
@@ -126,6 +137,7 @@ def test_the_legacy_marker_sets_the_edition(marker, edition):
         (_SPELLS, "No source found"),
         (_SOURCE + _SPELLS + "<br/><b>Edicts</b> strive", "Unknown label"),
         (_SOURCE + _SPELLS + "<h3>Tenets</h3>", "Unknown heading"),
+        (_SOURCE + _SPELLS + '<br/>Ask <a href="PFS.aspx">PFS</a>.', "PFS link with text"),
         (_SOURCE + _spells(_spell(1, "A") + ", " + _spell(2, "B"), "—"), "Expected one spell"),
         (_SOURCE + _spells(_spell(1, "A") + " (rare)", "—"), "Text between the links"),
         (_SOURCE + _spells("none", "—"), "Text between the links"),

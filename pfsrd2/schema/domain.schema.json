@@ -132,6 +132,7 @@
           "items": {
             "$ref": "#/definitions/deity_link"
           },
+          "minItems": 1,
           "type": "array"
         },
         "domain_spell": {
