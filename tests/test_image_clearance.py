@@ -171,6 +171,15 @@ def test_run_writes_the_index_and_copies(web, tmp_path, monkeypatch):
     assert log == ["1 images cleared, 1 copied", "  Monsters/Ogre.png"]
 
 
+def test_run_leaves_the_index_alone_when_the_copy_fails(web, tmp_path, monkeypatch):
+    _sidecar(tmp_path / "data", "early", "a", "2020-01-02T17:00:00Z")
+    verdicts = [_verdict("a", "Monsters/Wyrm.png")]
+    monkeypatch.setattr(image_clearance, "get_data", lambda name: verdicts)
+    with pytest.raises(AssertionError, match="Monsters/Wyrm.png: expected one"):
+        run(str(tmp_path / "data"), str(web), str(tmp_path / "index.json"))
+    assert not (tmp_path / "index.json").exists()
+
+
 def test_the_committed_index_is_what_the_committed_verdicts_clear():
     index = get_data("image_clearance.json")
     assert list(index) == sorted(cleared(get_data(image_clearance.VERDICTS_FILE)))

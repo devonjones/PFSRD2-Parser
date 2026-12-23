@@ -1,9 +1,9 @@
 """Which AoN images may be shown: those whose own art appeared on the Paizo blog (PFSRD2-Parser-tioq).
 
-data/blog_match_verdicts.json holds every blog image / AoN original pair the
-matcher accepted (20+ inliers), each checked by eye: whether it is the same
-art, and what kind of image the blog showed. Devon's rule (2026-12-23): the
-kinds in COUNTED clear the art, those in NOT_COUNTED don't.
+data/blog_match_verdicts.json holds every blog image / AoN original pair with
+20+ inliers, each checked by eye: whether it is the same art, and what kind of
+image the blog showed. Devon's rule (2026-12-23): the kinds in COUNTED clear the
+art, those in NOT_COUNTED don't.
 
 `run` joins the verdicts with the blog_images sidecars into
 data/image_clearance.json, which image_clearance_pass reads, and copies the

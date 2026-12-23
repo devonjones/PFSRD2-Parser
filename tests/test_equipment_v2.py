@@ -8,7 +8,6 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2 import equipment
-from pfsrd2.constants import IMAGE_FOLDERS
 from pfsrd2.equipment import (
     _extract_nav_categories,
     _remove_supplementary_sections,
@@ -492,7 +491,7 @@ def test_an_item_carries_the_pfs_of_its_own_icon(parse_page, icon, note):
     assert struct["pfs"] == _pfs(icon, note)
 
 
-@pytest.mark.parametrize("folder", IMAGE_FOLDERS["equipment"])
+@pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])
 def test_an_item_carries_the_clearance_of_its_image(parse_page, monkeypatch, folder):
     post = {"type": "blog_post", "name": "New Gear", "url": "https://x", "date": "2024-05-01"}
     monkeypatch.setattr(universal, "_IMAGE_CLEARANCE", {f"{folder}/Wayfinder.webp": [post]})
