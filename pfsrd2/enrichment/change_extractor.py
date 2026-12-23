@@ -1376,27 +1376,30 @@ def _build_combat_stat_effects(text, source_name=""):
         effects.append(
             {"target": "$.statistics.skills[*].value", "operation": "adjustment", "value": val}
         )
-    effects.extend(_combat_stat_riders(t, direction, source_name))
+    effects.extend(_combat_stat_riders(t, source_name))
     effects.extend(_most_appropriate_attack_select(text))
     return effects
 
 
 # Graveknight: "Increase its attack rolls, ... and skills by 1, its HP by 5,
 # and its Strike damage by 1." The lead "by N" covers only the list before
-# it; each rider clause carries its own amount (521Studios-1pf6). A rider
-# with its own verb takes that verb's sign; \b keeps "by 1d6" from reading +1.
-_RIDER_VERB = r"(?:\b(increase|decrease|reduce)\w* (?:its |the creature's )?)?"
-_HP_RIDER = re.compile(_RIDER_VERB + r"\b(?:hp|hit points) by (\d+)\b")
-_STRIKE_DAMAGE_RIDER = re.compile(_RIDER_VERB + r"\bstrike damage by (\d+)\b")
+# it; each rider clause carries its own amount (521Studios-1pf6). Its sign
+# comes from the nearest verb before it ("increase AC by 1 and decrease its
+# maximum HP by 5"); the lookahead refuses "by 1d6" and "by 1/10".
+_RIDER_AMOUNT = r" by (\d+)(?![\w/])"
+_HP_RIDER = re.compile(r"\b(?:hp|hit points)" + _RIDER_AMOUNT)
+_STRIKE_DAMAGE_RIDER = re.compile(r"\bstrike damage" + _RIDER_AMOUNT)
+_SIGN_VERB = re.compile(r"\b(increase|raise|decrease|reduce|lower)")
 
 
-def _rider_value(m, direction):
-    if m.group(1):
-        direction = 1 if m.group(1).startswith("increase") else -1
-    return int(m.group(2)) * direction
+def _rider_value(t, m):
+    verbs = _SIGN_VERB.findall(t[: m.start()])
+    assert verbs, f"rider without a sign verb: {t!r}"
+    sign = 1 if verbs[-1] in ("increase", "raise") else -1
+    return int(m.group(1)) * sign
 
 
-def _combat_stat_riders(t, direction, source_name):
+def _combat_stat_riders(t, source_name):
     effects = []
     m = _HP_RIDER.search(t)
     if m:
@@ -1404,7 +1407,7 @@ def _combat_stat_riders(t, direction, source_name):
             {
                 "target": "$.defense.hitpoints[*].hp",
                 "operation": "adjustment",
-                "value": _rider_value(m, direction),
+                "value": _rider_value(t, m),
             }
         )
     m = _STRIKE_DAMAGE_RIDER.search(t)
@@ -1416,9 +1419,7 @@ def _combat_stat_riders(t, direction, source_name):
                 "conditional": "default",
                 "target": "$.offense.offensive_actions[*].attack.damage",
                 "operation": "add_item",
-                "item": _damage_adjustment_item(
-                    _rider_value(m, direction), notes=source_name or None
-                ),
+                "item": _damage_adjustment_item(_rider_value(t, m), notes=source_name or None),
             }
         )
     return effects

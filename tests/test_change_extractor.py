@@ -1680,6 +1680,25 @@ class TestCombatStatRiders:
         assert by_target["$.defense.ac.value"]["value"] == 1
         assert by_target["$.defense.hitpoints[*].hp"]["value"] == -5
 
+    def test_sign_comes_from_nearest_verb(self):
+        for text, hp in (
+            ("Increase AC by 1 and reduce its HP by 5.", -5),
+            ("Increase AC by 1 and lower the creature's HP by 5.", -5),
+            ("Increase AC by 1 and decrease its maximum HP by 5.", -5),
+            ("Decrease AC by 1 and increase its HP by 5.", 5),
+        ):
+            effects = _build_combat_stat_effects(text)
+            by_target = {e["target"]: e for e in effects}
+            assert by_target["$.defense.hitpoints[*].hp"]["value"] == hp, text
+
+    def test_hp_dice_or_fraction_is_not_a_flat_rider(self):
+        for text in (
+            "Increase AC by 1 and its HP by 1d6.",
+            "Increase AC by 1 and its HP by 1/10.",
+        ):
+            effects = _build_combat_stat_effects(text)
+            assert not any("hitpoints" in e["target"] for e in effects), text
+
     def test_hit_points_spelling(self):
         effects = _build_combat_stat_effects("Increase its AC by 1 and its Hit Points by 10.")
         hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
@@ -1690,7 +1709,6 @@ class TestCombatStatRiders:
         assert not any("damage" in e["target"] for e in effects)
 
     def test_damage_rider_needs_strike(self):
-        # only "Strike damage" is a rider; ability damage is never touched
         effects = _build_combat_stat_effects(self.TEXT.replace("Strike damage", "damage"))
         assert not any("damage" in e["target"] for e in effects)
 
