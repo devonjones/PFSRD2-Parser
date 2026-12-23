@@ -86,7 +86,7 @@ def test_the_title_splits_into_name_and_epithet(title, name):
 
 
 def test_a_title_without_an_epithet():
-    struct, deity = _parse(title=_link(21, "Deities", "Atheism"))
+    struct, deity = _parse(title=_link(21, "Deities", " Atheism "))
     assert struct["name"] == deity["name"] == "Atheism"
     assert "epithet" not in deity
 
@@ -150,7 +150,13 @@ def test_the_tombstone_after_a_dead_deitys_category():
 
 
 @pytest.mark.parametrize(
-    "label", ["Sacred Plant", "The Lyrune-Quah (Moon Clan)", "Lyrune-Quah (Moon Clan) totems"]
+    "label",
+    [
+        "Sacred Plant",
+        "The Lyrune-Quah (Moon Clan)",
+        "Lyrune-Quah (Moon Clan) totems",
+        "Lyrune-Quah (Moon)",
+    ],
 )
 def test_an_unknown_label_fails(label):
     with pytest.raises(AssertionError, match="Unknown label"):
@@ -364,6 +370,10 @@ def test_a_sanctification_without_a_devotee_heading():
             "out of order",
         ),
         (f"<b>Cleric Spells</b> 1st: {_link(2, 'Feats', 'a')}", "Not a spell"),
+        (
+            f"<b>Divine Font</b> {_link(146, 'Spells', 'harm')} and {_link(148, 'Spells', 'heal')}",
+            "Text between the links",
+        ),
         (f"<b>Domains</b> {_link(2, 'Domains', 'a')} and more", "Text between the links"),
         (f"<b>Domains</b> {_link(2, 'Spells', 'a')}", "Not a Domains link"),
         ("<b>Divine Attribute</b> Wisdom<br/>stray", "Unparsed devotee benefits"),
@@ -430,6 +440,17 @@ def test_two_links_in_one_member_fail():
         _parse(f"{_FIELDS}<br/><b>Pantheon Members</b> {links}")
 
 
+def test_text_beside_a_deitys_link_fails():
+    members = _link(1, "Deities", "Abadar") + " Torag"
+    with pytest.raises(AssertionError, match="Text beside a deity's link"):
+        _parse(f"{_FIELDS}<br/><b>Pantheon Members</b> {members}")
+
+
+def test_empty_devotee_benefits_fail():
+    with pytest.raises(AssertionError, match="No devotee benefits"):
+        _parse(_FIELDS, _section("Devotee Benefits", "<br/>"))
+
+
 @pytest.mark.parametrize(
     "sections, expected",
     [
@@ -456,7 +477,7 @@ def test_feats_that_require_worship():
 @pytest.mark.parametrize(
     "body, name, text",
     [
-        ("<br/><b>Divine Sanctification</b> none", "Devotee Benefits", ""),
+        ("<br/><b>Divine Sanctification</b> none", "Devotee Benefits", "<b>Special</b> x"),
         ("", "Divine Intercession", _INTERCESSION),
         ("", "Feats Requiring Worship of Abadar", _link(1, "Feats", "Vault")),
     ],

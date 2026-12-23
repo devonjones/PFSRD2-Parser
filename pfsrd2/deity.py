@@ -215,6 +215,8 @@ def _extract_members(value):
         assert part.count("*") < 2, f"Two links in one member: {value}"
         link = next(remaining) if "*" in part else None
         name = part.replace("*", link["name"]) if link else part
+        named = link and link["game-obj"] == "Deities"
+        assert not named or name == link["name"], f"Text beside a deity's link: {name}"
         member = build_object("stat_block_section", "member", name)
         member["link"] = link
         members.append(member)
@@ -253,6 +255,7 @@ def _devotee_benefits(text):
     extract_bold_fields(fields, bs, DEVOTEE_LABELS, decompose=True, stop_at_br=True)
     left = trim_breaks(str(bs))
     assert not left, f"Unparsed devotee benefits: {left}"
+    assert fields, "No devotee benefits"
     benefits = {"type": "stat_block_section", "subtype": "devotee_benefits"}
     if "special" in fields:
         benefits["special"] = fields.pop("special")

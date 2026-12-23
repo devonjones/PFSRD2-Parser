@@ -965,17 +965,6 @@
       }
     }
   },
-  "then": {
-    "properties": {
-      "deity": {
-        "not": {
-          "required": [
-            "follower_alignments"
-          ]
-        }
-      }
-    }
-  },
   "properties": {
     "alternate_link": {
       "$ref": "#/definitions/alternate_link"
@@ -1037,5 +1026,16 @@
     "schema_version",
     "license"
   ],
+  "then": {
+    "properties": {
+      "deity": {
+        "not": {
+          "required": [
+            "follower_alignments"
+          ]
+        }
+      }
+    }
+  },
   "type": "object"
 }
