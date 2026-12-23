@@ -65,10 +65,10 @@
       "additionalProperties": false,
       "properties": {
         "advanced_domain_spell": {
-          "$ref": "#/definitions/link"
+          "$ref": "#/definitions/spell_link"
         },
         "domain_spell": {
-          "$ref": "#/definitions/link"
+          "$ref": "#/definitions/spell_link"
         },
         "links": {
           "$ref": "#/definitions/links"
@@ -98,20 +98,44 @@
       ],
       "type": "object"
     },
+    "deity_link": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/link"
+        },
+        {
+          "properties": {
+            "game-obj": {
+              "enum": [
+                "Deities"
+              ]
+            }
+          },
+          "required": [
+            "game-obj",
+            "aonid"
+          ]
+        }
+      ]
+    },
     "domain": {
       "additionalProperties": false,
       "properties": {
         "advanced_domain_spell": {
-          "$ref": "#/definitions/link"
+          "$ref": "#/definitions/spell_link"
         },
         "apocryphal": {
           "$ref": "#/definitions/apocryphal"
         },
         "deities": {
-          "$ref": "#/definitions/links"
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/deity_link"
+          },
+          "type": "array"
         },
         "domain_spell": {
-          "$ref": "#/definitions/link"
+          "$ref": "#/definitions/spell_link"
         },
         "links": {
           "$ref": "#/definitions/links"
@@ -412,6 +436,26 @@
         "$ref": "#/definitions/source"
       },
       "type": "array"
+    },
+    "spell_link": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/link"
+        },
+        {
+          "properties": {
+            "game-obj": {
+              "enum": [
+                "Spells"
+              ]
+            }
+          },
+          "required": [
+            "game-obj",
+            "aonid"
+          ]
+        }
+      ]
     }
   },
   "properties": {

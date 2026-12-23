@@ -1,4 +1,7 @@
-"""Tests for pfsrd2/domain.py. Each input is the text parse_universal returns for a Domains page."""
+"""Tests for pfsrd2/domain.py.
+
+_parse takes the text parse_universal returns for a page; run takes whole HTML pages.
+"""
 
 import json
 import re
@@ -71,6 +74,20 @@ def test_fields():
     assert domain["advanced_domain_spell"]["aonid"] == 409
     assert domain["text"] == "You strive."
     assert "apocryphal" not in domain
+    jsonschema.validate(domain, _definition("domain"))
+
+
+@pytest.mark.parametrize("change", [{"game-obj": "Feats"}, {"game-obj": None}, {"aonid": None}])
+def test_the_schema_takes_only_links_of_the_right_kind(change):
+    _, domain = _parse(_SOURCE + _DEITIES + _SPELLS)
+    for link in (domain["domain_spell"], domain["deities"][0]):
+        original = dict(link)
+        link.update(change)
+        for key in [k for k, v in link.items() if v is None]:
+            del link[key]
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(domain, _definition("domain"))
+        link.update(original)
     jsonschema.validate(domain, _definition("domain"))
 
 
@@ -155,7 +172,7 @@ def _page(aonid, body, sidebar=""):
 
 
 def _links(html):
-    """The page text above, with its links as AoN writes them."""
+    """Turn the aonid and game-obj attributes back into the hrefs AoN writes."""
     return re.sub(r'aonid="(\d+)" game-obj="(\w+)"', r'href="\2.aspx?ID=\1"', html)
 
 
@@ -164,7 +181,7 @@ def run(tmp_path, monkeypatch):
     """Parse a page to files. The books' editions, dates and licenses come from stubs, not the DB."""
 
     def set_edition(struct):
-        # The DB has no edition for page 38's book, and overrules page 108's marker.
+        # This stub knows only page 108's book, and overrules that page's Legacy marker.
         if struct["aonid"] == 108:
             struct["edition"] = "remastered"
 

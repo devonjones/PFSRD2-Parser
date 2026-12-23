@@ -28,7 +28,6 @@ from universal.utils import (
     pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
-    sidebar_filter,
     strip_block_tags,
     trim_breaks,
 )
@@ -54,7 +53,7 @@ def _domain_struct(filename, options):
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[pfs_icon_filter(pfs_found), content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), content_filter],
     )
     alternate_link = handle_alternate_link(details)
     struct = restructure_domain_pass(details)
@@ -120,7 +119,7 @@ def _extract_name(bs):
 
 
 def _split_apocryphal(bs):
-    """Move the apocryphal heading's content into its own soup. It repeats the domain's labels."""
+    """Move the apocryphal heading's content, which repeats some labels, into its own soup."""
     h3 = bs.find("h3")
     if not h3:
         return None
