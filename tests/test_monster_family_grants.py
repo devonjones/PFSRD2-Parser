@@ -209,6 +209,10 @@ def test_an_immunity_with_a_value_fails_loudly():
         ("Ghouls can gain the following abilities.", "no grant sentence"),
         ("Ghouls might gain the following abilities.", "no grant sentence"),
         ("Powerful ghouls may also gain the following abilities.", "no grant sentence"),
+        ("Ghouls can also gain the following abilities.", "no grant sentence"),
+        ("Ghouls might also gain the following abilities.", "no grant sentence"),
+        ("Some dragons can shift. They gain the following ability:", "optional"),
+        ("Any creature can become a lich. A lich gains the following abilities.", None),
         ("All ghosts gain the following abilities. Some ghosts can fly.", None),
         ("Though rare, some dragons can shift. They gain the following ability:", "optional"),
         ("You might adjust some abilities. All ghosts gain the following abilities.", None),
@@ -271,18 +275,18 @@ def test_a_family_with_no_template_changes_grants_nothing():
     assert "changes" not in struct["monster_family"]
 
 
-def test_a_listed_section_is_granted_without_a_grant_sentence(capsys):
-    section = _section("Graveknight Abilities", [_ability("Ruinous Weapons", "...")])
-    section["text"] = "A graveknight gains the graveknight and undead traits. <b>Ruinous</b>"
+@pytest.mark.parametrize("family", ["Graveknight", "Harrowkin"])
+def test_a_listed_section_is_granted_without_a_grant_sentence(family, capsys):
+    name = f"{family} Abilities"
+    section = _section(name, [_ability("Ruinous Weapons", "...")])
+    section["text"] = f"A {family.lower()} gains the {family.lower()} trait. <b>Ruinous</b>"
     struct = _template_family(section)
-    struct["monster_family"]["name"] = "Graveknight"
+    struct["monster_family"]["name"] = family
     _consolidate_creation_changes(struct)
     _attach_grant_changes(struct)
     _, grant = struct["monster_family"]["changes"]
-    assert grant["text"] == "Graveknight Abilities"
-    assert (
-        grant["effects"][0]["source"] == "$.sections[?(@.name=='Graveknight Abilities')].abilities"
-    )
+    assert grant["text"] == name
+    assert grant["effects"][0]["source"] == f"$.sections[?(@.name=='{name}')].abilities"
     assert capsys.readouterr().err == ""
     # the same wording in another family stays ungranted
     struct = _template_family(section)

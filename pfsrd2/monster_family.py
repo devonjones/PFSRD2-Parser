@@ -44,6 +44,7 @@ from universal.utils import (
     get_text,
     normalize_dashes,
     parse_defense_line,
+    plain_text,
     remove_empty_fields,
     strip_block_tags,
 )
@@ -469,8 +470,8 @@ _OTHER_TARGET = re.compile(r"\bany creature\b[^.]*$", re.IGNORECASE)
 _CHOICE = re.compile(r"\b(?:select|substitut\w*|one of these)\b", re.IGNORECASE)
 _TIER = re.compile(r"\badditional\b[^.]*\babilities\b", re.IGNORECASE)
 # "Though it's uncommon, some dragons can take humanoid forms. They gain the
-# following ability:" is open to some members, not granted to all; ghost's "you
-# might need to adjust some abilities" is not
+# following ability:" is open to some members, not granted to all; ghost's "You
+# might also need to adjust some abilities" is not
 _OPTIONAL = re.compile(r"\bsome [\w-]+ can\b", re.IGNORECASE)
 
 
@@ -524,7 +525,7 @@ def _grant_section_change(family, section, subtype, all_changes):
         return False
     # The intro is the prose before the first ability's bold name (not "<br>")
     lead = re.split(r"<b[\s>]", section["text"], maxsplit=1)[0]
-    intro = f"{section['name']} {get_text(BeautifulSoup(lead, 'html.parser'))}"
+    intro = f"{section['name']} {plain_text(lead)}"
     listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
     reason = None if listed else _grant_skip_reason(intro)
     if reason is not None:
@@ -799,12 +800,12 @@ def _attach_grant_changes(struct):
 
     def _attach(subtypes):
         for subtype in subtypes:
-            granted = subtype.pop("_granted", False)
-            if "_grants" in subtype:
-                grants = subtype.pop("_grants")
+            granted = subtype.pop("_granted")
+            grants = subtype.pop("_grants", [])
+            if grants:
                 subtype.setdefault("changes", []).extend(grants)
-                if granted:
-                    mf["changes"].extend(copy.deepcopy(grants))
+            if granted:
+                mf["changes"].extend(copy.deepcopy(grants))
             _attach(subtype.get("subtypes", []))
 
     _attach(struct["monster_family"].get("subtypes", []))
