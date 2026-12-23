@@ -3,7 +3,7 @@ import sys
 from collections import Counter
 from hashlib import md5
 from pprint import pprint
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -1305,6 +1305,30 @@ def find_source_name_for_label(label):
         if candidate in names:
             return canonical_source_name(candidate)
     return None
+
+
+_IMAGE_CLEARANCE = None
+
+
+def image_clearance_pass(struct, folders):
+    """Add blog_clearance to each image whose own art appeared on the Paizo blog.
+
+    An image names only its file, so `folders` says which AoN Images folders
+    this parser's pages link to: Treerazer.webp is a monster and a deity.
+    """
+    global _IMAGE_CLEARANCE
+    if _IMAGE_CLEARANCE is None:
+        _IMAGE_CLEARANCE = get_data("image_clearance.json")
+
+    def _clear(image, _):
+        name = unquote(image["image"])
+        paths = [p for f in folders if (p := f"{f}/{name}") in _IMAGE_CLEARANCE]
+        assert len(paths) < 2, f"{name} is more than one cleared image: {paths}"
+        if paths:
+            posts = [dict(post) for post in _IMAGE_CLEARANCE[paths[0]]]
+            image["blog_clearance"] = {"type": "blog_clearance", "posts": posts}
+
+    walk(struct, test_key_is_value("type", "image"), _clear)
 
 
 def game_id_pass(struct):

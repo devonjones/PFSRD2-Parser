@@ -1,0 +1,93 @@
+"""Which AoN images may be shown: those whose own art appeared on the Paizo blog (PFSRD2-Parser-tioq).
+
+data/blog_match_verdicts.json holds every blog image / AoN original pair the
+matcher accepted (20+ inliers), each checked by eye. `run` joins it with the
+blog_images sidecars into data/image_clearance.json, which image_clearance_pass
+reads, and copies the cleared originals into pfsrd2-data/images. It never
+removes an image.
+
+An original is named by its AoN path, FOLDER/NAME. Some files in pfsrd2-web are
+stored as FOLDER/Images.FOLDER.NAME instead.
+"""
+
+import collections
+import json
+import os
+import shutil
+
+from pfsrd2.blog_crawl import sidecars
+from pfsrd2.data import get_data
+
+VERDICTS_FILE = "blog_match_verdicts.json"
+
+
+def cleared(verdicts):
+    """{AoN path: sha256s of the blog images that clear it}. A photo of the art,
+    another painting that reuses part of it, or a pair Devon refused as too
+    marginal to use ("refused") clears nothing."""
+    shas = collections.defaultdict(set)
+    for v in verdicts:
+        if v["same_art"] and v["class"] == "art":
+            shas[v["original"]].add(v["sha256"])
+    return dict(shas)
+
+
+def build_index(verdicts, data_dir):
+    """{AoN path: the posts that show its art, oldest first}."""
+    posts = collections.defaultdict(dict)
+    for _, s in sidecars(data_dir):
+        p = s["provenance"]
+        posts[s["sha256"]][p["post_url"]] = {
+            "type": "blog_post",
+            "name": p["post_title"],
+            "url": p["post_url"],
+            "date": p["post_date"][:10],
+        }
+    index = {}
+    for original, shas in sorted(cleared(verdicts).items()):
+        missing = sorted(sha for sha in shas if sha not in posts)
+        assert not missing, f"{original}: no blog_images sidecar for {missing}"
+        by_url = {url: post for sha in shas for url, post in posts[sha].items()}
+        index[original] = sorted(by_url.values(), key=lambda p: (p["date"], p["url"]))
+    return index
+
+
+def original_file(images_dir, original):
+    """Where pfsrd2-web keeps the original at this AoN path."""
+    folder, name = original.split("/")
+    paths = [os.path.join(images_dir, folder, n) for n in (name, f"Images.{folder}.{name}")]
+    found = [p for p in paths if os.path.exists(p)]
+    assert len(found) == 1, f"{original}: expected one of {paths}, found {found}"
+    return found[0]
+
+
+def copy_images(index, images_dir, data_dir):
+    """Copy each cleared original that data_dir/images lacks or has other bytes for.
+    Returns the AoN paths copied."""
+    sources = {original: original_file(images_dir, original) for original in index}
+    copied = []
+    for original, source in sources.items():
+        target = os.path.join(data_dir, "images", original)
+        if os.path.exists(target) and _bytes(target) == _bytes(source):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        copied.append(original)
+    return copied
+
+
+def _bytes(path):
+    with open(path, "rb") as fp:
+        return fp.read()
+
+
+def run(data_dir, web_dir, index_path, log=print):
+    """bin/pf2_image_clearance: rebuild the index, then copy the cleared images."""
+    index = build_index(get_data(VERDICTS_FILE), data_dir)
+    copied = copy_images(index, os.path.join(web_dir, "Images"), data_dir)
+    with open(index_path, "w") as fp:
+        json.dump(index, fp, indent=2, ensure_ascii=False)
+        fp.write("\n")
+    log(f"{len(index)} images cleared, {len(copied)} copied")
+    for original in copied:
+        log(f"  {original}")

@@ -63,6 +63,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    image_clearance_pass,
     is_trait,
     link_modifiers,
     link_objects,
@@ -244,6 +245,7 @@ def _finish_creature(struct, options):
     remove_empty_sections_pass(struct)
     if "sections" not in struct:
         struct["sections"] = []
+    image_clearance_pass(struct, ("Monsters", "NPCs"))
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
