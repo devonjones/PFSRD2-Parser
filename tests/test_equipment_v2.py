@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 from pfsrd2 import equipment
 from pfsrd2.equipment import (
     _extract_nav_categories,
+    _extract_traits,
     _remove_supplementary_sections,
     _restructure_h1_title,
     _sidebar_filter,
@@ -461,17 +462,19 @@ def _pfs(status, note):
 @pytest.fixture
 def parse_page(tmp_path, monkeypatch):
     """Run a page's #main content through the whole equipment pipeline."""
-    # The licenses and traits are in ~/.pfsrd2, which CI doesn't have; no pass here touches pfs
-    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
+    # The licenses, traits and weapon groups are in ~/.pfsrd2, which CI doesn't have;
+    # no pass here touches pfs
+    stubbed = ("license_pass", "license_consolidation_pass", "universal_trait_db_pass")
+    for name in stubbed + ("equipment_group_pass",):
         monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
 
-    def parse(content):
+    def parse(content, equipment_type="equipment"):
         page = tmp_path / "Equipment.aspx.ID_1.html"
         page.write_text(
             '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1">'
             f"<u>Adventuring Gear</u></a></h1><hr>{content}</div></body></html>"
         )
-        options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
+        options = SimpleNamespace(equipment_type=equipment_type, skip_schema=True)
         return equipment._equipment_struct(str(page), options)
 
     return parse
@@ -497,6 +500,153 @@ def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, l
     struct = parse_page(_heading("h1", "", "Wayfinder", "Item 1") + heading + "<hr>Body.")
     assert struct["edition"] == ("legacy" if legacy else "remastered")
     assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
+
+
+_TRAIT = '<span class="trait"><a href="/Traits.aspx?ID={}">{}</a></span>'
+_ABILITY_H3 = (
+    '<h3 class="title"><a href="Actions.aspx?ID=3523">Empty Robes</a>'
+    '<span class="action" title="Single Action">[one-action]</span></h3>'
+)
+
+
+def _names(traits):
+    return [t["name"] for t in traits]
+
+
+_CONCENTRATE = _TRAIT.format(561, "Concentrate")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"{_CONCENTRATE}<br>{_SOURCE}<b>Frequency</b> once per hour<hr>You vanish.",
+        f"{_CONCENTRATE}<br>{_SOURCE}<b>Frequency</b> once per hour You vanish.",
+        f"{_SOURCE}<b>Frequency</b> once per hour<hr>{_CONCENTRATE}<br>You vanish.",
+    ],
+    ids=["before the hr", "no hr", "after the hr"],
+)
+def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page, body):
+    ability = _ABILITY_H3 + body
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + _TRAIT.format(92, "Illusion")
+    struct = parse_page(page + "<br><hr>Robes." + ability)
+    assert _names(struct["stat_block"]["traits"]) == ["Illusion"]
+    (robes,) = struct["stat_block"]["statistics"]["abilities"]
+    assert (robes["name"], _names(robes["traits"])) == ("Empty Robes", ["Concentrate"])
+    assert "Concentrate" not in robes.get("effect", "")
+
+
+def test_each_h3_ability_keeps_its_own_trait(parse_page):
+    second = _ABILITY_H3.replace("Empty Robes", "Hollow Target").replace("3523", "3524")
+    second += _TRAIT.format(513, "Spellshape") + "<br>" + _SOURCE + "<hr>You aim."
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes." + _VANISH + second
+    abilities = parse_page(page)["stat_block"]["statistics"]["abilities"]
+    assert [(a["name"], _names(a["traits"])) for a in abilities] == [
+        ("Empty Robes", ["Concentrate"]),
+        ("Hollow Target", ["Spellshape"]),
+    ]
+
+
+def test_an_unreadable_trait_span_under_an_h3_ability_fails(parse_page):
+    ability = (
+        _ABILITY_H3 + '<span class="trait">Concentrate</span><br>' + _SOURCE + "<hr>You vanish."
+    )
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes." + ability
+    with pytest.raises(AssertionError, match="Unread trait span under h3 ability 'Empty Robes'"):
+        parse_page(page)
+
+
+_VANISH = _ABILITY_H3 + _CONCENTRATE + "<br>" + _SOURCE + "<b>Frequency</b> once<hr>You vanish."
+
+
+@pytest.mark.parametrize(
+    "stats",
+    [_VANISH, '<span class="trait">Illusion</span><br>'],
+    ids=["under an h3 ability", "unreadable item trait"],
+)
+def test_a_trait_span_left_in_the_stats_area_fails(parse_page, stats):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + stats + "<hr>Robes."
+    with pytest.raises(AssertionError, match="Unread trait span in the stats area"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_an_affliction_swallows_fails(parse_page):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes.<br>"
+    page += "<b>Stage 1</b> drained 1 (1 round)<br>" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_a_vehicle_drops_fails(parse_page):
+    page = _heading("h1", "", "Hollow Cart", "Vehicle 13") + "<hr>A cart.<hr>"
+    page += "<b>Speed</b> 20 feet<hr>" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page, "vehicle")
+
+
+def test_a_trait_under_an_h3_ability_a_stat_swallows_fails(parse_page):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<b>Price</b> 10 gp" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page + "<hr>Robes.")
+
+
+_MODES = (
+    '<h2 class="title">Melee</h2>' + _TRAIT.format(194, "Sweep") + "<br><b>Damage</b> 1d8 S<br>"
+    '<h2 class="title">Ranged</h2><b>Damage</b> 1d6 P<br>'
+)
+
+
+def test_a_trait_under_an_h3_ability_on_a_combination_weapon_fails(parse_page):
+    # The combination path never hands h3 abilities on; it must not give
+    # their traits to the item or a mode instead.
+    page = _heading("h1", "", "Hollow Musket", "Item 13") + _TRAIT.format(92, "Illusion")
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page + "<br><hr>A musket." + _VANISH + _MODES, "weapon")
+
+
+def test_a_trait_under_an_h3_ability_on_a_weapon_is_the_abilitys(parse_page):
+    page = _heading("h1", "", "Hollow Blade", "Item 13") + _TRAIT.format(92, "Illusion")
+    struct = parse_page(page + "<br><hr>A blade." + _VANISH, "weapon")
+    assert _names(struct["stat_block"]["traits"]) == ["Illusion"]
+    (vanish,) = struct["stat_block"]["statistics"]["abilities"]
+    assert (vanish["name"], _names(vanish["traits"])) == ("Empty Robes", ["Concentrate"])
+
+
+def test_a_trait_under_an_h3_ability_in_a_variant_fails(parse_page):
+    page = (
+        _heading("h1", "", "Hollow Robes", "Item 13")
+        + "<hr>Robes."
+        + _heading("h2", "", "Greater Hollow Robes", "Item 17")
+        + "<hr>More robes."
+        + _ABILITY_H3
+        + _CONCENTRATE
+        + "<br>You vanish."
+    )
+    with pytest.raises(AssertionError, match="Trait span under an h3 ability that nothing reads"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_is_left_for_the_ability_pass():
+    soup = BeautifulSoup(_ABILITY_H3 + _CONCENTRATE, "html.parser")
+    sb = {}
+    _extract_traits(soup, sb, h3_abilities_read_later=True)
+    assert "traits" not in sb
+    assert soup.find("span", class_="trait")
+
+
+@pytest.mark.parametrize(
+    "before",
+    ["", _ABILITY_H3 + "<hr>Vanish."],
+    ids=["no ability heading", "ability heading further back"],
+)
+@pytest.mark.parametrize("heading", ["h3", "h2"])
+def test_a_trait_after_a_plain_heading_stays_the_items(before, heading):
+    soup = BeautifulSoup(
+        before + f'<{heading} class="title">Notes</{heading}>' + _TRAIT.format(92, "Illusion"),
+        "html.parser",
+    )
+    sb = {}
+    _extract_traits(soup, sb)
+    assert _names(sb["traits"]) == ["Illusion"]
 
 
 @pytest.mark.parametrize("folder", ["Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"])

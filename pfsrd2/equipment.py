@@ -858,7 +858,8 @@ def section_pass(struct, config, debug=False):
         main_bs = bs
 
     # --- Shared extraction (all non-weapon types) ---
-    _extract_traits(main_bs, sb)
+    h3_ability_trait_spans = _count_h3_ability_trait_spans(main_bs)
+    _extract_traits(main_bs, sb, h3_abilities_read_later=True)
     _extract_source(main_bs, struct)
     extract_pfs_note(main_bs, struct)
 
@@ -913,7 +914,7 @@ def section_pass(struct, config, debug=False):
     _remove_redundant_sections(effective_bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(effective_bs, struct)
     _extract_base_material(effective_bs, sb, debug=debug)
-    _extract_description(effective_bs, struct, debug=debug)
+    _extract_description(effective_bs, struct, h3_ability_trait_spans, debug=debug)
     _cleanup_stat_block(sb)
 
 
@@ -1477,6 +1478,8 @@ def _weapon_section_pass(struct, config, debug=False):
 
     bs = BeautifulSoup(text, "html.parser")
 
+    h3_ability_trait_spans = _count_h3_ability_trait_spans(bs)
+
     # Check if this is a combination weapon (has <h2> mode headers for Melee/Ranged)
     h2_tags = bs.find_all("h2", class_="title")
     mode_headers = [h2 for h2 in h2_tags if get_text(h2).strip().lower() in ["melee", "ranged"]]
@@ -1488,7 +1491,7 @@ def _weapon_section_pass(struct, config, debug=False):
 
     _remove_redundant_sections(bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(bs, struct)
-    _extract_description(bs, struct)
+    _extract_description(bs, struct, h3_ability_trait_spans)
     _cleanup_stat_block(sb)
 
 
@@ -2182,7 +2185,7 @@ def _extract_single_mode_weapon(bs, sb, struct, config):
     """Extract stats for a regular (non-combination) weapon."""
 
     # Extract shared fields (traits, source, PFS note)
-    _extract_traits(bs, sb)
+    _extract_traits(bs, sb, h3_abilities_read_later=True)
     _extract_source(bs, struct)
     extract_pfs_note(bs, struct)
 
@@ -2514,12 +2517,42 @@ def _extract_weapon_stats(bs, stats, config):
             elem.extract()
 
 
-def _extract_traits(bs, sb):
-    """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.)."""
+def _is_h3_ability(h3):
+    """An h3.title heading that _extract_h3_abilities turns into an ability."""
+    return bool(h3.find("a", attrs={"game-obj": "Actions"}) or h3.find("span", class_="action"))
+
+
+def _under_h3_ability(span):
+    """True when the nearest title heading before span is an h3 ability; an h2
+    (a variant or a combination weapon's mode) ends the ability."""
+    heading = span.find_previous(["h2", "h3"], class_="title")
+    return heading is not None and heading.name == "h3" and _is_h3_ability(heading)
+
+
+def _count_h3_ability_trait_spans(bs):
+    """Trait spans that belong to h3 abilities, counted before any extraction
+    so _extract_description can fail if a pass on the way loses one."""
+    return sum(
+        1 for span in bs.find_all("span", class_=_trait_class_matcher) if _under_h3_ability(span)
+    )
+
+
+def _extract_traits(bs, sb, h3_abilities_read_later=False):
+    """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.).
+
+    Spans under an h3 ability heading are that ability's traits. With
+    h3_abilities_read_later, the caller's content goes on to
+    _extract_description, which fails unless _extract_h3_abilities reads every
+    one the caller counted first, so they are left in place. Without it nothing
+    would read them, so they fail here.
+    """
     traits = []
     # Match spans where any class starts with 'trait'
     trait_spans = bs.find_all("span", class_=_trait_class_matcher)
     for span in trait_spans:
+        if _under_h3_ability(span):
+            assert h3_abilities_read_later, "Trait span under an h3 ability that nothing reads"
+            continue
         # Filter out whitespace text nodes to get actual element children
         children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
         if len(children) == 1 and children[0].name == "a":
@@ -3813,7 +3846,7 @@ def _clean_description_newlines(soup):
                 text_node.extract()
 
 
-def _extract_description(bs, struct, debug=False):
+def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     """Extract description text and links, adding them to the stat_block.
 
     For equipment with multiple <hr> separators (siege weapons, vehicles), splits by <hr>
@@ -3826,6 +3859,9 @@ def _extract_description(bs, struct, debug=False):
 
     Text is added to stat_block['text'], and links (if any) to stat_block['links'].
     Only creates sections if there are actual headings (h2, h3) after the description.
+
+    h3_ability_trait_spans is _count_h3_ability_trait_spans of the content before
+    any extraction ran; _extract_h3_abilities must read exactly that many.
     """
     # Split by <hr> tags to get sections
     text = str(bs)
@@ -3929,6 +3965,9 @@ def _extract_description(bs, struct, debug=False):
         # into stat_block.links so they aren't lost.
         if sections[0].strip():
             sec0_soup = BeautifulSoup(sections[0], "html.parser")
+            assert not sec0_soup.find(
+                "span", class_=_trait_class_matcher
+            ), "Unread trait span in the stats area"
             for sidebar in sec0_soup.find_all("div", class_="sidebar"):
                 sidebar.decompose()
             sec0_remaining_links = get_links(sec0_soup, unwrap=True)
@@ -3975,7 +4014,11 @@ def _extract_description(bs, struct, debug=False):
 
     # Extract abilities from h3.title headings with action links (HTML5 format).
     # Must run before HR cleanup since h3 abilities use <hr> as field/effect separator.
-    _extract_h3_abilities(desc_soup, sb_for_abilities, debug=debug)
+    read = _extract_h3_abilities(desc_soup, sb_for_abilities, debug=debug)
+    assert read == h3_ability_trait_spans, (
+        f"{h3_ability_trait_spans - read} trait span(s) under an h3 ability never reached"
+        " _extract_h3_abilities"
+    )
 
     # After ability extraction, remove all remaining <hr> tags from desc_soup.
     # These were used as boundary markers: (1) section joins use <hr/> to
@@ -4479,25 +4522,20 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         debug: Enable debug output
 
     Returns:
-        int: 0 (no link accounting adjustment needed)
+        int: how many trait spans the abilities read
     """
     # Find h3.title headings that contain action links or action spans.
     # After href_filter(), <a href="Actions.aspx?ID=X"> becomes
     # <a game-obj="Actions" aonid="X">, so check game-obj attribute.
     # Some h3 abilities have empty <a> tags (decomposed by _content_filter)
     # but still have <span class="action"> — detect those too.
-    h3_abilities = []
-    for h3 in desc_soup.find_all("h3", class_="title"):
-        has_action_link = h3.find("a", attrs={"game-obj": "Actions"})
-        has_action_span = h3.find("span", class_="action")
-        if not has_action_link and not has_action_span:
-            continue
-        h3_abilities.append(h3)
+    h3_abilities = [h3 for h3 in desc_soup.find_all("h3", class_="title") if _is_h3_ability(h3)]
 
     if not h3_abilities:
         return 0
 
     abilities = []
+    trait_spans_read = 0
     for i, h3 in enumerate(h3_abilities):
         next_h3 = h3_abilities[i + 1] if i + 1 < len(h3_abilities) else None
 
@@ -4539,6 +4577,13 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         # Build HTML from content and parse into separate soup for analysis
         content_html = "".join(str(e) for e in content_elements)
         content_soup = BeautifulSoup(content_html, "html.parser")
+        ability_traits = {}
+        trait_spans_read += len(content_soup.find_all("span", class_=_trait_class_matcher))
+        _extract_traits(content_soup, ability_traits)
+        assert not content_soup.find(
+            "span", class_=_trait_class_matcher
+        ), f"Unread trait span under h3 ability '{ability_name}'"
+        content_html = str(content_soup)
 
         # Split on <hr> — before is fields (Source, Frequency, etc.), after is effect
         hr = content_soup.find("hr")
@@ -4571,6 +4616,9 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
 
         if action_type:
             ability["action_type"] = action_type
+
+        if "traits" in ability_traits:
+            ability["traits"] = ability_traits["traits"]
 
         # Collect links — start with the action link from h3
         ability_links = []
@@ -4643,7 +4691,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         existing_abilities = stats.setdefault("abilities", [])
         existing_abilities.extend(abilities)
 
-    return 0
+    return trait_spans_read
 
 
 def _find_ability_bolds(bs):
