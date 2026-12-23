@@ -14,6 +14,7 @@ from pfsrd2.data import get_data
 
 def test_blog_book_pages_shape():
     records = get_data("blog_book_pages.json")
+    assert records
     shas = [r["sha256"] for r in records]
     assert shas == sorted(set(shas))
     for r in records:
@@ -25,7 +26,7 @@ def test_blog_book_pages_shape():
             assert re.fullmatch(r"(PZO|ROW)[0-9A-Z]+(-\d+)?", b["book"]), r
             if "page" in b:
                 assert b.keys() == {"book", "page"}, r
-                assert re.fullmatch(r"\d+", b["page"]), r
+                assert re.fullmatch(r"[1-9]\d{0,2}", b["page"]), r
             else:
                 assert b.keys() == {"book", "pdf_page"}, r
                 assert isinstance(b["pdf_page"], int) and b["pdf_page"] > 0, r
