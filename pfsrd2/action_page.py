@@ -8,7 +8,7 @@ import sys
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import extract_action_type
-from pfsrd2.action_pairs import LEGACY_ACTIONS, REMASTERED_ACTIONS
+from pfsrd2.action_pairs import OTHER_EDITIONS
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
@@ -38,6 +38,7 @@ from universal.utils import (
     get_text,
     next_content_sibling,
     nodes_after,
+    plain_text,
     remove_empty_fields,
     strip_block_tags,
 )
@@ -101,7 +102,6 @@ def _action_struct(filename, options):
     action_struct_pass(struct)
     aon_pass(struct, basename)
     restructure_pass(struct, "action", find_action)
-    assert not struct.pop("sections"), "Every section belongs to the action"
     # AoN marks legacy pages, and no Actions page is marked. Only a book reissued under the
     # same name (Treasure Vault) needs this; for the rest the book decides the edition.
     struct["edition"] = "remastered"
@@ -128,15 +128,18 @@ def _valid_tags(struct, name, path, validset):
 
 
 def alternate_link_pass(struct):
-    legacy = struct["edition"] == "legacy"
-    other = (REMASTERED_ACTIONS if legacy else LEGACY_ACTIONS).get(struct["aonid"])
-    if other:
-        struct["alternate_link"] = {
+    """One link, or a list when the other edition splits the action, as in spells."""
+    links = [
+        {
             "type": "alternate_link",
-            "alternate_type": "remastered" if legacy else "legacy",
+            "alternate_type": "remastered" if struct["edition"] == "legacy" else "legacy",
             "game-obj": "Actions",
             "aonid": other,
         }
+        for other in OTHER_EDITIONS.get(struct["aonid"], [])
+    ]
+    if links:
+        struct["alternate_link"] = links if len(links) > 1 else links[0]
 
 
 def checks_in_text_pass(struct):
@@ -192,7 +195,7 @@ def find_action(struct):
 def action_struct_pass(struct):
     """Read the action's name, sources, skill and fields out of its title and text."""
     action = find_action(struct)
-    name = get_text(BeautifulSoup(action["name"], "html.parser")).strip()
+    name = plain_text(action["name"])
     assert name and not name.startswith("("), f"The page has no action name: {name!r}"
     struct["name"] = action["name"] = name
 
@@ -222,6 +225,7 @@ def _extract_skill(action, bs):
     text, link = extract_link(value.find("a"))
     match = re.fullmatch(r"(.+) \((Trained|Untrained)\)", text)
     assert match and link["game-obj"] == "Skills", f"Unknown skill: {value}"
+    assert get_text(value).strip() == text, f"{action['name']}: more than one skill: {value}"
     assert getattr(next_content_sibling(value), "name", None) in (
         "br",
         "hr",

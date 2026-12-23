@@ -694,10 +694,7 @@
       "required": [
         "name",
         "type",
-        "subtype",
-        "aonid",
-        "game-id",
-        "game-obj"
+        "subtype"
       ],
       "type": "object"
     },

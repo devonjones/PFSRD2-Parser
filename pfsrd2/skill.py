@@ -207,13 +207,7 @@ def action_extract_pass(struct):
         if not section.get("name", "").endswith("Actions"):
             remaining_sections.append(section)
             continue
-        # Determine trained/untrained from parent section name
-        parts = section["name"].split()
-        trained = None
-        for p in parts:
-            if p.lower() in ("trained", "untrained"):
-                trained = p.lower() == "trained"
-                break
+        trained = _trained_from_name(section["name"])
         last_action = None
         for action_section in section.get("sections", []):
             # Skip "Related Feats" — just a link, not an action
@@ -235,26 +229,36 @@ def action_extract_pass(struct):
                 actions.append(action_section)
                 last_action = action_section
             else:
-                # AoN prints Treat Wounds' degrees after its table, in the table's section
-                degrees = action_section.keys() & set(DEGREE_FIELDS_WITH_EFFECTS)
-                if degrees and last_action is not None:
-                    assert not last_action.keys() & degrees, f"{last_action['name']}: two results"
-                    for field in degrees:
-                        last_action[field] = action_section[field]
-                # Not a real action — clean up any action-specific fields
-                # that may have been extracted from its text
-                _strip_action_fields(action_section)
-                action_section["type"] = "section"
-                action_section.pop("subtype", None)
-                if last_action is not None:
-                    # Attach as a subsection of the preceding action
-                    last_action.setdefault("sections", []).append(action_section)
-                else:
-                    # No preceding action — keep as top-level section
-                    remaining_sections.append(action_section)
+                _attach_description(action_section, last_action, remaining_sections)
     struct["sections"] = remaining_sections
     if actions:
         skill["actions"] = actions
+
+
+def _trained_from_name(name):
+    """True or False from "Medicine Trained Actions", None when it names neither."""
+    for word in name.lower().split():
+        if word in ("trained", "untrained"):
+            return word == "trained"
+    return None
+
+
+def _attach_description(section, action, remaining_sections):
+    """Keep a section that is not an action under the action before it, if there is one."""
+    # AoN prints Treat Wounds' degrees after its table, in the table's section
+    degrees = section.keys() & set(DEGREE_FIELDS_WITH_EFFECTS)
+    if degrees:
+        assert action is not None, f"{section['name']}: results with no action before them"
+        assert not action.keys() & degrees, f"{action['name']}: two results"
+        for field in degrees:
+            action[field] = section[field]
+    _strip_action_fields(section)
+    section["type"] = "section"
+    section.pop("subtype", None)
+    if action is not None:
+        action.setdefault("sections", []).append(section)
+    else:
+        remaining_sections.append(section)
 
 
 def _extract_action_link(section):
@@ -266,7 +270,7 @@ def _extract_action_link(section):
 
 
 def action_link_pass(struct):
-    """Give each action the game-id of its record in actions/, which holds the full text."""
+    """Give each action the game-id of its record in actions/."""
     with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
         for action in struct["skill"].get("actions", []):

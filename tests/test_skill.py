@@ -1,6 +1,8 @@
 """Unit tests for skill.py helper functions."""
 
+import json
 from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
@@ -17,10 +19,12 @@ from pfsrd2.skill import (
     action_extract_pass,
     action_link_pass,
     find_skill,
+    parse_skill,
     skill_struct_pass,
 )
 from pfsrd2.sql import get_db_connection
 from pfsrd2.sql.actions import insert_action
+from pfsrd2.sql.sources import insert_source
 from universal.action_block import extract_action_type_from_name, extract_sample_tasks
 from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
@@ -810,6 +814,18 @@ class TestActionLinks:
         assert action["success"] == "It heals."
         assert "success" not in action["sections"][0]
 
+    def test_degrees_the_action_already_has_fail(self):
+        action = self._action()
+        action["text"] += "<br/><b>Success</b> It heals."
+        table = {"name": "Table", "type": "section", "text": "<b>Success</b> It heals more."}
+        with pytest.raises(AssertionError, match="two results"):
+            self._struct(action, table)
+
+    def test_degrees_with_no_action_before_them_fail(self):
+        table = {"name": "Table", "type": "section", "text": "<b>Success</b> It heals."}
+        with pytest.raises(AssertionError, match="no action before them"):
+            self._struct(table)
+
     @pytest.mark.parametrize(
         "row, error",
         [
@@ -841,3 +857,30 @@ class TestActionLinks:
         monkeypatch.setattr("pfsrd2.skill.get_db_path", lambda name: db)
         action = {"name": "Treat Wounds", "aonid": 57}
         return {"name": "Medicine", "edition": "legacy", "skill": {"actions": [action]}}
+
+    def test_a_page_is_parsed_with_its_links(self, tmp_path, monkeypatch):
+        self._linked(tmp_path, monkeypatch, ("Treat Wounds", "legacy"))
+        monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda name: str(tmp_path / name))
+        monkeypatch.setattr("pfsrd2.license.get_db_path", lambda name: str(tmp_path / name))
+        ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": []}
+        (tmp_path / "open_game_license_version_10a.json").write_text(json.dumps(ogl))
+        with closing(get_db_connection(str(tmp_path / "pfsrd2.db"))) as conn:
+            book = {"game-id": "crb", "name": "Core Rulebook", "edition": "legacy", "license": {}}
+            insert_source(conn.cursor(), book)
+            conn.commit()
+        source = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 249</i></a>'
+        icon = '<span class="action" title="Single Action" role="img">[x]</span>'
+        page = tmp_path / "Skills.aspx.ID_10.html"
+        page.write_text(
+            '<html><body><div id="main"><span>Skills</span><hr><span>'
+            f'<h1 class="title"><a href="Skills.aspx?ID=10">Medicine</a> (Wis)</h1>{source}<br>'
+            f'You patch up.<h1 class="title">Medicine Trained Actions</h1><h2 class="title">'
+            f'<a href="Actions.aspx?ID=57">Treat Wounds</a> {icon}</h2>{source}<hr>You treat.'
+            "</span></div></body></html>"
+        )
+        out = tmp_path / "data"
+        options = {"stdout": False, "dryrun": False, "skip_schema": False, "output": str(out)}
+        parse_skill(str(page), SimpleNamespace(**options))
+        (path,) = out.rglob("*.json")
+        (action,) = json.loads(path.read_text())["skill"]["actions"]
+        assert (action["aonid"], action["game-id"]) == (57, "abc")

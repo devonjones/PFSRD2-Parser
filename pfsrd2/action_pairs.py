@@ -1,8 +1,8 @@
 """Actions printed in both editions. AoN links no Actions page to its other edition.
 
 Paired by exact name between the core books: Core Rulebook, Advanced Player's Guide and
-Gamemastery Guide against Player Core, Player Core 2 and GM Core. An action that was
-renamed is not paired. bin/pf2_action_load fails if a pair's names or editions disagree.
+Gamemastery Guide against Player Core, Player Core 2 and GM Core. Renamed actions are
+paired by hand. bin/pf2_action_load fails if a pair's names or editions disagree.
 """
 
 REMASTERED_ACTIONS = {
@@ -147,5 +147,23 @@ REMASTERED_ACTIONS = {
     601: 2900,  # Call Companion
 }
 
-LEGACY_ACTIONS = {remastered: legacy for legacy, remastered in REMASTERED_ACTIONS.items()}
-assert len(LEGACY_ACTIONS) == len(REMASTERED_ACTIONS)
+RENAMED_ACTIONS = {
+    8: 2256,  # Attack of Opportunity: Reactive Strike
+    21: 2286,  # Knockdown: Takedown
+    73: 2317,  # Sustain a Spell: Sustain
+    99: 2317,  # Sustain an Activation: Sustain
+    483: 3517,  # Drive: Drive (Varies)
+    560: 2282,  # Breath Weapon: Fire Breath
+}
+
+
+def _other_editions():
+    """aonid -> the aonids of the same action in the other edition, both ways."""
+    others = {}
+    for legacy, remastered in [*REMASTERED_ACTIONS.items(), *RENAMED_ACTIONS.items()]:
+        others.setdefault(legacy, []).append(remastered)
+        others.setdefault(remastered, []).append(legacy)
+    return others
+
+
+OTHER_EDITIONS = _other_editions()

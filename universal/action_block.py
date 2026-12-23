@@ -10,40 +10,42 @@ from universal.utils import get_text
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
 
-def extract_sample_tasks(section):
-    """Extract Sample Tasks section into structured sample_tasks array."""
+def extract_sample_tasks(action, section=None):
+    """Move each Sample Tasks section, at any depth, into the action's sample_tasks."""
+    section = section or action
     remaining = []
     for sub in section.get("sections", []):
-        if "Sample" not in sub.get("name", "") or "Tasks" not in sub.get("name", ""):
-            remaining.append(sub)
-            continue
-        text = sub.get("text", "")
-        bs = BeautifulSoup(text, "html.parser")
-        sample_tasks = []
-        intro = []
-        current_level = None
-        for node in bs.children:
-            if getattr(node, "name", None) == "b":
-                label = get_text(node).strip().lower()
-                if label in _PROFICIENCY_LEVELS:
-                    current_level = label
-            elif getattr(node, "name", None) == "br":
+        extract_sample_tasks(action, sub)
+        if "Sample" in sub.get("name", "") and "Tasks" in sub.get("name", ""):
+            sub["text"], tasks = _split_sample_tasks(sub.get("text", ""))
+            if tasks:
+                assert "sample_tasks" not in action, f"{action.get('name')}: two sample task lists"
+                action["sample_tasks"] = tasks
+            if not sub["text"] and not sub.get("sections"):
                 continue
-            elif current_level is None:
-                intro.append(str(node))
-            elif isinstance(node, str):
-                for task_name in node.split(","):
-                    task_name = task_name.strip()
-                    if task_name:
-                        task = build_object("stat_block_section", "sample_task", task_name)
-                        task["proficiency"] = current_level
-                        sample_tasks.append(task)
-        sub["text"] = "".join(intro).strip()
-        if sub["text"]:
-            remaining.append(sub)
-        if sample_tasks:
-            section["sample_tasks"] = sample_tasks
+        remaining.append(sub)
     section["sections"] = remaining
+
+
+def _split_sample_tasks(html):
+    """The introduction, and the tasks listed under each proficiency."""
+    intro, tasks, level = [], [], None
+    for node in BeautifulSoup(html, "html.parser").children:
+        tag = getattr(node, "name", None)
+        label = get_text(node).strip().lower() if tag == "b" else None
+        if tag == "br":
+            continue
+        if label in _PROFICIENCY_LEVELS:
+            level = label
+        elif level is None:
+            intro.append(str(node))
+        else:
+            assert isinstance(node, str), f"Unparsed sample task: {node}"
+            for name in filter(None, map(str.strip, node.split(","))):
+                task = build_object("stat_block_section", "sample_task", name)
+                task["proficiency"] = level
+                tasks.append(task)
+    return "".join(intro).strip(), tasks
 
 
 def extract_action_type_from_name(section):
@@ -73,6 +75,7 @@ def extract_action_text(section, bs, labels):
     blocks = [str(bs)]
     hr = bs.find("hr")
     if hr:
+        assert hr.parent is bs, f"{section.get('name')}: the rule is inside a tag"
         fields = "".join(reversed([str(node) for node in hr.previous_siblings]))
         description = "".join(str(node) for node in hr.next_siblings)
         blocks = [fields, description]

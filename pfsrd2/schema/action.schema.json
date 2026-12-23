@@ -140,6 +140,78 @@
       ],
       "type": "object"
     },
+    "action_modifier": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "action_modifier"
+          ]
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "name"
+      ],
+      "type": "object"
+    },
+    "action_skill": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/link"
+            },
+            {
+              "properties": {
+                "game-obj": {
+                  "enum": [
+                    "Skills"
+                  ]
+                }
+              },
+              "required": [
+                "aonid",
+                "game-obj"
+              ]
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "action_skill"
+          ]
+        },
+        "trained": {
+          "type": "boolean"
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "name",
+        "link"
+      ],
+      "type": "object"
+    },
     "action_type": {
       "additionalProperties": false,
       "properties": {
@@ -369,35 +441,14 @@
       "type": "object"
     },
     "check": {
-      "additionalProperties": false,
-      "properties": {
-        "link": {
-          "$ref": "#/definitions/link"
+      "oneOf": [
+        {
+          "$ref": "#/definitions/action_skill"
         },
-        "name": {
-          "type": "string"
-        },
-        "subtype": {
-          "enum": [
-            "action_skill",
-            "action_modifier"
-          ]
-        },
-        "trained": {
-          "type": "boolean"
-        },
-        "type": {
-          "enum": [
-            "stat_block_section"
-          ]
+        {
+          "$ref": "#/definitions/action_modifier"
         }
-      },
-      "required": [
-        "type",
-        "subtype",
-        "name"
-      ],
-      "type": "object"
+      ]
     },
     "degree_effect": {
       "additionalProperties": false,
@@ -943,7 +994,18 @@
       "$ref": "#/definitions/action"
     },
     "alternate_link": {
-      "$ref": "#/definitions/alternate_link"
+      "oneOf": [
+        {
+          "$ref": "#/definitions/alternate_link"
+        },
+        {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/alternate_link"
+          },
+          "type": "array"
+        }
+      ]
     },
     "aonid": {
       "type": "integer"
