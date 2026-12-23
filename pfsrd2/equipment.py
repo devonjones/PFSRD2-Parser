@@ -32,9 +32,11 @@ from universal.universal import (
     aon_pass,
     build_object,
     build_objects,
+    drop_marker_sections,
     edition_from_alternate_link,
     edition_pass,
     entity_pass,
+    extract_legacy_marker,
     extract_link,
     extract_links,
     extract_source,
@@ -661,14 +663,9 @@ def restructure_equipment_v2_pass(details, equipment_type):
                 "image": image_filename,
             }
         a_tag.decompose()
-    if image:
-        text = str(text_soup)
-
-    # The Legacy Content h3 becomes an empty marker section for edition_pass,
-    # removed again once the edition is set
-    legacy_h3 = text_soup.find("h3", class_="title", string=lambda s: s and "Legacy Content" in s)
-    if legacy_h3:
-        legacy_h3.decompose()
+    marker = {"sections": []}
+    extract_legacy_marker(text_soup, marker)
+    if image or marker["sections"]:
         text = str(text_soup)
 
     # Re-insert newlines before structural HTML tags.
@@ -701,11 +698,9 @@ def restructure_equipment_v2_pass(details, equipment_type):
         "name": name,
         "type": equipment_type,
         "sources": [],
-        "sections": [sb],
+        "sections": [sb, *marker["sections"]],
         "pfs": pfs,
     }
-    if legacy_h3:
-        top["sections"].append({"name": "Legacy Content", "type": "section", "sections": []})
 
     return top
 
@@ -777,7 +772,7 @@ def _equipment_struct(filename, options):
     # Determine edition (legacy vs remastered) BEFORE cleanup
     edition = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
     struct["edition"] = edition
-    struct["sections"] = [s for s in struct["sections"] if s.get("name") != "Legacy Content"]
+    drop_marker_sections(struct, ("Legacy Content",))
     source_edition_override_pass(struct)
     game_id_pass(struct)
     license_pass(struct)

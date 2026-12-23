@@ -490,6 +490,14 @@ def test_an_item_carries_the_pfs_of_its_own_icon(parse_page, icon, note):
     assert struct["pfs"] == _pfs(icon, note)
 
 
+@pytest.mark.parametrize("legacy", [True, False])
+def test_a_legacy_heading_makes_a_legacy_item_and_leaves_no_marker(parse_page, legacy):
+    heading = '<h3 class="title">Legacy Content</h3>' if legacy else ""
+    struct = parse_page(_heading("h1", "", "Wayfinder", "Item 1") + heading + "<hr>Body.")
+    assert struct["edition"] == ("legacy" if legacy else "remastered")
+    assert "Legacy Content" not in [s.get("name") for s in struct.get("sections", [])]
+
+
 @pytest.mark.parametrize("level", ["Item 6", "Item -1", "Vehicle 6", "1 Sharpness Point"])
 @pytest.mark.parametrize("note", ["", _NOTE])
 @pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
