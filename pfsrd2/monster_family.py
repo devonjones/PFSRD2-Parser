@@ -616,7 +616,7 @@ def _extract_image(details):
     bs = BeautifulSoup(text, "html.parser")
     for a in bs.find_all("a"):
         href = a.get("href", "")
-        if "Images" in href and "Monsters" in href and href.endswith(".png"):
+        if "Images" in href and "Monsters" in href:
             image_file = href.replace("\\", "/").split("/")[-1]
             a.decompose()
             details[0]["text"] = str(bs).strip()
