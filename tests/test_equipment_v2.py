@@ -462,8 +462,10 @@ def _pfs(status, note):
 @pytest.fixture
 def parse_page(tmp_path, monkeypatch):
     """Run a page's #main content through the whole equipment pipeline."""
-    # The licenses and traits are in ~/.pfsrd2, which CI doesn't have; no pass here touches pfs
-    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
+    # The licenses, traits and weapon groups are in ~/.pfsrd2, which CI doesn't have;
+    # no pass here touches pfs
+    stubbed = ("license_pass", "license_consolidation_pass", "universal_trait_db_pass")
+    for name in stubbed + ("equipment_group_pass",):
         monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
 
     def parse(content, equipment_type="equipment"):
