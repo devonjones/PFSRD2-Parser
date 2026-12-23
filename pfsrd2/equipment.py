@@ -41,6 +41,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     handle_alternate_link,
+    image_clearance_pass,
     link_modifiers,
     modifiers_from_string_list,
     parse_universal,
@@ -801,6 +802,8 @@ def _equipment_struct(filename, options):
 
     # Fix character encoding issues
     recursive_filter_entities(struct)
+
+    image_clearance_pass(struct, "equipment")
 
     # 5. Validate
     if not options.skip_schema:
