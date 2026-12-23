@@ -52,7 +52,8 @@ def corpus_aliases(misses, unmatched, aon):
     )
     stale = sorted(set(explained) - set(misses))
     assert not stale, (
-        f"identity.unmatched entries whose block is no longer a miss (is_miss), remove them: {stale}"
+        f"identity.unmatched entries whose block is no longer a miss (is_miss),"
+        f" remove them: {stale}"
     )
     out = []
     for key, entry in sorted(explained.items()):
