@@ -22,6 +22,7 @@ MAPPINGS=(
 	"item_group|armor_groups,weapon_groups"
 	"condition|conditions"
 	"creature|monsters,npcs"
+	"domain|domains"
 	"equipment|armor,equipment,shields,siege_weapons,vehicles,weapons"
 	"feat|feats"
 	"monster_ability|monster_abilities"

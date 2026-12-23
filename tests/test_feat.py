@@ -16,7 +16,6 @@ from pfsrd2.feat import (
     _extract_called_actions_from_section,
     _extract_inline_actions,
     _extract_trailing_sections,
-    _licensed_books,
     _parse_called_action,
     _promote_feat_fields,
     feat_extract_pass,
@@ -25,7 +24,7 @@ from pfsrd2.feat import (
     find_feat,
     restructure_feat_pass,
 )
-from pfsrd2.license import license_pass
+from pfsrd2.license import license_pass, licensed_books
 from tests.test_universal import FEAT_1167_SOURCE
 from universal.universal import extract_result_blocks
 
@@ -1235,16 +1234,9 @@ class TestLicensedBooks:
 
     def test_the_feats_own_books_are_kept_as_cited(self):
         # Counterspell, Feats 633, cites Core Rulebook twice
-        books = [
-            {"name": "Advanced Player's Guide"},
-            {"name": "Core Rulebook"},
-            {"name": "Core Rulebook"},
-        ]
-        struct = {
-            "sources": books,
-            "feat": {"abilities": [{"sources": [{"name": "Core Rulebook"}]}]},
-        }
-        assert _licensed_books(struct) == books
+        core = {"name": "Core Rulebook"}
+        books = [{"name": "Advanced Player's Guide"}, core, core]
+        assert licensed_books(books, [core]) == books
 
 
 @pytest.mark.parametrize(
