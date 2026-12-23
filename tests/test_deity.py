@@ -91,9 +91,10 @@ def test_a_title_without_an_epithet():
     assert "epithet" not in deity
 
 
-def test_an_unknown_title_fails():
+@pytest.mark.parametrize("title", ["Abadar (Master) of Vaults", "Abadar (Master) (Vaults)"])
+def test_an_unknown_title_fails(title):
     with pytest.raises(AssertionError, match="Unknown title"):
-        _parse(title=_link(1, "Deities", "Abadar (Master) of Vaults"))
+        _parse(title=_link(1, "Deities", title))
 
 
 def test_fields():
@@ -135,6 +136,12 @@ def test_aons_note_that_there_is_no_description_is_dropped():
         assert "is old" in _parse(note + "Abadar is old.<br/>" + _FIELDS)[1]["text"]
     _, deity = _parse("Real text. " + _NO_TEXT + _FIELDS)
     assert deity["text"].startswith("Real text.")
+
+
+def test_a_second_category_fails():
+    second = _link(2, "DeityCategories", "Dead Gods")
+    with pytest.raises(ValueError, match="too many values"):
+        _parse(_FIELDS.replace("</a><br/><b>Edicts", f"</a>, {second}<br/><b>Edicts"))
 
 
 def test_the_tombstone_after_a_dead_deitys_category():
@@ -237,9 +244,9 @@ def test_any_attribute(value):
 
 def test_a_favored_weapons_note():
     axe = _link(16, "Weapons", "axe")
-    benefits = _benefits(f"<b>Favored Weapon</b> {axe}; no access to bombs")
+    benefits = _benefits(f"<b>Favored Weapon</b> {axe}; a cleric of X gains no bombs")
     assert _names(benefits["favored_weapon"]) == ["axe"]
-    assert benefits["favored_weapon_note"] == "no access to bombs"
+    assert benefits["favored_weapon_note"] == "a cleric of X gains no bombs"
 
 
 @pytest.mark.parametrize(
@@ -249,7 +256,12 @@ def test_a_favored_weapons_note():
         ("must choose unholy", "must", ["unholy"], None),
         ("can choose holy or unholy", "can", ["holy", "unholy"], None),
         ("can choose holy <i>[Nethys Note: Generated]</i>", "can", ["holy"], "Generated"),
-        ("can choose unholy, holy if a tengu", "can", ["unholy"], "holy if a tengu"),
+        (
+            "can choose unholy, can choose holy if a tengu",
+            "can",
+            ["unholy"],
+            "can choose holy if a tengu",
+        ),
     ],
 )
 def test_divine_sanctification(value, choice, options, note):
@@ -299,7 +311,9 @@ def test_a_sanctification_without_a_devotee_heading():
         ("<b>Divine Attribute</b> Luck or Wisdom", "Unknown attributes"),
         ("<b>Divine Sanctification</b> may choose holy", "Unknown sanctification"),
         ("<b>Divine Sanctification</b> must choose holy water", "Unknown sanctification"),
-        (f"<b>Favored Weapon</b> {_link(356, 'Weapons', 'jaw')}; 360", "An ID in place"),
+        ("<b>Divine Sanctification</b> can choose holy, unholy", "Unknown sanctification"),
+        ("<b>Divine Attribute</b> any, though not Wisdom", "Unknown attributes"),
+        (f"<b>Favored Weapon</b> {_link(356, 'Weapons', 'jaw')}; 360", "Unknown weapon note"),
         (
             f"<b>Cleric Spells</b> 4th: {_link(2, 'Spells', 'a')}, 1st: {_link(3, 'Spells', 'b')}",
             "out of order",

@@ -264,7 +264,7 @@ def _devotee_benefits(text):
     if "favored_weapon" in fields:
         weapons, _, note = fields.pop("favored_weapon").partition(";")
         benefits["favored_weapon"] = extract_link_list(weapons, "Weapons", OR)
-        assert not note.strip().isdigit(), f"An ID in place of a weapon: {note}"
+        assert re.fullmatch(r"( a cleric of .+)?", note), f"Unknown weapon note: {note}"
         benefits["favored_weapon_note"] = note.strip()
     if "cleric_spells" in fields:
         benefits["cleric_spells"] = _cleric_spells(fields.pop("cleric_spells"))
@@ -295,7 +295,7 @@ def _sanctification(value):
     """ "can choose holy or unholy", "must choose holy" or "none", and maybe a note."""
     match = re.fullmatch(
         r"(?:(can|must) choose (holy or unholy|holy|unholy)|none)"
-        r"(?:, (.+)| \[Nethys Note: (.+)\])?",
+        r"(?:, (can choose .+)| \[Nethys Note: (.+)\])?",
         plain_text(value),
     )
     assert match, f"Unknown sanctification: {value}"
