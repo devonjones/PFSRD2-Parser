@@ -1631,3 +1631,114 @@ class TestGhostCombatStats:
         assert pick["selection"]["description"].startswith("Increase the most appropriate melee")
         assert pick["selection"]["description"].endswith("other attack modifiers by 2.")
         assert {"target": pick["target"], "operation": "adjustment", "value": 2} in effects
+
+
+class TestCombatStatRiders:
+    """521Studios-1pf6: Graveknight's HP and Strike damage riders carry their
+    own amounts, separate from the lead 'by 1'."""
+
+    TEXT = (
+        "- Increase its attack rolls, AC, saving throws, Perception, and skills "
+        "by 1, its HP by 5, and its Strike damage by 1."
+    )
+
+    def test_graveknight_riders(self):
+        assert _categorize_change_text(self.TEXT) == "combat_stats"
+        effects = _build_combat_stat_effects(self.TEXT, "Graveknight")
+        hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
+        assert hp == [
+            {"target": "$.defense.hitpoints[*].hp", "operation": "adjustment", "value": 5}
+        ]
+        dmg = [e for e in effects if "damage" in e["target"]]
+        assert dmg == [
+            {
+                "conditional": "default",
+                "target": "$.offense.offensive_actions[*].attack.damage",
+                "operation": "add_item",
+                "item": {
+                    "type": "stat_block_section",
+                    "subtype": "attack_damage",
+                    "formula": "+1",
+                    "notes": "Graveknight",
+                },
+            }
+        ]
+        ac = [e for e in effects if e["target"] == "$.defense.ac.value"]
+        assert ac[0]["value"] == 1
+
+    def test_decrease_riders_are_negative(self):
+        effects = _build_combat_stat_effects(
+            "Decrease its AC by 2, its HP by 10, and its Strike damage by 2."
+        )
+        by_target = {e["target"]: e for e in effects}
+        assert by_target["$.defense.hitpoints[*].hp"]["value"] == -10
+        assert by_target["$.offense.offensive_actions[*].attack.damage"]["item"]["formula"] == "-2"
+
+    def test_rider_verb_sets_its_own_sign(self):
+        effects = _build_combat_stat_effects("Increase AC by 1 and decrease its HP by 5.")
+        by_target = {e["target"]: e for e in effects}
+        assert by_target["$.defense.ac.value"]["value"] == 1
+        assert by_target["$.defense.hitpoints[*].hp"]["value"] == -5
+
+    def test_sign_comes_from_nearest_verb(self):
+        for text, hp in (
+            ("Increase AC by 1 and reduce its HP by 5.", -5),
+            ("Increase AC by 1 and lower the creature's HP by 5.", -5),
+            ("Increase AC by 1 and decrease its maximum HP by 5.", -5),
+            ("Decrease AC by 1 and increase its HP by 5.", 5),
+            ("Decrease AC by 1 and raise its HP by 5.", 5),
+            ("Decrease its HP by 5 and increase its AC by 1.", -5),
+        ):
+            effects = _build_combat_stat_effects(text)
+            by_target = {e["target"]: e for e in effects}
+            assert by_target["$.defense.hitpoints[*].hp"]["value"] == hp, text
+
+    def test_hp_non_flat_amount_is_not_a_flat_rider(self):
+        for text in (
+            "Increase AC by 1 and its HP by 1d6.",
+            "Increase AC by 1 and its HP by 1/10.",
+            "Increase AC by 1 and its HP by 10%.",
+            "Increase AC by 1 and its HP by 2.5.",
+            "Increase AC by 1 and its HP by 1,000.",
+            "Increase AC by 1 and its HP by 5 per level.",
+            "Increase AC by 1 and its HP by 2 times its level.",
+            "Increase AC by 1 and its HP by 5 for each level.",
+            "Increase AC by 1 and its HP by 5 × level.",
+            "Increase AC by 1 and its HP by 5 permanently.",
+        ):
+            effects = _build_combat_stat_effects(text)
+            assert not any("hitpoints" in e["target"] for e in effects), text
+
+    def test_rider_without_a_verb_fails(self):
+        with pytest.raises(AssertionError, match="rider without a sign verb"):
+            change_extractor._combat_stat_riders("its hp by 5", "x")
+
+    def test_hit_points_spelling(self):
+        effects = _build_combat_stat_effects("Increase its AC by 1 and its Hit Points by 10.")
+        hp = [e for e in effects if e["target"] == "$.defense.hitpoints[*].hp"]
+        assert [e["value"] for e in hp] == [10]
+
+    def test_rider_clause_ends(self):
+        for text in (
+            "Increase AC by 1 and its HP by 5; it gains darkvision.",
+            "Increase AC by 1 and its HP by 5 and it gains darkvision.",
+        ):
+            hp = [e for e in _build_combat_stat_effects(text) if "hitpoints" in e["target"]]
+            assert [e["value"] for e in hp] == [5], text
+
+    def test_dice_amount_is_not_a_flat_rider(self):
+        effects = _build_combat_stat_effects("Increase AC by 1 and its Strike damage by 1d6.")
+        assert not any("damage" in e["target"] for e in effects)
+
+    def test_damage_rider_needs_strike(self):
+        effects = _build_combat_stat_effects(self.TEXT.replace("Strike damage", "damage"))
+        assert not any("damage" in e["target"] for e in effects)
+
+    def test_source_name_reaches_damage_notes(self):
+        effects = _build_effects(self.TEXT, "combat_stats", "Graveknight")
+        dmg = [e for e in effects if "damage" in e["target"]]
+        assert dmg[0]["item"]["notes"] == "Graveknight"
+
+    def test_no_rider_no_effect(self):
+        effects = _build_combat_stat_effects("Increase AC and saving throws by 1.")
+        assert not any("hitpoints" in e["target"] or "damage" in e["target"] for e in effects)
