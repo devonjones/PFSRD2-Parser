@@ -914,7 +914,6 @@ def section_pass(struct, config, debug=False):
     effective_bs = main_bs if variant_h2s else bs
     _remove_redundant_sections(effective_bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(effective_bs, struct)
-    _extract_legacy_content_section(effective_bs, struct)
     _extract_base_material(effective_bs, sb, debug=debug)
     _extract_description(effective_bs, struct, debug=debug)
     _cleanup_stat_block(sb)
@@ -1491,7 +1490,6 @@ def _weapon_section_pass(struct, config, debug=False):
 
     _remove_redundant_sections(bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(bs, struct)
-    _extract_legacy_content_section(bs, struct)
     _extract_description(bs, struct)
     _cleanup_stat_block(sb)
 
@@ -3141,18 +3139,6 @@ def _remove_h2_section(bs, match_func, debug=False, exclude_name=None):
     h2.decompose()
 
     return links_count
-
-
-def _extract_legacy_content_section(bs, struct):
-    """Remove Legacy Content h3 section if present.
-
-    NOTE: Legacy content is now represented via the 'edition' field on the item,
-    so we remove this heading rather than creating a section for it.
-    """
-    # Find and remove Legacy Content h3
-    legacy_h3 = bs.find("h3", class_="title")
-    if legacy_h3 and "Legacy Content" in get_text(legacy_h3):
-        legacy_h3.decompose()
 
 
 def _extract_base_material(bs, sb, debug=False):
