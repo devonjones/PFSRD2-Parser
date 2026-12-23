@@ -1,0 +1,50 @@
+#!/usr/bin/env python
+import argparse
+import json
+import os
+import sys
+
+from sh import find
+
+from pfsrd2.sql import create_db, get_db_path
+from pfsrd2.sql.actions import check_action_pairs, insert_action, truncate_actions
+
+
+def load_actions(conn, options):
+    path = options.output + "/" + "actions"
+    assert os.path.exists(path), "JSON Directory doesn't exist: %s" % path
+    files = find(path, "-type", "f", "-name", "*.json").strip().split("\n")
+    files = [os.path.abspath(f) for f in files]
+    curs = conn.cursor()
+    truncate_actions(curs)
+    for f in files:
+        with open(f) as fp:
+            data = json.load(fp)
+            print(data["name"])
+            insert_action(curs, data)
+    check_action_pairs(curs)
+    conn.commit()
+
+
+def option_parser(usage):
+    parser = argparse.ArgumentParser(usage=usage)
+    parser.add_argument(
+        "-o",
+        "--output",
+        dest="output",
+        help="Output data directory.  Should be top level directory of psrd data. (required)",
+    )
+    return parser
+
+
+def main():
+    usage = "usage: %(prog)s [options]\nReads action json and loads it into the actions table"
+    parser = option_parser(usage)
+    options = parser.parse_args()
+    db_path = get_db_path("pfsrd2.db")
+    with create_db(db_path) as conn:
+        load_actions(conn, options)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
