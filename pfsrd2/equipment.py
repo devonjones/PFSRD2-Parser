@@ -858,7 +858,7 @@ def section_pass(struct, config, debug=False):
         main_bs = bs
 
     # --- Shared extraction (all non-weapon types) ---
-    _extract_traits(main_bs, sb)
+    _extract_traits(main_bs, sb, h3_abilities_read_later=True)
     _extract_source(main_bs, struct)
     extract_pfs_note(main_bs, struct)
 
@@ -2182,7 +2182,7 @@ def _extract_single_mode_weapon(bs, sb, struct, config):
     """Extract stats for a regular (non-combination) weapon."""
 
     # Extract shared fields (traits, source, PFS note)
-    _extract_traits(bs, sb)
+    _extract_traits(bs, sb, h3_abilities_read_later=True)
     _extract_source(bs, struct)
     extract_pfs_note(bs, struct)
 
@@ -2524,17 +2524,20 @@ def _under_h3_ability(span):
     return h3 is not None and _is_h3_ability(h3)
 
 
-def _extract_traits(bs, sb):
+def _extract_traits(bs, sb, h3_abilities_read_later=False):
     """Extract traits from <span class="trait*"> tags (trait, traitrare, traitsize, etc.).
 
-    Spans under an h3 ability heading are that ability's traits, which
-    _extract_h3_abilities reads.
+    Spans under an h3 ability heading are that ability's traits. With
+    h3_abilities_read_later, the caller's content goes on to
+    _extract_description, whose _extract_h3_abilities reads them, so they are
+    left in place. Without it nothing would read them, so they fail.
     """
     traits = []
     # Match spans where any class starts with 'trait'
     trait_spans = bs.find_all("span", class_=_trait_class_matcher)
     for span in trait_spans:
         if _under_h3_ability(span):
+            assert h3_abilities_read_later, "Trait span under an h3 ability that nothing reads"
             continue
         # Filter out whitespace text nodes to get actual element children
         children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
@@ -3945,6 +3948,11 @@ def _extract_description(bs, struct, debug=False):
         # into stat_block.links so they aren't lost.
         if sections[0].strip():
             sec0_soup = BeautifulSoup(sections[0], "html.parser")
+            # Item traits are gone by now; a span left here sat under an h3
+            # ability in the stats area, which _extract_h3_abilities never sees.
+            assert not sec0_soup.find(
+                "span", class_=_trait_class_matcher
+            ), "Trait span under an h3 ability in the stats area"
             for sidebar in sec0_soup.find_all("div", class_="sidebar"):
                 sidebar.decompose()
             sec0_remaining_links = get_links(sec0_soup, unwrap=True)

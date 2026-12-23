@@ -511,15 +511,20 @@ def _names(traits):
     return [t["name"] for t in traits]
 
 
-@pytest.mark.parametrize("hr", ["<hr>", ""])
-def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page, hr):
-    ability = (
-        _ABILITY_H3
-        + _TRAIT.format(561, "Concentrate")
-        + "<br>"
-        + _SOURCE
-        + f"<b>Frequency</b> once per hour{hr}You vanish."
-    )
+_CONCENTRATE = _TRAIT.format(561, "Concentrate")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"{_CONCENTRATE}<br>{_SOURCE}<b>Frequency</b> once per hour<hr>You vanish.",
+        f"{_CONCENTRATE}<br>{_SOURCE}<b>Frequency</b> once per hour You vanish.",
+        f"{_SOURCE}<b>Frequency</b> once per hour<hr>{_CONCENTRATE}<br>You vanish.",
+    ],
+    ids=["before the hr", "no hr", "after the hr"],
+)
+def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page, body):
+    ability = _ABILITY_H3 + body
     page = _heading("h1", "", "Hollow Robes", "Item 13") + _TRAIT.format(92, "Illusion")
     struct = parse_page(page + "<br><hr>Robes." + ability)
     assert _names(struct["stat_block"]["traits"]) == ["Illusion"]
@@ -535,6 +540,35 @@ def test_an_unreadable_trait_span_under_an_h3_ability_fails(parse_page):
     page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes." + ability
     with pytest.raises(AssertionError, match="Unread trait span under h3 ability 'Empty Robes'"):
         parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_in_the_stats_area_fails(parse_page):
+    ability = _ABILITY_H3 + _CONCENTRATE + "<br>" + _SOURCE + "<b>Frequency</b> once<hr>You vanish."
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + ability + "<hr>Robes."
+    with pytest.raises(AssertionError, match="Trait span under an h3 ability in the stats area"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_in_a_variant_fails(parse_page):
+    page = (
+        _heading("h1", "", "Hollow Robes", "Item 13")
+        + "<hr>Robes."
+        + _heading("h2", "", "Greater Hollow Robes", "Item 17")
+        + "<hr>More robes."
+        + _ABILITY_H3
+        + _CONCENTRATE
+        + "<br>You vanish."
+    )
+    with pytest.raises(AssertionError, match="Trait span under an h3 ability that nothing reads"):
+        parse_page(page)
+
+
+def test_a_trait_under_an_h3_ability_is_left_for_the_ability_pass():
+    soup = BeautifulSoup(_ABILITY_H3 + _CONCENTRATE, "html.parser")
+    sb = {}
+    _extract_traits(soup, sb, h3_abilities_read_later=True)
+    assert "traits" not in sb
+    assert soup.find("span", class_="trait")
 
 
 @pytest.mark.parametrize(
