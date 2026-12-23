@@ -535,6 +535,17 @@ def test_a_trait_under_an_h3_ability_is_the_abilitys_not_the_items(parse_page, b
     assert "Concentrate" not in robes.get("effect", "")
 
 
+def test_each_h3_ability_keeps_its_own_trait(parse_page):
+    second = _ABILITY_H3.replace("Empty Robes", "Hollow Target").replace("3523", "3524")
+    second += _TRAIT.format(513, "Spellshape") + "<br>" + _SOURCE + "<hr>You aim."
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes." + _VANISH + second
+    abilities = parse_page(page)["stat_block"]["statistics"]["abilities"]
+    assert [(a["name"], _names(a["traits"])) for a in abilities] == [
+        ("Empty Robes", ["Concentrate"]),
+        ("Hollow Target", ["Spellshape"]),
+    ]
+
+
 def test_an_unreadable_trait_span_under_an_h3_ability_fails(parse_page):
     ability = (
         _ABILITY_H3 + '<span class="trait">Concentrate</span><br>' + _SOURCE + "<hr>You vanish."
@@ -572,6 +583,26 @@ def test_a_trait_under_an_h3_ability_a_vehicle_drops_fails(parse_page):
         parse_page(page, "vehicle")
 
 
+def test_a_trait_under_an_h3_ability_a_stat_swallows_fails(parse_page):
+    page = _heading("h1", "", "Hollow Robes", "Item 13") + "<b>Price</b> 10 gp" + _VANISH
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page + "<hr>Robes.")
+
+
+_MODES = (
+    '<h2 class="title">Melee</h2>' + _TRAIT.format(194, "Sweep") + "<br><b>Damage</b> 1d8 S<br>"
+    '<h2 class="title">Ranged</h2><b>Damage</b> 1d6 P<br>'
+)
+
+
+def test_a_trait_under_an_h3_ability_on_a_combination_weapon_fails(parse_page):
+    # The combination path never hands h3 abilities on; it must not give
+    # their traits to the item or a mode instead.
+    page = _heading("h1", "", "Hollow Musket", "Item 13") + _TRAIT.format(92, "Illusion")
+    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+        parse_page(page + "<br><hr>A musket." + _VANISH + _MODES, "weapon")
+
+
 def test_a_trait_under_an_h3_ability_on_a_weapon_is_the_abilitys(parse_page):
     page = _heading("h1", "", "Hollow Blade", "Item 13") + _TRAIT.format(92, "Illusion")
     struct = parse_page(page + "<br><hr>A blade." + _VANISH, "weapon")
@@ -607,9 +638,11 @@ def test_a_trait_under_an_h3_ability_is_left_for_the_ability_pass():
     ["", _ABILITY_H3 + "<hr>Vanish."],
     ids=["no ability heading", "ability heading further back"],
 )
-def test_a_trait_after_a_plain_h3_stays_the_items(before):
+@pytest.mark.parametrize("heading", ["h3", "h2"])
+def test_a_trait_after_a_plain_heading_stays_the_items(before, heading):
     soup = BeautifulSoup(
-        before + '<h3 class="title">Notes</h3>' + _TRAIT.format(92, "Illusion"), "html.parser"
+        before + f'<{heading} class="title">Notes</{heading}>' + _TRAIT.format(92, "Illusion"),
+        "html.parser",
     )
     sb = {}
     _extract_traits(soup, sb)

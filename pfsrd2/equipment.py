@@ -858,6 +858,7 @@ def section_pass(struct, config, debug=False):
         main_bs = bs
 
     # --- Shared extraction (all non-weapon types) ---
+    h3_ability_trait_spans = _count_h3_ability_trait_spans(main_bs)
     _extract_traits(main_bs, sb, h3_abilities_read_later=True)
     _extract_source(main_bs, struct)
     extract_pfs_note(main_bs, struct)
@@ -913,7 +914,7 @@ def section_pass(struct, config, debug=False):
     _remove_redundant_sections(effective_bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(effective_bs, struct)
     _extract_base_material(effective_bs, sb, debug=debug)
-    _extract_description(effective_bs, struct, debug=debug)
+    _extract_description(effective_bs, struct, h3_ability_trait_spans, debug=debug)
     _cleanup_stat_block(sb)
 
 
@@ -1477,6 +1478,8 @@ def _weapon_section_pass(struct, config, debug=False):
 
     bs = BeautifulSoup(text, "html.parser")
 
+    h3_ability_trait_spans = _count_h3_ability_trait_spans(bs)
+
     # Check if this is a combination weapon (has <h2> mode headers for Melee/Ranged)
     h2_tags = bs.find_all("h2", class_="title")
     mode_headers = [h2 for h2 in h2_tags if get_text(h2).strip().lower() in ["melee", "ranged"]]
@@ -1488,7 +1491,7 @@ def _weapon_section_pass(struct, config, debug=False):
 
     _remove_redundant_sections(bs, struct.get("name", ""), debug=debug)
     _extract_alternate_link(bs, struct)
-    _extract_description(bs, struct)
+    _extract_description(bs, struct, h3_ability_trait_spans)
     _cleanup_stat_block(sb)
 
 
@@ -2520,8 +2523,18 @@ def _is_h3_ability(h3):
 
 
 def _under_h3_ability(span):
-    h3 = span.find_previous("h3", class_="title")
-    return h3 is not None and _is_h3_ability(h3)
+    """True when the nearest title heading before span is an h3 ability; an h2
+    (a variant or a combination weapon's mode) ends the ability."""
+    heading = span.find_previous(["h2", "h3"], class_="title")
+    return heading is not None and heading.name == "h3" and _is_h3_ability(heading)
+
+
+def _count_h3_ability_trait_spans(bs):
+    """Trait spans that belong to h3 abilities, counted before any extraction
+    so _extract_description can fail if a pass on the way loses one."""
+    return sum(
+        1 for span in bs.find_all("span", class_=_trait_class_matcher) if _under_h3_ability(span)
+    )
 
 
 def _extract_traits(bs, sb, h3_abilities_read_later=False):
@@ -2529,8 +2542,8 @@ def _extract_traits(bs, sb, h3_abilities_read_later=False):
 
     Spans under an h3 ability heading are that ability's traits. With
     h3_abilities_read_later, the caller's content goes on to
-    _extract_description, which hands them to _extract_h3_abilities and fails
-    if any are lost on the way, so they are left in place. Without it nothing
+    _extract_description, which fails unless _extract_h3_abilities reads every
+    one the caller counted first, so they are left in place. Without it nothing
     would read them, so they fail here.
     """
     traits = []
@@ -3833,7 +3846,7 @@ def _clean_description_newlines(soup):
                 text_node.extract()
 
 
-def _extract_description(bs, struct, debug=False):
+def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     """Extract description text and links, adding them to the stat_block.
 
     For equipment with multiple <hr> separators (siege weapons, vehicles), splits by <hr>
@@ -3846,13 +3859,11 @@ def _extract_description(bs, struct, debug=False):
 
     Text is added to stat_block['text'], and links (if any) to stat_block['links'].
     Only creates sections if there are actual headings (h2, h3) after the description.
+
+    h3_ability_trait_spans is _count_h3_ability_trait_spans of the content before
+    any extraction ran; _extract_h3_abilities must read exactly that many.
     """
     # Split by <hr> tags to get sections
-    # _extract_traits left these for _extract_h3_abilities; count them so a
-    # span dropped on the way (stats area, vehicle sections, afflictions) fails.
-    h3_ability_trait_spans = sum(
-        1 for span in bs.find_all("span", class_=_trait_class_matcher) if _under_h3_ability(span)
-    )
     text = str(bs)
     if debug:
         bs_link_count = len(BeautifulSoup(text, "html.parser").find_all("a"))
