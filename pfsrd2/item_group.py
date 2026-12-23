@@ -18,6 +18,7 @@ from universal.universal import (
     game_id_pass,
     parse_universal,
     remove_empty_sections_pass,
+    source_edition_override_pass,
 )
 from universal.utils import get_text
 
@@ -74,6 +75,7 @@ def parse_item_group(filename, options):
     aon_pass(struct, basename)
     section_pass(struct)
     handle_edition(struct)
+    source_edition_override_pass(struct)
     game_id_pass(struct)
 
     # License information (always include)

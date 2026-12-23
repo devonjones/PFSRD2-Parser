@@ -30,6 +30,7 @@ from universal.universal import (
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
+    source_edition_override_pass,
     source_pass,
 )
 from universal.utils import (
@@ -86,6 +87,7 @@ def _feat_struct(filename, options):
     aon_pass(struct, aon_basename)
     restructure_pass(struct, "feat", find_feat)
     struct["edition"] = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
+    source_edition_override_pass(struct)
     struct["sections"] = [
         s for s in struct["sections"] if s.get("name") not in ("Legacy Content", "Traits")
     ]
