@@ -1,10 +1,13 @@
 """Tests for equipment.py parse_universal rebuild functions."""
 
 import os
+from types import SimpleNamespace
 
+import jsonschema
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2 import equipment
 from pfsrd2.equipment import (
     _extract_nav_categories,
     _remove_supplementary_sections,
@@ -13,6 +16,7 @@ from pfsrd2.equipment import (
     _strip_equipment_nav,
     restructure_equipment_v2_pass,
 )
+from pfsrd2.schema import get_schema
 from universal.universal import edition_from_alternate_link
 from universal.utils import (
     extract_modifier,
@@ -318,7 +322,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Dagger" in h1.get_text()
-        assert "__EQ_META:Standard:0__" in h1.get_text()
+        assert "__EQ_META:Not listed:0__" in h1.get_text()
 
     def test_plain_text_name_in_h1(self):
         html = """<div id="main">
@@ -329,7 +333,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Ring of Truth" in h1.get_text()
-        assert "__EQ_META:Standard:10__" in h1.get_text()
+        assert "__EQ_META:Not listed:10__" in h1.get_text()
 
     def test_level_inside_h1(self):
         html = """<div id="main">
@@ -339,7 +343,7 @@ class TestRestructureH1Title:
         main = soup.find(id="main")
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
-        assert "__EQ_META:Standard:8__" in h1.get_text()
+        assert "__EQ_META:Not listed:8__" in h1.get_text()
 
     def test_vehicle_level_span(self):
         html = """<div id="main">
@@ -350,7 +354,7 @@ class TestRestructureH1Title:
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
         assert "Raft" in h1.get_text()
-        assert "__EQ_META:Standard:12__" in h1.get_text()
+        assert "__EQ_META:Not listed:12__" in h1.get_text()
 
     def test_negative_level(self):
         html = """<div id="main">
@@ -360,7 +364,7 @@ class TestRestructureH1Title:
         main = soup.find(id="main")
         h1 = main.find("h1", class_="title")
         _restructure_h1_title(main, h1)
-        assert "__EQ_META:Standard:-1__" in h1.get_text()
+        assert "__EQ_META:Not listed:-1__" in h1.get_text()
 
     def test_pfs_limited(self):
         html = """<div id="main">
@@ -436,26 +440,94 @@ class TestRemoveEmptyLinks:
         texts = [a.get_text(strip=True) for a in anchors]
         assert "Real" in texts
 
-    def test_removes_empty_pfs_links(self):
-        from pfsrd2.equipment import _remove_empty_links
 
-        html = '<div id="main"><a href="PFS.aspx"></a><a href="PFS.aspx">PFS Note</a></div>'
-        soup = BeautifulSoup(html, "html.parser")
-        main = soup.find(id="main")
-        _remove_empty_links(main)
-        anchors = main.find_all("a")
-        # Empty PFS link removed, PFS Note link kept
-        assert len(anchors) == 1
-        assert "PFS Note" in anchors[0].get_text()
+_NOTE = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br>'
+
+
+def _icon(status):
+    return (
+        f'<a href="PFS.aspx"><span><img alt="PFS {status}" src="i.png"></span></a>'
+        if status
+        else ""
+    )
+
+
+def _pfs(status, note):
+    pfs = {"type": "stat_block_section", "subtype": "pfs", "availability": status or "Not listed"}
+    return pfs | {"note": "Ask first."} if note else pfs
+
+
+@pytest.fixture
+def parse_page(tmp_path, monkeypatch):
+    """Run a page's #main content through the whole equipment pipeline."""
+    # The licenses and traits are in ~/.pfsrd2, which CI doesn't have; no pass here touches pfs
+    for name in ("license_pass", "license_consolidation_pass", "universal_trait_db_pass"):
+        monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
+
+    def parse(content):
+        page = tmp_path / "Equipment.aspx.ID_1.html"
+        page.write_text(
+            '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1">'
+            f"<u>Adventuring Gear</u></a></h1><hr>{content}</div></body></html>"
+        )
+        options = SimpleNamespace(equipment_type="equipment", skip_schema=True)
+        return equipment._equipment_struct(str(page), options)
+
+    return parse
+
+
+def _heading(tag, icon, name, level):
+    return f'<{tag} class="title">{icon}{name}<span>{level}</span></{tag}>{_SOURCE}'
+
+
+_SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Player Core pg. 1</i></a><br>'
+
+
+@pytest.mark.parametrize("note", ["", _NOTE])
+@pytest.mark.parametrize("icon", ["Limited", None])
+def test_an_item_carries_the_pfs_of_its_own_icon(parse_page, icon, note):
+    struct = parse_page(_heading("h1", _icon(icon), "Wayfinder", "Item 1") + note + "<hr>Body.")
+    assert struct["pfs"] == _pfs(icon, note)
+
+
+@pytest.mark.parametrize("level", ["Item 6", "Item -1", "Vehicle 6", "1 Sharpness Point"])
+@pytest.mark.parametrize("note", ["", _NOTE])
+@pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+def test_a_variant_carries_the_pfs_of_its_own_icon(parse_page, icon, note, level):
+    struct = parse_page(
+        _heading("h1", _icon("Standard"), "Wayfinder", "Item 1")
+        + "<hr>Body."
+        + _heading("h2", _icon(icon), "Lesser Wayfinder", level)
+        + f"{note}<hr>Body."
+        + _heading("h2", _icon("Limited"), "Greater Wayfinder", "Item 9")
+        + "<hr>Body."
+    )
+    lesser, greater = struct["stat_block"]["variants"]
+    assert lesser["name"].startswith("Lesser Wayfinder")
+    assert lesser["pfs"] == _pfs(icon, note)
+    assert greater["pfs"] == _pfs("Limited", "")
+    assert struct["pfs"] == _pfs("Standard", "")
+    jsonschema.validate(lesser["pfs"], get_schema("equipment.schema.json")["definitions"]["pfs"])
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["{}", '<h2 class="title">{}</h2>', '<h2 class="title">{}Crafting</h2>', "<h3>{}Item 6</h3>"],
+)
+def test_a_pfs_icon_nothing_reads_fails(parse_page, stray):
+    # It would come out as "Not listed"
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<hr>Body." + stray.format(_icon("Limited"))
+    with pytest.raises(AssertionError, match="PFS icon outside"):
+        parse_page(page)
 
 
 # ---------------------------------------------------------------------------
 # extract_pfs_availability
 # ---------------------------------------------------------------------------
 class TestExtractPfsAvailability:
-    def test_no_img_returns_standard(self):
+    def test_no_img_returns_none(self):
         bs = BeautifulSoup("<b>Source</b> Core", "html.parser")
-        assert extract_pfs_availability(bs) == "Standard"
+        assert extract_pfs_availability(bs) is None
 
     def test_extracts_standard(self):
         bs = BeautifulSoup('<img alt="PFS Standard" src="x.png"/>', "html.parser")
@@ -469,6 +541,11 @@ class TestExtractPfsAvailability:
     def test_extracts_restricted(self):
         bs = BeautifulSoup('<img alt="PFS Restricted" src="x.png"/>', "html.parser")
         assert extract_pfs_availability(bs) == "Restricted"
+
+    def test_two_icons_fail(self):
+        icons = '<img alt="PFS Standard"/><img alt="PFS Limited"/>'
+        with pytest.raises(AssertionError, match="More than one PFS icon"):
+            extract_pfs_availability(BeautifulSoup(icons, "html.parser"))
 
     def test_cleans_empty_parent_wrapper(self):
         bs = BeautifulSoup(
@@ -627,6 +704,22 @@ class TestRestructureEquipmentV2Pass:
         assert struct["name"] == "Raft"
         sb = struct["sections"][0]
         assert sb["level"] == -1
+
+    @pytest.mark.parametrize("icon", ["Standard", "Limited", "Restricted", None])
+    def test_pfs_from_the_h1_icon_fits_the_schema(self, icon):
+        img = f'<a href="PFS.aspx"><span><img alt="PFS {icon}"/></span></a>' if icon else ""
+        soup = BeautifulSoup(
+            f'<div id="main"><h1 class="title">{img}<a href="V.aspx?ID=1">Raft</a></h1></div>',
+            "html.parser",
+        )
+        h1 = soup.h1
+        _restructure_h1_title(soup.div, h1)
+        detail = {"type": "section", "name": h1.get_text(), "text": "", "sections": []}
+        struct = restructure_equipment_v2_pass([detail], "vehicle")
+        assert (struct["name"], struct["pfs"]) == ("Raft", icon or "Not listed")
+        normalize_pfs_to_object(struct)
+        pfs = get_schema("equipment.schema.json")["definitions"]["pfs"]
+        jsonschema.validate(struct["pfs"], pfs)
 
     def test_missing_meta_prefix_asserts(self):
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]

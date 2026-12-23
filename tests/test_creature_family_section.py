@@ -81,7 +81,7 @@ def test_restructure_marks_the_family_heading():
     stat_block = {"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []}
     own = _section('<a aonid="395" game-obj="Monsters">Troll</a>')
     family = _section('<a aonid="96" game-obj="MonsterFamilies">Troll</a>')
-    restructure_creature_pass([stat_block, own, family], "creature", "legacy")
+    restructure_creature_pass([stat_block, own, family], "creature", "legacy", None)
     assert family[FAMILY_SECTION_MARK] == 96
     assert FAMILY_SECTION_MARK not in own
 

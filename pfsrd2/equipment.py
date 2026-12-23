@@ -54,11 +54,13 @@ from universal.utils import (
     clear_garbage,
     clear_tags,
     content_filter,
+    extract_pfs_availability,
     extract_pfs_note,
     get_text,
     handle_trait_value,
     has_name,
     is_tag_named,
+    normalize_pfs_to_object,
     parse_section_modifiers,
     rebuilt_split_modifiers,
     recursive_filter_entities,
@@ -388,7 +390,7 @@ def equipment_markdown_valid_set(struct, name, path, validset):
 
 
 # ============================================================================
-# V2 ENTRY POINT - uses parse_universal instead of parse_equipment_html
+# ENTRY POINT - parse_universal with equipment-specific pre-filters
 # ============================================================================
 
 
@@ -471,13 +473,7 @@ def _restructure_h1_title(main, h1):
         level_span.decompose()
 
     # Extract PFS status from img alt text
-    pfs_img = h1.find("img", alt=lambda s: s and s.startswith("PFS "))
-    pfs_status = "Standard"
-    if pfs_img:
-        pfs_alt = pfs_img.get("alt", "")
-        match = re.match(r"PFS\s+(\w+)", pfs_alt, re.IGNORECASE)
-        assert match, f"PFS img found but alt text doesn't match expected format: '{pfs_alt}'"
-        pfs_status = match.group(1).capitalize()
+    pfs_status = extract_pfs_availability(h1) or "Not listed"
 
     # Resolve the item name and set it as h1 text
     name = _resolve_item_name(h1)
@@ -492,22 +488,11 @@ def _resolve_item_name(h1):
     """Resolve the item name from three possible h1 structures.
 
     After PFS/level extraction, the h1 may contain:
-    A) Only PFS cruft — name is a sibling <a> or text node after h1
-    B) A name link (non-PFS <a> tag)
+    A) Nothing — name is a sibling <a> or text node after h1
+    B) A name link
     C) Plain text (legacy items with no link wrapper)
-
-    Removes PFS cruft from h1 and returns the name string.
     """
-    # Remove PFS links/imgs/floating spans from h1
-    for a in list(h1.find_all("a")):
-        if "PFS" in a.get("href", ""):
-            a.decompose()
-    for img in list(h1.find_all("img")):
-        img.decompose()
-    for span in list(h1.find_all("span", style=lambda s: s and "float" in s)):
-        span.decompose()
-
-    # Case B or C: name already in h1 after PFS removal
+    # Case B or C: name already in h1
     remaining_text = get_text(h1).strip()
     if remaining_text:
         return remaining_text
@@ -567,13 +552,13 @@ def _remove_supplementary_sections(main):
 
 
 def _remove_empty_links(main):
-    """Remove empty <a> tags and PFS icon links (but keep PFS Note links)."""
+    """Remove empty <a> tags."""
     for a in main.find_all("a"):
         if not a.get_text(strip=True) and not a.find("img"):
             a.decompose()
-    for a in main.find_all("a", href=lambda h: h and "PFS.aspx" in h):
-        if not a.get_text(strip=True):
-            a.decompose()
+
+
+_VARIANT_HEADING = re.compile(r"(?:Item|Vehicle)\s+-?\d+|Sharpness\s+Points?")
 
 
 def _content_filter_v2(soup):
@@ -587,6 +572,15 @@ def _content_filter_v2(soup):
     h1 = main.find("h1", class_="title")
     if h1:
         _restructure_h1_title(main, h1)
+
+    # parse_universal drops the icons, so each variant's h2 carries its own status
+    for h2 in main.find_all("h2", class_="title"):
+        if _VARIANT_HEADING.search(get_text(h2)):
+            availability = extract_pfs_availability(h2)
+            if availability:
+                h2["data-pfs"] = availability
+    # Reading an icon removes it, so one left here would come out as "Not listed"
+    assert not main.select('img[alt^="PFS"]'), "PFS icon outside the item and variant headings"
 
     _remove_supplementary_sections(main)
     _remove_empty_links(main)
@@ -625,7 +619,7 @@ def restructure_equipment_v2_pass(details, equipment_type):
     raw_name = first.get("name", "")
 
     # Parse metadata prefix
-    meta_match = re.match(r"__EQ_META:(\w+):(-?\d+)__\s*(.*)", raw_name)
+    meta_match = re.match(r"__EQ_META:([\w ]+):(-?\d+)__\s*(.*)", raw_name)
     if not meta_match:
         raise AssertionError(f"Missing __EQ_META__ prefix in section name. Raw: '{raw_name}'")
 
@@ -772,12 +766,7 @@ def _equipment_struct(filename, options):
 
     # Normalize pfs to object form (section_pass may have already converted it
     # via extract_pfs_note; ensure consistency for items without PFS Notes)
-    if isinstance(struct.get("pfs"), str):
-        struct["pfs"] = {
-            "type": "stat_block_section",
-            "subtype": "pfs",
-            "availability": struct["pfs"],
-        }
+    normalize_pfs_to_object(struct)
 
     restructure_pass(struct, "stat_block", find_stat_block)
     normalize_numeric_fields_pass(struct, config)
@@ -820,38 +809,6 @@ def _equipment_struct(filename, options):
     return struct
 
 
-def restructure_equipment_pass(details, equipment_type):
-    """
-    Build the standard structure from parsed HTML details.
-    """
-    name = details["name"]
-    text = details["text"]
-    level = details["level"]  # Level field (0 if not specified)
-    pfs = details["pfs"]  # PFS field (Standard, Limited, or Restricted)
-
-    # Build stat block section
-    sb = {
-        "type": "stat_block",
-        "subtype": equipment_type,
-        "text": text,
-        "sections": [],
-        "level": level,  # Always include level
-    }
-    if "image" in details:
-        sb["image"] = details["image"]
-
-    # Build top-level structure
-    top = {
-        "name": name,
-        "type": equipment_type,
-        "sources": [],
-        "sections": [sb],
-        "pfs": pfs,  # Always include PFS
-    }
-
-    return top
-
-
 def find_stat_block(struct):
     """Find the stat_block section in the structure."""
     for s in struct.get("sections", []):
@@ -886,11 +843,7 @@ def section_pass(struct, config, debug=False):
 
     # --- Variant detection (generic/equipment only) ---
     h2_tags = bs.find_all("h2", class_="title")
-    variant_h2s = [
-        h2
-        for h2 in h2_tags
-        if re.search(r"(?:Item|Vehicle)\s+-?\d+|Sharpness\s+Points?", get_text(h2))
-    ]
+    variant_h2s = [h2 for h2 in h2_tags if _VARIANT_HEADING.search(get_text(h2))]
     if variant_h2s:
         first_h2 = variant_h2s[0]
         main_parts = []
@@ -1079,12 +1032,9 @@ def _parse_variant_section(
     # Extract traits from variant (some variants have their own traits like Uncommon)
     _extract_traits(bs, variant_sb)
 
-    # Extract PFS Note from variant (some variants have their own PFS Notes)
-    # Use variant_sb as the target since variants don't have a top-level pfs field
-    variant_pfs_holder = {"pfs": "Standard"}
-    extract_pfs_note(bs, variant_pfs_holder)
-    if isinstance(variant_pfs_holder["pfs"], dict) and "note" in variant_pfs_holder["pfs"]:
-        variant_sb["pfs"] = variant_pfs_holder["pfs"]
+    variant_sb["pfs"] = h2_tag.get("data-pfs", "Not listed")
+    extract_pfs_note(bs, variant_sb)
+    normalize_pfs_to_object(variant_sb)
 
     # Extract inline intelligent item stats BEFORE stats extraction
     # (stats extraction would consume Perception/Skills/etc. bolds)
@@ -4111,7 +4061,7 @@ def _extract_description(bs, struct, debug=False):
     if desc_text and is_valid_description:
         sb["text"] = desc_text
     elif "text" in sb:
-        # No description found - remove raw HTML that was set by restructure_equipment_pass
+        # No description found - remove raw HTML that was set by restructure_equipment_v2_pass
         del sb["text"]
 
     # Store affliction if extracted

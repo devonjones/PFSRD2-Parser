@@ -808,15 +808,16 @@ def _normalize_bulk(sb):
 
 **Problem:** HTML has links that must become structured link objects. If links are lost during parsing, we've failed to preserve data.
 
-**Solution:** Count links in HTML, count link objects in JSON, assert they match.
+**Solution:** Count links in HTML, count link objects in JSON, assert they match. This is
+a sketch; the `_count_links_*` helpers are yours to write:
 
 ```python
-def parse_equipment(filename, options):
+def parse_thing(filename, options):
     # ... parse HTML ...
 
     # COUNT INITIAL LINKS: All <a game-obj> tags in HTML
     item_name = struct.get('name', '')
-    initial_link_count = _count_links_in_html(details['text'], exclude_name=item_name)
+    initial_link_count = _count_links_in_html(details[0]['text'], exclude_name=item_name)
 
     # ... extract sections, stats, etc. ...
 
@@ -968,69 +969,10 @@ def _normalize_item_hitpoints(sb):
 
 ### Parsing Order and Dependencies
 
-**Correct order matters.** Follow this sequence:
-
-```python
-def parse_equipment(filename, options):
-    # 1. Parse HTML to initial structure
-    details = parse_equipment_html(filename)
-    struct = restructure_equipment_pass(details, equipment_type)
-
-    # 2. Count initial links (before any extraction)
-    initial_link_count = _count_links_in_html(details['text'], exclude_name=item_name)
-
-    # 3. Add aonid and game-obj
-    aon_pass(struct, basename)
-
-    # 4. Extract sections (stats, description, abilities)
-    links_removed = section_pass(struct, config)
-    initial_link_count -= links_removed
-
-    # 5. Restructure (move stat_block to top level)
-    restructure_pass(struct, "stat_block", find_stat_block)
-
-    # 6. Normalize numeric fields
-    normalize_numeric_fields_pass(struct, config)
-
-    # 7. Add game-id
-    game_id_pass(struct)
-
-    # 8. Add license
-    license_pass(struct)
-    license_consolidation_pass(struct)
-
-    # 9. Convert markdown
-    markdown_pass(struct, struct["name"], '')
-
-    # 10. Determine edition (legacy vs remastered)
-    edition = edition_pass(struct['sections'])
-    struct['edition'] = edition
-
-    # 11. VERIFY LINKS (before trait enrichment adds new links)
-    final_link_count = _count_links_in_json(struct)
-    assert final_link_count == initial_link_count
-
-    # 12. Enrich traits from database (adds links from database)
-    trait_db_pass(struct)
-
-    # 13. Enrich equipment groups from database
-    equipment_group_pass(struct, config)
-
-    # 14. Remove empty sections
-    remove_empty_sections_pass(struct)
-
-    # 15. Validate schema
-    if not options.skip_schema:
-        struct['schema_version'] = 1.0
-        validate_against_schema(struct, config['schema_file'])
-
-    # 16. Write output
-    if not options.dryrun:
-        write_creature(jsondir, struct, name)
-```
+**Correct order matters.** `_equipment_struct` in `pfsrd2/equipment.py` is the
+working sequence for equipment: read it rather than a copy here.
 
 **Key insights:**
-- Link accounting happens BEFORE trait enrichment (which adds database links)
 - Normalization happens AFTER extraction but BEFORE schema validation
 - Edition determination happens BEFORE trait enrichment (needed for edition-aware lookups)
 - Schema validation is the final check before writing

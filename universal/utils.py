@@ -516,12 +516,14 @@ def extract_pfs_availability(bs):
     Removes the img (and its parent PFS link/span if empty after removal)
     from the soup.
 
-    Returns the availability string, or "Standard" if no PFS img found.
+    Returns the availability string, or None if no PFS img found.
     """
-    pfs_img = bs.find("img", alt=lambda s: s and s.startswith("PFS"))
-    if not pfs_img:
-        return "Standard"
+    icons = bs.find_all("img", alt=lambda s: s and s.startswith("PFS"))
+    assert len(icons) < 2, f"More than one PFS icon: {icons}"
+    if not icons:
+        return None
 
+    pfs_img = icons[0]
     availability = _pfs_availability(pfs_img)
 
     # Remove the img and clean up empty parent wrappers
