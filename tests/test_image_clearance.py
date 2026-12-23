@@ -8,16 +8,28 @@ import pytest
 
 from pfsrd2 import image_clearance
 from pfsrd2.data import get_data
-from pfsrd2.image_clearance import build_index, cleared, copy_images, original_file, run
+from pfsrd2.image_clearance import COUNTED, build_index, cleared, copy_images, original_file, run
 from pfsrd2.schema import get_schema
 from universal import universal
 from universal.universal import image_clearance_pass
 
+# Devon, 2026-12-23
+REFUSED = {
+    "photo",
+    "product",
+    "cover",
+    "group_banner",
+    "screenshot",
+    "partner_ad",
+    "game_card",
+    "book_page",
+    "concept_sheet",
+}
 POST = {"type": "blog_post", "name": "New Monsters", "url": "https://x/new", "date": "2024-05-01"}
 
 
-def _verdict(sha, original, same_art=True, kind="art"):
-    return {"sha256": sha, "original": original, "same_art": same_art, "class": kind}
+def _verdict(sha, original, same_art=True, kind="alone"):
+    return {"sha256": sha, "original": original, "same_art": same_art, "kind": kind}
 
 
 def _sidecar(data_dir, slug, sha, date):
@@ -27,14 +39,13 @@ def _sidecar(data_dir, slug, sha, date):
     (folder / f"{sha}.json").write_text(json.dumps({"sha256": sha, "provenance": provenance}))
 
 
-def test_only_the_same_art_shown_as_art_clears():
+def test_only_the_same_art_in_a_kind_that_counts_clears():
     verdicts = [
         _verdict("a", "Monsters/Ogre.png"),
         _verdict("b", "Monsters/Ogre.png"),
         _verdict("c", "Monsters/Ogre.png", kind="photo"),
         _verdict("a", "Monsters/Photo.png", kind="photo"),
-        _verdict("a", "Monsters/Unsure.png", kind="unsure"),
-        _verdict("a", "Monsters/Refused.png", kind="refused"),
+        _verdict("a", "Monsters/Cover.png", kind="cover"),
         _verdict("a", "Monsters/Reused.png", same_art=False),
     ]
     assert cleared(verdicts) == {"Monsters/Ogre.png": {"a", "b"}}
@@ -121,31 +132,32 @@ def test_the_committed_verdicts_are_one_per_pair_over_the_cutoff():
     pairs = [(v["original"], v["sha256"]) for v in verdicts]
     assert pairs == sorted(set(pairs))
     for v in verdicts:
-        assert v["inliers"] >= 20 and v["class"] in ("art", "photo", "unsure", "refused"), v
+        assert v["inliers"] >= 20 and v["kind"] in COUNTED | REFUSED, v
         folder, name = v["original"].split("/")
         assert not name.startswith("Images."), v
 
 
+def test_one_blog_image_is_one_kind():
+    kinds = {}
+    for v in get_data(image_clearance.VERDICTS_FILE):
+        assert kinds.setdefault(v["sha256"], v["kind"]) == v["kind"], v
+
+
 @pytest.mark.parametrize(
-    "original",
+    "original, cleared_by_another_image",
     [
-        "Classes/Iconic_Mios.png",  # only this pair is refused: b736c1c7 reuses the lantern
-        "Monsters/Sedacthy_Scout.webp",
-        "Monsters/Arboreal_ArborealArchive.png",
-        "Monsters/Deluded_Mob.webp",
-        "Monsters/BrightWalker.png",  # a pawn in a product graphic
-        "Monsters/Velstrac_Sacristan.png",  # a crop on a scenario cover
+        ("Classes/Iconic_Mios.png", True),  # b736c1c7 reuses only the lantern
+        ("Monsters/Sedacthy_Scout.webp", False),  # reuses the head and shoulder
     ],
 )
-def test_devons_refusals_are_recorded(original):
-    refused = [
+def test_reused_paint_is_recorded_and_does_not_clear(original, cleared_by_another_image):
+    reused = [
         v
         for v in get_data(image_clearance.VERDICTS_FILE)
-        if v["original"] == original and not (v["same_art"] and v["class"] == "art")
+        if v["original"] == original and not v["same_art"]
     ]
-    assert len(refused) == 1
-    index = get_data("image_clearance.json")
-    assert (original in index) == (original == "Classes/Iconic_Mios.png")
+    assert len(reused) == 1
+    assert (original in get_data("image_clearance.json")) == cleared_by_another_image
 
 
 @pytest.fixture

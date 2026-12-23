@@ -1,10 +1,15 @@
 """Which AoN images may be shown: those whose own art appeared on the Paizo blog (PFSRD2-Parser-tioq).
 
 data/blog_match_verdicts.json holds every blog image / AoN original pair the
-matcher accepted (20+ inliers), each checked by eye. `run` joins it with the
-blog_images sidecars into data/image_clearance.json, which image_clearance_pass
-reads, and copies the cleared originals into pfsrd2-data/images. It never
-removes an image.
+matcher accepted (20+ inliers), each checked by eye: whether it is the same
+art, and what kind of image the blog showed. Devon's rule (2026-12-23): only the
+kinds in COUNTED clear the art. Photos, product graphics, covers, banners of
+four or more figures, screenshots and token sheets, partner ads, game cards,
+book page previews and concept sheets don't.
+
+`run` joins the verdicts with the blog_images sidecars into
+data/image_clearance.json, which image_clearance_pass reads, and copies the
+cleared originals into pfsrd2-data/images. It never removes an image.
 
 An original is named by its AoN path, FOLDER/NAME. Some files in pfsrd2-web are
 stored as FOLDER/Images.FOLDER.NAME instead.
@@ -19,15 +24,20 @@ from pfsrd2.blog_crawl import sidecars
 from pfsrd2.data import get_data
 
 VERDICTS_FILE = "blog_match_verdicts.json"
+COUNTED = {
+    "alone",  # the art by itself on a plain background
+    "one_on_background",  # one figure on a coloured background, cropped or with a logo too
+    "few_on_background",  # two or three figures
+    "lineup",  # several pieces on plain white
+}
 
 
 def cleared(verdicts):
-    """{AoN path: sha256s of the blog images that clear it}. A photo of the art,
-    another painting that reuses part of it, or a pair Devon refused as too
-    marginal to use ("refused") clears nothing."""
+    """{AoN path: sha256s of the blog images that clear it}. Another painting
+    that reuses part of the art clears nothing."""
     shas = collections.defaultdict(set)
     for v in verdicts:
-        if v["same_art"] and v["class"] == "art":
+        if v["same_art"] and v["kind"] in COUNTED:
             shas[v["original"]].add(v["sha256"])
     return dict(shas)
 

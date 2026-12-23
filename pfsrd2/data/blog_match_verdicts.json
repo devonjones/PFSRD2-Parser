@@ -5,7 +5,7 @@
     "match": "plain",
     "inliers": 221,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "e0c168456fb17ec338cf06bfd50f818c9104cd6c7fabe9254277468beaee1d52",
@@ -13,7 +13,7 @@
     "match": "plain",
     "inliers": 379,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "1082b1e6c476031d70e48262a338b7165422c0ea715076394788dea907d02729",
@@ -21,7 +21,7 @@
     "match": "plain",
     "inliers": 417,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "4b807acd06bc89124cd4f1bd936d6a84be1f897198c472c58bfd6442be7ec2c1",
@@ -29,7 +29,7 @@
     "match": "plain",
     "inliers": 161,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "b9712ac1798655e1fa73eeb1ff9580a2bbb647c547f12d72d6bfc4473f3310a5",
@@ -37,7 +37,7 @@
     "match": "plain",
     "inliers": 377,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "61d3c7095a7aa5fe72b1494f355713b7d6ad42e2572a8edd4c5badd7d1dd0298",
@@ -45,7 +45,7 @@
     "match": "plain",
     "inliers": 44,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "99b4fde3f6232ec6b5261fc36c7a17e025a7c328a57b7b681c7a59e1a1e2cd53",
@@ -53,7 +53,7 @@
     "match": "plain",
     "inliers": 166,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "a0cea6f673e540883220ceba6fe86b06e1ecc2d3e570397d1bb66ee5da1c5525",
@@ -61,7 +61,7 @@
     "match": "plain",
     "inliers": 196,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "a0cea6f673e540883220ceba6fe86b06e1ecc2d3e570397d1bb66ee5da1c5525",
@@ -69,7 +69,7 @@
     "match": "plain",
     "inliers": 198,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3abd3ecc512ebde7b2183313b8dfeb7a9221e5a26202cb0085af77c2491afce7",
@@ -77,7 +77,7 @@
     "match": "plain",
     "inliers": 282,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "735b3244e1e9e6bc3d950f6b7e306523b55d77c5325811309ddaa331460a5593",
@@ -85,7 +85,7 @@
     "match": "plain",
     "inliers": 20,
     "same_art": true,
-    "class": "refused"
+    "kind": "screenshot"
   },
   {
     "sha256": "4c983f379237543991f9a9a7d10ce46d3d07e7935db9499abf503d7ee80fec67",
@@ -93,7 +93,7 @@
     "match": "plain",
     "inliers": 411,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "6014d19033651d0d69b96aae0e55c61eeb1c01ccac41f584bc052507ba309343",
@@ -101,7 +101,7 @@
     "match": "plain",
     "inliers": 95,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "010f89eb888ffd91a578944ad630e77755285600a7e06e8b41ad87a0521ec9cc",
@@ -109,7 +109,7 @@
     "match": "plain",
     "inliers": 354,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "5706b720a87bfc8d8bce779d315523294c3a91d740af974931d2c133fd0045fe",
@@ -117,7 +117,7 @@
     "match": "plain",
     "inliers": 432,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c058be1e3712e0fec4f72a8390357c908bdd0b199a2d57e0968672ec891635c3",
@@ -125,7 +125,7 @@
     "match": "plain",
     "inliers": 29,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "632d31f520499aa10252e03a3bd175b0fa1fe08269600a7deff1c232034a08bc",
@@ -133,7 +133,7 @@
     "match": "plain",
     "inliers": 434,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "0b0771ac0c59e6190d03fb1cb0af75ccb8a3a509d7489b91ae7e1907d419a268",
@@ -141,7 +141,7 @@
     "match": "plain",
     "inliers": 423,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "4e106074b4f4d64cac2c6e0a44057c28c87e7e828c6f3dd87de4287478897cc9",
@@ -149,7 +149,7 @@
     "match": "plain",
     "inliers": 413,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "61d3c7095a7aa5fe72b1494f355713b7d6ad42e2572a8edd4c5badd7d1dd0298",
@@ -157,7 +157,7 @@
     "match": "plain",
     "inliers": 68,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "5b9f622a44c4f313afa171225aef485f3909774bdaa9214c1d1a52c1f7e9ac2e",
@@ -165,7 +165,7 @@
     "match": "book",
     "inliers": 21,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "00903db615d3abfa478b9efb17e5426db8f02cfe960ddcf924d248f97a47c9a3",
@@ -173,7 +173,7 @@
     "match": "plain",
     "inliers": 385,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "8de02418f34188288520f16caac7cf5d39314cefdb5fd345b5e29becc2db8460",
@@ -181,7 +181,7 @@
     "match": "plain",
     "inliers": 34,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "9949f69c982d3446d28b1e590840a41e7b098f0570a6b00aa03e164b9f147063",
@@ -189,7 +189,7 @@
     "match": "plain",
     "inliers": 28,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "97ed75be4e1c674ca3a0a4d8327861af0ac19ce19c93a32a1949abfddf4cada9",
@@ -197,7 +197,7 @@
     "match": "plain",
     "inliers": 408,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "832163123d58f8f2cd5238766e39517e7005974b044de9d8ea066ad422964112",
@@ -205,7 +205,7 @@
     "match": "plain",
     "inliers": 401,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "359e34d336fbe8f8f1245b6392cab77f396c4f4fa934fd3551ee85140c13a436",
@@ -213,7 +213,7 @@
     "match": "plain",
     "inliers": 305,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "95680d6860b269fa39b3f3ca085e08bd52f49888e1c2e999bf5937c1a8219cfc",
@@ -221,7 +221,7 @@
     "match": "plain",
     "inliers": 422,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "192701c7e42bf67fe6d786388916f37ca36d58b69ee1fc620880a45b4e2863fb",
@@ -229,7 +229,7 @@
     "match": "plain",
     "inliers": 235,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "9949f69c982d3446d28b1e590840a41e7b098f0570a6b00aa03e164b9f147063",
@@ -237,7 +237,7 @@
     "match": "plain",
     "inliers": 71,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "266d3a8c3dfcbcfd3c811c1339b083efe9b5286464c94d465d981a9849582019",
@@ -245,7 +245,7 @@
     "match": "plain",
     "inliers": 87,
     "same_art": true,
-    "class": "art"
+    "kind": "partner_ad"
   },
   {
     "sha256": "f5ee50b95fc800ce898ab8bcf6bb2d329a65f373a0708cd42f0efc2ecbe5ddd4",
@@ -253,7 +253,7 @@
     "match": "plain",
     "inliers": 414,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "376fc86c02782c25905cd49e464cf5f677e3bbdef7d0f73f914f46285624da23",
@@ -261,7 +261,7 @@
     "match": "plain",
     "inliers": 367,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3de20f17d03bb982bb71e21f373f2d21139b626b3bac849b2eba8d37012a6d4a",
@@ -269,7 +269,7 @@
     "match": "plain",
     "inliers": 412,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "334f3a708f73f10ad711a79d62327e3b5eaef0ac30b4e9384f5bfb1435f13dae",
@@ -277,7 +277,7 @@
     "match": "plain",
     "inliers": 428,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "e8b0f0dcb418ac7b59021ee27cc771e21ed3df89454fddac929d702ff707d378",
@@ -285,7 +285,7 @@
     "match": "plain",
     "inliers": 445,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "fb738d31bb06ae2e582a1de3f1fe925b59b2ca1509ac0633f00a3945b136f23e",
@@ -293,7 +293,7 @@
     "match": "plain",
     "inliers": 42,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "3abd3ecc512ebde7b2183313b8dfeb7a9221e5a26202cb0085af77c2491afce7",
@@ -301,7 +301,7 @@
     "match": "plain",
     "inliers": 248,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "5706b720a87bfc8d8bce779d315523294c3a91d740af974931d2c133fd0045fe",
@@ -309,7 +309,7 @@
     "match": "plain",
     "inliers": 435,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c058be1e3712e0fec4f72a8390357c908bdd0b199a2d57e0968672ec891635c3",
@@ -317,7 +317,7 @@
     "match": "plain",
     "inliers": 33,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "f0ba6ca24898a795618e35a62a314be0e7ca4795bdc975629544ecd0304c5d45",
@@ -325,7 +325,7 @@
     "match": "plain",
     "inliers": 389,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "badb26b498a72b085a9ecf5049b7a031eaf9db95a1d9dfe6c0a68a6a9bf2b333",
@@ -333,7 +333,7 @@
     "match": "plain",
     "inliers": 409,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "364377438fd9a64c92ba6d8847e59f577157029fd32c6ea89357d2dea4795571",
@@ -341,7 +341,7 @@
     "match": "plain",
     "inliers": 235,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7ec18378aa132a746d249a76afa4411f5523f08b668f99e444228eae94e5915d",
@@ -349,7 +349,7 @@
     "match": "plain",
     "inliers": 66,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "17b61e3cdb2b2a80074fc64c9f17b1cde153095b7d61891c72ac46c7237c1433",
@@ -357,7 +357,7 @@
     "match": "plain",
     "inliers": 419,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3603bbdf157ebcb7afd08111da4c50bf350e7465b4932ccd9f5c197613b8e562",
@@ -365,7 +365,7 @@
     "match": "plain",
     "inliers": 55,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "f8ae874761c4e6c8a697359d56ddac0282d706d9a273456f12cdd9f08b85a571",
@@ -373,7 +373,7 @@
     "match": "plain",
     "inliers": 428,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3603bbdf157ebcb7afd08111da4c50bf350e7465b4932ccd9f5c197613b8e562",
@@ -381,7 +381,7 @@
     "match": "plain",
     "inliers": 61,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "cd912c21a7be7137628c1ffa64c3b91a7eb9c0e8098139c51c8a8d93cd7096f5",
@@ -389,7 +389,7 @@
     "match": "plain",
     "inliers": 398,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "0ed8a96c87714e8804c86a4f6e216d5b10aec57c39bfb4f754afde70024ec799",
@@ -397,7 +397,7 @@
     "match": "plain",
     "inliers": 419,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "aae27a08f4b02d4b3c117cfb2601c6231a51fd8a042696dc75a41633b4cdfebc",
@@ -405,7 +405,7 @@
     "match": "plain",
     "inliers": 321,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "296f574588472af0a085f317e22ddabbd441674a11abf1721be5c10be7a8ec8b",
@@ -413,7 +413,7 @@
     "match": "plain",
     "inliers": 406,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "19cdb932cd880802557c7a9b7269ec26ac6fa4cfb1c195f486aad24388309108",
@@ -421,7 +421,7 @@
     "match": "plain",
     "inliers": 353,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "4b7552c9cf50819da808379644dc4de147168488b0449c99be0d109ef183c093",
@@ -429,7 +429,7 @@
     "match": "plain",
     "inliers": 360,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "380ce952c18c5f7e8849e2214e36050f80f56c8d422b55c339ff139cd24057d3",
@@ -437,7 +437,7 @@
     "match": "plain",
     "inliers": 375,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "61e9ba2833d07028bb4903b4b0fb8566dbec5f56bd282ecc1c9cb7cf8a980ba8",
@@ -445,7 +445,7 @@
     "match": "plain",
     "inliers": 404,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "8a7f2c37c37a433ca95c3dace0a78d00a20cf885f8ba551aa56c9b24644368b9",
@@ -453,7 +453,7 @@
     "match": "plain",
     "inliers": 385,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "867c00725bfce0bfb334bc4623bc80b05c4f4d9a3b409736732debcfd6671080",
@@ -461,7 +461,7 @@
     "match": "plain",
     "inliers": 411,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "735b3244e1e9e6bc3d950f6b7e306523b55d77c5325811309ddaa331460a5593",
@@ -469,7 +469,7 @@
     "match": "plain",
     "inliers": 39,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "cdfe4650cc8e3fd78800ac649472796b6e8bc9f8ce36b5d7e7e8342d9e02b0b7",
@@ -477,7 +477,7 @@
     "match": "plain",
     "inliers": 280,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "26625b192baf5034301d09f4a3f2f4044ffd5607103899d0e998a9090a34b68a",
@@ -485,7 +485,7 @@
     "match": "plain",
     "inliers": 408,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3603bbdf157ebcb7afd08111da4c50bf350e7465b4932ccd9f5c197613b8e562",
@@ -493,7 +493,7 @@
     "match": "plain",
     "inliers": 77,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "7f96907dad89db2b46d0303141e8aa8ee9a36244690c2cf5f948b5722ab47b6d",
@@ -501,7 +501,7 @@
     "match": "plain",
     "inliers": 81,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "a0bbfadcbb208a6f8a1581cc11c9067a1691ccf7cbdbfe8d97daf29816021f01",
@@ -509,7 +509,7 @@
     "match": "plain",
     "inliers": 31,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "5d87ec5d02394dbf68009d8a469b7c7337ba0014428d8c353381487a8f55e3cf",
@@ -517,7 +517,7 @@
     "match": "plain",
     "inliers": 282,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "e5effe2c1611538f24d3467c2435bd91f3d56e4e85071bd2141d91d258095f96",
@@ -525,7 +525,7 @@
     "match": "plain",
     "inliers": 107,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "098eea958d60e9a770b482c130f4a5060c5c9b3644c3205493f075e29f8006bb",
@@ -533,7 +533,7 @@
     "match": "plain",
     "inliers": 122,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "518300cd04f11d0a58f9f4b60651eae5b4ae3ba066a2abb27e242920cd977c82",
@@ -541,7 +541,7 @@
     "match": "plain",
     "inliers": 404,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "a2b0cfdba834ebffbdc154aeacdbb6848bf4e20700cf02262e86156ef633e4df",
@@ -549,7 +549,7 @@
     "match": "plain",
     "inliers": 28,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "ab891886697796d9edb1efd40ab9767e5aed3c838555e28acb8d094e79958e7a",
@@ -557,7 +557,7 @@
     "match": "mirrored",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "be89a5f130536973046c9f880f28a2dfdf6d138d5586588baf76a2c09af54921",
@@ -565,7 +565,7 @@
     "match": "plain",
     "inliers": 56,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "fbb06385b449c385acd7bc9551102d801fe41e9c90a6660613b3a083fa048a0b",
@@ -573,7 +573,7 @@
     "match": "plain",
     "inliers": 42,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "034084be4bb3becb0af0eecf6c9f558beb4cbc464b10597237f8fc6387fca710",
@@ -581,7 +581,7 @@
     "match": "plain",
     "inliers": 85,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "27768dea9ae20c56d3c2dbcf69ab4a1a750b630457b57c8b4cee3688fefa7419",
@@ -589,7 +589,7 @@
     "match": "mirrored",
     "inliers": 54,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "7a6b07fce03aac34d71dc0e4cd80b52e238bcd615977db03961775b1baf8b1cc",
@@ -597,7 +597,7 @@
     "match": "plain",
     "inliers": 48,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "b6f1c1f7f3a76b04fe69f0ecba4f50fd7293c1b34e096b7f3d3f8053f3d2e9bd",
@@ -605,7 +605,7 @@
     "match": "mirrored",
     "inliers": 27,
     "same_art": true,
-    "class": "art"
+    "kind": "partner_ad"
   },
   {
     "sha256": "c972575521caa8411363bdd88ed55ba9c633fde47bbc266bc475168546bbf31b",
@@ -613,7 +613,7 @@
     "match": "mirrored",
     "inliers": 72,
     "same_art": true,
-    "class": "art"
+    "kind": "partner_ad"
   },
   {
     "sha256": "cae602d49675e38df19ce283871a62c734c3089a500c05ec2e5d15e11e94e8d4",
@@ -621,7 +621,7 @@
     "match": "mirrored",
     "inliers": 44,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "f3461dc50f071e23f0cadbcf02dac94d921d91fcd9e68f0e360b34da710cf8f9",
@@ -629,7 +629,7 @@
     "match": "plain",
     "inliers": 363,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "8cc382fdcd15862db946b2ef6f91b6f804c266f5eb89b785ede9c7c23ed9f0d6",
@@ -637,7 +637,7 @@
     "match": "plain",
     "inliers": 413,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "0b8d55bf89287249b15a2338e457984bef1c3c763a4cc60660938418885dff1b",
@@ -645,7 +645,7 @@
     "match": "plain",
     "inliers": 71,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "c801ba320816eb06fe57dc94923cd92c105e026261ce45c0ef5a02360a4a78d8",
@@ -653,7 +653,7 @@
     "match": "plain",
     "inliers": 424,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "ee97232db92b08f8fb36eff4e68ac3be277fa4b43f09be5be23ea52ba299a36f",
@@ -661,7 +661,7 @@
     "match": "plain",
     "inliers": 294,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "098eea958d60e9a770b482c130f4a5060c5c9b3644c3205493f075e29f8006bb",
@@ -669,7 +669,7 @@
     "match": "plain",
     "inliers": 109,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "0bd93eb7e1c15b1fbd517b47dd5d83bbe93d1502a63bb20e2c226f4f6400ac5b",
@@ -677,7 +677,7 @@
     "match": "plain",
     "inliers": 83,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "2b5d6d203b42b7847e83c01e6c3250ef8df183fa3f2e8fd54428da1241fd026c",
@@ -685,7 +685,7 @@
     "match": "plain",
     "inliers": 226,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "436135053ad02f37c52098167546662d8410472d12aeb8d223c8c3088ed61028",
@@ -693,7 +693,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "refused"
+    "kind": "group_banner"
   },
   {
     "sha256": "55345065b846e71828b3072c5fecc120184c0031a969945780b91cec004a10b3",
@@ -701,7 +701,7 @@
     "match": "plain",
     "inliers": 94,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "875e66def19ade519b5531f74ad49e2e89c6a043572d858938834aa4662b46c2",
@@ -709,7 +709,7 @@
     "match": "plain",
     "inliers": 99,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "bd7b59f92116206fb08a9f5b831e8e301c89e9ca992b91efbc7008fca3120cf1",
@@ -717,7 +717,7 @@
     "match": "plain",
     "inliers": 362,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "d52a83b336de4e03a85229f62a6a11e61e072339db509d562dfa2d82ecb7cfe8",
@@ -725,7 +725,7 @@
     "match": "plain",
     "inliers": 21,
     "same_art": true,
-    "class": "refused"
+    "kind": "game_card"
   },
   {
     "sha256": "e88c563fb0dd188c68b3468992c94f3a92ee8e07644dd69ef6b93af3e8609475",
@@ -733,7 +733,7 @@
     "match": "plain",
     "inliers": 418,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "f6a79f4ad055ffa79a04817bc2cced416d4c43a67aaa9dee54654180c174b111",
@@ -741,7 +741,7 @@
     "match": "plain",
     "inliers": 77,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "a0bbfadcbb208a6f8a1581cc11c9067a1691ccf7cbdbfe8d97daf29816021f01",
@@ -749,7 +749,7 @@
     "match": "plain",
     "inliers": 34,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "b2eea466429f4585bba49edc13bbcb3d4793baf2e71af20b358b4884b736b416",
@@ -757,7 +757,7 @@
     "match": "plain",
     "inliers": 391,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3563f3061d8b93757c17a3435b35743a6a714f9612ac7514beb7c5a4f28be6d0",
@@ -765,7 +765,7 @@
     "match": "plain",
     "inliers": 28,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "7003ee50088778fb5fbb5eb767ea7a99bb7aaeea695c6f21d2c00bdd4a971002",
@@ -773,7 +773,7 @@
     "match": "plain",
     "inliers": 396,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "80712911d6749e43678c5937a7d8f98c3a74ce05fa55b93b44822d6582147c09",
@@ -781,7 +781,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "refused"
+    "kind": "group_banner"
   },
   {
     "sha256": "a0bbfadcbb208a6f8a1581cc11c9067a1691ccf7cbdbfe8d97daf29816021f01",
@@ -789,7 +789,7 @@
     "match": "plain",
     "inliers": 52,
     "same_art": true,
-    "class": "refused"
+    "kind": "group_banner"
   },
   {
     "sha256": "68e82cb083054f3904f275916c13da2a2dae49f1153d0c25beed8816fcfbab5d",
@@ -797,7 +797,7 @@
     "match": "plain",
     "inliers": 32,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "a2e818b44bfb3fd3694b2bb384d30e623c147d7c983e2380f26b1982964cf73e",
@@ -805,7 +805,7 @@
     "match": "plain",
     "inliers": 52,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "0bd93eb7e1c15b1fbd517b47dd5d83bbe93d1502a63bb20e2c226f4f6400ac5b",
@@ -813,7 +813,7 @@
     "match": "plain",
     "inliers": 36,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "2b5d6d203b42b7847e83c01e6c3250ef8df183fa3f2e8fd54428da1241fd026c",
@@ -821,7 +821,7 @@
     "match": "plain",
     "inliers": 143,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "538f14e9c837deedefec6ca8010664dcabd987b9bebdff75a8694e3108951512",
@@ -829,7 +829,7 @@
     "match": "plain",
     "inliers": 396,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "80d46408a4e134f863250fdc514865b2a79e2aa6d1aef4e430af28dd346a0ddc",
@@ -837,7 +837,7 @@
     "match": "plain",
     "inliers": 167,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "b736c1c724a226f08309d6d043ce08bffa73591522278c96a4a533a002779fcb",
@@ -845,7 +845,7 @@
     "match": "plain",
     "inliers": 23,
     "same_art": false,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "d77f7ea86223f8372938291eed33e43b1fd669be824b263030a558dc1b81cba3",
@@ -853,7 +853,7 @@
     "match": "plain",
     "inliers": 155,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "1d56df6ec4e67dea2b1072309e7cb1fd42c0278b176d9a50b7b949ce2689f2fd",
@@ -861,7 +861,7 @@
     "match": "plain",
     "inliers": 133,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "39612d37bc260e29bd2871c69863d93a70f4671411bdbb063e9c4100c3cff8a4",
@@ -869,7 +869,7 @@
     "match": "plain",
     "inliers": 438,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "59f77e5673d77c1a57980429cbab77669cc6082fdd27ca9202b42ab3078e8e8f",
@@ -877,7 +877,7 @@
     "match": "plain",
     "inliers": 407,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "79cb04e7f62bf2bf28c8a39df07d440fb1c0edbee18c4fe1df73bfd105343304",
@@ -885,7 +885,7 @@
     "match": "plain",
     "inliers": 217,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "1554a9a6611e4ea33c568a9bbe0e3124cc15e1e14dc4d5122d22e03182a06071",
@@ -893,7 +893,7 @@
     "match": "plain",
     "inliers": 419,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "22cb7da0bc6a337596de17c2b5bc2ec755de7b78d008ec8c6268ba5c74d9d864",
@@ -901,7 +901,7 @@
     "match": "plain",
     "inliers": 28,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "7d75f030d8ba3de41a2cb78d45931075e0a9966f2afd2d2bb814af54ed4882a7",
@@ -909,7 +909,7 @@
     "match": "plain",
     "inliers": 41,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "034084be4bb3becb0af0eecf6c9f558beb4cbc464b10597237f8fc6387fca710",
@@ -917,7 +917,7 @@
     "match": "plain",
     "inliers": 55,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "be804fd074338319a784fd6539c53c140260a4d9874f2a10de509eeb5342306b",
@@ -925,7 +925,7 @@
     "match": "plain",
     "inliers": 394,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "f6a79f4ad055ffa79a04817bc2cced416d4c43a67aaa9dee54654180c174b111",
@@ -933,7 +933,7 @@
     "match": "plain",
     "inliers": 81,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "fb738d31bb06ae2e582a1de3f1fe925b59b2ca1509ac0633f00a3945b136f23e",
@@ -941,7 +941,7 @@
     "match": "plain",
     "inliers": 72,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "a0bbfadcbb208a6f8a1581cc11c9067a1691ccf7cbdbfe8d97daf29816021f01",
@@ -949,7 +949,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "3ffe8eac300f3f9bede1cad36f7bc4bc3d3d65b5f3f6e938d07e03b11b978007",
@@ -957,7 +957,7 @@
     "match": "plain",
     "inliers": 414,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "cd42079e10bd79fcb930eec7b7200bb4e88e5c4c6e8dd45ae77786b52cdb2f84",
@@ -965,7 +965,7 @@
     "match": "plain",
     "inliers": 104,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "03333c71429396bf26c3598190ee819614aaf4ecc0e3a1cb4fba9acd639c1658",
@@ -973,7 +973,7 @@
     "match": "plain",
     "inliers": 60,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "2496032c405e0683c5c4bcef2ed2e5fff3da2d3ba55f87a4b8f9d40667b344d7",
@@ -981,7 +981,7 @@
     "match": "plain",
     "inliers": 84,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "3563f3061d8b93757c17a3435b35743a6a714f9612ac7514beb7c5a4f28be6d0",
@@ -989,7 +989,7 @@
     "match": "plain",
     "inliers": 34,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "cad487e926acc663186270c3f1ec2c1cc58f8dd5091154409af6a2d005ff0ddf",
@@ -997,7 +997,7 @@
     "match": "plain",
     "inliers": 90,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "d8b73a54e1339bdecb5ca62e94e7caa1a5fef90e42e2127ac44540a9c71bff60",
@@ -1005,7 +1005,7 @@
     "match": "plain",
     "inliers": 81,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "e8a9295aa79da6505d4e9a2647603fa7d35fb6cb52d303fde37302b29218af8e",
@@ -1013,7 +1013,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "4c331a965c85e2b4eafc795cd8fc271ec6fa8d7c3d05f2ddbc2787e51fcc0ab3",
@@ -1021,7 +1021,7 @@
     "match": "plain",
     "inliers": 410,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "9397f3d06400a81a7b671756e544bab795e59740e6657dcd9a6fedb1ac7c2297",
@@ -1029,7 +1029,7 @@
     "match": "plain",
     "inliers": 67,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "c23185469a33cbf7d00f969deba42186a8dfa7a879ee52a69285730a7528f36c",
@@ -1037,7 +1037,7 @@
     "match": "plain",
     "inliers": 92,
     "same_art": true,
-    "class": "art"
+    "kind": "game_card"
   },
   {
     "sha256": "bef01edf7aedaa3b34a01c886cb0b658a48d47e7695509c0721070596dcb0142",
@@ -1045,7 +1045,7 @@
     "match": "plain",
     "inliers": 114,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c687caeba0378bf5e8ab101228cf8fe09a270fc79abc0a393e93312937cab818",
@@ -1053,7 +1053,7 @@
     "match": "plain",
     "inliers": 66,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "641bd51d5f83d184d175ebf2306328d07ec3f88404790488caa4d691e333f706",
@@ -1061,7 +1061,7 @@
     "match": "plain",
     "inliers": 29,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "8d250ad7b215bb10770909d4388b0693db9f08a8249c28d43b23860586b87907",
@@ -1069,7 +1069,7 @@
     "match": "plain",
     "inliers": 462,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c55d229fbd8daf3d94e27239544a7f0c2f441ec7909f902379cfeac0cb9a4d6d",
@@ -1077,7 +1077,7 @@
     "match": "plain",
     "inliers": 52,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "417ae960294f19f186dfa765b60cc121f80397277c9f2202966ca1ecaee7f807",
@@ -1085,7 +1085,7 @@
     "match": "plain",
     "inliers": 229,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "66c8c92f5a9f287f59cb08a8f09d9c1426df53ea85a6de601addc172a5944538",
@@ -1093,7 +1093,7 @@
     "match": "plain",
     "inliers": 32,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "3e571fbf51c9bbdae58d93f924ef175efacb52cbb557ea3b6b2828f52edbc433",
@@ -1101,7 +1101,7 @@
     "match": "plain",
     "inliers": 425,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "66c8c92f5a9f287f59cb08a8f09d9c1426df53ea85a6de601addc172a5944538",
@@ -1109,7 +1109,7 @@
     "match": "plain",
     "inliers": 56,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "43cdb8fb13607c5acb3686a484127ddf8e796fe1d47acc94c1ae3236e24fd412",
@@ -1117,7 +1117,7 @@
     "match": "plain",
     "inliers": 147,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "83b65129c32fe41cdb744f6073a07ac5816ad79421135ee325b5ad9d0017162b",
@@ -1125,7 +1125,7 @@
     "match": "plain",
     "inliers": 72,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "aafab55d2795890baae62669ada01b7d43be8f6b29e48c9d8e23fd4eed7af982",
@@ -1133,7 +1133,7 @@
     "match": "plain",
     "inliers": 367,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "01b242aa143d02d925ce658e98f52684ff2187475eccd5517f2d9255cc995689",
@@ -1141,7 +1141,7 @@
     "match": "plain",
     "inliers": 142,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "2ae469472d1e5fa36fc47984db740eb36f005632d00b00b900e1ea61c455855e",
@@ -1149,7 +1149,7 @@
     "match": "plain",
     "inliers": 354,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "71dd7b59d9813675709cc56fdfeccd7b13b7ef672407c1b5a350707328c9817e",
@@ -1157,7 +1157,7 @@
     "match": "plain",
     "inliers": 412,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "93cddbd1855d2664d73197a9ed815217b6bc88d00fd0b27968caefcaa6466c53",
@@ -1165,7 +1165,7 @@
     "match": "plain",
     "inliers": 413,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "b4a623852e4ea513448caaa2a6c13b9610f30d5a6b620a66fcd582bbfa06fb7e",
@@ -1173,7 +1173,7 @@
     "match": "plain",
     "inliers": 42,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "71dd7b59d9813675709cc56fdfeccd7b13b7ef672407c1b5a350707328c9817e",
@@ -1181,7 +1181,7 @@
     "match": "plain",
     "inliers": 412,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "93cddbd1855d2664d73197a9ed815217b6bc88d00fd0b27968caefcaa6466c53",
@@ -1189,7 +1189,7 @@
     "match": "plain",
     "inliers": 413,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "b4a623852e4ea513448caaa2a6c13b9610f30d5a6b620a66fcd582bbfa06fb7e",
@@ -1197,7 +1197,7 @@
     "match": "plain",
     "inliers": 42,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "708cb108b027b73a332b3be2ba34bb183440b28ab69f60be6e6015fdcfb71384",
@@ -1205,7 +1205,7 @@
     "match": "plain",
     "inliers": 47,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "aa6ebd1457fc26d6966c6aca43fb81aca1a3e4404bf16b27387e815fb991ce9d",
@@ -1213,7 +1213,7 @@
     "match": "plain",
     "inliers": 89,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "e403e9e645223b3914144b71bc081d980d17a077f21138219614100fd70467a7",
@@ -1221,7 +1221,7 @@
     "match": "plain",
     "inliers": 431,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "bbee5c8267e9414f11e22bf5a964075c93fecd31f9874009aed7a437e3c156f8",
@@ -1229,7 +1229,7 @@
     "match": "plain",
     "inliers": 92,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "c55d229fbd8daf3d94e27239544a7f0c2f441ec7909f902379cfeac0cb9a4d6d",
@@ -1237,7 +1237,7 @@
     "match": "plain",
     "inliers": 21,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "78ea12b7e8c6e2c1808acd7a908d3d71c548869d65cc78b789778a97f9c8bd06",
@@ -1245,7 +1245,7 @@
     "match": "plain",
     "inliers": 39,
     "same_art": true,
-    "class": "refused"
+    "kind": "partner_ad"
   },
   {
     "sha256": "7ba6e7438c46c265bc1c410eb8573a39f66babe1db6c6e70140fd7594b7fcf71",
@@ -1253,7 +1253,7 @@
     "match": "plain",
     "inliers": 257,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "b890ad3ef5562c2362318115b2682514221b2c25d53fae1bf1caaa4e131bcbe2",
@@ -1261,7 +1261,7 @@
     "match": "plain",
     "inliers": 33,
     "same_art": true,
-    "class": "art"
+    "kind": "partner_ad"
   },
   {
     "sha256": "c8a857705073c01aa5338b3be081c562ec74438900e51c634c36da3530c83774",
@@ -1269,7 +1269,7 @@
     "match": "plain",
     "inliers": 443,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "2b9350022c52b796bb8ae7d3a89cddb07a20a4adc31e2c624077d83c36748432",
@@ -1277,7 +1277,7 @@
     "match": "plain",
     "inliers": 25,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "2b9350022c52b796bb8ae7d3a89cddb07a20a4adc31e2c624077d83c36748432",
@@ -1285,7 +1285,7 @@
     "match": "plain",
     "inliers": 26,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "8926d25caf5b622f5567f77ae3b9bc8626ab14da7ec6eb66a396e3cb9014c9f8",
@@ -1293,7 +1293,7 @@
     "match": "plain",
     "inliers": 466,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c5e838b3e2bc345ae169a2b6934d0644bcab030f8c24b6defde49f2fefc38f77",
@@ -1301,7 +1301,7 @@
     "match": "plain",
     "inliers": 45,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "5ab3b363089ca80a5db993ffc72cab17666b8d72ab36952629cb19885dfad7b2",
@@ -1309,7 +1309,7 @@
     "match": "plain",
     "inliers": 411,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7d27ed7f5f6982dfcf4f43f384fbbf69e1b34472788de7d784657c362ee500a5",
@@ -1317,7 +1317,7 @@
     "match": "plain",
     "inliers": 57,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "2254812162b8969228bca6099b534467f85c2c8d097937d6bc05846af673b05e",
@@ -1325,7 +1325,7 @@
     "match": "plain",
     "inliers": 53,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "4bf54be928c92fb6df63d022f2cf58ba6d26081d37f5d1fd679dc96a3d70481d",
@@ -1333,7 +1333,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "6cca8a0a2e3033992aba9fb52b63ab0be8a7d46c7144fc0b548f93e061951ff2",
@@ -1341,7 +1341,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "f4e9e3f3f58e70d28bb332a7313e762e8a7d68a561f19bd0d7495e9ce19fb1d6",
@@ -1349,7 +1349,7 @@
     "match": "plain",
     "inliers": 50,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "4bf54be928c92fb6df63d022f2cf58ba6d26081d37f5d1fd679dc96a3d70481d",
@@ -1357,7 +1357,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "6cca8a0a2e3033992aba9fb52b63ab0be8a7d46c7144fc0b548f93e061951ff2",
@@ -1365,7 +1365,7 @@
     "match": "plain",
     "inliers": 27,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "f4e9e3f3f58e70d28bb332a7313e762e8a7d68a561f19bd0d7495e9ce19fb1d6",
@@ -1373,7 +1373,7 @@
     "match": "plain",
     "inliers": 46,
     "same_art": true,
-    "class": "art"
+    "kind": "concept_sheet"
   },
   {
     "sha256": "47c7ebe26f6d6fccf4f95421f17a6d46336d2d9a549b1f1f6eacef6186f785f8",
@@ -1381,7 +1381,7 @@
     "match": "plain",
     "inliers": 40,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "35cc9be0927493b22f721db48e388cbca9ccff5c85f4ade7b491cb8ec654f386",
@@ -1389,7 +1389,7 @@
     "match": "plain",
     "inliers": 389,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "03f7d3589429902f50a88cca8bf76d1ef4e308d7fe96c454b41bd26872cd74b3",
@@ -1397,7 +1397,7 @@
     "match": "plain",
     "inliers": 115,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "d0c844eee2ce3dfa9a1960319cb71d34e9e7b1e3213b3bfb945bbeac8a8738bf",
@@ -1405,7 +1405,7 @@
     "match": "plain",
     "inliers": 288,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c6a018b8e985adaaa0988e78f367a8209e157d9b0b69a9b20d002ebf22ae6828",
@@ -1413,7 +1413,7 @@
     "match": "plain",
     "inliers": 144,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "2254812162b8969228bca6099b534467f85c2c8d097937d6bc05846af673b05e",
@@ -1421,7 +1421,7 @@
     "match": "plain",
     "inliers": 55,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "9880ff1d2d642283c1515234733c82fc8fd102c33e6fea616a1bed6c66bc4ed2",
@@ -1429,7 +1429,7 @@
     "match": "plain",
     "inliers": 379,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c55d229fbd8daf3d94e27239544a7f0c2f441ec7909f902379cfeac0cb9a4d6d",
@@ -1437,7 +1437,7 @@
     "match": "plain",
     "inliers": 108,
     "same_art": true,
-    "class": "refused"
+    "kind": "product"
   },
   {
     "sha256": "cb2fa78adb7b19c230f96aae683832a28a3f2178fe5b61205725ae9540c56a86",
@@ -1445,7 +1445,7 @@
     "match": "mirrored",
     "inliers": 177,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "47c7ebe26f6d6fccf4f95421f17a6d46336d2d9a549b1f1f6eacef6186f785f8",
@@ -1453,7 +1453,7 @@
     "match": "plain",
     "inliers": 59,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "cb2fa78adb7b19c230f96aae683832a28a3f2178fe5b61205725ae9540c56a86",
@@ -1461,7 +1461,7 @@
     "match": "plain",
     "inliers": 215,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "01706463ff8d0c2c39c6bbae3485ff32c8600f8d840400245ced8e1b7694be6b",
@@ -1469,7 +1469,7 @@
     "match": "plain",
     "inliers": 86,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "43506c09cd7cb28820e742c88c7a077af2d38a6516af8ed5d1efdd42824c0a2e",
@@ -1477,7 +1477,7 @@
     "match": "plain",
     "inliers": 422,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7fd7788c45678322551da87e7cb628da0bf2de48adf99e31a27dd1b214663a9c",
@@ -1485,7 +1485,7 @@
     "match": "plain",
     "inliers": 27,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "903e7c62aa0c3c1c0009c821111a2e7f2eb1453cb9d746d23023713b268feb86",
@@ -1493,7 +1493,7 @@
     "match": "book",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "b8720f96c665f96d8c8996f1060d2c2999539bf0be10d00e73c8c1ed97daef82",
@@ -1501,7 +1501,7 @@
     "match": "book",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "903e7c62aa0c3c1c0009c821111a2e7f2eb1453cb9d746d23023713b268feb86",
@@ -1509,7 +1509,7 @@
     "match": "mirrored",
     "inliers": 35,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "b8720f96c665f96d8c8996f1060d2c2999539bf0be10d00e73c8c1ed97daef82",
@@ -1517,7 +1517,7 @@
     "match": "mirrored",
     "inliers": 32,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "35ce3e96b4581c67cfbf758678963a91a6ab365b165cad21b8f3d7f80d8831b2",
@@ -1525,7 +1525,7 @@
     "match": "plain",
     "inliers": 386,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3afc53e850172def36b1a9af9c9851b458dc40c649eef0a586dd37d67f760024",
@@ -1533,7 +1533,7 @@
     "match": "plain",
     "inliers": 393,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "ca0952b3da1bb6f2d0da32bfa77f9a9b77326be36a8174cd473c53b6b13bbf2c",
@@ -1541,7 +1541,7 @@
     "match": "plain",
     "inliers": 166,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "4a99b467e3092739617a4a6b7dde3ee2017d8ac127540c9aedf12ab317abe86f",
@@ -1549,7 +1549,7 @@
     "match": "plain",
     "inliers": 271,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "4a99b467e3092739617a4a6b7dde3ee2017d8ac127540c9aedf12ab317abe86f",
@@ -1557,7 +1557,7 @@
     "match": "plain",
     "inliers": 129,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "bb692e25c79dc2407c658e9d8b69c6ac1b8369a85b7c608a3961aeb4d65bb4f2",
@@ -1565,7 +1565,7 @@
     "match": "plain",
     "inliers": 409,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "4a99b467e3092739617a4a6b7dde3ee2017d8ac127540c9aedf12ab317abe86f",
@@ -1573,7 +1573,7 @@
     "match": "plain",
     "inliers": 143,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "4a99b467e3092739617a4a6b7dde3ee2017d8ac127540c9aedf12ab317abe86f",
@@ -1581,7 +1581,7 @@
     "match": "plain",
     "inliers": 124,
     "same_art": true,
-    "class": "art"
+    "kind": "group_banner"
   },
   {
     "sha256": "35baeb2897f4f3b0aff0dd59f86a6b26aadd81d230eb4c88ce8216fe94ceb5e1",
@@ -1589,7 +1589,7 @@
     "match": "plain",
     "inliers": 427,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "67d4690368dc81cb4e47f7b91895ff70ea0987ca8249a71432a44445eb47708f",
@@ -1597,7 +1597,7 @@
     "match": "plain",
     "inliers": 36,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "47c7ebe26f6d6fccf4f95421f17a6d46336d2d9a549b1f1f6eacef6186f785f8",
@@ -1605,7 +1605,7 @@
     "match": "plain",
     "inliers": 47,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "aa6ebd1457fc26d6966c6aca43fb81aca1a3e4404bf16b27387e815fb991ce9d",
@@ -1613,7 +1613,7 @@
     "match": "mirrored",
     "inliers": 106,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "1a23c3971ba97b9bf8bbb2ca87b57ecb186c4fab257e326343cf907a34b2a8f5",
@@ -1621,7 +1621,7 @@
     "match": "plain",
     "inliers": 204,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "48a0fac02d0852281b5c57452f7f666226403b536d26cad3009e7e2c13620cde",
@@ -1629,7 +1629,7 @@
     "match": "plain",
     "inliers": 194,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "90273f10c0e87c2e286c2303da62869b13bfb94e06bf3a4993690d08458b99fc",
@@ -1637,7 +1637,7 @@
     "match": "mirrored",
     "inliers": 51,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "73a625c6e872aece20353cb19d9e2d48a15f455319c287b49362a9b9fc7b8b69",
@@ -1645,7 +1645,7 @@
     "match": "plain",
     "inliers": 120,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "ab9fd7a988a6843f3bba138c106cedb21ea59354e36ad0df64e6e605ac7924a5",
@@ -1653,7 +1653,7 @@
     "match": "plain",
     "inliers": 23,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "d8b73a54e1339bdecb5ca62e94e7caa1a5fef90e42e2127ac44540a9c71bff60",
@@ -1661,7 +1661,7 @@
     "match": "plain",
     "inliers": 161,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "631e6165774370d4e297c1b0ac55ec4ca7859780eea4f9728bf25e8690fcca0e",
@@ -1669,7 +1669,7 @@
     "match": "plain",
     "inliers": 419,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "1776553ae8bcaf57f0aea80430d20fc93d743abb40522c7913a2b81f5a599d38",
@@ -1677,7 +1677,7 @@
     "match": "plain",
     "inliers": 250,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "e929f0943d6544a8cf1d2351d29117f7cd3edcb8d176d350a535ea1de9718a78",
@@ -1685,7 +1685,7 @@
     "match": "plain",
     "inliers": 100,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "30b40e228764cbce4afdea9e4ff323738745ef82f3ca3c0ef0fe1a5b24802586",
@@ -1693,7 +1693,7 @@
     "match": "plain",
     "inliers": 449,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "22940c34770e0213b18c90ebeb7fcb846fc9daa2964e8426a111748dc60b50ba",
@@ -1701,7 +1701,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "b707eee8a7cf62d1d230813c3ddf5c8839946a7ce9b6d55b165b6d5b5874ff89",
@@ -1709,7 +1709,7 @@
     "match": "plain",
     "inliers": 26,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "22940c34770e0213b18c90ebeb7fcb846fc9daa2964e8426a111748dc60b50ba",
@@ -1717,7 +1717,7 @@
     "match": "plain",
     "inliers": 32,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "b707eee8a7cf62d1d230813c3ddf5c8839946a7ce9b6d55b165b6d5b5874ff89",
@@ -1725,7 +1725,7 @@
     "match": "plain",
     "inliers": 41,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "2b9350022c52b796bb8ae7d3a89cddb07a20a4adc31e2c624077d83c36748432",
@@ -1733,7 +1733,7 @@
     "match": "plain",
     "inliers": 102,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "2b9350022c52b796bb8ae7d3a89cddb07a20a4adc31e2c624077d83c36748432",
@@ -1741,7 +1741,7 @@
     "match": "plain",
     "inliers": 111,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "247e817f2bdfcca4961d6654fdf7397f7db63e351320e9aa6fcf49f029459607",
@@ -1749,7 +1749,7 @@
     "match": "plain",
     "inliers": 328,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "6ca285b72271c7e6264f3743914debc73ec0852d47de13d72eda44b513862b2f",
@@ -1757,7 +1757,7 @@
     "match": "plain",
     "inliers": 314,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "4ecfb6cbcea0ac7621d482766edc782435b854b03382ea87958cdcc9fd4ab1f9",
@@ -1765,7 +1765,7 @@
     "match": "plain",
     "inliers": 386,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3177403db4a3e5ea4d37af557170c818c73283a0a740c2a38a4de435ea124027",
@@ -1773,7 +1773,7 @@
     "match": "plain",
     "inliers": 343,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "1eda7e0a3702cdfd49a3c3ea56398f1737e939ff784424c8fd22c1da2ea37f62",
@@ -1781,7 +1781,7 @@
     "match": "plain",
     "inliers": 37,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "429870f1463489578d57d9ded92a2e247bdeee75d2f665f6b0c935f7563bcbf3",
@@ -1789,7 +1789,7 @@
     "match": "plain",
     "inliers": 366,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c590687e0bd336dc5de2063237e15de74f10247161f9774de50e826ddd565f24",
@@ -1797,7 +1797,7 @@
     "match": "plain",
     "inliers": 51,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "67d4690368dc81cb4e47f7b91895ff70ea0987ca8249a71432a44445eb47708f",
@@ -1805,7 +1805,7 @@
     "match": "plain",
     "inliers": 45,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "bbba6947af6243e52ba1db3ed1aae1566f925ce49a88232724bc64f39a5c2403",
@@ -1813,7 +1813,7 @@
     "match": "plain",
     "inliers": 130,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "50b9264bb2c7f708fc21e1ab4d10d0ab8c7839fc7051faf87b0b66f8e9c55e18",
@@ -1821,7 +1821,7 @@
     "match": "plain",
     "inliers": 288,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "1e4cc771efb255011a06eedac67c15ec9f07c6313b5ece27932a14b8aa3c754f",
@@ -1829,7 +1829,7 @@
     "match": "plain",
     "inliers": 356,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "aa6ebd1457fc26d6966c6aca43fb81aca1a3e4404bf16b27387e815fb991ce9d",
@@ -1837,7 +1837,7 @@
     "match": "plain",
     "inliers": 72,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "d73c4658c5587db6f62a20c4aba971baead0c15a71d287e9904c32ff778e73b7",
@@ -1845,7 +1845,7 @@
     "match": "plain",
     "inliers": 420,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c777e4d49a843d4ef68d20b7487a27a8acfce1b59b23c04d1455e49bb2df98f4",
@@ -1853,7 +1853,7 @@
     "match": "plain",
     "inliers": 117,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "139462dc190130757a7f087071705f3c19249d1c9527416b5c48982fcc888411",
@@ -1861,7 +1861,7 @@
     "match": "plain",
     "inliers": 359,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "139462dc190130757a7f087071705f3c19249d1c9527416b5c48982fcc888411",
@@ -1869,7 +1869,7 @@
     "match": "plain",
     "inliers": 433,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "72fcbd6ecd8879be61babd178924bda039540343d269f9b880cb68d6a3080e60",
@@ -1877,7 +1877,7 @@
     "match": "plain",
     "inliers": 286,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "1ad645a3f15b822bdf3f12a5108b1ef747bd67d3bb95836adb354f16c474fdf0",
@@ -1885,7 +1885,7 @@
     "match": "plain",
     "inliers": 430,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "81b853ea2abf3e76c9c3e19e9ffc953c05a167bc05c0da13159c47c0b1ce0363",
@@ -1893,7 +1893,7 @@
     "match": "plain",
     "inliers": 245,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "a9ac1ef8dfbbf01ab54c6db1174528c8df89e07162a2b6c7978d653686d4fde9",
@@ -1901,7 +1901,7 @@
     "match": "plain",
     "inliers": 94,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "2340aae2d2c013305cf0347365e2f5390844e9aab1e8469802bd08e9e4366783",
@@ -1909,7 +1909,7 @@
     "match": "plain",
     "inliers": 191,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "a525e4c1b035a76254bca70eb7710f195b68fd872b50ea3afa4d0b5714a535ab",
@@ -1917,7 +1917,7 @@
     "match": "plain",
     "inliers": 55,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "e9b46831340fcd5a1b5bf0a5d393d190f4a7f70fd2a68e6a6548588315243097",
@@ -1925,7 +1925,7 @@
     "match": "plain",
     "inliers": 438,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "2340aae2d2c013305cf0347365e2f5390844e9aab1e8469802bd08e9e4366783",
@@ -1933,7 +1933,7 @@
     "match": "plain",
     "inliers": 84,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "a525e4c1b035a76254bca70eb7710f195b68fd872b50ea3afa4d0b5714a535ab",
@@ -1941,7 +1941,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "e9b46831340fcd5a1b5bf0a5d393d190f4a7f70fd2a68e6a6548588315243097",
@@ -1949,7 +1949,7 @@
     "match": "plain",
     "inliers": 272,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "d188391717f98f61b30a9d0277df2f8726f96e96921f6f15786ce0d6869e2fc3",
@@ -1957,7 +1957,7 @@
     "match": "plain",
     "inliers": 302,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "aa26690ddf6562eb3116337f414ed41992f44fade6813ac93152afe8731c6382",
@@ -1965,7 +1965,7 @@
     "match": "plain",
     "inliers": 375,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "6d28e8110d15f55921788370d1afc8474bbb4605092b128cb004f65317991fbc",
@@ -1973,7 +1973,7 @@
     "match": "plain",
     "inliers": 285,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "6d28e8110d15f55921788370d1afc8474bbb4605092b128cb004f65317991fbc",
@@ -1981,7 +1981,7 @@
     "match": "plain",
     "inliers": 320,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "25e5fecd57cd14e15105e7ae223ec6756ab8898e9f021f297e0d5125c05e8c9c",
@@ -1989,7 +1989,7 @@
     "match": "plain",
     "inliers": 422,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "0d40143f24bf4f7a02f0e05e139b92511486b3356cb4e6927daeeec56844450a",
@@ -1997,7 +1997,7 @@
     "match": "plain",
     "inliers": 351,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "39ed552b5d32d5c94aa4514a71fe4a2abd9a5cb9d6ee1a5c0816c8a7a3cab751",
@@ -2005,7 +2005,7 @@
     "match": "plain",
     "inliers": 356,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "77196594c7f18ed0d3324d9fa31b36015c6ebc96720b4efabf75fe6d4fe41963",
@@ -2013,7 +2013,7 @@
     "match": "plain",
     "inliers": 373,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "77196594c7f18ed0d3324d9fa31b36015c6ebc96720b4efabf75fe6d4fe41963",
@@ -2021,7 +2021,7 @@
     "match": "plain",
     "inliers": 389,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "5f641f30b09a54f780f142dbaced040023f562fbd21a4563244b009571b5b6df",
@@ -2029,7 +2029,7 @@
     "match": "plain",
     "inliers": 356,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "95680d6860b269fa39b3f3ca085e08bd52f49888e1c2e999bf5937c1a8219cfc",
@@ -2037,7 +2037,7 @@
     "match": "plain",
     "inliers": 381,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "04ca6bfc2ebd27b5de7a6d0b8651db734e7352fac573d88c944285aa768a4c38",
@@ -2045,7 +2045,7 @@
     "match": "plain",
     "inliers": 359,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "bef376d52ad723d61fde6e34eb273b2a3632ebd1f17bba4efb6bfef5ebe33f37",
@@ -2053,7 +2053,7 @@
     "match": "plain",
     "inliers": 122,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "5a122c29e964d7fc883cff4f60a48d070f5879576c7923a3c76e9d48f01b18dd",
@@ -2061,7 +2061,7 @@
     "match": "mirrored",
     "inliers": 194,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "63f64a4fa329f7d4f060014f44c5b1ad810070751f702380c5dd8ab972678271",
@@ -2069,7 +2069,7 @@
     "match": "plain",
     "inliers": 405,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7ec18378aa132a746d249a76afa4411f5523f08b668f99e444228eae94e5915d",
@@ -2077,7 +2077,7 @@
     "match": "plain",
     "inliers": 152,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "903e7c62aa0c3c1c0009c821111a2e7f2eb1453cb9d746d23023713b268feb86",
@@ -2085,7 +2085,7 @@
     "match": "plain",
     "inliers": 23,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "b8720f96c665f96d8c8996f1060d2c2999539bf0be10d00e73c8c1ed97daef82",
@@ -2093,7 +2093,7 @@
     "match": "plain",
     "inliers": 24,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "d2c4eac0f0cde5dbc3fd72427dc466c54697436aa79943ad7ea68c6a8c8eb8aa",
@@ -2101,7 +2101,7 @@
     "match": "plain",
     "inliers": 82,
     "same_art": true,
-    "class": "art"
+    "kind": "partner_ad"
   },
   {
     "sha256": "880e3ccd68d25427bef0e81160c822a9c6b0c86c97ef866578e9a5a2ef2407cc",
@@ -2109,7 +2109,7 @@
     "match": "plain",
     "inliers": 274,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "082e8a2e0d0fd441af0505d39c8286c055c20dea4b9554d34c6d4706fe1709db",
@@ -2117,7 +2117,7 @@
     "match": "plain",
     "inliers": 379,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7f96907dad89db2b46d0303141e8aa8ee9a36244690c2cf5f948b5722ab47b6d",
@@ -2125,7 +2125,7 @@
     "match": "plain",
     "inliers": 66,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "5f641f30b09a54f780f142dbaced040023f562fbd21a4563244b009571b5b6df",
@@ -2133,7 +2133,7 @@
     "match": "plain",
     "inliers": 414,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "cdbd6bc21bc8b262f7f20b66ad5ac6c306989e249899c70bd54550d2c47a6634",
@@ -2141,7 +2141,7 @@
     "match": "plain",
     "inliers": 368,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "4efc22ef9a8df0b421a9c86956325c8e56f080f8ec0d6706541c380a2d488313",
@@ -2149,7 +2149,7 @@
     "match": "plain",
     "inliers": 439,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "f1432d8049eaa6f29f8c275ef1fd899da1241a434c9bd2d0121d534f0a721f3f",
@@ -2157,7 +2157,7 @@
     "match": "plain",
     "inliers": 322,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "568956e2964919d7f81985bd07aeade44a7cbd192155a72eee3ecc50ed88ce22",
@@ -2165,7 +2165,7 @@
     "match": "plain",
     "inliers": 117,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "503c5dab7b35340957e699d76ab3743ab5aab8a9a7241cebdeb1ef10feaac95a",
@@ -2173,7 +2173,7 @@
     "match": "mirrored",
     "inliers": 85,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "ce4ce46a2006d18c8c935219fafcaece59ec66c7f73b57911e8064167e6e0949",
@@ -2181,7 +2181,7 @@
     "match": "plain",
     "inliers": 353,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "903e7c62aa0c3c1c0009c821111a2e7f2eb1453cb9d746d23023713b268feb86",
@@ -2189,7 +2189,7 @@
     "match": "mirrored",
     "inliers": 34,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "b8720f96c665f96d8c8996f1060d2c2999539bf0be10d00e73c8c1ed97daef82",
@@ -2197,7 +2197,7 @@
     "match": "mirrored",
     "inliers": 33,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "2676ace63904f6a09c39fb1b74ac0ebb7f892701f23bd2e7d4e6e1b8224818bc",
@@ -2205,7 +2205,7 @@
     "match": "plain",
     "inliers": 89,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "cfb7593a3069539b61cb655dbf2bc76a9f4879c688a008c78e90f684cfea49d0",
@@ -2213,7 +2213,7 @@
     "match": "plain",
     "inliers": 407,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7d27ed7f5f6982dfcf4f43f384fbbf69e1b34472788de7d784657c362ee500a5",
@@ -2221,7 +2221,7 @@
     "match": "mirrored",
     "inliers": 90,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "7d27ed7f5f6982dfcf4f43f384fbbf69e1b34472788de7d784657c362ee500a5",
@@ -2229,7 +2229,7 @@
     "match": "mirrored",
     "inliers": 33,
     "same_art": false,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "8d250ad7b215bb10770909d4388b0693db9f08a8249c28d43b23860586b87907",
@@ -2237,7 +2237,7 @@
     "match": "plain",
     "inliers": 433,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "8926d25caf5b622f5567f77ae3b9bc8626ab14da7ec6eb66a396e3cb9014c9f8",
@@ -2245,7 +2245,7 @@
     "match": "plain",
     "inliers": 440,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "9880ff1d2d642283c1515234733c82fc8fd102c33e6fea616a1bed6c66bc4ed2",
@@ -2253,7 +2253,7 @@
     "match": "plain",
     "inliers": 369,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c77ebf273d45ec7a46972cbf7ec72efd4116f8ab2479c6e05dcf0988a9504c0a",
@@ -2261,7 +2261,7 @@
     "match": "plain",
     "inliers": 330,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "bbee5c8267e9414f11e22bf5a964075c93fecd31f9874009aed7a437e3c156f8",
@@ -2269,7 +2269,7 @@
     "match": "plain",
     "inliers": 158,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "7dc95d6f8a9a4d9038b67eed6e9b7dbb82519dab29164e1cc31493fa0b114068",
@@ -2277,7 +2277,7 @@
     "match": "plain",
     "inliers": 341,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "bb6a6a72a39bef092bd67b1a3a222e3ab95c2a31b692c78a2c89970e92f87fef",
@@ -2285,7 +2285,7 @@
     "match": "plain",
     "inliers": 435,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7d27ed7f5f6982dfcf4f43f384fbbf69e1b34472788de7d784657c362ee500a5",
@@ -2293,7 +2293,7 @@
     "match": "plain",
     "inliers": 118,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "9637bef5daf8dae05e042dc9ed919bece87431fa1b9cc66cdeed874b978520c5",
@@ -2301,7 +2301,7 @@
     "match": "plain",
     "inliers": 69,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "63dc4da19aa21a33de4417a001910716b75fbec9991f8ac786aa6ce1ab29f7e5",
@@ -2309,7 +2309,7 @@
     "match": "plain",
     "inliers": 193,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "5a9aa96634d236ce76e3dc8b609e8d2dec47827faedfb3a7b587cbb17fbcb519",
@@ -2317,7 +2317,7 @@
     "match": "plain",
     "inliers": 156,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "a8a2eb0f6a6a9cd75c33012e4c018c804f49614c55338e53702c0e1bda8e5771",
@@ -2325,7 +2325,7 @@
     "match": "mirrored",
     "inliers": 141,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "c65a9cc6fbd9001ed5e7b18b10352218b70fe597f9572e7436c800b1f6cffa41",
@@ -2333,7 +2333,7 @@
     "match": "plain",
     "inliers": 416,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "23d1388af9ebd2a22d7d17345ec942c62250eceabf43d0d4a16c3663986367ef",
@@ -2341,7 +2341,7 @@
     "match": "plain",
     "inliers": 40,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "3b2c70db71e9ac756a0fd1ea503ab8c389c6725269c5f9dc61655ed75d533ebf",
@@ -2349,7 +2349,7 @@
     "match": "plain",
     "inliers": 41,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "a0e9f40525dec3164edc0676fd8bbfae28af645664cc085f84bb21461eb832d5",
@@ -2357,7 +2357,7 @@
     "match": "plain",
     "inliers": 102,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "18b8b51a3ebfda1e5e35eda65af7747405617e473fd16695ab12521b581f5db3",
@@ -2365,7 +2365,7 @@
     "match": "plain",
     "inliers": 82,
     "same_art": true,
-    "class": "art"
+    "kind": "few_on_background"
   },
   {
     "sha256": "73a625c6e872aece20353cb19d9e2d48a15f455319c287b49362a9b9fc7b8b69",
@@ -2373,7 +2373,7 @@
     "match": "plain",
     "inliers": 117,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "ab9fd7a988a6843f3bba138c106cedb21ea59354e36ad0df64e6e605ac7924a5",
@@ -2381,7 +2381,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "photo"
+    "kind": "photo"
   },
   {
     "sha256": "d8b73a54e1339bdecb5ca62e94e7caa1a5fef90e42e2127ac44540a9c71bff60",
@@ -2389,7 +2389,7 @@
     "match": "plain",
     "inliers": 160,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "6cce93f03e94448d63427c045420cac20c089705210e140c88cd5caddcb39d1b",
@@ -2397,7 +2397,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "refused"
+    "kind": "cover"
   },
   {
     "sha256": "47f7c978930bf60dc6f73a7d3808c71430260b3d735e0194e193deb71b0cae38",
@@ -2405,7 +2405,7 @@
     "match": "plain",
     "inliers": 427,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "7d27ed7f5f6982dfcf4f43f384fbbf69e1b34472788de7d784657c362ee500a5",
@@ -2413,7 +2413,7 @@
     "match": "plain",
     "inliers": 151,
     "same_art": true,
-    "class": "art"
+    "kind": "lineup"
   },
   {
     "sha256": "903e7c62aa0c3c1c0009c821111a2e7f2eb1453cb9d746d23023713b268feb86",
@@ -2421,7 +2421,7 @@
     "match": "plain",
     "inliers": 43,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "b8720f96c665f96d8c8996f1060d2c2999539bf0be10d00e73c8c1ed97daef82",
@@ -2429,7 +2429,7 @@
     "match": "plain",
     "inliers": 37,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "022ac846156d342bedcfdebdd2d6e66512a664ead7cffaef1fe7814b0dba50cf",
@@ -2437,7 +2437,7 @@
     "match": "plain",
     "inliers": 22,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "d1768c8974de706e616fb0f699998728e89d748269d9f956943a4fb7d5c4781b",
@@ -2445,7 +2445,7 @@
     "match": "plain",
     "inliers": 62,
     "same_art": true,
-    "class": "art"
+    "kind": "one_on_background"
   },
   {
     "sha256": "26ea5ada476ae7832a4e60f061112a5087e12b7a537455ab11ecab0af588b8b3",
@@ -2453,7 +2453,7 @@
     "match": "plain",
     "inliers": 98,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "4673505c78ec510ae7b6c08ae1f1d15c00ac20deaddc94145908f085ecf2ecf5",
@@ -2461,7 +2461,7 @@
     "match": "plain",
     "inliers": 417,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "e94eb3958d03a5533a4c6ce7679af7605a0d6d4854e7809da6b3d37c725b1762",
@@ -2469,7 +2469,7 @@
     "match": "plain",
     "inliers": 98,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "b580a6b6f9277f0438b61c0caa86357236d5fc71e6bfa9e38cd219e7c58097b2",
@@ -2477,7 +2477,7 @@
     "match": "plain",
     "inliers": 41,
     "same_art": true,
-    "class": "art"
+    "kind": "cover"
   },
   {
     "sha256": "4d28b8334059c5d296fa86aee1fa4ec0f5e44678b3b358edbb8c6dfd45367cfd",
@@ -2485,7 +2485,7 @@
     "match": "plain",
     "inliers": 145,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "3674192027360e6462f06ac1a8f5dbbdae23542512e233a3b6b2e854945f67e0",
@@ -2493,7 +2493,7 @@
     "match": "plain",
     "inliers": 434,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "c77ebf273d45ec7a46972cbf7ec72efd4116f8ab2479c6e05dcf0988a9504c0a",
@@ -2501,7 +2501,7 @@
     "match": "plain",
     "inliers": 339,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "5a9aa96634d236ce76e3dc8b609e8d2dec47827faedfb3a7b587cbb17fbcb519",
@@ -2509,7 +2509,7 @@
     "match": "plain",
     "inliers": 155,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "f46cefc3b1ffe9e13d9b36fd0babd9e26f82ab96bfa5b52d5454d3eed798b269",
@@ -2517,7 +2517,7 @@
     "match": "mirrored",
     "inliers": 294,
     "same_art": true,
-    "class": "art"
+    "kind": "game_card"
   },
   {
     "sha256": "5a9aa96634d236ce76e3dc8b609e8d2dec47827faedfb3a7b587cbb17fbcb519",
@@ -2525,7 +2525,7 @@
     "match": "mirrored",
     "inliers": 98,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "4bfc569ec5ac8d2dcd485ce75c3ac15a6797c2ad2da44f56db3830fb40b294c8",
@@ -2533,7 +2533,7 @@
     "match": "mirrored",
     "inliers": 21,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "a6ccd3fa7bf67fc3b589462ee4bde6cbcd9b078d0d1734b602a2cad7e9dd79d1",
@@ -2541,7 +2541,7 @@
     "match": "plain",
     "inliers": 30,
     "same_art": true,
-    "class": "art"
+    "kind": "screenshot"
   },
   {
     "sha256": "4bfc569ec5ac8d2dcd485ce75c3ac15a6797c2ad2da44f56db3830fb40b294c8",
@@ -2549,7 +2549,7 @@
     "match": "plain",
     "inliers": 25,
     "same_art": true,
-    "class": "art"
+    "kind": "book_page"
   },
   {
     "sha256": "2496032c405e0683c5c4bcef2ed2e5fff3da2d3ba55f87a4b8f9d40667b344d7",
@@ -2557,7 +2557,7 @@
     "match": "plain",
     "inliers": 36,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "68e82cb083054f3904f275916c13da2a2dae49f1153d0c25beed8816fcfbab5d",
@@ -2565,7 +2565,7 @@
     "match": "plain",
     "inliers": 43,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "73a625c6e872aece20353cb19d9e2d48a15f455319c287b49362a9b9fc7b8b69",
@@ -2573,7 +2573,7 @@
     "match": "plain",
     "inliers": 23,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "cad487e926acc663186270c3f1ec2c1cc58f8dd5091154409af6a2d005ff0ddf",
@@ -2581,7 +2581,7 @@
     "match": "plain",
     "inliers": 41,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "d8b73a54e1339bdecb5ca62e94e7caa1a5fef90e42e2127ac44540a9c71bff60",
@@ -2589,7 +2589,7 @@
     "match": "plain",
     "inliers": 48,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   },
   {
     "sha256": "e8b8d4bd036f8f8e05b6e98b965fb28ffdb6b165e92f60f62b919a62425790b6",
@@ -2597,7 +2597,7 @@
     "match": "plain",
     "inliers": 330,
     "same_art": true,
-    "class": "art"
+    "kind": "alone"
   },
   {
     "sha256": "acaa8da6f64352216bbc04a070cfe4e846ef0fdaa85f45daaa8b111410ed256b",
@@ -2605,6 +2605,6 @@
     "match": "mirrored",
     "inliers": 20,
     "same_art": true,
-    "class": "art"
+    "kind": "product"
   }
 ]
