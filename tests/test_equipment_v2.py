@@ -17,7 +17,7 @@ from pfsrd2.equipment import (
     restructure_equipment_v2_pass,
 )
 from pfsrd2.schema import get_schema
-from universal.universal import edition_from_alternate_link
+from universal.universal import edition_from_alternate_link, edition_pass
 from universal.utils import (
     extract_modifier,
     extract_pfs_availability,
@@ -720,6 +720,22 @@ class TestRestructureEquipmentV2Pass:
         normalize_pfs_to_object(struct)
         pfs = get_schema("equipment.schema.json")["definitions"]["pfs"]
         jsonschema.validate(struct["pfs"], pfs)
+
+    @pytest.mark.parametrize("legacy", [True, False])
+    def test_the_legacy_content_heading_decides_the_edition(self, legacy):
+        heading = '<h3 class="title">Legacy Content</h3>' if legacy else ""
+        details = [
+            {
+                "type": "section",
+                "name": "__EQ_META:Standard:1__ Raft",
+                "text": f'{heading}<a aonid="77" game-obj="Vehicles">Raft</a><b>Source</b> Core',
+                "sections": [],
+            }
+        ]
+        struct = restructure_equipment_v2_pass(details, "vehicle")
+        sb, *rest = struct["sections"]  # restructure_pass lifts the stat block out first
+        assert "Legacy Content" not in sb["text"]
+        assert edition_pass(rest) == ("legacy" if legacy else "remastered")
 
     def test_missing_meta_prefix_asserts(self):
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]

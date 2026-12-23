@@ -664,7 +664,8 @@ def restructure_equipment_v2_pass(details, equipment_type):
     if image:
         text = str(text_soup)
 
-    # Remove Legacy Content h3 if present (converted to edition field, not a section)
+    # The Legacy Content h3 becomes an empty marker section for edition_pass,
+    # removed again once the edition is set
     legacy_h3 = text_soup.find("h3", class_="title", string=lambda s: s and "Legacy Content" in s)
     if legacy_h3:
         legacy_h3.decompose()
@@ -703,6 +704,8 @@ def restructure_equipment_v2_pass(details, equipment_type):
         "sections": [sb],
         "pfs": pfs,
     }
+    if legacy_h3:
+        top["sections"].append({"name": "Legacy Content", "type": "section", "sections": []})
 
     return top
 
@@ -774,6 +777,7 @@ def _equipment_struct(filename, options):
     # Determine edition (legacy vs remastered) BEFORE cleanup
     edition = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
     struct["edition"] = edition
+    struct["sections"] = [s for s in struct["sections"] if s.get("name") != "Legacy Content"]
     source_edition_override_pass(struct)
     game_id_pass(struct)
     license_pass(struct)
