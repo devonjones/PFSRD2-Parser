@@ -973,11 +973,13 @@ def _normalize_item_hitpoints(sb):
 ```python
 def parse_equipment(filename, options):
     # 1. Parse HTML to initial structure
-    details = parse_equipment_html(filename)
+    details = parse_universal(
+        filename, max_title=1, cssclass="main", pre_filters=[_content_filter_v2]
+    )
     struct = restructure_equipment_v2_pass(details, equipment_type)
 
     # 2. Count initial links (before any extraction)
-    initial_link_count = _count_links_in_html(details['text'], exclude_name=item_name)
+    initial_link_count = _count_links_in_html(details[0]['text'], exclude_name=item_name)
 
     # 3. Add aonid and game-obj
     aon_pass(struct, basename)
