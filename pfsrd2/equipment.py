@@ -552,12 +552,9 @@ def _remove_supplementary_sections(main):
 
 
 def _remove_empty_links(main):
-    """Remove empty <a> tags and PFS icon links (but keep PFS Note links)."""
+    """Remove empty <a> tags."""
     for a in main.find_all("a"):
         if not a.get_text(strip=True) and not a.find("img"):
-            a.decompose()
-    for a in main.find_all("a", href=lambda h: h and "PFS.aspx" in h):
-        if not a.get_text(strip=True):
             a.decompose()
 
 

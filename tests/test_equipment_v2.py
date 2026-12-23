@@ -441,18 +441,6 @@ class TestRemoveEmptyLinks:
         texts = [a.get_text(strip=True) for a in anchors]
         assert "Real" in texts
 
-    def test_removes_empty_pfs_links(self):
-        from pfsrd2.equipment import _remove_empty_links
-
-        html = '<div id="main"><a href="PFS.aspx"></a><a href="PFS.aspx">PFS Note</a></div>'
-        soup = BeautifulSoup(html, "html.parser")
-        main = soup.find(id="main")
-        _remove_empty_links(main)
-        anchors = main.find_all("a")
-        # Empty PFS link removed, PFS Note link kept
-        assert len(anchors) == 1
-        assert "PFS Note" in anchors[0].get_text()
-
 
 _NOTE = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br>'
 
