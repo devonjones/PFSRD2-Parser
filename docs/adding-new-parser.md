@@ -974,7 +974,7 @@ def _normalize_item_hitpoints(sb):
 def parse_equipment(filename, options):
     # 1. Parse HTML to initial structure
     details = parse_equipment_html(filename)
-    struct = restructure_equipment_pass(details, equipment_type)
+    struct = restructure_equipment_v2_pass(details, equipment_type)
 
     # 2. Count initial links (before any extraction)
     initial_link_count = _count_links_in_html(details['text'], exclude_name=item_name)

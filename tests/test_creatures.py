@@ -865,3 +865,19 @@ def test_pfs_from_the_icon_fits_the_schema(icon):
 def test_two_pfs_icons_fail(sections):
     with pytest.raises(AssertionError, match="More than one PFS icon"):
         _restructured(*sections)
+
+
+def test_a_pfs_note_joins_the_icon():
+    details = [
+        {"name": "Troll", "subname": "Creature 5", "type": "section", "sections": []},
+        {
+            "name": "S",
+            "type": "section",
+            "text": '<img alt="PFS Limited"/><u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
+            " Ask first.<br/><br/>Body.",
+            "sections": [],
+        },
+        {"name": "S", "type": "section", "text": "Body.", "sections": []},
+    ]
+    pfs = restructure_creature_pass(details, "creature", "legacy")["pfs"]
+    assert (pfs["availability"], pfs["note"]) == ("Limited", "Ask first.")

@@ -806,38 +806,6 @@ def _equipment_struct(filename, options):
     return struct
 
 
-def restructure_equipment_pass(details, equipment_type):
-    """
-    Build the standard structure from parsed HTML details.
-    """
-    name = details["name"]
-    text = details["text"]
-    level = details["level"]  # Level field (0 if not specified)
-    pfs = details["pfs"]  # PFS field (Standard, Limited, Restricted, or Not listed)
-
-    # Build stat block section
-    sb = {
-        "type": "stat_block",
-        "subtype": equipment_type,
-        "text": text,
-        "sections": [],
-        "level": level,  # Always include level
-    }
-    if "image" in details:
-        sb["image"] = details["image"]
-
-    # Build top-level structure
-    top = {
-        "name": name,
-        "type": equipment_type,
-        "sources": [],
-        "sections": [sb],
-        "pfs": pfs,  # Always include PFS
-    }
-
-    return top
-
-
 def find_stat_block(struct):
     """Find the stat_block section in the structure."""
     for s in struct.get("sections", []):
@@ -4094,7 +4062,7 @@ def _extract_description(bs, struct, debug=False):
     if desc_text and is_valid_description:
         sb["text"] = desc_text
     elif "text" in sb:
-        # No description found - remove raw HTML that was set by restructure_equipment_pass
+        # No description found - remove raw HTML that was set by restructure_equipment_v2_pass
         del sb["text"]
 
     # Store affliction if extracted
