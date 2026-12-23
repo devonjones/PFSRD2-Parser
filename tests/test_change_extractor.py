@@ -1686,18 +1686,28 @@ class TestCombatStatRiders:
             ("Increase AC by 1 and lower the creature's HP by 5.", -5),
             ("Increase AC by 1 and decrease its maximum HP by 5.", -5),
             ("Decrease AC by 1 and increase its HP by 5.", 5),
+            ("Decrease AC by 1 and raise its HP by 5.", 5),
         ):
             effects = _build_combat_stat_effects(text)
             by_target = {e["target"]: e for e in effects}
             assert by_target["$.defense.hitpoints[*].hp"]["value"] == hp, text
 
-    def test_hp_dice_or_fraction_is_not_a_flat_rider(self):
+    def test_hp_non_flat_amount_is_not_a_flat_rider(self):
         for text in (
             "Increase AC by 1 and its HP by 1d6.",
             "Increase AC by 1 and its HP by 1/10.",
+            "Increase AC by 1 and its HP by 10%.",
+            "Increase AC by 1 and its HP by 2.5.",
+            "Increase AC by 1 and its HP by 1,000.",
+            "Increase AC by 1 and its HP by 5 per level.",
+            "Increase AC by 1 and its HP by 2 times its level.",
         ):
             effects = _build_combat_stat_effects(text)
             assert not any("hitpoints" in e["target"] for e in effects), text
+
+    def test_rider_without_a_verb_fails(self):
+        with pytest.raises(AssertionError, match="rider without a sign verb"):
+            change_extractor._combat_stat_riders("its hp by 5", "x")
 
     def test_hit_points_spelling(self):
         effects = _build_combat_stat_effects("Increase its AC by 1 and its Hit Points by 10.")
