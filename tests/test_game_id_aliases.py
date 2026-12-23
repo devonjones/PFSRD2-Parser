@@ -5,7 +5,15 @@ import os
 
 import pytest
 
-from pfsrd2.corpus_aliases import corpus_aliases, generate, is_miss, merge, published, wave_books
+from pfsrd2.corpus_aliases import (
+    PERMANENT,
+    corpus_aliases,
+    generate,
+    is_miss,
+    merge,
+    published,
+    wave_books,
+)
 from universal.files import load_game_id_aliases, vanished_game_ids
 
 _AON = {3308: ("aon-id", "Heliocoprion")}
@@ -33,7 +41,7 @@ def test_an_unexplained_miss_fails():
 
 
 def test_an_entry_that_now_matches_fails_so_it_gets_removed():
-    with pytest.raises(AssertionError, match="now match AoN"):
+    with pytest.raises(AssertionError, match="no longer a miss"):
         corpus_aliases({}, [_entry("Helicoprion")], _AON)
 
 
@@ -110,12 +118,12 @@ _SETS = {
     "ids": {"aon"},
     "permanent": {"renamed"},
     "corpus_ids": {"corpus"},
-    "reprints": {("wolf", 1)},
+    "aon_name_levels": {("wolf", 1)},
 }
 
 
 def _miss(gid, level=1, entry=None, name="Wolf"):
-    return is_miss(gid, ("PZO1", name), level, entry, **_SETS)
+    return is_miss(gid, name, level, entry, **_SETS)
 
 
 def test_an_aon_id_or_a_permanent_alias_key_is_not_a_miss():
@@ -163,3 +171,49 @@ def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
     (tmp_path / "data" / "monsters").mkdir(parents=True)
     with pytest.raises(RuntimeError, match=r"^PZO1: FileNotFoundError: .*no_such_source\.json"):
         generate(str(tmp_path), str(tmp_path / "data"), {"entries": []}, [])
+
+
+def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
+    import pfsrd2.corpus_aliases as ca
+
+    def rec(name, gid, level=1, **extra):
+        return {"game-id": gid, "name": name, "stat_block": _sb(level), **extra}
+
+    (tmp_path / "monsters").mkdir()
+    records = {
+        "wolf": rec("Wolf", "aon-wolf", aonid=1),
+        "boar": rec("Boar", "aon-boar", aonid=2),
+        "lurker": rec("Mire Lurker", "corpus-lurker", corpus={"book": "PZO1"}),
+    }
+    for slug, r in records.items():
+        (tmp_path / "monsters" / f"{slug}.json").write_text(json.dumps(r))
+    blocks = [
+        ("Wolf", 1, "aon-wolf"),  # AoN's own id
+        ("Renamed", 1, "old-id"),  # a permanent alias key
+        ("Mire Lurker", 1, "corpus-lurker"),  # published corpus record
+        ("Wolf", 1, "book-wolf"),  # same-name, same-level reprint
+        ("Boar", 3, "book-boar"),  # same name, other level: a miss
+        ("Sir Truke", 2, "book-truke"),  # no AoN name: a miss
+    ]
+    monkeypatch.setattr(ca, "wave_books", lambda _: ["PZO1"])
+    monkeypatch.setattr(
+        ca, "corpus_game_ids", lambda *_: [(n, 10, lvl, gid) for n, lvl, gid in blocks]
+    )
+    permanent = [{"alias": "old-id", "game-id": "aon-wolf", "reason": PERMANENT}]
+    with pytest.raises(AssertionError) as err:
+        generate(str(tmp_path), str(tmp_path), {"entries": []}, permanent)
+    assert "[('PZO1', 'Boar'), ('PZO1', 'Sir Truke')]" in str(err.value)
+    # an entry explains a miss; one of another field does not count
+    ledger = {
+        "entries": [
+            _entry("Boar", 2, "aon_typo") | {"book": "PZO1", "field": "identity.unmatched"},
+            _entry("Sir Truke", None, "not_on_aon")
+            | {"book": "PZO1", "field": "identity.unmatched"},
+            _entry("Wolf", 1, "x") | {"book": "PZO1", "field": "identity.name"},
+        ]
+    }
+    pairs = generate(str(tmp_path), str(tmp_path), ledger, permanent)
+    assert [(p["alias"], p["game-id"]) for p in pairs] == [
+        ("old-id", "aon-wolf"),
+        ("book-boar", "aon-boar"),
+    ]

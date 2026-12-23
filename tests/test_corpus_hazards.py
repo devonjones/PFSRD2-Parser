@@ -292,6 +292,32 @@ def test_each_kind_converts_only_its_own_blocks(tmp_path, monkeypatch):
 
 
 @_needs_data
+def test_corpus_game_ids_ids_each_block_as_convert_book_writes_it(tmp_path, monkeypatch):
+    # a ledger-renamed plural header and a name printed once per subtier: the
+    # alias gate must see the ids convert_book writes, or a published record
+    # reads as a miss (pfsrd2-ejt4)
+    ledger = {"standing_rules": [], "entries": []}
+    ledger["entries"].append(
+        {"id": "t-name", "book": "PZO99999", "field": "corpus.name"}
+        | {"printed": "Bog Rats", "name": "Bog Rat"}
+    )
+    monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
+    rats = _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RATS (2) CREATURE 3")
+    low = "### Subtier 1–2\n" + _LURKER
+    high = "### Subtier 3–4\n" + _LURKER.replace("CREATURE 3", "CREATURE 5")
+    md = f"<!-- page pdf=11 printed=10 -->\n{rats}\n{low}\n{high}\n"
+    _, _, out, _ = _convert(tmp_path, monkeypatch, md, kind="CREATURE")
+    written = {json.loads(p.read_text())["game-id"] for p in out.iterdir()}
+    ids = corpus_game_ids("PZO99999", str(tmp_path / "corpus"), _DATA, ledger)
+    assert [name for name, _, _, _ in ids] == [
+        "Bog Rat",
+        "Mire Lurker (Subtier 1–2)",
+        "Mire Lurker (Subtier 3–4)",
+    ]
+    assert {gid for _, _, _, gid in ids} == written
+
+
+@_needs_data
 def test_corpus_game_ids_reads_a_negative_level_from_the_header(tmp_path, monkeypatch):
     rat = _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RAT CREATURE –1")
     corpus = _corpus(tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{rat}\n", "PZO99999")
