@@ -2,7 +2,7 @@
 
 Paired by exact name between the core books: Core Rulebook, Advanced Player's Guide and
 Gamemastery Guide against Player Core, Player Core 2 and GM Core. Renamed actions are
-paired by hand. bin/pf2_action_load fails if a pair's names or editions disagree.
+paired by hand. bin/pf2_action_load fails if a pair disagrees.
 """
 
 REMASTERED_ACTIONS = {

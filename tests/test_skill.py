@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
+from jsonschema import ValidationError
 
+from pfsrd2.schema import validate_against_schema
 from pfsrd2.skill import (
     _SKILL_BOLD_LABELS,
     KINGDOM_ATTRIBUTES,
@@ -821,6 +823,16 @@ class TestActionLinks:
         with pytest.raises(AssertionError, match="two results"):
             self._struct(action, table)
 
+    def test_description_before_the_first_action_stays_a_section(self):
+        intro = {"name": "Common Lore Subcategories", "type": "section", "text": "Many."}
+        struct = _make_skill_section("Lore")
+        struct["sections"].append(
+            {"type": "section", "name": "Lore Trained Actions", "sections": [intro, self._action()]}
+        )
+        action_extract_pass(struct)
+        assert intro in struct["sections"]
+        assert not find_skill(struct)["actions"][0]["sections"]
+
     def test_degrees_with_no_action_before_them_fail(self):
         table = {"name": "Table", "type": "section", "text": "<b>Success</b> It heals."}
         with pytest.raises(AssertionError, match="no action before them"):
@@ -882,5 +894,12 @@ class TestActionLinks:
         options = {"stdout": False, "dryrun": False, "skip_schema": False, "output": str(out)}
         parse_skill(str(page), SimpleNamespace(**options))
         (path,) = out.rglob("*.json")
-        (action,) = json.loads(path.read_text())["skill"]["actions"]
+        struct = json.loads(path.read_text())
+        (action,) = struct["skill"]["actions"]
         assert (action["aonid"], action["game-id"]) == (57, "abc")
+
+        del action["game-id"]
+        with pytest.raises(ValidationError, match="dependency"):
+            validate_against_schema(struct, "skill.schema.json")
+        del action["aonid"], action["game-obj"]  # as in the 1.0 files already published
+        validate_against_schema(struct, "skill.schema.json")

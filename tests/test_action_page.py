@@ -133,7 +133,8 @@ def test_skill_line_directly_before_the_rule(tmp_path, word, trained):
         (f"{_SKILL.replace('Skills', 'Feats')}<hr>Go.", "Unknown skill"),
         (f"{_SKILL.replace('</u>', ' or Athletics</u>')}<hr>Go.", "more than one skill"),
         (f"{_SKILL} or Athletics<hr>Go.", "text after the skill"),
-        ("<hr>Go.<hr><b>Level (+4)</b> More.<hr>Go.", "unparsed text after a rule"),
+        ("<hr>Go.<hr><b>Level (+4)</b> More.<hr>Go.", "a third rule"),
+        ("<hr>Go.<hr><b>Special</b> Once.<hr>Go.", "a third rule"),
         ("<hr>Go.<hr><b>Level (+4)</b> More.<b>Level (+6)</b> Most.", "two scalings"),
         ("<b>Trigger</b> You go.<hr>Go.<br><b>Trigger</b> You stop.", "two values for trigger"),
         ("<u>Lead.<hr>Go.</u>", "the rule is inside a tag"),
@@ -232,6 +233,18 @@ def test_sample_tasks_keep_their_introduction(tmp_path):
         ("master", "a court"),
     ]
     assert [s["text"] for s in action["sections"]] == ["These examples use Society."]
+
+
+def test_sample_tasks_section_keeps_what_is_not_a_task(tmp_path):
+    heading = '<h2 class="title">Sample Leap Tasks</h2>'
+    more = '<h3 class="title">Going Further</h3>Ask the GM.'
+    _, action = _parse(tmp_path, f"{_SOURCE}<hr>Go.{heading}<b>Trained</b> a gap{more}")
+    assert [t["name"] for t in action["sample_tasks"]] == ["a gap"]
+    assert [s["name"] for s in action["sections"][0]["sections"]] == ["Going Further"]
+
+    _, action = _parse(tmp_path, f"{_SOURCE}<hr>Go.{heading}<br>One.<br><br>Two.<br>")
+    assert "sample_tasks" not in action
+    assert action["sections"][0]["text"] == "One.<br/><br/>Two."
 
 
 def test_sample_tasks_under_a_table_belong_to_the_action(tmp_path):
@@ -443,6 +456,17 @@ def test_a_page_is_parsed_to_its_file(tmp_path, stores):
     assert struct["action"]["text"] == "Spend [##] on Acrobatics or Athletics."
 
 
+def test_a_page_that_breaks_the_schema_fails(tmp_path, stores, monkeypatch):
+    monkeypatch.setattr(action_page, "alternate_link_pass", lambda struct: struct.update(junk=1))
+    with pytest.raises(ValidationError, match="junk"):
+        _run(tmp_path, "<hr>Go.")
+
+
+def test_schema_allows_a_list_of_links(tmp_path, stores):
+    _, struct = _run(tmp_path, "<hr>Go.", aonid=2317)
+    assert len(struct["alternate_link"]) == 2
+
+
 def test_a_reissued_book_gets_its_new_name(tmp_path, stores):
     source = '<b>Source</b> <a href="Sources.aspx?ID=9"><i>Treasure Vault pg. 5</i></a>'
     _, struct = _run(tmp_path, "<hr>Go.", source=source)
@@ -495,6 +519,13 @@ def test_broken_pair_fails(curs, other, error):
     if other:
         insert_action(curs, other)
     with pytest.raises(AssertionError, match=error):
+        check_action_pairs(curs)
+
+
+def test_every_link_in_a_list_is_checked(curs):
+    insert_action(curs, _action(73, "legacy", 2317, name="Sustain a Spell"))
+    insert_action(curs, _action(2317, "remastered", 73, 99, name="Sustain"))
+    with pytest.raises(AssertionError, match="99 was not loaded"):
         check_action_pairs(curs)
 
 

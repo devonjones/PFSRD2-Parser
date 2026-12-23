@@ -63,7 +63,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install beautifulsoup4 lxml jsonschema html2markdown markdownify python-dateutil pytest opencv-python-headless
+          pip install beautifulsoup4 lxml jsonschema html2markdown markdownify==0.11.6 python-dateutil pytest opencv-python-headless sh==2.2.2
 
       - name: Run tests
         run: python -m pytest tests/ -v

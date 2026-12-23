@@ -189,14 +189,6 @@ def _strip_details_tags(struct):
         _strip(section)
 
 
-_RESULT_FIELDS = [
-    "Critical Success",
-    "Critical Failure",
-    "Success",
-    "Failure",
-]
-
-
 def action_extract_pass(struct):
     """Extract structured data from action subsections into skill object."""
     skill = find_skill(struct)

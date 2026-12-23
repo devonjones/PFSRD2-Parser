@@ -36,6 +36,7 @@ from universal.universal import (
 from universal.utils import (
     content_filter,
     get_text,
+    is_tag_named,
     next_content_sibling,
     nodes_after,
     plain_text,
@@ -226,10 +227,8 @@ def _extract_skill(action, bs):
     match = re.fullmatch(r"(.+) \((Trained|Untrained)\)", text)
     assert match and link["game-obj"] == "Skills", f"Unknown skill: {value}"
     assert get_text(value).strip() == text, f"{action['name']}: more than one skill: {value}"
-    assert getattr(next_content_sibling(value), "name", None) in (
-        "br",
-        "hr",
-    ), f"{action['name']}: text after the skill"
+    after = next_content_sibling(value)
+    assert is_tag_named(after, ["br", "hr"]), f"{action['name']}: text after the skill"
     check = _skill_check(match[1], link["aonid"])
     check["trained"] = match[2] == "Trained"
     action["checks"] = [check]
@@ -255,10 +254,11 @@ def _extract_heightened(action, bs):
     rules = bs.find_all("hr")
     if len(rules) < 2:
         return
+    assert len(rules) == 2, f"{action['name']}: a third rule"
     label = next_content_sibling(rules[1])
     if str(label) != "<b>Special</b>":
         match = re.fullmatch(r"<b>\s*Level \(\+(\d+)\)\s*</b>", str(label))
-        assert match and len(rules) == 2, f"{action['name']}: unparsed text after a rule: {label}"
+        assert match, f"{action['name']}: unparsed text after a rule: {label}"
         text = nodes_after(label)
         assert text and text[-1].next_sibling is None, f"{action['name']}: two scalings"
         heightened = {"type": "stat_block_section", "subtype": "heightened"}

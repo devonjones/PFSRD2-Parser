@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.action import ACTION_TITLE_MAP
 from universal.ability import parse_ability_from_html
 from universal.universal import build_object
-from universal.utils import get_text
+from universal.utils import get_text, trim_breaks
 
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
@@ -33,7 +33,7 @@ def _split_sample_tasks(html):
     for node in BeautifulSoup(html, "html.parser").children:
         tag = getattr(node, "name", None)
         label = get_text(node).strip().lower() if tag == "b" else None
-        if tag == "br":
+        if tag == "br" and level:
             continue
         if label in _PROFICIENCY_LEVELS:
             level = label
@@ -45,7 +45,7 @@ def _split_sample_tasks(html):
                 task = build_object("stat_block_section", "sample_task", name)
                 task["proficiency"] = level
                 tasks.append(task)
-    return "".join(intro).strip(), tasks
+    return trim_breaks("".join(intro)), tasks
 
 
 def extract_action_type_from_name(section):
