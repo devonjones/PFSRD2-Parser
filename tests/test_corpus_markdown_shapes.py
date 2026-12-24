@@ -124,7 +124,10 @@ def test_a_bound_sense_parses_as_aon_does():
         ]
     )
     assert sense["name"] == "tremorsense"
-    assert [m["name"] for m in sense["modifiers"]] == ["imprecise; within their entire bound home"]
+    assert [m["name"] for m in sense["modifiers"]] == [
+        "imprecise",
+        "within their entire bound home",
+    ]
 
 
 def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():
