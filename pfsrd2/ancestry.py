@@ -18,6 +18,7 @@ from universal.universal import (
     extract_bold_fields,
     extract_field_links,
     extract_images,
+    extract_link_list,
     extract_members,
     extract_sources_from_bs,
     extract_span_traits,
@@ -62,6 +63,7 @@ MORE_LANGUAGES = re.compile(
     r"Choose from (?P<choices>.+?),* (?:and|or) any other languages to which you have access "
     r"\(such as (?:the )?languages prevalent (?:in|to) your [^()]+\)\.?(?: At the GM['’]s discretion, .+\.)?"
 )
+UNLINKED_LANGUAGES = {"Tang"}  # AoN has no page for it
 UNLISTED_LANGUAGES = {"the list of common languages", "any Common language"}
 # Pages of lore and no statistics: versatile heritages, Half-Elf and Half-Orc. They belong
 # with the Heritages records (PFSRD2-Parser-8hva).
@@ -291,7 +293,7 @@ def _read_speed(ancestry, html):
         return
     matches = [SPEED.fullmatch(line) for line in _lines(html)]
     assert matches and all(matches), f"Unknown speed: {html}"
-    kinds = [match["type"] for match in matches]
+    kinds = [(match["type"] or "walk").lower() for match in matches]
     assert len(kinds) == len(set(kinds)), f"Two speeds of one type: {html}"
     ancestry["speed"] = {
         "type": "stat_block_section",
@@ -301,9 +303,9 @@ def _read_speed(ancestry, html):
                 "stat_block_section",
                 "speed",
                 match[0].lower(),
-                {"movement_type": (match["type"] or "walk").lower(), "value": int(match["feet"])},
+                {"movement_type": kind, "value": int(match["feet"])},
             )
-            for match in matches
+            for kind, match in zip(kinds, matches, strict=True)
         ],
     }
 
@@ -340,15 +342,17 @@ def _read_languages(ancestry, html):
         additional["choices"] = extract_members(listed, "language")
     extract_field_links(additional, "text")
     for choice in additional.get("choices", []):
-        if choice["link"]:
-            additional["links"].remove(choice["link"])
-    known = [language for line in granted for language in extract_members(line, "language")]
-    for language in known:
-        link = language["link"]
-        assert link and link["name"] == language["name"], f"Not just a link: {language['name']}"
-    for language in known + additional.get("choices", []):
-        link = language["link"]
-        assert not link or link["game-obj"] == "Languages", f"Not a language: {link}"
+        link = choice["link"]
+        if link:
+            additional["links"].remove(link)
+            assert link["game-obj"] == "Languages", f"Not a language: {link}"
+            assert link["name"] == choice["name"], f"Text beside a language: {choice['name']}"
+        else:
+            assert choice["name"] in UNLINKED_LANGUAGES, f"Unknown language: {choice['name']}"
+    known = [
+        build_object("stat_block_section", "language", link["name"], {"link": link})
+        for link in extract_link_list(", ".join(granted), "Languages")
+    ]
     ancestry["languages"] = {
         "type": "stat_block_section",
         "subtype": "ancestry_languages",

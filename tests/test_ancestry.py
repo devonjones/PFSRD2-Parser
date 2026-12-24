@@ -223,6 +223,17 @@ def test_the_schema_ties_free_boosts_to_the_attributes():
         assert not valid({**boosts, **wrong})
 
 
+def test_the_schema_rejects_a_repeated_flaw_or_size(run):
+    (record,) = run(Hit_Points=_BY_SIZE, Size="Tiny, Small, Medium, or Large")
+    ancestry = record["ancestry"]
+    valid = Draft7Validator(get_schema("ancestry.schema.json")).is_valid
+    for names in (ancestry["attribute_flaws"], ancestry["hit_points_by_size"][0]["sizes"]):
+        assert valid(record)
+        names.append(names[0])
+        assert not valid(record)
+        names.pop()
+
+
 def test_an_image_paizo_posted_says_where(run):
     introduction = _INTRODUCTION.format(note="").replace("Imp01.png", "Automaton02.png")
     (record,) = run(introduction=introduction)
@@ -339,6 +350,17 @@ def test_an_extra_language_and_links_outside_the_list(run):
     assert _names(additional["links"]) == [("Languages", 93, "Jistka")]
 
 
+def test_each_granted_language_is_read(run):
+    more = '<a href="Languages.aspx?ID=7">Orcish</a><br>' + _MECHANICS["Languages"]
+    (record,) = run(Languages=more)
+    granted = record["ancestry"]["languages"]["granted"]
+    assert [language["name"] for language in granted] == ["Orcish", "Common"]
+    assert _names(language["link"] for language in granted) == [
+        ("Languages", 7, "Orcish"),
+        ("Languages", 1, "Common"),
+    ]
+
+
 @pytest.mark.parametrize("last", [", and ", " and "])
 def test_and_before_the_last_language_is_not_part_of_its_name(run, last):
     orc = f'</a>{last}<a href="Languages.aspx?ID=7">Orcish</a>, and'
@@ -420,16 +442,27 @@ def test_a_table_with_a_heading_of_its_own_belongs_to_the_ability_above_it(run):
         ({"Attribute_Boosts": "Dexterity<br>Wisdom"}, "Unknown boosts"),
         ({"Size": "Medium or Medium"}, "has non-unique elements"),
         ({"Speed": "25 feet<br>30 feet"}, "Two speeds of one type"),
-        ({"Languages": "Imps speak. <br>" + _MECHANICS["Languages"]}, "Not just a link"),
-        ({"Languages": _MECHANICS["Languages"].replace("</a><br>", "</a> too<br>")}, "Not just a"),
+        ({"Languages": "Imps speak. <br>" + _MECHANICS["Languages"]}, "Text between the links"),
+        (
+            {"Languages": _MECHANICS["Languages"].replace("</a><br>", "</a> too<br>")},
+            "Text between",
+        ),
         (
             {
                 "Languages": _MECHANICS["Languages"].replace(
                     "Languages.aspx?ID=1", "Traits.aspx?ID=1"
                 )
             },
-            "Not a language",
+            "Not a Languages link",
         ),
+        *(
+            ({"Languages": _MECHANICS["Languages"].replace(old, new)}, message)
+            for old, new, message in (
+                ("Goblin</a>", "Goblin</a> (spoken only)", "Text beside a language"),
+                ("Tang", "the common languages", "Unknown language"),
+            )
+        ),
+        ({"Speed": "25 feet<br>Walk 30 feet"}, "Two speeds of one type"),
         ({"Hit_Points": _BY_SIZE, "Size": "Tiny, Small, Medium, or Huge"}, "Unknown size"),
         ({"lore": {"You Might...": "Imps:<ul><li>Burn.</li></ul>"}}, "Text beside the list"),
         (
