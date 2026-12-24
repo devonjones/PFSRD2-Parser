@@ -29,5 +29,5 @@ if [ -z "$VERSION" ]; then
 fi
 
 DEST="${PF2_DATA_DIR}/${SCHEMA_NAME}.schema.${VERSION}.json"
-cp "$SCHEMA_FILE" "$DEST"
+cp "$SCHEMA_FILE" "$DEST" || exit 1
 echo "Schema copied: $(basename "$DEST")"

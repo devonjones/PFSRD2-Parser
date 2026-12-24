@@ -180,11 +180,10 @@ from pfsrd2.sql.monster_families import (
 
 ### Pipeline Order
 
-In `pf2_run_deps.sh`, monster families are parsed and loaded after weapon groups:
+In `pf2_run_deps.sh`, monster families are parsed after weapon groups. Each run script reloads its own table (`pf2_run_monster_families.sh` ends with `pf2_monster_family_load`):
 
 ```
-... → pf2_run_weapon_groups.sh → pf2_weapon_group_load
-    → pf2_run_monster_families.sh → pf2_monster_family_load
+... → pf2_run_weapon_groups.sh → pf2_run_monster_families.sh
 ```
 
 The creature parser (`pf2_run_creatures.sh`) must run AFTER `pf2_run_deps.sh` to have families available in the database.

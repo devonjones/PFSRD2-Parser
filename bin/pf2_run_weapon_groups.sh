@@ -23,4 +23,6 @@ else
 	done
 fi
 
-"$BIN_DIR/copy_schema.sh" item_group
+"$BIN_DIR/copy_schema.sh" item_group || exit
+# dependents embed this table: reload it on every run, seeded ones too (vgzm)
+"$BIN_DIR/pf2_weapon_group_load" -o "$PF2_DATA_DIR"
