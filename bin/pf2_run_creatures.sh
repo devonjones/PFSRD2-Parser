@@ -29,8 +29,10 @@ else
 	done
 	# Full runs only: a seeded run leaves older files without game-id.
 	# Two objects with one game-id is a parser bug (PFSRD2-Parser-odnx).
-	"$BIN_DIR/pf2_check_game_ids" --before "$BIN_DIR/game_ids.before.creatures" --aliases "$PF2_DATA_DIR/game_id_aliases.json" "$PF2_DATA_DIR/monsters" || echo "pf2_check_game_ids failed: see above" >&2
+	"$BIN_DIR/pf2_check_game_ids" --before "$BIN_DIR/game_ids.before.creatures" --aliases "$PF2_DATA_DIR/game_id_aliases.json" "$PF2_DATA_DIR/monsters"
+	checked=$?
 fi
 
 
-"$BIN_DIR/copy_schema.sh" creature
+"$BIN_DIR/copy_schema.sh" creature || exit
+exit "${checked:-0}"

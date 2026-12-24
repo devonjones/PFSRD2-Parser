@@ -25,7 +25,10 @@ fi
 
 # Once a template has changes, the engine drops any pool ability no effect
 # references; fail loudly instead.
-"$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_families" || echo "pf2_check_ability_pools failed: see above" >&2
+# fails the run, but only after the schema and table below are refreshed
+"$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_families"
+checked=$?
 "$BIN_DIR/copy_schema.sh" monster_family || exit
 # dependents embed this table: reload it on every run, seeded ones too (vgzm)
-"$BIN_DIR/pf2_monster_family_load" -o "$PF2_DATA_DIR"
+"$BIN_DIR/pf2_monster_family_load" -o "$PF2_DATA_DIR" || exit
+exit $checked
