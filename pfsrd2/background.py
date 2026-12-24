@@ -67,7 +67,7 @@ ITEM = r"\{\d+\}(?: Lore)?|(?:[A-Z][\w-]* )*Lore"
 CHOICE = rf"(?:the |an? |any one )?(?:{ITEM})(?: skills?)?"
 CHOICES = rf"{CHOICE}(?:(?:, {CHOICE})*(?:,? or {CHOICE})+)?"  # a list with no "or" is not a choice
 REST = r"(?:(?! You )[^.])+"  # a note never runs into a sentence whose full stop is missing
-PARENS = r" \((?:[^()]|\([^()]*\))+\)"
+PARENS = r" \([^()]+\)"
 NOTE = (
     rf"(?:{PARENS}|(?: related | associated | appropriate | specializing | thematically | for | of | about "
     rf"| with |, depending |, which |, an? (?:uncommonly )?broad | (?=\{{)){REST})"
@@ -110,16 +110,14 @@ JOINED = (
     (re.compile(r"(?:, and you|(?<=feat),?(?: and)?) can "), ". You can "),
     (re.compile(r", but gain "), ". You gain "),
     (re.compile(r"(?<=feat) and have "), ". You have "),
-    (re.compile(r", and your "), ". Your "),
+    (re.compile(r", and your (?!choice)"), ". Your "),
     (re.compile(r",? (?:and also gain|as well as) the following "), ". You gain the following "),
 )
-CONDITION = re.compile(
-    r"(?P<condition>(?:If|So long as|For the) [^,]+), you(?='re trained| gain | also become trained)"
-)
+CONDITION = re.compile(r"(?P<condition>(?:If|So long as|For the) [^,]+), you")
 # A feat the character may gain later is not a grant
-MENTION = re.compile(r"(?:If you later gain |You can gain )(?!.*\btrained in\b)")
+MENTION = re.compile(r"(?:If you later gain |You can gain )(?!.*\b(?:trained in|gain)\b)")
 ABOUT_TRAINING = re.compile(
-    r"\btrain(?:ed|ing) in\b|\bfeats?\b(?! of\b)|\bgain\b.*\b(?:feats?\b|Lore\b(?! checks?\b))"
+    r"\btrain(?:ed|ing) in\b|\bfeats?\b(?! of\b)|\bgain\b.*\b(?:feats?\b|Lore\b(?! checks\b))"
 )
 FEAT_NOTE = (
     rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |, even if |; |—){REST})?"
@@ -313,7 +311,7 @@ def _names_an_option(bold):
 
 def _starts_a_line(bold):
     before = "".join(str(node) for node in reversed(list(bold.previous_siblings)))
-    return before.rstrip().endswith("<br/>")
+    return before.endswith("<br/>")
 
 
 def _split_on_boosts(background, bs):
@@ -421,10 +419,10 @@ def _read_feats(sentence, links):
         entry = _entry("feat", [feat["first"], feat["second"]], links)
         entry["choices"][1]["note"] = _note(feat["second_note"], links)
         return [entry]
-    entry = _entry("feat", re.findall(ITEM, feat["choices"]), links, feat["of"] or feat["note"])
-    if any(choice["link"].get("game-obj") != "Feats" for choice in entry["choices"]):
-        return []
-    return [entry]
+    choices = re.findall(ITEM, feat["choices"])
+    if any(_resolve(choice, links)[1].get("game-obj") != "Feats" for choice in choices):
+        return []  # an action or a trait, say
+    return [_entry("feat", choices, links, feat["of"] or feat["note"])]
 
 
 def _read_feat_by_skill(sentence, links, feats):
@@ -458,6 +456,8 @@ def _entry(kind, items, links, note=None):
     choices = []
     for item in items:
         name, link = _resolve(item, links)
+        right = not link or link.get("game-obj") == f"{kind.title()}s"
+        assert right, f"{name} is no {kind}: {link}"
         names = [name]
         if kind == "skill" and " or " in name:  # one link for "Darklands, Desert, or Jungle Lore"
             names = [f"{part.removesuffix(' Lore')} Lore" for part in re.split(r",? or |, ", name)]

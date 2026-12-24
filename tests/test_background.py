@@ -575,7 +575,7 @@ def test_a_lores_topic_is_not_linked_as_a_skill():
             [(["Forager"], None), ([], "one Athletics skill feat of your choice")],
         ),
         (
-            f"You gain the {_FORAGER} skill feat. If you later gain the {_ASSURANCE} skill feat, you "
+            f"You gain the {_FORAGER} skill feat. If you later gain the {_ASSURANCE} skill feat you "
             f"know nobles. You can gain the {_ASSURANCE} skill feat later.",
             [(["Forager"], None)],
         ),
@@ -625,18 +625,35 @@ def test_a_condition_covers_everything_its_sentence_grants(condition):
         f"You're trained in a {_LORE} skill for your town You gain the {_FORAGER} skill feat.",
         f"Your {_FORAGER} is good.",
         "You gain the Toughness general feat.",
+        "You pick two general feats.",
+        "You pick a general feat.",
         "You gain the Tea Lore skill.",
         f"You gain a {_ARCANA} skill chosen from your heritage.",
         f"You also gain {_LEGAL}.",
         "You gain a skill feat of your choice.",
         f"You're trained in the {_ARCANA} skill, and the {_LEGAL} skill you picked.",
         f"You can gain fame and you're trained in the {_ARCANA} skill",
+        f"You're trained in the {_ARCANA} skill, the {_NATURE} skill, and the {_LEGAL} or {_ACADEMIA} skill.",
+        f"You can gain fame, and you gain the {_FORAGER} feat you like best.",
         f"You're trained in the {_ARCANA} skill. You gain the Toughness general feat.",
     ],
 )
 def test_training_of_unknown_wording_fails(text):
     with pytest.raises(AssertionError, match="Acolyte: unread training"):
         _training("Acolyte", text)
+
+
+def test_a_condition_covers_a_grant_after_something_else():
+    training = _training("Acolyte", f"If you win, you know nobles, and you gain {_FORAGER}.")
+    assert training["feats"][0]["condition"] == "If you win"
+
+
+@pytest.mark.parametrize(
+    "words", ["you can see", "you know and have seen", "you hunt and gain from"]
+)
+def test_a_note_is_not_cut_where_a_joined_grant_could_start(words):
+    text = f"You're trained in a {_LORE} skill for a creature {words}."
+    assert _train(text) == ([(["Lore"], f"for a creature {words}")], [])
 
 
 def test_a_condition_on_a_feat_alone():
@@ -656,6 +673,24 @@ def test_a_feat_named_with_an_or_is_one_choice():
 def test_the_default_mark_in_text_with_no_links_fails():
     with pytest.raises(AssertionError, match=r"already has a \*"):
         mask_links(BeautifulSoup("5* rating", "html.parser"))
+
+
+def test_a_choice_after_a_comma_stays_in_its_sentence():
+    text = f"You're trained in the {_ARCANA} skill, and your choice of {_LEGAL} or {_ACADEMIA}."
+    assert _train(text) == ([(["Arcana"], None), (["Legal Lore", "Academia Lore"], None)], [])
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        (f"You're trained in the {_FORAGER} skill.", "Forager is no skill"),
+        (f"If you chose Nature, you gain the {_ARCANA} skill feat.", "Arcana is no feat"),
+        (f"You gain a skill feat: {_ARCANA} if you chose Nature.", "Arcana is no feat"),
+    ],
+)
+def test_a_choice_that_links_to_something_else_fails(text, message):
+    with pytest.raises(AssertionError, match=message):
+        _training("Acolyte", text)
 
 
 def test_a_mark_already_in_the_text_fails():
