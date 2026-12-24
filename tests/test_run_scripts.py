@@ -29,25 +29,32 @@ STUB = '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\nexit "${{FAIL_{name
 NON_FATAL = {"pf2_check_ability_pools"}
 
 
-def _run(tmp_path, run, **env):
-    script = f"pf2_run_{run}.sh"
+def _run(tmp_path, script, seeded=True, **env):
+    """Run bin/<script> from a scratch dir whose $BIN_DIR commands are stubs."""
     shutil.copy(os.path.join(BIN, script), tmp_path)
     with open(os.path.join(BIN, script)) as fp:
         body = fp.read()
-    (tmp_path / "dir.conf").write_text(f"export PF2_DATA_DIR={tmp_path}\n")
+    (tmp_path / "web").mkdir(exist_ok=True)
+    (tmp_path / "dir.conf").write_text(
+        f"export PF2_DATA_DIR={tmp_path}\nexport PF2_WEB_DIR={tmp_path}/web\n"
+    )
     for name in set(re.findall(r'"\$BIN_DIR/([\w.]+)"', body)) - {"dir.conf"}:
         if name.startswith("errors."):
             continue
         stub = tmp_path / name
         stub.write_text(STUB.format(name=re.sub(r"\W", "_", name)))
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
-    seed = re.search(r'test -f "\$BIN_DIR/(errors\.[\w.]+)"', body)[1]
-    (tmp_path / seed).write_text("done\n")
+    seed = re.search(r'test -f "\$BIN_DIR/(errors\.[\w.]+)"', body)
+    if seed:
+        (tmp_path / seed[1]).unlink(missing_ok=True)
+        if seeded:
+            (tmp_path / seed[1]).write_text("done\n")
     calls = tmp_path / "calls"
     calls.unlink(missing_ok=True)
     proc = subprocess.run(
         ["bash", str(tmp_path / script)],
-        env={**os.environ, "CALLS": str(calls), **env},
+        # HOME too: pf2_run_deps.sh deletes ~/.pfsrd2/pfsrd2.db
+        env={**os.environ, "HOME": str(tmp_path), "CALLS": str(calls), **env},
         capture_output=True,
     )
     lines = calls.read_text().splitlines() if calls.exists() else []
@@ -60,23 +67,48 @@ def test_every_loader_has_a_run_script():
 
 
 @pytest.mark.parametrize("run,loader", LOADERS.items())
-def test_a_seeded_run_that_parses_nothing_still_reloads(tmp_path, run, loader):
-    code, _, lines = _run(tmp_path, run)
+@pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
+def test_a_run_ends_by_reloading_its_table(tmp_path, run, loader, seeded):
+    code, _, lines = _run(tmp_path, f"pf2_run_{run}.sh", seeded)
     assert code == 0
     assert lines[-1] == f"{loader} -o {tmp_path}"
 
 
 @pytest.mark.parametrize("run", LOADERS)
 def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
-    _, steps, _ = _run(tmp_path, run)
+    script = f"pf2_run_{run}.sh"
+    _, steps, _ = _run(tmp_path, script)
     for step in sorted(set(steps) - NON_FATAL):
-        code, calls, _ = _run(tmp_path, run, **{"FAIL_" + re.sub(r"\W", "_", step): "1"})
+        code, calls, _ = _run(tmp_path, script, **{"FAIL_" + re.sub(r"\W", "_", step): "1"})
         assert code != 0, step
         assert calls[-1] == step, step  # nothing after a failed step runs
 
 
-def test_deps_runs_every_store_loaded_type():
-    with open(os.path.join(BIN, "pf2_run_deps.sh")) as fp:
-        body = fp.read()
-    for run in LOADERS:
-        assert f'"$BIN_DIR/pf2_run_{run}.sh"\n' in body, run
+def test_deps_runs_every_store_loaded_type(tmp_path):
+    code, calls, _ = _run(tmp_path, "pf2_run_deps.sh")
+    assert code == 0
+    assert {f"pf2_run_{run}.sh" for run in LOADERS} <= set(calls)
+
+
+def test_deps_stops_at_a_failed_run_script(tmp_path):
+    code, calls, _ = _run(tmp_path, "pf2_run_deps.sh", FAIL_pf2_run_traits_sh="1")
+    assert code != 0
+    assert calls[-1] == "pf2_run_traits.sh"
+
+
+@pytest.mark.parametrize("dest_exists", [True, False])
+def test_copy_schema_fails_when_the_copy_fails(tmp_path, dest_exists):
+    (tmp_path / "bin").mkdir()
+    shutil.copy(os.path.join(BIN, "copy_schema.sh"), tmp_path / "bin")
+    data = tmp_path / "data"
+    if dest_exists:
+        data.mkdir()
+    (tmp_path / "bin" / "dir.conf").write_text(f"export PF2_DATA_DIR={data}\n")
+    schema = tmp_path / "pfsrd2" / "schema" / "x.schema.json"
+    schema.parent.mkdir(parents=True)
+    schema.write_text('{"properties": {"schema_version": {"enum": ["1.0"]}}}')
+    proc = subprocess.run(
+        ["bash", str(tmp_path / "bin" / "copy_schema.sh"), "x"], capture_output=True
+    )
+    assert (proc.returncode == 0) == dest_exists
+    assert (data / "x.schema.1.0.json").exists() == dest_exists
