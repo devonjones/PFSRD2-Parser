@@ -347,16 +347,31 @@ def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
 
 
 _PARSERS = [
-    ("pfsrd2.feat", "parse_feat", "_feat_struct", "Feats", None),
-    ("pfsrd2.spell", "parse_spell", "_spell_struct", "Spells", None),
-    ("pfsrd2.domain", "parse_domain", "_domain_struct", "Domains", None),
-    ("pfsrd2.equipment", "parse_equipment_v2", "_equipment_struct", "Equipment", "equipment"),
+    ("pfsrd2.feat", "parse_feat", "_feat_struct", "Feats", None, "feats"),
+    ("pfsrd2.spell", "parse_spell", "_spell_struct", "Spells", None, "spells"),
+    ("pfsrd2.domain", "parse_domain", "_domain_struct", "Domains", None, "domains"),
+    (
+        "pfsrd2.equipment",
+        "parse_equipment_v2",
+        "_equipment_struct",
+        "Equipment",
+        "equipment",
+        "equipment",
+    ),
+    (
+        "pfsrd2.deity_category",
+        "parse_deity_category",
+        "_deity_category_struct",
+        "DeityCategories",
+        None,
+        "deity_categories",
+    ),
 ]
 
 
-@pytest.mark.parametrize("module, parse, build, obj, equipment_type", _PARSERS)
+@pytest.mark.parametrize("module, parse, build, obj, equipment_type, folder", _PARSERS)
 def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
-    tmp_path, monkeypatch, module, parse, build, obj, equipment_type
+    tmp_path, monkeypatch, module, parse, build, obj, equipment_type, folder
 ):
     mod = importlib.import_module(module)
     struct = {"name": "Item", "game-obj": obj, "aonid": 1, "sources": [_source("Book")]}
@@ -376,7 +391,7 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
     assert getattr(mod, parse)("page", options) is struct
     assert built == ["page", "newer-page"]
     written = [p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.json")]
-    assert written == [f"{obj.lower()}/book/item.json"]
+    assert written == [f"{folder}/book/item.json"]
     superseded.append(True)
     getattr(mod, parse)("page", options)
     assert list(tmp_path.rglob("*.json")) == []
