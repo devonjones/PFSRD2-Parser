@@ -671,7 +671,7 @@ def test_the_pipeline_output_validates(tmp_path, monkeypatch):
     assert struct["license"]["sections"][-1]["name"] == "Trait book"
     assert [trait["value"] for trait in background["traits"]] == ["Age of Ashes"]
     assert background["text"] == "You *studied*."
-    assert "<u>" not in background["benefits"]["text"]
+    assert "either the Arcana or Nature skill" in background["benefits"]["text"]
     assert "options" in background and "access" not in background
     feat = background["benefits"]["training"]["feats"][0]
     assert [choice["skill"] for choice in feat["choices"]] == ["Arcana", "Nature"]
