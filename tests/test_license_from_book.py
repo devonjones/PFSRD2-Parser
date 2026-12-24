@@ -1,10 +1,4 @@
-"""A page's license is its book's, from the sources store (PFSRD2-Parser-e7b1).
-
-AoN marks pages by rules edition, which is not the license: Guns & Gears pages
-read remastered though the book is OGL, and Pathfinder #193-#200 pages carry
-Legacy Content though those books are ORC. Edition decides only for a book the
-store doesn't hold.
-"""
+"""A page's license is its book's, from the sources store (PFSRD2-Parser-e7b1)."""
 
 from contextlib import closing
 
@@ -75,3 +69,9 @@ def test_an_unknown_license_kind_is_an_error(store):
     store("Odd Book", {"name": "Odd", "license": "Some Other License"})
     with pytest.raises(AssertionError, match="Some Other License"):
         book_is_orc([{"name": "Odd Book"}])
+
+
+def test_an_empty_store_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda _name: str(tmp_path / "pfsrd2.db"))
+    with pytest.raises(AssertionError, match="sources store is empty"):
+        book_is_orc([{"name": "Guns & Gears"}])

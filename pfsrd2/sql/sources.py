@@ -32,12 +32,17 @@ def book_is_orc(sources):
 
     with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
+        curs.execute("SELECT COUNT(*) AS n FROM sources")
+        assert curs.fetchone()["n"], "the sources store is empty: load sources first"
         for source in sources:
             fetch_source_by_name(curs, source["name"])
             row = curs.fetchone()
             if row:
                 kind = json.loads(row["license"])["license"]
-                assert kind in (ORC_LICENSE["license"], "OPEN GAME LICENSE Version 1.0a"), kind
+                assert kind in (ORC_LICENSE["license"], "OPEN GAME LICENSE Version 1.0a"), (
+                    source["name"],
+                    kind,
+                )
                 return kind == ORC_LICENSE["license"]
     return None
 

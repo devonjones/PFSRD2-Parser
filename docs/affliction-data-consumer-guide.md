@@ -214,7 +214,8 @@ Same machinery as hazards and equipment: 54 legacy, 45 remastered, with
 `alternate_link` on 30 documents (15 pointing at a legacy counterpart, 15 at a
 remastered one).
 
-**Edition drives the licence.** Legacy content is OGL, remastered is ORC, and
+**The book drives the licence.** A document is OGL or ORC as its book was
+published (edition decides only for a book the sources store lacks), and
 `doc.license` reflects it. If you display or export licence text, it must come
 from the document rather than a per-repo constant.
 
