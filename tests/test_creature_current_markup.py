@@ -3,7 +3,8 @@
 import pytest
 from bs4 import BeautifulSoup
 
-from pfsrd2.creatures import _current_markup_filter, process_recall_knowledge
+import pfsrd2.creatures as creatures
+from pfsrd2.creatures import _content_filter, _current_markup_filter, process_recall_knowledge
 
 RK_LINK = {"type": "link", "name": "Recall Knowledge", "game-obj": "Rules", "aonid": 2638}
 
@@ -30,9 +31,10 @@ def test_one_type():
     assert [(s["name"], s["link"]["aonid"]) for s in k["skills"]] == [("Society", 47)]
 
 
-def test_each_type_takes_the_dc_and_the_rarity_note_goes():
+@pytest.mark.parametrize("rarity", ["Uncommon", "Rare", "Unique"])
+def test_each_type_takes_the_dc_and_the_rarity_note_goes(rarity):
     text = (
-        f"DC 33 (includes +5 from Rare) • Beast ({_skill('Arcana', 35)}, {_skill('Nature', 43)}),"
+        f"DC 33 (includes +5 from {rarity}) • Beast ({_skill('Arcana', 35)}, {_skill('Nature', 43)}),"
         f" Humanoid ({_skill('Society', 47)})"
     )
     beast, humanoid = _knowledge(text)
@@ -60,11 +62,19 @@ def test_a_stat_block_without_the_line_is_untouched():
         f"DC twenty • Fey ({_skill('Nature', 43)})",
         f"DC 20 • Fey {_skill('Nature', 43)}",
         "DC 20 • Fey (Nature)",
+        f"DC 20 • Fey ({_skill('Nature', 43).replace('Skills', 'Rules')})",
     ],
 )
 def test_an_unknown_shape_fails(text):
     with pytest.raises(AssertionError):
         _knowledge(text)
+
+
+@pytest.mark.parametrize("link, action", [(None, None), (dict(RK_LINK), "[one-action]")])
+def test_a_line_without_its_link_or_with_an_action_fails(link, action):
+    stats = [("Recall Knowledge", f"DC 20 • Fey ({_skill('Nature', 43)})", link, action)]
+    with pytest.raises(AssertionError):
+        process_recall_knowledge({"creature_type": {}}, stats)
 
 
 CURRENT = (
@@ -74,6 +84,7 @@ CURRENT = (
     '<h1 class="title monster-statblock-name">Troll</h1>'
     "<b>HP</b> 350, <b>Regeneration</b> 40 (deactivated by fire)<hr>"
     '<span class="hanging-indent"><b>Regeneration</b> It heals.</span>'
+    "It has <b>Regeneration</b> too."
     "<b>Rend</b> DC 25 Will save."
     '<div class="dos"><div class="dos-entry"><span class="dos-name">Success</span>Fine.</div>'
     '<div class="dos-entry"><span class="dos-name">Failure</span>Not fine.</div></div>'
@@ -95,6 +106,7 @@ def test_current_markup_becomes_the_snapshots():
         '<h1 class="title monster-statblock-name">Troll</h1>'
         "<b>HP</b> 350, regeneration 40 (deactivated by fire)<hr/>"
         '<span class="hanging-indent"><b>Regeneration</b> It heals.</span>'
+        "It has <b>Regeneration</b> too."
         "<b>Rend</b> DC 25 Will save.<br/><b>Success</b> Fine.<br/><b>Failure</b> Not fine."
         '<h2 class="title">All Monsters</h2></span></div>'
     )
@@ -105,9 +117,27 @@ def test_a_snapshot_page_is_untouched():
     assert _filtered(snapshot) == str(BeautifulSoup(snapshot, "html.parser"))
 
 
-def test_the_stat_block_reads_the_line_before_perception(monkeypatch):
-    import pfsrd2.creatures as creatures
+@pytest.mark.parametrize(
+    "tag",
+    [
+        '<h3 class="print-stat-block">Reaction: Tail Lash</h3>',
+        '<div class="creature-spellbook-wrapper">2nd fireball</div>',
+    ],
+)
+def test_a_dropped_tag_with_content_fails(tag):
+    with pytest.raises(AssertionError):
+        _filtered(CURRENT.replace("Big.</span>", "Big.</span>" + tag))
 
+
+def test_the_content_filter_runs_it():
+    soup = BeautifulSoup(
+        CURRENT.replace('<div id="main">', '<div id="main"><span>nav</span><hr/>'), "html.parser"
+    )
+    _content_filter(soup)
+    assert not soup.select("span.monster-page, h3.print-stat-block, div.dos")
+
+
+def test_the_stat_block_reads_the_line_before_perception(monkeypatch):
     class Reached(Exception):
         pass
 

@@ -125,8 +125,13 @@ def _current_markup_filter(soup, main):
     A snapshot page has no span.monster-page, so it is left untouched."""
     if not main.select_one("span.monster-page"):
         return
-    for tag in main.select("h3.print-stat-block, div.creature-spellbook-wrapper"):
-        tag.decompose()
+    for selector, text in (
+        ("h3.print-stat-block", "Print Stat Block"),
+        ("div.creature-spellbook-wrapper", "Load Spell Descriptions"),
+    ):
+        for tag in main.select(selector):
+            assert tag.get_text().strip() == text, f"{selector} holds content: {tag}"
+            tag.decompose()
     for tag in main.select("span.monster-page, span.hide-on-print, div.monster-family"):
         tag.unwrap()
     # A snapshot page writes each degree of success as "<br> <b>Success</b> text".
@@ -1097,6 +1102,10 @@ def sidebar_pass(struct):
             _handle_fixing_name(struct)
 
 
+def _knowledge_skill(name, link):
+    return {"name": name, "type": "stat_block_section", "subtype": "knowledge_skill", "link": link}
+
+
 def recall_knowledge_pass(struct):
     def parse_knowledge(sb, knowledges):
         ks = []
@@ -1126,14 +1135,7 @@ def recall_knowledge_pass(struct):
                     skill = s.strip()
                     link = links.pop(0)
                     assert link["name"] == skill
-                    skills.append(
-                        {
-                            "name": skill,
-                            "type": "stat_block_section",
-                            "subtype": "knowledge_skill",
-                            "link": link,
-                        }
-                    )
+                    skills.append(_knowledge_skill(skill, link))
                 k["skills"] = skills
             ks.append(k)
         sb["creature_type"]["knowledge"] = ks
@@ -1453,10 +1455,7 @@ def process_recall_knowledge(sb, stats):
         names = [s.strip() for s in get_text(bs).split(",")]
         assert [l["name"] for l in links] == names, f"Unparsable Recall Knowledge: {text}"
         assert all(l["game-obj"] == "Skills" for l in links), text
-        skills = [
-            {"name": n, "type": "stat_block_section", "subtype": "knowledge_skill", "link": l}
-            for n, l in zip(names, links, strict=True)
-        ]
+        skills = [_knowledge_skill(n, l) for n, l in zip(names, links, strict=True)]
         knowledge.append(
             {
                 "type": "stat_block_section",
