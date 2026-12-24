@@ -7,17 +7,19 @@ from pfsrd2.spell import (
     _classify_cast_text,
     _clean_spell_name,
     _content_filter,
-    _extract_heightened,
     _extract_spell_name,
     _extract_stat_fields,
     _extract_traits,
     _label_to_key,
-    _normalize_title_case,
-    _parse_heightened_label,
-    _split_on_hr,
     find_spell,
     spell_link_pass,
     spell_struct_pass,
+)
+from universal.casting import (
+    extract_heightened,
+    normalize_title_case,
+    parse_heightened_label,
+    split_on_hr,
 )
 from universal.universal import extract_result_blocks, handle_alternate_link
 from universal.utils import is_empty, remove_empty_fields
@@ -142,12 +144,12 @@ class TestLabelToKey:
     # PFS Note removed from label mapping — now handled by extract_pfs_note in utils
 
 
-# --- _parse_heightened_label ---
+# --- parse_heightened_label ---
 
 
 class TestParseHeightenedLabel:
     def test_increment(self):
-        result = _parse_heightened_label("Heightened (+1)")
+        result = parse_heightened_label("Heightened (+1)")
         assert result["type"] == "stat_block_section"
         assert result["subtype"] == "heightened"
         assert result["increment"] == 1
@@ -155,22 +157,22 @@ class TestParseHeightenedLabel:
         assert "amp" not in result
 
     def test_level(self):
-        result = _parse_heightened_label("Heightened (4th)")
+        result = parse_heightened_label("Heightened (4th)")
         assert result["level"] == 4
         assert "increment" not in result
 
     def test_amp_increment(self):
-        result = _parse_heightened_label("Amp Heightened (+2)")
+        result = parse_heightened_label("Amp Heightened (+2)")
         assert result["amp"] is True
         assert result["increment"] == 2
 
     def test_tenth_level(self):
-        result = _parse_heightened_label("Heightened (10th)")
+        result = parse_heightened_label("Heightened (10th)")
         assert result["level"] == 10
 
     def test_missing_parens_asserts(self):
         with pytest.raises(AssertionError, match="without parenthetical"):
-            _parse_heightened_label("Heightened")
+            parse_heightened_label("Heightened")
 
 
 # --- _extract_stat_fields ---
@@ -342,13 +344,13 @@ class TestExtractResultBlocks:
         assert bs.find("b", string="Other Label")
 
 
-# --- _extract_heightened ---
+# --- extract_heightened ---
 
 
 class TestExtractHeightened:
     def test_breaks_around_each_entry_are_dropped(self):
         spell = {}
-        _extract_heightened(
+        extract_heightened(
             spell, "<b>Heightened (4th)</b> Two.<br/><br/><b>Heightened (6th)</b><br/>Three.<br/>"
         )
         assert [h["text"] for h in spell["heightened"]] == ["Two.", "Three."]
@@ -356,7 +358,7 @@ class TestExtractHeightened:
     def test_increment_heightened(self):
         spell = {}
         text = "<b>Heightened (+1)</b> Damage increases by 1d6"
-        _extract_heightened(spell, text)
+        extract_heightened(spell, text)
         assert len(spell["heightened"]) == 1
         h = spell["heightened"][0]
         assert h["increment"] == 1
@@ -365,13 +367,13 @@ class TestExtractHeightened:
     def test_level_heightened(self):
         spell = {}
         text = "<b>Heightened (4th)</b> Target up to 4 creatures"
-        _extract_heightened(spell, text)
+        extract_heightened(spell, text)
         assert spell["heightened"][0]["level"] == 4
 
     def test_amp_heightened(self):
         spell = {}
         text = "<b>Amp Heightened (+2)</b> Extra focus damage"
-        _extract_heightened(spell, text)
+        extract_heightened(spell, text)
         h = spell["heightened"][0]
         assert h["amp"] is True
         assert h["increment"] == 2
@@ -379,13 +381,13 @@ class TestExtractHeightened:
     def test_multiple_heightened(self):
         spell = {}
         text = "<b>Heightened (+1)</b> More damage<br/><b>Heightened (4th)</b> Extra targets"
-        _extract_heightened(spell, text)
+        extract_heightened(spell, text)
         assert len(spell["heightened"]) == 2
 
     def test_no_heightened(self):
         spell = {}
         text = "<b>Some other label</b> Not heightened"
-        _extract_heightened(spell, text)
+        extract_heightened(spell, text)
         assert "heightened" not in spell
 
 
@@ -533,27 +535,27 @@ class TestSplitOnHr:
     def test_before_extracts_content_before_hr(self):
         html = "before text<hr/>after text"
         bs = BeautifulSoup(html, "html.parser")
-        result = _split_on_hr(bs, before=True)
+        result = split_on_hr(bs, before=True)
         assert result == "before text"
         assert bs.find("hr") is None
 
     def test_after_extracts_content_after_hr(self):
         html = "before text<hr/>after text"
         bs = BeautifulSoup(html, "html.parser")
-        result = _split_on_hr(bs, before=False)
+        result = split_on_hr(bs, before=False)
         assert result == "after text"
         assert bs.find("hr") is None
 
     def test_no_hr_returns_none(self):
         html = "just text"
         bs = BeautifulSoup(html, "html.parser")
-        result = _split_on_hr(bs, before=True)
+        result = split_on_hr(bs, before=True)
         assert result is None
 
     def test_multiple_hrs_splits_on_first(self):
         html = "part1<hr/>part2<hr/>part3"
         bs = BeautifulSoup(html, "html.parser")
-        result = _split_on_hr(bs, before=True)
+        result = split_on_hr(bs, before=True)
         assert result == "part1"
         # Second hr should still be present
         assert bs.find("hr") is not None
@@ -595,19 +597,19 @@ class TestClassifyCastText:
 
 class TestTitleNormalization:
     def test_minor_words_lowercase_mid_title(self):
-        assert _normalize_title_case("Arms Of Nature") == "Arms of Nature"
-        assert _normalize_title_case("Show The Way") == "Show the Way"
-        assert _normalize_title_case("Bounty of The Sky") == "Bounty of the Sky"
+        assert normalize_title_case("Arms Of Nature") == "Arms of Nature"
+        assert normalize_title_case("Show The Way") == "Show the Way"
+        assert normalize_title_case("Bounty of The Sky") == "Bounty of the Sky"
 
     def test_first_and_last_words_untouched(self):
-        assert _normalize_title_case("The Four Hunters") == "The Four Hunters"
-        assert _normalize_title_case("Attacked From Within") == "Attacked from Within"
+        assert normalize_title_case("The Four Hunters") == "The Four Hunters"
+        assert normalize_title_case("Attacked From Within") == "Attacked from Within"
 
     def test_never_capitalizes(self):
-        assert _normalize_title_case("gale blast") == "gale blast"
+        assert normalize_title_case("gale blast") == "gale blast"
 
     def test_phrase_start_after_punctuation_keeps_case(self):
-        assert _normalize_title_case("For Love, For Lightning") == "For Love, For Lightning"
+        assert normalize_title_case("For Love, For Lightning") == "For Love, For Lightning"
 
     def test_strip_then_normalize_order(self):
         # trailing-conjunction strip runs first, so normalization sees the
