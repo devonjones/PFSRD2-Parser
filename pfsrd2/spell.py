@@ -38,6 +38,7 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
+    dos_filter,
     get_text,
     pfs_icon_filter,
     pfs_pass,
@@ -112,6 +113,7 @@ def _content_filter(soup):
     main = soup.find(id="main")
     if not main:
         return
+    dos_filter(soup, main)
     for a in main.find_all("a"):
         if not a.string and not a.contents:
             a.decompose()

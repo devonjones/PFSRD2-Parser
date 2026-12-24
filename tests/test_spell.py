@@ -780,3 +780,31 @@ def test_link_pass_keeps_action_spans():
     spell_link_pass({"sections": [section]})
     for entry in (section, heightened):
         assert BeautifulSoup(entry["text"], "html.parser").find("span", class_="action")
+
+
+def test_current_markup_degrees_reach_the_defense():
+    """Spell 2955 (Curse of Verse) writes its degrees in AoN's div.dos markup;
+    the content filter rewrites them so extract_result_blocks finds all four."""
+    entries = "".join(
+        f'<div class="dos-entry"><span class="dos-name">{n}</span>{t}</div>'
+        for n, t in (
+            ("Critical Success", "Unaffected."),
+            ("Success", "Rhymes for 1 round."),
+            ("Failure", "Rhymes for 1 hour."),
+            ("Critical Failure", "Rhymes forever."),
+        )
+    )
+    soup = BeautifulSoup(
+        f'<div id="main"><h1 class="title">Curse of Verse</h1>'
+        f'Will save.<div class="dos">{entries}</div></div>',
+        "html.parser",
+    )
+    _content_filter(soup)
+    section = {}
+    extract_result_blocks(section, soup.find(id="main"))
+    assert section == {
+        "critical_success": "Unaffected.",
+        "success": "Rhymes for 1 round.",
+        "failure": "Rhymes for 1 hour.",
+        "critical_failure": "Rhymes forever.",
+    }

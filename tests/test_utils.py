@@ -11,6 +11,7 @@ from universal.universal import get_links
 from universal.utils import (
     clean_html_fields,
     content_filter,
+    dos_filter,
     filter_entities,
     pfs_icon_filter,
     pfs_pass,
@@ -380,3 +381,26 @@ class TestCleanHtmlFields:
         assert "html" not in struct["sections"][0]
         assert inner == {"name": "Inner", "text": "inner html"}
         assert plain == {"name": "Plain", "text": "already text"}
+
+
+class TestDosFilter:
+    DOS = (
+        '<div id="main">Save.<div class="dos">'
+        '<div class="dos-entry"><span class="dos-name">Success</span>Fine.</div>'
+        '<div class="dos-entry"><span class="dos-name">Failure</span>Not fine.</div>'
+        "</div></div>"
+    )
+
+    def _filtered(self, html):
+        soup = BeautifulSoup(html, "html.parser")
+        dos_filter(soup, soup.find(id="main"))
+        return str(soup)
+
+    def test_rewrites_to_the_snapshot_form(self):
+        assert self._filtered(self.DOS) == (
+            '<div id="main">Save.<br/><b>Success</b> Fine.<br/><b>Failure</b> Not fine.</div>'
+        )
+
+    def test_a_page_without_dos_is_untouched(self):
+        html = '<div id="main">Save.<br/><b>Success</b> Fine.</div>'
+        assert self._filtered(html) == html
