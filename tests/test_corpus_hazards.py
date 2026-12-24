@@ -603,7 +603,7 @@ def test_the_bin_script_keeps_a_partly_failed_books_rows_and_goes_on(tmp_path, m
 @_needs_data
 def test_a_remastered_printing_of_a_legacy_aon_book_licenses_its_hazards_orc(tmp_path, monkeypatch):
     # qnmf: Dark Archive Remastered prints the ORC Notice; AoN's Dark Archive is OGL
-    md = f"<!-- page pdf=11 printed=10 -->\n{_GRINDER}\n\n### ORC Notice\n"
+    md = f"<!-- page pdf=11 printed=10 -->\n{_GRINDER}\n\n## ORC Notice\n"
     _, _, out, _ = _convert(tmp_path, monkeypatch, md, code="PZO99997")
     (path,) = out.iterdir()
     struct = json.loads(path.read_text())

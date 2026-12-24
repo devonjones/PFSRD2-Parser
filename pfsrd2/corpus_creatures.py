@@ -96,7 +96,7 @@ def book_meta(code, corpus_dir, data_dir):
     }
 
 
-_ORC_NOTICE = re.compile(r"^(?:#+ ORC Notice$|\*\*ORC Notice\*\*)", re.M)
+_ORC_NOTICE = re.compile(r"^#+ ORC Notice$", re.M)
 
 
 def printed_orc(code, md, orc):
