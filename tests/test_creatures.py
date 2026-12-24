@@ -18,6 +18,7 @@ from pfsrd2.creatures import (
     action_glyph_pass,
     process_defense,
     process_items,
+    sidebar_pass,
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
@@ -31,6 +32,22 @@ from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a f
 )
 from universal.attack import parse_attack_damage
 from universal.utils import parse_defense_line
+
+
+def test_sidebar_pass_reads_the_icon():
+    icon = '<img alt="Sidebar - Additional Lore" src="Images\\Icons\\Lore.png"/>'
+    sidebar = {"name": "<b>Lairs</b>", "sections": [], "text": icon + "Deep <i>caves</i>"}
+    sidebar_pass({"name": "Troll", "sections": [sidebar]})
+    assert sidebar == {
+        "type": "section",
+        "subtype": "sidebar",
+        "name": "Lairs",
+        "sidebar_type": "additional_lore",
+        "sidebar_heading": "Additional Lore",
+        "image": {"type": "image", "name": "Additional Lore", "image": "Lore.png"},
+        "sections": [],
+        "text": "Deep <i>caves</i>",
+    }
 
 
 class TestSplitStatBlockLine:

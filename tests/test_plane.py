@@ -85,8 +85,16 @@ def test_no_divinities_is_not_unknown_divinities(value, unknown):
 
 def test_only_the_and_before_the_last_inhabitant_goes():
     natives = "<br/><b>Native Inhabitants</b> {}"
-    _, plane = _parse(_STATS.replace(_NATIVES, natives.format("elves, orcs, and elks")) + _PROSE)
-    assert [m["name"] for m in plane["native_inhabitants"]] == ["elves", "orcs", "elks"]
+    _, plane = _parse(
+        _STATS.replace(_NATIVES, natives.format("ardandes, nonesuch, the unknown, and elks"))
+        + _PROSE
+    )
+    assert [m["name"] for m in plane["native_inhabitants"]] == [
+        "ardandes",
+        "nonesuch",
+        "the unknown",
+        "elks",
+    ]
     for value in ("elves, and orcs, elks", "elves, orcs and elks", "elves and elks"):
         with pytest.raises(AssertionError, match="Not one native_inhabitant: .*and "):
             _parse(_STATS.replace(_NATIVES, natives.format(value)) + _PROSE)
@@ -246,11 +254,17 @@ def test_the_schema_check_can_be_skipped(run, tmp_path):
     assert record["plane"]["category"] == "Astral Planes" and "schema_version" not in record
 
 
+def test_an_alignment_is_an_abbreviation(run):
+    (record,) = run(_page(_LEGACY + _BADGE + _STATS + _PROSE))
+    record["plane"]["alignment"] = "Neutral"
+    with pytest.raises(jsonschema.ValidationError, match="'Neutral' is not one of"):
+        jsonschema.validate(record, get_schema("plane.schema.json"))
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"plane_type": "Demiplane"},
-        {"alignment": "Neutral"},
         {"alignment": "N"},  # the record is remastered
         {"divinities": []},
         {"divinities_unknown": True},
