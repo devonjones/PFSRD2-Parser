@@ -1448,12 +1448,14 @@ def mask_links(bs, mark=lambda number: "*"):
     return links
 
 
-def extract_link_list(value, game_obj, separator=r",\s*"):
-    """The links in a separated list, which holds nothing else."""
+def extract_link_list(value, game_objs, separator=r",\s*"):
+    """The links in a separated list, which holds nothing else. game_objs: a name or a tuple."""
+    if isinstance(game_objs, str):
+        game_objs = (game_objs,)
     bs = BeautifulSoup(value, "html.parser")
     links = mask_links(bs)
     for link in links:
-        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {link}"
+        assert link.get("game-obj") in game_objs, f"Not a {' or '.join(game_objs)} link: {link}"
     text = get_text(bs).strip()
     assert re.fullmatch(rf"\*((?:{separator})\*)*", text), f"Text between the links: {value}"
     return links
