@@ -1916,7 +1916,7 @@
       "printed": "Orphne",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p138, level 5): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "Not in the pfsrd2-web snapshot (p138, level 5): AoN Monsters 5045 (Feybound, 2026-11-04); the pfsrd2-web snapshot stops at 4623. Once that page is downloaded this entry goes stale and the gate fails, forcing its removal (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -1927,7 +1927,7 @@
       "printed": "Stone Giant Monk",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p131, level 9): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p131, level 9): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -1938,19 +1938,18 @@
       "printed": "Skorp And Venak",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p37, level 1): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p37, level 1): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
-      "id": "pzo90152-zunkri-unmatched",
+      "id": "pzo90152-zunkri-identity-name",
       "book": "PZO90152",
       "creature": "Zunkri",
-      "field": "identity.unmatched",
+      "field": "identity.name",
       "printed": "Zunkri",
-      "aon": null,
-      "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p27, level 7): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
-      "encoding": "No alias: the corpus id is this block's only id."
+      "aon": "Xulgath Mage",
+      "evidence": "PZO90152 printed 27: the block is titled by the NPC's name. AoN (Pathfinder #152: Legacy of the Lost God pg. 27, aonid 2019) names it 'Xulgath Mage', same book, page and level (7); AoN's setting page links 'Zunkri' to it (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
     },
     {
       "id": "pzo90156-urushil-unmatched",
@@ -1960,7 +1959,7 @@
       "printed": "Urushil",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p37, level 18): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record at this level (p37, level 18). AoN: Marilith (Monsters 103) with &Elite=true; no level-18 record (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -1971,7 +1970,7 @@
       "printed": "Shikwashim Mercenaries",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p55, level 9): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p55, level 9): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -1982,7 +1981,7 @@
       "printed": "Desert Wind",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p27 and p31, level 1): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p27 and p31, level 1): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -1993,7 +1992,7 @@
       "printed": "Ralthiss (Subtier 1–2)",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p29, level 2): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p29, level 2): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
@@ -2004,7 +2003,7 @@
       "printed": "Ralthiss (Subtier 3–4)",
       "aon": null,
       "reason": "not_on_aon",
-      "evidence": "No AoN record for this creature (p33, level 4): none in pfsrd2-data by name, and no whole-word hit in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "evidence": "No AoN record for this creature (p33, level 4): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
