@@ -341,7 +341,6 @@
     },
     "background_benefits": {
       "additionalProperties": false,
-      "description": "Everything the background grants beyond its attribute boosts.",
       "properties": {
         "links": {
           "$ref": "#/definitions/links"
@@ -521,6 +520,7 @@
           "items": {
             "$ref": "#/definitions/background_feat"
           },
+          "minItems": 1,
           "type": "array"
         },
         "skills": {
@@ -528,6 +528,7 @@
           "items": {
             "$ref": "#/definitions/background_skill"
           },
+          "minItems": 1,
           "type": "array"
         },
         "subtype": {
@@ -697,7 +698,8 @@
       "required": [
         "type",
         "subtype",
-        "name"
+        "name",
+        "link"
       ],
       "type": "object"
     },

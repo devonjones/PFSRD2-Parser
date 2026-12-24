@@ -225,6 +225,13 @@ def test_boosts_that_do_not_read_once_fail(boosts):
         _parse(boosts=boosts)
 
 
+def test_wrapped_lines_and_double_spaces_are_collapsed():
+    boosts = _BOOSTS.replace("two attribute boosts", "two\nattribute  boosts")
+    _, background = _parse(boosts=boosts, text="You\nstudied  hard.")
+    assert background["text"] == "You studied hard."
+    assert background["attribute_boosts"]["attributes"] == ["Intelligence", "Wisdom"]
+
+
 def test_a_background_with_boosts_alone():
     _, background = _parse("")
     assert "benefits" not in background
@@ -592,6 +599,9 @@ def test_a_condition_covers_everything_its_sentence_grants(condition):
         f"Your {_FORAGER} is good.",
         # Nothing is linked, so only the words show that a grant went unread
         "You gain the Toughness general feat.",
+        "You gain the Tea Lore skill.",
+        f"You also gain {_LEGAL}.",
+        f"You can gain fame and you're trained in the {_ARCANA} skill",
         f"You're trained in the {_ARCANA} skill. You gain the Toughness general feat.",
     ],
 )
@@ -603,6 +613,15 @@ def test_training_of_unknown_wording_fails(text):
 def test_a_condition_on_a_feat_alone():
     (feat,) = _training("Acolyte", f"If you win, you gain the {_FORAGER} feat.")["feats"]
     assert feat["condition"] == "If you win"
+
+
+def test_a_bonus_to_lore_checks_is_not_training():
+    assert _training("Acolyte", f"You gain a +1 bonus to {_LEGAL} checks.") is None
+
+
+def test_a_mark_already_in_the_text_fails():
+    with pytest.raises(AssertionError, match="already has a {1}"):
+        _training("Acolyte", f"You gain {_FORAGER} or {_ASSURANCE}. See {{1}}.")
 
 
 def test_a_gain_that_links_to_no_feat_is_not_a_feat():
@@ -670,6 +689,19 @@ def test_a_called_action():
 def test_a_called_action_that_prints_a_value_twice_fails(fields):
     with pytest.raises(AssertionError, match="Name Drop: two values"):
         _parse(_TRAINED + _called(fields))
+
+
+@pytest.mark.parametrize(
+    "printed, changed, message",
+    [
+        ("<hr/>", "<br/>", "no rule"),
+        ("</h3>", " Extra</h3>", "heading"),
+        ('class="action"', 'class="acton"', "heading"),
+    ],
+)
+def test_a_malformed_called_action_fails(printed, changed, message):
+    with pytest.raises(AssertionError, match=f"Name Drop: {message}"):
+        _parse(_TRAINED + _called().replace(printed, changed))
 
 
 def test_a_called_action_without_a_source_fails():

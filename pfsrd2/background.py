@@ -13,6 +13,7 @@ from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
     aon_pass,
+    build_object,
     edition_pass,
     extract_bold_fields,
     extract_field_links,
@@ -115,7 +116,8 @@ CONDITION = re.compile(
     r"(?P<condition>(?:If|So long as|For the) [^,]+), you(?='re trained| gain | also become trained)"
 )
 # A feat the character may gain later is not a grant
-MENTION = re.compile(r"If you later gain |You can gain ")
+MENTION = re.compile(r"(?:If you later gain |You can gain )(?!.*\btrained in\b)")
+ABOUT_TRAINING = re.compile(r"\btrain(?:ed|ing) in\b|\bfeats?\b|\bgain\b.*\bLore\b(?! checks?\b)")
 FEAT_NOTE = (
     rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |, even if |; |—){REST})?"
 )
@@ -230,7 +232,11 @@ def _extract_called_actions(bs):
     for div in bs.find_all("div", class_="calledAction"):
         heading = div.find("h3").extract()
         name, link = extract_link(heading.find("a"))
-        ability = _ability(name, str(heading.find("span", class_="action")), link)
+        heading.find("a").decompose()
+        icon = heading.find("span", class_="action")
+        assert icon and get_text(heading).strip() == get_text(icon), f"{name}: heading {heading}"
+        assert div.find("hr"), f"{name}: no rule between the fields and the description"
+        ability = _ability(name, str(icon), link)
         ability["sources"] = extract_sources_from_bs(div)
         assert ability["sources"], f"{name} has no source"
         extract_action_text(ability, div, None)
@@ -343,27 +349,31 @@ def _training(name, html):
     text = re.sub(r"\s+", " ", get_text(bs)).replace("’", "'").strip()
     skills, feats = [], []
     for sentence in _sentences(text):
-        if _read_feat_by_skill(sentence, links, feats) or MENTION.match(sentence):
-            continue
-        condition = CONDITION.match(sentence)
-        if condition:
-            sentence = "You" + sentence[condition.end() :].replace(" also become", " become")
-        for joined, split in JOINED:
-            sentence = joined.sub(split, sentence)
-        for grant in _sentences(sentence):
-            entries = _read_skills(grant, links)
-            skills += entries
-            if not entries:
-                entries = _read_feats(grant, links)
-                feats += entries
-            for entry in entries:
-                entry["condition"] = condition and condition["condition"]
-            assert entries or not _about_training(grant, links), f"{name}: unread training: {grant}"
+        if not _read_feat_by_skill(sentence, links, feats) and not MENTION.match(sentence):
+            _read_sentence(name, sentence, links, skills, feats)
     if not skills + feats:
         return None
     training = {"type": "stat_block_section", "subtype": "background_training"}
     training["skills"], training["feats"] = skills, feats
     return training
+
+
+def _read_sentence(name, sentence, links, skills, feats):
+    """Add every skill and feat the sentence grants, under its condition if it has one."""
+    condition = CONDITION.match(sentence)
+    if condition:
+        sentence = "You" + sentence[condition.end() :].replace(" also become", " become")
+    for joined, split in JOINED:
+        sentence = joined.sub(split, sentence)
+    for grant in _sentences(sentence):
+        trained = _read_skills(grant, links)
+        gained = _read_feats(grant, links)
+        for entry in trained + gained:
+            entry["condition"] = condition and condition["condition"]
+        read = trained or gained or not _about_training(grant, links)
+        assert read, f"{name}: unread training: {grant}"
+        skills += trained
+        feats += gained
 
 
 def _sentences(text):
@@ -372,7 +382,7 @@ def _sentences(text):
 
 def _about_training(sentence, links):
     linked = (links[int(n)] for n in re.findall(r"\{(\d+)\}", sentence))
-    return bool(re.search(r"\btrain(?:ed|ing) in\b|\bfeats?\b", sentence)) or any(
+    return bool(ABOUT_TRAINING.search(_note(sentence, links))) or any(
         link.get("game-obj") == "Feats" for link in linked
     )
 
@@ -447,9 +457,8 @@ def _entry(kind, items, links, note=None):
             names = [f"{part.removesuffix(' Lore')} Lore" for part in re.split(r",? or |, ", name)]
         for name in names:
             choices.append(
-                {"type": "stat_block_section", "subtype": f"{kind}_choice", "name": name}
+                build_object("stat_block_section", f"{kind}_choice", name, {"link": link})
             )
-            choices[-1]["link"] = link
     entry = {"type": "stat_block_section", "subtype": f"background_{kind}", "choices": choices}
     if note:
         entry["note"] = _note(note, links)
