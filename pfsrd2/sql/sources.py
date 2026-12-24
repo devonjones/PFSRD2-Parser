@@ -1,4 +1,7 @@
 import json
+from contextlib import closing
+
+from pfsrd2.constants import ORC_LICENSE
 
 
 def set_edition_from_db_pass(struct):
@@ -18,6 +21,25 @@ def set_edition_from_db_pass(struct):
         f"set_edition_from_db_pass: could not resolve edition from sources "
         f"{[s.get('name') for s in struct.get('sources', [])]}"
     )
+
+
+def book_is_orc(sources):
+    """Whether the first of `sources` the sources store holds was published
+    under the ORC, or None if it holds none of them. AoN marks pages by rules
+    edition, not license: Guns & Gears pages lack Legacy Content though the
+    book is OGL, and Pathfinder #193-#200 carry it though they are ORC."""
+    from pfsrd2.sql import get_db_connection, get_db_path
+
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
+        curs = conn.cursor()
+        for source in sources:
+            fetch_source_by_name(curs, source["name"])
+            row = curs.fetchone()
+            if row:
+                kind = json.loads(row["license"])["license"]
+                assert kind in (ORC_LICENSE["license"], "OPEN GAME LICENSE Version 1.0a"), kind
+                return kind == ORC_LICENSE["license"]
+    return None
 
 
 def create_sources_table(curs):

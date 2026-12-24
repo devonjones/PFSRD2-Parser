@@ -1225,6 +1225,7 @@ class TestLicensedBooks:
                 )
                 and {"sections": []},
             )
+        monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
         consolidated = []
         monkeypatch.setattr("pfsrd2.feat.license_consolidation_pass", consolidated.append)
         feat_license_pass(struct)

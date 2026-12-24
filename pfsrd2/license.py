@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.constants import ORC_LICENSE
 from pfsrd2.data import get_data
 from pfsrd2.sql import get_db_path
+from pfsrd2.sql.sources import book_is_orc
 from universal.files import char_replace, makedirs
 from universal.universal import entity_pass, parse_universal, remove_empty_sections_pass
 
@@ -160,7 +161,10 @@ def license_pass(struct, sources=None, fallback=None):
     `fallback` is get_ogl_license's: a book's printed section 15 entries."""
     if sources is None:
         sources = struct["sources"]
-    if "edition" in struct and struct["edition"] == "remastered":
+    orc = book_is_orc(sources)
+    if orc is None:
+        orc = struct.get("edition") == "remastered"
+    if orc:
         assert fallback is None, "a printed section 15 is OGL only"
         license = get_orc_license(sources)
     else:
