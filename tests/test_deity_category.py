@@ -180,16 +180,19 @@ def _change_member(record, **change):
     "change",
     [
         lambda r: r["deity_category"].update(members=[]),
-        lambda r: r["deity_category"].pop("members"),
         lambda r: r["deity_category"]["members"].append(r["deity_category"]["members"][0]),
         lambda r: r["deity_category"].update(domain="x"),
         lambda r: r["deity_category"].update(subtype="deity"),
+        lambda r: r["deity_category"].update(type="section"),
+        lambda r: r["deity_category"].update(text=""),
         lambda r: _change_member(r, **{"game-obj": "Domains"}),
         lambda r: _change_member(r, **{"game-obj": None}),
         lambda r: _change_member(r, aonid=None),
         lambda r: r.update(type="deity"),
         lambda r: r.update({"game-obj": "Deities"}),
-        lambda r: r.pop("aonid"),
+        lambda r: r.update(edition="remaster"),
+        lambda r: r.update(schema_version=1.1),
+        lambda r: r.update(pfs="x"),
     ],
 )
 def test_the_schema_takes_nothing_else(run, change):
@@ -199,3 +202,17 @@ def test_the_schema_takes_nothing_else(run, change):
     change(record)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(record, schema)
+
+
+def test_every_field_but_the_description_is_required(run):
+    (record,) = run(_SOURCE + _PROSE + _MEMBERS)
+    schema = get_schema("deity_category.schema.json")
+    for part, optional in ((record, set()), (record["deity_category"], {"text", "links"})):
+        for key in list(part):
+            value = part.pop(key)
+            if key in optional:
+                jsonschema.validate(record, schema)
+            else:
+                with pytest.raises(jsonschema.ValidationError, match=f"'{key}' is a required"):
+                    jsonschema.validate(record, schema)
+            part[key] = value

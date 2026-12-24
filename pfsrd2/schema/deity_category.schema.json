@@ -28,6 +28,7 @@
         },
         "text": {
           "description": "Absent when the book has no description.",
+          "minLength": 1,
           "type": "string"
         },
         "type": {
