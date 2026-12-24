@@ -278,11 +278,10 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
     blocks = statblocks(md)
     folds = subtier_folds(md, blocks, "CREATURE", names)
     out = []
-    for k, (body, page) in enumerate(blocks):
-        lines = [line for line in body.split("\n") if line.strip()]
-        head = HEAD.match(lines[0])
-        if not head or head[2] != "CREATURE" or is_reference_block(lines):
+    for k, _, head, ref in kind_blocks(blocks, "CREATURE"):
+        if ref:
             continue
+        page = blocks[k][1]
         label = folds.get(k, "")
         if label is None:
             continue
@@ -657,6 +656,17 @@ KINDS = {
 }
 
 
+def kind_blocks(blocks, kind):
+    """(index, non-blank lines, header match, is a reference) per block headed
+    `kind`: the one walk convert_book, subtier_folds and corpus_game_ids share,
+    so the blocks they id cannot drift apart (3gjz)."""
+    for k, (body, _) in enumerate(blocks):
+        lines = [line for line in body.split("\n") if line.strip()]
+        head = HEAD.match(lines[0])
+        if head and head[2] == kind:
+            yield k, lines, head, KINDS[kind].is_reference(lines)
+
+
 def subtier_folds(md, blocks, kind, names):
     """Block index -> its printed "Subtier X–Y" (None if no heading prints one),
     for each block whose name the book prints at more than one level.
@@ -666,10 +676,8 @@ def subtier_folds(md, blocks, kind, names):
     """
     labels = subtiers(md)
     names_at, levels = {}, collections.defaultdict(set)
-    for k, (body, _) in enumerate(blocks):
-        lines = [line for line in body.split("\n") if line.strip()]
-        head = HEAD.match(lines[0])
-        if not head or head[2] != kind or KINDS[kind].is_reference(lines):
+    for k, _, head, ref in kind_blocks(blocks, kind):
+        if ref:
             continue
         names_at[k] = corpus_name(titlecase(head[1].strip()), names)
         levels[names_at[k]].add(head[3])
@@ -769,12 +777,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
     blocks = statblocks(md)
     folds = subtier_folds(md, blocks, kind, names)
     with db, tempfile.TemporaryDirectory() as tmp:
-        for k, (body, page) in enumerate(blocks):
-            lines = [line for line in body.split("\n") if line.strip()]
-            head = HEAD.match(lines[0])
-            if not head or head[2] != kind:
-                continue
-            if spec.is_reference(lines):
+        for k, lines, head, ref in kind_blocks(blocks, kind):
+            body, page = blocks[k]
+            if ref:
                 refs.append((page, lines))  # resolved after this book's own blocks
                 continue
             name = head[1].strip()
