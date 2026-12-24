@@ -232,7 +232,8 @@
             ]
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "edicts": {
           "description": "The popular edicts.",
@@ -485,6 +486,34 @@
     },
     "ancestry_attribute_boosts": {
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "free": {
+              "enum": [
+                1
+              ]
+            }
+          },
+          "required": [
+            "attributes"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "attributes"
+            ]
+          },
+          "properties": {
+            "free": {
+              "enum": [
+                2
+              ]
+            }
+          }
+        }
+      ],
       "properties": {
         "attributes": {
           "additionalItems": false,
@@ -500,7 +529,8 @@
             ]
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "free": {
           "description": "How many boosts the player may put in any attribute.",
@@ -536,7 +566,7 @@
           "additionalItems": false,
           "description": "The languages every member knows.",
           "items": {
-            "$ref": "#/definitions/link"
+            "$ref": "#/definitions/language"
           },
           "minItems": 1,
           "type": "array"

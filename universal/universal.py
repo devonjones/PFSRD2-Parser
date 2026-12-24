@@ -1478,6 +1478,16 @@ def extract_link_list(value, game_objs, separator=r",\s*"):
     return links
 
 
+def extract_images(name, bs, game_obj):
+    """Move the thumbnails out of bs, as images named for the object."""
+    images = []
+    for thumbnail in bs.find_all("img", class_="thumbnail"):
+        image = thumbnail["src"].split("\\")[-1]
+        images.append({"type": "image", "name": name, "game-obj": game_obj, "image": image})
+        thumbnail.find_parent("a").decompose()
+    return images
+
+
 def extract_members(value, subtype):
     """A comma-separated list of links and plain names, as objects of the subtype. A link can hold a comma."""
     bs = BeautifulSoup(value, "html.parser")

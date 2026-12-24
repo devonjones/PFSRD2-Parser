@@ -35,6 +35,11 @@ _MECHANICS = {
     '<a href="Languages.aspx?ID=6">Goblin</a>, Tang, and any other languages to which you have '
     "access (such as the languages prevalent in your region).",
 }
+_EDICTS = "Imps pray.<br><b>Popular Edicts</b> burn<br>"
+_BY_SIZE = (
+    "Your ancestry Hit Points depend on the size you choose (see below): "
+    "6 HP if you're Tiny or Small, 8 HP if you're Medium, or 10 HP if you're Large."
+)
 _ACTION = (
     '<div class="calledAction"><h3 class="title"><a href="Actions.aspx?ID=7">Sting</a>  '
     '<span class="action" title="Single Action">[one-action]</span> </h3>'
@@ -48,7 +53,7 @@ _VENOM = (
 )
 
 
-def _page(introduction, lore, mechanics, title):
+def _page(introduction, lore, mechanics, title, banner):
     def headed(sections):
         return "".join(
             f'<h2 class="title">{name}</h2>{text}' for name, text in sections.items() if text
@@ -56,7 +61,7 @@ def _page(introduction, lore, mechanics, title):
 
     return (
         '<html><body><div id="main"><span><h1><a href="Ancestries.aspx">Ancestries</a></h1></span>'
-        '<hr><span><h1 class="title"><a href="PFS.aspx"><span style="float:left;">'
+        f'<hr><span>{banner}<h1 class="title"><a href="PFS.aspx"><span style="float:left;">'
         '<img alt="PFS Limited" src="PFS.png"></span></a></h1></span>'
         f'<a href="Ancestries.aspx?ID=1">Imp</a>{introduction}{headed(lore)}'
         f'<h1 class="title">{title}</h1>{headed(mechanics)}</div></body></html>'
@@ -84,12 +89,15 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(ancestry_module, "license_pass", license_pass)
     monkeypatch.setattr(ancestry_module, "trait_db_pass", trait_db_pass)
 
-    def _run(introduction=None, title="Imp Mechanics", lore=None, note="", page=1, **mechanics):
+    def _run(
+        introduction=None, title="Imp Mechanics", lore=None, note="", page=1, banner="", **mechanics
+    ):
         text = _page(
             introduction or _INTRODUCTION.format(note=note),
             {**_LORE, **(lore or {})},
             {**_MECHANICS, **{name.replace("_", " "): html for name, html in mechanics.items()}},
             title,
+            banner,
         )
         path = tmp_path / f"Ancestries.aspx.ID_{page}.html"
         path.write_text(text)
@@ -118,7 +126,7 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
     assert _names(ancestry.pop("links")) == [("Traits", 1, "small"), ("Spells", 2, "things")]
     assert [trait["name"] for trait in ancestry.pop("traits")] == ["Rare", "Humanoid"]
     languages = ancestry.pop("languages")
-    assert _names(languages["granted"]) == [("Languages", 1, "Common")]
+    assert _names(known["link"] for known in languages["granted"]) == [("Languages", 1, "Common")]
     choices = languages["additional"]["choices"]
     assert [(c["name"], c.get("link", {}).get("aonid")) for c in choices] == [
         ("Goblin", 6),
@@ -174,6 +182,26 @@ def test_the_legacy_heading_sets_the_edition_and_is_not_published(run):
     assert [s["name"] for s in record["ancestry"]["sections"]] == ["Society"]
 
 
+def test_the_other_edition_is_linked(run):
+    banner = (
+        'There is a Remastered version <a href="Ancestries.aspx?ID=59&amp;NoRedirect=1">here</a>.'
+    )
+    (record,) = run(banner=banner)
+    assert record["alternate_link"] == {
+        "type": "alternate_link",
+        "alternate_type": "remastered",
+        "game-obj": "Ancestries",
+        "aonid": 59,
+    }
+
+
+def test_an_image_paizo_posted_says_where(run):
+    introduction = _INTRODUCTION.format(note="").replace("Imp01.png", "Automaton02.png")
+    (record,) = run(introduction=introduction)
+    (image,) = record["ancestry"]["images"]
+    assert image["blog_clearance"]["posts"]
+
+
 def test_a_pfs_note_is_not_the_summary(run):
     note = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.<br><br>'
     (record,) = run(note=note)
@@ -214,13 +242,15 @@ def test_a_passage_from_another_book_names_it_and_the_license_covers_it(run):
 
 
 def test_named_entries_become_sections(run):
-    places = "Imps live here.<br><b>Ash Hall</b>: A hall of ash.<br><b>Cinder</b>: A town.<br>"
+    places = 'Imps live <a href="Rules.aspx?ID=3">here</a>.<br><b>Ash Hall</b>: A hall of <a href="Traits.aspx?ID=4">ash</a>.<br><b>Cinder</b>: A town.<br>'
     peoples = (
         "Some peoples:<ul><li><b>Reds</b> live south.</li><li><b>Blues</b> live north.</li></ul>"
     )
     (record,) = run(lore={"Places": places, "Peoples": peoples})
     _, first, second = record["ancestry"]["sections"]
     assert first["text"] == "Imps live here."
+    assert _names(first["links"]) == [("Rules", 3, "here")]
+    assert _names(first["sections"][0]["links"]) == [("Traits", 4, "ash")]
     assert [(s["name"], s["text"]) for s in first["sections"]] == [
         ("Ash Hall", "A hall of ash."),
         ("Cinder", "A town."),
@@ -233,8 +263,7 @@ def test_named_entries_become_sections(run):
 
 def test_hit_points_and_size_the_player_chooses(run):
     (record,) = run(
-        Hit_Points="Your ancestry Hit Points depend on the size you choose (see below): "
-        "6 HP if you're Tiny or Small, 8 HP if you're Medium, or 10 HP if you're Large.<br>",
+        Hit_Points=_BY_SIZE,
         Size="Choose the size appropriate to your animal:<br>Tiny, Small, Medium, or Large<br>",
         Speed="Determined by your heritage<br>",
     )
@@ -277,6 +306,18 @@ def test_an_extra_language_and_links_outside_the_list(run):
     assert _names(additional["links"]) == [("Languages", 93, "Jistka")]
 
 
+@pytest.mark.parametrize("last", [", and ", " and "])
+def test_and_before_the_last_language_is_not_part_of_its_name(run, last):
+    orc = f'</a>{last}<a href="Languages.aspx?ID=7">Orcish</a>, and'
+    (record,) = run(Languages=_MECHANICS["Languages"].replace("</a>, Tang, and", orc))
+    choices = record["ancestry"]["languages"]["additional"]["choices"]
+    assert _names(c["link"] for c in choices) == [
+        ("Languages", 6, "Goblin"),
+        ("Languages", 7, "Orcish"),
+    ]
+    assert [c["name"] for c in choices] == ["Goblin", "Orcish"]
+
+
 def test_an_unlisted_choice_of_languages_has_no_choices(run):
     listed = r'<a href="Languages.aspx\?ID=6">Goblin</a>, Tang,'
     more = re.sub(listed, "the list of common languages", _MECHANICS["Languages"])
@@ -286,21 +327,27 @@ def test_an_unlisted_choice_of_languages_has_no_choices(run):
     assert "Choose from the list of common languages and any other" in additional["text"]
 
 
-def test_senses_and_abilities(run):
+@pytest.mark.parametrize("name", ["Darkvision", "Low-Light Vision"])
+def test_senses_and_abilities(run, name):
     (record,) = run(
-        **{'<a href="Rules.aspx?ID=415">Darkvision</a>': "You see in darkness."},
+        **{
+            f'<a href="Rules.aspx?ID=415">{name}</a>': 'You <a href="Rules.aspx?ID=5">see</a> in darkness.'
+        },
         Hooves='You have <a href="Traits.aspx?ID=4">hooves</a>.',
     )
     (sense,), (ability,) = record["ancestry"]["senses"], record["ancestry"]["abilities"]
-    assert (sense["name"], sense["text"]) == ("Darkvision", "You see in darkness.")
+    assert (sense["name"], sense["text"]) == (name, "You see in darkness.")
     assert sense["link"]["aonid"] == 415
+    assert _names(sense["links"]) == [("Rules", 5, "see")]
     assert (ability["name"], ability["text"]) == ("Hooves", "You have hooves.")
     assert ability["ability_type"] == "ancestry"
     assert _names(ability["links"]) == [("Traits", 4, "hooves")]
 
 
 def test_a_boxed_action_and_its_affliction_go_under_their_heading(run):
-    (record,) = run(Tail="You gain Sting." + _ACTION.format(after=_VENOM))
+    box = _ACTION.format(after=_VENOM).replace("Character Guide pg. 10", "Ancestry Guide pg. 10")
+    (record,) = run(Tail="You gain Sting." + box)
+    assert run.licensed[:2] == ["Character Guide", "Ancestry Guide"]
     (tail,) = record["ancestry"]["abilities"]
     assert (tail["name"], tail["text"]) == ("Tail", "You gain Sting.")
     sting, venom = tail["abilities"]
@@ -332,6 +379,26 @@ def test_a_table_with_a_heading_of_its_own_belongs_to_the_ability_above_it(run):
         ({"Size": "Huge"}, "Unknown size"),
         ({"Speed": "25 feet<br>Slow"}, "Unknown speed"),
         ({"Attribute_Boosts": "Luck<br>Free"}, "Unknown boosts"),
+        ({"Attribute_Boosts": "Free"}, "Unknown boosts"),
+        ({"Attribute_Boosts": "Wisdom<br>Wisdom<br>Free"}, "Unknown boosts"),
+        ({"Attribute_Flaw": "<br>"}, "Unknown flaw"),
+        ({"Attribute_Flaws": "Wisdom"}, "Unknown: Attribute Flaws"),
+        ({"Hit_Points": _BY_SIZE, "Size": "Tiny, Small, or Medium"}, "Hit points for"),
+        ({"title": 'Imp Mechanics</h1>Imps have:<h1 class="title">More'}, "Expected the lore"),
+        ({"title": "Imp Mechanics</h1>Imps have:<br>"}, "Text above the mechanics"),
+        ({"introduction": '<i>Imps <a href="Traits.aspx?ID=1">.</a></i>'}, "Imp has no source"),
+        ({"lore": {"Legacy Content": "Old."}}, "Text under Legacy Content"),
+        ({"lore": {"Society": "<br>"}}, "Nothing under Society"),
+        ({"lore": {"Society": _EDICTS, "Beliefs": _EDICTS}}, "Popular Edicts is printed twice"),
+        (
+            {"lore": {"You Might...": "<ul><li>Burn.</li></ul><h3>Or</h3>Laugh."}},
+            "A heading inside",
+        ),
+        (
+            {"lore": {"Society": 'Imps.<h2 class="title">You Might...</h2><ul><li>X</li></ul>'}},
+            "Two You",
+        ),
+        ({'<a href="Traits.aspx?ID=1">A</a> <a href="Traits.aspx?ID=2">B</a>': "x"}, "Two links"),
         ({"Attribute_Flaw": "Luck"}, "Unknown flaw"),
         ({"Languages": "Any"}, "Unknown additional languages"),
         (

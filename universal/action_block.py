@@ -1,4 +1,4 @@
-"""An action's printed block, as skill pages and Actions pages both lay it out."""
+"""An action's printed block, on skill and Actions pages or boxed on other pages."""
 
 import re
 
@@ -119,6 +119,7 @@ def extract_called_actions(bs):
 
 
 def called_ability(name, html, link=None):
+    """html as an ability, which fails if all that is left as its text is punctuation."""
     ability = parse_ability_from_html(name, html, "called", link=link)
     assert re.search(r"\w", ability.get("text", "none")), f"{name}: stray {ability['text']!r}"
     return ability

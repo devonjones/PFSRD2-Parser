@@ -17,7 +17,7 @@ from universal.universal import (
     edition_pass,
     extract_bold_fields,
     extract_field_links,
-    extract_link_list,
+    extract_images,
     extract_members,
     extract_sources_from_bs,
     extract_span_traits,
@@ -155,7 +155,7 @@ def _read_introduction(struct):
     ancestry = struct["ancestry"]
     bs = BeautifulSoup(ancestry.pop("text"), "html.parser")
     struct["name"] = ancestry["name"] = extract_title_link(bs, "Ancestries")
-    ancestry["images"] = _extract_images(ancestry["name"], bs)
+    ancestry["images"] = extract_images(ancestry["name"], bs, "Ancestries")
     extract_span_traits(ancestry, bs)
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
@@ -170,21 +170,6 @@ def _read_introduction(struct):
         extract_field_links(ancestry, key)
 
 
-def _extract_images(name, bs):
-    images = []
-    for thumbnail in bs.find_all("img", class_="thumbnail"):
-        images.append(
-            {
-                "type": "image",
-                "name": name,
-                "game-obj": "Ancestries",
-                "image": thumbnail["src"].split("\\")[-1],
-            }
-        )
-        thumbnail.find_parent("a").decompose()
-    return images
-
-
 def _read_lore(ancestry, sections):
     ancestry["sections"] = []
     for section in sections:
@@ -193,6 +178,7 @@ def _read_lore(ancestry, sections):
             assert not section.get("text") and not section["sections"], "Text under Legacy Content"
         elif name in LISTS:
             assert not section["sections"], f"A heading inside {name}"
+            assert LISTS[name] not in ancestry, f"Two {name} headings"
             ancestry[LISTS[name]] = _list_items(ancestry, section["text"])
         else:
             ancestry["sections"].append(_lore_section(ancestry, section))
@@ -216,9 +202,7 @@ def _lore_section(ancestry, section):
         if value:
             assert key not in ancestry, f"{label} is printed twice"
             ancestry[key] = value
-    entries = [_entry(name, text) for name, text in extract_named_items(bs, _starts_a_line)]
-    for table in bs.find_all("table"):
-        bold_cells_to_headers(table)
+    entries = [_entry(name, text) for name, text in extract_named_items(bs, _opens_a_line)]
     read["text"] = trim_breaks(str(bs))
     extract_field_links(read, "text")
     read["sections"] = entries + [_lore_section(ancestry, sub) for sub in section["sections"]]
@@ -226,7 +210,7 @@ def _lore_section(ancestry, section):
     return read
 
 
-def _starts_a_line(bold):
+def _opens_a_line(bold):
     return bold.previous_sibling is None or bold.previous_sibling.name == "br"
 
 
@@ -251,7 +235,11 @@ def _read_mechanics(ancestry, mechanics):
         if reader:
             reader(ancestry, section["text"])
         else:
+            assert not re.search(r"\b(Boost|Flaw)", section["name"]), f"Unknown: {section['name']}"
             _read_ability(ancestry, section)
+    if "hit_points_by_size" in ancestry:
+        sizes = [size for row in ancestry["hit_points_by_size"] for size in row["sizes"]]
+        assert sizes == ancestry["sizes"], f"Hit points for {sizes}, not {ancestry['sizes']}"
 
 
 def _join_tables(sections):
@@ -322,14 +310,19 @@ def _read_boosts(ancestry, html):
     if lines in (["Two free ability boosts"], ["Two free attribute boosts"]):
         boosts["free"] = 2
     else:
-        assert lines[-1] == "Free" and ATTRIBUTES.issuperset(lines[:-1]), f"Unknown boosts: {html}"
-        boosts["attributes"], boosts["free"] = lines[:-1], 1
+        *attributes, free = lines
+        assert free == "Free" and _are_attributes(attributes), f"Unknown boosts: {html}"
+        boosts["attributes"], boosts["free"] = attributes, 1
     ancestry["attribute_boosts"] = boosts
+
+
+def _are_attributes(names):
+    return bool(names) and len(names) == len(ATTRIBUTES.intersection(names))
 
 
 def _read_flaw(ancestry, html):
     ancestry["attribute_flaws"] = _lines(html)
-    assert ATTRIBUTES.issuperset(ancestry["attribute_flaws"]), f"Unknown flaw: {html}"
+    assert _are_attributes(ancestry["attribute_flaws"]), f"Unknown flaw: {html}"
 
 
 def _read_languages(ancestry, html):
@@ -342,14 +335,17 @@ def _read_languages(ancestry, html):
         listed = re.sub(r",? and (?=<a )", ", ", match["choices"])
         additional["choices"] = extract_members(listed, "language")
     extract_field_links(additional, "text")
-    chosen = [choice["link"] for choice in additional.get("choices", []) if choice["link"]]
-    for link in chosen:
-        assert link["game-obj"] == "Languages", f"Not a language: {link}"
-        additional["links"].remove(link)
+    for choice in additional.get("choices", []):
+        if choice["link"]:
+            additional["links"].remove(choice["link"])
+    known = extract_members(", ".join(granted), "language")
+    for language in known + additional.get("choices", []):
+        link = language["link"]
+        assert not link or link["game-obj"] == "Languages", f"Not a language: {link}"
     ancestry["languages"] = {
         "type": "stat_block_section",
         "subtype": "ancestry_languages",
-        "granted": [link for line in granted for link in extract_link_list(line, "Languages")],
+        "granted": known,
         "additional": additional,
     }
 
@@ -365,7 +361,7 @@ def _read_ability(ancestry, section):
         extract_field_links(sense, "text")
         ancestry["senses"].append(sense)
         return
-    called = _extract_afflictions(bs)
+    called = _extract_afflictions(bs)  # while the box they are printed in is still there
     called = extract_called_actions(bs) + called
     ability = parse_ability_from_html(name, str(bs).strip(), "ancestry", link=link)
     ability["abilities"] = called
