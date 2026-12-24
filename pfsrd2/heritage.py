@@ -25,6 +25,7 @@ from universal.universal import (
     handle_alternate_link,
     href_filter,
     image_clearance_pass,
+    is_action,
     parse_universal,
 )
 from universal.utils import (
@@ -32,6 +33,7 @@ from universal.utils import (
     content_filter,
     extract_named_items,
     get_text,
+    has_name,
     next_content_sibling,
     pfs_icon_filter,
     pfs_pass,
@@ -103,8 +105,9 @@ def _heritage_struct(filename, options):
 
 
 def _nav_ancestry_filter(found):
-    """Append the ancestry that the navigation above the page names, and whether it links a
-    list of its heritages. A versatile heritage has its own page there, and no list."""
+    """Append the ancestry the navigation names, and whether it links its list of heritages.
+
+    A versatile heritage has its own page there, and no list."""
 
     def read_nav(soup):
         nav = soup.find(id="main").find("hr").find_all_previous("a", href=re.compile("^Ancestries"))
@@ -223,7 +226,7 @@ def _extract_printed_actions(bs):
 
     def names_an_action(bold):
         icon = next_content_sibling(bold)
-        return "action" in (getattr(icon, "attrs", None) or {}).get("class", [])
+        return has_name(icon, "span") and is_action(icon)
 
     names = [bold for bold in bs.find_all("b") if names_an_action(bold)]
     return [take_called_ability(bold, stop=names_an_action) for bold in names]

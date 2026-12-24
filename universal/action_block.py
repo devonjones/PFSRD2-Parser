@@ -119,8 +119,8 @@ def extract_called_actions(bs):
 
 
 def take_called_ability(bold, stop):
-    """The ability that starts at its bold name and runs to the bold where stop is true.
-    Both leave the soup."""
+    """Remove an ability's bold name and the text after it, up to the next bold where stop
+    is true, and return the ability."""
     html = "".join(str(node.extract()) for node in nodes_after(bold, stop=stop))
     ability = called_ability(get_text(bold).strip(), trim_breaks(html))
     bold.decompose()

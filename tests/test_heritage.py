@@ -53,7 +53,8 @@ def _heritage(text, aonid=1, name="Red Imp"):
 
 
 def _nav(aonid, name, listed=True):
-    heritages = f' | <a href="Heritages.aspx?Ancestry={aonid}">Heritages</a>' if listed else ""
+    page = f"Ancestry={aonid}" if listed else "ID=1"
+    heritages = f' | <a href="Heritages.aspx?{page}">Heritages</a>'
     return (
         '<span><h1><a href="Ancestries.aspx">Ancestries</a></h1></span><span><h2>'
         f'<a href="Ancestries.aspx?ID={aonid}">{name} Details</a> | '
@@ -279,6 +280,7 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
         (_SOURCE, "'text' is a required property"),
         (f"{_SOURCE}You burn.<br /><b>Speed</b> 5", "<b>Speed</b>"),
         (f"{_SOURCE}Your <b>eyes</b> glow as a {_REACTION}.", "<b>eyes</b>"),
+        (f'{_SOURCE}Your <b>eyes</b> <span class="trait">glow</span>.', "<b>eyes</b>"),
         (f'{_SOURCE}You burn.<h3 class="title">Feats Requiring Red Imp</h3>', "Feats Requiring"),
         (f"{_SOURCE}You burn.{_FEATS} and others", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx')}", "Rules.aspx"),
