@@ -173,6 +173,36 @@
     },
     "ancestry": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "hit_points"
+              ]
+            },
+            {
+              "required": [
+                "hit_points_by_size"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "speed"
+              ]
+            },
+            {
+              "required": [
+                "speed_note"
+              ]
+            }
+          ]
+        }
+      ],
       "properties": {
         "abilities": {
           "additionalItems": false,
@@ -209,20 +239,16 @@
           "type": "string"
         },
         "hit_points": {
-          "description": "A list when they depend on the size chosen.",
-          "oneOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "additionalItems": false,
-              "items": {
-                "$ref": "#/definitions/size_hit_points"
-              },
-              "minItems": 2,
-              "type": "array"
-            }
-          ]
+          "type": "integer"
+        },
+        "hit_points_by_size": {
+          "additionalItems": false,
+          "description": "In place of hit_points when they depend on the size chosen.",
+          "items": {
+            "$ref": "#/definitions/size_hit_points"
+          },
+          "minItems": 2,
+          "type": "array"
         },
         "images": {
           "additionalItems": false,
@@ -273,14 +299,11 @@
           "type": "array"
         },
         "speed": {
-          "oneOf": [
-            {
-              "$ref": "#/definitions/speeds"
-            },
-            {
-              "$ref": "#/definitions/heritage_speed"
-            }
-          ]
+          "$ref": "#/definitions/speeds"
+        },
+        "speed_note": {
+          "description": "In place of speed when the heritage sets it, as printed.",
+          "type": "string"
         },
         "subtype": {
           "enum": [
@@ -327,9 +350,7 @@
         "you_might",
         "others_probably",
         "sections",
-        "hit_points",
         "sizes",
-        "speed",
         "attribute_boosts",
         "languages"
       ],
@@ -725,31 +746,6 @@
         "type",
         "subtype",
         "degree"
-      ],
-      "type": "object"
-    },
-    "heritage_speed": {
-      "additionalProperties": false,
-      "description": "The speed of an ancestry whose heritage sets it, as printed.",
-      "properties": {
-        "subtype": {
-          "enum": [
-            "speeds"
-          ]
-        },
-        "text": {
-          "type": "string"
-        },
-        "type": {
-          "enum": [
-            "stat_block_section"
-          ]
-        }
-      },
-      "required": [
-        "type",
-        "subtype",
-        "text"
       ],
       "type": "object"
     },

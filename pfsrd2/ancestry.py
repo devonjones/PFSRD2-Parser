@@ -277,7 +277,7 @@ def _read_hit_points(ancestry, html):
         ancestry["hit_points"] = int(text)
         return
     assert HIT_POINTS_BY_SIZE.fullmatch(text), f"Unknown hit points: {text}"
-    ancestry["hit_points"] = [
+    ancestry["hit_points_by_size"] = [
         {
             "type": "stat_block_section",
             "subtype": "size_hit_points",
@@ -296,10 +296,15 @@ def _read_size(ancestry, html):
 
 
 def _read_speed(ancestry, html):
-    speed = {"type": "stat_block_section", "subtype": "speeds"}
+    if plain_text(html) == "Determined by your heritage":
+        ancestry["speed_note"] = plain_text(html)
+        return
     matches = [SPEED.fullmatch(line) for line in _lines(html)]
-    if all(matches):
-        speed["movement"] = [
+    assert matches and all(matches), f"Unknown speed: {html}"
+    ancestry["speed"] = {
+        "type": "stat_block_section",
+        "subtype": "speeds",
+        "movement": [
             build_object(
                 "stat_block_section",
                 "speed",
@@ -307,11 +312,8 @@ def _read_speed(ancestry, html):
                 {"movement_type": (match["type"] or "walk").lower(), "value": int(match["feet"])},
             )
             for match in matches
-        ]
-    else:
-        assert plain_text(html) == "Determined by your heritage", f"Unknown speed: {html}"
-        speed["text"] = plain_text(html)
-    ancestry["speed"] = speed
+        ],
+    }
 
 
 def _read_boosts(ancestry, html):

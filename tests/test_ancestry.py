@@ -239,18 +239,15 @@ def test_hit_points_and_size_the_player_chooses(run):
         Speed="Determined by your heritage<br>",
     )
     ancestry = record["ancestry"]
-    assert [(h["sizes"], h["hit_points"]) for h in ancestry["hit_points"]] == [
+    assert [(h["sizes"], h["hit_points"]) for h in ancestry["hit_points_by_size"]] == [
         (["Tiny", "Small"], 6),
         (["Medium"], 8),
         (["Large"], 10),
     ]
     assert ancestry["sizes"] == ["Tiny", "Small", "Medium", "Large"]
     assert ancestry["size_note"] == "Choose the size appropriate to your animal"
-    assert ancestry["speed"] == {
-        "type": "stat_block_section",
-        "subtype": "speeds",
-        "text": "Determined by your heritage",
-    }
+    assert ancestry["speed_note"] == "Determined by your heritage"
+    assert not {"hit_points", "speed"} & ancestry.keys()
 
 
 def test_a_second_speed_and_two_free_boosts(run):
@@ -345,7 +342,9 @@ def test_a_table_with_a_heading_of_its_own_belongs_to_the_ability_above_it(run):
             },
             "Not a language",
         ),
-        ({"Speed": None}, "'speed' is a required property"),
+        ({"Speed": None}, "is not valid under any of the given schemas"),
+        ({"Speed": "<br>"}, "Unknown speed"),
+        ({"Hit_Points": None}, "is not valid under any of the given schemas"),
         ({"lore": {"You Might...": "Burn things."}}, "Text beside the list"),
         ({"lore": {"Society": "Imps <b>Gather</b> often."}}, "Gather"),
         ({"Hooves": "You have <b>Reach</b> hooves."}, "Reach"),
