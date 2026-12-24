@@ -38,7 +38,7 @@ def opens_a_line(bold):
     before = bold.previous_sibling
     while isinstance(before, str) and not before.strip():
         before = before.previous_sibling
-    return before is None or before.name in ("br", "hr")
+    return before is None or before.name in ("br", "hr", "ul")
 
 
 def extract_named_items(bs, is_name):

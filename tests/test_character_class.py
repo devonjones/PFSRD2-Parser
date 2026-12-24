@@ -65,13 +65,13 @@ def _box(*args, **kwargs):
     return f'<div class="calledAction">{_action(*args, **kwargs)}</div>'
 
 
-def _table(first="Initial proficiencies, imp feat", levels=_LEVELS, columns=None, css=""):
+def _table(first="Initial proficiencies, imp feat", levels=_LEVELS, columns=None):
     header = "".join(f"<td><b>{c}</b></td>" for c in columns or ["Your Level", "Class Features"])
     rows = "".join(
         f"<tr><td>{level}</td><td>{first if level == 1 else 'Skill feat'}</td></tr>"
         for level in levels
     )
-    return f'<table class="inner{css}"><tr>{header}</tr>{rows}</table>'
+    return f'<table class="inner"><tr>{header}</tr>{rows}</table>'
 
 
 def _slots(first="2", footnote="", ranks=10, cantrips="5"):
@@ -367,9 +367,16 @@ def test_a_list_with_no_names_and_a_bold_term_stay_in_the_text(run):
     assert feature["text"] == "Mix. Roll an impulse attack roll.\n* A critical blast hits."
 
 
-def test_a_bold_term_that_opens_a_line_is_a_name(run):
-    feature = _feature(run, "<br /><b>Bomber</b> You throw.")
-    assert _shape(feature) == ("Alchemy", "Mix.", [("Bomber", "You throw.", [])])
+@pytest.mark.parametrize("before", ["<br />", "<ul><li>Stir.</li></ul>"])
+@pytest.mark.parametrize("name", ["Bomber", "Imp"])
+def test_a_bold_after_a_break_or_a_list_is_a_name(run, before, name):
+    feature = _feature(run, f"{before}<b>{name}</b> You throw.")
+    assert _shape(feature)[2] == [(name, "You throw.", [])]
+
+
+def test_a_bold_term_under_a_subheading_is_a_name(run):
+    feature = _feature(run, _heading("Field", tag="h3") + "<b>Bomber</b> You throw.")
+    assert _shape(feature)[2] == [("Field", None, [("Bomber", "You throw.", [])])]
 
 
 def test_any_other_bold_in_a_sentence_fails(run):

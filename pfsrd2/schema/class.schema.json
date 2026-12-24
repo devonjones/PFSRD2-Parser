@@ -370,7 +370,7 @@
           "type": "array"
         },
         "spell_slots": {
-          "$ref": "#/definitions/spell_slots"
+          "$ref": "#/definitions/class_spell_slots"
         },
         "subtype": {
           "enum": [
@@ -1245,7 +1245,7 @@
       },
       "type": "array"
     },
-    "spell_slots": {
+    "class_spell_slots": {
       "additionalProperties": false,
       "properties": {
         "footnote": {

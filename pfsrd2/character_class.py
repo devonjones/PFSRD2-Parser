@@ -86,7 +86,6 @@ def _class_struct(filename, options):
             pfs_icon_filter(pfs_found),
             partial(content_filter, hr_recursive=False),  # the navigation has an <hr> of its own
             _repeated_sidebar_filter,
-            _terms_filter,
             box_action_filter,
         ],
     )
@@ -123,12 +122,6 @@ def _repeated_sidebar_filter(soup):
     for sidebar in main.select("div.sidebar"):
         text = "".join(get_text(sidebar.extract()).split())
         assert text in "".join(get_text(main).split()), f"Printed only in a sidebar: {text}"
-
-
-def _terms_filter(soup):
-    for bold in soup.find(id="main").find_all("b", string=list(TERMS)):
-        if not opens_a_line(bold):
-            bold.unwrap()
 
 
 # The opening: title, summary, key attribute, Hit Points and sidebars
@@ -313,6 +306,9 @@ def _read_entries(section):
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
     if bs.find("b", string="Usage"):
         _read_item(section, bs)
+    for bold in bs.find_all("b", string=list(TERMS)):
+        if not opens_a_line(bold):
+            bold.unwrap()
     section["sections"] = []
     for bold in bs.find_all("b"):
         if not opens_a_line(bold):
@@ -328,7 +324,7 @@ def _read_entries(section):
     for tag in bs.find_all(["ul", "hr"]):
         if not get_text(tag).strip():
             tag.replace_with(bs.new_tag("br"), bs.new_tag("br"))
-    section["text"] = trim_breaks(str(bs))
+    section["text"] = str(bs)
     extract_field_links(section, "text")
 
 

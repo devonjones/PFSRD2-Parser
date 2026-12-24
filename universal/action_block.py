@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP, extract_action_type
 from universal.ability import parse_ability_from_html
-from universal.universal import build_object, extract_link, extract_sources_from_bs
+from universal.universal import build_object, extract_link, extract_sources_from_bs, is_trait
 from universal.utils import get_text, nodes_after, trim_breaks
 
 HEADINGS = ["h1", "h2", "h3"]
@@ -124,8 +124,9 @@ def extract_called_actions(bs):
         name, link = extract_link(heading.find("a"))
         heading.find("a").decompose()
         leftover, action_type = extract_action_type(heading.decode_contents())
-        traits = [get_text(trait).strip() for trait in div.select('span[class^="trait"]')]
-        assert action_type or "Exploration" in traits, f"{name}: heading {heading}"  # it has none
+        # an exploration activity has no action icon
+        traits = [get_text(span).strip() for span in div.find_all("span") if is_trait(span)]
+        assert action_type or "Exploration" in traits, f"{name}: heading {heading}"
         assert not leftover, f"{name}: heading {heading}"
         assert not heading.select("span:not(.action)"), f"{name}: heading {heading}"
         assert div.find("hr"), f"{name}: no rule between the fields and the description"
