@@ -380,7 +380,9 @@ def _extract_choices(bs):
         if not item and not PARAGRAPH_LABEL.fullmatch(name):
             continue
         nodes = nodes_after(bold, stop_at_br=not item)
-        sections.append(_section(name, "".join(str(node.extract()) for node in nodes)))
+        text = "".join(str(node.extract()) for node in nodes)
+        assert text.strip(), f"A choice with no text: {name}"
+        sections.append(_section(name, text))
         bold.decompose()
         if item:
             assert not get_text(item).strip(), f"Text beside the choice {name}: {item}"

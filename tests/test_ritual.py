@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
+from jsonschema.exceptions import ValidationError
 
 from pfsrd2 import ritual as ritual_module
 from pfsrd2.ritual import (
@@ -253,6 +254,7 @@ def test_unknown_secondary_casters_fail(text):
         (f"<b>Cast</b> 1 day<br/><b>Primary Check</b> {_ARCANA};;", "separator in primary_check"),
         (f"{_STATS}; <b>Secondary Checks</b> {_OCCULTISM},", "separator in secondary_checks"),
         (f"{_STATS}<br/><b>Range</b> 10 ft.", "Unknown range"),
+        (f"{_STATS}<br/>stray line", "unparsed stat block"),
     ],
 )
 def test_malformed_stat_fails(stats, message):
@@ -277,6 +279,7 @@ _STAGE = "<b>Stage 1</b> sick"
         ("X.<h2>T</h2><table><tr><td><i><b>1</b></i></td></tr></table>", "Bold text in a table"),
         ("X.<h2>T</h2>Y.", "unparsed: <h2>"),
         ("X.<h3>T</h3>Y.", "unparsed: <h3>"),
+        ("X.<br/><b>Add</b><br/>a hill", "A choice with no text: Add"),
         ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the choice Key"),
         (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),
         (f"X.<br/>Lost <b>Rot</b> ({_CURSE}) {_STAGE}", "has no traits"),
@@ -384,6 +387,11 @@ def test_choices_in_lists():
     assert ritual["text"] == "Choose. Then act."
 
 
+def test_a_list_keeps_the_items_without_labels():
+    _, ritual = _parse(f"Pick.<ul><li><b>Key</b> A key.</li><li>Nothing.</li></ul>{_DEGREES}")
+    assert ritual["text"] == "Pick.<ul><li>Nothing.</li></ul>"
+
+
 def test_a_list_without_labels_stays_in_the_text():
     _, ritual = _parse(f"Choose.<ul><li>Your dignity.</li></ul>{_DEGREES}")
     assert ritual["text"] == "Choose.<ul><li>Your dignity.</li></ul>"
@@ -462,6 +470,14 @@ def test_affliction():
     assert BeautifulSoup(ritual["text"], "html.parser").get_text() == "You act.It is grim."
 
 
+def test_affliction_with_two_traits():
+    disease = _link(578, "Traits", "disease")
+    _, ritual = _parse(
+        f"X.<br/><br/><b>Rot</b> ({_CURSE}, {disease}) {_STAGES}<br/><br/>{_DEGREES}"
+    )
+    assert [t["name"] for t in ritual["affliction"]["traits"]] == ["Curse", "Disease"]
+
+
 def test_affliction_without_a_name_takes_the_rituals():
     _, ritual = _parse(
         "Drink.<br/><br/><b>Saving Throw</b> DC 43 Fortitude; <b>Maximum Duration</b> 5 days; "
@@ -500,17 +516,26 @@ def test_a_license_may_hold_bold_text():
     assert struct["license"]["text"] == "x **y**"
 
 
-def test_the_pipeline_output_validates(tmp_path, monkeypatch):
+def _parse_page(
+    tmp_path, monkeypatch, *, heightened="More.", alternates=(101,), traits=True, skip_schema=False
+):
+    """Run every pass on a whole page. traits: whether the database knows the trait."""
+
     def add_traits(struct):
         """The database replaces each trait's link with the trait's own record."""
+        if not traits:
+            return
         (trait,) = struct["ritual"]["affliction"]["traits"]
         link, source = trait.pop("link"), struct["sources"][0]
         del trait["subtype"]
         trait.update({"type": "trait", "game-obj": link["game-obj"], "game-id": "1"})
         trait.update({"sources": [source], "edition": "legacy"})
+        trait["license"] = {"name": "OGL", "sections": [{"name": "Trait book"}]}
 
-    editions = []
-    monkeypatch.setattr(ritual_module, "set_edition_from_db_pass", editions.append)
+    def confirm_edition(struct):
+        struct["edition"] += " (confirmed)" if skip_schema else ""
+
+    monkeypatch.setattr(ritual_module, "set_edition_from_db_pass", confirm_edition)
     monkeypatch.setattr(ritual_module, "trait_db_pass", add_traits)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license",
@@ -523,20 +548,25 @@ def test_the_pipeline_output_validates(tmp_path, monkeypatch):
         "<b>Range</b> touch; <b>Target(s)</b> 1 creature<br/><b>Duration</b> 1 year<hr/>"
         f"You act.<h2>Costs</h2>{_TABLE}<br/><br/><b>Rot</b> ({_CURSE}) <b>Level</b> 8; "
         f"<b>Saving Throw</b> DC 24 Fortitude; {_STAGES}<br/><br/>{_DEGREES}"
-        "<hr/><b>Heightened (6th)</b> More.<br/><b>Heightened (+1)</b> Still more."
+        f"<hr/><b>Heightened (6th)</b> {heightened}<br/><b>Heightened (+1)</b> Still more."
     )
     body = re.sub(r'aonid="(\d+)" game-obj="(\w+)"', r'href="\2.aspx?ID=\1"', body)
+    links = " and ".join(f'<a href="Rituals.aspx?ID={n}&NoRedirect=1">here</a>' for n in alternates)
+    there = "are Remastered versions" if len(alternates) > 1 else "is a Remastered version"
     page = tmp_path / "Rituals.aspx.ID_1.html"
     page.write_text(
         '<html><body><div id="main"><a href="Rituals.aspx">Rituals</a><hr>'
-        '<div class="siderbarlook">There is a Remastered version '
-        '<a href="Rituals.aspx?ID=101&NoRedirect=1">here</a>.</div>\n'
+        f'<div class="siderbarlook">There {there} {links}.</div>\n'
         '<h1 class="title"><a href="PFS.aspx"><span style="float:left;">'
         '<img alt="PFS Standard"></span></a>'
         '<a href="Rituals.aspx?ID=1">Animate Object</a>'
         f'<span style="margin-left:auto; margin-right:0">Ritual 2</span></h1>{body}</div></body></html>'
     )
-    struct = ritual_module._ritual_struct(str(page), SimpleNamespace(skip_schema=False))
+    return ritual_module._ritual_struct(str(page), SimpleNamespace(skip_schema=skip_schema))
+
+
+def test_the_pipeline_output_validates(tmp_path, monkeypatch):
+    struct = _parse_page(tmp_path, monkeypatch)
     ritual = struct["ritual"]
     assert (struct["name"], struct["edition"], struct["schema_version"]) == (
         "Animate Object",
@@ -545,4 +575,23 @@ def test_the_pipeline_output_validates(tmp_path, monkeypatch):
     )
     assert struct["alternate_link"]["aonid"] == 101
     assert ritual["cost"] == "oils"
-    assert editions == [struct]
+    assert struct["license"]["sections"][-1]["name"] == "Trait book"
+    assert [skill["name"] for skill in ritual["primary_check"]["skills"]] == ["Arcana"]
+
+
+def test_the_schema_rejects_an_unknown_trait_unless_skipped(tmp_path, monkeypatch):
+    with pytest.raises(ValidationError):
+        _parse_page(tmp_path, monkeypatch, traits=False)
+    struct = _parse_page(tmp_path, monkeypatch, traits=False, skip_schema=True)
+    assert "schema_version" not in struct
+    assert struct["edition"] == "legacy (confirmed)"
+
+
+def test_a_label_left_anywhere_in_a_page_fails(tmp_path, monkeypatch):
+    with pytest.raises(AssertionError, match="Special"):
+        _parse_page(tmp_path, monkeypatch, heightened="More. <b>Special</b> Beware.")
+
+
+def test_a_page_with_two_alternates(tmp_path, monkeypatch):
+    struct = _parse_page(tmp_path, monkeypatch, alternates=(101, 102))
+    assert [link["aonid"] for link in struct["alternate_link"]] == [101, 102]
