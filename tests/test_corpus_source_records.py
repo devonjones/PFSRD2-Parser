@@ -456,12 +456,13 @@ def test_a_decision_for_a_book_with_no_orc_override_fails():
         printed_orc("PZO12010", "no license here\n", None)
 
 
+_DECISION = {"license": "ORC", "decided_by": "Devon", "date": "2026-12-24", "evidence": "x"}
+
+
 @pytest.mark.parametrize(
     "entry",
-    [
-        {"license": "OGL", "decided_by": "Devon", "date": "2026-12-24", "evidence": "x"},
-        {"license": "ORC"},
-    ],
+    [{**_DECISION, "license": "OGL"}]
+    + [{k: v for k, v in _DECISION.items() if k != key} for key in _DECISION],
 )
 def test_a_malformed_decision_fails_at_load(entry, monkeypatch, tmp_path):
     for d in ("overrides", "pfsrd2"):
