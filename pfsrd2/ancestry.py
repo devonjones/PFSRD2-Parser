@@ -235,7 +235,9 @@ def _read_mechanics(ancestry, mechanics):
         if reader:
             reader(ancestry, section["text"])
         else:
-            assert not re.search(r"\b(Boost|Flaw)", section["name"]), f"Unknown: {section['name']}"
+            assert not re.search(
+                r"(?i)\b(boost|flaw)", section["name"]
+            ), f"Unknown: {section['name']}"
             _read_ability(ancestry, section)
     if "hit_points_by_size" in ancestry:
         sizes = [size for row in ancestry["hit_points_by_size"] for size in row["sizes"]]
@@ -289,6 +291,8 @@ def _read_speed(ancestry, html):
         return
     matches = [SPEED.fullmatch(line) for line in _lines(html)]
     assert matches and all(matches), f"Unknown speed: {html}"
+    kinds = [match["type"] for match in matches]
+    assert len(kinds) == len(set(kinds)), f"Two speeds of one type: {html}"
     ancestry["speed"] = {
         "type": "stat_block_section",
         "subtype": "speeds",
@@ -338,7 +342,10 @@ def _read_languages(ancestry, html):
     for choice in additional.get("choices", []):
         if choice["link"]:
             additional["links"].remove(choice["link"])
-    known = extract_members(", ".join(granted), "language")
+    known = [language for line in granted for language in extract_members(line, "language")]
+    for language in known:
+        link = language["link"]
+        assert link and link["name"] == language["name"], f"Not just a link: {language['name']}"
     for language in known + additional.get("choices", []):
         link = language["link"]
         assert not link or link["game-obj"] == "Languages", f"Not a language: {link}"

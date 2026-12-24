@@ -6,8 +6,10 @@ import re
 from types import SimpleNamespace
 
 import pytest
+from jsonschema import Draft7Validator
 
 from pfsrd2 import ancestry as ancestry_module
+from pfsrd2.schema import get_schema
 from universal.universal import walk
 
 _INTRODUCTION = (
@@ -17,7 +19,7 @@ _INTRODUCTION = (
     '<span class="trait"><a href="/Traits.aspx?ID=91">Humanoid</a></span><br>'
     '<b>Source</b> <a href="Sources.aspx?ID=12"><i>Character Guide pg. 9</i></a>'
     ' <sup><a href="Sources.aspx?ID=12">2.0</a></sup><br>{note}'
-    '<i>Imps are <a href="Traits.aspx?ID=1">small</a>.</i><br><br>They burn.<br><br>They laugh.<br>'
+    '<i>Imps are <a href="Traits.aspx?ID=1">small</a>.</i><br><br>They burn.<br><br>They <a href="Rules.aspx?ID=8">laugh</a>.<br>'
 )
 _LORE = {
     "You Might...": '<ul><li>Burn <a href="Spells.aspx?ID=2">things</a>.</li> <li>Laugh.</li></ul>',
@@ -123,7 +125,11 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
     (record,) = run()
     assert (tmp_path / "out/ancestries/character_guide/imp.json").exists()
     ancestry = record.pop("ancestry")
-    assert _names(ancestry.pop("links")) == [("Traits", 1, "small"), ("Spells", 2, "things")]
+    assert _names(ancestry.pop("links")) == [
+        ("Traits", 1, "small"),
+        ("Rules", 8, "laugh"),
+        ("Spells", 2, "things"),
+    ]
     assert [trait["name"] for trait in ancestry.pop("traits")] == ["Rare", "Humanoid"]
     languages = ancestry.pop("languages")
     assert _names(known["link"] for known in languages["granted"]) == [("Languages", 1, "Common")]
@@ -195,6 +201,28 @@ def test_the_other_edition_is_linked(run):
     }
 
 
+def test_every_image_is_kept(run):
+    second = _INTRODUCTION[: _INTRODUCTION.index("<span")].replace("Imp01", "Imp02")
+    (record,) = run(introduction=second + _INTRODUCTION.format(note=""))
+    images = record["ancestry"]["images"]
+    assert [image["image"] for image in images] == ["Imp02.png", "Imp01.png"]
+
+
+def test_the_schema_ties_free_boosts_to_the_attributes():
+    schema = get_schema("ancestry.schema.json")
+    schema = {
+        **schema["definitions"]["ancestry_attribute_boosts"],
+        "definitions": schema["definitions"],
+    }
+    boosts = {"type": "stat_block_section", "subtype": "ancestry_attribute_boosts"}
+    known = {"attributes": ["Wisdom"]}
+    twice = {"attributes": ["Wisdom", "Wisdom"]}
+    valid = Draft7Validator(schema).is_valid
+    assert valid({**boosts, "free": 2}) and valid({**boosts, "free": 1, **known})
+    for wrong in ({"free": 1}, {"free": 2, **known}, {"free": 1, **twice}):
+        assert not valid({**boosts, **wrong})
+
+
 def test_an_image_paizo_posted_says_where(run):
     introduction = _INTRODUCTION.format(note="").replace("Imp01.png", "Automaton02.png")
     (record,) = run(introduction=introduction)
@@ -242,7 +270,10 @@ def test_a_passage_from_another_book_names_it_and_the_license_covers_it(run):
 
 
 def test_named_entries_become_sections(run):
-    places = 'Imps live <a href="Rules.aspx?ID=3">here</a>.<br><b>Ash Hall</b>: A hall of <a href="Traits.aspx?ID=4">ash</a>.<br><b>Cinder</b>: A town.<br>'
+    places = (
+        "<b>Imp Keep</b>: Old.<br>"
+        + 'Imps live <a href="Rules.aspx?ID=3">here</a>.<br><b>Ash Hall</b>: A hall of <a href="Traits.aspx?ID=4">ash</a>.<br><b>Cinder</b>: A town.<br>'
+    )
     peoples = (
         "Some peoples:<ul><li><b>Reds</b> live south.</li><li><b>Blues</b> live north.</li></ul>"
     )
@@ -250,8 +281,9 @@ def test_named_entries_become_sections(run):
     _, first, second = record["ancestry"]["sections"]
     assert first["text"] == "Imps live here."
     assert _names(first["links"]) == [("Rules", 3, "here")]
-    assert _names(first["sections"][0]["links"]) == [("Traits", 4, "ash")]
+    assert _names(first["sections"][1]["links"]) == [("Traits", 4, "ash")]
     assert [(s["name"], s["text"]) for s in first["sections"]] == [
+        ("Imp Keep", "Old."),
         ("Ash Hall", "A hall of ash."),
         ("Cinder", "A town."),
     ]
@@ -279,11 +311,12 @@ def test_hit_points_and_size_the_player_chooses(run):
     assert not {"hit_points", "speed"} & ancestry.keys()
 
 
-def test_a_second_speed_and_two_free_boosts(run):
+@pytest.mark.parametrize("word", ["ability", "attribute"])
+def test_a_second_speed_and_two_free_boosts(run, word):
     (record,) = run(
         Speed="20 feet<br>Swim 30 feet<br>",
         Size="Medium or Small<br>",
-        Attribute_Boosts="Two free attribute boosts<br>",
+        Attribute_Boosts=f"Two free {word} boosts<br>",
         Attribute_Flaw=None,
     )
     ancestry = record["ancestry"]
@@ -383,7 +416,38 @@ def test_a_table_with_a_heading_of_its_own_belongs_to_the_ability_above_it(run):
         ({"Attribute_Boosts": "Wisdom<br>Wisdom<br>Free"}, "Unknown boosts"),
         ({"Attribute_Flaw": "<br>"}, "Unknown flaw"),
         ({"Attribute_Flaws": "Wisdom"}, "Unknown: Attribute Flaws"),
+        ({"Attribute_boost": "Wisdom"}, "Unknown: Attribute boost"),
+        ({"Attribute_Boosts": "Dexterity<br>Wisdom"}, "Unknown boosts"),
+        ({"Size": "Medium or Medium"}, "has non-unique elements"),
+        ({"Speed": "25 feet<br>30 feet"}, "Two speeds of one type"),
+        ({"Languages": "Imps speak. <br>" + _MECHANICS["Languages"]}, "Not just a link"),
+        ({"Languages": _MECHANICS["Languages"].replace("</a><br>", "</a> too<br>")}, "Not just a"),
+        (
+            {
+                "Languages": _MECHANICS["Languages"].replace(
+                    "Languages.aspx?ID=1", "Traits.aspx?ID=1"
+                )
+            },
+            "Not a language",
+        ),
+        ({"Hit_Points": _BY_SIZE, "Size": "Tiny, Small, Medium, or Huge"}, "Unknown size"),
+        ({"lore": {"You Might...": "Imps:<ul><li>Burn.</li></ul>"}}, "Text beside the list"),
+        (
+            {"lore": {"Legacy Content": '<h3 class="title">Old</h3>Text.'}},
+            "Text under Legacy Content",
+        ),
+        (
+            {"introduction": _INTRODUCTION.format(note="").replace("<i>Imps", "<u>Oh</u><i>Imps")},
+            "No summary",
+        ),
         ({"Hit_Points": _BY_SIZE, "Size": "Tiny, Small, or Medium"}, "Hit points for"),
+        (
+            {
+                "Hit_Points": _BY_SIZE.replace(", or 10 HP if you're Large", ""),
+                "Size": "Tiny, Small, Medium, or Large",
+            },
+            "Hit points for",
+        ),
         ({"title": 'Imp Mechanics</h1>Imps have:<h1 class="title">More'}, "Expected the lore"),
         ({"title": "Imp Mechanics</h1>Imps have:<br>"}, "Text above the mechanics"),
         ({"introduction": '<i>Imps <a href="Traits.aspx?ID=1">.</a></i>'}, "Imp has no source"),

@@ -297,7 +297,8 @@
             "$ref": "#/definitions/size"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "speed": {
           "$ref": "#/definitions/speeds"
@@ -1256,7 +1257,8 @@
             "$ref": "#/definitions/size"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "subtype": {
           "enum": [

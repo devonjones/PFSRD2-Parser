@@ -85,6 +85,11 @@ def test_the_title_splits_into_name_and_epithet(title, name):
     assert (deity["name"], deity["epithet"]) == ("Abadar", "Master of the First Vault")
 
 
+def test_a_second_image_fails():
+    with pytest.raises(AssertionError, match="has 2 images"):
+        _parse(before=_IMAGE + _IMAGE + _SOURCE)
+
+
 def test_a_title_without_an_epithet():
     struct, deity = _parse(title=_link(21, "Deities", " Atheism "))
     assert struct["name"] == deity["name"] == "Atheism"
