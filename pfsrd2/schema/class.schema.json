@@ -1290,7 +1290,7 @@
         },
         "subtype": {
           "enum": [
-            "spell_slots"
+            "class_spell_slots"
           ]
         },
         "type": {

@@ -21,9 +21,9 @@ from universal.utils import (
     content_filter,
     get_text,
     nodes_after,
+    opens_a_line,
     pfs_icon_filter,
     pfs_pass,
-    plain_text,
     split_maintain_parens,
     trim_breaks,
 )
@@ -109,7 +109,7 @@ def _class_struct(filename, options):
     page["proficiencies"] = _read_proficiencies(proficiencies)
     _read_tables(page, features["text"])
     page["features"] = [_read_feature(feature) for feature in features["sections"]]
-    _check_first_level(page)
+    _check_levels(page)
     finish_page(struct, filename, options)
     return struct
 
@@ -127,7 +127,8 @@ def _repeated_sidebar_filter(soup):
 
 def _terms_filter(soup):
     for bold in soup.find(id="main").find_all("b", string=list(TERMS)):
-        bold.unwrap()
+        if not opens_a_line(bold):
+            bold.unwrap()
 
 
 # The opening: title, summary, key attribute, Hit Points and sidebars
@@ -186,7 +187,7 @@ def _read_proficiencies(section):
     read = {
         "type": "stat_block_section",
         "subtype": "class_proficiencies",
-        "text": trim_breaks(section["text"]),
+        "text": section["text"],
     }
     for sub in section["sections"]:
         key = PROFICIENCIES[sub["name"]]
@@ -203,7 +204,7 @@ def _read_proficiency(line):
     bs = BeautifulSoup(line, "html.parser")
     links = get_links(bs, unwrap=True)
     match = PROFICIENCY.fullmatch(get_text(bs).strip())
-    assert match, f"Unknown proficiency: {line}"
+    assert match and not PROFICIENCY.search(match["name"]), f"Unknown proficiency: {line}"
     keys = {"rank": match["rank"].lower(), "links": links}
     return build_object("stat_block_section", "proficiency", match["name"], keys)
 
@@ -229,9 +230,9 @@ def _read_tables(page, html):
 
 
 def _read_spell_slots(table):
-    footnote = ""
-    for foot in table.find_all("tfoot"):
-        footnote = " ".join(get_text(foot.extract()).replace("†", " †").split())
+    feet = [get_text(foot.extract()) for foot in table.find_all("tfoot")]
+    assert len(feet) < 2, f"Two footnotes: {feet}"
+    footnote = " ".join("".join(feet).replace("†", " †").split())
     columns = SLOT_COLUMNS[: len(table.find("tr").find_all(["td", "th"])) - 2]
     ranks = [column[:-2] for column in columns]
     rows = _read_rows(table, ["Your Level", "Cantrips", *columns])
@@ -239,7 +240,7 @@ def _read_spell_slots(table):
     assert marks == set(re.findall("[*†]", footnote)), f"{marks} are not in: {footnote}"
     return {
         "type": "stat_block_section",
-        "subtype": "spell_slots",
+        "subtype": "class_spell_slots",
         "rows": [
             {"level": level, "cantrips": cantrips, "slots": dict(zip(ranks, slots, strict=True))}
             for level, (cantrips, *slots) in enumerate(rows, 1)
@@ -266,16 +267,11 @@ def _read_rows(table, columns):
 
 
 def _read_feature(section):
-    name, _, level = _split_heading(section["name"])
-    feature = {
-        "type": "stat_block_section",
-        "subtype": "class_feature",
-        "name": name,
-        # _check_first_level looks for the features with no level in the table
-        "level": level or 1,
-        "level_printed": bool(level),
-    }
-    return feature | _read_text(section)
+    name, kind, level = _split_heading(section["name"])
+    assert kind != "Item", f"An item outside a feature: {name}"
+    # _check_levels looks for the features with no level in the table
+    keys = {"level": level or 1, "level_printed": bool(level)}
+    return build_object("stat_block_section", "class_feature", name, keys) | _read_text(section)
 
 
 def _split_heading(html):
@@ -319,11 +315,11 @@ def _read_entries(section):
         _read_item(section, bs)
     section["sections"] = []
     for bold in bs.find_all("b"):
-        if not _opens_a_line(bold):
+        if not opens_a_line(bold):
             continue
         links = get_links(bold, unwrap=True)
         entry = {"type": "section", "name": get_text(bold).strip().rstrip(":"), "links": links}
-        nodes = [node.extract() for node in nodes_after(bold, stop=_opens_a_line)]
+        nodes = [node.extract() for node in nodes_after(bold, stop=opens_a_line)]
         entry["text"] = trim_breaks("".join(map(str, nodes)).strip().removeprefix(":"))
         assert entry["text"], f"An entry with no text: {entry['name']}"
         extract_field_links(entry, "text")
@@ -332,15 +328,8 @@ def _read_entries(section):
     for tag in bs.find_all(["ul", "hr"]):
         if not get_text(tag).strip():
             tag.replace_with(bs.new_tag("br"), bs.new_tag("br"))
-    section["text"] = re.sub(r"(<br/>\s*){3,}", "<br/><br/>", trim_breaks(str(bs)))
+    section["text"] = trim_breaks(str(bs))
     extract_field_links(section, "text")
-
-
-def _opens_a_line(bold):
-    before = bold.previous_sibling
-    while isinstance(before, str) and not before.strip():
-        before = before.previous_sibling
-    return before is None or before.name in ("br", "hr", "ul")
 
 
 def _read_item(section, bs):
@@ -351,12 +340,15 @@ def _read_item(section, bs):
     section["activate"], section["action_type"] = extract_action_type(section["activate"])
 
 
-def _check_first_level(page):
-    """A feature with no level is gained at level 1, so the table lists it there."""
+def _check_levels(page):
+    """The features are printed in order of level. One with no level is gained at level 1, so
+    the table lists it there."""
+    levels = [feature["level"] for feature in page["features"]]
+    assert levels == sorted(levels), f"The features are not in order: {levels}"
     listed = ", ".join(page["advancement"]["levels"][0]["features"]).lower().replace("’", "'")
     for feature in page["features"]:
         if feature.pop("level_printed"):
             continue
         name = NAMES_IN_TABLE.get((page["name"], feature["name"]), feature["name"])
-        name = plain_text(name).lower().replace("’", "'").removesuffix("s")
+        name = name.lower().replace("’", "'").removesuffix("s")
         assert re.search(rf"\b{re.escape(name)}", listed), f"{name} is not at level 1: {listed}"

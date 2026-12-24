@@ -1,5 +1,6 @@
 """Tests for pfsrd2/character_class.py. run writes a page about an imp class, with the parts a
-test replaces, and returns the class object of the record the parser writes for it."""
+test replaces, and returns the class object of the record the parser writes for it, or with
+whole=True the record."""
 
 import json
 from types import SimpleNamespace
@@ -272,10 +273,10 @@ def test_the_schema_rejects_any_other_slot(run, cell):
 
 
 def test_a_feature_with_no_level_is_gained_at_level_1(run):
-    features = _heading("Initial Proficiencies") + "Yes." + _heading("Hide", "Level 3") + "Tough."
-    read = run(features=features + _FEATURES)["features"]
+    features = _heading("Initial Proficiencies") + "Yes." + _FEATURES
+    read = run(features=features + _heading("Hide", "Level 3") + "Tough.")["features"]
     levels = [(feature["name"], feature["level"]) for feature in read]
-    assert levels == [("Initial Proficiencies", 1), ("Hide", 3), ("Imp Feats", 1)]
+    assert levels == [("Initial Proficiencies", 1), ("Imp Feats", 1), ("Hide", 3)]
     assert not any("level_printed" in feature for feature in read)
 
 
@@ -330,8 +331,9 @@ def test_only_an_exploration_activity_has_no_action_icon(run):
     traits = '<span class="trait"><a href="/Traits.aspx?ID=66">Exploration</a></span>'
     (action,) = _feature(run, _box("", traits=traits))["abilities"]
     assert action["name"] == "Sting" and "action_type" not in action
+    linked = _box("", '<hr />Go on an <a href="Traits.aspx?ID=66">Exploration</a>.')
     with pytest.raises(AssertionError, match="Sting: heading"):
-        _feature(run, _box(""))
+        _feature(run, linked)
 
 
 def test_the_named_parts_of_an_action(run):
@@ -363,6 +365,11 @@ def test_a_list_with_no_names_and_a_bold_term_stay_in_the_text(run):
     feature = _feature(run, html)
     assert "sections" not in feature
     assert feature["text"] == "Mix. Roll an impulse attack roll.\n* A critical blast hits."
+
+
+def test_a_bold_term_that_opens_a_line_is_a_name(run):
+    feature = _feature(run, "<br /><b>Bomber</b> You throw.")
+    assert _shape(feature) == ("Alchemy", "Mix.", [("Bomber", "You throw.", [])])
 
 
 def test_any_other_bold_in_a_sentence_fails(run):
@@ -421,6 +428,10 @@ def test_the_books_an_action_names_are_licensed(run):
         ({"table": _table() + _slots("")}, "A row with a cell missing"),
         ({"table": _table(" ")}, "A row with a cell missing"),
         ({"features": _heading("Hide", "Tier 3") + "Yes."}, "Not a level"),
+        ({"features": _heading("Hide", "Item 3") + "Yes."}, "An item outside a feature: Hide"),
+        ({"features": _heading("Hide", "Level 3") + "Yes." + _FEATURES}, "not in order: .3, 1."),
+        ({"proficiencies": {"Attacks": "Trained in claws Expert in tails"}}, "Unknown profici"),
+        ({"table": _table() + _slots("1*", "*</tfoot><tfoot>A.")}, "Two footnotes"),
         (
             {
                 "features": _heading("A", "Level 3")

@@ -4,7 +4,12 @@ import re
 from bs4 import BeautifulSoup, Comment
 
 from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
-from universal.action_block import box_action_filter, extract_called_actions, take_called_ability
+from universal.action_block import (
+    HEADINGS,
+    box_action_filter,
+    extract_called_actions,
+    take_called_ability,
+)
 from universal.supersede import parse_and_write
 from universal.universal import (
     edition_pass,
@@ -33,7 +38,6 @@ from universal.utils import (
 )
 
 VERSATILE = "Versatile Heritage"
-HEADINGS = ["h1", "h2", "h3"]
 
 
 def parse_heritage(filename, options):

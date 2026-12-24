@@ -23,6 +23,7 @@ from universal.universal import (
 from universal.utils import (
     extract_named_items,
     get_text,
+    opens_a_line,
     plain_text,
     remove_empty_fields,
     strip_block_tags,
@@ -121,16 +122,12 @@ def _lore_section(page, section):
         if value:
             assert key not in page, f"{label} is printed twice"
             page[key] = value
-    entries = [_entry(name, text) for name, text in extract_named_items(bs, _opens_a_line)]
+    entries = [_entry(name, text) for name, text in extract_named_items(bs, opens_a_line)]
     read["text"] = trim_breaks(str(bs))
     extract_field_links(read, "text")
     read["sections"] = entries + [_lore_section(page, sub) for sub in section["sections"]]
     assert read["text"] or read["sections"], f"Nothing under {section['name']}"
     return read
-
-
-def _opens_a_line(bold):
-    return bold.previous_sibling is None or bold.previous_sibling.name == "br"
 
 
 def _entry(name, text):

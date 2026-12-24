@@ -33,6 +33,14 @@ def parens_balanced(text):
     return depth == 0
 
 
+def opens_a_line(bold):
+    """Whether a bold starts its line, as a label does, and is not a word in a sentence."""
+    before = bold.previous_sibling
+    while isinstance(before, str) and not before.strip():
+        before = before.previous_sibling
+    return before is None or before.name in ("br", "hr")
+
+
 def extract_named_items(bs, is_name):
     """Move the items that start with a bold name out of bs, as (name, html) pairs.
 

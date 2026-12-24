@@ -9,7 +9,7 @@ from universal.ability import parse_ability_from_html
 from universal.universal import build_object, extract_link, extract_sources_from_bs
 from universal.utils import get_text, nodes_after, trim_breaks
 
-_HEADINGS = {"h1", "h2", "h3"}
+HEADINGS = ["h1", "h2", "h3"]
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
 
@@ -110,7 +110,7 @@ def box_action_filter(soup):
         box = soup.new_tag("div", attrs={"class": "calledAction"})
         heading.insert_before(box)
         node = heading
-        while node is not None and (node is heading or node.name not in _HEADINGS):
+        while node is not None and (node is heading or node.name not in HEADINGS):
             following = node.next_sibling
             box.append(node.extract())
             node = following
@@ -123,9 +123,10 @@ def extract_called_actions(bs):
         heading = div.find("h3").extract()
         name, link = extract_link(heading.find("a"))
         heading.find("a").decompose()
-        icons, action_type = extract_action_type(heading.decode_contents())
-        exploration = div.find("a", string="Exploration")  # print gives it no icon
-        assert (action_type or exploration) and not icons, f"{name}: heading {heading}"
+        leftover, action_type = extract_action_type(heading.decode_contents())
+        traits = [get_text(trait).strip() for trait in div.select('span[class^="trait"]')]
+        assert action_type or "Exploration" in traits, f"{name}: heading {heading}"  # it has none
+        assert not leftover, f"{name}: heading {heading}"
         assert not heading.select("span:not(.action)"), f"{name}: heading {heading}"
         assert div.find("hr"), f"{name}: no rule between the fields and the description"
         ability = called_ability(name, heading.decode_contents(), link)
