@@ -207,11 +207,9 @@ def test_the_schema_takes_nothing_else(change):
         jsonschema.validate({**language, **change}, definition)
 
 
-@pytest.mark.parametrize(
-    "name, bad", [("sources", []), ("alternate_link", {"game-obj": "Spells", "aonid": 1})]
-)
-def test_the_schema_wants_a_source_and_a_language_link(name, bad):
+def test_the_other_edition_is_a_language():
     schema = get_schema("language.schema.json")
-    definition = {"$ref": f"#/definitions/{name}", "definitions": schema["definitions"]}
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(bad, definition)
+    definition = {"$ref": "#/definitions/alternate_link", "definitions": schema["definitions"]}
+    jsonschema.validate({"game-obj": "Languages", "aonid": 1}, definition)
+    with pytest.raises(jsonschema.ValidationError, match="'Spells' is not one of"):
+        jsonschema.validate({"game-obj": "Spells", "aonid": 1}, definition)

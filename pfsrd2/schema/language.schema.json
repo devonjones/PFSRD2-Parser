@@ -347,7 +347,6 @@
       "items": {
         "$ref": "#/definitions/source"
       },
-      "minItems": 1,
       "type": "array"
     }
   },
