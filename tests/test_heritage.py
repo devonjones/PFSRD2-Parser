@@ -48,8 +48,8 @@ def _sidebar(edition, page):
     )
 
 
-def _heritage(text, aonid=1, name="Red Imp"):
-    return f'<a href="Heritages.aspx?ID={aonid}">{name}</a></h1>{text}'
+def _heritage(text, aonid=1):
+    return f'<a href="Heritages.aspx?ID={aonid}">Red Imp</a></h1>{text}'
 
 
 def _nav(aonid, name, listed=True):
@@ -96,11 +96,11 @@ def run(tmp_path, stub_database):
         beside="()",
         title=None,
     ):
-        beside = f'{beside[0]}<a href="Heritages.aspx?ID={her}">{kind}</a>{beside[1]}'
+        beside = f'{beside[0]}<a href="Heritages.aspx?ID={her}">{kind}</a>{beside[1]} '
         body = (
             f'<span>{banner}<h1 class="title">{_ICON}</h1></span>'
             f'<a href="Ancestries.aspx?ID={aonid}">{name}</a>&nbsp;{beside}{lore}'
-            f'<h1 class="title">{title or kind}</h1><h2 class="title">{_ICON}{_heritage(copy, her)}'
+            f'<h1 class="title">{title or kind} </h1><h2 class="title">{_ICON}{_heritage(copy, her)}'
         )
         write(f"Ancestries/Ancestries.aspx.ID_{aonid}.html", f"{_nav(aonid, name)}{body}")
 
@@ -163,7 +163,7 @@ def test_two_printed_actions_and_a_boxed_one(run):
 
 
 def test_each_option_is_a_section_with_the_actions_it_grants(run):
-    options = f"<ul><li><b>Evolution</b> You sting.<br />{_PRINTED}</li><li><b>Evolution</b>: You {_RUN}.</li></ul>"
+    options = f"<ul><li><b>Evolution</b> You sting.<br />{_PRINTED}</li><li><b>Evolution</b> : You {_RUN}.</li></ul>"
     heritage = run(f"{_SOURCE}Choose one.{options}")["heritage"]
     sting, other = heritage["sections"]
     assert (sting["name"], sting["text"]) == ("Evolution", "You sting.")
@@ -182,8 +182,8 @@ def test_a_list_with_no_names_stays_in_the_text(run):
 
 def test_text_under_a_heading_keeps_its_table(run):
     table = "<table><tr><td>Imp</td></tr><tr><td>fire<sup>R</sup></td></tr></table>"
-    heading = '<h3 class="title">Exemplars</h3>'
-    comment, empty = "<!-- <br /> -->", "<h2></h2>"
+    heading = '<h3 class="title">Exemplars </h3>'
+    comment, empty = "<!-- <br /> -->", "<h2> </h2>"
     heritage = run(f"{_SOURCE}You burn.{heading}{comment}You {_RUN}.{empty}{table}")["heritage"]
     (section,) = heritage["sections"]
     assert section["name"] == "Exemplars"
@@ -290,7 +290,7 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
         (f'{_SOURCE}You burn.<h3 class="title">Feats Requiring Red Imp</h3>', "Feats Requiring"),
         (f"{_SOURCE}You burn.{_FEATS} and others", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('</a>', '</a> and others')}", "Text beside the feats"),
-        (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx')}", "Rules.aspx"),
+        (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx', 1)}", "Rules.aspx"),
         (f"{_SOURCE}<ul><li><b>Aquatic</b> Swim.</li><li>Run.</li></ul>", "list item with no name"),
         (f'{_SOURCE}You burn.{_BOXED}<h3 class="title">More</h3>', "Two headings"),
     ],
