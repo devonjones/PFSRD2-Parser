@@ -37,6 +37,7 @@ from universal.universal import (
     restructure_pass,
 )
 from universal.utils import (
+    bold_cells_to_headers,
     content_filter,
     extract_named_items,
     get_text,
@@ -321,10 +322,7 @@ def _extract_tables(bs):
     for table in bs.find_all("table"):
         heading = table.find_previous_sibling()
         assert heading.name == "h2", f"A table with no heading: {table}"
-        for bold in table.find_all("b"):
-            assert bold.parent.name == "td", f"Bold text in a table: {bold.parent}"
-            bold.parent.name = "th"
-            bold.unwrap()
+        bold_cells_to_headers(table)
         sections.append(_section(get_text(heading).strip(), str(table)))
         heading.decompose()
         table.decompose()

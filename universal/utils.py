@@ -838,3 +838,11 @@ def flatten_fields(section, keys):
 def error_line(e):
     """'Type: message' on one line, for a TSV or log row."""
     return f"{type(e).__name__}: {' '.join(str(e).split())}"
+
+
+def bold_cells_to_headers(table):
+    """AoN bolds the column headers of some tables instead of marking them up."""
+    for bold in table.find_all("b"):
+        assert bold.parent.name == "td", f"Bold text in a table: {bold.parent}"
+        bold.parent.name = "th"
+        bold.unwrap()
