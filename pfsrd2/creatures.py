@@ -119,6 +119,34 @@ from universal.utils import (
 # TODO: Fix Counteflora (518) The toxin's traits are not parsed correctly
 
 
+def _current_markup_filter(soup, main):
+    """Reduce AoN's current page markup to the snapshot's (PFSRD2-Parser-qkqq).
+
+    A snapshot page has no span.monster-page, so it is left untouched."""
+    if not main.select_one("span.monster-page"):
+        return
+    for tag in main.select("h3.print-stat-block, div.creature-spellbook-wrapper"):
+        tag.decompose()
+    for tag in main.select("span.monster-page, span.hide-on-print, div.monster-family"):
+        tag.unwrap()
+    # A snapshot page writes each degree of success as "<br> <b>Success</b> text".
+    for entry in main.select("div.dos > div.dos-entry"):
+        name = entry.find("span", class_="dos-name", recursive=False)
+        name.name = "b"
+        del name["class"]
+        name.insert_after(" ")
+        entry.insert(0, soup.new_tag("br"))
+        entry.unwrap()
+    for dos in main.select("div.dos"):
+        dos.unwrap()
+    # A snapshot page writes "HP 350, regeneration 40 (deactivated by fire)".
+    for bold in main.find_all("b", string="Regeneration"):
+        if isinstance(bold.previous_sibling, NavigableString) and bold.previous_sibling.endswith(
+            ", "
+        ):
+            bold.replace_with("regeneration")
+
+
 def _content_filter(soup):
     """Remove navigation elements before <hr> and unwrap the content span."""
     main = soup.find(id="main")
@@ -132,6 +160,7 @@ def _content_filter(soup):
     # Remove remaining top-level <hr> tags (content dividers) without removing siblings
     for hr in main.find_all("hr", recursive=False):
         hr.extract()
+    _current_markup_filter(soup, main)
     for span in main.find_all("span", recursive=False):
         if span.find("h1"):
             span.unwrap()
@@ -1265,6 +1294,7 @@ def process_stat_block(sb, sections, aonid):
     process_source(sb, stats)
     process_grafts(sb, stats)
     _process_background(sb, stats)
+    process_recall_knowledge(sb, stats)
     sb["senses"] = process_senses(stats.pop(0))
     sb["statistics"] = process_statistics(stats)
     while len(stats) > 0:
@@ -1397,6 +1427,47 @@ def process_grafts(sb, stats):
                 grafts.append(string_with_modifiers(token, "graft"))
         link_values(grafts)
         sb["creature_type"]["grafts"] = grafts
+
+
+_RARITY_DC_NOTE = re.compile(r" \(includes \+\d+ from (Uncommon|Rare|Unique)\)")
+
+
+def process_recall_knowledge(sb, stats):
+    """AoN's current markup puts Recall Knowledge in the stat block, one DC for
+    every creature type: "DC 26 • Beast (Arcana, Nature), Fey (Nature)". It
+    gives the knowledge recall_knowledge_pass reads out of a snapshot page's
+    description, one entry per type (PFSRD2-Parser-qkqq)."""
+    if stats[0][0] != "Recall Knowledge":
+        return
+    _, text, link, action = stats.pop(0)
+    assert link and not action, stats
+    dc, types = text.split(" • ")
+    dc = _RARITY_DC_NOTE.sub("", dc)
+    assert re.fullmatch(r"DC \d+", dc), f"Unparsable Recall Knowledge: {text}"
+    knowledge = []
+    for part in split_maintain_parens(types, ", "):
+        assert " (" in part and part.endswith(")"), f"Unparsable Recall Knowledge: {text}"
+        name, skill_html = part.split(" (", 1)
+        bs = BeautifulSoup(skill_html[:-1], "html.parser")
+        links = get_links(bs)
+        names = [s.strip() for s in get_text(bs).split(",")]
+        assert [l["name"] for l in links] == names, f"Unparsable Recall Knowledge: {text}"
+        assert all(l["game-obj"] == "Skills" for l in links), text
+        skills = [
+            {"name": n, "type": "stat_block_section", "subtype": "knowledge_skill", "link": l}
+            for n, l in zip(names, links, strict=True)
+        ]
+        knowledge.append(
+            {
+                "type": "stat_block_section",
+                "subtype": "knowledge",
+                "dc": int(dc.split(" ")[1]),
+                "name": name.strip(),
+                "link": copy.deepcopy(link),
+                "skills": skills,
+            }
+        )
+    sb["creature_type"]["knowledge"] = knowledge
 
 
 def process_senses(section):
