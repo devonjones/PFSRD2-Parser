@@ -1909,17 +1909,6 @@
       "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
     },
     {
-      "id": "pzo12015-orphne-unmatched",
-      "book": "PZO12015",
-      "creature": "Orphne",
-      "field": "identity.unmatched",
-      "printed": "Orphne",
-      "aon": null,
-      "reason": "not_on_aon",
-      "evidence": "Not in the pfsrd2-web snapshot (p138, level 5): AoN Monsters 5045 (Feybound, 2026-11-04); the pfsrd2-web snapshot stops at 4623. Once that page is downloaded this entry goes stale and the gate fails, forcing its removal (pfsrd2-5pqe).",
-      "encoding": "No alias: the corpus id is this block's only id."
-    },
-    {
       "id": "pzo9302-stone-giant-monk-unmatched",
       "book": "PZO9302",
       "creature": "Stone Giant Monk",
