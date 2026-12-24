@@ -76,6 +76,7 @@ def book_meta(code, corpus_dir, data_dir):
             "slug": char_replace(record["name"]),
             "record": record,
             "license_sections": sections,
+            "orc": None,
         }
     with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
         source = json.load(fp)
@@ -87,6 +88,10 @@ def book_meta(code, corpus_dir, data_dir):
         "slug": row["aon_source"],
         "record": None,
         "license_sections": None,
+        # Devon 2026-12-24 (qnmf), a narrow exception to e7b1: the printing's
+        # own license wins when AoN carries a remastered printing as its legacy record
+        # (Dark Archive Remastered prints the ORC; AoN's Dark Archive is OGL)
+        "orc": (row["book_edition"], row["aon_edition"]) == ("remastered", "legacy") or None,
     }
 
 
@@ -726,6 +731,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
         skip_schema=False,
         subtype="creature",
         license_sections=meta["license_sections"],
+        orc=meta["orc"],
     )
     refs, based = [], []
     blocks = statblocks(md)

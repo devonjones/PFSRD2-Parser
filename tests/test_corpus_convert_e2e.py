@@ -437,3 +437,25 @@ def test_a_creature_scoped_skill_misprint_links_for_that_creature_only(tmp_path,
     assert intimidate["name"] == "Intimidate" and intimidate["link"]["aonid"] == 7
     assert sneak["name"] == "Sneak" and sneak["link"]["aonid"] == 15  # Stealth
     assert counts["t-misprint"] == 1
+
+
+def test_a_remastered_printing_of_a_legacy_aon_book_is_licensed_orc(tmp_path, monkeypatch):
+    # qnmf: Dark Archive Remastered prints the ORC; AoN's Dark Archive record is OGL
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    row = "PZO99999\tremastered\tFirst printing\tx\tx\tx\tx\tdark_archive\tlegacy\tx\tNO\tx\n"
+    (corpus / "printings.tsv").write_text(_TSV.splitlines(keepends=True)[0] + row)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    out = tmp_path / "json"
+
+    failures, _, _ = convert_book("PZO99999", str(corpus), _DATA, str(out))
+
+    assert failures == []
+    (path,) = out.iterdir()
+    struct = json.loads(path.read_text())
+    assert struct["sources"][0]["name"] == "Dark Archive"
+    assert struct["license"]["license"] == "Open RPG Creative license"

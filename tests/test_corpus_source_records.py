@@ -104,13 +104,18 @@ _MD = (
 )
 
 
-def _tsv(edition="legacy", release_date="2019-08-01", aon_source="not in pfsrd2-data sources"):
+def _tsv(
+    edition="legacy",
+    release_date="2019-08-01",
+    aon_source="not in pfsrd2-data sources",
+    aon_edition="",
+):
     return (
         "code\tbook_edition\tprinting\tprinting_evidence\tpdf_created\tpdf_modified\t"
         "source_file\taon_source\taon_edition\taon_errata\tedition_match\tpdf_vs_aon_errata\t"
         "release_date\trelease_date_evidence\n"
         f"PZOPFS9999\t{edition}\tunknown\tx\t\t\tx\t{aon_source}"
-        f"\t\t\t\t\t{release_date}\tx\n"
+        f"\t{aon_edition}\t\t\t\t{release_date}\tx\n"
     )
 
 
@@ -389,3 +394,31 @@ def test_a_book_not_on_aon_resolves_a_reference_that_cites_itself(tmp_path, monk
     )
 
     assert failures == [] and counts["reference-plain"] == 1  # resolved, not skipped
+
+
+@pytest.mark.parametrize(
+    "edition, aon_edition, orc",
+    [
+        ("remastered", "legacy", True),  # Dark Archive Remastered (qnmf)
+        ("legacy", "legacy", None),
+        ("remastered", "remastered", None),
+        ("legacy", "remastered", None),
+    ],
+)
+def test_only_a_remastered_printing_of_a_legacy_aon_book_overrides_its_license(
+    tmp_path, edition, aon_edition, orc
+):
+    data = tmp_path / "data"
+    (data / "sources").mkdir(parents=True)
+    (data / "sources" / "invented.json").write_text('{"name": "Invented", "aonid": 1}')
+    corpus = _corpus(tmp_path, edition=edition, aon_source="invented", aon_edition=aon_edition)
+    assert book_meta("PZOPFS9999", corpus, str(data))["orc"] is orc
+
+
+@pytest.mark.parametrize("orc", [True, False])
+def test_an_orc_override_beats_the_sources_store(monkeypatch, orc):
+    # qnmf: the store holds AoN's legacy Dark Archive, an OGL book
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: not orc)
+    struct = {"edition": "remastered", "sources": [{"name": "Dark Archive"}]}
+    license_pass(struct, orc=orc)
+    assert (struct["license"]["license"] == "Open RPG Creative license") is orc
