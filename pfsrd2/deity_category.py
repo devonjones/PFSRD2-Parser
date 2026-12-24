@@ -88,4 +88,9 @@ def _description(bs):
         "Note from Nethys: This category represents a group of deities. "
         "No official description was provided."
     )
-    return "" if plain_text(text) == note else text
+    prose = plain_text(text)
+    if prose == note:
+        return ""
+    odd = not prose or re.search("Note from Nethys|Nethys Note", prose)
+    assert not odd, f"Neither a description nor AoN's note: {prose!r}"
+    return text

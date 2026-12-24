@@ -1,4 +1,5 @@
-"""Tests for pfsrd2/deity_category.py. run takes a whole page and returns the records it writes."""
+"""Tests for pfsrd2/deity_category.py. run takes a page's body, below the title, and
+returns the records it writes."""
 
 import json
 from types import SimpleNamespace
@@ -86,15 +87,26 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
     }
 
 
-@pytest.mark.parametrize("prose", ["", _NOTE, _NOTE + "<br>"])
+@pytest.mark.parametrize("prose", [_NOTE, _NOTE + "<br>"])
 def test_aons_own_note_is_not_a_description(run, prose):
     (record,) = run(_SOURCE + prose + _MEMBERS)
     assert not {"text", "links"} & set(record["deity_category"])
 
 
-def test_a_note_beside_a_description_stays(run):
-    (record,) = run(_SOURCE + _PROSE + _NOTE + _MEMBERS)
-    assert "Note from Nethys" in record["deity_category"]["text"]
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "",
+        "<br>",
+        _PROSE + _NOTE,
+        _NOTE + "<br>" + _PROSE,
+        _NOTE.replace("was provided", "is available"),
+        "Nethys Note: no description has been provided for this category.",
+    ],
+)
+def test_a_page_with_neither_a_description_nor_the_exact_note_fails(run, prose):
+    with pytest.raises(AssertionError, match="Neither a description nor AoN's note"):
+        run(_SOURCE + prose + _MEMBERS)
 
 
 @pytest.mark.parametrize(
@@ -143,7 +155,7 @@ def test_a_book_of_unknown_edition_fails(run, monkeypatch):
 
     monkeypatch.setattr(deity_category_module, "set_edition_from_db_pass", look_up)
     with pytest.raises(AssertionError, match="could not resolve edition"):
-        run(_SOURCE + _MEMBERS)
+        run(_SOURCE + _PROSE + _MEMBERS)
 
 
 def test_the_schema_check_can_be_skipped(run, monkeypatch):
@@ -152,8 +164,8 @@ def test_the_schema_check_can_be_skipped(run, monkeypatch):
 
     monkeypatch.setattr(deity_category_module, "validate_against_schema", fail)
     with pytest.raises(jsonschema.ValidationError, match="checked"):
-        run(_SOURCE + _MEMBERS)
-    (record,) = run(_SOURCE + _MEMBERS, skip_schema=True)
+        run(_SOURCE + _PROSE + _MEMBERS)
+    (record,) = run(_SOURCE + _PROSE + _MEMBERS, skip_schema=True)
     assert "schema_version" not in record
 
 
@@ -181,7 +193,7 @@ def _change_member(record, **change):
     ],
 )
 def test_the_schema_takes_nothing_else(run, change):
-    (record,) = run(_SOURCE + _MEMBERS)
+    (record,) = run(_SOURCE + _PROSE + _MEMBERS)
     schema = get_schema("deity_category.schema.json")
     jsonschema.validate(record, schema)
     change(record)

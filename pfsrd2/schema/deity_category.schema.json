@@ -12,24 +12,7 @@
           "additionalItems": false,
           "description": "The list the page prints. It usually holds one edition of a deity, so it can lack the other; every deity record names its own category.",
           "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/link"
-              },
-              {
-                "properties": {
-                  "game-obj": {
-                    "enum": [
-                      "Deities"
-                    ]
-                  }
-                },
-                "required": [
-                  "game-obj",
-                  "aonid"
-                ]
-              }
-            ]
+            "$ref": "#/definitions/deity_link"
           },
           "minItems": 1,
           "type": "array",
@@ -60,6 +43,26 @@
         "members"
       ],
       "type": "object"
+    },
+    "deity_link": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/link"
+        },
+        {
+          "properties": {
+            "game-obj": {
+              "enum": [
+                "Deities"
+              ]
+            }
+          },
+          "required": [
+            "game-obj",
+            "aonid"
+          ]
+        }
+      ]
     },
     "image": {
       "additionalProperties": false,
