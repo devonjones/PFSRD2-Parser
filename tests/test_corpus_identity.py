@@ -4,6 +4,7 @@ import collections
 
 import pytest
 
+from pfsrd2.corpus_aliases import NO_PAIR
 from pfsrd2.corpus_creatures import (
     identity_name,
     identity_pass,
@@ -82,7 +83,6 @@ _UNMATCHED_REASONS = {
     "not_on_aon",
     "combined_block",
 }
-_NO_AON = {"not_on_aon", "combined_block"}
 
 
 def test_every_identity_alias_is_well_formed_and_unique():
@@ -92,9 +92,8 @@ def test_every_identity_alias_is_well_formed_and_unique():
     for e in entries:
         assert e["evidence"]
         if e["field"] == "identity.unmatched":
-            # target aonid, None only when the creature has no AoN page
             assert e["reason"] in _UNMATCHED_REASONS
-            assert (e["aon"] is None) == (e["reason"] in _NO_AON)
+            assert (e["aon"] is None) == (e["reason"] in NO_PAIR)
             continue
         assert e["field"] in ("identity.name", "identity.page") and e["aon"]
         if e["field"] == "identity.page":

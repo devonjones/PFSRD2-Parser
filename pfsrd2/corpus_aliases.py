@@ -14,6 +14,8 @@ from pfsrd2.corpus_creatures import NOT_ON_AON, corpus_game_ids, identity_name
 from pfsrd2.templated_references import load_records
 
 PERMANENT = "aon_id_changed"
+# identity.unmatched reasons with no AoN target: the corpus id is the only id
+NO_PAIR = {"not_on_aon", "combined_block"}
 
 
 def published(data_dir):
@@ -58,7 +60,7 @@ def corpus_aliases(misses, unmatched, aon):
     out = []
     for key, entry in sorted(explained.items()):
         if entry["aon"] is None:
-            continue  # not on AoN: the corpus id is the only id
+            continue
         gid, name = aon[entry["aon"]]
         out.append(
             {
@@ -84,7 +86,7 @@ def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_lev
 
     Not if its id is AoN's or a permanent alias key. Not if it was published
     as a corpus record: convert_book wrote it only after finding no AoN record
-    by id, page, or name and level (qz6). A not_on_aon entry for one still
+    by id, page, or name and level (qz6). A NO_PAIR entry for one still
     holds, so it stays a miss. Not if it is a same-name, same-level reprint of
     an AoN record: convert_book reviews those, it does not alias them. A block
     with an entry is never a reprint: its entry says what it is.
@@ -92,7 +94,7 @@ def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_lev
     if gid in ids or gid in permanent:
         return False
     if gid in corpus_ids:
-        return entry is not None and entry["reason"] == "not_on_aon"
+        return entry is not None and entry["reason"] in NO_PAIR
     probe = identity_name(name, collections.Counter()).lower()
     return entry is not None or (probe, level) not in aon_name_levels
 

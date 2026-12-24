@@ -142,6 +142,7 @@ def test_an_aon_id_or_a_permanent_alias_key_is_not_a_miss():
 def test_a_published_corpus_record_is_not_a_miss_unless_its_entry_is_not_on_aon():
     assert not _miss("corpus")
     assert _miss("corpus", entry={"reason": "not_on_aon"})  # Verdure's Moonflower: still holds
+    assert _miss("corpus", entry={"reason": "combined_block"})
     assert not _miss("corpus", entry={"reason": "reprint_override"})  # so the entry reads stale
 
 
