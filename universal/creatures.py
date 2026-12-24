@@ -401,6 +401,13 @@ def universal_handle_special_senses(parts):
             "ability_type": "special_sense",
         }
         part = _handle_special_sense_range(part, sense)
+        # A place in place of a range, after the parentheses: "tremorsense
+        # (imprecise) within their entire bound home" (Kikimora, PZO12015).
+        # The snapshot printed it inside them: "(imprecise, within ...)".
+        part, _, place = part.partition(") within ")
+        if place:
+            part += ")"
+            place = "within " + place
         if part.find("(") > -1:
             assert part.endswith(")"), part
             parts = [p.strip() for p in part.split("(")]
@@ -408,8 +415,11 @@ def universal_handle_special_senses(parts):
             part = parts.pop(0)
             mods = parts.pop()
             mparts = [m.strip() for m in mods[0:-1].split(",")]
+            if place:
+                mparts.append(place)
             modifiers = modifiers_from_string_list(mparts)
             sense["modifiers"] = link_values(modifiers)
+        assert not place or "modifiers" in sense, part
         part = _get_link(part)
 
         sense["name"] = part.strip()

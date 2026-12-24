@@ -58,6 +58,28 @@ class TestUniversalHandleSpecialSenses:
         with pytest.raises(AssertionError, match="Bad special sense range"):
             universal_handle_special_senses(["scent (imprecise) 30 yards (humanoids only)"])
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # 9orl, Kikimora (PZO12015): AoN's current pages
+            "tremorsense (imprecise) within their entire bound home",
+            # the snapshot's form of the same sense, Domovoi (Bestiary 3)
+            "tremorsense (imprecise, within their entire bound home)",
+        ],
+    )
+    def test_a_place_instead_of_a_range_is_a_modifier(self, text):
+        (sense,) = universal_handle_special_senses([text])
+        assert sense["name"] == "tremorsense"
+        assert [m["name"] for m in sense["modifiers"]] == [
+            "imprecise",
+            "within their entire bound home",
+        ]
+        assert "range" not in sense
+
+    def test_a_place_with_no_opening_parenthesis_fails(self):
+        with pytest.raises(AssertionError):
+            universal_handle_special_senses(["tremorsense) within their entire bound home"])
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
