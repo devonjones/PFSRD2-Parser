@@ -129,7 +129,8 @@ def _feats_filter(soup):
     for heading in soup.find(id="main").find_all("h3", string=re.compile("^Feats Requiring ")):
         rest = list(heading.next_siblings)
         links = [a for node in rest if node.name for a in node.find_all("a")]
-        assert links and all(a["href"].startswith("Feats.aspx?ID=") for a in links), rest
+        feats = links and all(a["href"].startswith("Feats.aspx?ID=") for a in links)
+        assert feats, f"Not a list of feats: {heading}, {rest}"
         beside = "".join(str(node) for node in rest if node.name != "u").strip(", ")
         assert not beside, f"Text beside the feats: {beside}"
         for node in [heading, *rest]:

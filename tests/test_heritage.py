@@ -153,6 +153,14 @@ def test_an_action_printed_in_the_text(run):
     assert heritage["text"] == "You gain Sting."
 
 
+def test_two_printed_actions_and_a_boxed_one(run):
+    other = _PRINTED.replace("Sting", "Bite")
+    text = f"{_SOURCE}You gain both.<br />{_PRINTED}<br />{other}{_BOXED.replace('Sting', 'Flee')}"
+    actions = run(text)["heritage"]["abilities"]
+    assert [action["name"] for action in actions] == ["Sting", "Bite", "Flee"]
+    assert [action.get("effect") for action in actions] == ["You sting.", "You sting.", None]
+
+
 def test_each_option_is_a_section_with_the_actions_it_grants(run):
     options = f"<ul><li><b>Evolution</b> You sting.<br />{_PRINTED}</li><li><b>Evolution</b>: You {_RUN}.</li></ul>"
     heritage = run(f"{_SOURCE}Choose one.{options}")["heritage"]
@@ -271,6 +279,7 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
         (_SOURCE, "'text' is a required property"),
         (f"{_SOURCE}You burn.<br /><b>Speed</b> 5", "<b>Speed</b>"),
         (f"{_SOURCE}Your <b>eyes</b> glow as a {_REACTION}.", "<b>eyes</b>"),
+        (f'{_SOURCE}You burn.<h3 class="title">Feats Requiring Red Imp</h3>', "Feats Requiring"),
         (f"{_SOURCE}You burn.{_FEATS} and others", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx')}", "Rules.aspx"),
         (f"{_SOURCE}<ul><li><b>Aquatic</b> Swim.</li><li>Run.</li></ul>", "list item with no name"),
