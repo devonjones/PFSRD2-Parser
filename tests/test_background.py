@@ -628,6 +628,7 @@ def test_a_condition_covers_everything_its_sentence_grants(condition):
         "You gain the Tea Lore skill.",
         f"You gain a {_ARCANA} skill chosen from your heritage.",
         f"You also gain {_LEGAL}.",
+        "You gain a skill feat of your choice.",
         f"You're trained in the {_ARCANA} skill, and the {_LEGAL} skill you picked.",
         f"You can gain fame and you're trained in the {_ARCANA} skill",
         f"You're trained in the {_ARCANA} skill. You gain the Toughness general feat.",
@@ -660,6 +661,11 @@ def test_the_default_mark_in_text_with_no_links_fails():
 def test_a_mark_already_in_the_text_fails():
     with pytest.raises(AssertionError, match="already has a {1}"):
         _training("Acolyte", f"You gain {_FORAGER} or {_ASSURANCE}. See {{1}}.")
+
+
+def test_a_chosen_feat_after_an_open_one_is_an_entry_of_its_own():
+    text = f"You gain one Lore skill feat you qualify for. If you chose Arcana, you gain the {_ASSURANCE} skill feat."
+    assert _train(text)[1] == [([], "one Lore skill feat you qualify for"), (["Assurance"], None)]
 
 
 def test_a_gain_that_links_to_no_feat_is_not_a_feat():
@@ -773,6 +779,8 @@ def test_options_on_their_own_lines():
         ("Then <b>Note</b> beware.", "unknown label in the text: Note"),
         ("Then<br/>see <b>Note</b> beware.", "unknown label in the text: Note"),
         ("Then<br/><b>Note</b><br/>beware.", "item with no text: Note"),
+        ("Then<br/><b>Note</b> Your <b>Strength</b> grows.", "option before Strength is cut short"),
+        ("Then<br/><b>Note</b>: <br/>beware.", "item with no text: Note"),
         ("<ul><li>Also <b>Note</b> beware.</li></ul>", "beside the item Note"),
     ],
 )
@@ -921,7 +929,7 @@ def test_a_label_left_anywhere_in_a_page_fails(tmp_path, monkeypatch):
         _parse_page(tmp_path, monkeypatch, extra=" <b>Note</b> Beware.")
 
 
-def test_parse_background_returns_the_struct(tmp_path, monkeypatch):
+def test_parse_background_returns_the_struct(monkeypatch):
     options = SimpleNamespace(skip_schema=False, stdout=False, dryrun=True)
     monkeypatch.setattr(background_module, "_background_struct", lambda *_: {"name": "Acolyte"})
     monkeypatch.setattr(

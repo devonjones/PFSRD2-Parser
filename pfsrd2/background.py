@@ -119,7 +119,7 @@ CONDITION = re.compile(
 # A feat the character may gain later is not a grant
 MENTION = re.compile(r"(?:If you later gain |You can gain )(?!.*\btrained in\b)")
 ABOUT_TRAINING = re.compile(
-    r"\btrain(?:ed|ing) in\b|\bfeats?\b(?! of\b)|\bgain\b.*\bLore\b(?! checks?\b)"
+    r"\btrain(?:ed|ing) in\b|\bfeats?\b(?! of\b)|\bgain\b.*\b(?:feats?\b|Lore\b(?! checks?\b))"
 )
 FEAT_NOTE = (
     rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |, even if |; |—){REST})?"
@@ -304,6 +304,8 @@ def _extract_options(bs):
 def _names_an_option(bold):
     name = get_text(bold).strip()
     if re.fullmatch(ATTRIBUTES, name):
+        # An option's text ends at the next bold, which leaves that bold first in the line
+        assert not _starts_a_line(bold), f"The option before {name} is cut short"
         return False
     assert _starts_a_line(bold), f"An unknown label in the text: {name}"
     return True
@@ -442,7 +444,9 @@ def _read_feat_by_skill(sentence, links, feats):
     entry = _entry("feat", [chosen[2]], links)
     skill = _resolve(chosen[1], links)[0]
     entry["choices"][0].update(skill=skill, note=_note(chosen[3], links))
-    if feats and "skill" in feats[-1]["choices"][0]:  # the other half of the pair
+    if feats and any(
+        "skill" in choice for choice in feats[-1]["choices"]
+    ):  # the other half of the pair
         feats[-1]["choices"] += entry["choices"]
     else:
         feats.append(entry)
