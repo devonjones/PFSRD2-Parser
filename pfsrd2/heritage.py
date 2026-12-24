@@ -134,7 +134,9 @@ def _feats_filter(soup):
         links = [a for node in rest if node.name for a in node.find_all("a")]
         feats = links and all(a["href"].startswith("Feats.aspx?ID=") for a in links)
         assert feats, f"Not a list of feats: {heading}, {rest}"
-        beside = "".join(str(node) for node in rest if node.name != "u").strip(", ")
+        for link in links:
+            link.extract()
+        beside = "".join(str(node) for node in rest).replace("<u></u>", "").strip(", ")
         assert not beside, f"Text beside the feats: {beside}"
         for node in [heading, *rest]:
             node.extract()

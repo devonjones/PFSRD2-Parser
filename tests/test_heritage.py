@@ -265,6 +265,12 @@ def test_the_copy_may_link_the_other_edition(run):
     assert run(text, nav=(8, "Red Imp"))["heritage"]["versatile"] is True
 
 
+def test_the_copy_may_differ_in_whitespace(run):
+    text = f"{_SOURCE}{_ANCESTRY_PAGE}You burn."
+    run.lore(text.replace("You burn", " You burn"))
+    assert run(text, nav=(8, "Red Imp"))["heritage"]["text"] == "You burn."
+
+
 def test_an_alternate_link_to_a_feat_is_kept(run):
     text = f"{_LEGACY}{_SOURCE}{_ANCESTRY_PAGE}You burn."
     banner = _sidebar("Remastered", "Feats.aspx?ID=9")
@@ -280,9 +286,10 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
         (_SOURCE, "'text' is a required property"),
         (f"{_SOURCE}You burn.<br /><b>Speed</b> 5", "<b>Speed</b>"),
         (f"{_SOURCE}Your <b>eyes</b> glow as a {_REACTION}.", "<b>eyes</b>"),
-        (f'{_SOURCE}Your <b>eyes</b> <span class="trait">glow</span>.', "<b>eyes</b>"),
+        (f'{_SOURCE}<i>Your <b>eyes</b> <span class="x">glow</span></i>.', "<b>eyes</b>"),
         (f'{_SOURCE}You burn.<h3 class="title">Feats Requiring Red Imp</h3>', "Feats Requiring"),
         (f"{_SOURCE}You burn.{_FEATS} and others", "Text beside the feats"),
+        (f"{_SOURCE}You burn.{_FEATS.replace('</a>', '</a> and others')}", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx')}", "Rules.aspx"),
         (f"{_SOURCE}<ul><li><b>Aquatic</b> Swim.</li><li>Run.</li></ul>", "list item with no name"),
         (f'{_SOURCE}You burn.{_BOXED}<h3 class="title">More</h3>', "Two headings"),
