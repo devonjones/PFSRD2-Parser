@@ -63,8 +63,10 @@ class TestUniversalHandleSpecialSenses:
         [
             # 9orl, Kikimora (PZO12015): AoN's current pages
             "tremorsense (imprecise) within their entire bound home",
-            # the snapshot's form of the same sense, Domovoi (Bestiary 3)
+            # Domovoi, Bestiary 3
             "tremorsense (imprecise, within their entire bound home)",
+            # Domovoi, Monster Core 2
+            "tremorsense (imprecise; within their entire bound home)",
         ],
     )
     def test_a_place_instead_of_a_range_is_a_modifier(self, text):
@@ -76,9 +78,29 @@ class TestUniversalHandleSpecialSenses:
         ]
         assert "range" not in sense
 
-    def test_a_place_with_no_opening_parenthesis_fails(self):
-        with pytest.raises(AssertionError):
-            universal_handle_special_senses(["tremorsense) within their entire bound home"])
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "tremorsense) within their entire bound home",
+            # a dropped comma before the next sense
+            "tremorsense (imprecise) within their entire bound home darkvision",
+            "tremorsense (imprecise) within their entire bound home (only) (twice)",
+        ],
+    )
+    def test_a_malformed_place_fails(self, text):
+        with pytest.raises(AssertionError, match="Bad sense place"):
+            universal_handle_special_senses([text])
+
+    def test_a_place_may_carry_one_parenthesised_list(self):
+        # House Spirit Mob, PZO12015
+        (sense,) = universal_handle_special_senses(
+            [
+                "tremorsense (imprecise) within their entire bound area (home, granary, bath, and so on)"
+            ]
+        )
+        assert sense["modifiers"][-1]["name"] == (
+            "within their entire bound area (home, granary, bath, and so on)"
+        )
 
 
 if __name__ == "__main__":

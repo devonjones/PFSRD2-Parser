@@ -344,6 +344,23 @@ def universal_handle_perception(value):
     return perception
 
 
+# One place noun, as printed: home, bath, yard, "granary or storeroom",
+# "area (home, granary, bath, and so on)".
+_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: or [a-z]+)?(?: \([a-z, ]+\))?")
+
+
+def _split_sense_place(part):
+    """Split a place written after a sense's parentheses, in place of a range:
+    "tremorsense (imprecise) within their entire bound home" (Kikimora,
+    PZO12015). Returns the sense and a list holding the place, or no place."""
+    part, sep, place = part.partition(") within ")
+    if not sep:
+        return part, []
+    place = "within " + place
+    assert "(" in part and _SENSE_PLACE.fullmatch(place), f"Bad sense place: {part}{sep}{place}"
+    return part + ")", [place]
+
+
 def universal_handle_special_senses(parts):
     # Array of:
     # <a aonid="65" game-obj="Spells"><i>detect alignment</i></a> (chaotic only)
@@ -401,25 +418,17 @@ def universal_handle_special_senses(parts):
             "ability_type": "special_sense",
         }
         part = _handle_special_sense_range(part, sense)
-        # A place in place of a range, after the parentheses: "tremorsense
-        # (imprecise) within their entire bound home" (Kikimora, PZO12015).
-        # The snapshot printed it inside them: "(imprecise, within ...)".
-        part, _, place = part.partition(") within ")
-        if place:
-            part += ")"
-            place = "within " + place
+        part, places = _split_sense_place(part)
         if part.find("(") > -1:
             assert part.endswith(")"), part
             parts = [p.strip() for p in part.split("(")]
             assert len(parts) == 2, part
             part = parts.pop(0)
             mods = parts.pop()
-            mparts = [m.strip() for m in mods[0:-1].split(",")]
-            if place:
-                mparts.append(place)
+            # Monster Core 2 separates them with ";": "(imprecise; within ...)"
+            mparts = [m.strip() for m in re.split("[,;]", mods[0:-1])] + places
             modifiers = modifiers_from_string_list(mparts)
             sense["modifiers"] = link_values(modifiers)
-        assert not place or "modifiers" in sense, part
         part = _get_link(part)
 
         sense["name"] = part.strip()
