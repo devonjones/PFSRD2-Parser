@@ -46,7 +46,7 @@ def _parse(body, name="Hallit"):
 
 @pytest.mark.parametrize("speakers", [_ANCESTRIES, _CREATURES, _ANCESTRIES + _CREATURES])
 def test_the_regions_stay_and_the_speakers_go(speakers):
-    struct, language = _parse(_SOURCE + _SPEAKERS + speakers + _REGIONS)
+    struct, language = _parse(_SOURCE + _SPEAKERS + " " + speakers + _REGIONS)
     assert [(s["name"], s["page"]) for s in struct["sources"]] == [("Core Rulebook", 65)]
     assert language == {
         "type": "stat_block_section",
@@ -75,6 +75,8 @@ def test_a_language_nobody_speaks(regions, expected):
         (_SOURCE + _SPEAKERS + _CREATURES * 2, "Two Creatures lists"),
         (_SOURCE + _SPEAKERS + _list("Creatures", _link(1, "NPCs", "A"), count=2), "says 2"),
         (_SOURCE + _NO_SPEAKERS + _list("Regions", "Saga Lands", count=2), "says 2"),
+        (_SOURCE + _NO_SPEAKERS + _list("Regions", "Saga Lands", "High Seas", count=1), "says 1"),
+        (_SOURCE + f"<i>{_NO_SPEAKERS}</i>", "unknown text"),
         (
             _SOURCE + _SPEAKERS + _list("Creatures", _link(1, "Ancestries", "Human")),
             "Not a Monsters or NPCs link",
@@ -85,6 +87,7 @@ def test_a_language_nobody_speaks(regions, expected):
         ),
         (_SOURCE + _SPEAKERS + _list("Creatures", "Amiri"), "Text between the links"),
         (_SOURCE + _SPEAKERS, "unknown text"),
+        (_SOURCE + _NO_SPEAKERS[:-1], "unknown text"),
         (_SOURCE + _NO_SPEAKERS + _CREATURES, "unknown text"),
         (_SOURCE + _SPEAKERS + " It is old." + _CREATURES, "unknown text"),
         (_SOURCE + _SPEAKERS.replace("Hallit", "Skald") + _CREATURES, "unknown text"),
@@ -94,6 +97,11 @@ def test_a_language_nobody_speaks(regions, expected):
 def test_a_surprise_fails(body, message):
     with pytest.raises(AssertionError, match=message):
         _parse(body)
+
+
+def test_find_language_passes_over_other_sections():
+    language = {"name": "Hallit", "subtype": "language"}
+    assert find_language({"sections": [{"name": "Legacy Content"}, language]}) is language
 
 
 @pytest.mark.parametrize("names, message", [("X", "no subsections"), ("", "Expected one section")])

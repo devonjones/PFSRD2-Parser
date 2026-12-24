@@ -27,7 +27,6 @@ from universal.utils import (
     get_text,
     pfs_pass,
     remove_empty_fields,
-    trim_breaks,
 )
 
 # AoN's lists of who speaks the language repeat what those records say, so they are checked
@@ -82,7 +81,7 @@ def language_struct_pass(struct):
     intro = "No speakers of this language can be found in the Archives."
     if lists:
         intro = f"The below entries contain speakers of {struct['name']}."
-    text = trim_breaks(str(bs))
+    text = str(bs).strip()
     assert text == intro, f"{struct['name']}: unknown text: {text}"
 
 
