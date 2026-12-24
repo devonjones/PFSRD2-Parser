@@ -13,6 +13,7 @@ from universal.universal import (
     edition_pass,
     extract_bold_fields,
     extract_field_links,
+    extract_images,
     extract_legacy_marker,
     extract_link_list,
     extract_members,
@@ -128,7 +129,10 @@ def deity_struct_pass(struct):
     struct["name"] = extract_title_link(bs, "Deities")
     deity["name"], deity["epithet"] = _split_epithet(struct["name"])
     extract_legacy_marker(bs, struct)
-    _extract_image(deity, bs)
+    images = extract_images(deity["name"], bs, "Deities")
+    assert len(images) < 2, f"{deity['name']} has {len(images)} images"
+    if images:
+        (deity["image"],) = images
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     _extract_fields(deity, bs)
@@ -144,19 +148,6 @@ def _split_epithet(title):
         return match.groups()
     assert "(" not in title, f"Unknown title: {title!r}"
     return title, None
-
-
-def _extract_image(deity, bs):
-    thumbnail = bs.find("img", class_="thumbnail")
-    if not thumbnail:
-        return
-    deity["image"] = {
-        "type": "image",
-        "name": deity["name"],
-        "game-obj": "Deities",
-        "image": thumbnail["src"].split("\\")[-1],
-    }
-    thumbnail.find_parent("a").decompose()
 
 
 def _extract_fields(deity, bs):

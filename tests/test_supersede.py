@@ -366,6 +366,7 @@ _PARSERS = [
         None,
         "deity_categories",
     ),
+    ("pfsrd2.ancestry", "parse_ancestry", "_ancestry_struct", "Ancestries", None, "ancestries"),
 ]
 
 

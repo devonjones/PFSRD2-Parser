@@ -1,10 +1,12 @@
-"""An action's printed block, as skill pages and Actions pages both lay it out."""
+"""An action's printed block, on skill and Actions pages or boxed on other pages."""
+
+import re
 
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP
 from universal.ability import parse_ability_from_html
-from universal.universal import build_object
+from universal.universal import build_object, extract_link, extract_sources_from_bs
 from universal.utils import get_text, trim_breaks
 
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
@@ -95,3 +97,29 @@ def extract_action_text(section, bs, labels):
         for key in ability.keys() - _ABILITY_ENVELOPE:
             assert key not in section, f"{section.get('name')}: two values for {key}"
             section[key] = ability[key]
+
+
+def extract_called_actions(bs):
+    """The actions AoN prints in full, each in a box under its own heading."""
+    abilities = []
+    for div in bs.find_all("div", class_="calledAction"):
+        heading = div.find("h3").extract()
+        name, link = extract_link(heading.find("a"))
+        heading.find("a").decompose()
+        icon = heading.find("span", class_="action")
+        assert icon and get_text(heading).strip() == get_text(icon), f"{name}: heading {heading}"
+        assert div.find("hr"), f"{name}: no rule between the fields and the description"
+        ability = called_ability(name, str(icon), link)
+        ability["sources"] = extract_sources_from_bs(div)
+        assert ability["sources"], f"{name} has no source"
+        extract_action_text(ability, div, None)
+        abilities.append(ability)
+        div.decompose()
+    return abilities
+
+
+def called_ability(name, html, link=None):
+    """html as an ability, which fails if all that is left as its text is punctuation."""
+    ability = parse_ability_from_html(name, html, "called", link=link)
+    assert re.search(r"\w", ability.get("text", "none")), f"{name}: stray {ability['text']!r}"
+    return ability
