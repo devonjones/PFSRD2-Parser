@@ -41,6 +41,7 @@ def credited_sources(ancestry):
 
 
 def read_introduction(struct):
+    """Read the name, images, traits, sources, summary and text that open the page."""
     ancestry = struct["ancestry"]
     bs = BeautifulSoup(ancestry.pop("text"), "html.parser")
     struct["name"] = ancestry["name"] = extract_title_link(bs, "Ancestries")
@@ -60,6 +61,7 @@ def read_introduction(struct):
 
 
 def read_lore(ancestry, sections):
+    """Read the headed lists and sections of lore."""
     ancestry["sections"] = []
     for section in sections:
         name = section["name"]

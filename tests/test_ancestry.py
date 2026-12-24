@@ -95,10 +95,6 @@ def run(tmp_path, stub_database):
     return _run
 
 
-def _link(name):
-    return {"type": "link", "name": name, "alt": name}
-
-
 def _names(links):
     return [(link["game-obj"], link["aonid"], link["name"]) for link in links]
 

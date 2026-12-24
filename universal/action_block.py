@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.action import ACTION_TITLE_MAP
 from universal.ability import parse_ability_from_html
 from universal.universal import build_object, extract_link, extract_sources_from_bs
-from universal.utils import get_text, trim_breaks
+from universal.utils import get_text, nodes_after, trim_breaks
 
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
@@ -116,6 +116,15 @@ def extract_called_actions(bs):
         abilities.append(ability)
         div.decompose()
     return abilities
+
+
+def take_called_ability(bold, stop):
+    """The ability that starts at its bold name and runs to the bold where stop is true.
+    Both leave the soup."""
+    html = "".join(str(node.extract()) for node in nodes_after(bold, stop=stop))
+    ability = called_ability(get_text(bold).strip(), trim_breaks(html))
+    bold.decompose()
+    return ability
 
 
 def called_ability(name, html, link=None):

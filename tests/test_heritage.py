@@ -1,12 +1,14 @@
-"""Tests for pfsrd2/heritage.py. run writes a heritage page, and the Ancestries pages it needs,
-and returns the records the parser writes."""
+"""Tests for pfsrd2/heritage.py. run writes a heritage page and returns the record the
+parser writes for it. run.lore first writes any Ancestries page the heritage needs."""
 
 import json
 from types import SimpleNamespace
 
 import pytest
+from jsonschema import ValidationError
 
 from pfsrd2 import heritage as heritage_module
+from pfsrd2.schema import validate_against_schema
 from universal import universal
 
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 5</i></a><br />'
@@ -50,11 +52,12 @@ def _heritage(text, aonid=1, name="Red Imp"):
     return f'<a href="Heritages.aspx?ID={aonid}">{name}</a></h1>{text}'
 
 
-def _nav(aonid, name):
+def _nav(aonid, name, listed=True):
+    heritages = f' | <a href="Heritages.aspx?Ancestry={aonid}">Heritages</a>' if listed else ""
     return (
         '<span><h1><a href="Ancestries.aspx">Ancestries</a></h1></span><span><h2>'
         f'<a href="Ancestries.aspx?ID={aonid}">{name} Details</a> | '
-        f'<a href="Feats.aspx?Traits=467&Ancestry={aonid}">Universal</a></h2></span><hr />'
+        f'<a href="Feats.aspx?Traits=467&Ancestry={aonid}">Universal</a>{heritages}</h2></span><hr />'
     )
 
 
@@ -196,7 +199,10 @@ def test_a_table_stays_with_the_text_it_illustrates(run):
 
 def test_a_versatile_heritage_has_its_ancestries_page(run):
     text = f"{_SOURCE}{_ANCESTRY_PAGE}You burn."
+    note = _NOTE.replace("</b></u></a>", "</b></i></a></u>").replace("</i><br />", "<br /><br />")
+    comment = "<!-- <br /> -->"
     other = _LORE.replace("Core Rulebook pg. 5", "Imp Guide pg. 9")
+    other = other.replace("<i>Red", f"{note}{comment}<i>Red")
     run.lore(text + _FEATS, lore=other)
     record = run(text + _FEATS, nav=(8, "Red Imp"))
     heritage = record["heritage"]
@@ -207,7 +213,7 @@ def test_a_versatile_heritage_has_its_ancestries_page(run):
     assert (page["summary"], page["text"]) == ("Red imps burn.", "They laugh.")
     assert [section["name"] for section in page["sections"]] == ["Society"]
     assert [section["name"] for section in page["sections"][0]["sections"]] == ["Names"]
-    assert page["pfs"]["availability"] == "Standard"
+    assert page["pfs"]["note"] == "Ask first." and "note" not in record["pfs"]
     assert [source["name"] for source in record["sources"]] == ["Core Rulebook"]
     assert [source["name"] for source in page["sources"]] == ["Imp Guide"]
     assert run.licensed == ["Core Rulebook", "Imp Guide"]
@@ -263,7 +269,8 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
     [
         ("You burn.", "Red Imp has no source"),
         (_SOURCE, "'text' is a required property"),
-        (f"{_SOURCE}You burn.<br /><b>Speed</b> 5", "b"),
+        (f"{_SOURCE}You burn.<br /><b>Speed</b> 5", "<b>Speed</b>"),
+        (f"{_SOURCE}Your <b>eyes</b> glow as a {_REACTION}.", "<b>eyes</b>"),
         (f"{_SOURCE}You burn.{_FEATS} and others", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx')}", "Rules.aspx"),
         (f"{_SOURCE}<ul><li><b>Aquatic</b> Swim.</li><li>Run.</li></ul>", "list item with no name"),
@@ -304,6 +311,19 @@ def test_a_different_alternate_link_on_the_ancestries_page_fails(run):
 def test_a_navigation_link_to_something_else_fails(run):
     with pytest.raises(AssertionError, match="Not a link to an ancestry"):
         run(f"{_SOURCE}You burn.", nav=(2, "Imp Heritages</a><a>"))
+
+
+def test_a_heritage_that_no_ancestry_lists_needs_its_ancestries_page(run):
+    with pytest.raises(AssertionError, match="not an ancestry with heritages"):
+        run(f"{_SOURCE}You burn.", nav=(8, "Red Imp", False))
+
+
+def test_the_schema_rejects_a_versatile_heritage_with_no_ancestries_page(run):
+    record = run(f"{_SOURCE}You burn.")
+    validate_against_schema(record, "heritage.schema.json")
+    record["heritage"]["versatile"] = True
+    with pytest.raises(ValidationError, match="ancestry_page"):
+        validate_against_schema(record, "heritage.schema.json")
 
 
 def test_two_ancestries_in_the_navigation_fail(run):

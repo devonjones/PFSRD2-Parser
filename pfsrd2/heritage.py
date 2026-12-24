@@ -7,7 +7,7 @@ from pfsrd2.ancestry_lore import credited_sources, read_introduction, read_lore,
 from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
-from universal.action_block import called_ability, extract_called_actions
+from universal.action_block import extract_called_actions, take_called_ability
 from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
@@ -32,7 +32,7 @@ from universal.utils import (
     content_filter,
     extract_named_items,
     get_text,
-    nodes_after,
+    next_content_sibling,
     pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
@@ -76,11 +76,12 @@ def _heritage_struct(filename, options):
     pfs_pass(struct, heritage, pfs_found, stop_at_br=True)
     _read_heritage(struct)
     struct["edition"] = edition_pass(struct.pop("sections"))
-    (ancestry,) = ancestries
+    ((ancestry, lists_heritages),) = ancestries
     if "ancestry_page" in heritage:
         alternate_link = _read_ancestry_page(struct, filename, printed[0], ancestry, alternate_link)
     struct["alternate_link"] = alternate_link
     if not heritage.get("versatile"):
+        assert lists_heritages, f"{struct['name']}: {ancestry} is not an ancestry with heritages"
         heritage["ancestry"] = ancestry
     aon_pass(struct, filename.split("/")[-1])
     game_id_pass(struct)
@@ -98,11 +99,12 @@ def _heritage_struct(filename, options):
     return struct
 
 
-# Pre-filters: what has to be read from the page before parse_universal takes it apart
+# Pre-filters: reading and repairs done before parse_universal takes the page apart
 
 
 def _nav_ancestry_filter(found):
-    """Append the ancestry that the navigation above the page names."""
+    """Append the ancestry that the navigation above the page names, and whether it links a
+    list of its heritages. A versatile heritage has its own page there, and no list."""
 
     def read_nav(soup):
         nav = soup.find(id="main").find("hr").find_all_previous("a", href=re.compile("^Ancestries"))
@@ -111,7 +113,8 @@ def _nav_ancestry_filter(found):
         link = _link(anchors[0])
         assert link["name"].endswith(" Details"), f"Not a link to an ancestry: {link}"
         link["name"] = link["alt"] = link["name"].removesuffix(" Details")
-        found.append(link)
+        listed = f"Heritages.aspx?Ancestry={link['aonid']}"
+        found.append((link, bool(anchors[0].find_next_sibling("a", href=listed))))
 
     return read_nav
 
@@ -218,16 +221,11 @@ def _extract_printed_actions(bs):
     """Actions printed in the text: a bold name, an action icon, and all that follows."""
 
     def names_an_action(bold):
-        icon = bold.find_next_sibling()
-        return icon is not None and "action" in icon.get("class", [])
+        icon = next_content_sibling(bold)
+        return "action" in (getattr(icon, "attrs", None) or {}).get("class", [])
 
-    actions = []
-    for bold in [bold for bold in bs.find_all("b") if names_an_action(bold)]:
-        nodes = nodes_after(bold, stop=names_an_action)
-        html = "".join(str(node.extract()) for node in nodes)
-        actions.append(called_ability(get_text(bold).strip(), trim_breaks(html)))
-        bold.decompose()
-    return actions
+    names = [bold for bold in bs.find_all("b") if names_an_action(bold)]
+    return [take_called_ability(bold, stop=names_an_action) for bold in names]
 
 
 def _extract_options(bs):
@@ -301,10 +299,15 @@ def _read_ancestry_page(struct, filename, printed, ancestry, alternate_link):
     if is_own_ancestry:
         heritage["versatile"] = True
     if page_link and page_link["game-obj"] == "Ancestries":
-        _, (_, other, _), _ = _parse_ancestry_page(filename, page_link["aonid"])
-        page_link |= {"game-obj": other["game-obj"], "aonid": other["aonid"]}
+        page_link |= _heritage_of(filename, page_link["aonid"])
     assert alternate_link in (None, page_link), f"{struct['name']}: {alternate_link}, {page_link}"
     return page_link
+
+
+def _heritage_of(filename, aonid):
+    """Which heritage an Ancestries page is about."""
+    _, (_, heritage, _), _ = _parse_ancestry_page(filename, aonid)
+    return {"game-obj": heritage["game-obj"], "aonid": heritage["aonid"]}
 
 
 def _parse_ancestry_page(filename, aonid):

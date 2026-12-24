@@ -387,6 +387,11 @@
     },
     "heritage": {
       "additionalProperties": false,
+      "dependencies": {
+        "versatile": [
+          "ancestry_page"
+        ]
+      },
       "oneOf": [
         {
           "required": [

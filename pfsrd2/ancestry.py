@@ -13,7 +13,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass, licensed_bo
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
-from universal.action_block import called_ability, extract_called_actions
+from universal.action_block import extract_called_actions, take_called_ability
 from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
@@ -34,13 +34,11 @@ from universal.utils import (
     bold_cells_to_headers,
     content_filter,
     get_text,
-    nodes_after,
     pfs_icon_filter,
     pfs_pass,
     plain_text,
     remove_empty_fields,
     strip_block_tags,
-    trim_breaks,
 )
 
 ATTRIBUTES = {"Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"}
@@ -61,8 +59,8 @@ MORE_LANGUAGES = re.compile(
 )
 UNLINKED_LANGUAGES = {"Tang"}  # AoN has no page for it
 UNLISTED_LANGUAGES = {"the list of common languages", "any Common language"}
-# Pages of lore and no statistics: versatile heritages, Half-Elf and Half-Orc. They belong
-# with the Heritages records (PFSRD2-Parser-8hva).
+# Pages of lore and no statistics: versatile heritages, Half-Elf and Half-Orc.
+# pfsrd2/heritage.py reads them into the heritage records.
 LORE_PAGES = {
     7,
     8,
@@ -288,9 +286,7 @@ def _extract_afflictions(bs):
     afflictions = []
     for label in bs.find_all("b", string="Saving Throw"):
         bold = label.find_previous_sibling("b")
-        html = "".join(str(node.extract()) for node in nodes_after(bold, stop=lambda _: False))
-        afflictions.append(called_ability(get_text(bold).strip(), trim_breaks(html)))
-        bold.decompose()
+        afflictions.append(take_called_ability(bold, stop=lambda _: False))
     return afflictions
 
 
