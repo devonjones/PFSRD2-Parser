@@ -1,4 +1,5 @@
 import os
+from functools import partial
 
 from bs4 import BeautifulSoup
 
@@ -16,10 +17,12 @@ from universal.universal import (
     extract_link_list,
     extract_sources_from_bs,
     extract_title_link,
+    find_section,
     game_id_pass,
     handle_alternate_link,
     parse_universal,
     restructure_pass,
+    single_section_pass,
 )
 from universal.utils import (
     content_filter,
@@ -32,6 +35,8 @@ from universal.utils import (
 )
 
 APOCRYPHAL_HEADING = "Apocryphal Domain Spells"
+
+find_domain = partial(find_section, subtype="domain")
 
 
 def parse_domain(filename, options):
@@ -49,7 +54,7 @@ def _domain_struct(filename, options):
         pre_filters=[pfs_icon_filter(pfs_found), content_filter],
     )
     alternate_link = handle_alternate_link(details)
-    struct = restructure_domain_pass(details)
+    struct = single_section_pass(details, "domain")
     if alternate_link:
         struct["alternate_link"] = alternate_link
     pfs_pass(struct, find_domain(struct), pfs_found)
@@ -67,21 +72,6 @@ def _domain_struct(filename, options):
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "domain.schema.json")
     return struct
-
-
-def restructure_domain_pass(details):
-    assert len(details) == 1, f"Expected one section, got {len(details)}"
-    domain = details[0]
-    assert not domain.pop("sections"), "A domain page has no subsections"
-    domain["type"] = "stat_block_section"
-    domain["subtype"] = "domain"
-    return {"type": "domain", "sections": [domain]}
-
-
-def find_domain(struct):
-    for section in struct["sections"]:
-        if section.get("subtype") == "domain":
-            return section
 
 
 def domain_struct_pass(struct):

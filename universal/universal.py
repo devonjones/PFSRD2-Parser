@@ -1189,6 +1189,22 @@ def corpus_pass(struct, options):
         struct["corpus"] = corpus
 
 
+def single_section_pass(details, obj_name):
+    """The struct for a page whose one section, with no subsections, is the object."""
+    assert len(details) == 1, f"Expected one section, got {len(details)}"
+    section = details[0]
+    assert not section.pop("sections"), f"A {obj_name} page has no subsections"
+    section["type"] = "stat_block_section"
+    section["subtype"] = obj_name
+    return {"type": obj_name, "sections": [section]}
+
+
+def find_section(struct, subtype):
+    for section in struct["sections"]:
+        if section.get("subtype") == subtype:
+            return section
+
+
 def restructure_pass(struct, obj_name, find_object_fxn):
     sb = find_object_fxn(struct)
     struct[obj_name] = sb
@@ -1448,12 +1464,14 @@ def mask_links(bs, mark=lambda number: "*"):
     return links
 
 
-def extract_link_list(value, game_obj, separator=r",\s*"):
-    """The links in a separated list, which holds nothing else."""
+def extract_link_list(value, game_objs, separator=r",\s*"):
+    """The links in a separated list, which holds nothing else. game_objs: a name or a tuple."""
+    if isinstance(game_objs, str):
+        game_objs = (game_objs,)
     bs = BeautifulSoup(value, "html.parser")
     links = mask_links(bs)
     for link in links:
-        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {link}"
+        assert link.get("game-obj") in game_objs, f"Not a {' or '.join(game_objs)} link: {link}"
     text = get_text(bs).strip()
     assert re.fullmatch(rf"\*((?:{separator})\*)*", text), f"Text between the links: {value}"
     return links
