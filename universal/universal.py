@@ -1189,6 +1189,22 @@ def corpus_pass(struct, options):
         struct["corpus"] = corpus
 
 
+def single_section_pass(details, obj_name):
+    """The struct for a page whose one section, with no subsections, is the object."""
+    assert len(details) == 1, f"Expected one section, got {len(details)}"
+    section = details[0]
+    assert not section.pop("sections"), f"A {obj_name} page has no subsections"
+    section["type"] = "stat_block_section"
+    section["subtype"] = obj_name
+    return {"type": obj_name, "sections": [section]}
+
+
+def find_section(struct, subtype):
+    for section in struct["sections"]:
+        if section.get("subtype") == subtype:
+            return section
+
+
 def restructure_pass(struct, obj_name, find_object_fxn):
     sb = find_object_fxn(struct)
     struct[obj_name] = sb

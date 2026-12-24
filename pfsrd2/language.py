@@ -1,4 +1,5 @@
 import re
+from functools import partial
 from itertools import takewhile
 
 from bs4 import BeautifulSoup
@@ -14,15 +15,16 @@ from universal.universal import (
     extract_legacy_marker,
     extract_link_list,
     extract_sources_from_bs,
+    find_section,
     game_id_pass,
     handle_alternate_link,
     parse_universal,
     restructure_pass,
+    single_section_pass,
 )
 from universal.utils import (
     content_filter,
     get_text,
-    pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
     trim_breaks,
@@ -32,6 +34,8 @@ from universal.utils import (
 # and dropped (PFSRD2-Parser-umbi)
 SPEAKERS = {"Ancestries": ("Ancestries",), "Creatures": ("Monsters", "NPCs")}
 
+find_language = partial(find_section, subtype="language")
+
 
 def parse_language(filename, options):
     return parse_and_write(filename, options, _language_struct)
@@ -39,17 +43,17 @@ def parse_language(filename, options):
 
 def _language_struct(filename, options):
     """Every pass up to a validated language; parse_and_write decides whether to write it."""
-    pfs_found = []
     details = parse_universal(
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[pfs_icon_filter(pfs_found), content_filter],
+        pre_filters=[content_filter],
     )
     alternate_link = handle_alternate_link(details)
-    struct = restructure_language_pass(details)
+    struct = single_section_pass(details, "language")
     struct["alternate_link"] = alternate_link
-    pfs_pass(struct, find_language(struct), pfs_found)
+    # No language has a PFS icon; the link around one would stay in the name and fail
+    pfs_pass(struct, find_language(struct), [None])
     language_struct_pass(struct)
     aon_pass(struct, filename.split("/")[-1])
     restructure_pass(struct, "language", find_language)
@@ -65,23 +69,8 @@ def _language_struct(filename, options):
     return struct
 
 
-def restructure_language_pass(details):
-    assert len(details) == 1, f"Expected one section, got {len(details)}"
-    language = details[0]
-    assert not language.pop("sections"), "A language page has no subsections"
-    language["type"] = "stat_block_section"
-    language["subtype"] = "language"
-    return {"type": "language", "sections": [language]}
-
-
-def find_language(struct):
-    for section in struct["sections"]:
-        if section.get("subtype") == "language":
-            return section
-
-
 def language_struct_pass(struct):
-    """Read the sources and regions out of the language's text, which holds nothing else."""
+    """Read the sources and regions out of the language's text, and fail on anything unknown."""
     language = find_language(struct)
     bs = BeautifulSoup(language.pop("text"), "html.parser")
     struct["name"] = language["name"] = language["name"].strip()

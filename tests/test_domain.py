@@ -15,10 +15,9 @@ from pfsrd2 import domain as domain_module
 from pfsrd2.domain import (
     domain_struct_pass,
     find_domain,
-    restructure_domain_pass,
 )
 from pfsrd2.schema import get_schema
-from universal.universal import edition_pass
+from universal.universal import edition_pass, single_section_pass
 
 _ICON = '<a href="PFS.aspx"></a>'
 _TITLE = '<a aonid="1" game-obj="Domains">Ambition Domain</a>'
@@ -49,7 +48,7 @@ _APOCRYPHAL = (
 
 def _parse(body, title=_TITLE, name=_ICON):
     details = [{"name": name, "type": "section", "sections": [], "text": title + body}]
-    struct = restructure_domain_pass(details)
+    struct = single_section_pass(details, "domain")
     domain_struct_pass(struct)
     return struct, find_domain(struct)
 
@@ -180,7 +179,7 @@ def test_a_page_of_more_than_one_section_fails(names, message):
     section = {"name": _ICON, "type": "section", "sections": [{"name": n} for n in names]}
     details = [dict(section, text=_TITLE)] * (1 if names else 2)
     with pytest.raises(AssertionError, match=message):
-        restructure_domain_pass(details)
+        single_section_pass(details, "domain")
 
 
 def _page(aonid, body, sidebar=""):

@@ -19,34 +19,7 @@
         },
         "game-obj": {
           "enum": [
-            "Actions",
-            "Ancestries",
-            "Archetypes",
-            "Armor",
-            "Classes",
-            "Conditions",
-            "Deities",
-            "Diseases",
-            "Domains",
-            "Equipment",
-            "Feats",
-            "Heritages",
-            "Languages",
-            "MonsterAbilities",
-            "MonsterFamilies",
-            "Monsters",
-            "NPCs",
-            "Planes",
-            "Rituals",
-            "Rules",
-            "Shields",
-            "SiegeWeapons",
-            "Skills",
-            "Sources",
-            "Spells",
-            "Traits",
-            "WeaponGroups",
-            "Weapons"
+            "Languages"
           ]
         },
         "type": {
@@ -108,7 +81,8 @@
             ]
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "subtype": {
           "enum": [
@@ -373,6 +347,7 @@
       "items": {
         "$ref": "#/definitions/source"
       },
+      "minItems": 1,
       "type": "array"
     }
   },

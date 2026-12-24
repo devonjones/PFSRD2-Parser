@@ -12,8 +12,9 @@ import jsonschema
 import pytest
 
 from pfsrd2 import language as language_module
-from pfsrd2.language import find_language, language_struct_pass, restructure_language_pass
+from pfsrd2.language import find_language, language_struct_pass
 from pfsrd2.schema import get_schema
+from universal.universal import single_section_pass
 
 _LEGACY = '<h3 class="title">Legacy Content</h3>'
 _SOURCE = '<b>Source</b> <a aonid="1" game-obj="Sources"><i>Core Rulebook pg. 65</i></a><br/>'
@@ -36,15 +37,16 @@ _REGIONS = _list("Regions", "Broken Lands", "Saga Lands") + " "
 
 
 def _parse(body, name="Hallit"):
-    struct = restructure_language_pass(
-        [{"name": name, "type": "section", "sections": [], "text": body}]
+    struct = single_section_pass(
+        [{"name": name, "type": "section", "sections": [], "text": body}], "language"
     )
     language_struct_pass(struct)
     return struct, find_language(struct)
 
 
-def test_the_regions_stay_and_the_speakers_go():
-    struct, language = _parse(_SOURCE + _SPEAKERS + _ANCESTRIES + _CREATURES + _REGIONS)
+@pytest.mark.parametrize("speakers", [_ANCESTRIES, _CREATURES, _ANCESTRIES + _CREATURES])
+def test_the_regions_stay_and_the_speakers_go(speakers):
+    struct, language = _parse(_SOURCE + _SPEAKERS + speakers + _REGIONS)
     assert [(s["name"], s["page"]) for s in struct["sources"]] == [("Core Rulebook", 65)]
     assert language == {
         "type": "stat_block_section",
@@ -69,6 +71,7 @@ def test_a_language_nobody_speaks(regions, expected):
         (_SPEAKERS + _CREATURES, "Hallit has no source"),
         (_SOURCE + _SPEAKERS + _list("Feats", _link(1, "Feats", "A")), "Unknown heading"),
         (_SOURCE + _SPEAKERS + _CREATURES.replace(" (2)", ""), "Unknown heading"),
+        (_SOURCE + _NO_SPEAKERS + _REGIONS.replace("(2)", "(2) more"), "Unknown heading"),
         (_SOURCE + _SPEAKERS + _CREATURES * 2, "Two Creatures lists"),
         (_SOURCE + _SPEAKERS + _list("Creatures", _link(1, "NPCs", "A"), count=2), "says 2"),
         (_SOURCE + _NO_SPEAKERS + _list("Regions", "Saga Lands", count=2), "says 2"),
@@ -98,7 +101,7 @@ def test_a_page_of_more_than_one_section_fails(names, message):
     section = {"name": "Hallit", "type": "section", "sections": [{"name": n} for n in names]}
     details = [dict(section, text=_SOURCE)] * (1 if names else 2)
     with pytest.raises(AssertionError, match=message):
-        restructure_language_pass(details)
+        single_section_pass(details, "language")
 
 
 def _page(body, sidebar=""):
@@ -115,7 +118,6 @@ def run(tmp_path, monkeypatch):
     """Parse a page to files. The books' editions and licenses come from stubs, not the DB."""
 
     def set_edition(struct):
-        # This stub knows only the Bestiary, and overrules a page with no Legacy marker
         if struct["sources"][0]["name"] == "Bestiary":
             struct["edition"] = "legacy"
 
@@ -165,8 +167,13 @@ def test_parse_language_writes_a_valid_record(run):
 def test_a_page_with_no_marker_is_remastered(run):
     (record,) = run(_page(_SOURCE + _NO_SPEAKERS))
     assert record["edition"] == "remastered"
-    # Nothing empty is written
     assert "alternate_link" not in record and "regions" not in record["language"]
+
+
+def test_a_pfs_icon_fails(run):
+    icon = '<a href="PFS.aspx"><span><img alt="PFS Standard"></span></a>'
+    with pytest.raises(AssertionError, match="PFS.aspx"):
+        run(_page(_SOURCE + _NO_SPEAKERS).replace("Hallit</h1>", f"{icon}Hallit</h1>"))
 
 
 def test_the_books_edition_overrules_the_page(run):
@@ -187,7 +194,10 @@ def test_an_unknown_region_is_not_written(run, tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize("change", [{"regions": []}, {"text": "x"}, {"subtype": "domain"}])
+@pytest.mark.parametrize(
+    "change",
+    [{"regions": []}, {"regions": ["Saga Lands"] * 2}, {"text": "x"}, {"subtype": "domain"}],
+)
 def test_the_schema_takes_nothing_else(change):
     _, language = _parse(_SOURCE + _NO_SPEAKERS + _REGIONS)
     schema = get_schema("language.schema.json")
@@ -195,3 +205,13 @@ def test_the_schema_takes_nothing_else(change):
     jsonschema.validate(language, definition)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({**language, **change}, definition)
+
+
+@pytest.mark.parametrize(
+    "name, bad", [("sources", []), ("alternate_link", {"game-obj": "Spells", "aonid": 1})]
+)
+def test_the_schema_wants_a_source_and_a_language_link(name, bad):
+    schema = get_schema("language.schema.json")
+    definition = {"$ref": f"#/definitions/{name}", "definitions": schema["definitions"]}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, definition)
