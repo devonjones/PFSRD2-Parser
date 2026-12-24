@@ -107,7 +107,8 @@ def test_book_meta_cites_the_registered_aon_source_not_the_pzo_code(tmp_path):
     from universal.universal import canonical_source_name
 
     (tmp_path / "printings.tsv").write_text(
-        "code\tbook_edition\tprinting\taon_source\nPZO2102\tlegacy\tunknown\tbestiary\n"
+        "code\tbook_edition\tprinting\taon_source\taon_edition\n"
+        "PZO2102\tlegacy\tunknown\tbestiary\tlegacy\n"
     )
     (tmp_path / "sources").mkdir()
     (tmp_path / "sources" / "bestiary.json").write_text('{"name": "Bestiary", "aonid": 2}')
