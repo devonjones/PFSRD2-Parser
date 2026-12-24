@@ -10,12 +10,12 @@ from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
     aon_pass,
-    build_object,
     edition_pass,
     extract_bold_fields,
     extract_field_links,
     extract_legacy_marker,
     extract_link_list,
+    extract_members,
     extract_sources_from_bs,
     extract_title_link,
     game_id_pass,
@@ -32,7 +32,6 @@ from universal.utils import (
     pfs_pass,
     plain_text,
     remove_empty_fields,
-    split_maintain_parens,
     strip_block_tags,
     trim_breaks,
 )
@@ -171,7 +170,7 @@ def _extract_fields(deity, bs):
         deity["pantheons"] = extract_link_list(fields.pop("pantheons/covenants"), "Deities")
     for key in ("pantheon_members", "covenant_members"):
         if key in fields:
-            deity[key] = _extract_members(fields.pop(key))
+            deity[key] = extract_members(fields.pop(key), "member")
     if "divine_sanctification" in fields:
         benefits = {"type": "stat_block_section", "subtype": "devotee_benefits"}
         benefits["divine_sanctification"] = _sanctification(fields.pop("divine_sanctification"))
@@ -204,23 +203,6 @@ def _extract_alignments(deity, value):
     unknown = set(deity["follower_alignments"]) - set(ALIGNMENTS)
     assert not unknown, f"Unknown alignments: {value}"
     deity["follower_alignments_note"] = match[2]
-
-
-def _extract_members(value):
-    """Members are deities, creatures or plain descriptions; a link can hold a comma."""
-    bs = BeautifulSoup(value, "html.parser")
-    remaining = iter(mask_links(bs))
-    members = []
-    for part in split_maintain_parens(get_text(bs), ","):
-        assert part.count("*") < 2, f"Two links in one member: {value}"
-        link = next(remaining) if "*" in part else None
-        name = part.replace("*", link["name"]) if link else part
-        named = link and link["game-obj"] == "Deities"
-        assert not named or name == link["name"], f"Text beside a deity's link: {name}"
-        member = build_object("stat_block_section", "member", name)
-        member["link"] = link
-        members.append(member)
-    return members
 
 
 def _extract_quahs(deity, bs):

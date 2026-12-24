@@ -23,6 +23,7 @@ from universal.utils import (
     next_content_sibling,
     nodes_after,
     split_comma_and_semicolon,
+    split_maintain_parens,
 )
 
 # FULLWIDTH COMMA = ，
@@ -1475,6 +1476,36 @@ def extract_link_list(value, game_objs, separator=r",\s*"):
     text = get_text(bs).strip()
     assert re.fullmatch(rf"\*((?:{separator})\*)*", text), f"Text between the links: {value}"
     return links
+
+
+def extract_members(value, subtype):
+    """A comma-separated list of links and plain names, as objects of the subtype. A link can hold a comma."""
+    bs = BeautifulSoup(value, "html.parser")
+    remaining = iter(mask_links(bs))
+    members = []
+    for part in split_maintain_parens(get_text(bs), ","):
+        assert part, f"An empty member: {value}"
+        assert part.count("*") < 2, f"Two links in one member: {value}"
+        link = next(remaining) if "*" in part else None
+        name = part.replace("*", link["name"]) if link else part
+        named = link and link["game-obj"] == "Deities"
+        assert not named or name == link["name"], f"Text beside a deity's link: {name}"
+        member = build_object("stat_block_section", subtype, name)
+        member["link"] = link
+        members.append(member)
+    return members
+
+
+def sidebar_fields(icon):
+    """What a sidebar's icon says about it: <img alt="Sidebar - Locations" src="...">."""
+    kind = icon["alt"].split("-").pop().strip()
+    image = icon["src"].split("\\").pop().split("%5C").pop()
+    return {
+        "subtype": "sidebar",
+        "sidebar_type": kind.lower().replace(" ", "_"),
+        "sidebar_heading": kind,
+        "image": {"type": "image", "name": kind, "image": image},
+    }
 
 
 def link_pass(struct):

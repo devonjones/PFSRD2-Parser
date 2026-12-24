@@ -30,6 +30,7 @@ MAPPINGS=(
 	"feat|feats"
 	"language|languages"
 	"monster_ability|monster_abilities"
+	"plane|planes"
 	"ritual|rituals"
 	"skill|skills"
 	"source|sources"
