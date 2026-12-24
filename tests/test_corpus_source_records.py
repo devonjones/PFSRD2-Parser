@@ -417,7 +417,6 @@ def test_only_a_remastered_printing_of_a_legacy_aon_book_overrides_its_license(
 
 @pytest.mark.parametrize("orc", [True, False])
 def test_an_orc_override_beats_the_sources_store(monkeypatch, orc):
-    # qnmf: the store holds AoN's legacy Dark Archive, an OGL book
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: not orc)
     struct = {"edition": "remastered", "sources": [{"name": "Dark Archive"}]}
     license_pass(struct, orc=orc)

@@ -449,7 +449,7 @@ def test_a_remastered_printing_of_a_legacy_aon_book_is_licensed_orc(tmp_path, mo
     (corpus / "PZO99999").mkdir(parents=True)
     row = "PZO99999\tremastered\tFirst printing\tx\tx\tx\tx\tdark_archive\tlegacy\tx\tNO\tx\n"
     (corpus / "printings.tsv").write_text(_TSV.splitlines(keepends=True)[0] + row)
-    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD + "\n### ORC Notice\n")
     out = tmp_path / "json"
 
     failures, _, _ = convert_book("PZO99999", str(corpus), _DATA, str(out))
@@ -459,3 +459,23 @@ def test_a_remastered_printing_of_a_legacy_aon_book_is_licensed_orc(tmp_path, mo
     struct = json.loads(path.read_text())
     assert struct["sources"][0]["name"] == "Dark Archive"
     assert struct["license"]["license"] == "Open RPG Creative license"
+
+
+def test_a_remastered_printing_of_a_legacy_aon_book_that_prints_no_license_fails(
+    tmp_path, monkeypatch
+):
+    # qnmf: Guns & Gears Remastered's PDF has no license page; ORC is not guessed
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    row = "PZO99999\tremastered\tFirst printing\tx\tx\tx\tx\tdark_archive\tlegacy\tx\tNO\tx\n"
+    (corpus / "printings.tsv").write_text(_TSV.splitlines(keepends=True)[0] + row)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(
+        _MD + "\nThis product is licensed under the ORC License.\n"
+    )
+
+    with pytest.raises(AssertionError, match="PZO99999: .* prints no license"):
+        convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))

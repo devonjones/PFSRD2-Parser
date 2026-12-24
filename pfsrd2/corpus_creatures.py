@@ -89,10 +89,24 @@ def book_meta(code, corpus_dir, data_dir):
         "record": None,
         "license_sections": None,
         # Devon 2026-12-24 (qnmf), a narrow exception to e7b1: the printing's
-        # own license wins when AoN carries a remastered printing as its legacy record
-        # (Dark Archive Remastered prints the ORC; AoN's Dark Archive is OGL)
+        # own license wins when AoN carries a remastered printing as its legacy
+        # record (Dark Archive Remastered prints the ORC; AoN's Dark Archive is
+        # OGL). convert_book checks the book prints it: printed_orc
         "orc": (row["book_edition"], row["aon_edition"]) == ("remastered", "legacy") or None,
     }
+
+
+_ORC_NOTICE = re.compile(r"^(?:#+ ORC Notice$|\*\*ORC Notice\*\*)", re.M)
+
+
+def printed_orc(code, md, orc):
+    """book_meta's orc, once the book is seen to print the ORC Notice (qnmf)."""
+    if orc:
+        assert _ORC_NOTICE.search(md), (
+            f"{code}: a remastered printing of a legacy AoN book, but its PDF prints no"
+            " license (no ORC Notice heading): its license needs a decision, not a code fix"
+        )
+    return orc
 
 
 def corpus_source(code, corpus_dir, row):
@@ -731,7 +745,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
         skip_schema=False,
         subtype="creature",
         license_sections=meta["license_sections"],
-        orc=meta["orc"],
+        orc=printed_orc(code, md, meta["orc"]),
     )
     refs, based = [], []
     blocks = statblocks(md)
