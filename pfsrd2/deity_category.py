@@ -28,6 +28,9 @@ from universal.utils import (
     remove_empty_fields,
 )
 
+# Every tag these pages use; one the parser does not expect could be dropped silently
+_TAGS = {"a", "b", "br", "h3", "i", "sup", "u"}
+
 find_deity_category = partial(find_section, subtype="deity_category")
 
 
@@ -64,6 +67,9 @@ def deity_category_struct_pass(struct):
     category = find_deity_category(struct)
     bs = BeautifulSoup(category["name"] + category.pop("text"), "html.parser")
     struct["name"] = category["name"] = extract_title_link(bs, "DeityCategories")
+    unknown = {tag.name for tag in bs.find_all(True)} - _TAGS
+    assert not unknown, f"{struct['name']} has unexpected tags: {unknown}"
+    assert plain_text(str(bs)).startswith("Source"), f"{struct['name']} has text above its source"
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     category["members"] = _extract_members(bs)
@@ -73,7 +79,7 @@ def deity_category_struct_pass(struct):
 
 def _extract_members(bs):
     """The deities under the page's one heading, which ends it."""
-    headings = bs.find_all(re.compile(r"h\d"))
+    headings = bs.find_all("h3")
     names = [get_text(heading) for heading in headings]
     assert names == ["Members"], f"Expected one Members heading, got {names}"
     members = "".join(str(node.extract()) for node in list(headings[0].next_siblings))

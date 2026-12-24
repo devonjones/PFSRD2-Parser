@@ -112,18 +112,23 @@ def test_a_page_with_neither_a_description_nor_the_exact_note_fails(run, prose):
 @pytest.mark.parametrize(
     "body, message",
     [
-        (_PROSE + _MEMBERS, "Archdevils has no source"),
+        (_PROSE + _MEMBERS, "Archdevils has text above its source"),
+        ("of the Nine" + _SOURCE + _PROSE + _MEMBERS, "Archdevils has text above its source"),
+        ("<b>Source</b> Gods<br>" + _PROSE + _MEMBERS, "Archdevils has no source"),
         (_SOURCE + _PROSE, r"Expected one Members heading, got \[\]"),
         (_SOURCE + _MEMBERS * 2, "Expected one Members heading"),
         (_SOURCE + _MEMBERS.replace("Members", "Servants"), "Expected one Members heading"),
         (_SOURCE + '<h3 class="title">Legacy Content</h3>' + _MEMBERS, "Expected one Members"),
-        (_SOURCE + "<h4>Allies</h4>" + _MEMBERS, "Expected one Members heading"),
+        (_SOURCE + "<h4>Allies</h4>" + _MEMBERS, "unexpected tags: {'h4'}"),
+        (_SOURCE + _NOTE + "<img src='x.png'>" + _MEMBERS, "unexpected tags: {'img'}"),
+        (_SOURCE + _MEMBERS + "<img src='x.png'>", "unexpected tags: {'img'}"),
+        (_SOURCE + _PROSE + f"<div>{_MEMBERS}</div>More.", "unexpected tags: {'div'}"),
         (_SOURCE + _HEADING, "Text between the links"),
         (_SOURCE + _MEMBERS + ", Mephistopheles", "Text between the links"),
         (_SOURCE + _MEMBERS + "<br>They scheme.", "Text between the links"),
         (_SOURCE + _MEMBERS.replace("Deities", "Domains"), "Not a Deities link"),
-        (_SOURCE + "<b>Domains</b> fire<br>" + _MEMBERS, None),
-        (_SOURCE + "One.<hr>Two." + _MEMBERS, None),
+        (_SOURCE + "<b>Domains</b> fire<br>" + _MEMBERS, "'b'"),
+        (_SOURCE + "One.<hr>Two." + _MEMBERS, "unexpected tags: {'hr'}"),
     ],
 )
 def test_a_surprise_fails(run, tmp_path, body, message):
