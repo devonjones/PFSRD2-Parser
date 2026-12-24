@@ -1,5 +1,4 @@
 import os
-import re
 
 from bs4 import BeautifulSoup
 
@@ -14,8 +13,9 @@ from universal.universal import (
     extract_bold_fields,
     extract_field_links,
     extract_legacy_marker,
-    extract_link,
+    extract_link_list,
     extract_sources_from_bs,
+    extract_title_link,
     game_id_pass,
     handle_alternate_link,
     parse_universal,
@@ -87,11 +87,7 @@ def find_domain(struct):
 def domain_struct_pass(struct):
     """Extract the name, sources, deities and spells from the domain's text."""
     domain = find_domain(struct)
-    # The title is in the heading, or after it when the heading holds the PFS icon
     bs = BeautifulSoup(domain["name"] + domain.pop("text"), "html.parser")
-    for icon in bs.find_all("a", href="PFS.aspx"):
-        assert not get_text(icon).strip(), f"PFS link with text: {icon}"
-        icon.decompose()
     struct["name"] = domain["name"] = _extract_name(bs)
     extract_legacy_marker(bs, struct)
     apocryphal = _split_apocryphal(bs)
@@ -104,11 +100,8 @@ def domain_struct_pass(struct):
 
 def _extract_name(bs):
     """Take the title link. AoN titles it "Ambition Domain"; the books print "Ambition"."""
-    title = bs.find("a")
-    assert title.get("game-obj") == "Domains", f"The page starts with {title}, not its title"
-    name = get_text(title).strip()
+    name = extract_title_link(bs, "Domains")
     assert name.endswith(" Domain"), f"{name!r} does not end in Domain"
-    title.decompose()
     return name.removesuffix(" Domain")
 
 
@@ -134,7 +127,7 @@ def _extract_block(section, bs, spell_label):
     extract_bold_fields(fields, bs, labels, decompose=True, stop_at_br=True)
     assert not bs.find("b"), f"Unknown label: {bs.find('b')}"
     if "deities" in fields:
-        section["deities"] = _extract_links(fields.pop("deities"), "Deities")
+        section["deities"] = extract_link_list(fields.pop("deities"), "Deities")
     section["domain_spell"] = _extract_spell(fields.pop(spell_label.lower().replace(" ", "_")))
     section["advanced_domain_spell"] = _extract_spell(fields.pop("advanced_domain_spell"))
     section["text"] = trim_breaks(str(bs))
@@ -146,22 +139,9 @@ def _extract_spell(value):
     """The spell's link, or None for the dash AoN prints when there is no spell."""
     if value == "—":
         return None
-    links = _extract_links(value, "Spells")
+    links = extract_link_list(value, "Spells")
     assert len(links) == 1, f"Expected one spell: {value}"
     return links[0]
-
-
-def _extract_links(value, game_obj):
-    """The links in a comma-separated list, which holds nothing else."""
-    bs = BeautifulSoup(value, "html.parser")
-    links = []
-    for a in bs.find_all("a"):
-        link = extract_link(a)[1]
-        assert link.get("game-obj") == game_obj, f"Not a {game_obj} link: {a}"
-        links.append(link)
-        a.replace_with("*")
-    assert re.fullmatch(r"\*(,\s*\*)*", get_text(bs).strip()), f"Text between the links: {value}"
-    return links
 
 
 def domain_license_pass(struct):

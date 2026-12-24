@@ -1,6 +1,7 @@
 # Parser -> the AoN Images folders its pages link to
 IMAGE_FOLDERS = {
     "creature": ("Monsters", "NPCs"),
+    "deity": ("Deities",),
     "equipment": ("Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"),
     "monster_family": ("Monsters",),
 }
