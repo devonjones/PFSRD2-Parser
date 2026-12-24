@@ -1804,6 +1804,218 @@
       "aon": "Intimidation",
       "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint; Sangoi is not on AoN to compare.",
       "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling, pfsrd2-dlyf): no book-wide alias, so the misprint is not accepted elsewhere."
+    },
+    {
+      "id": "pzo90145-bloody-blade-mercenaries-identity-name",
+      "book": "PZO90145",
+      "creature": "Bloody Blade Mercenaries",
+      "field": "identity.name",
+      "printed": "Bloody Blade Mercenaries",
+      "aon": "Bloody Blade Mercenary",
+      "evidence": "PZO90145 printed 50: the block is titled by its encounter group, in the plural. AoN (Pathfinder #145: Hellknight Hill pg. 50, aonid 1535) names it 'Bloody Blade Mercenary', same book, page and level (1) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90148-lazurite-infused-stone-golems-identity-name",
+      "book": "PZO90148",
+      "creature": "Lazurite-Infused Stone Golems",
+      "field": "identity.name",
+      "printed": "Lazurite-Infused Stone Golems",
+      "aon": "Lazurite-Infused Stone Golem",
+      "evidence": "PZO90148 printed 45: the block is titled by its encounter group, in the plural. AoN (Pathfinder #148: Fires of the Haunted City pg. 45, aonid 1572) names it 'Lazurite-Infused Stone Golem', same book, page and level (12) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90148-thea-identity-name",
+      "book": "PZO90148",
+      "creature": "Thea",
+      "field": "identity.name",
+      "printed": "Thea",
+      "aon": "Scarlet Triad Agent",
+      "evidence": "PZO90148 printed 31: the block is titled by the NPC's name; AoN titles it by her role. AoN (Pathfinder #148: Fires of the Haunted City pg. 31, aonid 1567) names it 'Scarlet Triad Agent', same book, page and level (11) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90151-abberton-ruffians-identity-name",
+      "book": "PZO90151",
+      "creature": "Abberton Ruffians",
+      "field": "identity.name",
+      "printed": "Abberton Ruffians",
+      "aon": "Abberton Ruffian",
+      "evidence": "PZO90151 printed 9: the block is titled by its encounter group, in the plural. AoN (Pathfinder #151: The Show Must Go On pg. 9, aonid 1995) names it 'Abberton Ruffian', same book, page and level (-1) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90151-smoldering-leopards-identity-name",
+      "book": "PZO90151",
+      "creature": "Smoldering Leopards",
+      "field": "identity.name",
+      "printed": "Smoldering Leopards",
+      "aon": "Smoldering Leopard",
+      "evidence": "PZO90151 printed 44: the block is titled by its encounter group, in the plural. AoN (Pathfinder #151: The Show Must Go On pg. 44, aonid 2008) names it 'Smoldering Leopard', same book, page and level (3) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90152-celestial-menagerie-bruisers-identity-name",
+      "book": "PZO90152",
+      "creature": "Celestial Menagerie Bruisers",
+      "field": "identity.name",
+      "printed": "Celestial Menagerie Bruisers",
+      "aon": "Celestial Menagerie Bruiser",
+      "evidence": "PZO90152 printed 47: the block is titled by its encounter group, in the plural. AoN (Pathfinder #152: Legacy of the Lost God pg. 47, aonid 2020) names it 'Celestial Menagerie Bruiser', same book, page and level (8) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90155-kharostan-identity-name",
+      "book": "PZO90155",
+      "creature": "Kharostan",
+      "field": "identity.name",
+      "printed": "Kharostan",
+      "aon": "War Champion Kharostan",
+      "evidence": "PZO90155 printed 88: the block is titled by the bare name; AoN adds his title. AoN (Pathfinder #155: Lord of the Black Sands pg. 88, aonid 2134) names it 'War Champion Kharostan', same book, page and level (16) (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90146-charau-ka-warriors-unmatched",
+      "book": "PZO90146",
+      "creature": "Charau-Ka Warriors",
+      "field": "identity.unmatched",
+      "printed": "Charau-Ka Warriors",
+      "aon": 1430,
+      "reason": "aon_title",
+      "evidence": "The block is titled by its encounter group, in the plural. AoN's record 'Charau-ka Warrior' (aonid 1430) cites this book at the same level, but its first source is The Mwangi Expanse, so its game-id hashes that printing and no identity.name alias can reach it (pfsrd2-5pqe).",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo90146-charau-ka-butchers-unmatched",
+      "book": "PZO90146",
+      "creature": "Charau-Ka Butchers",
+      "field": "identity.unmatched",
+      "printed": "Charau-Ka Butchers",
+      "aon": 1432,
+      "reason": "aon_title",
+      "evidence": "The block is titled by its encounter group, in the plural. AoN's record 'Charau-ka Butcher' (aonid 1432) cites this book at the same level, but its first source is The Mwangi Expanse, so its game-id hashes that printing and no identity.name alias can reach it (pfsrd2-5pqe).",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo90157-shredskins-unmatched",
+      "book": "PZO90157",
+      "creature": "Shredskins",
+      "field": "identity.unmatched",
+      "printed": "Shredskins",
+      "aon": 1897,
+      "reason": "aon_title",
+      "evidence": "The block is titled by its encounter group, in the plural. AoN's record 'Shredskin' (aonid 1897) cites this book at the same level, but its first source is Book of the Dead, so its game-id hashes that printing and no identity.name alias can reach it (pfsrd2-5pqe).",
+      "encoding": "game_id_aliases.json maps this block's corpus game-id to the AoN record's (bin/pf2_corpus_game_id_aliases); not_on_aon has no pair."
+    },
+    {
+      "id": "pzo12015-orphne-unmatched",
+      "book": "PZO12015",
+      "creature": "Orphne",
+      "field": "identity.unmatched",
+      "printed": "Orphne",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "Not in the pfsrd2-web snapshot (p138, level 5): AoN Monsters 5045 (Feybound, 2026-11-04); the pfsrd2-web snapshot stops at 4623. Once that page is downloaded this entry goes stale and the gate fails, forcing its removal (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo9302-stone-giant-monk-unmatched",
+      "book": "PZO9302",
+      "creature": "Stone Giant Monk",
+      "field": "identity.unmatched",
+      "printed": "Stone Giant Monk",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p131, level 9): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo90145-skorp-and-venak-unmatched",
+      "book": "PZO90145",
+      "creature": "Skorp And Venak",
+      "field": "identity.unmatched",
+      "printed": "Skorp And Venak",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p37, level 1): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo90152-zunkri-identity-name",
+      "book": "PZO90152",
+      "creature": "Zunkri",
+      "field": "identity.name",
+      "printed": "Zunkri",
+      "aon": "Xulgath Mage",
+      "evidence": "PZO90152 printed 27: the block is titled by the NPC's name. AoN (Pathfinder #152: Legacy of the Lost God pg. 27, aonid 2019) names it 'Xulgath Mage', same book, page and level (7); AoN's setting page links 'Zunkri' to it (pfsrd2-5pqe).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity."
+    },
+    {
+      "id": "pzo90156-urushil-unmatched",
+      "book": "PZO90156",
+      "creature": "Urushil",
+      "field": "identity.unmatched",
+      "printed": "Urushil",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record at this level (p37, level 18). AoN: Marilith (Monsters 103) with &Elite=true; no level-18 record (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo90159-shikwashim-mercenaries-unmatched",
+      "book": "PZO90159",
+      "creature": "Shikwashim Mercenaries",
+      "field": "identity.unmatched",
+      "printed": "Shikwashim Mercenaries",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p55, level 9): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzopfs0103-desert-wind-unmatched",
+      "book": "PZOPFS0103",
+      "creature": "Desert Wind",
+      "field": "identity.unmatched",
+      "printed": "Desert Wind",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p27 and p31, level 1): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzopfs0103-ralthiss-subtier-1-2-unmatched",
+      "book": "PZOPFS0103",
+      "creature": "Ralthiss (Subtier 1–2)",
+      "field": "identity.unmatched",
+      "printed": "Ralthiss (Subtier 1–2)",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p29, level 2): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzopfs0103-ralthiss-subtier-3-4-unmatched",
+      "book": "PZOPFS0103",
+      "creature": "Ralthiss (Subtier 3–4)",
+      "field": "identity.unmatched",
+      "printed": "Ralthiss (Subtier 3–4)",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature (p33, level 4): no pfsrd2-data record by that name, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo90151-jaleen-and-rhovo-unmatched",
+      "book": "PZO90151",
+      "creature": "Jaleen And Rhovo",
+      "field": "identity.unmatched",
+      "printed": "Jaleen And Rhovo",
+      "aon": null,
+      "reason": "combined_block",
+      "evidence": "PZO90151 p9 prints one level-1 stat block for two creatures. AoN gives each its own record, Jaleen (aonid 1996) and Rhovo (aonid 1997), both Pathfinder #151 pg. 9, level 1. An alias maps one corpus id to one game-id, so neither is right (pfsrd2-5pqe).",
+      "encoding": "No alias: the corpus id is this block's only id."
     }
   ]
 }

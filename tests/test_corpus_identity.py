@@ -4,6 +4,7 @@ import collections
 
 import pytest
 
+from pfsrd2.corpus_aliases import NO_PAIR
 from pfsrd2.corpus_creatures import (
     identity_name,
     identity_pass,
@@ -71,7 +72,17 @@ def test_no_alias_hashes_the_printed_identity():
     assert struct["game-id"] == _aon_id("Goblin Warrior", "Bestiary", 184)
 
 
-_UNMATCHED_REASONS = {"aon_typo", "corpus_extraction", "reprint_override", "not_on_aon"}
+# aon_title: AoN titles the creature differently (an encounter-group plural)
+# and its first source is another book, so no identity.name alias reaches it.
+# combined_block: one printed block is several AoN records, so no alias fits.
+_UNMATCHED_REASONS = {
+    "aon_typo",
+    "corpus_extraction",
+    "reprint_override",
+    "aon_title",
+    "not_on_aon",
+    "combined_block",
+}
 
 
 def test_every_identity_alias_is_well_formed_and_unique():
@@ -81,9 +92,8 @@ def test_every_identity_alias_is_well_formed_and_unique():
     for e in entries:
         assert e["evidence"]
         if e["field"] == "identity.unmatched":
-            # target aonid, None only when the creature has no AoN page
             assert e["reason"] in _UNMATCHED_REASONS
-            assert (e["aon"] is None) == (e["reason"] == "not_on_aon")
+            assert (e["aon"] is None) == (e["reason"] in NO_PAIR)
             continue
         assert e["field"] in ("identity.name", "identity.page") and e["aon"]
         if e["field"] == "identity.page":
