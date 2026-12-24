@@ -21,6 +21,7 @@ fi
 MAPPINGS=(
 	"action|actions"
 	"item_group|armor_groups,weapon_groups"
+	"background|backgrounds"
 	"condition|conditions"
 	"creature|monsters,npcs"
 	"deity|deities"

@@ -11,7 +11,7 @@ from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a f
     needs_site,
     store,
 )
-from universal.markdown import markdown_pass
+from universal.markdown import forbid_labels, markdown_pass
 
 
 class TestMarkdownDivStripping:
@@ -200,3 +200,15 @@ def test_parser_runs_shared_markdown_pass(monkeypatch, module, entry, name, page
     monkeypatch.setattr(mod, name, spy)
     getattr(mod, entry)(str(_SITE / page), _options(True))
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("tag", ["<b>Note</b>", "<hr/>"])
+def test_forbid_labels_fails_a_leftover_label_or_rule(tag):
+    with pytest.raises(AssertionError):
+        markdown_pass({"text": f"Some {tag} text"}, "X", "", fxn_valid_tags=forbid_labels)
+
+
+def test_forbid_labels_leaves_a_license_alone():
+    struct = {"license": {"text": "The <b>OGL</b>"}}
+    markdown_pass(struct, "X", "", fxn_valid_tags=forbid_labels)
+    assert "**OGL**" in struct["license"]["text"]

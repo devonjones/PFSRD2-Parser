@@ -1437,13 +1437,14 @@ def extract_title_link(bs, game_obj):
     return name
 
 
-def mask_links(bs):
-    """Swap each link in bs for "*" and return the links."""
-    assert "*" not in get_text(bs), f"The text already has a *: {bs}"
-    links = []
-    for a in bs.find_all("a"):
+def mask_links(bs, mark=lambda number: "*"):
+    """Swap each link in bs for its mark, given its place in the list, and return the links."""
+    text, anchors, links = get_text(bs), bs.find_all("a"), []
+    for number in range(len(anchors) or 1):
+        assert mark(number) not in text, f"The text already has a {mark(number)}: {text}"
+    for number, a in enumerate(anchors):
         links.append(extract_link(a)[1])
-        a.replace_with("*")
+        a.replace_with(mark(number))
     return links
 
 

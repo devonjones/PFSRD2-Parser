@@ -12,12 +12,10 @@ from pfsrd2.ritual import (
     _check,
     _primary_skills,
     _secondary_casters,
-    _valid_tags,
     find_ritual,
     restructure_ritual_pass,
     ritual_struct_pass,
 )
-from universal.markdown import markdown_pass
 from universal.universal import edition_pass
 
 _SOURCE = '<b>Source</b> <a aonid="1" game-obj="Sources"><i>Core Rulebook pg. 409</i></a><br/>'
@@ -279,13 +277,13 @@ _STAGE = "<b>Stage 1</b> sick"
         ("X.<h2>T</h2><table><tr><td><i><b>1</b></i></td></tr></table>", "Bold text in a table"),
         ("X.<h2>T</h2>Y.", "unparsed: <h2>"),
         ("X.<h3>T</h3>Y.", "unparsed: <h3>"),
-        ("X.<br/><b>Add</b><br/>a hill", "A choice with no text: Add"),
-        ("X.<br/><b>Add</b> <br/>a hill", "A choice with no text: Add"),
+        ("X.<br/><b>Add</b><br/>a hill", "An item with no text: Add"),
+        ("X.<br/><b>Add</b> <br/>a hill", "An item with no text: Add"),
         ("X.<br/><b>Additional Cost</b> a hill", "unparsed: <b>Additional Cost"),
         ("X.<br/><b>Success</b> One.<br/><b>Success</b> Two.", r"bad degrees: \['Success'"),
         ("X.<br/><b>Success</b> One.<br/><b>Failure</b>", "bad degrees"),
         ("X.<hr/><b>Heightened (6th)</b> <b>Success</b> A.<br/><b>Success</b> B.", "bad degrees"),
-        ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the choice Key"),
+        ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the item Key"),
         (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),
         (f"X.<br/>Lost <b>Rot</b> ({_CURSE}) {_STAGE}", "has no traits"),
         (f"X.<br/><b>Rot</b> spreads; {_STAGE}", "has no traits"),
@@ -516,18 +514,6 @@ def test_affliction_stage_without_a_bold_label_fails():
             f"X.<br/><br/><b>Rot</b> ({_link(38, 'Traits', 'curse')}) {_STAGES}; Stage 3 worse"
             f"<br/><br/>{_DEGREES}"
         )
-
-
-@pytest.mark.parametrize("tag", ["b", "hr"])
-def test_a_leftover_label_or_rule_fails_markdown(tag):
-    with pytest.raises(AssertionError):
-        markdown_pass({"text": f"x <{tag}>y</{tag}>"}, "X", "", fxn_valid_tags=_valid_tags)
-
-
-def test_a_license_may_hold_bold_text():
-    struct = {"license": {"text": "x <b>y</b>"}}
-    markdown_pass(struct, "X", "", fxn_valid_tags=_valid_tags)
-    assert struct["license"]["text"] == "x **y**"
 
 
 def _parse_page(

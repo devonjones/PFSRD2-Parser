@@ -15,6 +15,7 @@ from universal.casting import (
     parse_range,
     split_on_hr,
 )
+from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -37,6 +38,7 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
+    extract_named_items,
     get_text,
     nodes_after,
     pfs_icon_filter,
@@ -101,18 +103,12 @@ def _ritual_struct(filename, options):
     license_pass(struct)
     license_consolidation_pass(struct)
     strip_block_tags(struct, extra_tags=["u"])
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=_valid_tags)
+    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "ritual.schema.json")
     return struct
-
-
-def _valid_tags(struct, name, path, validset):
-    """A bold or a rule left in a ritual's text is a label the parser missed."""
-    if "/license" not in path:
-        validset -= {"b", "hr"}
 
 
 def restructure_ritual_pass(details):
@@ -382,21 +378,5 @@ def _extract_affliction_traits(affliction, block):
 
 def _extract_choices(bs):
     """Named choices, each a list item or a paragraph that starts with its name."""
-    sections = []
-    for bold in bs.find_all("b"):
-        name = get_text(bold).strip()
-        item = bold.parent if bold.parent.name == "li" else None
-        if not item and not PARAGRAPH_LABEL.fullmatch(name):
-            continue
-        nodes = nodes_after(bold, stop_at_br=not item)
-        text = "".join(str(node.extract()) for node in nodes)
-        assert text.strip(), f"A choice with no text: {name}"
-        sections.append(_section(name, text))
-        bold.decompose()
-        if item:
-            assert not get_text(item).strip(), f"Text beside the choice {name}: {item}"
-            item.decompose()
-    for ul in bs.find_all("ul"):
-        if not get_text(ul).strip():
-            ul.decompose()
-    return sections
+    items = extract_named_items(bs, lambda b: PARAGRAPH_LABEL.fullmatch(get_text(b).strip()))
+    return [_section(name, text) for name, text in items]
