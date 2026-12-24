@@ -1,13 +1,13 @@
 
 # Pathfinder 2
 
-1. ./pf2_run_licenses.sh
-2. ./pf2_run_traits.sh
-3. ./pf2_trait_load -o $PF2_DATA_DIR
-4. ./pf2_run_monster_abilities.sh
-5. ./pf2_monster_ability_load -o $PF2_DATA_DIR
-6. ./pf2_run_creatures.sh
-7. ./pf2_run_npcs.sh
+1. ./pf2_run_deps.sh
+2. ./pf2_run_creatures.sh
+3. ./pf2_run_npcs.sh
+
+A run script for a type other records embed (traits, spells, actions, ...)
+reloads its pfsrd2.db table itself, seeded runs included. A bare `*_parse`
+call does not: run the type's `pf2_*_load` before parsing its dependents.
 
 # Starfinder
 

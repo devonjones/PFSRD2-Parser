@@ -24,3 +24,5 @@ else
 fi
 
 "$BIN_DIR/copy_schema.sh" monster_ability
+# dependents embed this table: reload it on every run, seeded ones too (vgzm)
+"$BIN_DIR/pf2_monster_ability_load" -o "$PF2_DATA_DIR"

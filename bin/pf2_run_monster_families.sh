@@ -27,3 +27,5 @@ fi
 # references; fail loudly instead.
 "$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_families" || echo "pf2_check_ability_pools failed: see above" >&2
 "$BIN_DIR/copy_schema.sh" monster_family
+# dependents embed this table: reload it on every run, seeded ones too (vgzm)
+"$BIN_DIR/pf2_monster_family_load" -o "$PF2_DATA_DIR"
