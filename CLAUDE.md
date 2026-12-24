@@ -226,6 +226,7 @@ As pipelines run, errors are recorded in `bin/errors.pf2.<type>.log` files. **AL
 | `pf2_run_actions.sh` | `errors.pf2.action.log` |
 | `pf2_run_deities.sh` | `errors.pf2.deity.log` |
 | `pf2_run_rituals.sh` | `errors.pf2.ritual.log` |
+| `pf2_run_backgrounds.sh` | `errors.pf2.background.log` |
 
 **CRITICAL**: The script exit code is 0 even when files fail — errors are logged to the file, not signaled via exit code. You MUST check the log file to know if there were errors. A missing log file means zero errors.
 
