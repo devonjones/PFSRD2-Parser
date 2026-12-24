@@ -24,6 +24,6 @@ else
 fi
 # game_id_pass checks every source name against this registry (pfsrd2-2gs)
 "$BIN_DIR/pf2_build_source_registry" "$PF2_DATA_DIR"
-"$BIN_DIR/copy_schema.sh" source
+"$BIN_DIR/copy_schema.sh" source || exit
 # dependents embed this table: reload it on every run, seeded ones too (vgzm)
 "$BIN_DIR/pf2_source_load" -o "$PF2_DATA_DIR"

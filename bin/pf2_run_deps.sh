@@ -1,7 +1,6 @@
 #!/bin/bash
 set -e
 BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$BIN_DIR/dir.conf"
 
 rm -f ~/.pfsrd2/pfsrd2.db
 

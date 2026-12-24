@@ -23,6 +23,6 @@ else
 	done
 fi
 
-"$BIN_DIR/copy_schema.sh" action
+"$BIN_DIR/copy_schema.sh" action || exit
 # dependents embed this table: reload it on every run, seeded ones too (vgzm)
 "$BIN_DIR/pf2_action_load" -o "$PF2_DATA_DIR"
