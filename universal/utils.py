@@ -33,6 +33,30 @@ def parens_balanced(text):
     return depth == 0
 
 
+def extract_named_items(bs, is_name):
+    """Move the items that start with a bold name out of bs, as (name, html) pairs.
+
+    An item is a list item, or a line whose bold is_name accepts.
+    """
+    items = []
+    for bold in bs.find_all("b"):
+        listed = bold.parent if bold.parent.name == "li" else None
+        if not listed and not is_name(bold):
+            continue
+        name = get_text(bold).strip()
+        text = "".join(str(node.extract()) for node in nodes_after(bold, stop_at_br=not listed))
+        assert text.strip(" :"), f"An item with no text: {name}"
+        items.append((name, text))
+        bold.decompose()
+        if listed:
+            assert not get_text(listed).strip(), f"Text beside the item {name}: {listed}"
+            listed.decompose()
+    for ul in bs.find_all("ul"):
+        if not get_text(ul).strip():
+            ul.decompose()
+    return items
+
+
 def is_one_paren_group(text):
     """True if text is a single (...) group: its first ( closes at the last char."""
     if not text.startswith("("):

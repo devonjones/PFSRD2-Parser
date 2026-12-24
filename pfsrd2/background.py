@@ -30,6 +30,7 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
+    extract_named_items,
     get_text,
     is_one_paren_group,
     nodes_after,
@@ -91,7 +92,7 @@ NEXT_SKILL = re.compile(
     r"|your choice of an? )"
 )
 NEXT_IN_LIST = re.compile(rf", (?={CHOICE})|{NEXT_SKILL.pattern}")
-FEAT_KIND = r"(?: general| skill| human ancestry)*"
+FEAT_KIND = r"(?: general| skill| deviant| human ancestry)*"
 # One sentence may grant several things; each becomes a sentence of its own
 JOINED = (
     (re.compile(r"(\{\d+\}) and (?=\{\d+\} skill feats)"), r"\1. You gain "),
@@ -117,7 +118,9 @@ CONDITION = re.compile(
 )
 # A feat the character may gain later is not a grant
 MENTION = re.compile(r"(?:If you later gain |You can gain )(?!.*\btrained in\b)")
-ABOUT_TRAINING = re.compile(r"\btrain(?:ed|ing) in\b|\bfeats?\b|\bgain\b.*\bLore\b(?! checks?\b)")
+ABOUT_TRAINING = re.compile(
+    r"\btrain(?:ed|ing) in\b|\bfeats?\b(?! of\b)|\bgain\b.*\bLore\b(?! checks?\b)"
+)
 FEAT_NOTE = (
     rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |, even if |; |—){REST})?"
 )
@@ -222,8 +225,12 @@ def background_struct_pass(struct):
     background["attribute_boosts"] = boosts
     background["text"] = before
     extract_field_links(background, "text")
+    # Some grants are printed before the boosts
+    training = _training(background["name"], f"{before} {after}")
     if after:
-        background["benefits"] = _benefits(background["name"], after)
+        background["benefits"] = _benefits(after, training)
+    else:
+        assert not training, f"{background['name']}: training but no benefits"
 
 
 def _extract_called_actions(bs):
@@ -285,27 +292,21 @@ def _extract_closing_fields(background, bs):
 def _extract_options(bs):
     """Named options to pick from, each a list item or a line that starts with its name."""
     options = []
-    for bold in bs.find_all("b"):
-        name = get_text(bold).strip()
-        if re.fullmatch(ATTRIBUTES, name):
-            continue
-        item = bold.parent if bold.parent.name == "li" else None
-        text = "".join(str(node.extract()) for node in nodes_after(bold, stop_at_br=not item))
-        assert item or _starts_a_line(bold), f"An unknown label in the text: {name}"
+    for name, text in extract_named_items(bs, _names_an_option):
         option = {"type": "section", "name": name.rstrip(":"), "text": text.strip(" :")}
-        assert option["text"], f"An option with no text: {name}"
         option["training"] = _training(option["name"], option["text"])
         extract_field_links(option, "text")
         options.append(option)
-        bold.decompose()
-        if item:
-            assert not get_text(item).strip(), f"Text beside the option {name}: {item}"
-            item.decompose()
     assert len(options) != 1, f"One option is no choice; is it a mistyped label? {options}"
-    for ul in bs.find_all("ul"):
-        if not get_text(ul).strip():
-            ul.decompose()
     return options
+
+
+def _names_an_option(bold):
+    name = get_text(bold).strip()
+    if re.fullmatch(ATTRIBUTES, name):
+        return False
+    assert _starts_a_line(bold), f"An unknown label in the text: {name}"
+    return True
 
 
 def _starts_a_line(bold):
@@ -331,9 +332,8 @@ def _split_on_boosts(background, bs):
     return trim_breaks(html[: match.start()]), boosts, trim_breaks(html[match.end() :])
 
 
-def _benefits(name, html):
+def _benefits(html, training):
     benefits = {"type": "stat_block_section", "subtype": "background_benefits", "text": html}
-    training = _training(name, html)
     if training:
         benefits["training"] = training
     extract_field_links(benefits, "text")
@@ -377,13 +377,15 @@ def _read_sentence(name, sentence, links, skills, feats):
 
 
 def _sentences(text):
-    return re.split(r"(?:(?<=\.)|(?<=\.”)) (?=[A-Z])", text)
+    return re.split(r"(?:(?<=[.!?])|(?<=[.!?]”)) (?=[A-Z])", text)
 
 
 def _about_training(sentence, links):
     linked = (links[int(n)] for n in re.findall(r"\{(\d+)\}", sentence))
-    return bool(ABOUT_TRAINING.search(_note(sentence, links))) or any(
-        link.get("game-obj") == "Feats" for link in linked
+    return bool(
+        TRAINED.fullmatch(sentence)
+        or ABOUT_TRAINING.search(_note(sentence, links))
+        or any(link.get("game-obj") == "Feats" for link in linked)
     )
 
 
@@ -453,7 +455,7 @@ def _entry(kind, items, links, note=None):
     for item in items:
         name, link = _resolve(item, links)
         names = [name]
-        if " or " in name:  # one link for "Darklands, Desert, or Jungle Lore"
+        if kind == "skill" and " or " in name:  # one link for "Darklands, Desert, or Jungle Lore"
             names = [f"{part.removesuffix(' Lore')} Lore" for part in re.split(r",? or |, ", name)]
         for name in names:
             choices.append(

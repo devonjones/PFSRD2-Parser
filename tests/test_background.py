@@ -16,7 +16,7 @@ from pfsrd2.background import (
     parse_background,
     restructure_background_pass,
 )
-from universal.universal import edition_pass
+from universal.universal import edition_pass, mask_links
 
 
 def _link(aonid, game_obj, name):
@@ -237,6 +237,29 @@ def test_a_background_with_boosts_alone():
     assert "benefits" not in background
 
 
+def test_training_before_the_boosts():
+    _, background = _parse(
+        text="A feat of skill, and feats of living history. You become trained in two Lore skills "
+        f"about a rival. If you choose troll, you gain the {_ASSURANCE} deviant feat."
+    )
+    training = background["benefits"]["training"]
+    assert _brief(training["skills"])[0] == (["Lore"], "about a rival")
+    assert training["skills"][0]["count"] == 2
+    assert _brief(training["feats"]) == [(["Assurance"], None), (["Forager"], None)]
+    assert training["feats"][0]["condition"] == "If you choose troll"
+
+
+@pytest.mark.parametrize("end", ["!", "?", "?”"])
+def test_a_description_that_ends_in_another_mark(end):
+    _, background = _parse(text=f"Who knows{end}")
+    assert background["benefits"]["training"] == _training("Acolyte", _TRAINED)
+
+
+def test_training_without_benefits_fails():
+    with pytest.raises(AssertionError, match="Acolyte: training but no benefits"):
+        _parse(benefits="", text=f"You gain the {_FORAGER} skill feat.")
+
+
 def test_benefits():
     _, background = _parse()
     benefits = background["benefits"]
@@ -350,6 +373,10 @@ def test_a_skill_with_a_condition():
         (f"You gain the {_FORAGER} skill feat.", [(["Forager"], None)]),
         (f"You gain the {_FORAGER} feat.", [(["Forager"], None)]),
         (f"You also gain the {_FORAGER} general feat.", [(["Forager"], None)]),
+        (
+            f"You gain the {_FORAGER} skill feat, and also gain the following reaction.",
+            [(["Forager"], None)],
+        ),
         (f"You gain the {_ASSURANCE} skill feat with {_ARCANA}.", [(["Assurance"], "with Arcana")]),
         (f"You gain the {_ASSURANCE} skill feat (comedy).", [(["Assurance"], "comedy")]),
         (f"You gain the {_ASSURANCE} skill feat; pick one.", [(["Assurance"], "pick one")]),
@@ -597,10 +624,11 @@ def test_a_condition_covers_everything_its_sentence_grants(condition):
         f"You gain a skill feat: {_FORAGER} if you ask or {_ASSURANCE} if you chose Arcana.",
         f"You're trained in a {_LORE} skill for your town You gain the {_FORAGER} skill feat.",
         f"Your {_FORAGER} is good.",
-        # Nothing is linked, so only the words show that a grant went unread
         "You gain the Toughness general feat.",
         "You gain the Tea Lore skill.",
+        f"You gain a {_ARCANA} skill chosen from your heritage.",
         f"You also gain {_LEGAL}.",
+        f"You're trained in the {_ARCANA} skill, and the {_LEGAL} skill you picked.",
         f"You can gain fame and you're trained in the {_ARCANA} skill",
         f"You're trained in the {_ARCANA} skill. You gain the Toughness general feat.",
     ],
@@ -617,6 +645,16 @@ def test_a_condition_on_a_feat_alone():
 
 def test_a_bonus_to_lore_checks_is_not_training():
     assert _training("Acolyte", f"You gain a +1 bonus to {_LEGAL} checks.") is None
+
+
+def test_a_feat_named_with_an_or_is_one_choice():
+    text = f"You gain the {_link(5, 'Feats', 'Liberty or Death')} feat."
+    assert _train(text) == ([], [(["Liberty or Death"], None)])
+
+
+def test_the_default_mark_in_text_with_no_links_fails():
+    with pytest.raises(AssertionError, match=r"already has a \*"):
+        mask_links(BeautifulSoup("5* rating", "html.parser"))
 
 
 def test_a_mark_already_in_the_text_fails():
@@ -711,10 +749,10 @@ def test_a_called_action_without_a_source_fails():
 
 def test_options_in_a_list():
     _, background = _parse(
-        f"{_TRAINED} Pick one. <ul><li><b>Keen</b> You {_ARCANA}.</li><li><b>Tough</b> You live.</li></ul>"
+        f"{_TRAINED} Pick one. <ul><li><b>Keen</b> You {_ARCANA}.</li><li><b>Tough</b> You<br/>live.</li></ul>"
     )
     options = [(option["name"], option["text"]) for option in background["options"]]
-    assert options == [("Keen", "You Arcana."), ("Tough", "You live.")]
+    assert options == [("Keen", "You Arcana."), ("Tough", "You<br/>live.")]
     assert background["options"][0]["links"][0]["name"] == "Arcana"
     assert background["benefits"]["text"].endswith("Pick one.")
 
@@ -734,8 +772,8 @@ def test_options_on_their_own_lines():
     [
         ("Then <b>Note</b> beware.", "unknown label in the text: Note"),
         ("Then<br/>see <b>Note</b> beware.", "unknown label in the text: Note"),
-        ("Then<br/><b>Note</b><br/>beware.", "option with no text: Note"),
-        ("<ul><li>Also <b>Note</b> beware.</li></ul>", "beside the option Note"),
+        ("Then<br/><b>Note</b><br/>beware.", "item with no text: Note"),
+        ("<ul><li>Also <b>Note</b> beware.</li></ul>", "beside the item Note"),
     ],
 )
 def test_unexpected_labels_fail(benefits, message):

@@ -38,6 +38,7 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
+    extract_named_items,
     get_text,
     nodes_after,
     pfs_icon_filter,
@@ -377,21 +378,5 @@ def _extract_affliction_traits(affliction, block):
 
 def _extract_choices(bs):
     """Named choices, each a list item or a paragraph that starts with its name."""
-    sections = []
-    for bold in bs.find_all("b"):
-        name = get_text(bold).strip()
-        item = bold.parent if bold.parent.name == "li" else None
-        if not item and not PARAGRAPH_LABEL.fullmatch(name):
-            continue
-        nodes = nodes_after(bold, stop_at_br=not item)
-        text = "".join(str(node.extract()) for node in nodes)
-        assert text.strip(), f"A choice with no text: {name}"
-        sections.append(_section(name, text))
-        bold.decompose()
-        if item:
-            assert not get_text(item).strip(), f"Text beside the choice {name}: {item}"
-            item.decompose()
-    for ul in bs.find_all("ul"):
-        if not get_text(ul).strip():
-            ul.decompose()
-    return sections
+    items = extract_named_items(bs, lambda b: PARAGRAPH_LABEL.fullmatch(get_text(b).strip()))
+    return [_section(name, text) for name, text in items]
