@@ -25,7 +25,6 @@ fi
 
 # Once a template has changes, the engine drops any pool ability no effect
 # references; fail loudly instead.
-# fails the run, but only after the schema and table below are refreshed
 "$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_families"
 checked=$?
 "$BIN_DIR/copy_schema.sh" monster_family || exit

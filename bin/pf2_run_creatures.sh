@@ -6,6 +6,7 @@ source "$BIN_DIR/dir.conf"
 #./creature_parse -d $WEB_DIR/Monsters/Monsters.aspx.ID_*
 #./creature_parse -o $DATA_DIR $WEB_DIR/Monsters/Monsters.aspx.ID_*
 
+checked=0
 rm -f "$BIN_DIR/errors.pf2.creatures.log"
 
 if test -f "$BIN_DIR/errors.pf2.creatures"; then
@@ -20,7 +21,7 @@ if test -f "$BIN_DIR/errors.pf2.creatures"; then
 	done
 else
 	# ids before the run: one that vanishes needs an alias (checked below)
-	"$BIN_DIR/pf2_check_game_ids" --save "$BIN_DIR/game_ids.before.creatures" "$PF2_DATA_DIR/monsters"
+	"$BIN_DIR/pf2_check_game_ids" --save "$BIN_DIR/game_ids.before.creatures" "$PF2_DATA_DIR/monsters" || exit
 	for i in `ls $PF2_WEB_DIR/Monsters/Monsters.aspx.ID_*.html | msort -j -q -l -n 1 -c hybrid`
 	do
 		if ! "$BIN_DIR/pf2_creature_parse" -o $PF2_DATA_DIR "$@" $i ; then
@@ -35,4 +36,4 @@ fi
 
 
 "$BIN_DIR/copy_schema.sh" creature || exit
-exit "${checked:-0}"
+exit $checked

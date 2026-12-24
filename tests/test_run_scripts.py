@@ -24,8 +24,11 @@ LOADERS = {
     "weapon_groups": "pf2_weapon_group_load",
     "monster_families": "pf2_monster_family_load",
 }
-STUB = '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\nexit "${{FAIL_{name}:-0}}"\n'
-# a failed check fails the run, but only once the schema and table are refreshed
+STUB = (
+    '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\n'
+    '[[ -n "$FAIL_ARG" && " $* " == *" $FAIL_ARG "* ]] && exit 1\n'
+    'exit "${{FAIL_{name}:-0}}"\n'
+)
 CHECKS = {
     "creatures": "pf2_check_game_ids",
     "npcs": "pf2_check_game_ids",
@@ -89,16 +92,31 @@ def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
         assert calls[-1] == step, step  # nothing after a failed step runs
 
 
+@pytest.mark.parametrize("run", CHECKS)
+@pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
+def test_a_clean_run_exits_0(tmp_path, run, seeded):
+    assert _run(tmp_path, f"pf2_run_{run}.sh", seeded)[0] == 0
+
+
 @pytest.mark.parametrize("run,check", CHECKS.items())
 def test_a_failed_check_fails_the_run_after_its_last_step(tmp_path, run, check):
     script = f"pf2_run_{run}.sh"
-    code, steps, _ = _run(tmp_path, script, seeded=False)
-    assert code == 0 and check in steps
-    code, calls, _ = _run(tmp_path, script, seeded=False, **{"FAIL_" + check: "1"})
+    _, steps, _ = _run(tmp_path, script, seeded=False)
+    assert check in steps
+    # the game-id check also snapshots ids first (--save); fail only the check
+    fail = {"FAIL_ARG": "--before"} if check == "pf2_check_game_ids" else {"FAIL_" + check: "1"}
+    code, calls, _ = _run(tmp_path, script, seeded=False, **fail)
     assert code != 0
     assert calls == steps  # the schema copy and the loader still ran
-    # the status that survives is a failure, whichever step failed
     assert _run(tmp_path, script, seeded=False, FAIL_copy_schema_sh="1")[0] != 0
+
+
+@pytest.mark.parametrize("run", ["creatures", "npcs"])
+def test_a_failed_id_snapshot_stops_the_run(tmp_path, run):
+    # else --before would compare against an earlier run's snapshot
+    code, calls, _ = _run(tmp_path, f"pf2_run_{run}.sh", seeded=False, FAIL_ARG="--save")
+    assert code != 0
+    assert calls == ["pf2_check_game_ids"]
 
 
 def test_deps_runs_every_store_loaded_type(tmp_path):

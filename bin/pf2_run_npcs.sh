@@ -6,6 +6,7 @@ source "$BIN_DIR/dir.conf"
 #./npc_parse -d $WEB_DIR/NPCs/NPCs.aspx.ID_*
 #./npc_parse -o $DATA_DIR $WEB_DIR/NPCs/NPCs.aspx.ID_*
 
+checked=0
 rm -f "$BIN_DIR/errors.pf2.npc.log"
 
 if test -f "$BIN_DIR/errors.pf2.npc"; then
@@ -20,7 +21,7 @@ if test -f "$BIN_DIR/errors.pf2.npc"; then
 	done
 else
 	# ids before the run: one that vanishes needs an alias (checked below)
-	"$BIN_DIR/pf2_check_game_ids" --save "$BIN_DIR/game_ids.before.npcs" "$PF2_DATA_DIR/npcs"
+	"$BIN_DIR/pf2_check_game_ids" --save "$BIN_DIR/game_ids.before.npcs" "$PF2_DATA_DIR/npcs" || exit
 	for i in `ls $PF2_WEB_DIR/NPCs/NPCs.aspx.ID_*.html | msort -j -q -l -n 1 -c hybrid`
 	do
 		if ! "$BIN_DIR/pf2_npc_parse" -o $PF2_DATA_DIR "$@" $i ; then
@@ -35,4 +36,4 @@ fi
 
 
 "$BIN_DIR/copy_schema.sh" creature || exit
-exit "${checked:-0}"
+exit $checked
