@@ -351,6 +351,18 @@
     },
     "heightened": {
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "level"
+          ]
+        },
+        {
+          "required": [
+            "increment"
+          ]
+        }
+      ],
       "properties": {
         "critical_failure": {
           "type": "string"

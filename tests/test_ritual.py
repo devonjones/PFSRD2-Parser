@@ -1,8 +1,12 @@
-"""Tests for pfsrd2/ritual.py. _parse takes the text parse_universal returns for a page."""
+"""Tests for pfsrd2/ritual.py."""
+
+import re
+from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2 import ritual as ritual_module
 from pfsrd2.ritual import (
     _check,
     _primary_skills,
@@ -12,7 +16,6 @@ from pfsrd2.ritual import (
     restructure_ritual_pass,
     ritual_struct_pass,
 )
-from pfsrd2.schema import get_schema
 from universal.markdown import markdown_pass
 from universal.universal import edition_pass
 
@@ -32,9 +35,17 @@ _OCCULTISM = _link(11, "Skills", "Occultism")
 _STATS = f"<b>Cast</b> 1 day<br/><b>Primary Check</b> {_ARCANA} (expert)"
 
 
-def _parse(body=f"You act.<br/><br/>{_DEGREES}", *, stats=_STATS, before="", after="", icon=False):
+def _parse(
+    body=f"You act.<br/><br/>{_DEGREES}",
+    *,
+    source=_SOURCE,
+    stats=_STATS,
+    before="",
+    after="",
+    icon=False,
+):
     """icon: the heading holds the PFS icon, so the name and the rank fall out of it."""
-    text = f"{before}{_SOURCE}{stats}<hr/>{body}{after}"
+    text = f"{before}{source}{stats}<hr/>{body}{after}"
     details = {"type": "section", "sections": []}
     if icon:
         details["name"] = '<a href="PFS.aspx"></a>'
@@ -62,6 +73,12 @@ def test_name_and_rank(icon):
         "Animate Object",
         2,
     )
+
+
+def test_a_page_with_no_title_text_fails():
+    details = {"name": "", "sections": [], "text": f"{_SOURCE}{_STATS}<hr/>You act."}
+    with pytest.raises(AssertionError, match="not its title"):
+        ritual_struct_pass(restructure_ritual_pass([details]))
 
 
 def test_minor_words_in_the_name_are_lowercase():
@@ -197,9 +214,100 @@ def test_primary_check_without_a_linked_skill_fails():
         _skills("Occultism (trained)")
 
 
-def test_doubled_separator_fails():
-    with pytest.raises(AssertionError, match="doubled separator"):
-        _check(f"{_ARCANA} (mythic);")
+@pytest.mark.parametrize(
+    "value, message",
+    [
+        (f"{_ARCANA} or Occultism (expert)", "A skill with no link"),
+        (f"{_ARCANA} (expert) or Occultism (master)", "A skill with no link"),
+        (f"{_ARCANA} (experts)", "Unknown proficiency"),
+        (f"{_ARCANA} (expret) or {_OCCULTISM} (expert)", "Unknown proficiency"),
+    ],
+)
+def test_a_skill_that_would_be_lost_or_misread_fails(value, message):
+    with pytest.raises(AssertionError, match=message):
+        _skills(value)
+
+
+def test_primary_skill_link_and_whitespace():
+    check = _check(f"{_ARCANA}\n  (expert)")
+    assert check["text"] == "Arcana (expert)"
+    assert _primary_skills(check)[0]["link"]["aonid"] == 2
+
+
+@pytest.mark.parametrize("text", ["two", "2 must share your religion", "2; must share", "up to"])
+def test_unknown_secondary_casters_fail(text):
+    with pytest.raises(AssertionError, match="Unknown secondary casters"):
+        _secondary_casters(text)
+
+
+@pytest.mark.parametrize(
+    "stats, message",
+    [
+        (
+            f"<b>Cast</b> 1 day; <b>Cost</b> oils;; <b>Primary Check</b> {_ARCANA}",
+            "separator in cost",
+        ),
+        (f"<b>Cast</b> 1 day<br/><b>Primary Check</b> {_ARCANA};;", "separator in primary_check"),
+        (f"{_STATS}<br/><b>Range</b> 10 ft.", "Unknown range"),
+    ],
+)
+def test_malformed_stat_fails(stats, message):
+    with pytest.raises(AssertionError, match=message):
+        _parse(stats=stats)
+
+
+def test_range_without_a_number():
+    _, ritual = _parse(stats=f"{_STATS}<br/><b>Range</b> planetary")
+    assert ritual["range"]["text"] == "planetary"
+
+
+_TABLE = "<table><tr><td>1</td></tr></table>"
+_CURSE = _link(38, "Traits", "curse")
+_STAGE = "<b>Stage 1</b> sick"
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (f"X.<br/>{_TABLE}", "A table with no heading"),
+        ("X.<h2>T</h2><table><tr><td><i><b>1</b></i></td></tr></table>", "Bold text in a table"),
+        ("X.<h2>T</h2>Y.", "unparsed: <h2>"),
+        ("X.<h3>T</h3>Y.", "unparsed: <h3>"),
+        ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the choice Key"),
+        (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),
+        (f"X.<br/>Lost <b>Rot</b> ({_CURSE}) {_STAGE}", "has no traits"),
+        (f"X.<br/><b>Rot</b> spreads; {_STAGE}", "has no traits"),
+        (f"X.<br/><b>Rot</b> ({_link(1, 'Rules', 'curse')}) {_STAGE}", "Not traits"),
+    ],
+)
+def test_unexpected_markup_in_the_body_fails(body, message):
+    with pytest.raises(AssertionError, match=message):
+        _parse(body)
+
+
+def test_missing_source_or_rule_fails():
+    with pytest.raises(AssertionError, match="has no source"):
+        _parse(source="")
+    details = {"name": "X", "subname": "Ritual 2", "sections": [], "text": f"{_SOURCE}{_STATS}"}
+    with pytest.raises(AssertionError, match="has no rule after"):
+        ritual_struct_pass(restructure_ritual_pass([details]))
+    with pytest.raises(AssertionError, match="Expected one section, got 2"):
+        restructure_ritual_pass([details, details])
+
+
+@pytest.mark.parametrize(
+    "section, message",
+    [
+        ({"name": "Lost", "text": "Rules."}, "unparsed section"),
+        ({"name": "Ritual 2", "sections": [{"name": "Lost"}]}, "unparsed section"),
+        ({"name": "Ritual 3"}, "no single rank"),
+    ],
+)
+def test_a_section_beside_the_rank_fails(section, message):
+    section = {"type": "section", "sections": [], **section}
+    details = {"name": "X", "subname": "Ritual 2", "sections": [section], "text": _SOURCE}
+    with pytest.raises(AssertionError, match=message):
+        ritual_struct_pass(restructure_ritual_pass([details]))
 
 
 def test_degrees():
@@ -232,9 +340,10 @@ def test_heightened_with_its_own_degrees():
     assert (fifth["text"], fifth["success"], ritual["success"]) == ("Everyone.", "Better.", "Good.")
 
 
-def test_unknown_text_after_a_rule_fails():
-    with pytest.raises(AssertionError, match="unparsed text after a rule"):
-        _parse(after="<hr/>More text.")
+@pytest.mark.parametrize("text", ["More text.", "Lost. <b>Heightened (6th)</b> More."])
+def test_unknown_text_after_a_rule_fails(text):
+    with pytest.raises(AssertionError, match="text after a rule"):
+        _parse(after=f"<hr/>{text}")
 
 
 def test_table():
@@ -286,6 +395,34 @@ def test_choices_in_paragraphs():
         ("Second Level", "scalathrax"),
     ]
     assert (ritual["critical_failure"], ritual["text"]) == ("Awful.", "You act.")
+
+
+def test_choices_that_change_terrain():
+    """Footholds and Foothills names its choices with verbs."""
+    _, ritual = _parse(f"Pick.<br/><br/><b>Add</b> a hill<br/><b>Smooth</b> a slope{_DEGREES}")
+    assert [(s["name"], s["text"]) for s in ritual["sections"]] == [
+        ("Add", "a hill"),
+        ("Smooth", "a slope"),
+    ]
+
+
+def test_a_list_with_text_and_no_items_is_kept():
+    _, ritual = _parse(f"You act.<ul>Loose text</ul>{_DEGREES}")
+    assert ritual["text"] == "You act.<ul>Loose text</ul>"
+
+
+def test_links_and_search_boxes():
+    fly = _link(1, "Spells", "fly")
+    _, ritual = _parse(
+        f"See {_link(2, 'Spells', 'web')}.<nethys-search>find</nethys-search>"
+        f"<br/><br/><b>Rot</b> ({_CURSE}) like {_link(3, 'Spells', 'harm')}; {_STAGE}"
+        f"<br/><br/><b>Success</b> Cast {fly}.",
+        stats=f"<b>Cast</b> 1 day; <b>Cost</b> a {_link(4, 'Equipment', 'gem')}<br/>"
+        f"<b>Primary Check</b> {_ARCANA}",
+    )
+    assert ritual["text"] == "See web."
+    assert [link["name"] for link in ritual["links"]] == ["gem", "web", "fly"]
+    assert [link["name"] for link in ritual["affliction"]["links"]] == ["harm"]
 
 
 def test_unknown_label_in_the_text_fails():
@@ -352,7 +489,49 @@ def test_a_license_may_hold_bold_text():
     assert struct["license"]["text"] == "x **y**"
 
 
-def test_schema():
-    schema = get_schema("ritual.schema.json")
-    assert schema["properties"]["game-obj"]["enum"] == ["Rituals"]
-    assert "ritual" in schema["required"]
+def test_the_pipeline_output_validates(tmp_path, monkeypatch):
+    def add_traits(struct):
+        """The database replaces each trait's link with the trait's own record."""
+        (trait,) = struct["ritual"]["affliction"]["traits"]
+        link, source = trait.pop("link"), struct["sources"][0]
+        del trait["subtype"]
+        trait.update({"type": "trait", "game-obj": link["game-obj"], "game-id": "1"})
+        trait.update({"sources": [source], "edition": "legacy"})
+
+    editions = []
+    monkeypatch.setattr(ritual_module, "set_edition_from_db_pass", editions.append)
+    monkeypatch.setattr(ritual_module, "trait_db_pass", add_traits)
+    monkeypatch.setattr(
+        "pfsrd2.license.get_ogl_license",
+        lambda sources, _: {"name": "OGL", "sections": [{"name": s["name"]} for s in sources]},
+    )
+    body = (
+        f'<h3 class="title">Legacy Content</h3>{_SOURCE}<b>Cast</b> 1 day; <b>Cost</b> <u>oils</u>; '
+        f"<b>Secondary Casters</b> 2, must share your religion<br/><b>Primary Check</b> {_ARCANA} "
+        f"(expert); <b>Secondary Checks</b> {_OCCULTISM}<br/><b>Area</b> 10-foot burst; "
+        "<b>Range</b> touch; <b>Target(s)</b> 1 creature<br/><b>Duration</b> 1 year<hr/>"
+        f"You act.<h2>Costs</h2>{_TABLE}<br/><br/><b>Rot</b> ({_CURSE}) <b>Level</b> 8; "
+        f"<b>Saving Throw</b> DC 24 Fortitude; {_STAGES}<br/><br/>{_DEGREES}"
+        "<hr/><b>Heightened (6th)</b> More.<br/><b>Heightened (+1)</b> Still more."
+    )
+    body = re.sub(r'aonid="(\d+)" game-obj="(\w+)"', r'href="\2.aspx?ID=\1"', body)
+    page = tmp_path / "Rituals.aspx.ID_1.html"
+    page.write_text(
+        '<html><body><div id="main"><a href="Rituals.aspx">Rituals</a><hr>'
+        '<div class="siderbarlook">There is a Remastered version '
+        '<a href="Rituals.aspx?ID=101&NoRedirect=1">here</a>.</div>\n'
+        '<h1 class="title"><a href="PFS.aspx"><span style="float:left;">'
+        '<img alt="PFS Standard"></span></a>'
+        '<a href="Rituals.aspx?ID=1">Animate Object</a>'
+        f'<span style="margin-left:auto; margin-right:0">Ritual 2</span></h1>{body}</div></body></html>'
+    )
+    struct = ritual_module._ritual_struct(str(page), SimpleNamespace(skip_schema=False))
+    ritual = struct["ritual"]
+    assert (struct["name"], struct["edition"], struct["schema_version"]) == (
+        "Animate Object",
+        "legacy",
+        1.0,
+    )
+    assert struct["alternate_link"]["aonid"] == 101
+    assert ritual["cost"] == "oils"
+    assert editions == [struct]

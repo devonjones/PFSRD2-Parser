@@ -1,4 +1,5 @@
 import re
+from itertools import takewhile
 
 from bs4 import BeautifulSoup, NavigableString
 
@@ -65,6 +66,11 @@ PARAGRAPH_LABEL = re.compile(
     r"|Add|Remove|Roughen|Smooth"  # Footholds and Foothills
 )
 PROFICIENCY = r"trained|expert|master|legendary|mythic"
+# "up to 5", "2 to 12", "3 or more", "1 (or more)", "2, up to a maximum of 6"
+CASTER_RANGE = re.compile(
+    r"up to \d+|\d+ to \d+|\d+ or more|\d+ \(or more\)|\d+, up to a maximum of \d+"
+    r"|at least \d+ \([^()]+\)"
+)
 
 
 def parse_ritual(filename, options):
@@ -157,9 +163,12 @@ def _extract_name(ritual, bs):
 def _extract_rank(ritual):
     """ "Ritual 5", beside the title or, when that holds the PFS icon, under it."""
     sections = ritual.pop("sections")
-    badges = [section["name"] for section in sections if section.keys() <= _BADGE_KEYS]
+    for section in sections:
+        extra = section.keys() - _BADGE_KEYS or section["sections"]
+        assert not extra, f"{ritual['name']}: unparsed section: {section}"
+    badges = [section["name"] for section in sections]
     badges += [ritual.pop("subname")] if "subname" in ritual else []
-    assert len(badges) == 1 and len(sections) < 2, f"{ritual['name']}: no single rank: {badges}"
+    assert len(badges) == 1, f"{ritual['name']}: no single rank: {badges}"
     match = re.fullmatch(r"Ritual (\d+)", badges[0])
     assert match, f"{ritual['name']}: unknown rank: {badges[0]}"
     return int(match[1])
@@ -183,6 +192,8 @@ def _extract_stats(ritual, bs):
     extract_bold_fields(fields, bs, LABELS, decompose=True, stop_at_br=True)
     left = trim_breaks(str(bs))
     assert not left, f"{ritual['name']}: unparsed stat block: {left}"
+    for key, value in fields.items():
+        assert not value.endswith(";"), f"{ritual['name']}: a doubled separator in {key}: {value}"
     ritual["cast"] = {"type": "stat_block_section", "subtype": "ritual_cast"}
     ritual["cast"]["time"] = fields.pop("cast")
     if "secondary_casters" in fields:
@@ -198,6 +209,8 @@ def _extract_stats(ritual, bs):
         extract_field_links(ritual, key)
     if "range" in ritual:
         ritual["range"] = parse_range(ritual["range"])
+        text = ritual["range"]["text"]
+        assert "range" in ritual["range"] or not text[0].isdigit(), f"Unknown range: {text}"
     if "area" in ritual:
         ritual["area"] = parse_area(ritual["area"])
 
@@ -209,6 +222,8 @@ def _secondary_casters(text):
     if match:
         casters["count"] = int(match[1])
         casters["note"] = match[2]
+    else:
+        assert CASTER_RANGE.fullmatch(text), f"Unknown secondary casters: {text}"
     return casters
 
 
@@ -216,7 +231,6 @@ def _check(value):
     check = {"type": "stat_block_section", "subtype": "ritual_check", "text": value}
     extract_field_links(check, "text")
     check["text"] = re.sub(r"\s+", " ", check["text"])
-    assert not check["text"].endswith(";"), f"A doubled separator: {value}"
     return check
 
 
@@ -236,6 +250,10 @@ def _primary_skills(check):
         assert check["text"].startswith("skill corresponding to "), f"No skill: {check['text']}"
         return []
     skill = rf"(?:DC (\d+) )?\b({'|'.join(map(re.escape, names))})\b"
+    unranked_note = re.search(rf"\((?!({PROFICIENCY})\b)[^)]*\)?", check["text"], re.IGNORECASE)
+    assert not unranked_note, f"Unknown proficiency: {check['text']}"
+    rest = re.sub(rf"\([^)]*\)|{skill}", "", check["text"], flags=re.IGNORECASE)
+    assert not re.search(r"[A-Z]", rest), f"A skill with no link: {check['text']}"
     skills, unranked, dc = [], [], None
     for match in re.finditer(rf"{skill}(?: \(({PROFICIENCY})\b)?", check["text"], re.IGNORECASE):
         dc = match[1] or dc
@@ -256,8 +274,8 @@ def _primary_skills(check):
 
 
 def _extract_heightened(ritual, text):
+    assert re.match(r"<b>\s*Heightened", text), f"{ritual['name']}: text after a rule: {text}"
     extract_heightened(ritual, text)
-    assert "heightened" in ritual, f"{ritual['name']}: unparsed text after a rule: {text}"
     for entry in ritual["heightened"]:
         bs = BeautifulSoup(entry["text"], "html.parser")
         extract_result_blocks(entry, bs, owner_name=ritual["name"])
@@ -312,9 +330,7 @@ def _extract_affliction(ritual, bs):
     stage = bs.find("b", string="Stage 1")
     if not stage:
         return
-    start = stage
-    while start.find_previous_sibling() and start.find_previous_sibling().name != "br":
-        start = start.find_previous_sibling()
+    start = [stage, *takewhile(lambda node: node.name != "br", stage.previous_siblings)][-1]
     nodes = [start, *nodes_after(start, stop=lambda bold: False, stop_at_br=True)]
     block = BeautifulSoup("".join(str(node.extract()) for node in nodes), "html.parser")
 
@@ -367,6 +383,6 @@ def _extract_choices(bs):
             assert not get_text(item).strip(), f"Text beside the choice {name}: {item}"
             item.decompose()
     for ul in bs.find_all("ul"):
-        if not ul.find("li"):
+        if not get_text(ul).strip():
             ul.decompose()
     return sections

@@ -140,7 +140,7 @@ def parse_heightened_label(label):
 
 
 def parse_range(text):
-    """Parse a spell range string into a structured range object."""
+    """Parse a range string into a range object."""
     text = text.strip()
     result = {
         "type": "stat_block_section",
@@ -190,7 +190,7 @@ def parse_range(text):
 
 
 def parse_area(text):
-    """Parse a spell area string into a structured area object or list."""
+    """Parse an area string into one area object; a compound area keeps the first shape."""
     text = text.strip()
 
     # Try as a single area first
