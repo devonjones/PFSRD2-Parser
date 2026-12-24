@@ -344,9 +344,9 @@ def universal_handle_perception(value):
     return perception
 
 
-# One place noun, as printed: home, bath, yard, "granary or storeroom",
-# "area (home, granary, bath, and so on)".
-_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: or [a-z]+)?(?: \([a-z, ]+\))?")
+# One place noun, as Feybound prints it: home, bath, "area (home, granary,
+# bath, and so on)".
+_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: \([a-z, ]+\))?")
 
 
 def _split_sense_place(part):
@@ -427,6 +427,7 @@ def universal_handle_special_senses(parts):
             mods = parts.pop()
             # Monster Core 2 separates them with ";": "(imprecise; within ...)"
             mparts = [m.strip() for m in re.split("[,;]", mods[0:-1])] + places
+            assert all(mparts), f"Empty sense modifier: {part}"
             modifiers = modifiers_from_string_list(mparts)
             sense["modifiers"] = link_values(modifiers)
         part = _get_link(part)

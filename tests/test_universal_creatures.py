@@ -61,7 +61,7 @@ class TestUniversalHandleSpecialSenses:
     @pytest.mark.parametrize(
         "text",
         [
-            # 9orl, Kikimora (PZO12015): AoN's current pages
+            # Kikimora, Feybound (print and AoN)
             "tremorsense (imprecise) within their entire bound home",
             # Domovoi, Bestiary 3
             "tremorsense (imprecise, within their entire bound home)",
@@ -90,6 +90,17 @@ class TestUniversalHandleSpecialSenses:
     def test_a_malformed_place_fails(self, text):
         with pytest.raises(AssertionError, match="Bad sense place"):
             universal_handle_special_senses([text])
+
+    def test_a_place_may_name_two_rooms(self):
+        # Ovinnik, Monster Core 2
+        (sense,) = universal_handle_special_senses(
+            ["tremorsense (imprecise; within their entire bound granary or storeroom)"]
+        )
+        assert sense["modifiers"][-1]["name"] == "within their entire bound granary or storeroom"
+
+    def test_an_empty_modifier_fails(self):
+        with pytest.raises(AssertionError, match="Empty sense modifier"):
+            universal_handle_special_senses(["tremorsense (imprecise;)"])
 
     def test_a_place_may_carry_one_parenthesised_list(self):
         # House Spirit Mob, PZO12015

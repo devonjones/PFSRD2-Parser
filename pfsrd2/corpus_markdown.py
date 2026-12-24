@@ -278,16 +278,6 @@ _PRINTED_SHAPES = [
     # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
     # Fetch); AoN prints the pair in one trait ("versatile S or P")
     ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
-    # "tremorsense (imprecise) within their entire bound area (home, bath, and so
-    # on)" -> "tremorsense (imprecise; within their entire bound area [home, bath,
-    # and so on])": AoN puts the bound inside the parens (Domovoi), and
-    # a nested paren becomes [ ] as in hp-part-first (PZO12015 Kikimora, Bannik,
-    # House Spirit Mob; pfsrd2-dlyf.2)
-    (
-        "sense-bound-outside-parens",
-        r"\(imprecise\) (within their entire bound [^;,(]+?)(?: \(([^()]*)\))?(?=[;,]|$)",
-        lambda m: f"(imprecise; {m[1]}{f' [{m[2]}]' if m[2] else ''})",
-    ),
 ]
 
 
