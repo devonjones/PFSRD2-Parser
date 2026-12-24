@@ -12,7 +12,7 @@ import sys
 import jsonschema
 import pytest
 
-from pfsrd2.corpus_creatures import book_meta, convert_book
+from pfsrd2.corpus_creatures import book_meta, convert_book, printed_orc
 from pfsrd2.corpus_markdown import copyright_entries
 from pfsrd2.license import (
     POR_SECTION,
@@ -421,3 +421,26 @@ def test_an_orc_override_beats_the_sources_store(monkeypatch, orc):
     struct = {"edition": "remastered", "sources": [{"name": "Dark Archive"}]}
     license_pass(struct, orc=orc)
     assert (struct["license"]["license"] == "Open RPG Creative license") is orc
+
+
+@pytest.mark.parametrize(
+    "md, ok",
+    [
+        ("text\n### ORC Notice\nThis product is licensed under the ORC License.\n", True),
+        ("text\n## ORC Notice\n", True),
+        ("**ORC Notice** This product is licensed under the ORC License.\n", False),
+        ("This book has no ORC Notice heading.\n", False),
+        ("text\n### ORC Notice Ltd\n", False),
+    ],
+)
+def test_only_a_printed_orc_notice_heading_licenses_a_book_orc(md, ok):
+    # qnmf option B: the heading, not a mention of ORC anywhere in the book
+    if ok:
+        assert printed_orc("PZO99999", md, True) is True
+    else:
+        with pytest.raises(AssertionError, match="PZO99999: .* prints no license"):
+            printed_orc("PZO99999", md, True)
+
+
+def test_a_book_with_no_override_needs_no_notice():
+    assert printed_orc("PZO99999", "no license here\n", None) is None
