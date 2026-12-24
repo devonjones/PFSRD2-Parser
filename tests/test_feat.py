@@ -1225,11 +1225,14 @@ class TestLicensedBooks:
                 )
                 and {"sections": []},
             )
+        looked_up = []
+        monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda sources: looked_up.extend(sources))
         consolidated = []
         monkeypatch.setattr("pfsrd2.feat.license_consolidation_pass", consolidated.append)
         feat_license_pass(struct)
         kind = "orc" if edition == "remastered" else "ogl"
         assert built == {kind: ["Book of the Dead", "Advanced Player's Guide"]}
+        assert [s["name"] for s in looked_up] == ["Book of the Dead", "Advanced Player's Guide"]
         assert consolidated == [struct]
 
     def test_the_feats_own_books_are_kept_as_cited(self):
@@ -1246,6 +1249,7 @@ class TestLicensedBooks:
 )
 def test_license_pass_licenses(args, licensed, monkeypatch):
     seen = []
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license", lambda sources, fallback=None: seen.append(sources)
     )

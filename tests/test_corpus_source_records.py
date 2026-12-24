@@ -49,6 +49,7 @@ def _license_store(request, tmp_path, monkeypatch):
     path = tmp_path / "open_game_license_version_10a.json"
     path.write_text(json.dumps(store))
     monkeypatch.setattr("pfsrd2.license.get_db_path", lambda _name: str(path))
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
 
 
 _TITLE = "Pathfinder Society Scenario #9–99: The Invented Vault"

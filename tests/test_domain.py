@@ -213,6 +213,7 @@ def run(tmp_path, monkeypatch):
         return build
 
     monkeypatch.setattr(domain_module, "set_edition_from_db_pass", set_edition)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
     monkeypatch.setattr("pfsrd2.license.get_ogl_license", fake_license("OGL"))
     monkeypatch.setattr("pfsrd2.license.get_orc_license", fake_license("ORC"))
     monkeypatch.setattr("universal.supersede.assert_printed_earlier", lambda own, newer: None)

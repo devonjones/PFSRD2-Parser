@@ -25,6 +25,7 @@ from pfsrd2.action_page import (
     write_action,
 )
 from pfsrd2.action_pairs import REMASTERED_ACTIONS, RENAMED_ACTIONS
+from pfsrd2.constants import ORC_LICENSE
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import dict_factory, get_db_connection
 from pfsrd2.sql.actions import (
@@ -413,7 +414,8 @@ def test_an_unlisted_name_clash_fails(tmp_path):
 
 
 def _source_row(name, edition):
-    return {"game-id": name, "name": name, "edition": edition, "license": {}}
+    kind = "OPEN GAME LICENSE Version 1.0a" if edition == "legacy" else ORC_LICENSE["license"]
+    return {"game-id": name, "name": name, "edition": edition, "license": {"license": kind}}
 
 
 @pytest.fixture

@@ -31,6 +31,8 @@ from universal.action_block import extract_action_type_from_name, extract_sample
 from universal.universal import extract_bold_fields, extract_result_blocks
 from universal.utils import is_empty, remove_empty_fields, strip_block_tags
 
+_OGL = {"license": "OPEN GAME LICENSE Version 1.0a"}
+
 
 def _make_skill_section(name, sections=None):
     """Helper to build a minimal struct with a skill section."""
@@ -877,7 +879,7 @@ class TestActionLinks:
         ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": []}
         (tmp_path / "open_game_license_version_10a.json").write_text(json.dumps(ogl))
         with closing(get_db_connection(str(tmp_path / "pfsrd2.db"))) as conn:
-            book = {"game-id": "crb", "name": "Core Rulebook", "edition": "legacy", "license": {}}
+            book = {"game-id": "crb", "name": "Core Rulebook", "edition": "legacy", "license": _OGL}
             insert_source(conn.cursor(), book)
             conn.commit()
         source = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 249</i></a>'
