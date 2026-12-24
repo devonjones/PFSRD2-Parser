@@ -25,6 +25,7 @@ MAPPINGS=(
 	"condition|conditions"
 	"creature|monsters,npcs"
 	"deity|deities"
+	"deity_category|deity_categories"
 	"domain|domains"
 	"equipment|armor,equipment,shields,siege_weapons,vehicles,weapons"
 	"feat|feats"
