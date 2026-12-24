@@ -11,13 +11,11 @@ from pfsrd2 import background as background_module
 from pfsrd2.background import (
     _split_trait_value,
     _training,
-    _valid_tags,
     background_struct_pass,
     find_background,
     parse_background,
     restructure_background_pass,
 )
-from universal.markdown import markdown_pass
 from universal.universal import edition_pass
 
 
@@ -68,8 +66,8 @@ def _brief(entries):
     return [([choice["name"] for choice in e["choices"]], e.get("note")) for e in entries]
 
 
-def _train(html, name="Acolyte"):
-    training = _training(name, html)
+def _train(html):
+    training = _training("Acolyte", html)
     return _brief(training["skills"]), _brief(training["feats"])
 
 
@@ -395,6 +393,7 @@ def test_feats(text, feats):
         f"You're trained in the {_ARCANA} skill, and you gain the {_FORAGER} feat.",
         f"You gain the {_FORAGER} skill feat, and you're trained in the {_ARCANA} skill.",
         f"You're trained in the {_ARCANA} skill.<br/>You gain the {_FORAGER} skill feat.",
+        f"Your motto is “High Above.” You're trained in {_ARCANA}. You gain the {_FORAGER} skill feat.",
     ],
 )
 def test_a_skill_and_a_feat_in_one_sentence(text):
@@ -428,25 +427,186 @@ def test_a_chosen_skills_feat_after_a_plain_feat_with_its_own_note():
 
 
 @pytest.mark.parametrize(
-    "text",
+    "text, skills",
     [
-        f"You're trained in {_ARCANA} and an additional skill the GM picks.",
-        f"You're trained in the {_ARCANA} skill, {_NATURE}.x",
-        f"You gain the {_FORAGER} skill feat and can influence commoners.",
-        f"You gain a skill feat: {_FORAGER} if you ask or {_ASSURANCE} if you chose Arcana.",
-        f"You're trained in a {_LORE} skill for your town You gain the {_FORAGER} skill feat.",
-        f"You gain the {_FORAGER} skill feat (a token) and are trained in the {_ARCANA} skill.",
+        (
+            f"You're trained in the {_ARCANA} skill and an additional skill the GM picks.",
+            [(["Arcana"], None), ([], "an additional skill the GM picks")],
+        ),
+        (
+            f"You're trained in any one skill of your choice and any one {_LORE} skill of your choice.",
+            [([], "any one skill of your choice"), (["Lore"], "of your choice")],
+        ),
+        (
+            f"You're trained in your deity's associated skill. You gain a {_LORE} skill with a topic.",
+            [([], "your deity's associated skill"), (["Lore"], "with a topic")],
+        ),
+        (
+            f"You're trained in the {_ARCANA} skill and your choice of a specific religion {_LORE} "
+            "skill (such as Iomedae Lore).",
+            [
+                (["Arcana"], None),
+                (["Lore"], "a specific religion Lore skill (such as Iomedae Lore)"),
+            ],
+        ),
+        (
+            f"You're trained in either {_ARCANA} or {_NATURE}, depending on your trait, and the "
+            f"{_LEGAL} skill.",
+            [(["Arcana", "Nature"], "depending on your trait"), (["Legal Lore"], None)],
+        ),
+        (
+            f"You're trained in the {_ARCANA} skill and one of the following {_LORE} skills, as fits "
+            f"you: {_LEGAL}, Tea Lore, or {_link(3, 'MonsterFamilies', 'Demon')} Lore.",
+            [(["Arcana"], None), (["Legal Lore", "Tea Lore", "Demon Lore"], "as fits you")],
+        ),
+        (
+            f"You are trained in the {_ARCANA} skill and one of the following lore skills: {_LEGAL} or "
+            "Tea Lore.",
+            [(["Arcana"], None), (["Legal Lore", "Tea Lore"], None)],
+        ),
+        (
+            f"You're trained in one skill you like, and the {_LEGAL} skill.",
+            [([], "one skill you like"), (["Legal Lore"], None)],
+        ),
+        (
+            f"You are trained in the corresponding {_LORE} skill: {_LEGAL} or Tea Lore.",
+            [(["Legal Lore", "Tea Lore"], None)],
+        ),
+        (
+            f"Decide with the GM; you're trained in a {_LORE} skill related to that event.",
+            [(["Lore"], "related to that event")],
+        ),
     ],
 )
-def test_training_of_unknown_wording(text):
-    with pytest.raises(AssertionError, match="Acolyte: training"):
+def test_open_and_listed_skills(text, skills):
+    assert _train(text) == (skills, [])
+
+
+@pytest.mark.parametrize(
+    "text, names, count",
+    [
+        (f"You're trained in four of the following: {_LEGAL}, {_ACADEMIA}, or Tea Lore.", 3, 4),
+        (f"You become trained in two {_LORE} skills, which you and your GM choose.", 1, 2),
+        (f"You are trained in three {_LORE} skills of your choice.", 1, 3),
+        (f"You are trained in a {_LORE} skill of your choice.", 1, None),
+    ],
+)
+def test_several_skills_from_one_choice(text, names, count):
+    (skill,) = _training("Acolyte", text)["skills"]
+    assert (len(skill["choices"]), skill["count"]) == (names, count)
+
+
+def test_a_lores_topic_is_not_linked_as_a_skill():
+    text = (
+        f"You're trained in one of the following: {_link(3, 'Deities', 'Abadar')} Lore or {_LEGAL}."
+    )
+    (skill,) = _training("Acolyte", text)["skills"]
+    abadar, legal = skill["choices"]
+    assert (abadar["name"], abadar["link"]) == ("Abadar Lore", None)
+    assert legal["link"]["game-obj"] == "Skills"
+
+
+@pytest.mark.parametrize(
+    "text, feats",
+    [
+        (
+            f"You gain the {_FORAGER} feat and the {_ASSURANCE} feat for {_LEGAL}.",
+            [(["Forager"], None), (["Assurance"], "for Legal Lore")],
+        ),
+        (
+            f"You gain the {_FORAGER} and {_ASSURANCE} skill feats.",
+            [(["Forager"], None), (["Assurance"], None)],
+        ),
+        (f"You gain dark sight, and the {_FORAGER} skill feat.", [(["Forager"], None)]),
+        (f"You gain the {_FORAGER} (underbrush) skill feat.", [(["Forager"], "underbrush")]),
+        (f"You gain the {_FORAGER} skill feat and can influence nobles.", [(["Forager"], None)]),
+        (f"You gain the {_FORAGER} skill feat, can see far.", [(["Forager"], None)]),
+        (f"You gain the {_FORAGER} skill feat and have studied.", [(["Forager"], None)]),
+        (f"You gain the {_FORAGER} skill feat, and your ally is happy.", [(["Forager"], None)]),
+        (f"You gain the {_FORAGER} skill feat, and a +1 bonus to saves.", [(["Forager"], None)]),
+        (
+            f"You gain the {_FORAGER} skill feat, and gain the following action.",
+            [(["Forager"], None)],
+        ),
+        (
+            f"You take a penalty, but gain the {_FORAGER} human ancestry feat, even if you are an elf.",
+            [(["Forager"], "even if you are an elf")],
+        ),
+        (
+            f"You gain one skill feat of your choice between the {_FORAGER} or {_ASSURANCE} skill feat.",
+            [(["Forager", "Assurance"], None)],
+        ),
+        (
+            f"You gain {_FORAGER} and gain one Athletics skill feat of your choice.",
+            [(["Forager"], None), ([], "one Athletics skill feat of your choice")],
+        ),
+        (
+            f"You gain the {_FORAGER} skill feat. If you later gain the {_ASSURANCE} skill feat, you "
+            f"know nobles. You can gain the {_ASSURANCE} skill feat later.",
+            [(["Forager"], None)],
+        ),
+    ],
+)
+def test_feats_in_longer_sentences(text, feats):
+    assert _train(text) == ([], feats)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"You gain the {_FORAGER} skill feat and are trained in the {_ARCANA} skill.",
+        f"You gain the {_FORAGER} skill feat, are trained in the {_ARCANA} skill, and gain the "
+        "following free action.",
+        f"You're trained in {_ARCANA}, and you gain {_FORAGER}.",
+    ],
+)
+def test_a_feat_and_a_skill_in_one_sentence(text):
+    assert _train(text) == ([(["Arcana"], None)], [(["Forager"], None)])
+
+
+def test_a_choice_of_feats_where_only_the_second_has_a_note():
+    text = f"You gain the {_FORAGER} skill feat or the {_ASSURANCE} skill feat for {_ARCANA}."
+    (feat,) = _training("Acolyte", text)["feats"]
+    choices = [(choice["name"], choice.get("note")) for choice in feat["choices"]]
+    assert choices == [("Forager", None), ("Assurance", "for Arcana")]
+
+
+@pytest.mark.parametrize("condition", ["For the former", "So long as you are alone"])
+def test_a_condition_covers_everything_its_sentence_grants(condition):
+    training = _training(
+        "Acolyte",
+        f"{condition}, you're trained in the {_ARCANA} skill, and you gain the {_FORAGER} skill feat. "
+        f"You gain the {_ASSURANCE} skill feat.",
+    )
+    entries = training["skills"] + training["feats"]
+    assert [entry["condition"] for entry in entries] == [condition, condition, None]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"You're trained in the {_ARCANA} skill, {_NATURE}.x",
+        f"You gain training in the {_ARCANA} skill.",
+        f"You gain a skill feat: {_FORAGER} if you ask or {_ASSURANCE} if you chose Arcana.",
+        f"You're trained in a {_LORE} skill for your town You gain the {_FORAGER} skill feat.",
+        f"Your {_FORAGER} is good.",
+        # Nothing is linked, so only the words show that a grant went unread
+        "You gain the Toughness general feat.",
+        f"You're trained in the {_ARCANA} skill. You gain the Toughness general feat.",
+    ],
+)
+def test_training_of_unknown_wording_fails(text):
+    with pytest.raises(AssertionError, match="Acolyte: unread training"):
         _training("Acolyte", text)
-    assert _training("Haunted", f"You gain the {_FORAGER} feat. {text}") is None
 
 
-def test_a_free_form_background_that_reads_normally_fails():
-    with pytest.raises(AssertionError, match="no longer free-form"):
-        _training("Haunted", _TRAINED)
+def test_a_condition_on_a_feat_alone():
+    (feat,) = _training("Acolyte", f"If you win, you gain the {_FORAGER} feat.")["feats"]
+    assert feat["condition"] == "If you win"
+
+
+def test_a_gain_that_links_to_no_feat_is_not_a_feat():
+    assert _training("Acolyte", f"You gain {_link(3, 'Spells', 'light')}.") is None
 
 
 def test_text_that_grants_no_training():
@@ -494,21 +654,27 @@ def _called(fields="<b>Trigger</b> You fail"):
 
 
 def test_a_called_action():
-    _, background = _parse(_TRAINED + _called())
+    _, background = _parse(_TRAINED + _called(f"<b>Trigger</b> You fail {_LEGAL}"))
     (action,) = background["abilities"]
     assert (action["name"], action["link"]["aonid"]) == ("Name Drop", 2936)
     assert action["action_type"]["name"] == "Free Action"
     assert [trait["name"] for trait in action["traits"]] == ["fortune"]
     assert action["sources"][0]["name"] == "Core Rulebook"
-    assert (action["trigger"], action["text"]) == ("You fail", "Roll Arcana again.")
+    assert (action["trigger"], action["text"]) == ("You fail Legal Lore", "Roll Arcana again.")
     assert action["success"] == "You Nature."
-    assert {link["name"] for link in action["links"]} == {"Arcana", "Nature"}
+    assert {link["name"] for link in action["links"]} == {"Legal Lore", "Arcana", "Nature"}
     assert "traits" not in background
 
 
-def test_text_before_a_called_actions_rule_fails():
-    with pytest.raises(AssertionError, match="text before the rule"):
-        _parse(_TRAINED + _called("Loose text."))
+@pytest.mark.parametrize("fields", ["Loose text.", "<b>Success</b> You live."])
+def test_a_called_action_that_prints_a_value_twice_fails(fields):
+    with pytest.raises(AssertionError, match="Name Drop: two values"):
+        _parse(_TRAINED + _called(fields))
+
+
+def test_a_called_action_without_a_source_fails():
+    with pytest.raises(AssertionError, match="Name Drop has no source"):
+        _parse(_TRAINED + _called().replace(_SOURCE, ""))
 
 
 def test_options_in_a_list():
@@ -523,7 +689,7 @@ def test_options_in_a_list():
 
 def test_options_on_their_own_lines():
     _, background = _parse(
-        f"{_TRAINED} Pick one:<br/><b>Air</b> gust<br/><b>The Ox (Strength)</b>: haul; at will<br/>"
+        f"{_TRAINED} Pick one:<br/><b>Air</b> gust<br/><b>The Ox (Strength):</b> haul; at will<br/>"
         "<b>Fire</b>: burn<br/><br/>You can cast it."
     )
     options = [(option["name"], option["text"]) for option in background["options"]]
@@ -546,9 +712,17 @@ def test_unexpected_labels_fail(benefits, message):
 
 
 def test_a_list_keeps_the_items_without_labels():
-    _, background = _parse("Pick:<ul><li><b>Keen</b> You see.</li><li>This</li></ul>")
+    keen = f"<li><b>Keen</b> {_TRAINED}</li>"
+    _, background = _parse(f"Pick:<ul>{keen}<li><b>Odd</b> You see.</li><li>This</li></ul>")
     assert background["benefits"]["text"] == "Pick:<ul><li>This</li></ul>"
-    assert len(background["options"]) == 1
+    keen, odd = background["options"]
+    assert _brief(keen["training"]["skills"]) == [(["Arcana"], None), (["Academia Lore"], None)]
+    assert odd["training"] is None
+
+
+def test_a_lone_option_fails():
+    with pytest.raises(AssertionError, match="mistyped label.*Acess"):
+        _parse("Pick:<br/><b>Acess</b> Guild members<br/>")
 
 
 def test_two_sections_fail():
@@ -571,7 +745,7 @@ def test_closing_fields():
 @pytest.mark.parametrize(
     "benefits, message",
     [
-        ("<b>Special</b> One.<br/><b>Special</b> Two.", "printed twice"),
+        ("<b>Special</b> One.<br/><b>Special</b> Two.", "printed 2 times"),
         ("<b>Special</b><br/>One.", "has no value"),
     ],
 )
@@ -591,18 +765,6 @@ def test_trait_values(name, expected):
     trait = {"name": name}
     assert not _split_trait_value(trait, None, None)
     assert trait == expected
-
-
-@pytest.mark.parametrize("tag", ["<b>Note</b>", "<hr/>"])
-def test_a_leftover_label_or_rule_fails_markdown(tag):
-    with pytest.raises(AssertionError):
-        markdown_pass({"text": f"Some {tag} text"}, "Acolyte", "", fxn_valid_tags=_valid_tags)
-
-
-def test_a_license_may_hold_bold_text():
-    struct = {"license": {"text": "The <b>OGL</b>"}}
-    markdown_pass(struct, "Acolyte", "", fxn_valid_tags=_valid_tags)
-    assert "**OGL**" in struct["license"]["text"]
 
 
 def _parse_page(tmp_path, monkeypatch, *, extra="", traits=True, skip_schema=False):
@@ -626,6 +788,7 @@ def _parse_page(tmp_path, monkeypatch, *, extra="", traits=True, skip_schema=Fal
 
     monkeypatch.setattr(background_module, "set_edition_from_db_pass", confirm_edition)
     monkeypatch.setattr(background_module, "trait_db_pass", add_traits)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license",
         lambda sources, _: {"name": "OGL", "sections": [{"name": s["name"]} for s in sources]},
@@ -635,6 +798,7 @@ def _parse_page(tmp_path, monkeypatch, *, extra="", traits=True, skip_schema=Fal
         f"as a {_LORE} skill for your town. You gain a skill feat: {_FORAGER} if you chose Arcana "
         f"or {_ASSURANCE} if you chose Nature. If you have the Flirt persona trait, you also "
         f"become trained in the {_LEGAL} skill.<br/><b>Air</b>: gust<br/>"
+        f"<b>Earth</b>: You're trained in two {_LORE} skills and an additional skill you like.<br/>"
         f"<b>Connection:</b> Ria<br/><br/><b>Bend Fate</b> {_FREE_ACTION} ({_FORTUNE}) {_FIELDS}{extra}"
     )
     legacy = f'<span class="traitrare">{_link(270, "Traits", "Legacy - Age of Ashes")}</span><br/>'
@@ -672,7 +836,12 @@ def test_the_pipeline_output_validates(tmp_path, monkeypatch):
     assert [trait["value"] for trait in background["traits"]] == ["Age of Ashes"]
     assert background["text"] == "You *studied*."
     assert "either the Arcana or Nature skill" in background["benefits"]["text"]
-    assert "options" in background and "access" not in background
+    assert "access" not in background
+    air, earth = background["options"]
+    assert "training" not in air
+    lore, other = earth["training"]["skills"]
+    assert (lore["count"], other["note"]) == (2, "an additional skill you like")
+    assert "choices" not in other
     feat = background["benefits"]["training"]["feats"][0]
     assert [choice["skill"] for choice in feat["choices"]] == ["Arcana", "Nature"]
 

@@ -7,6 +7,8 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
+from universal.action_block import extract_action_text
+from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -21,12 +23,14 @@ from universal.universal import (
     extract_title_link,
     game_id_pass,
     handle_alternate_link,
+    mask_links,
     parse_universal,
     restructure_pass,
 )
 from universal.utils import (
     content_filter,
     get_text,
+    is_one_paren_group,
     nodes_after,
     pfs_icon_filter,
     pfs_pass,
@@ -57,77 +61,71 @@ BOOSTS = re.compile(
     rf"|You gain (?P<free>two|three) free {BOOST}s[.;] [Yy]ou choose (?:one|two), "
     r"and the GM chooses (?:one|the other|the third)[^.]*\."
 )
-COUNTS = {"two": 2, "three": 3}
-
-# Backgrounds that word their training in a way of their own; only the text holds it
-FREE_FORM_TRAINING = {
-    "Banished Celestial",
-    "Bookish Providence",
-    "Brevic Outcast",
-    "Child of Notoriety",
-    "Chosen One",
-    "Close Ties",
-    "Concordance Researcher",
-    "Concordance Scout",
-    "Crown of Chaos",
-    "Eagle Hunter",
-    "Eclipseborn",
-    "Elementally Infused",
-    "Fated Rival",
-    "Feral Child",
-    "Fiendbreaking Pilgrim",
-    "Godless Graycloak",
-    "Hammered by Fate",
-    "Haunted",
-    "Hermean Heritor",
-    "Kaiju Stalker",
-    "Keys to Destiny",
-    "Mechanical Symbiosis",
-    "Mystic Tutor",
-    "Nirmathi Guerrilla",
-    "Planar Migrant",
-    "Professional Letter Writer",
-    "Raised by Belief",
-    "Reborn Soul",
-    "Returned",
-    "Royalty",
-    "Student of Archery",
-    "Tall-Tale",
-    "Tech-Reliant",
-    "Time Traveler",
-    "Writ in the Stars",
-}
-ITEM = r"\{\d+\}|(?:[A-Z][\w-]* )*Lore"
-CHOICE = rf"(?:the |an? )?(?:{ITEM})(?: skills?)?"
+ITEM = r"\{\d+\}(?: Lore)?|(?:[A-Z][\w-]* )*Lore"
+CHOICE = rf"(?:the |an? |any one )?(?:{ITEM})(?: skills?)?"
 CHOICES = rf"{CHOICE}(?:(?:, {CHOICE})*(?:,? or {CHOICE})+)?"  # a list with no "or" is not a choice
 REST = r"(?:(?! You )[^.])+"  # a note never runs into a sentence whose full stop is missing
 PARENS = r" \((?:[^()]|\([^()]*\))+\)"
 NOTE = (
     rf"(?:{PARENS}|(?: related | associated | appropriate | specializing | thematically | for | of | about "
-    rf"| with |, an? (?:uncommonly )?broad | (?=\{{)){REST})"
+    rf"| with |, depending |, which |, an? (?:uncommonly )?broad | (?=\{{)){REST})"
 )
 PICK = r"(?:one of )?(?:your choice of )?(?:either )?"
-SKILLS = rf"{PICK}(?P<choices>{CHOICES})(?P<note>{NOTE})?"
-TRAINED = re.compile(
-    r"(?:(?P<condition>If you have the \w+ persona trait), you also become"
-    r"|You(?:'re| are)(?: also)?) trained in (?P<skills>.+)\."
+COUNTS = {"two": 2, "three": 3, "four": 4}
+COUNT = rf"(?:(?P<count>{'|'.join(COUNTS)}) )?"
+SKILL = re.compile(
+    rf"{PICK}{COUNT}(?P<choices>{CHOICES})(?P<note>{NOTE})?"
+    rf"|(?:{COUNT.replace('count', 'count_of')}(?:one )?of the following|the corresponding)"
+    rf"(?: {ITEM}| lore)?(?: skills?)?(?P<reason>[^:]*): (?P<listed>{CHOICES})"
+    rf"|your choice of (?P<kind>an? [a-z ]+ (?P<of_kind>{ITEM}) skill{PARENS})"
+    # An open grant names no skill, so its wording is all there is to record
+    rf"|(?P<open>(?:an additional|(?:any )?one) skill {REST}|your [^,.]+ skill)"
 )
-NEXT_SKILL = re.compile(rf",? (?:and|as well as|plus) (?={PICK}{CHOICE})")
+TRAINED = re.compile(
+    r"You(?:'re| are| become)(?: also)? trained in (?P<skills>.+)\."
+    r"|You gain (?P<gained>an? \{\d+\} skill .+)\."
+)
+NEXT_SKILL = re.compile(
+    rf",? (?:and|as well as|plus) (?={PICK}{CHOICE}|one of the following|an additional skill"
+    r"|your choice of an? )"
+)
 NEXT_IN_LIST = re.compile(rf", (?={CHOICE})|{NEXT_SKILL.pattern}")
-# "..., and you gain the X feat" is a sentence of its own
+FEAT_KIND = r"(?: general| skill| human ancestry)*"
+# One sentence may grant several things; each becomes a sentence of its own
 JOINED = (
+    (re.compile(r"(\{\d+\}) and (?=\{\d+\} skill feats)"), r"\1. You gain "),
     (
-        re.compile(r",? and (?:you )?gain (?=(?:the |a )?(?:\{|[A-Z]|bonus|resistance))"),
+        re.compile(rf",? and (?=the \{{\d+\}}{FEAT_KIND} feat|a \+1 )"),
         ". You gain ",
     ),
-    (re.compile(r",? and you're trained "), ". You're trained "),
-    (re.compile(r", and you can "), ". You can "),
+    (
+        re.compile(
+            r",? and (?:you )?gain (?=(?:the |a |one )?(?:\{|[A-Z]|bonus|resistance|following))"
+        ),
+        ". You gain ",
+    ),
+    (re.compile(r"(?:,? and you're|,? and are|, are|; you're) trained "), ". You're trained "),
+    (re.compile(r"(?:, and you|(?<=feat),?(?: and)?) can "), ". You can "),
+    (re.compile(r", but gain "), ". You gain "),
+    (re.compile(r"(?<=feat) and have "), ". You have "),
+    (re.compile(r", and your "), ". Your "),
     (re.compile(r",? (?:and also gain|as well as) the following "), ". You gain the following "),
 )
-FEAT_NOTE = rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |; |—){REST})?"
+CONDITION = re.compile(
+    r"(?P<condition>(?:If|So long as|For the) [^,]+), you(?='re trained| gain | also become trained)"
+)
+# A feat the character may gain later is not a grant
+MENTION = re.compile(r"If you later gain |You can gain ")
+FEAT_NOTE = (
+    rf"(?:{PARENS}|(?: with | in | for | related |, choosing |, but |, even if |; |—){REST})?"
+)
 FEAT = re.compile(
-    rf"You(?: also)? gain {PICK}(?:the )?(?P<choices>\{{\d+\}}(?: or \{{\d+\}})?)"
-    rf"(?: as a)?(?: general| skill)? feats?(?P<note>{FEAT_NOTE})\."
+    rf"You(?: also)? gain (?:one skill feat of your choice between )?{PICK}(?:the )?"
+    rf"(?P<choices>\{{\d+\}}(?: or \{{\d+\}})?)(?P<of>{PARENS})?"
+    rf"(?: as a)?(?:{FEAT_KIND} feats?)?(?P<note>{FEAT_NOTE})\."
+    rf"|You gain the (?P<first>\{{\d+\}}) skill feat or the (?P<second>\{{\d+\}}) skill feat"
+    rf"(?P<second_note>{FEAT_NOTE})\."
+    rf"|You gain (?P<open>one [A-Z]\w+ skill feat {REST})\."
 )
 FEAT_BY_SKILL = re.compile(r"You gain a skill feat: (?P<pairs>.+)\.")
 FEAT_IF_CHOSEN = re.compile(r"(\{\d+\}) if you chose (\{\d+\}|[A-Z]\w+)")
@@ -165,7 +163,7 @@ def _background_struct(filename, options):
     license_pass(struct)
     license_consolidation_pass(struct)
     strip_block_tags(struct, extra_tags=["u"])
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=_valid_tags)
+    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
@@ -178,12 +176,6 @@ def _split_trait_value(trait, parent, curs):
     trait["name"], _, value = trait["name"].partition(" - ")
     if value:
         trait["value"] = value
-
-
-def _valid_tags(struct, name, path, validset):
-    """A bold or a rule left in a background's text is a label the parser missed."""
-    if "/license" not in path:
-        validset -= {"b", "hr"}
 
 
 def restructure_background_pass(details):
@@ -236,16 +228,12 @@ def _extract_called_actions(bs):
     """The actions AoN prints in full, each in a box under its own heading."""
     abilities = []
     for div in bs.find_all("div", class_="calledAction"):
-        heading = div.find("h3")
+        heading = div.find("h3").extract()
         name, link = extract_link(heading.find("a"))
-        heading.replace_with(heading.find("span", class_="action"))
-        sources = extract_sources_from_bs(div)
-        fields, effect = "".join(map(str, div.contents)).split("<hr/>")
-        ability = _ability(name, fields, link)
-        assert "text" not in ability, f"{name}: text before the rule: {ability['text']}"
-        effect = _ability(name, effect)
-        links = ability.get("links", []) + effect.get("links", [])
-        ability.update(effect, sources=sources, links=links)
+        ability = _ability(name, str(heading.find("span", class_="action")), link)
+        ability["sources"] = extract_sources_from_bs(div)
+        assert ability["sources"], f"{name} has no source"
+        extract_action_text(ability, div, None)
         abilities.append(ability)
         div.decompose()
     return abilities
@@ -258,7 +246,7 @@ def _ability(name, html, link=None):
 
 
 def _extract_abilities(bs):
-    """Abilities in the text: a bold name, an action icon or traits, then the fields."""
+    """Abilities in the text: a bold name, then a bold field label."""
     names = [bold for bold in bs.find_all("b") if _names_an_ability(bold)]
     abilities = []
     for bold in names:
@@ -280,17 +268,12 @@ def _names_an_ability(bold):
 
 def _extract_closing_fields(background, bs):
     """Labels after the benefits: a player's guide's standing with an NPC, or a note."""
-    for bold in bs.find_all("b"):
-        label = get_text(bold).strip()
-        key = CLOSING_LABELS.get(label)
-        if not key:
-            continue
-        assert key not in background, f"{background['name']}: {label} is printed twice"
-        nodes = nodes_after(bold, stop_at_br=True)
-        background[key] = "".join(str(node.extract()) for node in nodes).strip()
-        assert background[key], f"{background['name']}: {label} has no value"
-        extract_field_links(background, key)
-        bold.decompose()
+    extract_bold_fields(background, bs, set(CLOSING_LABELS), decompose=True, stop_at_br=True)
+    for label, key in CLOSING_LABELS.items():
+        printed = label.lower().replace(" ", "_")
+        if printed in background:
+            background[key] = background.pop(printed)
+            extract_field_links(background, key)
 
 
 def _extract_options(bs):
@@ -305,12 +288,14 @@ def _extract_options(bs):
         assert item or _starts_a_line(bold), f"An unknown label in the text: {name}"
         option = {"type": "section", "name": name.rstrip(":"), "text": text.strip(" :")}
         assert option["text"], f"An option with no text: {name}"
+        option["training"] = _training(option["name"], option["text"])
         extract_field_links(option, "text")
         options.append(option)
         bold.decompose()
         if item:
             assert not get_text(item).strip(), f"Text beside the option {name}: {item}"
             item.decompose()
+    assert len(options) != 1, f"One option is no choice; is it a mistyped label? {options}"
     for ul in bs.find_all("ul"):
         if not get_text(ul).strip():
             ul.decompose()
@@ -350,58 +335,86 @@ def _benefits(name, html):
 
 
 def _training(name, html):
-    """The skills and feats, when every sentence about them follows a known pattern."""
+    """The skills and feats the text grants; a sentence about them that reads no known way fails."""
     bs = BeautifulSoup(html, "html.parser")
-    links = []
-    for a in bs.find_all("a"):
-        a.replace_with(f"{{{len(links)}}}")
-        links.append(extract_link(a)[1])
+    links = mask_links(bs, mark=lambda number: f"{{{number}}}")
     for br in bs.find_all("br"):
         br.replace_with(" ")
     text = re.sub(r"\s+", " ", get_text(bs)).replace("’", "'").strip()
-    for joined, split in JOINED:
-        text = joined.sub(split, text)
-    skills, feats, unknown = [], [], []
-    for sentence in re.split(r"(?<=\.) (?=[A-Z])", text):
-        known = _read_skills(sentence, links, skills) or _read_feats(sentence, links, feats)
-        if not known and _about_training(sentence, links):
-            unknown.append(sentence)
-    free_form = name in FREE_FORM_TRAINING
-    assert bool(unknown) == free_form, f"{name}: training {unknown or 'is no longer free-form'}"
-    if unknown or not skills + feats:
+    skills, feats = [], []
+    for sentence in _sentences(text):
+        if _read_feat_by_skill(sentence, links, feats) or MENTION.match(sentence):
+            continue
+        condition = CONDITION.match(sentence)
+        if condition:
+            sentence = "You" + sentence[condition.end() :].replace(" also become", " become")
+        for joined, split in JOINED:
+            sentence = joined.sub(split, sentence)
+        for grant in _sentences(sentence):
+            entries = _read_skills(grant, links)
+            skills += entries
+            if not entries:
+                entries = _read_feats(grant, links)
+                feats += entries
+            for entry in entries:
+                entry["condition"] = condition and condition["condition"]
+            assert entries or not _about_training(grant, links), f"{name}: unread training: {grant}"
+    if not skills + feats:
         return None
     training = {"type": "stat_block_section", "subtype": "background_training"}
     training["skills"], training["feats"] = skills, feats
     return training
 
 
+def _sentences(text):
+    return re.split(r"(?:(?<=\.)|(?<=\.”)) (?=[A-Z])", text)
+
+
 def _about_training(sentence, links):
     linked = (links[int(n)] for n in re.findall(r"\{(\d+)\}", sentence))
-    return "trained in" in sentence or any(link.get("game-obj") == "Feats" for link in linked)
+    return bool(re.search(r"\btrain(?:ed|ing) in\b|\bfeats?\b", sentence)) or any(
+        link.get("game-obj") == "Feats" for link in linked
+    )
 
 
-def _read_skills(sentence, links, skills):
-    """Add the skills the sentence trains; False if it follows no known pattern."""
+def _read_skills(sentence, links):
+    """The skills the sentence trains; none if it follows no known pattern."""
     trained = TRAINED.fullmatch(sentence)
     if not trained:
-        return False
-    separator = NEXT_SKILL if " or " in trained["skills"] else NEXT_IN_LIST
-    matches = [re.fullmatch(SKILLS, part) for part in separator.split(trained["skills"])]
+        return []
+    skills = trained["skills"] or trained["gained"]
+    separator = NEXT_SKILL if " or " in skills else NEXT_IN_LIST
+    matches = [SKILL.fullmatch(part) for part in separator.split(skills)]
     if not all(matches):
-        return False
+        return []
+    entries = []
     for match in matches:
-        entry = _entry("skill", re.findall(ITEM, match["choices"]), links, match["note"])
-        entry["condition"] = trained["condition"]
-        skills.append(entry)
-    return True
+        choices = match["choices"] or match["listed"] or match["of_kind"] or ""
+        note = match["note"] or match["reason"] or match["kind"] or match["open"]
+        entries.append(_entry("skill", re.findall(ITEM, choices), links, note))
+        entries[-1]["count"] = COUNTS.get(match["count"] or match["count_of"])
+    return entries
 
 
-def _read_feats(sentence, links, feats):
-    """Add the feats the sentence grants; False if it follows no known pattern."""
+def _read_feats(sentence, links):
+    """The feats the sentence grants; none if it follows no known pattern."""
     feat = FEAT.fullmatch(sentence)
-    if feat:
-        feats.append(_entry("feat", re.findall(ITEM, feat["choices"]), links, feat["note"]))
-        return True
+    if not feat:
+        return []
+    if feat["open"]:
+        return [_entry("feat", [], links, feat["open"])]
+    if feat["first"]:
+        entry = _entry("feat", [feat["first"], feat["second"]], links)
+        entry["choices"][1]["note"] = _note(feat["second_note"], links)
+        return [entry]
+    entry = _entry("feat", re.findall(ITEM, feat["choices"]), links, feat["of"] or feat["note"])
+    if any(choice["link"].get("game-obj") != "Feats" for choice in entry["choices"]):
+        return []
+    return [entry]
+
+
+def _read_feat_by_skill(sentence, links, feats):
+    """Add a feat that depends on the skill chosen; False if the sentence grants none."""
     by_skill = FEAT_BY_SKILL.fullmatch(sentence)
     if by_skill:
         pairs = [FEAT_IF_CHOSEN.fullmatch(p) for p in re.split(r",? or ", by_skill["pairs"])]
@@ -445,12 +458,15 @@ def _entry(kind, items, links, note=None):
 
 def _note(note, links):
     note = re.sub(r"\{(\d+)\}", lambda match: links[int(match[1])]["name"], note).strip(" ,;—")
-    return note[1:-1] if re.fullmatch(PARENS, f" {note}") else note
+    return note[1:-1] if is_one_paren_group(note) else note
 
 
 def _resolve(item, links):
     """The name and link behind a link's placeholder, or the plain name of an unlinked item."""
     if not item.startswith("{"):
         return item, None
-    link = links[int(item[1:-1])]
+    number, lore = re.fullmatch(r"\{(\d+)\}( Lore)?", item).groups()
+    link = links[int(number)]
+    if lore:  # the link is to the lore's topic, not to a skill
+        return link["name"] + lore, None
     return link["name"], link

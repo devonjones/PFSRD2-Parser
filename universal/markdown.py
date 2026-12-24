@@ -120,3 +120,9 @@ def markdown_pass(struct, name, path, fxn_valid_tags=None):
                     raise AssertionError()  # For now, I'm unaware of any tags in lists of strings
         elif isinstance(v, str) and k not in NON_PROSE_KEYS:
             struct[k] = _markdown_str(v, struct, name, path, k, fxn_valid_tags)
+
+
+def forbid_labels(struct, name, path, validset):
+    """For markdown_pass's fxn_valid_tags: a bold or a rule outside a license is a missed label."""
+    if "/license" not in path:
+        validset -= {"b", "hr"}

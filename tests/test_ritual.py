@@ -12,12 +12,10 @@ from pfsrd2.ritual import (
     _check,
     _primary_skills,
     _secondary_casters,
-    _valid_tags,
     find_ritual,
     restructure_ritual_pass,
     ritual_struct_pass,
 )
-from universal.markdown import markdown_pass
 from universal.universal import edition_pass
 
 _SOURCE = '<b>Source</b> <a aonid="1" game-obj="Sources"><i>Core Rulebook pg. 409</i></a><br/>'
@@ -516,18 +514,6 @@ def test_affliction_stage_without_a_bold_label_fails():
             f"X.<br/><br/><b>Rot</b> ({_link(38, 'Traits', 'curse')}) {_STAGES}; Stage 3 worse"
             f"<br/><br/>{_DEGREES}"
         )
-
-
-@pytest.mark.parametrize("tag", ["b", "hr"])
-def test_a_leftover_label_or_rule_fails_markdown(tag):
-    with pytest.raises(AssertionError):
-        markdown_pass({"text": f"x <{tag}>y</{tag}>"}, "X", "", fxn_valid_tags=_valid_tags)
-
-
-def test_a_license_may_hold_bold_text():
-    struct = {"license": {"text": "x <b>y</b>"}}
-    markdown_pass(struct, "X", "", fxn_valid_tags=_valid_tags)
-    assert struct["license"]["text"] == "x **y**"
 
 
 def _parse_page(

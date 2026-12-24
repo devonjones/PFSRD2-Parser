@@ -15,6 +15,7 @@ from universal.casting import (
     parse_range,
     split_on_hr,
 )
+from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -101,18 +102,12 @@ def _ritual_struct(filename, options):
     license_pass(struct)
     license_consolidation_pass(struct)
     strip_block_tags(struct, extra_tags=["u"])
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=_valid_tags)
+    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "ritual.schema.json")
     return struct
-
-
-def _valid_tags(struct, name, path, validset):
-    """A bold or a rule left in a ritual's text is a label the parser missed."""
-    if "/license" not in path:
-        validset -= {"b", "hr"}
 
 
 def restructure_ritual_pass(details):

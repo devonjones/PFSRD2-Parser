@@ -207,6 +207,12 @@
     },
     "attribute_boosts": {
       "additionalProperties": false,
+      "not": {
+        "required": [
+          "attributes",
+          "restriction"
+        ]
+      },
       "properties": {
         "attributes": {
           "additionalItems": false,
@@ -221,10 +227,13 @@
               "Charisma"
             ]
           },
+          "minItems": 1,
           "type": "array"
         },
         "free": {
           "description": "How many boosts are free. The GM chooses one of them when there are two or three.",
+          "maximum": 3,
+          "minimum": 0,
           "type": "integer"
         },
         "restriction": {
@@ -282,7 +291,11 @@
           "type": "string"
         },
         "options": {
-          "$ref": "#/definitions/sections"
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/background_option"
+          },
+          "type": "array"
         },
         "prerequisite": {
           "type": "string"
@@ -359,14 +372,31 @@
     },
     "background_feat": {
       "additionalProperties": false,
-      "description": "One feat gained, picked from the choices when there is more than one.",
+      "anyOf": [
+        {
+          "required": [
+            "choices"
+          ]
+        },
+        {
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "description": "A feat gained, picked from the choices when there is more than one. Without choices the page names no feat, and the note holds its wording.",
       "properties": {
         "choices": {
           "additionalItems": false,
           "items": {
             "$ref": "#/definitions/feat_choice"
           },
+          "minItems": 1,
           "type": "array"
+        },
+        "condition": {
+          "description": "When the feat is gained, if not always.",
+          "type": "string"
         },
         "note": {
           "type": "string"
@@ -384,25 +414,71 @@
       },
       "required": [
         "type",
-        "subtype",
-        "choices"
+        "subtype"
+      ],
+      "type": "object"
+    },
+    "background_option": {
+      "additionalProperties": false,
+      "description": "A named option to pick, with any skills and feats it grants.",
+      "properties": {
+        "links": {
+          "$ref": "#/definitions/links"
+        },
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "training": {
+          "$ref": "#/definitions/background_training"
+        },
+        "type": {
+          "enum": [
+            "section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "text"
       ],
       "type": "object"
     },
     "background_skill": {
       "additionalProperties": false,
-      "description": "One skill the character is trained in, picked from the choices when there is more than one.",
+      "anyOf": [
+        {
+          "required": [
+            "choices"
+          ]
+        },
+        {
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "description": "A skill the character is trained in, picked from the choices when there is more than one. Without choices the page names no skill, and the note holds its wording.",
       "properties": {
         "choices": {
           "additionalItems": false,
           "items": {
             "$ref": "#/definitions/skill_choice"
           },
+          "minItems": 1,
           "type": "array"
         },
         "condition": {
           "description": "When the skill is gained, if not always.",
           "type": "string"
+        },
+        "count": {
+          "description": "How many different skills to pick, when more than one.",
+          "minimum": 2,
+          "type": "integer"
         },
         "note": {
           "type": "string"
@@ -420,14 +496,25 @@
       },
       "required": [
         "type",
-        "subtype",
-        "choices"
+        "subtype"
       ],
       "type": "object"
     },
     "background_training": {
       "additionalProperties": false,
-      "description": "The skills and feats the text grants. Absent when the text grants none or words them in a way the parser does not model, so without it, read the text.",
+      "anyOf": [
+        {
+          "required": [
+            "skills"
+          ]
+        },
+        {
+          "required": [
+            "feats"
+          ]
+        }
+      ],
+      "description": "The skills and feats the text grants. Absent when it grants none.",
       "properties": {
         "feats": {
           "additionalItems": false,
