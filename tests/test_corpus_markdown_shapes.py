@@ -89,42 +89,29 @@ def test_an_in_book_page_cite_is_dropped_and_counted(printed, aon):
 
 
 @pytest.mark.parametrize(
-    "printed, aon",
+    "printed, place",
     [
         (
             "tremorsense (imprecise) within their entire bound home",
-            "tremorsense (imprecise; within their entire bound home)",
+            "within their entire bound home",
+        ),
+        # Ovinnik, PZO2107 and PZO12009
+        (
+            "tremorsense (imprecise) within their entire bound granary or storeroom",
+            "within their entire bound granary or storeroom",
         ),
         (
             "tremorsense (imprecise) within their entire bound area (home, granary, bath, and so on)",
-            "tremorsense (imprecise; within their entire bound area [home, granary, bath, and so on])",
-        ),
-        (
-            "tremorsense (imprecise) within their entire bound bath; darkvision",
-            "tremorsense (imprecise; within their entire bound bath); darkvision",
-        ),
-        (
-            "tremorsense (imprecise) within their entire bound home, darkvision",
-            "tremorsense (imprecise; within their entire bound home), darkvision",
+            "within their entire bound area (home, granary, bath, and so on)",
         ),
     ],
 )
-def test_a_bound_printed_outside_the_sense_parens_moves_inside(printed, aon):
-    counts = collections.Counter()
-    assert _printed_to_aon(printed, counts) == aon
-    assert counts["sense-bound-outside-parens"] == 1
-
-
-def test_a_bound_sense_parses_as_aon_does():
-    (sense,) = universal_handle_special_senses(
-        [
-            _printed_to_aon(
-                "tremorsense (imprecise) within their entire bound home", collections.Counter()
-            )
-        ]
-    )
+def test_a_printed_bound_sense_passes_through_and_parses_as_aon_does(printed, place):
+    # print's form (Kikimora, House Spirit Mob, Ovinnik) reaches the parser as is
+    assert _printed_to_aon(printed, collections.Counter()) == printed
+    (sense,) = universal_handle_special_senses([printed])
     assert sense["name"] == "tremorsense"
-    assert [m["name"] for m in sense["modifiers"]] == ["imprecise; within their entire bound home"]
+    assert [m["name"] for m in sense["modifiers"]] == ["imprecise", place]
 
 
 def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():

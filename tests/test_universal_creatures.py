@@ -58,6 +58,61 @@ class TestUniversalHandleSpecialSenses:
         with pytest.raises(AssertionError, match="Bad special sense range"):
             universal_handle_special_senses(["scent (imprecise) 30 yards (humanoids only)"])
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Kikimora, Feybound (print and AoN)
+            "tremorsense (imprecise) within their entire bound home",
+            # Domovoi, Bestiary 3
+            "tremorsense (imprecise, within their entire bound home)",
+            # Domovoi, Monster Core 2
+            "tremorsense (imprecise; within their entire bound home)",
+        ],
+    )
+    def test_a_place_instead_of_a_range_is_a_modifier(self, text):
+        (sense,) = universal_handle_special_senses([text])
+        assert sense["name"] == "tremorsense"
+        assert [m["name"] for m in sense["modifiers"]] == [
+            "imprecise",
+            "within their entire bound home",
+        ]
+        assert "range" not in sense
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "tremorsense) within their entire bound home",
+            # a dropped comma before the next sense
+            "tremorsense (imprecise) within their entire bound home darkvision",
+            "tremorsense (imprecise) within their entire bound home (only) (twice)",
+        ],
+    )
+    def test_a_malformed_place_fails(self, text):
+        with pytest.raises(AssertionError, match="Bad sense place"):
+            universal_handle_special_senses([text])
+
+    def test_a_place_may_name_two_rooms(self):
+        # Ovinnik, Monster Core 2
+        (sense,) = universal_handle_special_senses(
+            ["tremorsense (imprecise; within their entire bound granary or storeroom)"]
+        )
+        assert sense["modifiers"][-1]["name"] == "within their entire bound granary or storeroom"
+
+    def test_an_empty_modifier_fails(self):
+        with pytest.raises(AssertionError, match="Empty sense modifier"):
+            universal_handle_special_senses(["tremorsense (imprecise;)"])
+
+    def test_a_place_may_carry_one_parenthesised_list(self):
+        # House Spirit Mob, PZO12015
+        (sense,) = universal_handle_special_senses(
+            [
+                "tremorsense (imprecise) within their entire bound area (home, granary, bath, and so on)"
+            ]
+        )
+        assert sense["modifiers"][-1]["name"] == (
+            "within their entire bound area (home, granary, bath, and so on)"
+        )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

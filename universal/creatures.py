@@ -344,6 +344,23 @@ def universal_handle_perception(value):
     return perception
 
 
+# The places print uses: home, yard, bath, "granary or storeroom" (Ovinnik,
+# PZO2107 and PZO12009), "area (home, granary, bath, and so on)" (PZO12015).
+_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: or [a-z]+)?(?: \([a-z, ]+\))?")
+
+
+def _split_sense_place(part):
+    """Split a place written after a sense's parentheses, in place of a range:
+    "tremorsense (imprecise) within their entire bound home" (Kikimora,
+    PZO12015). Returns the sense and a list holding the place, or no place."""
+    part, sep, place = part.partition(") within ")
+    if not sep:
+        return part, []
+    place = "within " + place
+    assert "(" in part and _SENSE_PLACE.fullmatch(place), f"Bad sense place: {part}) {place}"
+    return part + ")", [place]
+
+
 def universal_handle_special_senses(parts):
     # Array of:
     # <a aonid="65" game-obj="Spells"><i>detect alignment</i></a> (chaotic only)
@@ -401,13 +418,16 @@ def universal_handle_special_senses(parts):
             "ability_type": "special_sense",
         }
         part = _handle_special_sense_range(part, sense)
+        part, places = _split_sense_place(part)
         if part.find("(") > -1:
             assert part.endswith(")"), part
             parts = [p.strip() for p in part.split("(")]
             assert len(parts) == 2, part
             part = parts.pop(0)
             mods = parts.pop()
-            mparts = [m.strip() for m in mods[0:-1].split(",")]
+            # Monster Core 2 separates them with ";": "(imprecise; within ...)"
+            mparts = [m.strip() for m in re.split("[,;]", mods[0:-1])] + places
+            assert all(mparts), f"Empty sense modifier: {part}"
             modifiers = modifiers_from_string_list(mparts)
             sense["modifiers"] = link_values(modifiers)
         part = _get_link(part)
