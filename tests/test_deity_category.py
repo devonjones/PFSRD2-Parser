@@ -113,7 +113,7 @@ def test_a_page_with_neither_a_description_nor_the_exact_note_fails(run, prose):
     "body, message",
     [
         (_PROSE + _MEMBERS, "Archdevils has text above its source"),
-        ("of the Nine" + _SOURCE + _PROSE + _MEMBERS, "Archdevils has text above its source"),
+        ("Sources vary. " + _SOURCE + _PROSE + _MEMBERS, "Archdevils has text above its source"),
         ("<b>Source</b> Gods<br>" + _PROSE + _MEMBERS, "Archdevils has no source"),
         (_SOURCE + _PROSE, r"Expected one Members heading, got \[\]"),
         (_SOURCE + _MEMBERS * 2, "Expected one Members heading"),
@@ -127,7 +127,7 @@ def test_a_page_with_neither_a_description_nor_the_exact_note_fails(run, prose):
         (_SOURCE + _MEMBERS + ", Mephistopheles", "Text between the links"),
         (_SOURCE + _MEMBERS + "<br>They scheme.", "Text between the links"),
         (_SOURCE + _MEMBERS.replace("Deities", "Domains"), "Not a Deities link"),
-        (_SOURCE + "<b>Domains</b> fire<br>" + _MEMBERS, "'b'"),
+        (_SOURCE + "<b>Domains</b> fire<br>" + _MEMBERS, "unexpected tags: {'b'}"),
         (_SOURCE + "One.<hr>Two." + _MEMBERS, "unexpected tags: {'hr'}"),
     ],
 )
@@ -135,6 +135,23 @@ def test_a_surprise_fails(run, tmp_path, body, message):
     with pytest.raises(AssertionError, match=message):
         run(body)
     assert not (tmp_path / "out").exists()
+
+
+def test_the_source_line_keeps_its_errata(run):
+    errata = '<sup><a href="Sources.aspx?ID=17">2.0</a></sup><br>'
+    (record,) = run(_SOURCE.replace("<br>", errata) + _PROSE + _MEMBERS)
+    (source,) = record["sources"]
+    assert (source["name"], source["page"]) == ("Gods & Magic", 74)
+    assert (source["errata"]["aonid"], source["errata"]["name"]) == (17, "2.0")
+
+
+def test_a_link_to_a_newer_printing_is_followed(run):
+    note = (
+        ' <strong><a href="DeityCategories.aspx?ID=5">There is a more recent version of this '
+        "category. Click here to view.</a></strong><br>"
+    )
+    with pytest.raises(AssertionError, match="DeityCategories.aspx.ID_5.html was not scraped"):
+        run(_SOURCE.replace("<br>", note) + _PROSE + _MEMBERS)
 
 
 def test_another_editions_link_fails(run, tmp_path):

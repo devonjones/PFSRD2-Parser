@@ -6,7 +6,6 @@ from bs4 import BeautifulSoup
 from pfsrd2.license import license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
-from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -24,12 +23,13 @@ from universal.universal import (
 from universal.utils import (
     content_filter,
     get_text,
+    get_unique_tag_set,
     plain_text,
     remove_empty_fields,
 )
 
-# Every tag these pages use; one the parser does not expect could be dropped silently
-_TAGS = {"a", "b", "br", "h3", "i", "sup", "u"}
+# Every tag these pages use below the source; another could be dropped silently
+_TAGS = {"a", "br", "h3", "i", "u"}
 
 find_deity_category = partial(find_section, subtype="deity_category")
 
@@ -54,7 +54,7 @@ def _deity_category_struct(filename, options):
     # These pages never mark their edition, so a book the store lacks fails here
     set_edition_from_db_pass(struct)
     license_pass(struct)
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
+    universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
@@ -67,11 +67,11 @@ def deity_category_struct_pass(struct):
     category = find_deity_category(struct)
     bs = BeautifulSoup(category["name"] + category.pop("text"), "html.parser")
     struct["name"] = category["name"] = extract_title_link(bs, "DeityCategories")
-    unknown = {tag.name for tag in bs.find_all(True)} - _TAGS
-    assert not unknown, f"{struct['name']} has unexpected tags: {unknown}"
-    assert plain_text(str(bs)).startswith("Source"), f"{struct['name']} has text above its source"
+    assert plain_text(str(bs)).startswith("Source "), f"{struct['name']} has text above its source"
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
+    unknown = get_unique_tag_set(str(bs)) - _TAGS
+    assert not unknown, f"{struct['name']} has unexpected tags: {unknown}"
     category["members"] = _extract_members(bs)
     category["text"] = _description(bs)
     extract_field_links(category, "text")
