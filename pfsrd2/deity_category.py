@@ -74,7 +74,7 @@ def deity_category_struct_pass(struct):
 def _extract_members(bs):
     """The deities under the page's one heading, which ends it."""
     headings = bs.find_all(re.compile(r"h\d"))
-    names = [get_text(heading).strip() for heading in headings]
+    names = [get_text(heading) for heading in headings]
     assert names == ["Members"], f"Expected one Members heading, got {names}"
     members = "".join(str(node.extract()) for node in list(headings[0].next_siblings))
     headings[0].decompose()
