@@ -81,6 +81,7 @@ from universal.universal import (
 )
 from universal.utils import (
     clear_garbage,
+    dos_filter,
     extract_modifier,
     extract_pfs_availability,
     extract_pfs_note,
@@ -134,16 +135,7 @@ def _current_markup_filter(soup, main):
             tag.decompose()
     for tag in main.select("span.monster-page, span.hide-on-print, div.monster-family"):
         tag.unwrap()
-    # A snapshot page writes each degree of success as "<br> <b>Success</b> text".
-    for entry in main.select("div.dos > div.dos-entry"):
-        name = entry.find("span", class_="dos-name", recursive=False)
-        name.name = "b"
-        del name["class"]
-        name.insert_after(" ")
-        entry.insert(0, soup.new_tag("br"))
-        entry.unwrap()
-    for dos in main.select("div.dos"):
-        dos.unwrap()
+    dos_filter(soup, main)
     # A snapshot page writes "HP 350, regeneration 40 (deactivated by fire)".
     for bold in main.find_all("b", string="Regeneration"):
         if isinstance(bold.previous_sibling, NavigableString) and bold.previous_sibling.endswith(

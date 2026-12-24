@@ -271,6 +271,20 @@ def content_filter(soup, hr_recursive=True):
             break
 
 
+def dos_filter(soup, main):
+    """Rewrite AoN's current div.dos degrees of success as the snapshot's
+    "<br> <b>Success</b> text", the form extract_result_blocks reads."""
+    for entry in main.select("div.dos > div.dos-entry"):
+        name = entry.find("span", class_="dos-name", recursive=False)
+        name.name = "b"
+        del name["class"]
+        name.insert_after(" ")
+        entry.insert(0, soup.new_tag("br"))
+        entry.unwrap()
+    for dos in main.select("div.dos"):
+        dos.unwrap()
+
+
 def is_empty(value):
     """Check if a value is empty (None, blank string, empty list/dict).
 
