@@ -592,10 +592,10 @@ def normalize_pfs_to_object(struct):
         }
 
 
-def _collect_pfs_note_text(u_tag):
+def _collect_pfs_note_text(u_tag, stop_at_br=False):
     """Traverse siblings after a PFS Note <u> wrapper to collect note text.
 
-    Stops at <br><br>, <hr>, or next <b> tag.
+    Stops at <br><br>, <hr>, or next <b> tag, and with stop_at_br at the first <br>.
 
     Returns:
         Tuple of (note_text, elements_to_remove) where note_text is the
@@ -612,9 +612,10 @@ def _collect_pfs_note_text(u_tag):
             break
         if isinstance(current, Tag) and current.name == "br":
             next_sib = current.next_sibling
-            if isinstance(next_sib, Tag) and next_sib.name in ("br", "hr"):
+            doubled = isinstance(next_sib, Tag) and next_sib.name in ("br", "hr")
+            if doubled or stop_at_br:
                 elements_to_remove.append(current)
-                if next_sib.name == "br":
+                if doubled and next_sib.name == "br":
                     elements_to_remove.append(next_sib)
                 break
             elements_to_remove.append(current)
@@ -636,7 +637,7 @@ def _collect_pfs_note_text(u_tag):
     return note_text, elements_to_remove
 
 
-def extract_pfs_note(bs, struct):
+def extract_pfs_note(bs, struct, stop_at_br=False):
     """Extract PFS Note from HTML and convert pfs field to structured object.
 
     PFS Notes appear as: <u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> note text<br>
@@ -662,7 +663,7 @@ def extract_pfs_note(bs, struct):
         "Expected structure: <u><a><b><i>PFS Note</i></b></a></u>"
     )
 
-    note_text, elements_to_remove = _collect_pfs_note_text(u_tag)
+    note_text, elements_to_remove = _collect_pfs_note_text(u_tag, stop_at_br)
 
     for elem in elements_to_remove:
         if isinstance(elem, Tag):
@@ -699,15 +700,16 @@ def pfs_icon_filter(found):
     return read_icon
 
 
-def pfs_pass(struct, section, found):
+def pfs_pass(struct, section, found, stop_at_br=False):
     """Set struct["pfs"] from pfs_icon_filter's result and the PFS Note in section["text"].
 
-    A page with no icon says "Not listed": we do not know its status.
+    A page with no icon says "Not listed": we do not know its status. stop_at_br is
+    for pages that print the note on one line, with the text straight after it.
     """
     (availability,) = found
     struct["pfs"] = availability or "Not listed"
     bs = BeautifulSoup(section["text"], "html.parser")
-    extract_pfs_note(bs, struct)
+    extract_pfs_note(bs, struct, stop_at_br)
     section["text"] = str(bs)
     normalize_pfs_to_object(struct)
 

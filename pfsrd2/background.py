@@ -6,7 +6,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
-from universal.action_block import called_ability, extract_called_actions
+from universal.action_block import extract_called_actions, take_called_ability
 from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
@@ -31,7 +31,6 @@ from universal.utils import (
     extract_named_items,
     get_text,
     is_one_paren_group,
-    nodes_after,
     pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
@@ -232,13 +231,10 @@ def background_struct_pass(struct):
 def _extract_abilities(bs):
     """Abilities in the text: a bold name, then a bold field label."""
     names = [bold for bold in bs.find_all("b") if _names_an_ability(bold)]
-    abilities = []
-    for bold in names:
-        nodes = nodes_after(bold, stop=lambda label: any(label is name for name in names))
-        html = "".join(str(node.extract()) for node in nodes)
-        abilities.append(called_ability(get_text(bold).strip(), trim_breaks(html)))
-        bold.decompose()
-    return abilities
+    return [
+        take_called_ability(bold, stop=lambda label: any(label is name for name in names))
+        for bold in names
+    ]
 
 
 def _names_an_ability(bold):

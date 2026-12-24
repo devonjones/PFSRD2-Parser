@@ -30,6 +30,7 @@ MAPPINGS=(
 	"domain|domains"
 	"equipment|armor,equipment,shields,siege_weapons,vehicles,weapons"
 	"feat|feats"
+	"heritage|heritages"
 	"language|languages"
 	"monster_ability|monster_abilities"
 	"plane|planes"

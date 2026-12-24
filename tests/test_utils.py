@@ -299,6 +299,26 @@ class TestPfsPass:
         assert section["text"].startswith("Body.")
         assert "PFS" not in section["text"]
 
+    def test_a_note_on_one_line_leaves_the_text_after_it(self):
+        note = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.'
+        section, struct = {"text": f"{note}<br/>Body.<br/>More."}, {}
+        pfs_pass(struct, section, [None], stop_at_br=True)
+        assert struct["pfs"]["note"] == "Ask first."
+        assert section["text"] == "Body.<br/>More."
+
+    @pytest.mark.parametrize("stop_at_br", [True, False])
+    def test_a_rule_after_a_note_stays(self, stop_at_br):
+        note = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.'
+        section, struct = {"text": f"{note}<br/><hr/>Body."}, {}
+        pfs_pass(struct, section, [None], stop_at_br=stop_at_br)
+        assert (struct["pfs"]["note"], section["text"]) == ("Ask first.", "<hr/>Body.")
+
+    def test_a_note_on_the_last_line(self):
+        note = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u> Ask first.'
+        section, struct = {"text": f"{note}<br/>"}, {}
+        pfs_pass(struct, section, [None], stop_at_br=True)
+        assert (struct["pfs"]["note"], section["text"]) == ("Ask first.", "")
+
     def test_no_icon_is_not_listed(self):
         struct = {}
         pfs_pass(struct, {"text": "Body."}, [None])

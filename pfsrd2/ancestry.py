@@ -3,11 +3,17 @@ import sys
 
 from bs4 import BeautifulSoup
 
+from pfsrd2.ancestry_lore import (
+    credited_sources,
+    read_introduction,
+    read_lore,
+    start_ancestry,
+)
 from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
-from universal.action_block import called_ability, extract_called_actions
+from universal.action_block import extract_called_actions, take_called_ability
 from universal.markdown import forbid_labels
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
@@ -15,41 +21,29 @@ from universal.universal import (
     aon_pass,
     build_object,
     edition_pass,
-    extract_bold_fields,
     extract_field_links,
-    extract_images,
     extract_link_list,
     extract_members,
-    extract_sources_from_bs,
-    extract_span_traits,
-    extract_title_link,
     game_id_pass,
     get_links,
     handle_alternate_link,
     image_clearance_pass,
     parse_universal,
-    test_key_is_value,
-    walk,
 )
 from universal.utils import (
     bold_cells_to_headers,
     content_filter,
-    extract_named_items,
     get_text,
-    nodes_after,
     pfs_icon_filter,
     pfs_pass,
     plain_text,
     remove_empty_fields,
     strip_block_tags,
-    trim_breaks,
 )
 
 ATTRIBUTES = {"Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"}
 SIZE = "Tiny|Small|Medium|Large"
 SENSES = {"Darkvision", "Low-Light Vision"}
-LISTS = {"You Might...": "you_might", "Others Probably...": "others_probably"}
-CREED_LABELS = {"Popular Edicts": "edicts", "Popular Anathema": "anathema"}
 SIZES = re.compile(rf"(?P<note>[^:]+: )?(?P<sizes>(?:{SIZE})(?:(?:, or |, | or )(?:{SIZE}))*)")
 HIT_POINTS_FOR_SIZE = rf"(\d+) HP if you're ((?:{SIZE})(?: or (?:{SIZE}))?)"
 HIT_POINTS_BY_SIZE = re.compile(
@@ -65,8 +59,8 @@ MORE_LANGUAGES = re.compile(
 )
 UNLINKED_LANGUAGES = {"Tang"}  # AoN has no page for it
 UNLISTED_LANGUAGES = {"the list of common languages", "any Common language"}
-# Pages of lore and no statistics: versatile heritages, Half-Elf and Half-Orc. They belong
-# with the Heritages records (PFSRD2-Parser-8hva).
+# Pages of lore and no statistics: versatile heritages, Half-Elf and Half-Orc.
+# pfsrd2/heritage.py reads them into the heritage records.
 LORE_PAGES = {
     7,
     8,
@@ -106,7 +100,7 @@ def _ancestry_struct(filename, options):
     alternate_link = handle_alternate_link(details)
     assert len(details) == 2, f"Expected the lore and the mechanics, got {len(details)} sections"
     lore, mechanics = details
-    struct = {"type": "ancestry", "ancestry": _start_ancestry(lore)}
+    struct = {"type": "ancestry", "ancestry": start_ancestry(lore)}
     ancestry = struct["ancestry"]
     if alternate_link:
         struct["alternate_link"] = alternate_link
@@ -114,12 +108,12 @@ def _ancestry_struct(filename, options):
     # source record is legacy, so the page decides, as it does for that book's feats.
     struct["edition"] = edition_pass(lore["sections"])
     pfs_pass(struct, ancestry, pfs_found)
-    _read_introduction(struct)
-    _read_lore(ancestry, lore["sections"])
+    read_introduction(struct)
+    read_lore(ancestry, lore["sections"])
     _read_mechanics(ancestry, mechanics)
     aon_pass(struct, filename.split("/")[-1])
     game_id_pass(struct)
-    books = licensed_books(struct["sources"], _credited_sources(ancestry))
+    books = licensed_books(struct["sources"], credited_sources(ancestry))
     trait_db_pass(struct)
     image_clearance_pass(struct, "ancestry")
     license_pass(struct, books)
@@ -131,98 +125,6 @@ def _ancestry_struct(filename, options):
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "ancestry.schema.json")
     return struct
-
-
-def _start_ancestry(lore):
-    """The object, holding the title and the introduction, which a Legacy Content heading splits."""
-    text = lore["name"] + lore["text"]
-    if lore["sections"][0]["name"] == "Legacy Content":
-        text += lore["sections"][0].pop("text")
-    return {"type": "stat_block_section", "subtype": "ancestry", "text": text}
-
-
-def _credited_sources(ancestry):
-    """The books that passages and actions on the page name as their own source."""
-    sources = []
-    for kind in ("section", "stat_block_section"):
-        walk(
-            ancestry,
-            test_key_is_value("type", kind),
-            lambda o, _: sources.extend(o.get("sources") or []),
-        )
-    return sources
-
-
-def _read_introduction(struct):
-    ancestry = struct["ancestry"]
-    bs = BeautifulSoup(ancestry.pop("text"), "html.parser")
-    struct["name"] = ancestry["name"] = extract_title_link(bs, "Ancestries")
-    ancestry["images"] = extract_images(ancestry["name"], bs, "Ancestries")
-    extract_span_traits(ancestry, bs)
-    struct["sources"] = extract_sources_from_bs(bs)
-    assert struct["sources"], f"{struct['name']} has no source"
-    summary = bs.find(True)
-    while summary.name == "br":
-        summary = summary.find_next_sibling()
-    before = "".join(str(node) for node in summary.previous_siblings)
-    assert summary.name == "i" and not plain_text(before), f"No summary: {summary}"
-    ancestry["summary"] = summary.extract().decode_contents()
-    ancestry["text"] = trim_breaks(str(bs))
-    for key in ("summary", "text"):
-        extract_field_links(ancestry, key)
-
-
-def _read_lore(ancestry, sections):
-    ancestry["sections"] = []
-    for section in sections:
-        name = section["name"]
-        if name == "Legacy Content":
-            assert not section.get("text") and not section["sections"], "Text under Legacy Content"
-        elif name in LISTS:
-            assert not section["sections"], f"A heading inside {name}"
-            assert LISTS[name] not in ancestry, f"Two {name} headings"
-            ancestry[LISTS[name]] = _list_items(ancestry, section["text"])
-        else:
-            ancestry["sections"].append(_lore_section(ancestry, section))
-
-
-def _list_items(ancestry, html):
-    bs = BeautifulSoup(html, "html.parser")
-    ancestry.setdefault("links", []).extend(get_links(bs, unwrap=True))
-    items = [item.extract().decode_contents().strip() for item in bs.find_all("li")]
-    assert items and not get_text(bs).strip(), f"Text beside the list: {html}"
-    return items
-
-
-def _lore_section(ancestry, section):
-    bs = BeautifulSoup(section.get("text", ""), "html.parser")
-    read = {"type": "section", "name": section["name"], "sources": extract_sources_from_bs(bs)}
-    creed = {}
-    extract_bold_fields(creed, bs, CREED_LABELS, decompose=True, stop_at_br=True)
-    for label, key in CREED_LABELS.items():
-        value = creed.get(label.lower().replace(" ", "_"))
-        if value:
-            assert key not in ancestry, f"{label} is printed twice"
-            ancestry[key] = value
-    entries = [_entry(name, text) for name, text in extract_named_items(bs, _opens_a_line)]
-    read["text"] = trim_breaks(str(bs))
-    extract_field_links(read, "text")
-    read["sections"] = entries + [_lore_section(ancestry, sub) for sub in section["sections"]]
-    assert read["text"] or read["sections"], f"Nothing under {section['name']}"
-    return read
-
-
-def _opens_a_line(bold):
-    return bold.previous_sibling is None or bold.previous_sibling.name == "br"
-
-
-def _entry(name, text):
-    """A named entry. A name with no colon after it is the first words of its sentence."""
-    text = text.strip()
-    text = text[1:].strip() if text.startswith(":") else f"{name} {text}"
-    entry = {"type": "section", "name": name, "text": trim_breaks(text)}
-    extract_field_links(entry, "text")
-    return entry
 
 
 def _read_mechanics(ancestry, mechanics):
@@ -384,9 +286,7 @@ def _extract_afflictions(bs):
     afflictions = []
     for label in bs.find_all("b", string="Saving Throw"):
         bold = label.find_previous_sibling("b")
-        html = "".join(str(node.extract()) for node in nodes_after(bold, stop=lambda _: False))
-        afflictions.append(called_ability(get_text(bold).strip(), trim_breaks(html)))
-        bold.decompose()
+        afflictions.append(take_called_ability(bold, stop=lambda _: False))
     return afflictions
 
 

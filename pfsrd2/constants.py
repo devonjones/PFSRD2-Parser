@@ -4,6 +4,7 @@ IMAGE_FOLDERS = {
     "creature": ("Monsters", "NPCs"),
     "deity": ("Deities",),
     "equipment": ("Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"),
+    "heritage": ("Ancestries",),
     "monster_family": ("Monsters",),
 }
 
