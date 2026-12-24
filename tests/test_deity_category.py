@@ -188,6 +188,7 @@ def _change_member(record, **change):
         lambda r: _change_member(r, **{"game-obj": "Domains"}),
         lambda r: _change_member(r, **{"game-obj": None}),
         lambda r: _change_member(r, aonid=None),
+        lambda r: _change_member(r, domain="x"),
         lambda r: r.update(type="deity"),
         lambda r: r.update({"game-obj": "Deities"}),
         lambda r: r.update(edition="remaster"),
@@ -216,3 +217,22 @@ def test_every_field_but_the_description_is_required(run):
                 with pytest.raises(jsonschema.ValidationError, match=f"'{key}' is a required"):
                     jsonschema.validate(record, schema)
             part[key] = value
+
+
+def test_every_field_has_a_type(run):
+    (record,) = run(_SOURCE + _PROSE + _MEMBERS)
+    schema = get_schema("deity_category.schema.json")
+    category = record["deity_category"]
+    for part in (record, category, category["members"][0]):
+        for key, value in list(part.items()):
+            part[key] = None
+            with pytest.raises(jsonschema.ValidationError):
+                jsonschema.validate(record, schema)
+            part[key] = value
+
+
+def test_the_schema_takes_both_editions(run):
+    (record,) = run(_SOURCE + _PROSE + _MEMBERS)
+    for edition in ("legacy", "remastered"):
+        record["edition"] = edition
+        jsonschema.validate(record, get_schema("deity_category.schema.json"))
