@@ -551,6 +551,7 @@ def _parse_page(
 
     monkeypatch.setattr(ritual_module, "set_edition_from_db_pass", confirm_edition)
     monkeypatch.setattr(ritual_module, "trait_db_pass", add_traits)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license",
         lambda sources, _: {"name": "OGL", "sections": [{"name": s["name"]} for s in sources]},
