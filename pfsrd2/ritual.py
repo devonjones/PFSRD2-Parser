@@ -19,6 +19,7 @@ from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
     DEGREE_FIELDS,
+    RESULT_LABELS,
     aon_pass,
     build_object,
     edition_pass,
@@ -281,9 +282,17 @@ def _extract_heightened(ritual, text):
     extract_heightened(ritual, text)
     for entry in ritual["heightened"]:
         bs = BeautifulSoup(entry["text"], "html.parser")
-        extract_result_blocks(entry, bs, owner_name=ritual["name"])
+        _extract_degrees(entry, bs, ritual["name"])
         entry["text"] = trim_breaks(str(bs))
         _extract_links(entry)
+
+
+def _extract_degrees(section, bs, name):
+    labels = [get_text(bold).strip() for bold in bs.find_all("b")]
+    labels = [label for label in labels if label in RESULT_LABELS]
+    extract_result_blocks(section, bs, owner_name=name)
+    degrees = [section[key] for key in DEGREE_FIELDS if key in section]
+    assert len(degrees) == len(labels) and all(degrees), f"{name}: bad degrees: {labels}"
 
 
 def _extract_links(section):
@@ -296,7 +305,7 @@ def _extract_body(ritual, bs):
     sections = _extract_tables(bs)
     _extract_affliction(ritual, bs)
     sections += _extract_choices(bs)
-    extract_result_blocks(ritual, bs)
+    _extract_degrees(ritual, bs, ritual["name"])
     if sections:
         ritual["sections"] = sections
     unknown = bs.find(["b", "h2", "h3", "table"])

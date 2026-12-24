@@ -90,7 +90,7 @@ def test_minor_words_in_the_name_are_lowercase():
     assert struct["name"] == "Band of Heroes"
 
 
-@pytest.mark.parametrize("badge", ["Spell 2", "Ritual", ""])
+@pytest.mark.parametrize("badge", ["Spell 2", "Ritual", "", "Ritual 2 (rare)"])
 def test_unknown_rank_fails(badge):
     details = {"name": "X", "subname": badge, "type": "section", "sections": []}
     details["text"] = f"{_SOURCE}{_STATS}<hr/>You act."
@@ -238,7 +238,7 @@ def test_primary_skill_link_and_whitespace():
     assert _primary_skills(check)[0]["link"]["aonid"] == 2
 
 
-@pytest.mark.parametrize("text", ["two", "2 must share your religion", "2; must share", "up to"])
+@pytest.mark.parametrize("text", ["two", "2 or more of your religion", "2; must share", "up to"])
 def test_unknown_secondary_casters_fail(text):
     with pytest.raises(AssertionError, match="Unknown secondary casters"):
         _secondary_casters(text)
@@ -280,6 +280,11 @@ _STAGE = "<b>Stage 1</b> sick"
         ("X.<h2>T</h2>Y.", "unparsed: <h2>"),
         ("X.<h3>T</h3>Y.", "unparsed: <h3>"),
         ("X.<br/><b>Add</b><br/>a hill", "A choice with no text: Add"),
+        ("X.<br/><b>Add</b> <br/>a hill", "A choice with no text: Add"),
+        ("X.<br/><b>Additional Cost</b> a hill", "unparsed: <b>Additional Cost"),
+        ("X.<br/><b>Success</b> One.<br/><b>Success</b> Two.", r"bad degrees: \['Success'"),
+        ("X.<br/><b>Success</b> One.<br/><b>Failure</b>", "bad degrees"),
+        ("X.<hr/><b>Heightened (6th)</b> <b>Success</b> A.<br/><b>Success</b> B.", "bad degrees"),
         ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the choice Key"),
         (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),
         (f"X.<br/>Lost <b>Rot</b> ({_CURSE}) {_STAGE}", "has no traits"),
@@ -387,6 +392,15 @@ def test_choices_in_lists():
     assert ritual["text"] == "Choose. Then act."
 
 
+def test_whitespace_around_labels():
+    _, ritual = _parse(
+        f"Pick.<h2> Costs\n</h2>{_TABLE}<ul>\n<li>\n<b> Key\n</b> A key.</li>\n</ul><br/><br/>\n"
+        f"<b>Rot</b> ({_CURSE}) {_STAGES}<br/><br/><b>\nSuccess </b> Good."
+    )
+    assert [section["name"] for section in ritual["sections"]] == ["Costs", "Key"]
+    assert (ritual["text"], ritual["success"]) == ("Pick.", "Good.")
+
+
 def test_a_list_keeps_the_items_without_labels():
     _, ritual = _parse(f"Pick.<ul><li><b>Key</b> A key.</li><li>Nothing.</li></ul>{_DEGREES}")
     assert ritual["text"] == "Pick.<ul><li>Nothing.</li></ul>"
@@ -480,7 +494,7 @@ def test_affliction_with_two_traits():
 
 def test_affliction_without_a_name_takes_the_rituals():
     _, ritual = _parse(
-        "Drink.<br/><br/><b>Saving Throw</b> DC 43 Fortitude; <b>Maximum Duration</b> 5 days; "
+        "Drink.<br/><br/>\n<b>Saving Throw</b> DC 43 Fortitude; <b>Maximum Duration</b> 5 days; "
         f"{_STAGES}<br/><br/>{_DEGREES}"
     )
     affliction = ritual["affliction"]
