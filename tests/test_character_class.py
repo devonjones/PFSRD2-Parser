@@ -331,7 +331,7 @@ def test_only_an_exploration_activity_has_no_action_icon(run):
     traits = '<span class="trait"><a href="/Traits.aspx?ID=66">Exploration</a></span>'
     (action,) = _feature(run, _box("", traits=traits))["abilities"]
     assert action["name"] == "Sting" and "action_type" not in action
-    linked = _box("", '<hr />Go on an <a href="Traits.aspx?ID=66">Exploration</a>.')
+    linked = _box("", '<hr />Go on an <span><a href="Traits.aspx?ID=66">Exploration</a></span>.')
     with pytest.raises(AssertionError, match="Sting: heading"):
         _feature(run, linked)
 
@@ -367,7 +367,7 @@ def test_a_list_with_no_names_and_a_bold_term_stay_in_the_text(run):
     assert feature["text"] == "Mix. Roll an impulse attack roll.\n* A critical blast hits."
 
 
-@pytest.mark.parametrize("before", ["<br />", "<ul><li>Stir.</li></ul>"])
+@pytest.mark.parametrize("before", ["<br />", "<br /> ", "<ul><li>Stir.</li></ul>"])
 @pytest.mark.parametrize("name", ["Bomber", "Imp"])
 def test_a_bold_after_a_break_or_a_list_is_a_name(run, before, name):
     feature = _feature(run, f"{before}<b>{name}</b> You throw.")
@@ -379,9 +379,12 @@ def test_a_bold_term_under_a_subheading_is_a_name(run):
     assert _shape(feature)[2] == [("Field", None, [("Bomber", "You throw.", [])])]
 
 
-def test_any_other_bold_in_a_sentence_fails(run):
-    with pytest.raises(AssertionError, match="{'b'}"):
-        _feature(run, "Roll a <b>die</b>.")
+@pytest.mark.parametrize(
+    "html", ["Roll a <b>die</b>.", "<table><tr><td>x</td></tr></table><b>Bomber</b> Hi."]
+)
+def test_any_other_bold_in_a_sentence_fails(run, html):
+    with pytest.raises(AssertionError, match="'b'"):
+        _feature(run, html)
 
 
 _ITEM = (

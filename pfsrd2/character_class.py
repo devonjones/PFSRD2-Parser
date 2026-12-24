@@ -206,7 +206,7 @@ def _read_tables(page, html):
     """The features gained at each level, and the spell slots of a spellcaster."""
     bs = BeautifulSoup(html, "html.parser")
     tables = [table.extract() for table in bs.find_all("table")]
-    text = trim_breaks(str(bs))
+    text = str(bs)
     levels = _read_rows(tables.pop(0), ["Your Level", "Class Features"])
     page["advancement"] = {
         "type": "stat_block_section",
@@ -307,7 +307,8 @@ def _read_entries(section):
     if bs.find("b", string="Usage"):
         _read_item(section, bs)
     for bold in bs.find_all("b", string=list(TERMS)):
-        if not opens_a_line(bold):
+        before = bold.previous_sibling
+        if isinstance(before, str) and before.strip():
             bold.unwrap()
     section["sections"] = []
     for bold in bs.find_all("b"):
