@@ -28,6 +28,7 @@ MAPPINGS=(
 	"equipment|armor,equipment,shields,siege_weapons,vehicles,weapons"
 	"feat|feats"
 	"monster_ability|monster_abilities"
+	"ritual|rituals"
 	"skill|skills"
 	"source|sources"
 	"spell|spells"

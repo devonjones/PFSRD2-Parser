@@ -258,7 +258,7 @@ def affliction_extract_pass(struct):
     # but a Stage bold nested inside an inline tag is not a sibling — the
     # whole tag is swallowed into the preceding field and the stage is gone.
     # No page publishes that shape today; the order is what keeps it that way.
-    _extract_stages(affliction, bs)
+    extract_stages(affliction, bs)
     _extract_escalations(affliction, bs, affliction["affliction_type"])
     # stop_at_br: a field's value never spans a break in this source, so
     # without it the last field in a block — Usage on a curse with no stages —
@@ -270,7 +270,7 @@ def affliction_extract_pass(struct):
     links = get_links(bs, unwrap=True)
     if links:
         affliction.setdefault("links", []).extend(links)
-    _structure_fields(affliction)
+    structure_fields(affliction)
     _extract_description(affliction, bs)
 
 
@@ -332,7 +332,7 @@ def _block_links(value):
     return get_links(BeautifulSoup(value, "html.parser"), unwrap=True)
 
 
-def _extract_stages(affliction, bs):
+def extract_stages(affliction, bs):
     """Stage 1..N, in published order, with the trailing duration split out."""
     stages = []
     for match, value in _labelled_blocks(bs, _STAGE):
@@ -348,6 +348,9 @@ def _extract_stages(affliction, bs):
             f"Stage {match.group(1)} of {affliction.get('name')!r} has no effect text — "
             "the stage was published but not understood"
         )
+        assert not re.search(
+            r"; Stage \d", plain
+        ), f"{affliction.get('name')!r}: the label of a later stage is not bold: {plain!r}"
         stage["effect"] = plain
         links = _block_links(value)
         if links:
@@ -418,7 +421,7 @@ def _assert_no_unknown_labels(affliction, published, subtype):
         )
 
 
-def _structure_fields(affliction):
+def structure_fields(affliction):
     """Turn the extracted strings into the structures the schema expects."""
     raw = affliction.get("saving_throw")
     if raw:

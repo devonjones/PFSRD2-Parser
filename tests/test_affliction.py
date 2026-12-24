@@ -15,11 +15,11 @@ from pfsrd2.affliction import (
     FIELD_LABELS,
     _assert_no_unknown_labels,
     _extract_escalations,
-    _extract_stages,
-    _structure_fields,
     affliction_extract_pass,
+    extract_stages,
     find_affliction,
     restructure_affliction_pass,
+    structure_fields,
 )
 from universal.universal import edition_pass
 
@@ -30,7 +30,7 @@ def _soup(html):
 
 def _stages(html, name="Test Affliction"):
     affliction = {"name": name}
-    _extract_stages(affliction, _soup(html))
+    extract_stages(affliction, _soup(html))
     return affliction.get("stages", [])
 
 
@@ -183,14 +183,14 @@ class TestEscalations:
 class TestSavingThrow:
     def test_a_numeric_dc_is_structured(self):
         affliction = {"saving_throw": "DC 22 Fortitude"}
-        _structure_fields(affliction)
+        structure_fields(affliction)
         assert affliction["saving_throw"]["dc"] == 22
 
     def test_prose_mentioning_dc_without_a_number_is_not_treated_as_a_dc(self):
         # "with a high spell DC for a monster of its level" contains "DC" but
         # publishes no number; parsing it as one crashes on a broken DC.
         affliction = {"saving_throw": "Will save, with a high spell DC for a monster of its level"}
-        _structure_fields(affliction)
+        structure_fields(affliction)
         save = affliction["saving_throw"]
         assert "dc" not in save
         assert save["save_type"] == "Will"
@@ -198,12 +198,12 @@ class TestSavingThrow:
 
     def test_a_bare_save_name_keeps_its_type(self):
         affliction = {"saving_throw": "Fortitude; creatures with addictive exhaustion can't"}
-        _structure_fields(affliction)
+        structure_fields(affliction)
         assert affliction["saving_throw"]["save_type"] == "Fort"
 
     def test_trailing_separators_are_stripped_from_text_fields(self):
         affliction = {"effect": "you are cursed ;"}
-        _structure_fields(affliction)
+        structure_fields(affliction)
         assert affliction["effect"] == "you are cursed"
 
 
