@@ -12,7 +12,7 @@ import sys
 import jsonschema
 import pytest
 
-from pfsrd2.corpus_creatures import book_meta, convert_book
+from pfsrd2.corpus_creatures import book_meta, convert_book, printed_orc
 from pfsrd2.corpus_markdown import copyright_entries
 from pfsrd2.license import (
     POR_SECTION,
@@ -104,13 +104,18 @@ _MD = (
 )
 
 
-def _tsv(edition="legacy", release_date="2019-08-01", aon_source="not in pfsrd2-data sources"):
+def _tsv(
+    edition="legacy",
+    release_date="2019-08-01",
+    aon_source="not in pfsrd2-data sources",
+    aon_edition="",
+):
     return (
         "code\tbook_edition\tprinting\tprinting_evidence\tpdf_created\tpdf_modified\t"
         "source_file\taon_source\taon_edition\taon_errata\tedition_match\tpdf_vs_aon_errata\t"
         "release_date\trelease_date_evidence\n"
         f"PZOPFS9999\t{edition}\tunknown\tx\t\t\tx\t{aon_source}"
-        f"\t\t\t\t\t{release_date}\tx\n"
+        f"\t{aon_edition}\t\t\t\t{release_date}\tx\n"
     )
 
 
@@ -389,3 +394,53 @@ def test_a_book_not_on_aon_resolves_a_reference_that_cites_itself(tmp_path, monk
     )
 
     assert failures == [] and counts["reference-plain"] == 1  # resolved, not skipped
+
+
+@pytest.mark.parametrize(
+    "edition, aon_edition, orc",
+    [
+        ("remastered", "legacy", True),  # Dark Archive Remastered (qnmf)
+        ("legacy", "legacy", None),
+        ("remastered", "remastered", None),
+        ("legacy", "remastered", None),
+    ],
+)
+def test_only_a_remastered_printing_of_a_legacy_aon_book_overrides_its_license(
+    tmp_path, edition, aon_edition, orc
+):
+    data = tmp_path / "data"
+    (data / "sources").mkdir(parents=True)
+    (data / "sources" / "invented.json").write_text('{"name": "Invented", "aonid": 1}')
+    corpus = _corpus(tmp_path, edition=edition, aon_source="invented", aon_edition=aon_edition)
+    assert book_meta("PZOPFS9999", corpus, str(data))["orc"] is orc
+
+
+@pytest.mark.parametrize("orc", [True, False])
+def test_an_orc_override_beats_the_sources_store(monkeypatch, orc):
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: not orc)
+    struct = {"edition": "remastered", "sources": [{"name": "Dark Archive"}]}
+    license_pass(struct, orc=orc)
+    assert (struct["license"]["license"] == "Open RPG Creative license") is orc
+
+
+@pytest.mark.parametrize(
+    "md, ok",
+    [
+        ("text\n### ORC Notice\nThis product is licensed under the ORC License.\n", True),
+        ("text\n## ORC Notice\n", True),
+        ("**ORC Notice** This product is licensed under the ORC License.\n", False),
+        ("This book has no ORC Notice heading.\n", False),
+        ("text\n### ORC Notice Ltd\n", False),
+    ],
+)
+def test_only_a_printed_orc_notice_heading_licenses_a_book_orc(md, ok):
+    # qnmf option B: the heading, not a mention of ORC anywhere in the book
+    if ok:
+        assert printed_orc("PZO99999", md, True) is True
+    else:
+        with pytest.raises(AssertionError, match="PZO99999: .* prints no license"):
+            printed_orc("PZO99999", md, True)
+
+
+def test_a_book_with_no_override_needs_no_notice():
+    assert printed_orc("PZO99999", "no license here\n", None) is None

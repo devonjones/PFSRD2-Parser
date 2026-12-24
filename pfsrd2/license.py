@@ -155,13 +155,16 @@ def ogl_source_license(source, fallback=None):
     return license
 
 
-def license_pass(struct, sources=None, fallback=None):
+def license_pass(struct, sources=None, fallback=None, orc=None):
     """The license for struct's sources, or for the given books when content
     printed in other books (a feat's called actions) shares struct's page.
-    `fallback` is get_ogl_license's: a book's printed section 15 entries."""
+    `fallback` is get_ogl_license's: a book's printed section 15 entries.
+    `orc` overrides the sources store: a remastered printing that AoN carries
+    as its legacy source record (qnmf)."""
     if sources is None:
         sources = struct["sources"]
-    orc = book_is_orc(sources)
+    if orc is None:
+        orc = book_is_orc(sources)
     if orc is None:
         orc = struct.get("edition") == "remastered"
     if orc:

@@ -81,6 +81,7 @@ _TSV = (
     "source_file\taon_source\taon_edition\taon_errata\tedition_match\tpdf_vs_aon_errata\n"
     "PZO99999\tlegacy\tFirst printing\tx\tx\tx\tx\tbestiary\tlegacy\tx\tyes\tx\n"
     "PZO99998\tremastered\tFirst printing\tx\tx\tx\tx\tgm_core\tremastered\tx\tyes\tx\n"
+    "PZO99997\tremastered\tFirst printing\tx\tx\tx\tx\tdark_archive\tlegacy\tx\tNO\tx\n"
 )
 
 
@@ -597,3 +598,14 @@ def test_the_bin_script_keeps_a_partly_failed_books_rows_and_goes_on(tmp_path, m
     assert kept == [("PZO99999", "creature"), ("PZO99998", "creature"), ("PZO99998", "hazard")]
     (source,) = (tmp_path / "sources").iterdir()
     assert json.loads(source.read_text()) == record
+
+
+@_needs_data
+def test_a_remastered_printing_of_a_legacy_aon_book_licenses_its_hazards_orc(tmp_path, monkeypatch):
+    # qnmf: Dark Archive Remastered prints the ORC Notice; AoN's Dark Archive is OGL
+    md = f"<!-- page pdf=11 printed=10 -->\n{_GRINDER}\n\n## ORC Notice\n"
+    _, _, out, _ = _convert(tmp_path, monkeypatch, md, code="PZO99997")
+    (path,) = out.iterdir()
+    struct = json.loads(path.read_text())
+    assert struct["sources"][0]["name"] == "Dark Archive"
+    assert struct["license"]["license"] == "Open RPG Creative license"

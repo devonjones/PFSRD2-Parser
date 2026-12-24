@@ -167,7 +167,11 @@ def parse_hazard(filename, options):
     # creatures use matches it by name and fills in the full record.
     monster_ability_db_pass(struct)
     trait_db_pass(struct, pre_process=_hazard_trait_pre_process)
-    license_pass(struct, fallback=getattr(options, "license_sections", None))
+    license_pass(
+        struct,
+        fallback=getattr(options, "license_sections", None),
+        orc=getattr(options, "orc", None),
+    )
     license_consolidation_pass(struct)
     strip_block_tags(struct, extra_tags=["h2", "h3", "u"])
     universal_markdown_pass(struct, struct["name"], "")
