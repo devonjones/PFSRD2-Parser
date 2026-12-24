@@ -2,6 +2,7 @@ import pytest
 
 from pfsrd2.enrichment import change_extractor, llm_cache
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+from universal.universal import walk
 
 
 @pytest.fixture(autouse=True)
@@ -74,3 +75,32 @@ def seeded_creature_types(monkeypatch):
             }
         ),
     )
+
+
+@pytest.fixture
+def stub_database(monkeypatch):
+    """Replace a parser's lookups of licenses and traits. Returns the names it licenses."""
+
+    def stub(module):
+        licensed = []
+
+        def license_pass(struct, sources):
+            licensed.extend(source["name"] for source in sources)
+            struct["license"] = {"type": "section", "name": "License", "sections": []}
+
+        def replace(trait, _):
+            link = {"type": "link", "name": "Core", "alt": "Core"}
+            source = {"type": "source", "name": "Core", "page": 1, "link": link}
+            name = trait["name"]
+            trait.clear()
+            trait.update({"type": "trait", "name": name, "game-id": "x", "game-obj": "Traits"})
+            trait.update(sources=[source], edition="legacy")
+
+        def trait_db_pass(struct):
+            walk(struct, lambda o: isinstance(o, dict) and o.get("subtype") == "trait", replace)
+
+        monkeypatch.setattr(module, "license_pass", license_pass)
+        monkeypatch.setattr(module, "trait_db_pass", trait_db_pass)
+        return licensed
+
+    return stub

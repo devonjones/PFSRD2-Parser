@@ -10,7 +10,6 @@ from jsonschema import Draft7Validator
 
 from pfsrd2 import ancestry as ancestry_module
 from pfsrd2.schema import get_schema
-from universal.universal import walk
 
 _INTRODUCTION = (
     '<a target="_blank" href="Images\\Ancestries\\Imp01.png"><img class="thumbnail" '
@@ -71,25 +70,8 @@ def _page(introduction, lore, mechanics, title, banner):
 
 
 @pytest.fixture
-def run(tmp_path, monkeypatch):
-    licensed = []
-
-    def license_pass(struct, sources):
-        licensed.extend(source["name"] for source in sources)
-        struct["license"] = {"type": "section", "name": "License", "sections": []}
-
-    def replace(trait, _):
-        source = {"type": "source", "name": "Core", "page": 1, "link": _link("Core")}
-        name = trait["name"]
-        trait.clear()
-        trait.update({"type": "trait", "name": name, "game-id": "x", "game-obj": "Traits"})
-        trait.update(sources=[source], edition="legacy")
-
-    def trait_db_pass(struct):
-        walk(struct, lambda o: isinstance(o, dict) and o.get("subtype") == "trait", replace)
-
-    monkeypatch.setattr(ancestry_module, "license_pass", license_pass)
-    monkeypatch.setattr(ancestry_module, "trait_db_pass", trait_db_pass)
+def run(tmp_path, stub_database):
+    licensed = stub_database(ancestry_module)
 
     def _run(
         introduction=None, title="Imp Mechanics", lore=None, note="", page=1, banner="", **mechanics

@@ -228,6 +228,7 @@ As pipelines run, errors are recorded in `bin/errors.pf2.<type>.log` files. **AL
 | `pf2_run_deity_categories.sh` | `errors.pf2.deity_category.log` |
 | `pf2_run_rituals.sh` | `errors.pf2.ritual.log` |
 | `pf2_run_ancestries.sh` | `errors.pf2.ancestry.log` |
+| `pf2_run_heritages.sh` | `errors.pf2.heritage.log` |
 | `pf2_run_backgrounds.sh` | `errors.pf2.background.log` |
 | `pf2_run_languages.sh` | `errors.pf2.language.log` |
 | `pf2_run_planes.sh` | `errors.pf2.plane.log` |
