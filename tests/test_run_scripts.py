@@ -24,7 +24,9 @@ LOADERS = {
     "weapon_groups": "pf2_weapon_group_load",
     "monster_families": "pf2_monster_family_load",
 }
-STUB = '#!/bin/bash\necho "$(basename "$0")" >> "$CALLS"\nexit "${{FAIL_{name}:-0}}"\n'
+STUB = '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\nexit "${{FAIL_{name}:-0}}"\n'
+# warns and carries on by design: a pool check failure must not stop the run
+NON_FATAL = {"pf2_check_ability_pools"}
 
 
 def _run(tmp_path, run, **env):
@@ -42,12 +44,14 @@ def _run(tmp_path, run, **env):
     seed = re.search(r'test -f "\$BIN_DIR/(errors\.[\w.]+)"', body)[1]
     (tmp_path / seed).write_text("done\n")
     calls = tmp_path / "calls"
+    calls.unlink(missing_ok=True)
     proc = subprocess.run(
         ["bash", str(tmp_path / script)],
         env={**os.environ, "CALLS": str(calls), **env},
         capture_output=True,
     )
-    return proc.returncode, calls.read_text().split() if calls.exists() else []
+    lines = calls.read_text().splitlines() if calls.exists() else []
+    return proc.returncode, [line.split(" ", 1)[0] for line in lines], lines
 
 
 def test_every_loader_has_a_run_script():
@@ -57,13 +61,22 @@ def test_every_loader_has_a_run_script():
 
 @pytest.mark.parametrize("run,loader", LOADERS.items())
 def test_a_seeded_run_that_parses_nothing_still_reloads(tmp_path, run, loader):
-    code, calls = _run(tmp_path, run)
+    code, _, lines = _run(tmp_path, run)
     assert code == 0
-    assert calls[-1] == loader
+    assert lines[-1] == f"{loader} -o {tmp_path}"
 
 
-@pytest.mark.parametrize("run,loader", LOADERS.items())
-def test_a_failed_schema_copy_fails_the_run(tmp_path, run, loader):
-    code, calls = _run(tmp_path, run, FAIL_copy_schema_sh="1")
-    assert code != 0
-    assert loader not in calls
+@pytest.mark.parametrize("run", LOADERS)
+def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
+    _, steps, _ = _run(tmp_path, run)
+    for step in sorted(set(steps) - NON_FATAL):
+        code, calls, _ = _run(tmp_path, run, **{"FAIL_" + re.sub(r"\W", "_", step): "1"})
+        assert code != 0, step
+        assert calls[-1] == step, step  # nothing after a failed step runs
+
+
+def test_deps_runs_every_store_loaded_type():
+    with open(os.path.join(BIN, "pf2_run_deps.sh")) as fp:
+        body = fp.read()
+    for run in LOADERS:
+        assert f'"$BIN_DIR/pf2_run_{run}.sh"\n' in body, run
