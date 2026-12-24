@@ -307,11 +307,12 @@ def test_corpus_game_ids_ids_each_block_as_convert_book_writes_it(tmp_path, monk
     monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
     low = "### Subtier 1–2\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RATS (2) CREATURE 3")
     high = "### Subtier 3–4\n" + _LURKER.replace("MIRE LURKER CREATURE 3", "BOG RAT CREATURE 5")
-    md = f"<!-- page pdf=11 printed=10 -->\n{low}\n{high}\n"
+    md = f"<!-- page pdf=11 printed=10 -->\n{low}\n<!-- page pdf=12 printed=11 -->\n{high}\n"
     _, _, out, _ = _convert(tmp_path, monkeypatch, md, kind="CREATURE")
     written = {json.loads(p.read_text())["game-id"] for p in out.iterdir()}
     ids = corpus_game_ids("PZO99999", str(tmp_path / "corpus"), _DATA, ledger)
     assert [name for name, _, _, _ in ids] == ["Bog Rat (Subtier 1–2)", "Bog Rat (Subtier 3–4)"]
+    assert [page for _, page, _, _ in ids] == ["10", "11"]
     assert {gid for _, _, _, gid in ids} == written
     # the ledger's AoN identity reaches the id, not only the printed name
     bare = {"standing_rules": [], "entries": ledger["entries"][:1]}
