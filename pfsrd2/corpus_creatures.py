@@ -91,7 +91,7 @@ def book_meta(code, corpus_dir, data_dir):
         # Devon 2026-12-24 (qnmf), a narrow exception to e7b1: the printing's
         # own license wins when AoN carries a remastered printing as its legacy
         # record (Dark Archive Remastered prints the ORC; AoN's Dark Archive is
-        # OGL). convert_book checks the book prints it: printed_orc
+        # OGL).
         "orc": (row["book_edition"], row["aon_edition"]) == ("remastered", "legacy") or None,
     }
 
@@ -99,9 +99,27 @@ def book_meta(code, corpus_dir, data_dir):
 _ORC_NOTICE = re.compile(r"^#+ ORC Notice$", re.M)
 
 
+def license_decisions():
+    """overrides/corpus_licenses.json: books licensed ORC by a recorded decision (z66b)."""
+    path = os.path.join(os.path.dirname(__file__), "..", "overrides", "corpus_licenses.json")
+    with open(path) as fp:
+        decisions = json.load(fp)
+    for code, d in decisions.items():
+        assert d.get("license") == "ORC" and all(
+            d.get(k) for k in ("decided_by", "date", "evidence")
+        ), f"{code}: corpus_licenses.json needs license ORC, decided_by, date and evidence"
+    return decisions
+
+
 def printed_orc(code, md, orc):
-    """book_meta's orc, once the book is seen to print the ORC Notice (qnmf)."""
-    if orc:
+    """book_meta's orc, once the book prints the ORC Notice (qnmf) or a
+    recorded decision licenses it ORC (z66b)."""
+    if code in license_decisions():
+        assert orc, (
+            f"{code}: a license decision for a book that is not"
+            " a remastered printing of a legacy AoN book"
+        )
+    elif orc:
         assert _ORC_NOTICE.search(md), (
             f"{code}: a remastered printing of a legacy AoN book, but its PDF prints no"
             " license (no ORC Notice heading): its license needs a decision, not a code fix"

@@ -12,6 +12,7 @@ import sys
 import jsonschema
 import pytest
 
+from pfsrd2 import corpus_creatures
 from pfsrd2.corpus_creatures import book_meta, convert_book, printed_orc
 from pfsrd2.corpus_markdown import copyright_entries
 from pfsrd2.license import (
@@ -444,3 +445,31 @@ def test_only_a_printed_orc_notice_heading_licenses_a_book_orc(md, ok):
 
 def test_a_book_with_no_override_needs_no_notice():
     assert printed_orc("PZO99999", "no license here\n", None) is None
+
+
+def test_a_recorded_decision_licenses_an_unprinted_book_orc():
+    assert printed_orc("PZO12010", "no license here\n", True) is True
+
+
+def test_a_decision_for_a_book_with_no_orc_override_fails():
+    with pytest.raises(AssertionError, match="PZO12010: a license decision for a book"):
+        printed_orc("PZO12010", "no license here\n", None)
+
+
+_DECISION = {"license": "ORC", "decided_by": "Devon", "date": "2026-12-24", "evidence": "x"}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{**_DECISION, "license": "OGL"}]
+    + [{k: v for k, v in _DECISION.items() if k != key} for key in _DECISION],
+)
+def test_a_malformed_decision_fails_at_load(entry, monkeypatch, tmp_path):
+    for d in ("overrides", "pfsrd2"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "overrides" / "corpus_licenses.json").write_text(json.dumps({"PZO99999": entry}))
+    monkeypatch.setattr(
+        corpus_creatures, "__file__", str(tmp_path / "pfsrd2" / "corpus_creatures.py")
+    )
+    with pytest.raises(AssertionError, match="PZO99999: corpus_licenses.json needs"):
+        corpus_creatures.license_decisions()
