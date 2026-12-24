@@ -161,6 +161,9 @@ def test_unknown_stat_label_fails():
         ("up to 5", None, None),
         ("2, up to a maximum of 6", None, None),
         ("1 (or more)", None, None),
+        ("2 to 12", None, None),
+        ("3 or more", None, None),
+        ("at least 1 (limited only by space)", None, None),
     ],
 )
 def test_secondary_casters(text, count, note):
@@ -248,6 +251,7 @@ def test_unknown_secondary_casters_fail(text):
             "separator in cost",
         ),
         (f"<b>Cast</b> 1 day<br/><b>Primary Check</b> {_ARCANA};;", "separator in primary_check"),
+        (f"{_STATS}; <b>Secondary Checks</b> {_OCCULTISM},", "separator in secondary_checks"),
         (f"{_STATS}<br/><b>Range</b> 10 ft.", "Unknown range"),
     ],
 )
@@ -277,7 +281,9 @@ _STAGE = "<b>Stage 1</b> sick"
         (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),
         (f"X.<br/>Lost <b>Rot</b> ({_CURSE}) {_STAGE}", "has no traits"),
         (f"X.<br/><b>Rot</b> spreads; {_STAGE}", "has no traits"),
-        (f"X.<br/><b>Rot</b> ({_link(1, 'Rules', 'curse')}) {_STAGE}", "Not traits"),
+        (f"X.<br/><b>Rot</b> ({_link(1, 'Rules', 'curse')}) {_STAGE}", "Not a Traits link"),
+        (f"X.<br/><b>Rot</b> ({_CURSE}, disease) {_STAGE}", "Text between the links"),
+        (f"You curse. <b>Onset</b> 1 day; {_STAGE}", "text before the affliction"),
     ],
 )
 def test_unexpected_markup_in_the_body_fails(body, message):
@@ -399,9 +405,14 @@ def test_choices_in_paragraphs():
 
 def test_choices_that_change_terrain():
     """Footholds and Foothills names its choices with verbs."""
-    _, ritual = _parse(f"Pick.<br/><br/><b>Add</b> a hill<br/><b>Smooth</b> a slope{_DEGREES}")
+    _, ritual = _parse(
+        f"Pick.<br/><br/><b>Add</b> a hill<br/><b>Remove</b> a rock<br/>"
+        f"<b>Roughen</b> a path<br/><b>Smooth</b> a slope{_DEGREES}"
+    )
     assert [(s["name"], s["text"]) for s in ritual["sections"]] == [
         ("Add", "a hill"),
+        ("Remove", "a rock"),
+        ("Roughen", "a path"),
         ("Smooth", "a slope"),
     ]
 
@@ -411,10 +422,10 @@ def test_a_list_with_text_and_no_items_is_kept():
     assert ritual["text"] == "You act.<ul>Loose text</ul>"
 
 
-def test_links_and_search_boxes():
+def test_links():
     fly = _link(1, "Spells", "fly")
     _, ritual = _parse(
-        f"See {_link(2, 'Spells', 'web')}.<nethys-search>find</nethys-search>"
+        f"See {_link(2, 'Spells', 'web')}."
         f"<br/><br/><b>Rot</b> ({_CURSE}) like {_link(3, 'Spells', 'harm')}; {_STAGE}"
         f"<br/><br/><b>Success</b> Cast {fly}.",
         stats=f"<b>Cast</b> 1 day; <b>Cost</b> a {_link(4, 'Equipment', 'gem')}<br/>"

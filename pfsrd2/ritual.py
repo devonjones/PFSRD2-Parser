@@ -25,11 +25,11 @@ from universal.universal import (
     extract_bold_fields,
     extract_field_links,
     extract_legacy_marker,
+    extract_link_list,
     extract_result_blocks,
     extract_sources_from_bs,
     extract_span_traits,
     game_id_pass,
-    get_links,
     handle_alternate_link,
     parse_universal,
     restructure_pass,
@@ -66,7 +66,6 @@ PARAGRAPH_LABEL = re.compile(
     r"|Add|Remove|Roughen|Smooth"  # Footholds and Foothills
 )
 PROFICIENCY = r"trained|expert|master|legendary|mythic"
-# "up to 5", "2 to 12", "3 or more", "1 (or more)", "2, up to a maximum of 6"
 CASTER_RANGE = re.compile(
     r"up to \d+|\d+ to \d+|\d+ or more|\d+ \(or more\)|\d+, up to a maximum of \d+"
     r"|at least \d+ \([^()]+\)"
@@ -193,7 +192,7 @@ def _extract_stats(ritual, bs):
     left = trim_breaks(str(bs))
     assert not left, f"{ritual['name']}: unparsed stat block: {left}"
     for key, value in fields.items():
-        assert not value.endswith(";"), f"{ritual['name']}: a doubled separator in {key}: {value}"
+        assert value[-1] not in ";,", f"{ritual['name']}: a stray separator in {key}: {value}"
     ritual["cast"] = {"type": "stat_block_section", "subtype": "ritual_cast"}
     ritual["cast"]["time"] = fields.pop("cast")
     if "secondary_casters" in fields:
@@ -250,7 +249,7 @@ def _primary_skills(check):
         assert check["text"].startswith("skill corresponding to "), f"No skill: {check['text']}"
         return []
     skill = rf"(?:DC (\d+) )?\b({'|'.join(map(re.escape, names))})\b"
-    unranked_note = re.search(rf"\((?!({PROFICIENCY})\b)[^)]*\)?", check["text"], re.IGNORECASE)
+    unranked_note = re.search(rf"\((?!({PROFICIENCY})\b)", check["text"], re.IGNORECASE)
     assert not unranked_note, f"Unknown proficiency: {check['text']}"
     rest = re.sub(rf"\([^)]*\)|{skill}", "", check["text"], flags=re.IGNORECASE)
     assert not re.search(r"[A-Z]", rest), f"A skill with no link: {check['text']}"
@@ -263,14 +262,18 @@ def _primary_skills(check):
         skills.append(entry)
         unranked.append(entry)
         if match[3]:
-            for waiting in unranked:
-                waiting["proficiency"] = match[3].lower()
+            _set_proficiency(unranked, match[3])
             unranked = []
     if unranked:  # "Arcana, Nature or Religion, matching the ley line's tradition (legendary)"
         trailing = re.search(rf"[^)]*\(({PROFICIENCY})\b[^()]*\)$", check["text"])
-        for waiting in unranked if trailing else []:
-            waiting["proficiency"] = trailing[1].lower()
+        if trailing:
+            _set_proficiency(unranked, trailing[1])
     return skills
+
+
+def _set_proficiency(skills, proficiency):
+    for skill in skills:
+        skill["proficiency"] = proficiency.lower()
 
 
 def _extract_heightened(ritual, text):
@@ -290,8 +293,6 @@ def _extract_links(section):
 
 def _extract_body(ritual, bs):
     """Take the tables, afflictions, choices and degrees; what is left is the description."""
-    for search in bs.find_all("nethys-search"):
-        search.decompose()
     sections = _extract_tables(bs)
     _extract_affliction(ritual, bs)
     sections += _extract_choices(bs)
@@ -336,7 +337,10 @@ def _extract_affliction(ritual, bs):
 
     name, first = ritual["name"], block.find("b")
     affliction = build_object("stat_block_section", "affliction", name)
-    if get_text(first) not in AFFLICTION_LABELS:
+    if get_text(first) in AFFLICTION_LABELS:
+        before = str(block).split(str(first))[0].strip()
+        assert not before, f"{name}: text before the affliction: {before}"
+    else:
         affliction["name"] = get_text(first)
         first.decompose()
         _extract_affliction_traits(affliction, block)
@@ -357,8 +361,7 @@ def _extract_affliction_traits(affliction, block):
     """ "(curse, disease)" after the affliction's name."""
     match = re.match(r"\s*\(([^()]+)\)\s*", str(block))
     assert match, f"{affliction['name']} has no traits: {block}"
-    links = get_links(BeautifulSoup(match[1], "html.parser"))
-    assert all(link["game-obj"] == "Traits" for link in links), f"Not traits: {match[1]}"
+    links = extract_link_list(match[1], "Traits")
     affliction["traits"] = [
         build_object("stat_block_section", "trait", link["name"].capitalize(), {"link": link})
         for link in links

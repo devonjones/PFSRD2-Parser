@@ -4,6 +4,12 @@
   "definitions": {
     "affliction": {
       "additionalProperties": false,
+      "not": {
+        "required": [
+          "level",
+          "level_text"
+        ]
+      },
       "properties": {
         "level": {
           "type": "integer"
