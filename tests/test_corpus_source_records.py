@@ -444,3 +444,13 @@ def test_only_a_printed_orc_notice_heading_licenses_a_book_orc(md, ok):
 
 def test_a_book_with_no_override_needs_no_notice():
     assert printed_orc("PZO99999", "no license here\n", None) is None
+
+
+def test_a_recorded_decision_licenses_an_unprinted_book_orc():
+    # z66b: Devon 2026-12-24, G&G Remastered's PDF has no license page
+    assert printed_orc("PZO12010", "no license here\n", True) is True
+
+
+def test_an_unlisted_book_with_no_notice_still_fails():
+    with pytest.raises(AssertionError, match="PZO99999: .* prints no license"):
+        printed_orc("PZO99999", "no license here\n", True, decisions={"PZO12010": {"license": "ORC"}})

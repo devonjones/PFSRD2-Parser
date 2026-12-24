@@ -99,9 +99,19 @@ def book_meta(code, corpus_dir, data_dir):
 _ORC_NOTICE = re.compile(r"^#+ ORC Notice$", re.M)
 
 
-def printed_orc(code, md, orc):
-    """book_meta's orc, once the book is seen to print the ORC Notice (qnmf)."""
-    if orc:
+def license_decisions():
+    """overrides/corpus_licenses.json: books licensed by a recorded decision, not a printed notice."""
+    path = os.path.join(os.path.dirname(__file__), "..", "overrides", "corpus_licenses.json")
+    with open(path) as fp:
+        return json.load(fp)
+
+
+def printed_orc(code, md, orc, decisions=None):
+    """book_meta's orc, once the book is seen to print the ORC Notice (qnmf),
+    or a decision in overrides/corpus_licenses.json licenses it ORC (z66b)."""
+    if decisions is None:
+        decisions = license_decisions()
+    if orc and decisions.get(code, {}).get("license") != "ORC":
         assert _ORC_NOTICE.search(md), (
             f"{code}: a remastered printing of a legacy AoN book, but its PDF prints no"
             " license (no ORC Notice heading): its license needs a decision, not a code fix"
