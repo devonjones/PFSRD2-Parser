@@ -36,6 +36,13 @@ def test_a_creature_not_on_aon_has_no_pair():
     assert corpus_aliases(misses, [_entry("Helicoprion", None, "not_on_aon")], _AON) == []
 
 
+def test_a_combined_block_has_no_pair():
+    # Jaleen And Rhovo: one printed block, two AoN records; no single alias fits
+    misses = {("PZO12005", "Jaleen And Rhovo"): "corpus-id"}
+    entry = _entry("Jaleen And Rhovo", None, "combined_block")
+    assert corpus_aliases(misses, [entry], _AON) == []
+
+
 def test_an_unexplained_miss_fails():
     with pytest.raises(AssertionError, match="no identity.unmatched"):
         corpus_aliases({("PZO12005", "Helicoprion"): "corpus-id"}, [], _AON)
