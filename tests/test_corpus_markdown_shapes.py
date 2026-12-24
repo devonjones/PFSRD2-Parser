@@ -95,6 +95,11 @@ def test_an_in_book_page_cite_is_dropped_and_counted(printed, aon):
             "tremorsense (imprecise) within their entire bound home",
             "within their entire bound home",
         ),
+        # Ovinnik, PZO2107 and PZO12009
+        (
+            "tremorsense (imprecise) within their entire bound granary or storeroom",
+            "within their entire bound granary or storeroom",
+        ),
         (
             "tremorsense (imprecise) within their entire bound area (home, granary, bath, and so on)",
             "within their entire bound area (home, granary, bath, and so on)",
@@ -102,7 +107,7 @@ def test_an_in_book_page_cite_is_dropped_and_counted(printed, aon):
     ],
 )
 def test_a_printed_bound_sense_passes_through_and_parses_as_aon_does(printed, place):
-    # PZO12015 Kikimora, House Spirit Mob: print and AoN agree on this form
+    # print's form (Kikimora, House Spirit Mob, Ovinnik) reaches the parser as is
     assert _printed_to_aon(printed, collections.Counter()) == printed
     (sense,) = universal_handle_special_senses([printed])
     assert sense["name"] == "tremorsense"

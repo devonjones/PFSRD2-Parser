@@ -344,9 +344,9 @@ def universal_handle_perception(value):
     return perception
 
 
-# One place noun, as Feybound prints it: home, bath, "area (home, granary,
-# bath, and so on)".
-_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: \([a-z, ]+\))?")
+# The places print uses: home, yard, bath, "granary or storeroom" (Ovinnik,
+# PZO2107 and PZO12009), "area (home, granary, bath, and so on)" (PZO12015).
+_SENSE_PLACE = re.compile(r"within their entire bound [a-z]+(?: or [a-z]+)?(?: \([a-z, ]+\))?")
 
 
 def _split_sense_place(part):
@@ -357,7 +357,7 @@ def _split_sense_place(part):
     if not sep:
         return part, []
     place = "within " + place
-    assert "(" in part and _SENSE_PLACE.fullmatch(place), f"Bad sense place: {part}{sep}{place}"
+    assert "(" in part and _SENSE_PLACE.fullmatch(place), f"Bad sense place: {part}) {place}"
     return part + ")", [place]
 
 
