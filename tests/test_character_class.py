@@ -130,9 +130,9 @@ def _shape(section):
     return section["name"], section.get("text"), inner
 
 
-def _feature(run, html, **kwargs):
+def _feature(run, html):
     """The feature Alchemy, whose text is "Mix." and html."""
-    return run(features=_heading("Alchemy", "Level 3") + "Mix." + html, **kwargs)["features"][0]
+    return run(features=_heading("Alchemy", "Level 3") + "Mix." + html)["features"][0]
 
 
 def test_the_opening(run):
@@ -322,9 +322,18 @@ def test_an_action_in_a_feature(run, box):
         assert features[0]["text"] == "You sting:  \n  \nThen rest."
 
 
-def test_an_action_of_one_to_three_actions(run):
-    (action,) = _feature(run, _box(f"{_ONE}  to  {_THREE}"))["abilities"]
-    assert action["action_type"]["name"] == "One to Three Actions"
+@pytest.mark.parametrize("word", ["to", "or"])
+def test_an_action_with_two_icons(run, word):
+    (action,) = _feature(run, _box(f"{_ONE}  {word}  {_THREE}"))["abilities"]
+    assert action["action_type"]["name"] == f"One {word} Three Actions"
+
+
+@pytest.mark.parametrize(
+    "icons", [_ONE + _THREE, f"{_ONE} {_THREE}", f"{_ONE} to {_ONE} to {_THREE}", f"{_ONE} to"]
+)
+def test_any_other_mix_of_action_icons_fails(run, icons):
+    with pytest.raises(AssertionError, match="Sting: heading"):
+        _feature(run, _box(icons))
 
 
 def test_only_an_exploration_activity_has_no_action_icon(run):
@@ -472,5 +481,5 @@ def test_a_heading_inside_a_proficiency_fails(run):
 
 
 def test_a_page_with_no_count_of_additional_skills_fails(run):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not enough values"):
         run(proficiencies={"Skills": "Trained in Stealth<br />"})
