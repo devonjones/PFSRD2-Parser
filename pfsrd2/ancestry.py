@@ -3,31 +3,19 @@ import sys
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.ancestry_lore import (
-    credited_sources,
-    read_introduction,
-    read_lore,
-    start_ancestry,
-)
-from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
-from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.traits import trait_db_pass
+from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
 from universal.ability import parse_ability_from_html
 from universal.action_block import extract_called_actions, take_called_ability
-from universal.markdown import forbid_labels
-from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
-    aon_pass,
     build_object,
     edition_pass,
     extract_field_links,
     extract_link_list,
     extract_members,
-    game_id_pass,
+    extract_title_link,
     get_links,
     handle_alternate_link,
-    image_clearance_pass,
     parse_universal,
 )
 from universal.utils import (
@@ -37,8 +25,6 @@ from universal.utils import (
     pfs_icon_filter,
     pfs_pass,
     plain_text,
-    remove_empty_fields,
-    strip_block_tags,
 )
 
 ATTRIBUTES = {"Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"}
@@ -100,7 +86,7 @@ def _ancestry_struct(filename, options):
     alternate_link = handle_alternate_link(details)
     assert len(details) == 2, f"Expected the lore and the mechanics, got {len(details)} sections"
     lore, mechanics = details
-    struct = {"type": "ancestry", "ancestry": start_ancestry(lore)}
+    struct = {"type": "ancestry", "ancestry": start_page(lore, "ancestry")}
     ancestry = struct["ancestry"]
     if alternate_link:
         struct["alternate_link"] = alternate_link
@@ -108,22 +94,12 @@ def _ancestry_struct(filename, options):
     # source record is legacy, so the page decides, as it does for that book's feats.
     struct["edition"] = edition_pass(lore["sections"])
     pfs_pass(struct, ancestry, pfs_found)
-    read_introduction(struct)
+    bs = BeautifulSoup(ancestry.pop("text"), "html.parser")
+    struct["name"] = ancestry["name"] = extract_title_link(bs, "Ancestries")
+    read_introduction(struct, ancestry, bs, "Ancestries")
     read_lore(ancestry, lore["sections"])
     _read_mechanics(ancestry, mechanics)
-    aon_pass(struct, filename.split("/")[-1])
-    game_id_pass(struct)
-    books = licensed_books(struct["sources"], credited_sources(ancestry))
-    trait_db_pass(struct)
-    image_clearance_pass(struct, "ancestry")
-    license_pass(struct, books)
-    license_consolidation_pass(struct)
-    strip_block_tags(struct)
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
-    remove_empty_fields(struct)
-    if not options.skip_schema:
-        struct["schema_version"] = 1.0
-        validate_against_schema(struct, "ancestry.schema.json")
+    finish_page(struct, filename, options)
     return struct
 
 

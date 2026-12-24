@@ -8,6 +8,7 @@ import pytest
 from jsonschema import ValidationError
 
 from pfsrd2 import heritage as heritage_module
+from pfsrd2 import lore as lore_module
 from pfsrd2.schema import validate_against_schema
 from universal import universal
 
@@ -64,7 +65,7 @@ def _nav(aonid, name, listed=True):
 
 @pytest.fixture
 def run(tmp_path, stub_database):
-    licensed = stub_database(heritage_module)
+    licensed = stub_database(lore_module)
     for folder in ("Heritages", "Ancestries"):
         (tmp_path / folder).mkdir()
 
@@ -143,6 +144,14 @@ def test_an_action_under_a_heading(run, box):
     assert (action["trigger"], action["text"]) == ("You are hit.", "You sting.")
     assert (action["link"]["aonid"], action["sources"][0]["page"]) == (7, 5)
     assert heritage["text"] == "You gain Sting."
+
+
+def test_a_heading_after_an_unboxed_action_starts_a_section(run):
+    heritage = run(f'{_SOURCE}You burn.{_BOXED}<h3 class="title">More</h3>Run.')["heritage"]
+    assert [ability["text"] for ability in heritage["abilities"]] == ["You sting."]
+    assert [(section["name"], section["text"]) for section in heritage["sections"]] == [
+        ("More", "Run.")
+    ]
 
 
 def test_an_action_printed_in_the_text(run):
@@ -292,7 +301,6 @@ def test_an_alternate_link_to_a_feat_is_kept(run):
         (f"{_SOURCE}You burn.{_FEATS.replace('</a>', '</a> and others')}", "Text beside the feats"),
         (f"{_SOURCE}You burn.{_FEATS.replace('Feats.aspx', 'Rules.aspx', 1)}", "Rules.aspx"),
         (f"{_SOURCE}<ul><li><b>Aquatic</b> Swim.</li><li>Run.</li></ul>", "list item with no name"),
-        (f'{_SOURCE}You burn.{_BOXED}<h3 class="title">More</h3>', "Two headings"),
     ],
 )
 def test_a_page_that_reads_no_known_way_fails(run, text, message):

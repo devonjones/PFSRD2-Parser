@@ -23,6 +23,7 @@ MAPPINGS=(
 	"ancestry|ancestries"
 	"item_group|armor_groups,weapon_groups"
 	"background|backgrounds"
+	"class|classes"
 	"condition|conditions"
 	"creature|monsters,npcs"
 	"deity|deities"
