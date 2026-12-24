@@ -71,6 +71,7 @@ from universal.universal import (
     parse_universal,
     remove_empty_sections_pass,
     restructure_pass,
+    sidebar_fields,
     source_edition_override_pass,
     source_pass,
     string_with_modifiers,
@@ -1061,13 +1062,8 @@ def sidebar_pass(struct):
             c = children[0]
         if c.name == "img" and c["alt"].startswith("Sidebar"):
             children.pop(0)
-            image = c["src"].split("\\").pop().split("%5C").pop()
-            subtype = c["alt"].split("-").pop().strip()
             struct["type"] = "section"
-            struct["subtype"] = "sidebar"
-            struct["sidebar_type"] = subtype.lower().replace(" ", "_")
-            struct["sidebar_heading"] = subtype
-            struct["image"] = {"type": "image", "name": subtype, "image": image}
+            struct.update(sidebar_fields(c))
             struct["text"] = "".join([str(c) for c in children])
             _handle_fixing_name(struct)
 

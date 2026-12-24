@@ -26,6 +26,7 @@ from universal.universal import (
     handle_alternate_link,
     parse_universal,
     restructure_pass,
+    sidebar_fields,
     single_section_pass,
 )
 from universal.utils import (
@@ -98,15 +99,10 @@ def _extract_sidebar(plane, bs):
     """Maelstrom's page has the book's sidebar on Galisemni."""
     for div in bs.find_all("div", class_="sidebar"):
         heading = div.find("h2").extract()
-        icon = heading.find("img")
-        kind = icon["alt"].removeprefix("Sidebar - ")
         section = {
             "type": "section",
-            "subtype": "sidebar",
             "name": get_text(heading).strip(),
-            "sidebar_type": kind.lower().replace(" ", "_"),
-            "sidebar_heading": kind,
-            "image": {"type": "image", "name": kind, "image": icon["src"].split("\\")[-1]},
+            **sidebar_fields(heading.find("img")),
             "text": div.decode_contents(),
         }
         extract_field_links(section, "text")
@@ -133,7 +129,15 @@ def _extract_fields(plane, stats):
     if divinities == "unknown":
         plane["divinities_unknown"] = True
     elif divinities != "none":
-        plane["divinities"] = extract_members(divinities, "divinity")
+        plane["divinities"] = _extract_list(divinities, "divinity")
     # "wraiths, and other undead"
     inhabitants = re.sub(r", and (?=[^,]+$)", ", ", fields.pop("native_inhabitants"))
-    plane["native_inhabitants"] = extract_members(inhabitants, "native_inhabitant")
+    plane["native_inhabitants"] = _extract_list(inhabitants, "native_inhabitant")
+
+
+def _extract_list(value, subtype):
+    members = extract_members(value, subtype)
+    for member in members:
+        odd = re.search(r"^(none|unknown)\b|;|\band\b", member["name"], re.IGNORECASE)
+        assert not odd, f"Not one {subtype}: {member['name']}"
+    return members

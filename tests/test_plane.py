@@ -1,6 +1,6 @@
 """Tests for pfsrd2/plane.py.
 
-_parse takes the title and text parse_universal returns for a page; run takes whole HTML pages.
+_parse takes the text and subtitle parse_universal returns for Maelstrom; run takes whole HTML pages.
 """
 
 import json
@@ -13,7 +13,7 @@ import pytest
 from pfsrd2 import plane as plane_module
 from pfsrd2.plane import find_plane, plane_struct_pass
 from pfsrd2.schema import get_schema
-from universal.universal import single_section_pass
+from universal.universal import sidebar_fields, single_section_pass
 
 
 def _link(aonid, game_obj, name):
@@ -84,10 +84,19 @@ def test_no_divinities_is_not_unknown_divinities(value, unknown):
 
 
 def test_only_the_and_before_the_last_inhabitant_goes():
-    natives = "<br/><b>Native Inhabitants</b> elves, and orcs, sand and sea folk, and elks"
-    _, plane = _parse(_STATS.replace(_NATIVES, natives) + _PROSE)
-    names = [m["name"] for m in plane["native_inhabitants"]]
-    assert names == ["elves", "and orcs", "sand and sea folk", "elks"]
+    natives = "<br/><b>Native Inhabitants</b> {}"
+    _, plane = _parse(_STATS.replace(_NATIVES, natives.format("elves, orcs, and elks")) + _PROSE)
+    assert [m["name"] for m in plane["native_inhabitants"]] == ["elves", "orcs", "elks"]
+    for value in ("elves, and orcs, elks", "elves, orcs and elks", "elves and elks"):
+        with pytest.raises(AssertionError, match="Not one native_inhabitant: .*and "):
+            _parse(_STATS.replace(_NATIVES, natives.format(value)) + _PROSE)
+
+
+@pytest.mark.parametrize("value", ["None", "none, Besmara", "Unknown", "unknown.", "aeons; devils"])
+@pytest.mark.parametrize("field, label", [(_GODS, "Divinities"), (_NATIVES, "Native Inhabitants")])
+def test_a_value_that_is_not_one_entry_fails(field, label, value):
+    with pytest.raises(AssertionError, match="Not one (divinity|native_inhabitant)"):
+        _parse(_STATS.replace(field, f"<br/><b>{label}</b> {value}") + _PROSE)
 
 
 def test_a_sidebar_is_a_section_of_the_plane():
@@ -105,6 +114,11 @@ def test_a_sidebar_is_a_section_of_the_plane():
         "image": {"type": "image", "name": "Additional Lore", "image": "Lore.png"},
     }
     assert [t["name"] for t in plane["traits"]] == ["Metamorphic"]
+
+
+def test_a_sidebar_icon_can_have_an_escaped_path():
+    fields = sidebar_fields({"alt": "Sidebar - Geb", "src": "Images%5CIcons%5CGeb.png"})
+    assert fields["image"]["image"] == "Geb.png"
 
 
 @pytest.mark.parametrize(
@@ -237,6 +251,7 @@ def test_the_schema_check_can_be_skipped(run, tmp_path):
     [
         {"plane_type": "Demiplane"},
         {"alignment": "Neutral"},
+        {"alignment": "N"},  # the record is remastered
         {"divinities": []},
         {"divinities_unknown": True},
         {"native_inhabitants": []},

@@ -1496,6 +1496,18 @@ def extract_members(value, subtype):
     return members
 
 
+def sidebar_fields(icon):
+    """What a sidebar's icon says about it: <img alt="Sidebar - Locations" src="...">."""
+    kind = icon["alt"].split("-").pop().strip()
+    image = icon["src"].split("\\").pop().split("%5C").pop()
+    return {
+        "subtype": "sidebar",
+        "sidebar_type": kind.lower().replace(" ", "_"),
+        "sidebar_heading": kind,
+        "image": {"type": "image", "name": kind, "image": image},
+    }
+
+
 def link_pass(struct):
     """Extract links from every section's text; links in names are dropped."""
     for section in struct["sections"]:

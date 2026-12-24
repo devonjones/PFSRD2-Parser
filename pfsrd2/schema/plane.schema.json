@@ -526,6 +526,15 @@
       "type": "array"
     }
   },
+  "if": {
+    "properties": {
+      "plane": {
+        "required": [
+          "alignment"
+        ]
+      }
+    }
+  },
   "properties": {
     "alternate_link": {
       "$ref": "#/definitions/alternate_link"
@@ -582,5 +591,14 @@
     "schema_version",
     "license"
   ],
+  "then": {
+    "properties": {
+      "edition": {
+        "enum": [
+          "legacy"
+        ]
+      }
+    }
+  },
   "type": "object"
 }
