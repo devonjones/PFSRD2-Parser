@@ -28,6 +28,7 @@ from universal.utils import (
     has_name,
     pfs_icon_filter,
     pfs_pass,
+    plain_text,
 )
 
 # AoN folder -> the class that makes the choice, and what the choice is called
@@ -224,7 +225,7 @@ def _read_feature(heading):
     subheadings = heading["sections"]
     if subheadings and subheadings[0]["name"] == "Legacy Content":
         assert not heading.get("text"), f"{name} has text before Legacy Content"
-        heading = subheadings[0] | {"sections": subheadings[0]["sections"] + subheadings[1:]}
+        heading = subheadings[0] | {"sections": subheadings[1:]}  # an <h3> holds no headings
     bs = BeautifulSoup(heading.get("text", ""), "html.parser")
     if bs.find("b", string="Source", recursive=False):
         _read_traits(feature, bs)
@@ -235,8 +236,9 @@ def _is_feat_list(heading, element):
     """Whether this is the link AoN puts on an element's page to a list of its feats."""
     if heading["name"] != "Impulse Feats":
         return False
-    text = get_text(BeautifulSoup(heading["text"], "html.parser")).strip()
+    text = plain_text(heading["text"])
     assert text == f"Click here for a list of all {element} impulse feats.", f"Not a link: {text}"
+    assert not heading["sections"], f"Headings under the link to the feats: {heading['sections']}"
     return True
 
 
@@ -245,6 +247,9 @@ def _split_siege_weapon(heading):
     the HTML after its stat block. AoN prints the innovation's modifications there, which
     belong to the text before the block."""
     _, link = extract_link(BeautifulSoup(heading["name"], "html.parser").find("a"))
+    name = plain_text(heading["name"])
+    assert re.fullmatch(rf"{re.escape(link['name'])}\s*Item \d+", name), f"Not a name: {name}"
+    assert not heading["sections"], f"{name} has headings under it: {heading['sections']}"
     bs = BeautifulSoup(heading["text"], "html.parser")
     block = bs.new_tag("div")
     for node in list(bs.contents):

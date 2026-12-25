@@ -921,6 +921,20 @@
           ]
         },
         {
+          "properties": {
+            "links": {
+              "items": {
+                "properties": {
+                  "game-obj": {
+                    "enum": [
+                      "SiegeWeapons"
+                    ]
+                  }
+                }
+              },
+              "minItems": 1
+            }
+          },
           "required": [
             "links"
           ]

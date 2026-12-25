@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from jsonschema import ValidationError
+from jsonschema import ValidationError, validate
 
 from pfsrd2 import lore as lore_module
 from pfsrd2 import subclass
@@ -331,6 +331,7 @@ def test_a_siege_weapon_is_a_link_and_the_modifications_after_it_stay(run):
         ("<b>Speed</b>", "<b>AC</b> 5; <b>Speed</b>", "other labels"),
         ("<b>Crew</b> 1; ", "", "other labels"),
         ("Load 1 time", "Load 1 time<br />Repair 1 hour", "other lines"),
+        ("Load 1 time", "Repair 1 hour", "other lines"),
         ("Launch 2d6 bludgeoning", "", "other lines"),
         ("Launch 2d6 bludgeoning", "Launch 2d6<br />You can fly.", "other lines"),
         ("Uncommon</a></span>", "Uncommon</a></span> Strange", "other lines"),
@@ -340,6 +341,29 @@ def test_a_siege_weapon_with_an_unexpected_part_fails(run, old, new, error):
     assert old in _BLOCK
     with pytest.raises(AssertionError, match=error):
         run(f"You build.{_MORTAR}{_BLOCK.replace(old, new)}{_MODIFICATIONS}")
+
+
+@pytest.mark.parametrize(
+    "mortar, error",
+    [
+        (_MORTAR.replace("Item 1", "Item 1, heavy"), "Not a name"),
+        (_MORTAR.replace("h3", "h2"), "headings under it"),
+    ],
+)
+def test_a_siege_weapon_with_an_unexpected_heading_fails(run, mortar, error):
+    with pytest.raises(AssertionError, match=error):
+        run(f'You build.{mortar}{_BLOCK}{_MODIFICATIONS}<h3 class="title">More</h3>Five.')
+
+
+@pytest.mark.parametrize("change", [{"links": []}, {"game-obj": "Feats"}])
+def test_only_a_link_to_a_siege_weapon_can_stand_without_text(run, change):
+    record = run(f"You build.{_MORTAR}{_BLOCK}{_MODIFICATIONS}")
+    schema = json.loads((_ROOT / "pfsrd2/schema/subclass.schema.json").read_text())
+    validate(record, schema)
+    section = record["subclass"]["sections"][0]
+    (section if "links" in change else section["links"][0]).update(change)
+    with pytest.raises(ValidationError):
+        validate(record, schema)
 
 
 def _curse(icon=_ICON, legacy="", body=""):
@@ -378,6 +402,13 @@ def test_a_curse_with_an_unexpected_part_fails(run, curse, error):
         run(f"You see.{curse}")
 
 
+def test_a_legacy_curse_keeps_the_headings_after_its_text(run):
+    record = run("You see." + _curse(legacy=_LEGACY, body='Burn.<h3 class="title">Ash</h3>Cough.'))
+    (curse,) = record["subclass"]["sections"]
+    assert curse["text"] == "Burn."
+    assert [(entry["name"], entry["text"]) for entry in curse["sections"]] == [("Ash", "Cough.")]
+
+
 def test_an_action_that_is_its_own_heading(run):
     heading = f'<h2 class="title"><a href="Actions.aspx?ID=5">Restore</a> {_ACTION_ICON} </h2>'
     record = run(f"You feel.{heading}{_SOURCE}<hr />You heal.")
@@ -395,6 +426,8 @@ def test_the_link_to_the_feats_of_an_element_is_dropped(run):
     assert _sections(record) == [("Blast", 1, "1d6 fire")]
     with pytest.raises(AssertionError, match="Not a link"):
         run(f"You burn.{feats.format('Fire')}{blast}")
+    with pytest.raises(AssertionError, match="Headings under the link"):
+        run(f"You burn.{feats.format('Enigma')}{blast.replace('h2', 'h3')}")
 
 
 def test_a_heading_with_nothing_under_it_fails(run):
