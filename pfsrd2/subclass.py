@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.feature import read_text, split_heading
 from pfsrd2.lore import finish_page, start_page
-from universal.action_block import box_action_filter
+from universal.action_block import HEADINGS, box_action_filter
 from universal.supersede import parse_and_write
 from universal.universal import (
     edition_pass,
@@ -40,6 +40,7 @@ KINDS = {
     "ConsciousMinds": ("Psychic", "Conscious Mind"),
     "Doctrines": ("Cleric", "Doctrine"),
     "DruidicOrders": ("Druid", "Druidic Order"),
+    "Eidolons": ("Summoner", "Eidolon"),
     "Elements": ("Kineticist", "Element"),
     "HuntersEdge": ("Ranger", "Hunter's Edge"),
     "HybridStudies": ("Magus", "Hybrid Study"),
@@ -82,6 +83,7 @@ def _subclass_struct(filename, options):
             pfs_icon_filter(pfs_found),
             partial(content_filter, hr_recursive=False),  # the navigation has an <hr> of its own
             _feature_filter,
+            _sidebar_filter,
             _creed_filter,
             _hanging_indent_filter,
             _rarity_filter,
@@ -97,7 +99,9 @@ def _subclass_struct(filename, options):
     folder = os.path.basename(filename).split(".")[0]
     _read_opening(struct, folder)
     page["class"], page["kind"] = KINDS[folder]
-    assert classes == [page["class"]], f"{folder} is a choice of {page['class']}: {classes}"
+    # AoN lists eidolons with the companions, not under their class
+    linked = [] if folder == "Eidolons" else [page["class"]]
+    assert classes == linked, f"{folder} is a choice of {page['class']}: {classes}"
     headings = opening["sections"]
     if headings and headings[0]["name"] == "Legacy Content":
         headings = headings[0]["sections"] + headings[1:]  # start_page took its text
@@ -151,6 +155,17 @@ def _feature_filter(soup):
         box.unwrap()
 
 
+def _sidebar_filter(soup):
+    """Move a sidebar to the end of the page, where its heading makes it a section."""
+    for sidebar in soup.select("#main div.sidebar"):
+        first = sidebar.find(string=lambda text: text.strip())
+        assert first and first.find_parent(HEADINGS), f"A sidebar with no heading: {sidebar}"
+        content = soup.select_one("#main h1.title").parent
+        content.append(sidebar.extract())
+        for div in [sidebar, *sidebar.find_all("div")]:
+            div.unwrap()
+
+
 def _creed_filter(soup):
     """Give the edicts and anathema of a cause the bold label that other entries have."""
     for paragraph in soup.select("p.hanging-indent"):
@@ -191,7 +206,11 @@ def _read_opening(struct, folder):
     struct["name"] = page["name"] = extract_title_link(bs, folder)
     _read_traits(page, bs)
     names = {trait["name"] for trait in page.get("traits", [])}
-    assert names <= {"Uncommon", "Rare", "Unique"}, f"{struct['name']} has traits: {names}"
+    if folder == "Eidolons":  # its traits are those of a creature
+        assert "Eidolon" in names, f"{struct['name']} has traits: {names}"
+        _join_statistics(bs)
+    else:
+        assert names <= {"Uncommon", "Rare", "Unique"}, f"{struct['name']} has traits: {names}"
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     # the text goes on in the paragraph after these labels
@@ -203,6 +222,16 @@ def _read_opening(struct, folder):
         assert page[key], f"{struct['name']} has an empty {key}"
         extract_field_links(page, key)
     page["text"] = collapse_breaks(str(bs))
+
+
+def _join_statistics(bs):
+    """Replace the two rules AoN draws between an eidolon's statistics. Any other rule among
+    them fails."""
+    rules = bs.find_all("hr", recursive=False)
+    below = [get_text(rule.find_next_sibling()) for rule in rules]
+    assert below == ["Size", "Eidolon Abilities"], f"Rules above {below}"
+    for rule in rules:
+        rule.replace_with(bs.new_tag("br"))
 
 
 def _read_traits(section, bs):

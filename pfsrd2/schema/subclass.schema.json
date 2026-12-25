@@ -74,6 +74,7 @@
             "Doctrines",
             "Domains",
             "DruidicOrders",
+            "Eidolons",
             "Elements",
             "Equipment",
             "Feats",
@@ -477,6 +478,7 @@
             "Doctrines",
             "Domains",
             "DruidicOrders",
+            "Eidolons",
             "Elements",
             "Equipment",
             "Familiars",
@@ -724,6 +726,7 @@
             "Ranger",
             "Rogue",
             "Sorcerer",
+            "Summoner",
             "Swashbuckler",
             "Witch",
             "Wizard"
@@ -740,6 +743,7 @@
             "Conscious Mind",
             "Doctrine",
             "Druidic Order",
+            "Eidolon",
             "Element",
             "Hunter's Edge",
             "Hybrid Study",
@@ -783,7 +787,7 @@
         },
         "traits": {
           "additionalItems": false,
-          "description": "The rarity, when it is not common.",
+          "description": "The rarity, when it is not common. For an eidolon, the traits of the creature.",
           "items": {
             "$ref": "#/definitions/trait"
           },
@@ -1086,6 +1090,7 @@
         "ConsciousMinds",
         "Doctrines",
         "DruidicOrders",
+        "Eidolons",
         "Elements",
         "HuntersEdge",
         "HybridStudies",
