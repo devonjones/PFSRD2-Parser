@@ -344,8 +344,8 @@ class _Pair:
         return published if corpus is not None or published else None
 
     def _not_carried(self, path, aon_pairs, kept):
-        """Report each AoN link pair kept doesn't match, counting repeats."""
-        kept = list(kept)
+        """Report each AoN link pair kept doesn't match, counting repeats.
+        Consumes kept: callers pass a list built for the call."""
         for pair in aon_pairs:
             if pair in kept:
                 kept.remove(pair)
@@ -456,7 +456,7 @@ def _records(root):
     if not os.path.isdir(root):
         raise ValueError(f"{root}: not a layer directory")
     for dirpath, dirs, files in os.walk(root, onerror=unreadable):
-        dirs[:] = sorted(d for d in dirs if d != ".git")
+        dirs[:] = [d for d in dirs if d != ".git"]  # order: rels are sorted below
         if dirpath == root:
             continue
         for rel in (os.path.relpath(os.path.join(dirpath, n), root) for n in files):

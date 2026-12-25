@@ -97,6 +97,20 @@ def test_copy_schema_copies_a_one_version_schema_as_it_is(tmp_path):
         assert published == (ROOT / "pfsrd2" / "schema" / f"{name}.schema.json").read_bytes()
 
 
+def test_copy_schema_holds_back_an_unreleased_one_version_schema(tmp_path):
+    data = _copy_schemas(tmp_path, ["spell"], unpublished=" spell:1.0 ")
+    assert os.listdir(data) == []
+
+
+def test_copy_schema_fails_on_a_schema_without_versions(tmp_path):
+    _copy_schemas(tmp_path, [])
+    (tmp_path / "pfsrd2" / "schema" / "empty.schema.json").write_text('{"properties": {}}')
+    proc = subprocess.run(
+        ["bash", str(tmp_path / "bin" / "copy_schema.sh"), "empty"], capture_output=True
+    )
+    assert proc.returncode == 1 and b"No schema_version" in proc.stdout
+
+
 def test_copy_schema_fails_when_a_version_cannot_be_written(tmp_path):
     data = _copy_schemas(tmp_path, [], unpublished="")
     data.chmod(0o500)

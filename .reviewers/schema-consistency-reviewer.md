@@ -9,7 +9,7 @@ Review JSON schema changes in `pfsrd2/schema/` for consistency with existing pat
 
 **Breaking changes to published schemas:**
 
-Repo policy (CLAUDE.md "Data Versioning for Consumers"; `docs/schema-guide.md` "Published schemas: add freely, rev on change"): every published schema version is a contract. `bin/copy_schema.sh <type>` copies the schema to pfsrd2-data as `<type>.schema.<enum[0]>.json`, where `enum[0]` is the first value of `properties.schema_version.enum`. It overwrites that file in place.
+Repo policy (CLAUDE.md "Data Versioning for Consumers"; `docs/schema-guide.md` "Published schemas: add freely, rev on change"): every published schema version is a contract. `bin/copy_schema.sh <type>` writes one file to pfsrd2-data per value of `properties.schema_version.enum`, `<type>.schema.<version>.json`, each generated from the current schema body and overwriting that file in place; a version listed in the script's `UNPUBLISHED` is held back. So a change meant only for the newest version must be gated on `schema_version` inside the schema, or it also rewrites the older published files.
 
 - **Non-breaking (no rev needed):** adding an optional field, or adding an enum value. Once additions accumulate, a minor rev (1.0 → 1.1) is a P3 suggestion.
 - **Breaking:** removing, renaming or retyping a field, changing what a field means, adding a name to `required`, removing an enum value. An edit to a shared definition (for example `degree_effect`) counts once for each schema that carries it.

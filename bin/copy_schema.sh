@@ -22,7 +22,7 @@ fi
 
 # Each version in schema_version's enum gets its own file, its enum narrowed
 # to that version, so a consumer picks the file by a record's schema_version.
-# A schema with one version is copied as it is.
+# A schema with one version comes out byte for byte (the schemas are jq-formatted).
 # Versions not yet released (the 521 indexer labels a whole type directory
 # with the highest version among the file names): drop one from this list to
 # publish it.
@@ -33,14 +33,6 @@ VERSIONS=$(jq -ce '.properties.schema_version.enum[]' "$SCHEMA_FILE" 2>/dev/null
 if [ -z "$VERSIONS" ]; then
 	echo "Error: No schema_version found in $SCHEMA_FILE"
 	exit 1
-fi
-
-if [ "$(echo "$VERSIONS" | wc -l)" -eq 1 ]; then
-	VERSION=$(echo "$VERSIONS" | jq -r .)
-	DEST="${PF2_DATA_DIR}/${SCHEMA_NAME}.schema.${VERSION}.json"
-	cp "$SCHEMA_FILE" "$DEST" || exit 1
-	echo "Schema copied: $(basename "$DEST")"
-	exit 0
 fi
 
 while read -r V; do
