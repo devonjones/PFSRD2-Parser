@@ -146,6 +146,18 @@ def test_an_action_under_a_heading(run):
     assert (finale["name"], finale["level"]) == ("Finale", 9)
 
 
+def test_the_traits_of_an_action_in_the_opening_stay_with_it(run):
+    action = (
+        'You sing.<br /><div class="calledAction"><h3 class="title">'
+        "<a href=\"Actions.aspx?ID=7\">Sting</a> <span class='action' title='Reaction'>[reaction]</span></h3>"
+        f'<span class="trait"><a href="/Traits.aspx?ID=13">Bard</a></span><br />{_SOURCE}'
+        "<hr />You sting.</div>"
+    )
+    page = run(action)["subclass"]
+    assert "traits" not in page
+    assert [trait["name"] for trait in page["abilities"][0]["traits"]] == ["Bard"]
+
+
 def test_edicts_and_anathema_are_entries(run):
     record = run(
         'You sing.<br /><br /><p class="hanging-indent"><strong>Edicts</strong> sing</p>'
@@ -165,6 +177,67 @@ def test_the_text_goes_on_after_the_prerequisites(run):
     assert [link["game-obj"] for link in page["links"]] == ["Classes", "Feats"]
 
 
+@pytest.mark.parametrize("rarity", ["Uncommon", "Rare", "Unique"])
+def test_the_rarity_and_the_access_of_a_page(run, rarity):
+    trait = f'<span class="trait{rarity.lower()}"><a href="/Traits.aspx?ID=7">{rarity}</a></span>'
+    access = '<b>Access</b> You are from <a href="Rules.aspx?ID=9">Tian Xia</a>.<br />'
+    page = run(source=trait + _SOURCE, body=f"{access}You sing {_FEAT}.")["subclass"]
+    assert [trait["name"] for trait in page["traits"]] == [rarity]
+    assert page["access"] == "You are from Tian Xia."
+    assert page["text"] == "You sing Lore."
+    assert [link["game-obj"] for link in page["links"]] == ["Rules", "Feats"]
+
+
+def test_the_errata_of_a_source_is_not_a_rarity(run):
+    errata = ' <sup><a href="Sources.aspx?ID=1">4.0</a></sup><br />'
+    (source,) = run(source=_SOURCE.replace("<br />", errata))["sources"]
+    assert source["errata"]["name"] == "4.0"
+
+
+def test_the_links_of_the_access_come_before_those_of_the_prerequisites(run):
+    access = '<b>Access</b> <a href="Rules.aspx?ID=9">Tian Xia</a><br />'
+    page = run(f"{access}<b>Prerequisites</b> {_FEAT}<br />You sing.")["subclass"]
+    assert (page["access"], page["prerequisite"]) == ("Tian Xia", "Lore")
+    assert [link["game-obj"] for link in page["links"]] == ["Rules", "Feats"]
+
+
+def test_a_heading_with_only_subheadings(run):
+    record = run("You sing.<h2>Verses</h2><h3>Finale</h3>You bow.")
+    (verses,) = record["subclass"]["sections"]
+    assert (verses["name"], verses.get("text")) == ("Verses", None)
+    assert [(sub["name"], sub["text"]) for sub in verses["sections"]] == [("Finale", "You bow.")]
+
+
+def test_a_heading_from_another_book(run):
+    source = '<b>Source</b> <a href="Sources.aspx?ID=2"><i>Mwangi Expanse pg. 76</i></a><br />'
+    (kin,) = run(f"You sing.<h2>Kin</h2>{source}You bow.")["subclass"]["sections"]
+    assert [(book["name"], book["page"]) for book in kin["sources"]] == [("Mwangi Expanse", 76)]
+    assert (kin["text"], kin.get("sections")) == ("You bow.", None)
+
+
+def test_a_table_right_after_the_source_of_a_heading(run):
+    source = '<b>Source</b> <a href="Sources.aspx?ID=2"><i>Mwangi Expanse pg. 76</i></a> '
+    (kin,) = run(f"You sing.<h2>Kin</h2>{source}<table><tr><td>Song</td></tr></table>")["subclass"][
+        "sections"
+    ]
+    assert kin["sources"][0]["name"] == "Mwangi Expanse"
+    assert "Song" in kin["text"]
+
+
+def test_bold_cells_are_the_headers_of_a_table(run):
+    table = "<table><tr><td><b>Song</b></td></tr><tr><td>Dirge</td></tr></table>"
+    text = run(f"You sing.<br />{table}")["subclass"]["text"]
+    assert "| Song |\n| --- |\n| Dirge |" in text
+
+
+@pytest.mark.parametrize("inside, after", [("<sup>U</sup>", ""), ("", "<sup>U</sup>")])
+def test_an_uncommon_spell_in_a_list(run, inside, after):
+    alarm = f'<a href="Spells.aspx?ID=1"><i><u>alarm</i></u>{inside}</a>{after}'
+    page = run(f'1st: {alarm}, <a href="Spells.aspx?ID=2"><i>heal</i></a>')["subclass"]
+    assert page["text"].replace("*", "") == "1st: alarm (uncommon), heal"
+    assert [link["name"] for link in page["links"]] == ["alarm", "heal"]
+
+
 @pytest.mark.parametrize(
     "parts, error",
     [
@@ -177,9 +250,22 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
         ({"body": "Sing.<br /><b>Verse (Level 1)</b> One."}, "Not a level: Verse"),
         ({"source": ""}, "Enigma has no source"),
+        ({"source": "Sing." + _SOURCE}, "Enigma has text before the source: Sing."),
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
         ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
+        ({"body": "<b>Access</b>:<br />You sing."}, "an empty access"),
+        ({"body": '<a href="Spells.aspx?ID=1">alarm<sup>R</sup></a>'}, "Not a rarity"),
+        ({"body": "alarm<sup>U</sup>"}, "Not a rarity"),
+        ({"body": 'alarm<sup><a href="Rules.aspx?ID=8">U</a></sup>'}, "Not a rarity"),
+        ({"body": f"{_FEAT}<sup>U</sup>"}, "Not a spell"),
+        ({"source": '<span class="trait">Bard</span>' + _SOURCE}, "Enigma has traits: {'Bard'}"),
+        ({"body": "Sing.<h2>Kin</h2><b>Source</b> A book<br />Bow."}, "A source that was not"),
+        ({"body": f"Sing.<h2>Kin</h2>{_SOURCE}{_SOURCE}Bow."}, "A source that was not"),
+        (
+            {"body": _box("Finale", "Bow.").replace("h2", "div")},
+            "Not a feature's heading",
+        ),
     ],
 )
 def test_an_unknown_page_fails(run, parts, error):
