@@ -1974,6 +1974,17 @@
       "encoding": "No alias: the corpus id is this block's only id."
     },
     {
+      "id": "pzopfs0103-larraz-virtanne-unmatched",
+      "book": "PZOPFS0103",
+      "creature": "Larraz Virtanne",
+      "field": "identity.unmatched",
+      "printed": "Larraz Virtanne",
+      "aon": null,
+      "reason": "not_on_aon",
+      "evidence": "No AoN record for this creature: no pfsrd2-data record by that name with an aonid, and no Monsters or NPCs link with that name anywhere in the pfsrd2-web snapshot. One creature, three blocks: p17 is only a pointer (Pages 27 & 31, and Initiative); p27 and p31 are the same creature 1, printed once per subtier. They differ only in 'druid' / 'druid 1', 'Kelish' / 'Kellish' and where '(1 Focus Point)' stands (PFSRD2-Parser-rfs7).",
+      "encoding": "No alias: the corpus id is this creature's only id. The published record is the p31 printing."
+    },
+    {
       "id": "pzopfs0103-ralthiss-subtier-1-2-unmatched",
       "book": "PZOPFS0103",
       "creature": "Ralthiss (Subtier 1–2)",
