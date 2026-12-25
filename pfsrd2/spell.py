@@ -1,5 +1,6 @@
 import os
 import re
+from itertools import groupby
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -21,6 +22,7 @@ from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
     build_object,
+    degree_bolds,
     edition_pass,
     entity_pass,
     extract_field_links,
@@ -33,6 +35,7 @@ from universal.universal import (
     is_action,
     parse_universal,
     remove_empty_sections_pass,
+    repeats_a_degree,
     restructure_pass,
     source_pass,
 )
@@ -284,6 +287,20 @@ _SPELL_STAT_LABELS = {
 }
 
 
+def _has_named_options(bs):
+    """True when the spell offers options, each a bold name with its own degrees
+    (Mad Monkeys; Tempest of Shades' Arrive and Depart). All of them then stay in
+    the text. A repeat with no name before each set fails in extract_result_blocks."""
+    if not repeats_a_degree(bs):
+        return False
+    degrees = {id(b) for b in degree_bolds(bs)}
+    runs = [
+        (is_degree, [get_text(b).strip() for b in run])
+        for is_degree, run in groupby(bs.find_all("b"), key=lambda b: id(b) in degrees)
+    ]
+    return not runs[0][0] and all(len(r) == len(set(r)) for is_degree, r in runs if is_degree)
+
+
 def spell_struct_pass(struct):
     """Extract structured fields from the spell stat block text."""
     spell = find_spell(struct)
@@ -318,7 +335,8 @@ def spell_struct_pass(struct):
         extract_heightened(spell, post_hr_text)
 
     # Extract result blocks from remaining body
-    extract_result_blocks(spell, bs)
+    if not _has_named_options(bs):
+        extract_result_blocks(spell, bs)
 
     # Extract deity form entries from <ul><li><b><a href="Deities...">
     _extract_deity_forms(spell, bs)

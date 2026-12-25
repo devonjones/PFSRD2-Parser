@@ -16,9 +16,12 @@ from pfsrd2.creatures import (
     _sourced_struct,
     _take_action_glyph,
     action_glyph_pass,
+    get_attacks,
     process_defense,
     process_items,
+    process_offensive_action,
     sidebar_pass,
+    split_named_options,
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
@@ -908,3 +911,55 @@ def test_two_pfs_icons_fail(parse_troll):
 def test_a_pfs_note_joins_the_icon(parse_troll, status):
     pfs = parse_troll(title=_icon(status), text=_PFS_NOTE)["pfs"]
     assert (pfs["availability"], pfs["note"]) == (status or "Not listed", "Ask first.")
+
+
+_COLD = "<i>Glacier</i> (Pravan; cold) Save.<br/><b>Success</b> A.<br/><b>Failure</b> B."
+_ACID = "<i>Volcano</i> (Usvani; acid) Save.<br/><b>Success</b> C.<br/><b>Failure</b> D."
+
+
+def _breath(text):
+    return {"name": "Breath", "action_type": "Two Actions", "text": text, "sections": []}
+
+
+def test_named_options_are_an_ability_each():
+    """Arms of Balance's Breath of Energy Technique."""
+    parts = get_attacks({"sections": [_breath(f"It breathes.<br/>{_COLD}<br/>{_ACID}")]})
+    assert [p["name"] for p in parts] == ["Breath", "Glacier", "Volcano"]
+    abilities = [process_offensive_action(p, None)["ability"] for p in parts]
+    assert abilities[0]["text"] == "It breathes."
+    assert "success" not in abilities[0]
+    assert abilities[1]["text"].startswith("(Pravan; cold) Save.")
+    assert [(a["success"], a["failure"]) for a in abilities[1:]] == [("A.", "B."), ("C.", "D.")]
+
+
+def test_options_without_degrees_of_their_own_stay_one_ability():
+    """The umbral dragons' breath weapons name options and print no repeated degree."""
+    section = _breath("It breathes.<br/><i>Fire</i> A cone.<br/><i>Shadow</i> A line.")
+    assert split_named_options(section) == [section]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Save.<br/><b>Success</b> A.<br/><b>Success</b> B.",
+        # an option printed mid-line, as the corpus prints Magma's Gasp
+        f"It breathes.<br/>{_COLD} {_ACID}",
+        # degrees above the first option
+        f"Save.<br/><b>Success</b> E.<br/>{_COLD}",
+        # a bold name is a spell's option, not a creature's
+        "Save.<br/><b>Din</b> X.<br/><b>Success</b> A.<br/><b>Leaps</b> Y.<br/><b>Success</b> B.",
+        # an option with no degrees beside ones that have them
+        f"It breathes.<br/><i>Wind</i> It blows.<br/>{_COLD}<br/>{_ACID}",
+    ],
+)
+def test_any_other_repeated_degree_fails(text):
+    parts = split_named_options(_breath(text))
+    assert len(parts) == 1
+    with pytest.raises(AssertionError, match="is printed twice"):
+        process_offensive_action(parts[0], None)
+
+
+def test_options_with_sections_of_their_own_fail():
+    section = {**_breath(f"It breathes.<br/>{_COLD}<br/>{_ACID}"), "sections": [{"name": "X"}]}
+    with pytest.raises(AssertionError, match="options with sections"):
+        split_named_options(section)

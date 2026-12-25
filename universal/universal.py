@@ -652,6 +652,20 @@ def _continues_past_a_break(section, degree, bold):
     return True
 
 
+def degree_bolds(bs):
+    """The <b> tags that open a degree. In a table one heads a column (Splash of Art)."""
+    return [
+        b
+        for b in bs.find_all("b")
+        if get_text(b).strip() in RESULT_LABELS and not b.find_parent("table")
+    ]
+
+
+def repeats_a_degree(bs):
+    labels = [get_text(b).strip() for b in degree_bolds(bs)]
+    return len(labels) != len(set(labels))
+
+
 def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None):
     """Extract Critical Success/Success/Failure/Critical Failure from description.
 
@@ -681,13 +695,11 @@ def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None)
     # degree CUT that content: tanglecurse's Failure says "roll 1d4 and consult
     # the results below" and the results sit between it and Critical Failure,
     # so the degree was left pointing at nothing.
-    degree_bolds = [b for b in bs.find_all("b") if get_text(b).strip() in RESULT_LABELS]
-    last_degree = degree_bolds[-1] if degree_bolds else None
+    bolds = degree_bolds(bs)
+    last_degree = bolds[-1] if bolds else None
 
-    for bold in list(bs.find_all("b")):
+    for bold in bolds:
         label = get_text(bold).strip()
-        if label not in RESULT_LABELS:
-            continue
         key = RESULT_LABELS[label]
         is_last = bold is last_degree
         # One walk, used for both the value and the extraction. These were two
@@ -719,6 +731,9 @@ def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None)
         )
         value = "".join(str(n) for n in value_nodes).strip()
         value = re.sub(r"<br/?>[\s]*$", "", value)
+        name = section.get("name") or owner_name
+        assert value, f"{name}: {label!r} has no text"
+        assert key not in section, f"{name}: {label!r} is printed twice"
         section[key] = value
         for node in value_nodes:
             node.extract()

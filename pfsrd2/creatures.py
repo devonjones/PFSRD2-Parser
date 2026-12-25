@@ -53,6 +53,7 @@ from universal.universal import (
     build_object,
     build_objects,
     corpus_pass,
+    degree_bolds,
     edition_from_alternate_link,
     edition_pass,
     entity_pass,
@@ -70,6 +71,7 @@ from universal.universal import (
     link_values,
     parse_universal,
     remove_empty_sections_pass,
+    repeats_a_degree,
     restructure_pass,
     sidebar_fields,
     source_edition_override_pass,
@@ -2140,6 +2142,27 @@ def process_speed(section):
     return speed
 
 
+def split_named_options(section):
+    """One ability printed as an intro and several options, each opening a line on
+    its italic name and each with its own degrees of success, is an ability per
+    option after the intro's (Arms of Balance's Breath of Energy Technique).
+    Anything else that repeats a degree fails in extract_result_blocks."""
+    if not repeats_a_degree(BeautifulSoup(section["text"], "html.parser")):
+        return [section]
+    intro, *options = re.split(r"<br/?>\s*(?=<i>)", section["text"])
+    soups = [BeautifulSoup(option, "html.parser") for option in options]
+    if degree_bolds(BeautifulSoup(intro, "html.parser")) or not all(
+        degree_bolds(bs) and not repeats_a_degree(bs) for bs in soups
+    ):
+        return [section]
+    assert not section["sections"], f"{section['name']}: options with sections: {section}"
+    parts = [{**section, "text": intro}]
+    for option in options:
+        name, text = re.fullmatch(r"<i>(.*?)</i>(.*)", option, re.DOTALL).groups()
+        parts.append({**section, "name": name.strip(), "text": text})
+    return parts
+
+
 def process_offensive_action(section, aonid):
     def parse_mythic_ability(parent_section):
         def _handle_addons(activation, text):
@@ -2344,7 +2367,7 @@ def get_attacks(sb):
         else:
             newsections.append(section)
     sb["sections"] = newsections
-    return attacks
+    return [part for attack in attacks for part in split_named_options(attack)]
 
 
 def link_abilities(abilities):
