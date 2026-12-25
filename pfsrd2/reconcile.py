@@ -23,11 +23,14 @@ from pfsrd2.schema import validate_against_schema
 from universal.universal import RESULT_LABELS, walk
 from universal.utils import error_line, is_empty
 
-# Not compared. Identity and metadata the corpus doesn't model, enrichment
-# attached after parsing, and links (compared per holder, below). A paired
-# record keeps AoN's values for these (the corpus's where only it has one);
-# aonid and corpus each come from their own side. Inside a value compared whole these go with the winning side, and
-# each AoN link the corpus side doesn't also carry is reported as not carried.
+# Not compared as values. Identity and metadata the corpus doesn't model, and
+# enrichment attached after parsing: a paired holder keeps AoN's value for
+# these (the corpus's where only it has one); aonid and corpus each come from
+# their own side. links is the exception: each holder's links get their own
+# row and follow it (links rules, _Pair.links), so the published list is
+# AoN's, the corpus's, or the corpus's plus AoN links its text names. Inside
+# a value compared whole all of these go with the winning side, and each AoN
+# link the corpus side doesn't also carry is reported as not carried.
 NOISE = frozenset(
     {
         "aonid",
@@ -173,13 +176,16 @@ def _link_pairs(links):
 
 
 def _links_within(value):
-    """Every link pair anywhere inside value, in document order."""
+    """Every link pair anywhere inside value, in document order: each
+    holder's links list, then its single link (a skill's, a source's)."""
     found = []
-    walk(
-        value,
-        lambda s: isinstance(s, dict) and isinstance(s.get("links"), list),
-        lambda s, _: found.extend(_link_pairs(s["links"])),
-    )
+
+    def collect(s, _):
+        found.extend(_link_pairs(s.get("links") if isinstance(s.get("links"), list) else []))
+        if isinstance(s.get("link"), dict):
+            found.extend(_link_pairs([s["link"]]))
+
+    walk(value, lambda s: isinstance(s, dict), collect)
     return found
 
 

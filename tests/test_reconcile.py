@@ -38,8 +38,13 @@ def _pair(**fields):
     return aon, corpus
 
 
+_ROW_KEYS = {"game-id", "path", "aon", "corpus", "chosen", "rule", "ruling", "class"}
+
+
 def _run(aon, corpus, **kw):
     record, rows, used, problems, dropped = reconcile_pair(aon, corpus, **kw)
+    for r in rows:  # every row, whatever rule made it, has the report's shape
+        assert r.keys() == _ROW_KEYS, r
     return record, {r["path"]: r for r in rows}, problems, dropped
 
 
@@ -275,6 +280,59 @@ def test_normalise_maps_every_listed_character():
     assert normalise("\u2018a\u2019 \u201cb\u201d c\u2013d e\u2212f") == "'a' \"b\" c-d e-f"
 
 
+def test_links_merge_when_the_corpus_holder_has_no_links_key():
+    aon = {"name": "G", "text": "AoN slowed", "links": [_link("slowed", 92)]}
+    links, rows, _, dropped = _links_run(aon, {"name": "G", "text": "print slowed"})
+    assert rows["ability.text"]["chosen"] == "corpus"
+    assert links == [_link("slowed", 92)] and dropped == []
+
+
+def test_corpus_links_publish_when_the_aon_holder_has_no_links_key():
+    corpus = {"name": "G", "text": "print slowed", "links": [_link("slowed", 92)]}
+    links, _, _, dropped = _links_run({"name": "G", "text": "AoN"}, corpus)
+    assert links == [_link("slowed", 92)] and dropped == []
+
+
+def test_links_merge_matches_an_aon_link_name_with_curly_quotes_and_capitals():
+    aon = {"name": "G", "text": "AoN", "links": [_link("Nymph\u2019s Gaze", 9)]}
+    links, _, _, dropped = _links_run(aon, {"name": "G", "text": "print nymph's gaze", "links": []})
+    assert links == [_link("Nymph\u2019s Gaze", 9)] and dropped == []
+
+
+def test_a_marked_spell_name_matches_a_curly_aon_name():
+    aon = {"spells": [{"name": "nymph\u2019s tear", "level": 1}]}
+    corpus = {"spells": [{"name": "nymph's tear LODM", "level": 1}]}
+    _, rows, _, _ = _run(*_pair(x=(aon, corpus)), patterns=PATTERNS)
+    assert rows["x.spells[nymph\u2019s tear].name"]["class"] == "converter_bug"
+
+
+def test_a_rule_4_row_has_no_ruling_and_an_unknown_class():
+    _, rows, _, _ = _run(*_pair(text=("The wolf howls.", "As wolf.")))
+    row = rows["text"]
+    assert (row["rule"], row["ruling"], row["class"]) == (4, None, "unknown")
+
+
+def test_a_non_text_row_does_not_decide_a_holder_s_links():
+    aon = {"name": "Gaze", "text": "x", "traits": ["a"], "links": [_link("slowed", 92)]}
+    corpus = {"name": "Gaze", "text": "x", "traits": ["b"], "links": []}
+    links, rows, _, _ = _links_run(aon, corpus)
+    assert rows["ability.traits"]["chosen"] == "corpus"
+    assert rows["ability.links"]["chosen"] == "aon" and links == [_link("slowed", 92)]
+
+
+def test_noise_inside_an_object_inside_a_whole_value_gives_no_row():
+    aon = [{"level": 1, "entry": {"text": "x", "aonid": 5}}]
+    corpus = [{"level": 1, "entry": {"text": "x", "aonid": 6}}]
+    _, rows, _, _ = _run(*_pair(effects=(aon, corpus)))
+    assert rows == {}
+
+
+def test_a_list_named_on_one_side_only_is_compared_whole():
+    aon, corpus = [{"name": "Bite", "text": "b"}], [{"text": "b"}]
+    _, rows, _, _ = _run(*_pair(actions=(aon, corpus)))
+    assert list(rows) == ["actions"]
+
+
 def test_a_list_with_a_non_object_element_is_compared_whole():
     aon, corpus = [{"name": "A", "text": "a"}, "x"], [{"name": "A", "text": "a"}, "y"]
     _, rows, _, _ = _run(*_pair(actions=(aon, corpus)))
@@ -328,6 +386,15 @@ def test_a_whole_value_print_wins_reports_the_aon_links_it_drops():
         "fear; sleep", sleep
     )
     assert dropped == [("spells", ["fear", ["Spells", 1]])]
+
+
+def test_a_single_link_in_a_corpus_won_whole_value_is_reported():
+    lore = {"name": "Lore", "value": 9, "link": _link("Lore", 37, "Skills")}
+    aon = [{"level": 1, "entry": {"text": "fear", "skill": lore}}]
+    corpus = [{"level": 1, "entry": {"text": "fear!", "skill": dict(lore, link=None)}}]
+    _, rows, _, dropped = _run(*_pair(effects=(aon, corpus)))
+    assert rows["effects"]["chosen"] == "corpus"
+    assert dropped == [("effects", ["Lore", ["Skills", 37]])]
 
 
 def test_links_nested_in_a_whole_value_are_reported_when_dropped():
@@ -885,6 +952,7 @@ def _reconcile(layers, out, aliases=(), ledger=None, errata=None):
         ledger=ledger or {"entries": []},
         aliases=list(aliases),
     )
+    assert all(r.keys() == _ROW_KEYS for r in report["rows"])
     files = {
         os.path.relpath(os.path.join(d, f), out): Path(d, f).read_bytes()
         for d, _, fs in os.walk(out)
