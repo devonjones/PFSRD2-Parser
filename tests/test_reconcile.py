@@ -388,13 +388,22 @@ def test_a_whole_value_print_wins_reports_the_aon_links_it_drops():
     assert dropped == [("spells", ["fear", ["Spells", 1]])]
 
 
-def test_a_single_link_in_a_corpus_won_whole_value_is_reported():
-    lore = {"name": "Lore", "value": 9, "link": _link("Lore", 37, "Skills")}
-    aon = [{"level": 1, "entry": {"text": "fear", "skill": lore}}]
-    corpus = [{"level": 1, "entry": {"text": "fear!", "skill": dict(lore, link=None)}}]
+@pytest.mark.parametrize(
+    "holder",
+    [
+        {"name": "Lore", "type": "stat_block_section", "subtype": "skill", "value": 9},
+        {"name": "fire", "type": "stat_block_section", "subtype": "immunity"},
+        {"name": "Fey", "type": "stat_block_section", "subtype": "language"},
+        {"name": "Monster Core", "type": "source", "page": 12},
+    ],
+    ids=["skill", "immunity", "language", "source"],
+)
+def test_a_single_link_in_a_corpus_won_whole_value_is_reported(holder):
+    aon = [{"level": 1, "text": "fear", "held": dict(holder, link=_link("x", 37, "Skills"))}]
+    corpus = [{"level": 1, "text": "fear!", "held": dict(holder)}]
     _, rows, _, dropped = _run(*_pair(effects=(aon, corpus)))
     assert rows["effects"]["chosen"] == "corpus"
-    assert dropped == [("effects", ["Lore", ["Skills", 37]])]
+    assert dropped == [("effects", ["x", ["Skills", 37]])]
 
 
 def test_links_nested_in_a_whole_value_are_reported_when_dropped():
