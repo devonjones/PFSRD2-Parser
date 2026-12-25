@@ -6,6 +6,8 @@ import copy
 import json
 import os
 import runpy
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -54,6 +56,7 @@ def _ruling(path, aon, corpus, chosen, cls="real_difference", rid="r1"):
     return {
         ("g1", path): {
             "id": rid,
+            "book": "PZO12015",
             "game-id": "g1",
             "path": path,
             "aon": aon,
@@ -866,7 +869,7 @@ def test_hitpoints_with_different_counts_are_compared_whole():
 
 def _entry(**kw):
     base = {"id": "r1", "game-id": "g1", "path": "text", "chosen": "aon", "class": "aon_error"}
-    base.update(aon="a", corpus="b")
+    base.update(book="PZO12015", aon="a", corpus="b")
     return {k: v for k, v in {**base, **kw}.items() if v is not None}
 
 
@@ -900,6 +903,7 @@ def test_the_checked_in_ledger_loads():
         ([dict(_entry(), id="")], "is not a name"),
         ([dict(_entry(), id=5)], "is not a name"),
         ([{k: v for k, v in _entry().items() if k != "corpus"}], "missing \\['corpus'\\]"),
+        ([{k: v for k, v in _entry().items() if k != "book"}], "missing \\['book'\\]"),
     ],
 )
 def test_rulings_from_refuses_a_malformed_ruling(entries, why):
@@ -1201,6 +1205,24 @@ def test_only_creatures_and_hazards_pair():
 _ERRATA = {"PZO12015": "AoN lists no errata"}
 
 
+# the layers fixture's corpus-only record, explained
+_PRINT_ONLY = {
+    "id": "u1",
+    "book": "PZO12015",
+    "creature": "Print Only",
+    "field": "identity.unmatched",
+    "reason": "combined_block",
+    "aon": None,
+}
+
+
+def _printings(errata, source="Player Core"):
+    return {
+        code: {"code": code, "aon_source": source, "pdf_vs_aon_errata": form}
+        for code, form in errata.items()
+    }
+
+
 def _layer(root, records):
     for rel, rec in records.items():
         path = root / rel
@@ -1243,16 +1265,53 @@ def layers(tmp_path):
     return aon, corpus, creature
 
 
-def _reconcile(layers, out, aliases=(), ledger=None, errata=None):
+_HP = "stat_block.defense.hitpoints[#1].hp"
+
+
+def _fixture_hp_ruling(aon, corpus, extra):
+    """A ruling classing the layers fixture's printed hit-point difference,
+    against the values the files hold now (none if they agree)."""
+    rel = "monsters/one/minion.json"
+    if not ((aon / rel).exists() and (corpus / rel).exists()):
+        return []
+    a, c = (json.loads((root / rel).read_text()) for root in (aon, corpus))
+    hp_a, hp_c = (r["stat_block"]["defense"]["hitpoints"][0]["hp"] for r in (a, c))
+    if hp_a == hp_c:
+        return []
+    if any(e.get("path") == _HP and e.get("game-id") == a["game-id"] for e in extra):
+        return []
+    [rul] = _ruling(_HP, hp_a, hp_c, "corpus").values()
+    return [dict(rul, id="hp", **{"game-id": a["game-id"]})]
+
+
+def _reconcile(
+    layers, out, aliases=(), ledger=None, errata=None, check_in=True, classify=True, **kw
+):
+    """One run. The fixture's corpus-only record and hit-point row are
+    explained in the ledger; check_in: first check in what a run over these
+    layers reports, so the book checks see a reviewed book. classify=False
+    leaves the hit-point row to rules 2-6."""
     aon, corpus, _ = layers
-    report = reconcile_layers(
-        str(aon),
-        str(corpus),
-        str(out),
-        errata=_ERRATA if errata is None else errata,
-        ledger=ledger or {"entries": []},
+    extra = (ledger or {"entries": []})["entries"]
+    kw = dict(
+        printings=_printings(_ERRATA if errata is None else errata),
+        ledger={
+            "entries": [
+                _PRINT_ONLY,
+                *(_fixture_hp_ruling(aon, corpus, extra) if classify else []),
+                *extra,
+            ]
+        },
         aliases=list(aliases),
+        **kw,
     )
+    if check_in:
+        scratch = out.parent / f"{out.name}.first"
+        reconcile_layers(str(aon), str(corpus), str(scratch), book_dir=str(scratch / "b"), **kw)
+        shutil.rmtree(corpus / "reconcile", ignore_errors=True)
+        if (scratch / "b").exists():
+            shutil.copytree(scratch / "b", corpus / "reconcile")
+    report = reconcile_layers(str(aon), str(corpus), str(out), **kw)
     assert all(r.keys() == _ROW_KEYS for r in report["rows"])
     files = {
         os.path.relpath(os.path.join(d, f), out): Path(d, f).read_bytes()
@@ -1386,14 +1445,14 @@ def test_a_corpus_book_missing_from_printings_is_a_problem(layers, tmp_path):
 
 def test_aon_errata_wiring_lets_aon_win(layers, tmp_path):
     newer = {"PZO12015": "PDF last modified 2020-01-01 before AoN errata 2021-01-01"}
-    report, _ = _reconcile(layers, tmp_path / "out", errata=newer)
+    report, _ = _reconcile(layers, tmp_path / "out", errata=newer, classify=False)
     [row] = [r for r in report["rows"] if "hitpoints" in r["path"]]
     assert (row["chosen"], row["rule"]) == ("aon", 5)
 
 
 def test_patterns_are_applied_to_layer_pairs(layers, tmp_path, monkeypatch):
     monkeypatch.setattr("pfsrd2.reconcile.PATTERNS", (lambda row: "aon_error",))
-    report, _ = _reconcile(layers, tmp_path / "out")
+    report, _ = _reconcile(layers, tmp_path / "out", classify=False)
     [row] = [r for r in report["rows"] if "hitpoints" in r["path"]]
     assert (row["class"], row["chosen"], row["rule"]) == ("aon_error", "corpus", 2)
 
@@ -1575,9 +1634,6 @@ def test_two_corpus_only_records_joined_by_an_alias_are_a_problem(layers, tmp_pa
     assert gid == lone["game-id"] and why.startswith("two corpus records pair with it")
 
 
-_HP = "stat_block.defense.hitpoints[#1].hp"
-
-
 def _hp_ruling(creature, aon):
     return _entry(
         **{"game-id": creature["game-id"], "path": _HP},
@@ -1734,59 +1790,79 @@ def _bin(monkeypatch, *args):
     return done.value.code
 
 
-def test_the_bin_script_reads_the_checked_in_ledger_by_default(layers, tmp_path, monkeypatch):
+def _git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+def _checkout(repo):
+    """Make repo a git checkout of main with an origin that it is level with."""
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "layer")
+    _git(repo.parent, "clone", "-q", "--bare", str(repo), f"{repo.name}.origin.git")
+    _git(repo, "remote", "add", "origin", str(repo.parent / f"{repo.name}.origin.git"))
+    _git(repo, "fetch", "-q", "origin")
+
+
+@pytest.fixture
+def bin_layers(layers, tmp_path):
+    """The layers as reviewed git checkouts, plus the bin script's other
+    inputs: (args before OUT, args after OUT)."""
     aon, corpus, _ = layers
     (aon / "game_id_aliases.json").write_text("[]")
+    _reconcile(layers, tmp_path / "first")  # checks in the reviewed book
+    for repo in (aon, corpus):
+        _checkout(repo)
     tsv = tmp_path / "printings.tsv"
-    tsv.write_text("code\tpdf_vs_aon_errata\nPZO12015\tAoN lists no errata\n")
-    args = (aon, corpus, tmp_path / "out", "--printings", tsv, "--report", tmp_path / "r.json")
-    assert _bin(monkeypatch, *args) in (0, 1)  # its rulings are for other records
+    tsv.write_text(
+        "code\taon_source\tpdf_vs_aon_errata\nPZO12015\tPlayer Core\tAoN lists no errata\n"
+    )
+    ledger = tmp_path / "ledger.json"
+    entries = [_PRINT_ONLY, *_fixture_hp_ruling(aon, corpus, [])]
+    ledger.write_text(json.dumps({"entries": entries}))
+    after = ["--printings", tsv, "--report", tmp_path / "r.json", "--ledger", ledger]
+    return [aon, corpus], [*after, "--book-reports", tmp_path / "books"]
+
+
+def test_the_bin_script_reads_the_checked_in_ledger_by_default(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    after = after[:4] + after[6:]  # no --ledger
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 1  # an unruled hp row
     assert json.loads((tmp_path / "r.json").read_text())["rows"]
 
 
-def test_the_bin_script_reads_errata_and_writes_a_readable_report(layers, tmp_path, monkeypatch):
-    aon, corpus, _ = layers
-    (aon / "game_id_aliases.json").write_text("[]")
-    tsv = tmp_path / "printings.tsv"
-    newer = "PDF last modified 2020-01-01 before AoN errata 2021-01-01"
-    tsv.write_text(f"code\tpdf_vs_aon_errata\nPZO12015\t{newer}\n")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text('{"entries": []}')
-    report = tmp_path / "report.json"
-    args = (
-        aon,
-        corpus,
-        tmp_path / "out",
-        "--printings",
-        tsv,
-        "--report",
-        report,
-        "--ledger",
-        ledger,
-    )
-    assert _bin(monkeypatch, *args) == 0
-    raw = report.read_text()
-    assert raw == json.dumps(json.loads(raw), indent=1, ensure_ascii=False) + "\n"
-    [row] = [r for r in json.loads(raw)["rows"] if "hitpoints" in r["path"]]
-    assert (row["rule"], row["chosen"]) == (5, "aon")
-
-
-def test_the_bin_script_writes_the_tree_and_report(layers, tmp_path, monkeypatch, capsys):
-    aon, corpus, _ = layers
-    (aon / "game_id_aliases.json").write_text("[]")
-    tsv = tmp_path / "printings.tsv"
-    tsv.write_text("code\tpdf_vs_aon_errata\nPZO12015\tAoN lists no errata\n")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text('{"entries": []}')
-    report = tmp_path / "report.json"
+def test_the_bin_script_writes_the_tree_and_report(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
     out = tmp_path / "out"
-    args = (aon, corpus, out, "--printings", tsv, "--report", report, "--ledger", ledger)
-    assert _bin(monkeypatch, *args) == 0
-    assert json.loads(report.read_text())["problems"] == []
+    assert _bin(monkeypatch, *before, out, *after) == 0
+    raw = (tmp_path / "r.json").read_text()
+    assert raw == json.dumps(json.loads(raw), indent=1, ensure_ascii=False) + "\n"
+    assert json.loads(raw)["failed"] == {}
     assert (out / "monsters" / "two" / "minion.json").exists()
-    assert _bin(monkeypatch, *args) == 2  # out is no longer empty
-    ledger.write_text(json.dumps({"entries": [next(iter(_ruling("x", 1, 2, "aon").values()))]}))
-    assert _bin(monkeypatch, aon, corpus, tmp_path / "o2", *args[3:]) == 1
+    assert (tmp_path / "books" / "PZO12015" / "records.json").exists()
+    assert _bin(monkeypatch, *before, out, *after) == 2  # out is no longer empty
+
+
+def test_the_bin_script_withholds_a_failed_book_and_names_it(
+    bin_layers, tmp_path, monkeypatch, capsys
+):
+    before, after = bin_layers
+    ledger = after[5]
+    entries = json.loads(ledger.read_text())["entries"]
+    ledger.write_text(json.dumps({"entries": entries[1:]}))  # Print Only unexplained
+    out = tmp_path / "out"
+    assert _bin(monkeypatch, *before, out, *after) == 1
     printed = capsys.readouterr()
-    assert "PROBLEM\tr1\tunused ruling" in printed.out
-    assert "rows, 1 problems, 0 AoN links not carried over" in printed.err
+    assert "FAILED\tPZO12015\t" in printed.out and "no identity.unmatched entry" in printed.out
+    assert "WITHHELD\tmonsters/one/print_only.json" in printed.out
+    assert not (out / "monsters" / "one" / "minion.json").exists()
+    assert (out / "hazards" / "one" / "cave-in.json").exists()  # another book's record
+    assert "1 failed books, 3 withheld" in printed.err  # both minion copies, print_only
+
+
+def test_a_bad_input_writes_nothing_and_exits_2(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    (before[1] / "reconcile" / "PZO12015" / "records.json").write_text("{}")  # uncommitted
+    out = tmp_path / "out"
+    assert _bin(monkeypatch, *before, out, *after) == 2
+    assert "BAD INPUT" in capsys.readouterr().out and not out.exists()

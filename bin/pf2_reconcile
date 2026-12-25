@@ -2,16 +2,16 @@
 """Reconcile the AoN and corpus source layers into one tree.
 
 usage: pf2_reconcile AON_DIR CORPUS_DIR OUT_DIR --printings TSV --report JSON
+                     --book-reports DIR [--web DIR] [--ledger JSON]
 Pairs records by game-id (through AON_DIR/game_id_aliases.json) and writes
 each pair, at the reconciled schema version, and each one-sided record,
-unchanged, under OUT_DIR. The report holds every difference row, the problems
-(stale, unused or contradicting rulings; a pair that can't be reconciled) and
-the AoN links not carried over. A record written twice, a corpus record in
-two files, two corpus records for one game-id, AoN copies that differ and a
-corpus book missing from the TSV are problems too. Exits 1 if there are
-problems.
-Book-level failure handling is pfsrd2-l6kg.1's next PR (the superrepo's
-docs/source-layers.md).
+unchanged, under OUT_DIR. A book that fails a check (the superrepo's
+docs/source-layers.md, "Failure handling") is withheld: its records are left
+out of OUT_DIR, and each withheld path is printed. Every reconciled book's
+report and record set go to DIR/<book>/ for review. --web is pfsrd2-web's
+2e.aonprd.com directory, read for books with not_on_aon entries.
+Exits 0 if every book passed, 1 if any failed, 2 on a bad input (then
+nothing is written).
 """
 
 import argparse
@@ -21,8 +21,22 @@ import os
 import sys
 
 from pfsrd2.reconcile import reconcile_layers
+from pfsrd2.reconcile_books import BadInput, check_checked_in, check_checkout, check_printings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _inputs(args):
+    for repo in (args.aon, args.corpus):
+        check_checkout(repo)
+    check_checked_in(args.corpus)
+    with open(args.printings, newline="") as fp:
+        printings = check_printings(list(csv.DictReader(fp, delimiter="\t")))
+    with open(args.ledger) as fp:
+        ledger = json.load(fp)
+    with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
+        aliases = json.load(fp)
+    return printings, ledger, aliases
 
 
 def main():
@@ -32,34 +46,46 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--printings", required=True, help="the corpus printings.tsv")
     parser.add_argument("--report", required=True)
+    parser.add_argument("--book-reports", required=True, help="scratch: each book's files")
+    parser.add_argument("--web", help="pfsrd2-web's 2e.aonprd.com directory")
     parser.add_argument(
         "--ledger", default=os.path.join(HERE, "..", "overrides", "corpus_divergences.json")
     )
     args = parser.parse_args()
     if os.path.exists(args.out) and os.listdir(args.out):
         parser.error(f"{args.out} is not empty")
-    with open(args.printings, newline="") as fp:
-        errata = {
-            row["code"]: row["pdf_vs_aon_errata"] for row in csv.DictReader(fp, delimiter="\t")
-        }
-    with open(args.ledger) as fp:
-        ledger = json.load(fp)
-    with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
-        aliases = json.load(fp)
-    report = reconcile_layers(
-        args.aon, args.corpus, args.out, errata=errata, ledger=ledger, aliases=aliases
-    )
+    try:
+        printings, ledger, aliases = _inputs(args)
+        report = reconcile_layers(
+            args.aon,
+            args.corpus,
+            args.out,
+            printings=printings,
+            ledger=ledger,
+            aliases=aliases,
+            web_dir=args.web,
+            book_dir=args.book_reports,
+        )
+    except (BadInput, ValueError, OSError) as exc:
+        print(f"BAD INPUT\t{exc}")
+        return 2
     with open(args.report, "w") as fp:
         json.dump(report, fp, indent=1, ensure_ascii=False)
         fp.write("\n")
-    for what, why in report["problems"]:
-        print(f"PROBLEM\t{what}\t{why}")
+    for book, whys in report["failed"].items():
+        for why in whys:
+            print(f"FAILED\t{book}\t{why}")
+    for rel in report["withheld"]:
+        print(f"WITHHELD\t{rel}")
+    for aon_rel, corpus_rel in report["renamed"]:
+        print(f"RENAMED\t{aon_rel}\t{corpus_rel}")
     print(
-        f"{len(report['rows'])} rows, {len(report['problems'])} problems,"
+        f"{len(report['rows'])} rows, {len(report['failed'])} failed books,"
+        f" {len(report['withheld'])} withheld,"
         f" {len(report['links_not_carried'])} AoN links not carried over",
         file=sys.stderr,
     )
-    return 1 if report["problems"] else 0
+    return 1 if report["failed"] else 0
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ winning side's, plus the corpus citation, at the type's reconciled schema
 version. Every difference left after normalisation is a report row.
 """
 
+import collections
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import shutil
 
 import jsonschema
 
+from pfsrd2 import reconcile_books as books
 from pfsrd2.schema import validate_against_schema
 from universal.universal import RESULT_LABELS, walk
 from universal.utils import error_line, is_empty
@@ -74,7 +76,13 @@ _ERRATA_FORMS = (
     (re.compile("AoN lists no errata"), False),
     (re.compile(f"PDF last modified {_DATE} before AoN errata {_DATE}"), True),
     (re.compile(f"text check {_DATE}: PDF before AoN errata {_DATE}"), True),
-    (re.compile(f"PDF last modified {_DATE} after AoN errata {_DATE}( \\(.*\\))?"), False),
+    (
+        re.compile(
+            f"PDF last modified {_DATE} after AoN errata {_DATE}"
+            r"( \(that errata is for the legacy book\))?"
+        ),
+        False,
+    ),
 )
 
 _MISSING = object()
@@ -441,7 +449,7 @@ def rulings_from(ledger):
             continue
         if has != _RULING_KEYS:
             raise ValueError(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
-        lack = sorted({"id", "aon", "corpus"} - entry.keys())
+        lack = sorted({"id", "book", "aon", "corpus"} - entry.keys())
         if lack:
             raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
         if not isinstance(entry["id"], str) or not entry["id"]:
@@ -458,10 +466,11 @@ def rulings_from(ledger):
     return out
 
 
-def _records(root):
-    """{game-id: [relative path, ...]} for the record files of a layer; the
-    layer's top-level files (README, game_id_aliases.json) are not records."""
-    out = {}
+def _records(root, side):
+    """({game-id: [relative path, ...]}, {game-id: its first record's summary}) for a
+    layer's record files. The layer's top-level files (README,
+    game_id_aliases.json) and the checked-in reconcile/ files are not records."""
+    out, first = {}, {}
 
     def unreadable(exc):
         raise exc
@@ -469,21 +478,39 @@ def _records(root):
     if not os.path.isdir(root):
         raise ValueError(f"{root}: not a layer directory")
     for dirpath, dirs, files in os.walk(root, onerror=unreadable):
-        dirs[:] = [d for d in dirs if d != ".git"]  # order: rels are sorted below
+        dirs[:] = [d for d in dirs if d != ".git" and (dirpath, d) != (root, books.CHECKED_IN)]
         if dirpath == root:
             continue
         for rel in (os.path.relpath(os.path.join(dirpath, n), root) for n in files):
             if rel.endswith(".json"):
-                out.setdefault(_game_id(os.path.join(root, rel)), []).append(rel)
-    return {gid: sorted(rels) for gid, rels in out.items()}
+                record = _record(os.path.join(root, rel))
+                books.check_layer_record(side, rel, record)
+                out.setdefault(record["game-id"], []).append(rel)
+                first.setdefault(record["game-id"], _summary(rel, record))
+    return {gid: sorted(rels) for gid, rels in out.items()}, first
 
 
-def _game_id(path):
+def _summary(rel, record):
+    """What book attribution reads: the layer directory, name, the corpus
+    book and AoN's first source."""
+    sources = record.get("sources") or [{}]
+    return {
+        "type": rel.split(os.sep, 1)[0],
+        "name": record.get("name"),
+        "book": (record.get("corpus") or {}).get("book"),
+        "source": sources[0].get("name"),
+        "aonid": record.get("aonid"),
+    }
+
+
+def _record(path):
     try:
         with open(path) as fp:
-            return json.load(fp)["game-id"]
+            record = json.load(fp)
+        record["game-id"]
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(f"{path}: not a record: {error_line(exc)}") from exc
+    return record
 
 
 def _load(path):
@@ -491,36 +518,45 @@ def _load(path):
         return json.load(fp)
 
 
-def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
+def _reconcile_one(gid, aon_paths, corpus_path, printings, rulings):
     """One pair: (record or None when it can't be published, rows, used ruling
-    ids, problems, AoN links not carried). A pair that fails its schema or
-    degree check still reports the problems found before; the caller counts
-    every ruling of a failed pair as used, so none is reported unused."""
+    ids, problems, AoN links not carried, (aon, corpus) as loaded). A pair
+    that fails its schema or degree check still reports the problems found
+    before; the caller counts every ruling of a failed pair as used, so none
+    is reported unused."""
     a = _load(aon_paths[0])
-    if any(_load(other) != a for other in aon_paths[1:]):
-        return None, [], set(), [(gid, f"AoN copies differ: {aon_paths}")], []
     c = _load(corpus_path)
+    sides = (a, c)
+    if any(_load(other) != a for other in aon_paths[1:]):
+        return None, [], set(), [(gid, f"AoN copies differ: {aon_paths}")], [], sides
     where = os.path.basename(corpus_path)
-    book = c.get("corpus", {}).get("book")
-    if book not in errata:
-        return None, [], set(), [(gid, f"{where}: book {book!r} is not in printings.tsv")], []
+    book = c["corpus"]["book"]
+    if book not in printings:
+        return (
+            None,
+            [],
+            set(),
+            [(gid, f"{where}: book {book!r} is not in printings.tsv")],
+            [],
+            sides,
+        )
     try:
-        newer = aon_newer(errata[book])
+        newer = aon_newer(printings[book]["pdf_vs_aon_errata"])
         record, rows, used, problems, dropped = reconcile_pair(
             a, c, rulings=rulings, patterns=PATTERNS, aon_is_newer=newer
         )
     except (KeyError, ValueError) as exc:
-        return None, [], set(), [(gid, f"{where}: {error_line(exc)}")], []
+        return None, [], set(), [(gid, f"{where}: {error_line(exc)}")], [], sides
     try:
         validate_against_schema(record, f"{SCHEMA_OF[record['type']]}.schema.json")
     except jsonschema.ValidationError as exc:
         at = "/".join(map(str, exc.absolute_path)) or "(top)"
         why = f"{where}: fails its schema at {at}: {exc.message}"
-        return None, [], set(), [*problems, (gid, why)], []
+        return None, [], set(), [*problems, (gid, why)], [], sides
     except AssertionError as exc:
         why = f"{where}: fails its degree check: {' '.join(str(exc).split())}"
-        return None, [], set(), [*problems, (gid, why)], []
-    return record, rows, used, problems, dropped
+        return None, [], set(), [*problems, (gid, why)], [], sides
+    return record, rows, used, problems, dropped, sides
 
 
 def _by_aon_id(corpus, alias, problems):
@@ -533,55 +569,209 @@ def _by_aon_id(corpus, alias, problems):
     return paired
 
 
-def reconcile_layers(aon_dir, corpus_dir, out_dir, *, errata, ledger, aliases):
-    """Write the reconciled tree for two source layers into out_dir.
+def _checked_in(corpus_dir):
+    """{book: (report tuples, record set)} as checked in; None where absent."""
+    root = os.path.join(corpus_dir, books.CHECKED_IN)
+    out = {}
+    for book in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        files = [os.path.join(root, book, f) for f in (books.REPORT, books.RECORD_SET)]
+        out[book] = tuple(_load(f) if os.path.exists(f) else None for f in files)
+    return out
 
-    errata: {book code: pdf_vs_aon_errata}. aliases: game_id_aliases.json rows.
-    A record on one side only is copied byte for byte; a pair is written at
-    each of AoN's paths for it (a reprint can sit in two folders).
-    Returns the report: rows, problems and the AoN links not carried over.
-    """
-    alias = {row["alias"]: row["game-id"] for row in aliases}
-    rulings = rulings_from(ledger)
-    aon, corpus = _records(aon_dir), _records(corpus_dir)
-    rows, problems, dropped, used = [], [], [], set()
-    written = {}
 
-    def put(rel, data=None, src=None):
-        if rel in written:
-            problems.append((rel, f"written twice: {written[rel]} and {src or 'a pair'}"))
-            return
-        written[rel] = src or "a pair"
-        path = os.path.join(out_dir, rel)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if src:
-            shutil.copyfile(src, path)
-        else:
-            with open(path, "w") as fp:
-                json.dump(data, fp, indent=2, sort_keys=True)
+class _Run:
+    """One reconcile run, planned whole before anything is written: each
+    file's game-id, each game-id's books, and each book's failures."""
 
-    paired = _by_aon_id(corpus, alias, problems)
-    for gid in sorted(set(aon) | set(paired)):
-        if len(paired.get(gid, ())) > 1:  # game-ids are unique, paired or not
-            problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
-        if gid not in aon or gid not in paired:
-            root, rels = (corpus_dir, paired[gid]) if gid not in aon else (aon_dir, aon[gid])
-            for rel in rels:
-                put(rel, src=os.path.join(root, rel))
-            continue
-        aon_paths = [os.path.join(aon_dir, rel) for rel in aon[gid]]
-        record, r, u, p, d = _reconcile_one(
-            gid, aon_paths, os.path.join(corpus_dir, paired[gid][0]), errata, rulings
+    def __init__(self, aon_dir, corpus_dir, printings, ledger, aliases):
+        self.aon_dir, self.corpus_dir, self.printings = aon_dir, corpus_dir, printings
+        self.alias = books.check_aliases(aliases)
+        self.rulings = rulings_from(ledger)
+        self.unmatched = [e for e in ledger["entries"] if e.get("field") == "identity.unmatched"]
+        self.aon, self.aon_meta = _records(aon_dir, "aon")
+        self.corpus, self.corpus_meta = _records(corpus_dir, "corpus")
+        self.files = []  # (rel, data, src, game-id)
+        self.gid_books = collections.defaultdict(set)
+        self.rows = collections.defaultdict(list)
+        self.record_sets = collections.defaultdict(dict)
+        self.failed = collections.defaultdict(list)
+        self.problems, self.dropped, self.renamed, self.used = [], [], [], set()
+        self.paired_books = set()
+        self.checked_in = _checked_in(corpus_dir)
+
+    def fail(self, book, why, what=None):
+        self.failed[book].append(why)
+        self.problems.append((what or book, why))
+
+    def aon_books(self, gid):
+        source = self.aon_meta[gid]["source"]
+        return {b for b, row in self.printings.items() if row["aon_source"] == source}
+
+    def plan(self):
+        pair_problems = []
+        paired = _by_aon_id(self.corpus, self.alias, pair_problems)
+        cids_of = collections.defaultdict(list)
+        for cid in sorted(self.corpus):
+            cids_of[self.alias.get(cid, cid)].append(cid)
+        for gid in sorted(set(self.aon) | set(paired)):
+            for cid in cids_of[gid]:
+                book = self.corpus_meta[cid]["book"]
+                self.record_sets[book][cid] = gid if gid in self.aon else books.UNMATCHED
+                self.gid_books[gid].add(book)
+            if len(paired.get(gid, ())) > 1:  # game-ids are unique, paired or not
+                pair_problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
+            if gid not in paired:
+                self.gid_books[gid] |= self.aon_books(gid)
+                self.files += [
+                    (rel, None, os.path.join(self.aon_dir, rel), gid) for rel in self.aon[gid]
+                ]
+            elif gid not in self.aon:
+                self.files += [
+                    (rel, None, os.path.join(self.corpus_dir, rel), gid) for rel in paired[gid]
+                ]
+            else:
+                self.pair(gid, self.corpus_meta[cids_of[gid][0]]["book"], paired[gid][0])
+        first = {}
+        for rel, _, src, gid in self.files:
+            label = src or "a pair"
+            if first.setdefault(rel, (gid, label))[0] != gid:
+                why = f"written twice: {first[rel][1]} and {label}"
+                for book in sorted(self.gid_books[gid] | self.gid_books[first[rel][0]]):
+                    self.fail(book, why, rel)
+        for what, why in pair_problems:
+            for book in self.gid_books.get(self.alias.get(what, what), ()):
+                self.fail(book, why, what)
+        for rul in self.rulings.values():
+            if rul["id"] not in self.used:
+                self.fail(rul["book"], "unused ruling", rul["id"])
+
+    def pair(self, gid, book, corpus_rel):
+        self.paired_books.add(book)
+        aon_paths = [os.path.join(self.aon_dir, rel) for rel in self.aon[gid]]
+        record, rows, used, problems, dropped, (a, c) = _reconcile_one(
+            gid, aon_paths, os.path.join(self.corpus_dir, corpus_rel), self.printings, self.rulings
         )
-        used |= u
-        problems += p
+        self.used |= used
+        for what, why in problems:
+            rul = next((r for r in self.rulings.values() if r["id"] == what), None)
+            self.fail(rul["book"] if rul else book, why, what)
         if record is None:
             # the pair is reported failed: its rulings can't be judged unused
-            used |= {r["id"] for (g, _), r in rulings.items() if g == gid}
-            continue
-        rows += r
-        dropped += [{"game-id": gid, "path": path, "link": link} for path, link in d]
-        for rel in aon[gid]:
-            put(rel, record)
-    problems += [(r["id"], "unused ruling") for r in rulings.values() if r["id"] not in used]
-    return {"rows": rows, "problems": [list(p) for p in problems], "links_not_carried": dropped}
+            self.used |= {r["id"] for (g, _), r in self.rulings.items() if g == gid}
+            return
+        self.rows[book] += rows
+        self.dropped += [{"game-id": gid, "path": path, "link": link} for path, link in dropped]
+        for b, whys in books.two_levels(book, gid, record, a, c, _by_block).items():
+            for why in whys:
+                self.fail(b, why, gid)
+        if os.path.basename(corpus_rel) not in {os.path.basename(r) for r in self.aon[gid]}:
+            self.renamed.append([self.aon[gid][0], corpus_rel])
+        self.files += [(rel, record, None, gid) for rel in self.aon[gid]]
+
+    def reconciled(self, checked_in):
+        """Books with a corpus record, checked-in files or a ruling."""
+        named = {m["book"] for m in self.corpus_meta.values()} | set(checked_in)
+        return sorted(named | {r["book"] for r in self.rulings.values()})
+
+    def judge(self, web_dir):
+        checked_in = self.checked_in
+        aon_sources = {m["source"] for m in self.aon_meta.values()}
+        corpus_books = {m["book"] for m in self.corpus_meta.values()}
+        unpaired = [
+            (m["book"], m["name"], cid)
+            for cid, m in self.corpus_meta.items()
+            if self.alias.get(cid, cid) not in self.aon
+        ]
+        results = [books.pairing(unpaired, self.unmatched), books.ruling_size(self.rulings)]
+        for book in self.reconciled(checked_in):
+            report, record_set = checked_in.get(book, (None, None))
+            if book not in corpus_books:
+                results.append(books._fail(book, "checked-in files or rulings, but no records"))
+            results += [
+                books.record_set(book, self.record_sets[book], record_set),
+                books.ratchet(book, books.report_tuples(self.rows[book]), report),
+                books.printings(
+                    book,
+                    self.printings.get(book),
+                    book in self.paired_books,
+                    aon_sources,
+                    aon_newer,
+                ),
+                books.unknown_rows(book, self.rows[book]),
+                self.pages(book, web_dir),
+            ]
+        for book, whys in books.merge(*results).items():
+            self.failed[book] += whys
+
+    def pages(self, book, web_dir):
+        entries = [e for e in self.unmatched if e["book"] == book and e["reason"] == "not_on_aon"]
+        if not entries:
+            return {}
+        if web_dir is None:
+            raise books.BadInput(f"{book} has not_on_aon entries: pfsrd2-web is needed")
+        found = {}
+        for kind in sorted({m["type"] for m in self.corpus_meta.values() if m["book"] == book}):
+            ids = {m["aonid"] for m in self.aon_meta.values() if m["type"] == kind}
+            found |= books.missing_pages(web_dir, kind, ids)
+        return books.not_on_aon(book, entries, found)
+
+    def withheld_ids(self):
+        """Every game-id of a failed book: its records, and both sides of each
+        record-set entry, as run and as checked in (alias and reprint twins)."""
+        checked_in = self.checked_in
+        out = {gid for gid, bs in self.gid_books.items() if bs & set(self.failed)}
+        for book in self.failed:
+            for rs in (self.record_sets[book], (checked_in.get(book) or (None, None))[1] or {}):
+                out |= {self.alias.get(c, c) for c in rs} | set(rs.values())
+        return out
+
+
+def reconcile_layers(
+    aon_dir, corpus_dir, out_dir, *, printings, ledger, aliases, web_dir=None, book_dir=None
+):
+    """Write the reconciled tree for two source layers into out_dir.
+
+    printings: {book code: printings.tsv row}. aliases: game_id_aliases.json
+    rows. A record on one side only is copied byte for byte; a pair is
+    written at each of AoN's paths for it (a reprint can sit in two folders).
+    A failed book's records are withheld: left out of out_dir and listed.
+    Each reconciled book's report and record set go to book_dir/<book>/,
+    failed or not, for review. Raises BadInput (or ValueError, for an
+    unreadable record or ledger) before writing anything.
+    Returns the report: rows, problems, AoN links not carried over, failed
+    books with their reasons, withheld paths and pairs whose file names differ.
+    """
+    run = _Run(aon_dir, corpus_dir, printings, ledger, aliases)
+    run.plan()
+    run.judge(web_dir)
+    held = run.withheld_ids()
+    for rel, data, src, gid in run.files:
+        if gid not in held:
+            _put(out_dir, rel, data, src)
+    for book in run.reconciled(run.checked_in) if book_dir else ():
+        _write(os.path.join(book_dir, book, books.REPORT), books.report_tuples(run.rows[book]))
+        record_set = dict(sorted(run.record_sets[book].items()))
+        _write(os.path.join(book_dir, book, books.RECORD_SET), record_set)
+    return {
+        "rows": [r for book in sorted(run.rows) for r in run.rows[book]],
+        "problems": [list(p) for p in run.problems],
+        "links_not_carried": run.dropped,
+        "failed": dict(sorted(run.failed.items())),
+        "withheld": sorted({rel for rel, _, _, gid in run.files if gid in held}),
+        "renamed": run.renamed,
+    }
+
+
+def _put(out_dir, rel, data, src):
+    path = os.path.join(out_dir, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if src:
+        shutil.copyfile(src, path)
+    else:
+        _write(path, data, indent=2, sort_keys=True)
+
+
+def _write(path, data, **kw):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fp:
+        json.dump(data, fp, **(kw or {"indent": 1, "ensure_ascii": False}))
