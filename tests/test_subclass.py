@@ -167,6 +167,7 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"body": '<p class="hanging-indent"><strong>Edict</strong> sing</p>'}, "Not a creed"),
         ({"body": '<p class="hanging-indent">sing</p>'}, "Not a creed"),
         ({"body": "<strong>Edicts:</strong> sing"}, "A creed outside a hanging indent"),
+        ({"body": "<strong>Anathema:</strong> hush"}, "A creed outside a hanging indent"),
         ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
         ({"body": "Sing.<br /><b>Verse (Level 1)</b> One."}, "Not a level: Verse"),
         ({"source": ""}, "Enigma has no source"),

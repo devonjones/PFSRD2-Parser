@@ -113,8 +113,7 @@ def _creed_filter(soup):
         label = paragraph.find("strong")
         assert label and get_text(label) in ("Edicts", "Anathema"), f"Not a creed: {paragraph}"
         label.name = "b"
-        paragraph.insert_before(soup.new_tag("br"))
-    stray = soup.find("strong", string=re.compile(r"^\s*(Edict|Anathema)"))
+    stray = soup.find("strong", string=re.compile("Edict|Anathema"))
     assert not stray, f"A creed outside a hanging indent: {stray.parent}"
 
 
