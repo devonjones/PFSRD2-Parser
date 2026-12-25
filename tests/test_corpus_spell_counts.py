@@ -1,0 +1,140 @@
+"""A corpus spell line keeps its spells' names, counts and ranks (xr8j, c6fo)."""
+
+import collections
+
+import pytest
+
+from pfsrd2.corpus_markdown import _inline, _printed_to_aon
+from universal.spells import _parse_spell, parse_spell_block
+
+_HEAD = "**Occult Spontaneous Spells** DC 22, attack +14; "
+
+
+def _lists(line, label="Occult Spontaneous Spells"):
+    """[(level, constant, cantrips, [(name, count_text)])] of a printed spell line."""
+    body = _inline(_printed_to_aon(line, collections.Counter()))
+    prefix = f"<b>{label}</b>"
+    assert body.startswith(prefix)
+    section = parse_spell_block(label, body[len(prefix) :].strip())
+    return [
+        (
+            spells["level"],
+            "constant" in spells,
+            "cantrips" in spells,
+            [(s["name"], s.get("count_text")) for s in spells["spells"]],
+        )
+        for spells in section["spell_list"]
+    ]
+
+
+@pytest.mark.parametrize("count", ["3 slots", "1 slot", "2 Focus Points", "1 Focus Point"])
+@pytest.mark.parametrize("rank", ["7th", "(7th)"])
+def test_a_ranks_count_goes_to_its_first_spell(rank, count):
+    # Curse Monger, PZO12007; the shape of AoN's Grigori
+    line = f"{_HEAD}**{rank}** ({count}) *cursed metamorphosis*, *true target*; **6th** *fear*"
+    assert _lists(line) == [
+        (7, False, False, [("cursed metamorphosis", count), ("true target", None)]),
+        (6, False, False, [("fear", None)]),
+    ]
+
+
+def test_a_ranks_count_joins_the_first_spells_own_note():
+    line = f"{_HEAD}**7th** (2 slots) *illusory disguise* (self only), *scrying*"
+    assert _lists(line) == [
+        (7, False, False, [("illusory disguise", "2 slots; self only"), ("scrying", None)])
+    ]
+
+
+@pytest.mark.parametrize("printed", ["enthrall*, *heroism*", "enthrall, heroism*"])
+def test_italics_that_open_inside_the_count(printed):
+    assert _lists(f"{_HEAD}**3rd** (2 slots*) {printed}") == [
+        (3, False, False, [("enthrall", "2 slots"), ("heroism", None)])
+    ]
+
+
+def test_a_count_on_a_later_spell_stays_there():
+    # Halfling Lucky Draw, PZO12008
+    line = f"{_HEAD}**4th** *confusion*, *force barrage* (2 slots); **3rd** *slow*"
+    assert _lists(line)[0] == (
+        4,
+        False,
+        False,
+        [("confusion", None), ("force barrage", "2 slots")],
+    )
+
+
+def test_a_constant_rank_printed_outside_the_bold():
+    # Zelekhut, PZO2104
+    line = f"{_HEAD}**5th** *fear*; **Constant** (6th) *true seeing*; (2nd) *see invisibility*"
+    assert _lists(line)[1:] == [
+        (6, True, False, [("true seeing", None)]),
+        (2, False, False, [("see invisibility", None)]),
+    ]
+
+
+def test_ranks_printed_without_bold():
+    # PZOPFS0106 line 770
+    line = f"{_HEAD}2nd *speak with animals* (at will); 1st *bane*; Cantrips (1st) *daze*"
+    assert _lists(line) == [
+        (2, False, False, [("speak with animals", "at will")]),
+        (1, False, False, [("bane", None)]),
+        (1, False, True, [("daze", None)]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "printed, count_text",
+    [
+        ("*Player Core 2* 256", None),
+        ("*Core Rulebook 399*", None),
+        ("Core Rulebook 401", None),
+        ("*Advanced Player’s Guide* 214", None),
+        ("at will; *Player Core* 370", "at will"),
+        ("×3, *Player Core 2* 243", "×3"),
+        ("*Lost Omens World Guide* 83; self only", "self only"),
+        (
+            "as *touch of obedience*, *Core Rulebook* 398, but with a range of 30 feet",
+            "as touch of obedience, but with a range of 30 feet",
+        ),
+        ("to the Netherworld only; ×3", "to the Netherworld only; ×3"),
+    ],
+)
+def test_a_spells_page_cite_is_not_a_count(printed, count_text):
+    line = f"{_HEAD}**3rd** *lay on hands* ({printed}), *fear*"
+    assert _lists(line) == [(3, False, False, [("lay on hands", count_text), ("fear", None)])]
+
+
+def test_a_count_and_a_page_cite_on_one_spell():
+    # PZO90146
+    line = f"{_HEAD}**4th** (2 Focus Points) *lay on hands* (*Pathfinder Core Rulebook* 387)"
+    assert _lists(line) == [(4, False, False, [("lay on hands", "2 Focus Points")])]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**Bardic Lore** It knows *fear* (*Player Core* 330).",
+        "**Quicken** (3 slots) *fear*",
+        "**Surge** It casts; 1st *bane*",
+    ],
+)
+def test_other_lines_keep_their_text(line):
+    assert _printed_to_aon(line, collections.Counter()) == line
+
+
+def test_a_class_dc_is_not_a_page_cite():
+    line = "**Divine Spells** (Class DC 17); **1st** *bane*"
+    assert _printed_to_aon(line, collections.Counter()) == line
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "(3 slots) <i>fear</i>",
+        " <i> </i>",
+        "| <i>mirror image</i>",  # Worm That Walks Cultist, PZO2104
+    ],
+)
+def test_a_spell_without_a_real_name_fails(html):
+    with pytest.raises(AssertionError, match="Not a spell name"):
+        _parse_spell(html)

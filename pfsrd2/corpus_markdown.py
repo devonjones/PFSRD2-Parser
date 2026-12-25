@@ -259,15 +259,14 @@ _PRINTED_SHAPES = [
         r"and takes a –10-foot circumstance penalty)",
         "**Critical Failure**",
     ),
-    # "**HP** 100; **Weakness** cold 5" -> "**Weaknesses** cold 5"; the label can
-    # also open the line (Auldegrund Grimcarver, PZOPF1002)
+    # "**HP** 100; **Weakness** cold 5" -> "**Weaknesses** cold 5" (Auldegrund
+    # Grimcarver, PZOPF1002); the label can also open the line (PZO12008)
     ("weakness-singular", r"(^|; )\*\*Weakness\*\* ", r"\1**Weaknesses** "),
     # "**Weaknesses:** fire 5" (Mummy Shamblers, PZOPFQ0001)
     ("weaknesses-colon", r"\*\*Weaknesses:\*\* ", "**Weaknesses** "),
     # As weakness-singular, and "**Resist** fire 5" (Auldegrund Grimcarver)
     ("resistance-singular", r"(^|; )\*\*Resist(?:ance)?\*\* ", r"\1**Resistances** "),
-    # "**Immunity** death effects" (Smiler, PZO90151), "**Immune** visual"
-    # (PZO2104 line 5457)
+    # "**Immunity** death effects" (Smiler, PZO90151), "**Immune** visual" (PZO2104)
     ("immunity-singular", r"(^|; )\*\*Immun(?:ity|e)\*\* ", r"\1**Immunities** "),
     # "**Champion Focus Spell** DC 46" -> "Spells" (Draconal, PZO2107)
     ("focus-spell-singular", r"^(\*\*[\w ]*Focus Spell)\*\* (?=DC )", r"\1s** "),
@@ -328,8 +327,49 @@ _PAGE_CITES = [
 ]
 
 
+# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Focus Spell|Rituals)"
+
+_RANK = r"\d+(?:st|nd|rd|th)"
+_SPELL_COUNT = r"\d+ (?:slots?|Focus Points?)"
+
+# A book and page inside a spell's parens: "*Player Core 2* 256", once with the
+# page in the italics and once with none.
+_BOOK_CITE = r"(?:\*[A-Z][\w’' ]*\* \d+|\*[A-Z][\w’' ]* \d+\*|Core Rulebook \d+)"
+
+# Forms of a spell line only, applied in order after the others.
+_SPELL_FORMS = [
+    # "*lay on hands* (*Player Core 2* 256)" cites the spell's page; a use beside
+    # it stays: "(at will; *Player Core* 372)", "(*Player Core* 372; ×2)"
+    ("spell-page-cite", rf" \({_BOOK_CITE}\)", ""),
+    ("spell-page-cite", rf"\(([^()]*?)[;,] {_BOOK_CITE}(?=[;,)])", r"(\1"),
+    ("spell-page-cite", rf"\({_BOOK_CITE}[;,] ", "("),
+    # "(4 slots*) charm*": the italics open early (Kobold Cavern Mage, PZO12003)
+    ("spell-count-italics", rf"\(({_SPELL_COUNT})\*\) ", r"(\1) *"),
+    # "**7th** (3 slots) *fear* (self only), *slow*" -> "**7th** *fear* (3 slots; self
+    # only), *slow*": AoN sets the rank's count on its first spell (Grigori)
+    (
+        "spell-count-first",
+        rf"(\*\*(?:{_RANK}|\({_RANK}\))\*\*) \(({_SPELL_COUNT})\) \*([^*,]+)(\*(?: \(([^)]*)\))?|, )",
+        lambda m: f"{m[1]} *{m[3]}* ({m[2]}{'; ' + m[5] if m[5] else ''})"
+        + (", *" if m[4] == ", " else ""),
+    ),
+    # "**Constant** (6th) *true seeing*" (Zelekhut, PZO2104), "; 1st *bane*",
+    # "; Cantrips (1st) *daze*" (PZOPFS0106): a rank printed outside the bold
+    ("spell-rank-bold", rf"(?<=\*\*Constant\*\* )(\({_RANK}\)) (?=\*\w)", r"**\1** "),
+    (
+        "spell-rank-bold",
+        rf"(?<=; )((?:Cantrips |Constant )?\({_RANK}\)|{_RANK}) (?=\*\w)",
+        r"**\1** ",
+    ),
+]
+
+
 def _printed_to_aon(line, counts):
-    for name, pattern, repl in _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES:
+    forms = _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES
+    if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
+        forms = forms + _SPELL_FORMS
+    for name, pattern, repl in forms:
         line, n = re.subn(pattern, repl, line)
         counts[name] += n
     return line
@@ -384,11 +424,7 @@ def _is_label_line(line):
     return bool(m) and is_ability_label(m[1])
 
 
-# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
-_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Focus Spell|Rituals)"
-
 # The next line of a spell list: "**2nd**", "**(7th)**", "**Cantrips (1st)**"
-_RANK = r"\d+(?:st|nd|rd|th)"
 _NEXT_RANK = re.compile(rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \({_RANK}\))?)\*\*")
 
 # What a label can join: an ability, or a bullet or table row inside one. The

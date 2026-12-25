@@ -365,4 +365,6 @@ def _parse_spell(html):
     else:
         spell["name"] = text
         spell["count"] = 1
+    # a "|" is table markup the corpus extraction made of a spell list
+    assert spell["name"].strip() and "|" not in spell["name"], f"Not a spell name: {html}"
     return spell
