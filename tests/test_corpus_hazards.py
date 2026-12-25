@@ -576,7 +576,7 @@ def test_the_bin_script_keeps_a_partly_failed_books_rows_and_goes_on(tmp_path, m
     meta = {"slug": "battlecry", "record": record}
     row = {"book": "PZO99999", "page": 3, "name": "Mire Lurker", "reason": "base unresolved"}
 
-    def convert_book(code, corpus, data, out, kind):
+    def convert_book(code, corpus, data, out, kind, layer=False):
         if code == "PZO99999" and kind == "HAZARD":
             raise ValueError("hazard\nparse")
         return [], {}, [{**row, "book": code}]
