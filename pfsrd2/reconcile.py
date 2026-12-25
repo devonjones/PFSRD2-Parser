@@ -21,12 +21,12 @@ import jsonschema
 
 from pfsrd2.schema import validate_against_schema
 from universal.universal import RESULT_LABELS
-from universal.utils import is_empty
+from universal.utils import error_line, is_empty
 
 # Not compared. Identity and metadata the corpus doesn't model, enrichment
 # attached after parsing, and links (compared per holder, below). A paired
-# record keeps AoN's values for these; aonid and corpus each come from their
-# own side. Inside a value compared whole these go with the winning side, and
+# record keeps AoN's values for these (the corpus's where only it has one);
+# aonid and corpus each come from their own side. Inside a value compared whole these go with the winning side, and
 # each AoN link the corpus side doesn't also carry is reported as not carried.
 NOISE = frozenset(
     {
@@ -275,7 +275,7 @@ class _Pair:
 
     def elements(self, aon, corpus, path, key_of):
         """Lists pair element by element on key_of's key and occurrence; an element
-        with no partner is a one-sided row under its own name."""
+        with no partner is a one-sided row under its own label."""
         a_lab, c_lab = _labels(aon, key_of), _labels(corpus, key_of)
         c_at = {(k, n): i for i, (k, n, _) in enumerate(c_lab)}
         a_keys = {(k, n) for k, n, _ in a_lab}
@@ -406,13 +406,17 @@ _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})
 def rulings_from(ledger):
     """{(game-id, path): ruling} for the ledger entries in the ruling shape;
     the others are evidence (section 2, rule 1). An entry with only some of
-    the ruling keys, or a ruling id used twice, raises."""
+    the ruling keys, a ruling without id, aon or corpus, or a ruling id used
+    twice, raises."""
     out, ids = {}, set()
     for entry in ledger["entries"]:
         has = _RULING_KEYS & entry.keys()
         if has and has != _RULING_KEYS:
             raise ValueError(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
         if has:
+            lack = sorted({"id", "aon", "corpus"} - entry.keys())
+            if lack:
+                raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
             if entry["id"] in ids:
                 raise ValueError(f"ruling id {entry['id']} used twice")
             ids.add(entry["id"])
@@ -443,8 +447,8 @@ def _game_id(path):
     try:
         with open(path) as fp:
             return json.load(fp)["game-id"]
-    except (ValueError, KeyError) as exc:
-        raise ValueError(f"{path}: not a record: {type(exc).__name__}: {exc}") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{path}: not a record: {error_line(exc)}") from exc
 
 
 def _load(path):
@@ -454,8 +458,9 @@ def _load(path):
 
 def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
     """One pair: (record or None when it can't be published, rows, used ruling
-    ids, problems, AoN links not carried). A failed pair still reports the
-    rulings it used and the problems found before it failed."""
+    ids, problems, AoN links not carried). A pair that fails its schema or
+    degree check still reports the problems found before; the caller counts
+    every ruling of a failed pair as used, so none is reported unused."""
     a = _load(aon_paths[0])
     if any(_load(other) != a for other in aon_paths[1:]):
         return None, [], set(), [(gid, f"AoN copies differ: {aon_paths}")], []
@@ -470,7 +475,7 @@ def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
             a, c, rulings=rulings, patterns=PATTERNS, aon_is_newer=newer
         )
     except (KeyError, ValueError) as exc:
-        return None, [], set(), [(gid, f"{where}: {type(exc).__name__}: {exc}")], []
+        return None, [], set(), [(gid, f"{where}: {error_line(exc)}")], []
     try:
         validate_against_schema(record, f"{record['type']}.schema.json")
     except jsonschema.ValidationError as exc:
@@ -478,7 +483,8 @@ def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
         why = f"{where}: fails its schema at {at}: {exc.message}"
         return None, [], used, [*problems, (gid, why)], []
     except AssertionError as exc:
-        return None, [], used, [*problems, (gid, f"{where}: fails its degree check: {exc}")], []
+        why = f"{where}: fails its degree check: {' '.join(str(exc).split())}"
+        return None, [], used, [*problems, (gid, why)], []
     return record, rows, used, problems, dropped
 
 
@@ -535,6 +541,8 @@ def reconcile_layers(aon_dir, corpus_dir, out_dir, *, errata, ledger, aliases):
         used |= u
         problems += p
         if record is None:
+            # the pair is reported failed: its rulings can't be judged unused
+            used |= {r["id"] for (g, _), r in rulings.items() if g == gid}
             continue
         rows += r
         dropped += [{"game-id": gid, "path": path, "link": link} for path, link in d]

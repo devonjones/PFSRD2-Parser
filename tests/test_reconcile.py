@@ -17,6 +17,7 @@ from pfsrd2.reconcile import (
     reconcile_layers,
     reconcile_pair,
     rulings_from,
+    source_marker,
     split_element,
 )
 
@@ -358,6 +359,55 @@ def test_a_marker_outside_the_list_or_another_name_does_not_pair(name):
     )
 
 
+def test_spell_names_pair_after_normalisation_and_a_marker():
+    aon = [_block(5, _spell("nature's pathway"))]
+    corpus = [_block(5, dict(_spell("nature's pathway"), name="nature\u2019s pathway PC2"))]
+    record, rows, _, _ = _run(*_pair(spell_list=(aon, corpus)), patterns=PATTERNS)
+    [row] = rows.values()
+    assert row["path"] == "spell_list[5].spells[nature's pathway].name"
+    assert row["class"] == "converter_bug" and len(record["spell_list"][0]["spells"]) == 1
+
+
+def test_a_curly_quote_alone_pairs_with_no_row():
+    corpus = [_block(5, dict(_spell("nature's pathway"), name="nature\u2019s pathway"))]
+    _, rows, _, _ = _run(*_pair(spell_list=([_block(5, _spell("nature's pathway"))], corpus)))
+    assert rows == {}
+
+
+def test_markers_are_stripped_only_in_spell_lists():
+    aon = _abilities("Bite")
+    corpus = [{"name": "Bite PC2", "text": "Bite text"}]
+    _, rows, _, _ = _run(*_pair(actions=(aon, corpus)), patterns=PATTERNS)
+    assert sorted(rows) == ["actions[Bite PC2]", "actions[Bite]"]
+
+
+@pytest.mark.parametrize(
+    "path, aon, corpus",
+    [
+        ("actions[Bite].name", "Bite", "Bite PC2"),  # not a spell
+        ("spell_list[1].spells[fear].name", "fear", "fear"),  # no difference
+        ("spell_list[1].spells[fear].name", "fear", "fear XYZ"),  # not a listed marker
+        ("spell_list[1].spells[fear].name", "fear", "fears PC2"),  # another name
+        ("spell_list[1].spells[fear].name", "fear", None),  # one-sided
+        ("spell_list[1].spells[fear].count_text", "x2", "x2 PC2"),  # not the name
+    ],
+)
+def test_source_marker_leaves_other_rows_alone(path, aon, corpus):
+    assert source_marker({"path": path, "aon": aon, "corpus": corpus}) is None
+
+
+@pytest.mark.parametrize("field", ["spell_list", "hitpoints"])
+def test_a_keyed_list_on_one_side_only_is_one_row(field):
+    record, rows, _, _ = _run(*_pair(**{field: ([{"level": 1, "hp": 3, "spells": []}], None)}))
+    assert list(rows) == [field] and rows[field]["rule"] == 3
+
+
+@pytest.mark.parametrize("field", ["spell_list", "hitpoints"])
+def test_a_keyed_list_of_non_objects_is_compared_whole(field):
+    _, rows, _, _ = _run(*_pair(**{field: (["a"], ["b"])}))
+    assert list(rows) == [field]
+
+
 def test_hitpoints_with_as_many_entries_pair_by_position():
     aon = [{"hp": 40, "subtype": "hitpoints"}, {"hp": 20, "subtype": "hitpoints"}]
     corpus = [{"hp": 40, "subtype": "hitpoints"}, {"hp": 25, "subtype": "hitpoints"}]
@@ -376,6 +426,7 @@ def test_hitpoints_with_different_counts_are_compared_whole():
 
 def _entry(**kw):
     base = {"id": "r1", "game-id": "g1", "path": "text", "chosen": "aon", "class": "aon_error"}
+    base.update(aon="a", corpus="b")
     return {k: v for k, v in {**base, **kw}.items() if v is not None}
 
 
@@ -398,6 +449,8 @@ def test_the_checked_in_ledger_loads():
         ([_entry(**{"class": "typo"})], "bad chosen or class"),
         ([_entry(**{"game-id": None})], "missing"),
         ([_entry(path=None, chosen=None, **{"class": None})], "missing"),
+        ([{k: v for k, v in _entry().items() if k != "aon"}], "missing \\['aon'\\]"),
+        ([{k: v for k, v in _entry().items() if k != "corpus"}], "missing \\['corpus'\\]"),
     ],
 )
 def test_rulings_from_refuses_a_malformed_ruling(entries, why):
@@ -732,20 +785,43 @@ def test_a_pair_that_fails_its_schema_is_a_problem_and_keeps_its_rulings(layers,
     assert "monsters/one/minion.json" not in files and report["rows"] == []
 
 
-def test_a_pair_that_fails_the_degree_check_is_a_problem(layers, tmp_path, monkeypatch):
+def test_a_pair_that_fails_the_degree_check_keeps_its_earlier_problems(
+    layers, tmp_path, monkeypatch
+):
+    _, _, creature = layers
+    [row] = [r for r in _reconcile(layers, tmp_path / "a")[0]["rows"] if "hitpoints" in r["path"]]
+    stale = _entry(
+        **{
+            "game-id": creature["game-id"],
+            "path": row["path"],
+            "chosen": "corpus",
+            "class": "real_difference",
+            "aon": row["aon"],
+            "corpus": "old",
+        }
+    )
+
     def degree_gate(record, schema):
         raise AssertionError("Success has no degree_effects")
 
     monkeypatch.setattr("pfsrd2.reconcile.validate_against_schema", degree_gate)
-    report, files = _reconcile(layers, tmp_path / "out")
-    [(_, why)] = report["problems"]
+    report, files = _reconcile(layers, tmp_path / "out", ledger={"entries": [stale]})
+    [(rid, stale_why), (_, why)] = report["problems"]
+    assert rid == "r1" and stale_why.startswith("stale")
     assert "fails its degree check: Success has no degree_effects" in why
     assert "monsters/one/minion.json" not in files
 
 
 def test_a_corpus_book_missing_from_printings_is_a_problem(layers, tmp_path):
-    report, files = _reconcile(layers, tmp_path / "out", errata={"PZO0000": "AoN lists no errata"})
-    [(_, why)] = report["problems"]
+    _, _, creature = layers
+    ruling = _entry(**{"game-id": creature["game-id"], "path": "name"})
+    report, files = _reconcile(
+        layers,
+        tmp_path / "out",
+        errata={"PZO0000": "AoN lists no errata"},
+        ledger={"entries": [ruling]},
+    )
+    [(_, why)] = report["problems"]  # and its ruling is not called unused
     assert "book 'PZO12015' is not in printings.tsv" in why
     assert "monsters/one/minion.json" not in files
 
