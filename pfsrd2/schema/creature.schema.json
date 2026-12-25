@@ -1145,6 +1145,10 @@
             "remastered"
           ]
         },
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "entry_type": {
           "enum": [
             "monster_templates",
@@ -1153,10 +1157,6 @@
         },
         "game_id": {
           "type": "string"
-        },
-        "entry_id": {
-          "type": "string",
-          "format": "uuid"
         },
         "name": {
           "type": "string"
@@ -1191,15 +1191,15 @@
             "remastered"
           ]
         },
+        "entry-id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "equivalent_link": {
           "$ref": "#/definitions/equivalent_link"
         },
         "game-id": {
           "type": "string"
-        },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
         },
         "game-obj": {
           "enum": [
@@ -3010,12 +3010,12 @@
             "remastered"
           ]
         },
-        "game-id": {
+        "entry-id": {
+          "format": "uuid",
           "type": "string"
         },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
+        "game-id": {
+          "type": "string"
         },
         "game-obj": {
           "enum": [
@@ -3111,15 +3111,15 @@
         "effect": {
           "type": "string"
         },
+        "entry-id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "failure": {
           "type": "string"
         },
         "game-id": {
           "type": "string"
-        },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
         },
         "game-obj": {
           "enum": [
@@ -3223,12 +3223,12 @@
         "remastered"
       ]
     },
-    "game-id": {
+    "entry-id": {
+      "format": "uuid",
       "type": "string"
     },
-    "entry-id": {
-      "type": "string",
-      "format": "uuid"
+    "game-id": {
+      "type": "string"
     },
     "game-obj": {
       "enum": [

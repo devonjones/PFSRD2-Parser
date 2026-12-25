@@ -10,8 +10,8 @@
       Fail unless the map and the records agree. Writes nothing.
 
 --map-only leaves the ids in the records alone (backfill step 2). --stamp-only
-also proves that the records differ from REF only by their entry ids, and
-checks ids in the changed records only.
+also proves that each changed file is a record that had no entry ids at REF and
+has gained nothing else, and checks ids in the changed records only.
 """
 import argparse
 import io
@@ -24,11 +24,16 @@ import tarfile
 from pfsrd2 import entry_ids as ei
 
 UPSTREAM = "origin/main"
+GIT_TIMEOUT = 300  # seconds; a hung fetch would hold the lock
 
 
 def git(data_dir, *args, **kwargs):
     return subprocess.run(
-        ["git", "-C", data_dir, *args], check=True, stdout=subprocess.PIPE, **kwargs
+        ["git", "-C", data_dir, *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        timeout=GIT_TIMEOUT,
+        **kwargs,
     ).stdout
 
 
@@ -65,12 +70,20 @@ def run_stamp(args):
     print(f"stamped {len(changed)} of {len(records)} records, {len(missing)} ids missing")
 
 
+def summary(old, rows):
+    before = {r["entry-id"]: r for r in old}
+    pairs = [(before[r["entry-id"]], r) for r in rows if r["entry-id"] in before]
+    moved = sum(ei.key_of(was) != ei.key_of(now) for was, now in pairs)
+    merged, retired = (
+        sum(field in now and field not in was for was, now in pairs)
+        for field in ("merged_into", "retired")
+    )
+    return f"{len(rows) - len(old)} minted, {moved} moved, {merged} merged, {retired} retired"
+
+
 def run_mint(args):
     published = published_map(args.data_dir)
-    behind = subprocess.run(
-        ["git", "-C", args.data_dir, "merge-base", "--is-ancestor", UPSTREAM, "HEAD"]
-    )
-    if behind.returncode:
+    if git(args.data_dir, "rev-list", "-1", UPSTREAM, "^HEAD"):
         raise ei.EntryIdError(f"HEAD does not contain {UPSTREAM}: update the checkout first")
     old = ei.read_map(args.data_dir) or []
     ei.fail_on(lost_rows(old, published))
@@ -82,15 +95,7 @@ def run_mint(args):
     ei.write_map(args.data_dir, rows)
     if not args.map_only:
         ei.write_records(changed)
-    before = {r["entry-id"]: r for r in old}
-    moved = sum(
-        r["entry-id"] in before and ei.key_of(r) != ei.key_of(before[r["entry-id"]]) for r in rows
-    )
-    merged, retired = (
-        sum(field in r for r in rows) - sum(field in r for r in old)
-        for field in ("merged_into", "retired")
-    )
-    print(f"{len(rows) - len(old)} minted, {moved} moved, {merged} merged, {retired} retired")
+    print(summary(old, rows))
     print(f"{len(rows)} rows, {0 if args.map_only else len(changed)} records written")
 
 
@@ -100,21 +105,24 @@ def changed_paths(data_dir, ref):
     return {p for p in (tracked + untracked).split("\0") if p}
 
 
-def stamp_only_problems(data_dir, ref, records):
-    """Every changed file, less its entry ids, must be the file at `ref` byte for byte."""
+def stamp_only(data_dir, ref, records):
+    """(problems, changed records). Less its ids, a changed file must be `ref`'s byte for byte."""
     paths = {os.path.relpath(r.path, data_dir): r for r in records}
     changed = changed_paths(data_dir, ref)
     problems = [f"{p} is changed but is not a record" for p in sorted(changed - set(paths))]
+    changed &= set(paths)
     dirs = set(git(data_dir, "ls-tree", "-d", "--name-only", ref, text=True).split())
     dirs &= {r.type for r in records}
     tar = tarfile.open(fileobj=io.BytesIO(git(data_dir, "archive", ref, *sorted(dirs))))
     base = {m.name: m for m in tar if m.name in changed}
-    for path in sorted(changed & set(paths)):
+    for path in sorted(changed):
         with open(paths[path].path) as fp:
-            bare = ei.dump(json.load(fp, object_hook=ei.drop_entry_id))
-        if path not in base or tar.extractfile(base[path]).read().decode() != bare:
-            problems.append(f"{path} differs from {ref} by more than its entry ids")
-    return problems, [paths[p] for p in sorted(changed & set(paths))]
+            text = fp.read()
+        bare = ei.dump(json.loads(text, object_hook=ei.drop_entry_id))
+        same = path in base and tar.extractfile(base[path]).read().decode() == bare
+        if not same or text != ei.dump(json.loads(text)):
+            problems.append(f"{path} differs from {ref} by more than new entry ids")
+    return problems, [paths[p] for p in sorted(changed)]
 
 
 def run_check(args):
@@ -131,7 +139,7 @@ def run_check(args):
     problems += ei.coverage_problems(rows, keys)
     to_match = [] if args.map_only else records
     if args.stamp_only:
-        more, to_match = stamp_only_problems(args.data_dir, args.stamp_only, records)
+        more, to_match = stamp_only(args.data_dir, args.stamp_only, records)
         problems += more
     changed, missing = ei.stamp_all(records, rows)
     problems += ei.missing_problems(missing)
@@ -178,6 +186,9 @@ def main():
     except ei.EntryIdError as e:
         print("\n".join(e.problems), file=sys.stderr)
         print(f"FAILED: {len(e.problems)} problem line(s), nothing written", file=sys.stderr)
+        return 1
+    except subprocess.SubprocessError as e:  # every git call comes before the first write
+        print(f"FAILED, nothing written: {e}", file=sys.stderr)
         return 1
     return 0
 

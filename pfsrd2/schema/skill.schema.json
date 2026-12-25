@@ -632,6 +632,10 @@
         "effect": {
           "type": "string"
         },
+        "entry-id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "failure": {
           "type": "string"
         },
@@ -640,10 +644,6 @@
         },
         "game-id": {
           "type": "string"
-        },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
         },
         "game-obj": {
           "enum": [
@@ -773,12 +773,12 @@
             "remastered"
           ]
         },
-        "game-id": {
+        "entry-id": {
+          "format": "uuid",
           "type": "string"
         },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
+        "game-id": {
+          "type": "string"
         },
         "game-obj": {
           "enum": [
@@ -837,12 +837,12 @@
         "remastered"
       ]
     },
-    "game-id": {
+    "entry-id": {
+      "format": "uuid",
       "type": "string"
     },
-    "entry-id": {
-      "type": "string",
-      "format": "uuid"
+    "game-id": {
+      "type": "string"
     },
     "game-obj": {
       "enum": [

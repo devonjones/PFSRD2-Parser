@@ -179,6 +179,12 @@ def test_a_run_stamps_the_types_it_wrote(tmp_path, run, types):
     assert _run(tmp_path, script, args=args, FAIL_pf2_entry_ids="1")[0] != 0
 
 
+@pytest.mark.parametrize("run", STAMPS)
+def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
+    name, *args = run.split()
+    assert _run(tmp_path, f"pf2_run_{name}.sh", args=args, FAIL_copy_schema_sh="1")[0] != 0
+
+
 def test_deps_runs_every_store_loaded_type(tmp_path):
     code, calls, _ = _run(tmp_path, "pf2_run_deps.sh")
     assert code == 0

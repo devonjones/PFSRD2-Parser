@@ -1,6 +1,7 @@
 """bin/pf2_entry_ids, run for real on a small clone of a data repo (PFSRD2-Parser-vm96)."""
 
 import contextlib
+import fcntl
 import io
 import json
 import os
@@ -25,6 +26,10 @@ def record(name, gid, game_obj, **fields):
     return {"name": name, "game-id": gid, "game-obj": game_obj, "sources": sources, **fields}
 
 
+def equivalent(type_, gid):
+    return {"type": "equivalent_link", "entry_type": type_, "game_id": gid}
+
+
 def link(name, gid, game_obj, type_="trait"):
     return {"name": name, "game-id": gid, "game-obj": game_obj, "type": type_}
 
@@ -32,23 +37,23 @@ def link(name, gid, game_obj, type_="trait"):
 FIRE = link("Fire", "a" * 32, "Traits")
 FILES = {
     "traits/player_core/fire.json": record("Fire", "a" * 32, "Traits"),
-    "conditions/player_core/blinded.json": record("Blinded", "b" * 32, "Conditions"),
+    "conditions/player_core/blinded.json": record("Blinded\u2019s", "b" * 32, "Conditions"),
     "spells/player_core/servant.json": record(
         "Servant", SHARED, "Spells", spell={"traits": [FIRE]}
     ),
     "monsters/player_core/servant.json": record("Servant", SHARED, "Monsters", traits=[FIRE]),
-    "monsters/bestiary/servant.json": record("Servant", SHARED, "Monsters", traits=[FIRE]),
+    "monsters/bestiary/servant.json": record(
+        "Servant", SHARED, "Monsters", traits=[FIRE], sources=[{"name": "Bestiary"}]
+    ),
     "monster_templates/player_core/elite.json": record(
         "Elite",
         "d" * 32,
         "MonsterTemplates",
-        equivalent_link={
-            "type": "equivalent_link",
-            "entry_type": "monster_templates",
-            "game_id": "d" * 32,
-        },
+        equivalent_link=equivalent("spells", SHARED),
+        other=equivalent("monsters", SHARED),
     ),
     "blog_images/x.json": {"type": "blog_image"},
+    "blog_images_photos/y.json": {"type": "blog_image"},
 }
 
 
@@ -129,10 +134,10 @@ def minted(data):
     return data
 
 
-def refused(data, *args, **kwargs):
+def refused(data, *args):
     """The output of a run that must fail and must change no file."""
     before = data.text()
-    out = data.mint(*args, ok=False, **kwargs)
+    out = data.mint(*args, ok=False)
     assert data.text() == before
     return out
 
@@ -156,6 +161,7 @@ class TestMint:
             "name": "Servant",
             "book": "Player Core",
         }
+        assert rows["monsters", SHARED]["book"] == "Bestiary"  # the first path's
 
     def test_records_and_links_carry_the_ids(self, minted):
         fire, monster = minted.id("traits", "a" * 32), minted.id("monsters", SHARED)
@@ -165,8 +171,25 @@ class TestMint:
         for book in ("player_core", "bestiary"):  # a reprint is one entry
             assert minted.read(f"monsters/{book}/servant.json")["entry-id"] == monster
         elite = minted.read("monster_templates/player_core/elite.json")
-        assert elite["equivalent_link"]["entry_id"] == elite["entry-id"]
+        assert elite["equivalent_link"]["entry_id"] == spell["entry-id"]
+        assert elite["other"]["entry_id"] == monster
         assert minted.read("blog_images/x.json") == {"type": "blog_image"}
+
+    def test_a_record_keeps_its_parsers_format(self, minted):
+        text = (minted.path / "conditions/player_core/blinded.json").read_text()
+        line = f'  "entry-id": "{minted.id("conditions", "b" * 32)}",\n'
+        bare = json.dumps(FILES["conditions/player_core/blinded.json"], indent=2, sort_keys=True)
+        assert line in text and text.replace(line, "") == bare
+        assert "Blinded\u2019s" in (minted.path / "entry_ids.json").read_text()
+
+    def test_a_source_has_no_book_and_any_other_record_must(self, data):
+        source = record("Player Core", "e" * 32, "Sources")
+        del source["sources"]
+        data.write("sources/player_core.json", source)
+        data.mint(6)
+        assert data.rows()["sources", "e" * 32]["book"] is None
+        with pytest.raises(KeyError):
+            ei.update_map([], {("feats", "e" * 32): ei.Record("feats", "x", source)}, [], [], 1)
 
     def test_minting_again_changes_nothing(self, minted):
         before = minted.text()
@@ -176,7 +199,7 @@ class TestMint:
     def test_an_unexpected_count_lists_the_new_records(self, data):
         out = refused(data, 4)
         assert "expected 4 new entries, found 5" in out
-        assert f"conditions Blinded ({'b' * 32})" in out
+        assert f"conditions Blinded\u2019s ({'b' * 32})" in out
 
     def test_a_stale_checkout_is_refused(self, minted):
         minted.write("traits/player_core/cold.json", record("Cold", "e" * 32, "Traits"))
@@ -186,7 +209,18 @@ class TestMint:
 
     def test_a_failed_fetch_is_refused(self, minted):
         git(minted.path, "remote", "set-url", "origin", "/nonexistent")
-        refused(minted, 0)
+        assert "exit status 128" in refused(minted, 0)
+
+    def test_a_hung_fetch_is_given_up(self, minted):
+        run = subprocess.run
+
+        def hang(command, **kwargs):
+            if "fetch" in command:
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            return run(command, **kwargs)
+
+        with mock.patch.object(subprocess, "run", hang):
+            assert "timed out after 300 seconds" in refused(minted, 0)
 
     def test_a_directory_inside_a_checkout_is_refused(self, minted):
         sub = Data(minted.path / "traits")
@@ -229,21 +263,21 @@ class TestLostAndMovedRecords:
         lost = minted.id("conditions", "b" * 32)
         (minted.path / "conditions/player_core/blinded.json").unlink()
         assert "has a row but no record" in refused(minted, 0)
-        minted.mint(0, "--retire", lost)
+        assert "0 merged, 1 retired" in minted.mint(0, "--retire", lost)
         assert minted.rows()["conditions", "b" * 32]["retired"] is True
         minted.run("--check")
 
         minted.write(
             "conditions/player_core/blinded.json", FILES["conditions/player_core/blinded.json"]
         )
-        assert "has a dead row" in minted.run("--check", ok=False)
-        minted.mint(0)
+        assert "has a record but a retired row" in minted.run("--check", ok=False)
+        assert "0 merged, 0 retired" in minted.mint(0)
         row = minted.rows()["conditions", "b" * 32]
         assert row["entry-id"] == lost and "retired" not in row
 
     def test_a_published_record_can_not_be_retired(self, minted):
-        assert "not a lost record" in refused(minted, 0, "--retire", minted.id("spells", SHARED))
-        assert "no such row" in refused(minted, 0, "--retire", "nope")
+        for id_ in (minted.id("spells", SHARED), "nope"):
+            assert "not the live row of a lost record" in refused(minted, 0, "--retire", id_)
 
     def rename(self, data, new="e" * 32):
         path = "conditions/player_core/blinded.json"
@@ -259,9 +293,19 @@ class TestLostAndMovedRecords:
         assert ("conditions", "b" * 32) not in minted.rows()
         minted.run("--check")
 
+    def test_a_retired_entry_that_returns_under_a_new_game_id(self, minted):
+        old = minted.id("conditions", "b" * 32)
+        (minted.path / "conditions/player_core/blinded.json").unlink()
+        minted.mint(0, "--retire", old)
+        self.rename(minted)
+        assert "0 minted, 1 moved" in minted.mint(0)
+        row = minted.rows()["conditions", "e" * 32]
+        assert row["entry-id"] == old and "retired" not in row
+        minted.run("--check")
+
     def test_a_new_game_id_may_be_shared_with_another_type(self, minted):
         ids = {r["entry-id"] for r in minted.rows().values()}
-        self.rename(minted, new=SHARED)  # what 9ouk does to 102 records
+        self.rename(minted, new=SHARED)
         minted.mint(0)
         assert {r["entry-id"] for r in minted.rows().values()} == ids
 
@@ -286,8 +330,31 @@ class TestLostAndMovedRecords:
         merged = {
             r["entry-id"]: r["merged_into"] for r in minted.rows().values() if "merged_into" in r
         }
-        assert merged == dict.fromkeys((kept, dropped), minted.id("conditions", "f" * 32))
+        last = minted.id("conditions", "f" * 32)
+        assert merged == dict.fromkeys((kept, dropped), last)
         minted.run("--check")
+
+        # what they became can be lost too
+        (minted.path / "conditions/player_core/stunned.json").unlink()
+        minted.aliases()
+        minted.mint(0, "--retire", last)
+        minted.run("--check")
+        minted.mint(0)
+
+        minted.write("conditions/player_core/dazzled.json", record("D", "e" * 32, "Conditions"))
+        assert "has a record but a merged row" in refused(minted, 0)
+
+    def test_a_retired_entry_can_be_merged(self, minted):
+        lost, fire = minted.id("conditions", "b" * 32), minted.id("traits", "a" * 32)
+        (minted.path / "conditions/player_core/blinded.json").unlink()
+        minted.mint(0, "--retire", lost)
+        minted.aliases(
+            {"type": "traits", "old_type": "conditions", "alias": "b" * 32, "game-id": "a" * 32}
+        )
+        assert "1 merged, 0 retired" in minted.mint(0)
+        row = minted.rows()["conditions", "b" * 32]
+        assert row["merged_into"] == fire and "retired" not in row
+        assert "0 merged, 0 retired" in minted.mint(0)
 
     def test_an_entry_that_changes_type_under_one_citation(self, minted):
         minted.write("npcs/player_core/guard.json", record("Guard", "e" * 32, "NPCs"))
@@ -333,6 +400,45 @@ class TestLostAndMovedRecords:
 
 
 class TestStamp:
+    @pytest.mark.parametrize(
+        "game_obj,folder",
+        [
+            ("Actions", "actions"),
+            ("ArmorGroups", "armor_groups"),
+            ("MonsterAbilities", "monster_abilities"),
+            ("MonsterFamilies", "monster_families"),
+            ("Traits", "traits"),
+            ("WeaponGroups", "weapon_groups"),
+        ],
+    )
+    def test_each_kind_of_link(self, game_obj, folder):
+        rec = ei.Record("feats", "x", record("X", "e" * 32, "Feats", t=[link("L", "1", game_obj)]))
+        assert ei.stamp(rec, {("feats", "e" * 32): "me", (folder, "1"): "it"}) == []
+        assert rec.obj["entry-id"] == "me" and rec.obj["t"][0]["entry-id"] == "it"
+
+    def test_a_type_that_is_no_record_directory(self, minted):
+        for type_ in ("trait", "blog_images"):
+            with pytest.raises(AssertionError, match="not a record directory"):
+                ei.read_records(minted.path, [type_])
+
+    def test_a_record_without_a_game_id(self, minted):
+        minted.write("traits/player_core/x.json", {"name": "X"})
+        with pytest.raises(AssertionError, match="x.json has no game-id"):
+            ei.read_records(minted.path, ["traits"])
+
+    def test_one_run_at_a_time(self, minted):
+        def read_map(data_dir):
+            fd = os.open(data_dir, os.O_RDONLY)
+            try:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+
+        with mock.patch.object(ei, "read_map", side_effect=read_map) as called:
+            minted.run("--stamp")
+        assert called.called
+
     def test_a_fresh_parse_gets_its_ids_back(self, minted):
         before = minted.text()
         for name, obj in FILES.items():
@@ -397,7 +503,7 @@ class TestCheck:
         def change(rows):
             rows[0]["merged_into"] = "nope"
 
-        assert "which is not a live row" in self.break_map(minted, change)
+        assert "which is no row or a merged one" in self.break_map(minted, change)
 
     def test_a_row_lost_from_main(self, minted):
         assert "is on origin/main but not in this map" in self.break_map(minted, lambda r: r.pop())
@@ -421,12 +527,12 @@ class TestStampOnly:
             (
                 "traits/player_core/fire.json",
                 record("Fire!", "a" * 32, "Traits"),
-                "differs from origin/main by more than its entry ids",
+                "differs from origin/main by more than new entry ids",
             ),
             (
                 "traits/bestiary/fire.json",
                 record("Fire", "a" * 32, "Traits"),
-                "differs from origin/main by more than its entry ids",
+                "differs from origin/main by more than new entry ids",
             ),
             ("trait.schema.1.1.json", {}, "is changed but is not a record"),
         ],
@@ -437,6 +543,25 @@ class TestStampOnly:
         out = minted.run("--check", "--stamp-only", "origin/main", ok=False)
         assert f"{name} {problem}" in out
 
+    def test_a_lost_or_renamed_reprint_fails(self, minted):
+        old = minted.path / "monsters/bestiary/servant.json"
+        for change in (old.unlink, lambda: old.rename(old.with_name("renamed.json"))):
+            change()
+            git(minted.path, "add", "-A")
+            out = minted.run("--check", "--stamp-only", "origin/main", ok=False)
+            assert "monsters/bestiary/servant.json is changed but is not a record" in out
+            git(minted.path, "reset", "-q", "--hard")
+
+    def test_a_reformatted_record_fails(self, data):
+        data.mint(5, "--map-only")
+        data.push()
+        data.run("--stamp")
+        data.run("--check", "--stamp-only", "origin/main")
+        path = data.path / "traits/player_core/fire.json"
+        path.write_text(json.dumps(json.loads(path.read_text()), indent=4, sort_keys=True))
+        out = data.run("--check", "--stamp-only", "origin/main", ok=False)
+        assert "fire.json differs from origin/main by more than new entry ids" in out
+
     def test_a_changed_record_must_have_the_maps_id(self, data):
         data.mint(5, "--map-only")
         data.push()
@@ -444,6 +569,25 @@ class TestStampOnly:
         data.write("traits/player_core/fire.json", wrong)
         out = data.run("--check", "--stamp-only", "origin/main", ok=False)
         assert "fire.json: an entry id differs from the map" in out
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--mint",),
+        ("--mint", "traits", "--expect-new", "0"),
+        ("--mint", "--expect-new", "0", "--stamp-only", "HEAD"),
+        ("--check", "--expect-new", "0"),
+        ("--check", "traits"),
+        ("--stamp", "--retire", "x"),
+        ("--stamp", "--map-only"),
+        ("--stamp", "--mint"),
+    ],
+)
+def test_arguments_that_do_not_go_together(minted, args):
+    before = minted.text()
+    assert "usage:" in minted.run(*args, ok=False)
+    assert minted.text() == before
 
 
 def test_loaders_read_records_without_entry_ids():
@@ -491,6 +635,8 @@ def test_schemas_allow_an_entry_id_beside_every_published_game_id():
                 continue
             for game_id, entry_id in (("game-id", "entry-id"), ("game_id", "entry_id")):
                 assert (game_id in properties) == (entry_id in properties), name
-                checked += game_id in properties
+                if entry_id in properties:
+                    assert properties[entry_id] == {"type": "string", "format": "uuid"}, name
+                    checked += 1
         assert "entry-id" not in schema.get("required", []), name
     assert checked

@@ -1402,12 +1402,12 @@
             "remastered"
           ]
         },
-        "game-id": {
+        "entry-id": {
+          "format": "uuid",
           "type": "string"
         },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
+        "game-id": {
+          "type": "string"
         },
         "game-obj": {
           "enum": [
@@ -1465,12 +1465,12 @@
         "remastered"
       ]
     },
-    "game-id": {
+    "entry-id": {
+      "format": "uuid",
       "type": "string"
     },
-    "entry-id": {
-      "type": "string",
-      "format": "uuid"
+    "game-id": {
+      "type": "string"
     },
     "game-obj": {
       "enum": [

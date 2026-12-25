@@ -875,12 +875,12 @@
             "remastered"
           ]
         },
-        "game-id": {
+        "entry-id": {
+          "format": "uuid",
           "type": "string"
         },
-        "entry-id": {
-          "type": "string",
-          "format": "uuid"
+        "game-id": {
+          "type": "string"
         },
         "game-obj": {
           "enum": [
@@ -953,15 +953,15 @@
         "remastered"
       ]
     },
+    "entry-id": {
+      "format": "uuid",
+      "type": "string"
+    },
     "feat": {
       "$ref": "#/definitions/feat"
     },
     "game-id": {
       "type": "string"
-    },
-    "entry-id": {
-      "type": "string",
-      "format": "uuid"
     },
     "game-obj": {
       "enum": [

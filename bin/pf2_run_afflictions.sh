@@ -37,7 +37,7 @@ fi
 
 rm -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}.log"
 
-"$BIN_DIR/copy_schema.sh" affliction
+"$BIN_DIR/copy_schema.sh" affliction || exit
 
 if test -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}"; then
 	cat "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}" | while read i

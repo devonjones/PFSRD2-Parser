@@ -15,11 +15,13 @@ import os
 import uuid
 
 from universal.files import load_game_id_aliases
+from universal.universal import walk
 
 MAP_FILE = "entry_ids.json"
 ALIAS_FILE = "game_id_aliases.json"
 # No game-id, and no stable key to give them one (521-Architect, 2026-12-25).
-NO_ENTRY_IDS = {"blog_images", "license"}
+# blog_images_photos is gitignored, so only a working checkout has it.
+NO_ENTRY_IDS = {"blog_images", "blog_images_photos", "license"}
 # The directory an embedded record's game-obj points to.
 LINK_TYPES = {
     "Actions": "actions",
@@ -120,11 +122,12 @@ def map_problems(rows):
     ):
         repeated = [v for v, n in collections.Counter(values).items() if n > 1]
         problems += [f"{what} {v} has more than one row" for v in repeated]
-    live = {r["entry-id"] for r in rows if is_live(r)}
+    # The row merged into may be retired: the entry both became is gone.
+    ends = {r["entry-id"] for r in rows if "merged_into" not in r}
     problems += [
-        f"{r['entry-id']} is merged into {r['merged_into']}, which is not a live row"
+        f"{r['entry-id']} is merged into {r['merged_into']}, which is no row or a merged one"
         for r in rows
-        if "merged_into" in r and r["merged_into"] not in live
+        if "merged_into" in r and r["merged_into"] not in ends
     ]
     return problems
 
@@ -189,17 +192,18 @@ def alias_problems(moves, live_keys):
 
 def _describe(record):
     obj = record.obj
-    book = obj["sources"][0]["name"] if obj.get("sources") else None
+    book = None if record.type == "sources" else obj["sources"][0]["name"]
     return {"type": record.type, "game-id": obj["game-id"], "name": obj["name"], "book": book}
 
 
 def _move(rows, moves, records):
-    """Rows follow their aliases, keeping their entry ids."""
+    """Rows follow their aliases, keeping their entry ids. A retired row's entry is back."""
     row_at = {key_of(r): r for r in rows}
     for old, new in moves:
         row = row_at.get(old)
-        if row is None or not is_live(row):
+        if row is None or "merged_into" in row:
             continue
+        row.pop("retired", None)
         target = row_at.get(new)
         if target is None:
             del row_at[old]
@@ -212,20 +216,16 @@ def _move(rows, moves, records):
 
 
 def _retire(rows, records, retire):
-    """Rows whose record came back are live again; rows named in `retire` stop being live."""
-    problems = []
+    """Retired rows whose record came back are live again; rows named in `retire` stop being live."""
     for row in rows:
-        has_record = key_of(row) in records
-        if has_record:
+        if key_of(row) in records:
             row.pop("retired", None)
-        if row["entry-id"] in retire:
-            if has_record or not is_live(row):
-                problems.append(
-                    f"can't retire {row['entry-id']} ({row['name']}): not a lost record"
-                )
-            row["retired"] = True
-    unknown = set(retire) - {r["entry-id"] for r in rows}
-    fail_on(problems + [f"can't retire {i}: no such row" for i in sorted(unknown)])
+    by_id = {r["entry-id"]: r for r in rows}
+    for id_ in retire:
+        row = by_id.get(id_)
+        if row is None or not is_live(row) or key_of(row) in records:
+            raise EntryIdError(f"can't retire {id_}: not the live row of a lost record")
+        row["retired"] = True
 
 
 def coverage_problems(rows, records):
@@ -238,11 +238,14 @@ def coverage_problems(rows, records):
                 " add an alias for its new game-id, or --retire " + row["entry-id"]
             )
         elif not is_live(row) and key_of(row) in records:
-            problems.append(f"{row['type']} {row['name']} ({row['game-id']}) has a dead row")
+            state = "merged row: settle it in the map" if "merged_into" in row else "retired row"
+            problems.append(
+                f"{row['type']} {row['name']} ({row['game-id']}) has a record but a {state}"
+            )
     return problems
 
 
-def update_map(rows, records, moves, retire=(), expect_new=0):
+def update_map(rows, records, moves, retire, expect_new):
     """The map for these records: rows moved, retired and minted. `rows` is not changed."""
     rows = [dict(r) for r in rows]
     fail_on(alias_problems(moves, records))
@@ -254,7 +257,9 @@ def update_map(rows, records, moves, retire=(), expect_new=0):
     if len(new) != expect_new:
         listed = [f"  {r.type} {r.obj['name']} ({r.obj['game-id']})" for r in new]
         raise EntryIdError([f"expected {expect_new} new entries, found {len(new)}:"] + listed)
-    return rows + [{"entry-id": str(uuid.uuid4()), **_describe(r)} for r in new]
+    rows += [{"entry-id": str(uuid.uuid4()), **_describe(r)} for r in new]
+    fail_on(map_problems(rows))
+    return rows
 
 
 # --- Stamping ---
@@ -275,20 +280,15 @@ def _link(obj, where):
     return (LINK_TYPES[obj["game-obj"]], obj["game-id"]), "entry-id"
 
 
-def _children(node):
-    values = node.values() if isinstance(node, dict) else node
-    return [v for v in values if isinstance(v, dict | list)]
-
-
 def stamp(record, ids):
     """Write the map's ids into the record's object; return the keys the map lacks."""
     todo = [((record.type, record.obj["game-id"]), "entry-id", record.obj)]
-    nodes = _children(record.obj)
-    while nodes:
-        node = nodes.pop()
-        nodes += _children(node)
-        if isinstance(node, dict) and (link := _link(node, record.path)):
+
+    def collect(node, _parent):
+        if link := _link(node, record.path):
             todo.append((*link, node))
+
+    walk(record.obj, lambda n: isinstance(n, dict) and n is not record.obj, collect)
     missing = []
     for key, field, obj in todo:
         obj.pop(field, None)
