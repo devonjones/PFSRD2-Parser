@@ -584,3 +584,22 @@ def test_layer_mode_gives_the_rows_and_failures_dash_o_does(tmp_path, monkeypatc
     assert runs[True] == runs[False]
     wolf = json.loads((tmp_path / "json-True" / "wolf.json").read_text())
     assert wolf["sources"][0]["page"] == 334  # the twin, whichever printing came first
+
+
+def test_layer_mode_fails_a_twin_printed_twice_unalike(tmp_path, monkeypatch):
+    # -o never parses the twin; layer mode does, and its two printings disagree
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_wolf(334) + _wolf(334, hp=25))
+    failures = {}
+    for layer in (False, True):
+        out = str(tmp_path / f"json-{layer}")
+        failures[layer] = convert_book("PZO99999", str(corpus), _DATA, out, layer=layer)[0]
+    assert failures[False] == []
+    [(_, err)] = failures[True]
+    assert "printed twice with different stat blocks" in err

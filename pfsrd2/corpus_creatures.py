@@ -727,6 +727,13 @@ def _aliased_row(code, page, probe, aliased):
     return _review(code, page, probe["name"], "full", reason, target)
 
 
+def _twin_file(rec, book_slugs):
+    """AoN's file name for its record: the name, plus the aonid where the book
+    has two records of that name (summoning_rune_372, summoning_rune_373)."""
+    slug = _slug(rec["name"])
+    return f"{slug}_{rec['aonid']}" if book_slugs[slug] > 1 else slug
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=False):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -755,14 +762,17 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     names = ledger_corpus_names(ledger, code)
     spec = KINDS[kind]
     index = _without_own_output(spec.index(data_dir), code, meta["record"])
-    ids = {rec["game-id"] for rec in index.all}
+    by_id = {rec["game-id"]: rec for rec in index.all}
     aliased = _aliased_ids(data_dir)
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
     present = {
-        _page_key(rec["sources"][0]["name"], rec["sources"][0].get("page"), rec["name"])
+        _page_key(rec["sources"][0]["name"], rec["sources"][0].get("page"), rec["name"]): rec
         for rec in index.all
     }
+    book_slugs = collections.Counter(
+        _slug(rec["name"]) for rec in index.all if rec["sources"][0]["name"] == meta["source"]
+    )
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -772,7 +782,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     review, book_recs = [], []
-    written, twins, failures = {}, {}, []
+    written, twins, twin_files, failures = {}, {}, set(), []
     options = SimpleNamespace(
         stdout=False,
         dryrun=True,
@@ -805,13 +815,15 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )
-            twinned = True
-            if probe["game-id"] in ids or key in present:
+            # the AoN record this block prints, if any: a twin, which layer
+            # mode keeps apart from the book's own blocks
+            twin = by_id.get(probe["game-id"]) or present.get(key)
+            if twin:
                 counts["full-present"] += 1
             elif row := _aliased_row(code, page, probe, aliased):
                 review.append(row)
-            else:
-                twinned = False
+                twin = by_id.get(row["base"], probe)
+            twinned = twin is not None
             if twinned and not layer:
                 continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
@@ -847,10 +859,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # the same block may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
-            seen = twins if twinned else written
-            if slug in seen:
+            seen, ident = (twins, twin["game-id"]) if twinned else (written, slug)
+            if ident in seen:
                 _record_repeat(
-                    seen[slug],
+                    seen[ident],
                     stats,
                     struct["name"],
                     name,
@@ -859,7 +871,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                     [] if twinned else book_recs,
                 )
                 continue
-            seen[slug] = stats, struct
+            seen[ident] = stats, struct
             if not twinned:
                 counts["full"] += 1
                 book_recs.append(struct)
@@ -869,7 +881,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
                 if not layer:
                     continue
-            if not twinned and slug in twins:
+            if twinned:
+                slug = _twin_file(twin, book_slugs)
+                twin_files.add(slug)
+            elif slug in twin_files:
                 continue
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:

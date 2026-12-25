@@ -629,3 +629,23 @@ def test_layer_mode_gives_a_twinned_hazards_reference_the_rows_dash_o_does(tmp_p
         rows[layer] = review
     assert rows[True] == rows[False]
     assert [p.name for p in (tmp_path / "json-True").iterdir()] == ["web_lurker_noose.json"]
+
+
+@_needs_data
+def test_layer_mode_writes_two_aon_hazards_of_one_name_under_aons_file_names(tmp_path, monkeypatch):
+    # Pathfinder #157 has two AoN "Summoning Rune" hazards, pages 50 and 51
+    tsv = _TSV + (
+        "PZO99996\tlegacy\tFirst printing\tx\tx\tx\tx\t"
+        "pathfinder_157_devil_at_the_dreaming_palace\tlegacy\tx\tyes\tx\n"
+    )
+    rune = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "SUMMONING RUNE HAZARD 5")
+    md = "".join(f"<!-- page pdf={p + 1} printed={p} -->\n{rune}\n" for p in (50, 51))
+    corpus = _corpus(tmp_path, monkeypatch, md, "PZO99996")
+    (corpus / "printings.tsv").write_text(tsv)
+    out = tmp_path / "json"
+    failures, _, _ = convert_book("PZO99996", str(corpus), _DATA, str(out), "HAZARD", layer=True)
+    assert failures == []
+    files = sorted(p.name for p in out.iterdir())
+    assert files == ["summoning_rune_372.json", "summoning_rune_373.json"]
+    pages = [json.loads((out / f).read_text())["sources"][0]["page"] for f in files]
+    assert pages == [50, 51]

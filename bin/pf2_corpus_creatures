@@ -61,7 +61,7 @@ def main():
         "--layers",
         nargs=2,
         metavar=("AON_DIR", "CORPUS_DIR"),
-        help="read the AoN layer, write every block to the corpus layer",
+        help="read the AoN layer; write the corpus layer, AoN twins included",
     )
     parser.add_argument("-c", "--corpus", default=os.path.expanduser("~/pfsrd2-corpus-wave0-data"))
     parser.add_argument("--data", help="pfsrd2-data (default $PF2_DATA_DIR)")
