@@ -1,8 +1,7 @@
 """Tests for universal/creatures.py:parse_save_dc.
 
-Hoisted out of universal/ability.py so afflictions could share it. That gave
-it a new `strict` parameter and six times the callers, and the first version
-of the hoist silently lost "DC varies" for every creature — the gate was
+Hoisted out of universal/ability.py so afflictions could share it. The first
+version of the hoist silently lost "DC varies" for every creature — the gate was
 narrowed to a numeric DC, which universal_handle_save_dc never required.
 """
 
@@ -58,17 +57,9 @@ class TestSaveNames:
         assert "save_type" not in parse_save_dc("something else entirely")
 
 
-class TestStrict:
-    def test_strict_still_accepts_a_non_numeric_dc(self):
-        # strict is about numbers that will not parse, not about prose.
-        assert parse_save_dc("Fortitude DC varies", strict=True)["dc_text"] == "varies"
-
-    def test_strict_refuses_to_degrade_a_broken_numeric_dc(self):
-        with pytest.raises(AssertionError):
-            parse_save_dc("DC 22 and then some nonsense ;;", strict=True)
-
-    def test_lenient_degrades_the_same_input_to_prose(self):
-        assert "dc" not in parse_save_dc("DC 22 and then some nonsense ;;")
+def test_a_broken_numeric_dc_fails():
+    with pytest.raises(AssertionError, match="Broken DC"):
+        parse_save_dc("DC 22 and then some nonsense ;;")
 
 
 class TestEmpty:

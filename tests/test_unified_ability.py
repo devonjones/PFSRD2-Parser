@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 import pfsrd2.creatures as creatures
 from pfsrd2.action import extract_action_type
 from pfsrd2.change_extraction import collect_ability_nodes
+from pfsrd2.corpus_markdown import join_wrapped
 from pfsrd2.enrichment.overrides import load_overrides
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _SITE,
@@ -658,3 +659,122 @@ class TestDamageLabelDc:
         html = "<b>Damage</b> 1d10+6 piercing, DC 25 <b>Saving Throw</b> DC 20 Reflex"
         with pytest.raises(AssertionError):
             parse_ability_from_html("Constrict", html)
+
+
+class TestRuleAfterTheSave:
+    """The Wererat's curse prints its full-moon rule after the save (e52z)."""
+
+    RULE = "On each full moon, the cursed creature must succeed at another Fortitude save."
+
+    @staticmethod
+    def _both_paths(fields):
+        (from_nodes,) = parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> {fields}"))
+        return parse_ability_from_html("Curse", fields), from_nodes
+
+    @pytest.mark.parametrize(
+        "save, save_type",
+        [
+            ("DC 18 Fortitude save", "Fort"),
+            ("DC 18 Fortitude", "Fort"),
+            ("DC 18 Reflex", "Ref"),
+            ("DC 18 Will save", "Will"),
+        ],
+    )
+    @pytest.mark.parametrize("stop", [".", ";"])
+    def test_the_rule_goes_to_effect(self, save, save_type, stop):
+        for ability in self._both_paths(f"<b>Saving Throw</b> {save}{stop} {self.RULE}"):
+            (parsed,) = ability["saving_throw"]
+            assert (parsed["dc"], parsed["save_type"], parsed["text"]) == (18, save_type, save)
+            assert ability["effect"] == self.RULE
+
+    def test_a_rule_may_hold_a_newline(self):
+        # AoN breaks the line inside its tags
+        rule = "On each full\nmoon, roll."
+        for ability in self._both_paths(f"<b>Saving Throw</b> DC 18 Will. {rule}"):
+            assert ability["effect"] == rule
+
+    @pytest.mark.parametrize("label", ["Maximum Duration 6 rounds", "Onset 1 day", "Stage 1 dead"])
+    def test_a_label_left_in_the_rule_fails(self, label):
+        html = f"<b>Saving Throw</b> DC 18 Fortitude; {label}"
+        with pytest.raises(AssertionError, match="not extracted"):
+            parse_ability_from_html("Venom", html)
+
+    @pytest.mark.parametrize("tail", ["", " <br/>", "<br/><br/>"])
+    def test_a_bare_full_stop_leaves_no_effect(self, tail):
+        for ability in self._both_paths(f"<b>Saving Throw</b> DC 16 Fortitude.{tail}"):
+            (parsed,) = ability["saving_throw"]
+            assert (parsed["dc"], parsed["text"]) == (16, "DC 16 Fortitude")
+            assert "effect" not in ability
+
+    @pytest.mark.parametrize("swap", [False, True])
+    def test_a_rule_beside_a_printed_effect_fails(self, swap):
+        fields = [f"<b>Saving Throw</b> DC 18 Fortitude. {self.RULE} ", "<b>Effect</b> Other. "]
+        html = "".join(reversed(fields) if swap else fields)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_ability_from_html("Curse", html)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> {html}"))
+
+    def test_a_repeated_saving_throw_fails(self):
+        html = "<b>Curse</b> <b>Saving Throw</b> DC 18 Will <b>Saving Throw</b> DC 19 Will"
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(html))
+
+    def test_a_formula_dc_stays_text(self):
+        text = f"Fortitude DC is the moderate spell DC for the new level. {self.RULE}"
+        for ability in self._both_paths(f"<b>Saving Throw</b> {text}"):
+            (parsed,) = ability["saving_throw"]
+            assert parsed["text"] == text
+            assert "dc" not in parsed
+            assert "effect" not in ability
+
+    @pytest.mark.parametrize("text", ["DC 18 Fortitude, or else", "DC 18 Fortitude. or else"])
+    def test_a_number_that_does_not_parse_fails(self, text):
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_ability_from_html("Curse", f"<b>Saving Throw</b> {text}")
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> <b>Saving Throw</b> {text}"))
+
+
+class TestSaveByReference:
+    """Monster Core's Ofalth prints its disease as the larval ofalth's (e52z)."""
+
+    @pytest.mark.parametrize("stop", [".", ""])
+    def test_ofalths_wrapped_line(self, stop):
+        (line,) = join_wrapped(
+            ["**Wretched Weeps** (disease) **Saving Throw** As larval", f"ofalth, but DC 26{stop}"]
+        )
+        value = line.partition("**Saving Throw** ")[2]
+        trait = '<a href="Traits.aspx?ID=46" game-obj="Traits" aonid="46">disease</a>'
+        fields = f"({trait}) <b>Saving Throw</b> {value}"
+        (from_nodes,) = parse_abilities_from_nodes(_make_nodes(f"<b>Wretched Weeps</b> {fields}"))
+        for ability in (parse_ability_from_html("Wretched Weeps", fields), from_nodes):
+            (save,) = ability["saving_throw"]
+            assert (save["dc"], save["text"]) == (26, "DC 26")
+            assert "save_type" not in save
+            assert ability["text"] == "As larval ofalth"
+            assert "effect" not in ability
+
+    def test_a_reference_beside_printed_text_fails(self):
+        fields = "It bleeds. <b>Saving Throw</b> As larval ofalth, but DC 26."
+        with pytest.raises(AssertionError, match="twice"):
+            parse_ability_from_html("Weeps", fields)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Weeps</b> {fields}"))
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "Like larval ofalth, but DC 26.",
+            "As larval ofalth, but DC 26 Fortitude.",
+            "As larval ofalth, but DC 26. It bleeds.",
+            "As larval ofalth, DC 26.",
+            "As larval ofalth. It bleeds, but DC 26.",
+        ],
+    )
+    def test_a_near_miss_fails(self, value):
+        fields = f"<b>Saving Throw</b> {value}"
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_ability_from_html("Weeps", fields)
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Weeps</b> {fields}"))
