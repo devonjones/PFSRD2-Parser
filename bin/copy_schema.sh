@@ -20,14 +20,36 @@ if [ ! -f "$SCHEMA_FILE" ]; then
 	exit 1
 fi
 
-# Extract schema_version from the schema's top-level properties
-VERSION=$(jq -re '.properties.schema_version.enum[0]' "$SCHEMA_FILE" 2>/dev/null)
+# Each version in schema_version's enum gets its own file, its enum narrowed
+# to that version, so a consumer picks the file by a record's schema_version.
+# A schema with one version is copied as it is.
+# Versions not yet released (the 521 indexer labels a whole type directory
+# with the highest version among the file names): drop one from this list to
+# publish it.
+UNPUBLISHED=" creature:1.5 hazard:1.1 "
 
-if [ -z "$VERSION" ]; then
+VERSIONS=$(jq -ce '.properties.schema_version.enum[]' "$SCHEMA_FILE" 2>/dev/null)
+
+if [ -z "$VERSIONS" ]; then
 	echo "Error: No schema_version found in $SCHEMA_FILE"
 	exit 1
 fi
 
-DEST="${PF2_DATA_DIR}/${SCHEMA_NAME}.schema.${VERSION}.json"
-cp "$SCHEMA_FILE" "$DEST" || exit 1
-echo "Schema copied: $(basename "$DEST")"
+if [ "$(echo "$VERSIONS" | wc -l)" -eq 1 ]; then
+	VERSION=$(echo "$VERSIONS" | jq -r .)
+	DEST="${PF2_DATA_DIR}/${SCHEMA_NAME}.schema.${VERSION}.json"
+	cp "$SCHEMA_FILE" "$DEST" || exit 1
+	echo "Schema copied: $(basename "$DEST")"
+	exit 0
+fi
+
+while read -r V; do
+	VERSION=$(echo "$V" | jq -r .)
+	if [[ "$UNPUBLISHED" == *" ${SCHEMA_NAME}:${VERSION} "* ]]; then
+		echo "Schema held back (unpublished): ${SCHEMA_NAME}.schema.${VERSION}.json"
+		continue
+	fi
+	DEST="${PF2_DATA_DIR}/${SCHEMA_NAME}.schema.${VERSION}.json"
+	jq --argjson v "$V" '.properties.schema_version.enum = [$v]' "$SCHEMA_FILE" >"$DEST" || exit 1
+	echo "Schema copied: $(basename "$DEST")"
+done <<<"$VERSIONS"
