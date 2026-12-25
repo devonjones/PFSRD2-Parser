@@ -10,7 +10,8 @@ import collections
 import html
 import re
 
-from pfsrd2.constants import CREATURE_ABILITY_LABEL
+from universal.ability import is_ability_label
+from universal.universal import RESULT_LABELS
 
 _ALIGNMENTS = {"LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE"}
 _SIZES = {"TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN"}
@@ -371,8 +372,15 @@ def _is_hanging(line):
 def _is_label_line(line):
     """A line opening on a label of the ability above ("**Stage 2** ...",
     "**Success** ..."). A glyph after it makes it a Strike's misprinted "Range"."""
-    m = re.match(r"\*\*(.+?)\*\* (?!\[)", line)
-    return bool(m) and bool(CREATURE_ABILITY_LABEL.fullmatch(m[1]))
+    m = re.match(r"\*\*(.+?)\*\*(?! \[)", line)
+    return bool(m) and is_ability_label(m[1])
+
+
+# What a label can join: an ability, or a bullet or table row inside one
+_TAKES_A_LABEL = re.compile(
+    rf"\*\*(?!(?:Melee|Ranged|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
+    r"|[\w' ]*(?:Spells|Rituals))\*\*)|- |\|"
+)
 
 
 def join_wrapped(lines):
@@ -405,8 +413,8 @@ def join_wrapped(lines):
         elif creature and _is_label_line(line):
             # the hazard parser joins its own; a creature's offense takes each
             # bold line for a new ability (PFSRD2-Parser-l8r5)
-            assert not re.match(
-                rf"\*\*(?:Melee|Ranged|{_STAT_LABELS})\*\*|---$", out[-1]
+            assert _TAKES_A_LABEL.match(
+                out[-1]
             ), f"a label with no ability above it: {line[:60]!r} after {out[-1][:60]!r}"
             out[-1] += " " + line
         elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
@@ -416,7 +424,7 @@ def join_wrapped(lines):
     return out
 
 
-_DEGREE = re.compile(r"\*\*((?:Critical )?(?:Success|Failure))\*\*")
+_DEGREE = re.compile(rf"\*\*({'|'.join(RESULT_LABELS)})\*\*")
 
 
 def _assert_degrees_once(lines):
@@ -424,7 +432,7 @@ def _assert_degrees_once(lines):
     last (PFSRD2-Parser-6w9e). Its bullets and table rows are part of it."""
     seen = set()
     for line in lines:
-        if re.match(r"\*\*|---$", line):
+        if line.startswith("**") and not _is_label_line(line):
             seen = set()
         for degree in _DEGREE.findall(line):
             assert degree not in seen, f"{degree!r} is printed twice in one ability: {line[:60]!r}"

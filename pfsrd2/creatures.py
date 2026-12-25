@@ -36,7 +36,7 @@ from pfsrd2.sql.traits import (
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
 from pfsrd2.uma_usage import uma_usage_pass
-from universal.ability import drop_separator, parse_ability_from_html
+from universal.ability import drop_separator, is_ability_label, parse_ability_from_html
 from universal.attack import parse_attack_action
 from universal.creatures import (
     universal_handle_perception,
@@ -198,9 +198,7 @@ def label_name_pass(struct):
 
     def _check(ability, _parent):
         name = ability.get("name", "")
-        assert not constants.CREATURE_ABILITY_LABEL.fullmatch(
-            name
-        ), f"Ability named after a label: {name}"
+        assert not is_ability_label(name), f"Ability named after a label: {name}"
 
     walk(struct, _is_ability, _check)
 

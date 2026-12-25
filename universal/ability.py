@@ -62,6 +62,16 @@ ADDON_LABELS_WITH_RESULTS = DEFAULT_ADDON_LABELS | set(RESULT_LABELS)
 
 _STAGE_RE = re.compile(r"^Stage\s+\d+$", re.IGNORECASE)
 
+# Without "Special": the books also print it as an entry of its own ("**Special** mount")
+_NEVER_A_NAME = {label.lower() for label in ADDON_LABELS_WITH_RESULTS - {"Special"}}
+
+
+def is_ability_label(name):
+    """A label of the ability above it, never an ability's own name. Any case:
+    some books print "Saving throw"."""
+    return name.lower() in _NEVER_A_NAME or bool(_STAGE_RE.match(name))
+
+
 # Addon fields that signal an affliction when combined with Stage N
 _AFFLICTION_FIELDS = {"saving_throw", "onset", "maximum_duration"}
 
