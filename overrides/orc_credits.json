@@ -1,0 +1,17 @@
+{
+  "_doc": "ORC Attribution credits for sources the licence store (built from AoN's Licenses page) lacks, word for word from each book's printed ORC Notice. get_orc_license uses an entry only when the store has none of that name (PFSRD2-Parser-p30f).",
+  "credits": [
+    {
+      "name": "Feybound",
+      "type": "section",
+      "text": "<b><i>Pathfinder Feybound</i></b> © 2026 Paizo Inc., Authors: Alexander Augunas, Rigby Bendele, Logan Bonner, Matt Byrd, Felix Dritz, Eleanor Ferron, Ivis K. Flanagan, Josh Foster, Stephen Glicker, Steven Hammond, Logan Harper, BJ Hensley, Vanessa Hoskins, Patrick Hurley, James Jacobs, Michelle Jones, Virginia Jordan, Jason Keeley, Priscilla N. Lagares, Luis Loza, Ron Lundeen, Jacob W. Michaels, Ianara Natividad, K. Tessa Newton, Randy Price, Danita Rambo, Jessica Redekop, Mikhail Rekun, Alistair Rigg, Alex Riggs, David N. Ross, Solomon St. John, Simone D. Sallé, David Schwartz, Mark Seifter, Shay Snow, Kendra Leigh Speedling, Tan Shao Han, Jason Tondro, Andrew White, Costin Wilken-Schelling, Scott D. Young, and Linda Zayas-Palmer",
+      "evidence": "PZO12015 printed ORC Notice, printed page 218 (PDF page 219); author list checked against the PDF text"
+    },
+    {
+      "name": "Impossible Magic",
+      "type": "section",
+      "text": "<b><i>Pathfinder Impossible Magic</i></b> © 2026 Paizo Inc., Authors: Kate Baker, Minty Belmont, Rigby Bendele, Joshua Birdsong, Chris Bissette, Logan Bonner, James Case, Jessica Catalan, Katina Davis, Jesse Decker, Caryn DiMarco, Chris Eng, Ivis K. Flanagan, Leo Glass, Sen H.H.S., Joan Hong, Joshua Kim, Daniel Kwan, Luis Loza, Ron Lundeen, Derry Luttrell, Jonathan “Ryomasa” Mendoza, Jacob W. Michaels, Jaime Reyes Mondragon, Ianara Natividad, Kenneth Olson, Chesley Oxendine, Collette Quach, Stephen Radney-MacFarland, Mikhail Rekun, David N. Ross, Simone D. Sallé, Mark Seifter, Shay Snow, Kendra Leigh Speedling, Shu Qing Tan, Tan Shao Han, Mari Tokuda, Ruvaid Virk, Grady Wang, Andrew White, Landon Winkler, and Isis Wozniakowska",
+      "evidence": "PZO12014 printed ORC Notice, printed page 255 (PDF page 256); author list checked against the PDF text"
+    }
+  ]
+}
