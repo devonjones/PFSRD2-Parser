@@ -737,9 +737,15 @@ def test_an_ability_with_only_an_effect():
     assert [ability["effect"] for ability in background["abilities"]] == ["You succeed."]
 
 
-def test_a_stray_separator_in_an_ability_fails():
-    with pytest.raises(AssertionError, match="stray ';'"):
-        _parse(f"<br/><b>Bend Fate</b> {_FREE_ACTION} ({_FORTUNE}); {_FIELDS}")
+def test_the_separator_after_the_traits_is_dropped():
+    _, background = _parse(f"<br/><b>Bend Fate</b> {_FREE_ACTION} ({_FORTUNE}); {_FIELDS}")
+    assert "text" not in background["abilities"][0]
+
+
+@pytest.mark.parametrize("stray", [".", ";;"])
+def test_stray_punctuation_in_an_ability_fails(stray):
+    with pytest.raises(AssertionError, match="stray '[.;]'"):
+        _parse(f"<br/><b>Bend Fate</b> {_FREE_ACTION} ({_FORTUNE}){stray} {_FIELDS}")
 
 
 def _called(fields="<b>Trigger</b> You fail"):

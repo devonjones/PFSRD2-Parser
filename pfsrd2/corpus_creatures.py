@@ -25,6 +25,7 @@ from pfsrd2.corpus_markdown import (
     titlecase,
 )
 from pfsrd2.creatures import parse_creature
+from pfsrd2.entry_ids import dump
 from pfsrd2.hazard import parse_hazard
 from pfsrd2.license import ogl_source_license
 from pfsrd2.schema import validate_against_schema
@@ -902,8 +903,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 plain_files[slug] = page
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
-                json.dump(struct, fp, indent=2, sort_keys=True)
-                fp.write("\n")
+                fp.write(dump(struct))
     both = Index([*index.all, *book_recs], [], [])
     review += [
         full_with_base_row(code, page, struct, base, meta["source"], both)

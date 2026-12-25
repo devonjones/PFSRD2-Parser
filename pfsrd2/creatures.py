@@ -36,7 +36,7 @@ from pfsrd2.sql.traits import (
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
 from pfsrd2.uma_usage import uma_usage_pass
-from universal.ability import parse_ability_from_html
+from universal.ability import drop_separator, parse_ability_from_html
 from universal.attack import parse_attack_action
 from universal.creatures import (
     universal_handle_perception,
@@ -1738,6 +1738,8 @@ def _apply_addons(ability, addons):
         ability[field_name] = value
         if links:
             ability.setdefault("links", []).extend(links)
+    if addons:
+        drop_separator(ability)
     # One of the five functions that write a degree; universal.py's
     # extract_degree_effects carries the list. _consume_addon_sections claims
     # the four degree labels off the section list and writes them here, AFTER
