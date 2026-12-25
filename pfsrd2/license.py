@@ -99,6 +99,16 @@ def get_license(license, attribution_section, sec_8, sources):
     return license
 
 
+ORC_CREDITS = os.path.join(os.path.dirname(__file__), "..", "overrides", "orc_credits.json")
+
+
+def load_orc_credits():
+    """Printed ORC credits for sources the store lacks, as store-shaped sections."""
+    with open(ORC_CREDITS, encoding="utf-8") as f:
+        credits = json.load(f)["credits"]
+    return [{k: c[k] for k in ("name", "type", "text")} for c in credits]
+
+
 def get_orc_license(sources):
     def _get_sec_8():
         path = get_db_path("open_game_license_version_10a.json")
@@ -108,6 +118,8 @@ def get_orc_license(sources):
 
     license = copy.deepcopy(ORC_LICENSE)  # later passes write into it
     sec_8 = _get_sec_8()
+    # after the store's, so the store wins (get_license takes the first match)
+    sec_8 = sec_8 + load_orc_credits()
     result = get_license(license, license["sections"][0], sec_8, sources)
     for source in sources:
         found = any(sec["name"] == source["name"] for sec in sec_8)
