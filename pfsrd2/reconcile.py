@@ -176,13 +176,15 @@ def _link_pairs(links):
 
 def _links_within(value):
     """Every link pair anywhere inside value, in document order: each
-    holder's links list, then its single link (a skill's, a source's)."""
+    holder's links list, then each link object it holds (a skill's link,
+    a source's link and errata)."""
     found = []
 
     def collect(s, _):
         found.extend(_link_pairs(s.get("links") if isinstance(s.get("links"), list) else []))
-        if isinstance(s.get("link"), dict):
-            found.extend(_link_pairs([s["link"]]))
+        for v in s.values():
+            if isinstance(v, dict) and v.get("type") == "link":
+                found.extend(_link_pairs([v]))
 
     walk(value, lambda s: isinstance(s, dict), collect)
     return found
@@ -349,11 +351,12 @@ class _Pair:
         return published if corpus is not None or published else None
 
     def _not_carried(self, path, aon_pairs, kept):
-        """Report each AoN link pair kept doesn't match, counting repeats.
-        Consumes kept: callers pass a list built for the call."""
+        """Report each AoN link pair kept doesn't match once normalised,
+        counting repeats. Consumes kept: callers pass a list built for the call."""
+        kept = [normalise(pair) for pair in kept]
         for pair in aon_pairs:
-            if pair in kept:
-                kept.remove(pair)
+            if normalise(pair) in kept:
+                kept.remove(normalise(pair))
             else:
                 self.dropped_links.append((path, pair))
 

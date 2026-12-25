@@ -120,6 +120,12 @@ def test_rule_4_is_a_closed_list():
     assert rows["text"]["rule"] == 6
 
 
+@pytest.mark.parametrize("print_text", ["As wolf; it howls.", "As wolf", "As wolf, it howls."])
+def test_rule_4_needs_one_clause_and_its_period(print_text):
+    _, rows, _, _ = _run(*_pair(text=("The wolf howls.", print_text)))
+    assert rows["text"]["rule"] == 6
+
+
 def test_rule_4_matches_the_whole_print_text():
     _, rows, _, _ = _run(*_pair(text=("The wolf howls.", "As wolf. It also howls.")))
     assert rows["text"]["rule"] == 6
@@ -173,7 +179,18 @@ def test_errata_forms(form, newer):
     assert aon_newer(form) is newer
 
 
-@pytest.mark.parametrize("form", ["unknown: no PDF date", "", "AoN lists no errata."])
+@pytest.mark.parametrize(
+    "form",
+    [
+        "unknown: no PDF date",
+        "",
+        "AoN lists no errata.",
+        "PDF last modified 2024-1-02 before AoN errata 2024-06-01",
+        "PDF last modified 24-01-02 before AoN errata 2024-06-01",
+        "PDF last modified 2024-01-0x before AoN errata 2024-06-01",
+        "PDF last modified 2024/01/02 before AoN errata 2024-06-01",
+    ],
+)
 def test_an_unaccepted_errata_form_raises(form):
     with pytest.raises(ValueError):
         aon_newer(form)
@@ -236,6 +253,7 @@ def test_a_repeated_name_is_labelled_by_occurrence():
         "Requirement",
         "Requirements",
         "Stage 2",
+        "Stage 12",
     ],
 )
 def test_split_element_classes_each_split_name(name):
@@ -247,6 +265,8 @@ def test_split_element_classes_each_split_name(name):
     [
         {"aon": None, "corpus": {"name": "Bite"}},
         {"aon": None, "corpus": {"name": "Critical Success Bite"}},
+        {"aon": None, "corpus": {"name": "Stage"}},
+        {"aon": None, "corpus": {"name": "Stage two"}},
         {"aon": {"name": "Success"}, "corpus": {"name": "Success"}},
         {"aon": None, "corpus": "Success"},
         {"aon": None, "corpus": {}},
@@ -335,11 +355,57 @@ def test_links_differing_only_by_normalisation_give_no_row(a, c):
     assert "ability.links" not in rows
 
 
+@pytest.mark.parametrize(
+    "a, c", [("Nymph\u2019s Gaze", "Nymph's Gaze"), ("Nymph's Gaze", "Nymph\u2019s Gaze")]
+)
+def test_a_link_kept_under_a_quote_variant_is_not_reported_dropped(a, c):
+    aon = {"name": "G", "text": "AoN", "links": [_link(a, 9), _link("x", 1)]}
+    corpus = {"name": "G", "text": "print", "links": [_link(c, 9)]}
+    _, rows, _, dropped = _links_run(aon, corpus)
+    assert rows["ability.links"]["chosen"] == "corpus"
+    assert dropped == [("ability.links", ["x", ["Conditions", 1]])]
+
+
 def test_links_merge_skips_an_aon_link_the_corpus_has_under_a_curly_name():
     aon = {"name": "G", "text": "AoN", "links": [_link("x", 1), _link("Nymph's Gaze", 9)]}
     corpus = {"name": "G", "text": "print nymph's gaze", "links": [_link("Nymph\u2019s Gaze", 9)]}
     links, _, _, _ = _links_run(aon, corpus)
     assert [link["name"] for link in links] == ["Nymph\u2019s Gaze"]
+
+
+def test_print_only_elements_keep_their_place_around_paired_ones():
+    aon = [{"name": "A", "text": "a"}, {"name": "B", "text": "b"}]
+    corpus = [{"name": "P", "text": "p"}, *aon[:1], {"name": "Q", "text": "q"}, *aon[1:]]
+    record, _, _, _ = _run(*_pair(actions=(aon, corpus)))
+    assert [e["name"] for e in record["actions"]] == ["P", "A", "Q", "B"]
+
+
+def test_a_merge_carries_aon_links_in_aon_order():
+    aon = {"name": "G", "text": "AoN", "links": [_link("slowed", 1), _link("frightened", 2)]}
+    corpus = {"name": "G", "text": "print frightened, slowed", "links": []}
+    links, _, _, _ = _links_run(aon, corpus)
+    assert links == [_link("slowed", 1), _link("frightened", 2)]
+
+
+@pytest.mark.parametrize("ruled", ["text", "effect"])
+def test_links_copy_the_first_corpus_chosen_text_row(ruled):
+    aon = {"name": "G", "text": "AoN t", "effect": "AoN e", "links": [_link("x", 1)]}
+    corpus = {"name": "G", "text": "print t", "effect": "print e", "links": []}
+    rul = _ruling(f"ability.{ruled}", f"AoN {ruled[0]}", f"print {ruled[0]}", "corpus", "aon_error")
+    _, rows, _, _ = _links_run(aon, corpus, rulings=rul)
+    first = rows["ability.text"]
+    assert (rows["ability.links"]["ruling"], rows["ability.links"]["class"]) == (
+        first["ruling"],
+        first["class"],
+    )
+
+
+def test_links_copy_the_first_text_row_when_none_chose_the_corpus():
+    aon = {"name": "G", "text": "AoN t", "effect": "AoN e", "links": [_link("x", 1)]}
+    corpus = {"name": "G", "text": "print t", "effect": "print e", "links": []}
+    rul = _ruling("ability.effect", "AoN e", "print e", "aon", "converter_bug")
+    _, rows, _, _ = _links_run(aon, corpus, rulings=rul, aon_is_newer=True)
+    assert rows["ability.links"]["ruling"] is None and rows["ability.links"]["chosen"] == "aon"
 
 
 def test_a_non_text_row_does_not_decide_a_holder_s_links():
@@ -425,11 +491,14 @@ def test_a_whole_value_print_wins_reports_the_aon_links_it_drops():
         {"name": "fire", "type": "stat_block_section", "subtype": "immunity"},
         {"name": "Fey", "type": "stat_block_section", "subtype": "language"},
         {"name": "Monster Core", "type": "source", "page": 12},
+        {"name": "Monster Core", "type": "source", "page": 12, "key": "errata"},
     ],
-    ids=["skill", "immunity", "language", "source"],
+    ids=["skill", "immunity", "language", "source", "source-errata"],
 )
 def test_a_single_link_in_a_corpus_won_whole_value_is_reported(holder):
-    aon = [{"level": 1, "text": "fear", "held": dict(holder, link=_link("x", 37, "Skills"))}]
+    holder = dict(holder)
+    key = holder.pop("key", "link")
+    aon = [{"level": 1, "text": "fear", "held": dict(holder, **{key: _link("x", 37, "Skills")})}]
     corpus = [{"level": 1, "text": "fear!", "held": dict(holder)}]
     _, rows, _, dropped = _run(*_pair(effects=(aon, corpus)))
     assert rows["effects"]["chosen"] == "corpus"
@@ -1181,6 +1250,28 @@ def test_differing_aon_copies_are_a_problem(layers, tmp_path):
     both = [str(aon / "monsters/one/minion.json"), str(aon / "monsters/two/minion.json")]
     assert why == f"AoN copies differ: {both}"
     assert "monsters/one/minion.json" not in files
+
+
+def test_a_third_aon_copy_that_differs_is_a_problem(layers, tmp_path):
+    aon, _, creature = layers
+    _layer(aon, {"monsters/wolf3/minion.json": creature})
+    _edit(aon, "monsters/wolf3/minion.json", lambda r: _hp(r, 5))
+    report, files = _reconcile(layers, tmp_path / "out")
+    [(_, why)] = report["problems"]
+    assert why.startswith("AoN copies differ:") and "monsters/wolf3/minion.json" in why
+    assert not any(p.endswith("minion.json") and p.startswith("monsters/") for p in files)
+
+
+def test_a_pair_is_written_at_every_aon_copy(layers, tmp_path):
+    aon, _, _ = layers
+    _layer(
+        aon,
+        {"monsters/wolf3/minion.json": json.loads((aon / "monsters/one/minion.json").read_text())},
+    )
+    report, files = _reconcile(layers, tmp_path / "out")
+    assert report["problems"] == []
+    copies = [f"monsters/{d}/minion.json" for d in ("one", "two", "wolf3")]
+    assert all(c in files for c in copies) and len({files[c] for c in copies}) == 1
 
 
 def test_a_path_written_twice_is_a_problem(layers, tmp_path):
