@@ -117,6 +117,11 @@ def test_rule_4_an_expansion_takes_aons_text():
     assert rows["text"]["rule"] == 4 and record["text"] == "The wolf howls."
 
 
+def test_rule_4_skips_a_text_against_a_list():
+    _, rows, _, _ = _run(*_pair(text=("The wolf howls.", ["As kikimora."])))
+    assert rows["text"]["rule"] == 6
+
+
 def test_rule_4_is_a_closed_list():
     _, rows, _, _ = _run(*_pair(text=("The wolf howls.", "As kikimora, but 10 HP.")))
     assert rows["text"]["rule"] == 6
@@ -247,7 +252,8 @@ def lost_values(aon, record, rows, not_carried):
     or (links) reported as not carried. Returns what is in none of them."""
     a_leaves, a_links = _leaves_and_links(aon, [], [])
     r_leaves, r_links = _leaves_and_links(record, [], [])
-    texts = [r["aon"] for r in rows if not r["path"].endswith("links")]  # links rows hold pairs
+    # links rows hold pairs; an aon-chosen row's value is already in the record
+    texts = [r["aon"] for r in rows if not r["path"].endswith("links") and r.get("chosen") != "aon"]
     in_rows = collections.Counter(repr(v) for t in texts for v in _leaves_and_links(t, [], [])[0])
     kept = collections.Counter(map(repr, r_leaves))
     lost = []
@@ -333,6 +339,14 @@ def test_a_link_against_a_plain_object_is_compared_whole():
     assert dropped == [("sources[Feybound].errata", ["2.0", ["Sources", 216]])]
 
 
+def test_a_plain_object_against_a_link_is_compared_whole():
+    aon, corpus = _errata_pair({"name": "2.0"}, _link("2.1", 217, "Sources"))
+    record, rows, _, _, dropped = reconcile_pair(aon, corpus)
+    assert [r["path"] for r in rows] == ["sources[Feybound].errata"]
+    assert record["sources"][0]["errata"] == _link("2.1", 217, "Sources")
+    assert dropped == []
+
+
 def test_a_not_carried_link_keeps_aon_s_spelling():
     aon = {"name": "G", "text": "AoN", "links": [_link("Nymph\u2019s Gaze", 9)]}
     _, _, _, dropped = _links_run(aon, {"name": "G", "text": "print", "links": []})
@@ -342,6 +356,11 @@ def test_a_not_carried_link_keeps_aon_s_spelling():
 def test_one_row_value_excuses_only_one_lost_copy():
     aon = {"a": "x", "b": "x"}
     assert lost_values(aon, {}, [{"path": "a", "aon": "x"}], []) == ["x"]
+
+
+def test_an_aon_chosen_row_does_not_excuse_a_second_copy():
+    row = {"path": "a", "aon": "x", "chosen": "aon"}
+    assert lost_values({"a": "x", "b": "x"}, {"a": "x"}, [row], []) == ["x"]
 
 
 def test_a_links_row_does_not_excuse_a_lost_leaf():
@@ -879,6 +898,7 @@ def test_the_checked_in_ledger_loads():
         ([{k: v for k, v in _entry().items() if k != "id"}], "missing \\['id'\\]"),
         ([dict(_entry(), id=None)], "is not a name"),
         ([dict(_entry(), id="")], "is not a name"),
+        ([dict(_entry(), id=5)], "is not a name"),
         ([{k: v for k, v in _entry().items() if k != "corpus"}], "missing \\['corpus'\\]"),
     ],
 )
@@ -1015,7 +1035,7 @@ def test_links_with_no_text_row_follow_an_aon_error_pattern_or_aon(cls, kept):
     )
     assert links == {"aon": aon, "corpus": corpus}[kept]
     assert rows["ability.links"]["class"] == (cls or "unknown")
-    assert rows["ability.links"]["chosen"] == kept
+    assert rows["ability.links"]["chosen"] == kept and rows["ability.links"]["ruling"] is None
 
 
 def test_one_links_array_over_several_text_fields_follows_any_corpus_choice():
@@ -1065,6 +1085,15 @@ def test_a_corpus_only_text_field_decides_the_links():
     links, rows, _, _ = _links_run(aon, corpus)
     assert rows["ability.effect"]["chosen"] == "corpus"
     assert rows["ability.links"]["chosen"] == "corpus" and links == [_link("slowed", 92)]
+
+
+def test_an_aon_only_text_field_decides_the_links():
+    aon = {"name": "Gaze", "effect": "Targets are slowed.", "links": [_link("slowed", 92)]}
+    corpus = {"name": "Gaze", "links": []}
+    rul = _ruling("ability.effect", "Targets are slowed.", None, "corpus", rid="T")
+    links, rows, _, _ = _links_run(aon, corpus, rulings=rul)
+    assert rows["ability.links"]["chosen"] == "corpus" and rows["ability.links"]["ruling"] == "T"
+    assert links == []
 
 
 def test_links_merge_matches_names_after_normalisation_and_case():
@@ -1470,7 +1499,7 @@ def test_a_schema_failure_at_the_top_says_so(layers, tmp_path):
     _edit(corpus, "monsters/one/minion.json", lambda r: r.update(bogus="x"))
     report, _ = _reconcile(layers, tmp_path / "out")
     [(_, why)] = report["problems"]
-    assert "fails its schema at (top)" in why
+    assert "fails its schema at (top): " in why
 
 
 def _reversed_walk(monkeypatch):
