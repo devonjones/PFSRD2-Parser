@@ -103,7 +103,7 @@ def extract_action_text(section, bs, labels):
 def box_action_filter(soup):
     """A pre-filter: put an action that is printed under a bare heading, up to the next
     heading, in the box AoN gives most of them."""
-    for icon in soup.select("h3.title > span.action"):
+    for icon in soup.select("h2.title > span.action, h3.title > span.action"):
         heading = icon.parent
         if heading.find_parent("div", class_="calledAction"):
             continue
@@ -120,7 +120,7 @@ def extract_called_actions(bs):
     """The actions AoN prints in full, each in a box under its own heading."""
     abilities = []
     for div in bs.find_all("div", class_="calledAction"):
-        heading = div.find("h3").extract()
+        heading = div.find(HEADINGS).extract()
         name, link = extract_link(heading.find("a"))
         heading.find("a").decompose()
         icons = [get_text(icon) for icon in heading.select("span.action")]

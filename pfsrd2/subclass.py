@@ -14,6 +14,7 @@ from universal.universal import (
     edition_pass,
     extract_bold_fields,
     extract_field_links,
+    extract_link,
     extract_sources_from_bs,
     extract_span_traits,
     extract_title_link,
@@ -38,17 +39,29 @@ KINDS = {
     "ConsciousMinds": ("Psychic", "Conscious Mind"),
     "Doctrines": ("Cleric", "Doctrine"),
     "DruidicOrders": ("Druid", "Druidic Order"),
+    "Elements": ("Kineticist", "Element"),
+    "HuntersEdge": ("Ranger", "Hunter's Edge"),
     "HybridStudies": ("Magus", "Hybrid Study"),
+    "Innovations": ("Inventor", "Innovation"),
     "Instincts": ("Barbarian", "Instinct"),
     "Methodologies": ("Investigator", "Methodology"),
     "Muses": ("Bard", "Muse"),
+    "Mysteries": ("Oracle", "Mystery"),
     "Patrons": ("Witch", "Patron"),
     "Practices": ("Animist", "Animistic Practice"),
     "Rackets": ("Rogue", "Racket"),
     "ResearchFields": ("Alchemist", "Research Field"),
     "Styles": ("Swashbuckler", "Swashbuckler's Style"),
+    "SubconsciousMinds": ("Psychic", "Subconscious Mind"),
+    "Ways": ("Gunslinger", "Way"),
 }
 LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \((?P<level>\d+)(?:st|nd|rd|th)\)")
+# The stat block of a siege weapon: how its lines start after the traits, and its labels
+SIEGE_WEAPON_LINES = [
+    *("Source", "Ammunition", "Usage", "Crew", "Speed", "Nethys Note:"),
+    *("Aim", "Load", "Launch"),
+]
+SIEGE_WEAPON_LABELS = ["Source", "Ammunition", "Usage", "Space", "Crew", "Proficiency", "Speed"]
 
 
 def parse_subclass(filename, options):
@@ -64,10 +77,12 @@ def _subclass_struct(filename, options):
         cssclass="main",
         pre_filters=[
             _nav_class_filter(classes),
+            _heading_icon_filter,
             pfs_icon_filter(pfs_found),
             partial(content_filter, hr_recursive=False),  # the navigation has an <hr> of its own
             _feature_filter,
             _creed_filter,
+            _hanging_indent_filter,
             _rarity_filter,
             box_action_filter,
         ],
@@ -85,10 +100,16 @@ def _subclass_struct(filename, options):
     headings = opening["sections"]
     if headings and headings[0]["name"] == "Legacy Content":
         headings = headings[0]["sections"] + headings[1:]  # start_page took its text
+    siege_weapon = []
+    if headings and 'game-obj="SiegeWeapons"' in headings[0]["name"]:
+        entry, rest = _split_siege_weapon(headings.pop(0))
+        siege_weapon.append(entry)
+        page["text"] += rest
+    headings = [heading for heading in headings if not _is_feat_list(heading, page["name"])]
     links = page.pop("links", [])
     page |= read_text({"text": page["text"], "sections": []})
     page["links"] = links + page.get("links", [])
-    page["sections"] = [_read_entry(entry) for entry in page["sections"]]
+    page["sections"] = siege_weapon + [_read_entry(entry) for entry in page["sections"]]
     page["sections"] += [_read_feature(heading) for heading in headings]
     finish_page(struct, filename, options)
     return struct
@@ -109,6 +130,14 @@ def _nav_class_filter(classes):
     return read_class
 
 
+def _heading_icon_filter(soup):
+    """Drop the PFS icon of an oracle's curse, which repeats the icon of the page."""
+    for icon in soup.select('#main h2 img[alt^="PFS"]'):
+        of_page = soup.select_one('#main h1.title img[alt^="PFS"]')
+        assert of_page and of_page["alt"] == icon["alt"], f"Not the page's PFS status: {icon}"
+        icon.find_parent("a").decompose()
+
+
 def _feature_filter(soup):
     """Unwrap the boxes AoN prints features in, so that their headings are read as headings."""
     for box in soup.select("div.subclass-feature"):
@@ -127,6 +156,13 @@ def _creed_filter(soup):
         label.name = "b"
     stray = soup.find("strong", string=re.compile("Edict|Anathema"))
     assert not stray, f"A creed outside a hanging indent: {stray.parent}"
+
+
+def _hanging_indent_filter(soup):
+    """Put each stage of a remastered oracle's curse on a line of its own."""
+    for stage in soup.select("span.hanging-indent"):
+        stage.insert_after(soup.new_tag("br"))
+        stage.unwrap()
 
 
 def _rarity_filter(soup):
@@ -150,18 +186,11 @@ def _read_opening(struct, folder):
     page = struct["subclass"]
     bs = BeautifulSoup(page["text"], "html.parser")
     struct["name"] = page["name"] = extract_title_link(bs, folder)
-    before_source = bs.new_tag("div")  # traits after the source are an action's
-    for node in list(bs.contents):
-        if has_name(node, "b") and get_text(node) == "Source":
-            break
-        before_source.append(node.extract())
-    extract_span_traits(page, before_source)
+    _read_traits(page, bs)
     names = {trait["name"] for trait in page.get("traits", [])}
     assert names <= {"Uncommon", "Rare", "Unique"}, f"{struct['name']} has traits: {names}"
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
-    extra = get_text(before_source).strip()
-    assert not extra, f"{struct['name']} has text before the source: {extra}"
     # the text goes on in the paragraph after these labels
     extract_bold_fields(page, bs, {"Access", "Prerequisites"}, decompose=True, stop_at_br=True)
     for key in ("access", "prerequisite"):
@@ -173,11 +202,65 @@ def _read_opening(struct, folder):
     page["text"] = collapse_breaks(str(bs))
 
 
+def _read_traits(section, bs):
+    """Take the traits before the source. Those after it are an action's."""
+    before_source = bs.new_tag("div")
+    for node in list(bs.contents):
+        if has_name(node, "b") and get_text(node) == "Source":
+            break
+        before_source.append(node.extract())
+    else:
+        raise AssertionError(f"{section['name']} has no source")
+    extract_span_traits(section, before_source)
+    extra = get_text(before_source).strip()
+    assert not extra, f"{section['name']} has text before the source: {extra}"
+
+
 def _read_feature(heading):
     """A headed feature, with the level it is gained at when the page prints one."""
     name, kind, level = split_heading(heading["name"])
     assert kind != "Item", f"An item outside a feature: {name}"
-    return {"type": "section", "name": name, "level": level} | read_text(heading)
+    feature = {"type": "section", "name": name, "level": level}
+    subheadings = heading["sections"]
+    if subheadings and subheadings[0]["name"] == "Legacy Content":
+        assert not heading.get("text"), f"{name} has text before Legacy Content"
+        heading = subheadings[0] | {"sections": subheadings[0]["sections"] + subheadings[1:]}
+    bs = BeautifulSoup(heading.get("text", ""), "html.parser")
+    if bs.find("b", string="Source", recursive=False):
+        _read_traits(feature, bs)
+    return feature | read_text(heading | {"text": str(bs)})
+
+
+def _is_feat_list(heading, element):
+    """Whether this is the link AoN puts on an element's page to a list of its feats."""
+    if heading["name"] != "Impulse Feats":
+        return False
+    text = get_text(BeautifulSoup(heading["text"], "html.parser")).strip()
+    assert text == f"Click here for a list of all {element} impulse feats.", f"Not a link: {text}"
+    return True
+
+
+def _split_siege_weapon(heading):
+    """The siege weapon an innovation prints in full, as a link to the weapon's own page, and
+    the HTML after its stat block. AoN prints the innovation's modifications there, which
+    belong to the text before the block."""
+    _, link = extract_link(BeautifulSoup(heading["name"], "html.parser").find("a"))
+    bs = BeautifulSoup(heading["text"], "html.parser")
+    block = bs.new_tag("div")
+    for node in list(bs.contents):
+        if has_name(node, "ul"):
+            break
+        block.append(node.extract())
+    labels = [get_text(bold) for bold in block.find_all("b")]
+    assert labels == SIEGE_WEAPON_LABELS, f"{link['name']} has other labels: {labels}"
+    extract_span_traits({}, block)
+    for tag in block.find_all(["br", "hr"]):
+        tag.replace_with("\n")
+    lines = [line.strip() for line in get_text(block).split("\n") if line.strip()]
+    assert len(lines) == len(SIEGE_WEAPON_LINES) and all(
+        map(str.startswith, lines, SIEGE_WEAPON_LINES)
+    ), f"{link['name']} has other lines: {lines}"
+    return {"type": "section", "name": link["name"], "links": [link]}, str(bs)
 
 
 def _read_entry(entry):

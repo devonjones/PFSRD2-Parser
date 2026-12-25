@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from jsonschema import ValidationError
 
 from pfsrd2 import lore as lore_module
 from pfsrd2 import subclass
@@ -16,6 +17,7 @@ _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 5</i><
 _ICON = (
     '<a href="PFS.aspx"><span style="float:left;"><img alt="PFS Standard" src="P.png"></a></span>'
 )
+_ACTION_ICON = '<span class="action" title="Single Action">[one-action]</span>'
 _LEGACY = '<h3 class="title">Legacy Content</h3>'
 _FEAT = '<a href="Feats.aspx?ID=4">Lore</a>'
 
@@ -292,6 +294,115 @@ def test_a_second_page_with_the_same_name_and_book_fails(run):
     run()
     with pytest.raises(AssertionError, match="holds Muses 1, not Muses 2"):
         run(aonid=2)
+
+
+# A page of an innovation that prints a siege weapon, an oracle's curse and an element
+
+
+_MORTAR = '<h3 class="title"><a href="SiegeWeapons.aspx?ID=36">Mortar</a><span>Item 1</span></h3>'
+_BLOCK = (
+    '<span class="traituncommon"><a href="/Traits.aspx?ID=7">Uncommon</a></span><br />'
+    f"{_SOURCE}<b>Ammunition</b> shot (5 sp)<hr /><b>Usage</b> mounted; <b>Space</b> 5 feet<br />"
+    "<b>Crew</b> 1; <b>Proficiency</b> martial<hr /><b>Speed</b> 20 feet<hr />"
+    "<i>Nethys Note: No price.</i><br /><br />Aim unlimited<br /><br />Load 1 time"
+    "<br /><br />Launch 2d6 bludgeoning"
+)
+_MODIFICATIONS = "<ul><li><b>Contained</b>: One.</li><li><b>Enhanced</b>: Two.</li><li><b>Sprung</b>: Three.</li></ul>"
+
+
+def test_a_siege_weapon_is_a_link_and_the_modifications_after_it_stay(run):
+    later = '<h2 class="title">Breakthrough<span>7th</span></h2>Four.'
+    record = run(f"You build. Choose one.{_MORTAR}{_BLOCK}{_MODIFICATIONS}{later}")
+    assert record["subclass"]["text"] == "You build. Choose one."
+    assert _sections(record) == [
+        ("Mortar", None, None),
+        ("Contained", None, "One."),
+        ("Enhanced", None, "Two."),
+        ("Sprung", None, "Three."),
+        ("Breakthrough", 7, "Four."),
+    ]
+    (link,) = record["subclass"]["sections"][0]["links"]
+    assert (link["game-obj"], link["aonid"]) == ("SiegeWeapons", 36)
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        ("<b>Speed</b>", "<b>AC</b> 5; <b>Speed</b>", "other labels"),
+        ("<b>Crew</b> 1; ", "", "other labels"),
+        ("Load 1 time", "Load 1 time<br />Repair 1 hour", "other lines"),
+        ("Launch 2d6 bludgeoning", "", "other lines"),
+        ("Launch 2d6 bludgeoning", "Launch 2d6<br />You can fly.", "other lines"),
+        ("Uncommon</a></span>", "Uncommon</a></span> Strange", "other lines"),
+    ],
+)
+def test_a_siege_weapon_with_an_unexpected_part_fails(run, old, new, error):
+    assert old in _BLOCK
+    with pytest.raises(AssertionError, match=error):
+        run(f"You build.{_MORTAR}{_BLOCK.replace(old, new)}{_MODIFICATIONS}")
+
+
+def _curse(icon=_ICON, legacy="", body=""):
+    return f'<h2 class="title">{icon}Curse</h2>{legacy}{body}'
+
+
+@pytest.mark.parametrize("legacy", ["", _LEGACY])
+def test_a_curse_has_its_traits_source_and_stages(run, legacy):
+    stages = "".join(
+        f'<span class="hanging-indent"><b>Cursebound {n}</b> Stage {n}.</span>' for n in (1, 2)
+    )
+    trait = '<span class="trait"><a href="/Traits.aspx?ID=9">Divine</a></span><br />'
+    record = run(
+        "You see." + _curse(legacy=legacy, body=f"{trait}{_SOURCE}You burn.<br /><br />{stages}")
+    )
+    (curse,) = record["subclass"]["sections"]
+    assert (curse["name"], curse["text"]) == ("Curse", "You burn.")
+    assert [trait["name"] for trait in curse["traits"]] == ["Divine"]
+    assert [source["name"] for source in curse["sources"]] == ["Core Rulebook"]
+    assert [(stage["name"], stage["text"]) for stage in curse["sections"]] == [
+        ("Cursebound 1", "Stage 1."),
+        ("Cursebound 2", "Stage 2."),
+    ]
+
+
+@pytest.mark.parametrize(
+    "curse, error",
+    [
+        (_curse(icon=_ICON.replace("Standard", "Limited"), body="You burn."), "Not the page's PFS"),
+        (_curse(legacy=f"Loose.{_LEGACY}", body="You burn."), "before Legacy Content"),
+        (_curse(body=f"Loose.<br />{_SOURCE}You burn."), "text before the source"),
+    ],
+)
+def test_a_curse_with_an_unexpected_part_fails(run, curse, error):
+    with pytest.raises(AssertionError, match=error):
+        run(f"You see.{curse}")
+
+
+def test_an_action_that_is_its_own_heading(run):
+    heading = f'<h2 class="title"><a href="Actions.aspx?ID=5">Restore</a> {_ACTION_ICON} </h2>'
+    record = run(f"You feel.{heading}{_SOURCE}<hr />You heal.")
+    (ability,) = record["subclass"]["abilities"]
+    assert (ability["name"], ability["text"]) == ("Restore", "You heal.")
+    assert record["subclass"]["text"] == "You feel."
+
+
+def test_the_link_to_the_feats_of_an_element_is_dropped(run):
+    feats = (
+        '<h2 class="title">Impulse Feats</h2><u>Click here for a list of all {} impulse feats</u>.'
+    )
+    blast = '<h2 class="title">Blast<span>Level 1</span></h2>1d6 fire'
+    record = run(f"You burn.{feats.format('Enigma')}{blast}")
+    assert _sections(record) == [("Blast", 1, "1d6 fire")]
+    with pytest.raises(AssertionError, match="Not a link"):
+        run(f"You burn.{feats.format('Fire')}{blast}")
+
+
+def test_only_an_element_can_have_no_text(run, monkeypatch):
+    blast = '<h2 class="title">Blast</h2>1d6 fire'
+    with pytest.raises(ValidationError):
+        run(blast)
+    monkeypatch.setitem(subclass.KINDS, "Muses", ("Bard", "Element"))
+    assert "text" not in run(blast)["subclass"]
 
 
 def test_the_kinds_are_in_the_schema_and_the_run_script():
