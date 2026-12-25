@@ -255,7 +255,7 @@ Every content type schema should have these top-level properties (order matters 
 
 **Note:** Not all content types have `alternate_link` - only include if the content type has legacy/remastered variants.
 
-**Note:** creature.schema and hazard.schema are the exceptions to a required `aonid`. A creature or hazard converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead, and a top-level `"oneOf": [{"required": ["aonid"]}, {"required": ["corpus"]}]` requires exactly one of the two. Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
+**Note:** creature.schema and hazard.schema are the exceptions to a required `aonid`. A creature or hazard converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead. A top-level draft-07 `if`/`then`/`else` on `schema_version` sets the rule: at creature 1.4 / hazard 1.0 a record carries exactly one of the two, and at the reconciled versions, creature 1.5 / hazard 1.1, at least one (a reconciled pair carries both). Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
 
 ## Content-Specific Definitions
 
@@ -477,6 +477,14 @@ version the schema currently declares. For an addition that is what you want.
 For a breaking change without a bump, it silently rewrites a contract that
 software is still using, and nothing warns you.
 
+When a schema's `schema_version` enum holds more than one version (creature
+1.4 and 1.5, hazard 1.0 and 1.1), the script writes one file per version, and
+each is generated from the current schema body. So the older, published file
+is rewritten too: a breaking change meant only for the new version must be
+gated on `schema_version` inside the schema (as the aonid/corpus `if`/`then`
+is), or it reaches the old version's file as well. A version listed in the
+script's `UNPUBLISHED` is held back and not written at all.
+
 `creature.schema.1.3.json` and `creature.schema.1.4.json` coexist because 1.4
 was a rev, not an edit — anything still reading 1.3 is unaffected.
 
@@ -496,7 +504,7 @@ Use these as templates:
 - [ ] Content-specific definitions use prefixed names for non-standard types (e.g., `armor_stat_block`)
 - [ ] Top-level properties include all standard metadata (sources, sections, edition, license, schema_version)
 - [ ] Field ordering follows conventions (type, subtype, name, core, metadata, text)
-- [ ] Required fields include core metadata (name, type, aonid, game-obj, game-id, edition, license, schema_version; creature and hazard use the aonid/corpus oneOf instead of a required aonid)
+- [ ] Required fields include core metadata (name, type, aonid, game-obj, game-id, edition, license, schema_version; creature and hazard use the aonid/corpus if/then/else on schema_version instead of a required aonid)
 - [ ] Tested against single file successfully
 - [ ] Tested against full pipeline successfully
 - [ ] No validation errors in error log
