@@ -1933,11 +1933,12 @@ def test_a_vanished_corpus_twin_withholds_its_aon_record(layers, tmp_path):
 def test_an_aon_only_record_whose_source_maps_to_a_failed_book_is_withheld(layers, tmp_path):
     _, corpus, _ = layers
     rows = _printings(_ERRATA)
-    rows["PZO11195"] = {
-        "code": "PZO11195",
-        "aon_source": "heavy_is_the_crown",
-        "pdf_vs_aon_errata": "AoN lists no errata",
-    }
+    for code in ("PZO11195", "PZO11196"):  # one AoN source, two printings rows
+        rows[code] = {
+            "code": code,
+            "aon_source": "heavy_is_the_crown",
+            "pdf_vs_aon_errata": "AoN lists no errata",
+        }
     ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="h", book="PZO11195")
     report, files = _reconcile(
         layers, tmp_path / "out", printings=rows, ledger={"entries": [ruling]}
@@ -1945,6 +1946,18 @@ def test_an_aon_only_record_whose_source_maps_to_a_failed_book_is_withheld(layer
     assert "unused ruling" in report["failed"]["PZO11195"]  # a ruling makes the book reconciled
     assert "checked-in files or rulings, but no records" in report["failed"]["PZO11195"]
     assert "hazards/one/cave-in.json" not in files and "monsters/one/minion.json" in files
+    assert "PZO11196" not in report["failed"]  # withheld for PZO11195 alone
+
+
+def test_a_pair_s_book_is_its_corpus_book_not_a_book_sharing_its_aon_source(layers, tmp_path):
+    rows = _printings(_ERRATA)
+    rows["PZO12016"] = dict(rows["PZO12015"], code="PZO12016")  # same AoN source
+    ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="x", book="PZO12016")
+    report, files = _reconcile(
+        layers, tmp_path / "out", printings=rows, ledger={"entries": [ruling]}
+    )
+    assert list(report["failed"]) == ["PZO12016"]
+    assert "monsters/one/minion.json" in files  # PZO12015's pair, though PZO12016 failed
 
 
 def test_checked_in_files_for_a_book_with_no_records_fail_it(layers, tmp_path):
