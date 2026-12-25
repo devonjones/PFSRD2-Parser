@@ -393,8 +393,8 @@ class TestTrimBreaks:
 
 
 def test_collapse_breaks_leaves_two_of_three_or_more():
-    text = "One<br/><br/>Two<br/> <br/>\n<br/><br/>Three"
-    assert collapse_breaks(text) == "One<br/><br/>Two<br/><br/>Three"
+    text = "One<br/><br/>Two<br/> <br/>\n<br/>Three<br/><br/><br/><br/>Four"
+    assert collapse_breaks(text) == "One<br/><br/>Two<br/><br/>Three<br/><br/>Four"
 
 
 class TestCleanHtmlFields:

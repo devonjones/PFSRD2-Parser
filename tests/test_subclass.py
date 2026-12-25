@@ -94,7 +94,10 @@ def test_a_legacy_page_with_and_without_an_icon(run, icon, status):
     assert record["alternate_link"]["alternate_type"] == "remastered"
 
 
-@pytest.mark.parametrize("level, read", [("Level 9", 9), ("5th", 5), (None, None)])
+@pytest.mark.parametrize(
+    "level, read",
+    [("Level 9", 9), ("1st", 1), ("2nd", 2), ("3rd", 3), ("5th", 5), (None, None)],
+)
 @pytest.mark.parametrize("legacy", ["", _LEGACY])
 def test_a_feature_in_a_box(run, legacy, level, read):
     record = run(
@@ -114,15 +117,18 @@ def test_a_feature_nested_under_legacy_content(run):
 def test_named_entries_and_their_levels(run):
     record = run(
         "You sing.<br /><br /><b>First Verse (1st):</b> One.<br /><b>Verse (11th)</b> Two."
+        "<br /><b>Verse (2nd)</b> Too.<br /><b>Verse (3rd)</b> Tree."
         f"<br /><b>Muse Feat</b> {_FEAT}<br /><b>Song (loud)</b> Three."
     )
     assert _sections(record) == [
         ("First Verse", 1, "One."),
         ("Verse", 11, "Two."),
+        ("Verse", 2, "Too."),
+        ("Verse", 3, "Tree."),
         ("Muse Feat", None, "Lore"),
         ("Song (loud)", None, "Three."),
     ]
-    assert record["subclass"]["sections"][2]["links"][0]["aonid"] == 4
+    assert record["subclass"]["sections"][4]["links"][0]["aonid"] == 4
 
 
 def test_an_action_under_a_heading(run):
