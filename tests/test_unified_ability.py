@@ -693,8 +693,9 @@ class TestRuleAfterTheSave:
         for ability in self._both_paths(f"<b>Saving Throw</b> DC 18 Will. {rule}"):
             assert ability["effect"] == rule
 
-    def test_a_label_left_in_the_rule_fails(self):
-        html = "<b>Saving Throw</b> DC 18 Fortitude; Maximum Duration 6 rounds"
+    @pytest.mark.parametrize("label", ["Maximum Duration 6 rounds", "Onset 1 day", "Stage 1 dead"])
+    def test_a_label_left_in_the_rule_fails(self, label):
+        html = f"<b>Saving Throw</b> DC 18 Fortitude; {label}"
         with pytest.raises(AssertionError, match="not extracted"):
             parse_ability_from_html("Venom", html)
 
@@ -768,6 +769,7 @@ class TestSaveByReference:
             "As larval ofalth, but DC 26 Fortitude.",
             "As larval ofalth, but DC 26. It bleeds.",
             "As larval ofalth, DC 26.",
+            "As larval ofalth. It bleeds, but DC 26.",
         ],
     )
     def test_a_near_miss_fails(self, value):
