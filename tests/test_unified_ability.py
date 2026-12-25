@@ -829,6 +829,14 @@ class TestSeparatorAfterTheText:
         ability = parse_ability_from_html("Rot", "Undead are immune; <b>Stage 1</b> fine;")
         assert ability["text"] == "Undead are immune"
 
+    def test_blank_space_does_not_end_the_page(self):
+        html = "Undead are immune; <b>Success</b> It lands<br/><br/>\n"
+        assert parse_ability_from_html("Rot", html)["text"] == "Undead are immune"
+
+    def test_a_label_that_ends_the_page_with_a_word_the_text_has_too(self):
+        html = "Cast <i>fear</i> twice; <b>Effect</b> <i>fear</i>"
+        assert parse_ability_from_html("Dread", html)["text"].endswith("twice")
+
     def test_one_inside_the_text_stays(self):
         ability = parse_ability_from_html("Leap", "It leaps; it lands. <b>Trigger</b> A foe moves")
         assert ability["text"] == "It leaps; it lands."
