@@ -36,7 +36,7 @@ from pfsrd2.sql.traits import (
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
 from pfsrd2.uma_usage import uma_usage_pass
-from universal.ability import drop_separator, parse_ability_from_html
+from universal.ability import drop_separator, is_ability_label, parse_ability_from_html
 from universal.attack import parse_attack_action
 from universal.creatures import (
     universal_handle_perception,
@@ -192,6 +192,17 @@ def action_glyph_pass(struct):
     walk(struct, _is_ability, _check)
 
 
+def label_name_pass(struct):
+    """Fail on an ability named after a label ("Success", "Stage 2"): its text
+    belongs to the ability printed above it (PFSRD2-Parser-l8r5)."""
+
+    def _check(ability, _parent):
+        name = ability.get("name", "")
+        assert not is_ability_label(name), f"Ability named after a label: {name}"
+
+    walk(struct, _is_ability, _check)
+
+
 _ADDON_LEAK_FIELDS = ("trigger", "requirement", "frequency", "prerequisite")
 _UNBOLDED_EFFECT_RE = re.compile(r";\s*Effect\s+")
 _UNBOLDED_LABEL_RE = re.compile(r";\s*(?:Effect|Trigger|Requirements?|Frequency)\s+\w")
@@ -271,6 +282,7 @@ def _finish_creature(struct, options):
     )
     license_consolidation_pass(struct)
     action_glyph_pass(struct)
+    label_name_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
     uma_usage_pass(struct, _walk_abilities)
     remove_empty_sections_pass(struct)

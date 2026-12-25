@@ -10,6 +10,9 @@ import collections
 import html
 import re
 
+from universal.ability import is_ability_label
+from universal.universal import RESULT_LABELS
+
 _ALIGNMENTS = {"LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE"}
 _SIZES = {"TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN"}
 _RARITIES = {"UNCOMMON", "RARE", "UNIQUE"}
@@ -224,8 +227,8 @@ _PRINTED_FORMS = [
     ),
 ]
 
-# Printed shapes that are not separators: a label word, a reordering. Same
-# content, but held apart from _PRINTED_FORMS so the PM can rule on them.
+# Printed shapes that are not separators: a label word, a reordering. Held
+# apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
     # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
     # book sometimes drops the semicolon between ranks (PZO12003 Phistophilus
@@ -237,6 +240,29 @@ _PRINTED_SHAPES = [
     ),
     # "**Language** Common" -> "**Languages** Common" (Hill Giant; PZO2102 pdf 171, printed 170)
     ("language-singular", r"^\*\*Language\*\* ", "**Languages** "),
+    # "**Range** [one-action] sand slash +17" -> "**Ranged**" (Grit Flinger,
+    # PZO12015; Ore Louse, PZO2113)
+    ("range-strike", r"^\*\*Range\*\* (?=\[one-action\] )", "**Ranged** "),
+    # "**Saving throw** DC 15", "**Maximum duration** 3 rounds": the parser reads
+    # the usual capitals (Marcon Tinol, PZOPFS0107; Young Sea Serpents, PZOPFQ0003)
+    (
+        "affliction-label-case",
+        r"\*\*(?:Saving throw|Maximum duration)\*\*",
+        lambda m: m[0].title(),
+    ),
+    # Watery Void's fourth degree is misprinted "Critical Success" (Deep One
+    # Elder, PZO12009 printed 89). Tied to its text: elsewhere a second
+    # "Critical Success" can open a second set of degrees.
+    (
+        "watery-void-critical-failure",
+        r"\*\*Critical Success\*\*(?= The creature takes double damage, is knocked prone, "
+        r"and takes a –10-foot circumstance penalty)",
+        "**Critical Failure**",
+    ),
+    # "**Weakness** silver 5" -> "**Weaknesses** silver 5" (Auldegrund Grimcarver, PZOPF1002)
+    ("weakness-singular", r"^\*\*Weakness\*\* ", "**Weaknesses** "),
+    # "**Resistance** all damage 10" -> "**Resistances** all damage 10" (Talamira, PZO90148)
+    ("resistance-singular", r"^\*\*Resistance\*\* ", "**Resistances** "),
     # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*"
     # (PZO12003 Balisse pdf 17 / printed 16, Pleroma pdf 12 / printed 11)
     (
@@ -334,18 +360,37 @@ def titlecase(name):
     return re.sub(r"(^|[\s(-])(\w)", lambda m: m[1] + m[2].upper(), " ".join(name.lower().split()))
 
 
+_STAT_LABELS = "Perception|Languages?|Skills|Str|Items|AC|HP|Speed"
+
+
 def _is_hanging(line):
     """A line AoN sets as a hanging-indent entry: a strike or a named ability."""
     m = re.match(r"\*\*(.+?)\*\*", line)
-    return (
-        bool(m)
-        and m.end() < len(line)
-        and not re.match(r"\*\*(Perception|Languages|Skills|Str|Items|AC|HP|Speed)\*\*", line)
-    )
+    return bool(m) and m.end() < len(line) and not re.match(rf"\*\*({_STAT_LABELS})\*\*", line)
+
+
+def _is_label_line(line):
+    """A line opening on a label of the ability above ("**Stage 2** ...",
+    "**Success** ..."). A glyph after it makes it a Strike's misprinted "Range"."""
+    m = re.match(r"\*\*(.+?)\*\*(?! \[)", line)
+    return bool(m) and is_ability_label(m[1])
+
+
+# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Rituals)"
+
+# What a label can join: an ability, or a bullet or table row inside one. The
+# lines still have their printed forms here ("Language", "Range" for a Strike).
+_TAKES_A_LABEL = re.compile(
+    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
+    rf"|{_SPELLS_LABEL})\*\*)|- |\|"
+)
 
 
 def join_wrapped(lines):
     """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
+    head = HEAD.match(lines[0])
+    creature = bool(head) and head[2] == "CREATURE"
     out = []
     for line in lines:
         # A line ending on a bare label ("... **Cantrips**") wrapped before
@@ -354,14 +399,14 @@ def join_wrapped(lines):
         # a spell list wraps onto a line opening with its next rank
         next_rank = (
             out
-            and re.match(r"\*\*[\w ]*(Spells|Rituals)\*\*", out[-1])
+            and re.match(rf"\*\*{_SPELLS_LABEL}\*\*", out[-1])
             and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
         )
         # a Strike wraps before its Damage/Effect; the book prints no comma
         # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
         strike_tail = (
             out
-            and re.match(r"\*\*(Melee|Ranged)\*\*", out[-1])
+            and re.match(r"\*\*(Melee|Ranged?)\*\*", out[-1])
             and not re.search(r"\*\*(Damage|Effect)\*\*", out[-1])
             and re.match(r"\*\*(Damage|Effect)\*\* ", line)
         )
@@ -369,11 +414,33 @@ def join_wrapped(lines):
             # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
             # strike-semicolon then makes it AoN's comma
             out[-1] += (" " if out[-1].endswith(";") else ", ") + line
+        elif creature and _is_label_line(line):
+            # the hazard parser joins its own; a creature's offense takes each
+            # bold line for a new ability (PFSRD2-Parser-l8r5)
+            assert _TAKES_A_LABEL.match(
+                out[-1]
+            ), f"a label with no ability above it: {line[:60]!r} after {out[-1][:60]!r}"
+            out[-1] += " " + line
         elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
             out[-1] += " " + line
         else:
             out.append(line)
     return out
+
+
+_DEGREE = re.compile(rf"\*\*({'|'.join(RESULT_LABELS)})\*\*")
+
+
+def _assert_degrees_once(lines):
+    """Fail when an ability prints a degree twice: the parser would keep only the
+    last (PFSRD2-Parser-6w9e). Its bullets and table rows are part of it."""
+    seen = set()
+    for line in lines:
+        if line.startswith("**") and not _is_label_line(line):
+            seen = set()
+        for degree in _DEGREE.findall(line):
+            assert degree not in seen, f"{degree!r} is printed twice in one ability: {line[:60]!r}"
+            seen.add(degree)
 
 
 def statblock_html(
@@ -426,6 +493,7 @@ def statblock_html(
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     rest = _section_rules(rest, counts)
+    _assert_degrees_once(rest)
     for line in rest:
         if line == "---":
             if out[-1].endswith("<br>"):
