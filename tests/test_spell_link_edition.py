@@ -195,7 +195,7 @@ def test_finish_creature_runs_the_pass_after_restructure(monkeypatch):
         if callable(getattr(creatures, name, None)):
             monkeypatch.setattr(creatures, name, lambda *a, _n=name, **k: calls.append(_n))
     options = type("Options", (), {"skip_schema": True})()
-    creatures._finish_creature({"name": "Acolyte"}, options)
+    creatures._finish_creature({"name": "Acolyte", "stat_block": {}}, options)
     i = calls.index("restructure_pass")
     assert calls[i + 1] == "spell_link_edition_pass"
 
