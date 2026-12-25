@@ -315,10 +315,10 @@ def test_the_page_that_supersedes_it_is_written(enrichment, tmp_path):
     ]
 
 
-def _stale(tmp_path, book, aonid):
+def _stale(tmp_path, book, aonid, game_obj="Monsters"):
     path = tmp_path / "monsters" / book / "tripkee_scout.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"aonid": aonid}))
+    path.write_text(json.dumps({"game-obj": game_obj, "aonid": aonid}))
     return path
 
 
@@ -326,15 +326,17 @@ def test_a_superseded_page_removes_only_the_files_it_wrote_before(tmp_path, monk
     monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
     own = _stale(tmp_path, "npc_core", 3673)
     newer = _stale(tmp_path, "monster_core_2", 4589)
+    other = _stale(tmp_path, "bestiary", 3673, "NPCs")
     struct = {
         "name": "Tripkee Scout",
         "game-obj": "Monsters",
         "aonid": 3673,
-        "sources": [_source("NPC Core"), _source("Monster Core 2")],
+        "sources": [_source("NPC Core"), _source("Monster Core 2"), _source("Bestiary")],
     }
     creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", NOTE)
     assert not own.exists()
-    assert json.loads(newer.read_text()) == {"aonid": 4589}
+    assert json.loads(newer.read_text())["aonid"] == 4589
+    assert json.loads(other.read_text())["game-obj"] == "NPCs"
     assert "x.html: superseded by Monsters" in capsys.readouterr().err
 
 

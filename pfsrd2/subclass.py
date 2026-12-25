@@ -1,3 +1,6 @@
+"""Parse the pages of the choices a class offers: a cause, a doctrine, a muse and the like."""
+
+import os
 import re
 from functools import partial
 
@@ -12,10 +15,18 @@ from universal.universal import (
     extract_bold_fields,
     extract_field_links,
     extract_sources_from_bs,
+    extract_title_link,
     handle_alternate_link,
     parse_universal,
 )
-from universal.utils import content_filter, get_text, pfs_icon_filter, pfs_pass, trim_breaks
+from universal.utils import (
+    collapse_breaks,
+    content_filter,
+    get_text,
+    pfs_icon_filter,
+    pfs_pass,
+    trim_breaks,
+)
 
 # AoN folder -> the class that makes the choice, and what the choice is called
 KINDS = {
@@ -58,7 +69,8 @@ def _subclass_struct(filename, options):
     struct = {"type": "subclass", "subclass": page, "alternate_link": alternate_link}
     struct["edition"] = edition_pass(opening["sections"])
     pfs_pass(struct, page, pfs_found, stop_at_br=True)
-    folder = _read_opening(struct)
+    folder = os.path.basename(filename).split(".")[0]
+    _read_opening(struct, folder)
     page["class"], page["kind"] = KINDS[folder]
     assert classes == [page["class"]], f"{folder} is a choice of {page['class']}: {classes}"
     headings = opening["sections"]
@@ -104,20 +116,18 @@ def _creed_filter(soup):
         label.name = "b"
         paragraph.insert_before(soup.new_tag("br"))
         paragraph.unwrap()
+    stray = soup.find("strong", string=["Edicts", "Anathema"])
+    assert not stray, f"A creed outside a hanging indent: {stray.parent}"
 
 
 # The page
 
 
-def _read_opening(struct):
-    """Take the title and the source from the text. Return the folder the title links to."""
+def _read_opening(struct, folder):
+    """Take the title, the source and the prerequisites from the text."""
     page = struct["subclass"]
     bs = BeautifulSoup(page["text"], "html.parser")
-    icon = bs.find("a", href="PFS.aspx")  # which pfs_icon_filter read
-    if icon:
-        icon.decompose()
-    title = bs.contents[0].extract()
-    struct["name"] = page["name"] = get_text(title).strip()
+    struct["name"] = page["name"] = extract_title_link(bs, folder)
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     # the text goes on in the paragraph after it
@@ -125,8 +135,7 @@ def _read_opening(struct):
     if "prerequisite" in page:
         page["prerequisite"] = page["prerequisite"].removeprefix(":").strip()
         extract_field_links(page, "prerequisite")
-    page["text"] = trim_breaks(re.sub(r"(<br/>\s*){3,}", "<br/><br/>", str(bs)))
-    return title["game-obj"]
+    page["text"] = trim_breaks(collapse_breaks(str(bs)))
 
 
 def _read_feature(heading):
@@ -139,4 +148,7 @@ def _read_feature(heading):
 def _read_entry(entry):
     """Move the level in a name like "First Doctrine (1st)" to a field."""
     match = LEVEL_IN_NAME.fullmatch(entry["name"])
-    return entry | {"name": match["name"], "level": int(match["level"])} if match else entry
+    if match:
+        return entry | {"name": match["name"], "level": int(match["level"])}
+    assert not re.search(r"\(\s*\d", entry["name"]), f"Not a level: {entry['name']}"
+    return entry

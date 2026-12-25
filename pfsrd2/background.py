@@ -27,6 +27,7 @@ from universal.universal import (
     restructure_pass,
 )
 from universal.utils import (
+    collapse_breaks,
     content_filter,
     extract_named_items,
     get_text,
@@ -288,7 +289,7 @@ def _split_on_boosts(background, bs):
     for bold in bs.find_all("b"):
         bold.unwrap()
     html = re.sub(r"\s+", " ", str(bs))
-    html = re.sub(r"(<br/> ?){3,}", "<br/><br/>", html)  # an option left its line's break
+    html = collapse_breaks(html)  # an option left its line's break
     matches = list(BOOSTS.finditer(html))
     assert len(matches) == 1, f"{background['name']}: {len(matches)} attribute boost entries"
     (match,) = matches

@@ -728,6 +728,11 @@ def trim_breaks(text):
     return re.sub(r"(<br/?>\s*)+$", "", text).strip()
 
 
+def collapse_breaks(text):
+    """Leave two <br/>s where three or more follow each other."""
+    return re.sub(r"(<br/>\s*){3,}", "<br/><br/>", text)
+
+
 def clean_html_fields(struct):
     """Rename 'html' keys to 'text' in sections recursively."""
     for section in struct.get("sections", []):

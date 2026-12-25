@@ -33,15 +33,17 @@ def _box(name, body, level=None):
 def run(tmp_path, stub_database):
     stub_database(lore_module)
 
-    def _run(body="You sing.", folder="Muses", owner="Bard", icon=_ICON, legacy="", banner=""):
+    def _run(
+        body="You sing.", owner="Bard", icon=_ICON, legacy="", banner="", source=_SOURCE, aonid=1
+    ):
         details = f'<a href="Classes.aspx?ID=32">{owner} Details</a> | ' if owner else ""
         html = (
             '<span><h1><a href="Classes.aspx?ID=32">Bard</a></h1><hr /></span>'
-            f'<span><h2>{details}<a href="{folder}.aspx">All</a></h2></span><hr />'
-            f'<span>{banner}<h1 class="title">{icon}<a href="{folder}.aspx?ID=1">Enigma</a></h1>'
-            f"</span>{legacy}{_SOURCE}{body}"
+            f'<span><h2>{details}<a href="Muses.aspx">All</a></h2></span><hr />'
+            f'<span>{banner}<h1 class="title">{icon}<a href="Muses.aspx?ID={aonid}">Enigma</a></h1>'
+            f"</span>{legacy}{source}{body}"
         )
-        page = tmp_path / f"{folder}.aspx.ID_1"
+        page = tmp_path / f"Muses.aspx.ID_{aonid}"
         page.write_text(f'<html><body><div id="main">{html}</div></body></html>')
         options = SimpleNamespace(
             output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=False
@@ -95,9 +97,18 @@ def test_a_legacy_page_with_and_without_an_icon(run, icon, status):
 @pytest.mark.parametrize("level, read", [("Level 9", 9), ("5th", 5), (None, None)])
 @pytest.mark.parametrize("legacy", ["", _LEGACY])
 def test_a_feature_in_a_box(run, legacy, level, read):
-    record = run("You sing." + _box("Finale", "You bow.", level) + _box("Encore", "Again."))
+    record = run(
+        "You sing." + _box("Finale", "You bow.", level) + _box("Encore", "Again."), legacy=legacy
+    )
+    assert record["edition"] == ("legacy" if legacy else "remastered")
     assert record["subclass"]["text"] == "You sing."
     assert _sections(record) == [("Finale", read, "You bow."), ("Encore", None, "Again.")]
+
+
+def test_a_feature_nested_under_legacy_content(run):
+    record = run(legacy='<h2 class="title">Legacy Content</h2>', body="Sing.<h3>Finale</h3>Bow.")
+    assert record["subclass"]["text"] == "Sing."
+    assert _sections(record) == [("Finale", None, "Bow.")]
 
 
 def test_named_entries_and_their_levels(run):
@@ -155,6 +166,9 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"owner": None}, r"Muses is a choice of Bard: \[\]"),
         ({"body": '<p class="hanging-indent"><strong>Edict</strong> sing</p>'}, "Not a creed"),
         ({"body": '<p class="hanging-indent">sing</p>'}, "Not a creed"),
+        ({"body": "<strong>Edicts</strong> sing"}, "A creed outside a hanging indent"),
+        ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
+        ({"source": ""}, "Enigma has no source"),
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
     ],
@@ -162,6 +176,12 @@ def test_the_text_goes_on_after_the_prerequisites(run):
 def test_an_unknown_page_fails(run, parts, error):
     with pytest.raises(AssertionError, match=error):
         run(**parts)
+
+
+def test_a_second_page_with_the_same_name_and_book_fails(run):
+    run()
+    with pytest.raises(AssertionError, match="holds Muses 1, not Muses 2"):
+        run(aonid=2)
 
 
 def test_the_kinds_are_in_the_schema_and_the_run_script():
