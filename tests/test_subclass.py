@@ -230,11 +230,19 @@ def test_bold_cells_are_the_headers_of_a_table(run):
     assert "| Song |\n| --- |\n| Dirge |" in text
 
 
+def test_an_underlined_link_reads_as_print_sets_it(run):
+    spell = '<a href="Spells.aspx?ID=1"><i><u>shield</i></u></a>'
+    skill = '<u><a href="Skills.aspx?ID=2">Arcana</a></u>'
+    page = run(f"You cast {spell} with {skill}.")["subclass"]
+    assert page["text"] == "You cast *shield* with Arcana."
+    assert [link["name"] for link in page["links"]] == ["shield", "Arcana"]
+
+
 @pytest.mark.parametrize("inside, after", [("<sup>U</sup>", ""), ("", "<sup>U</sup>")])
 def test_an_uncommon_spell_in_a_list(run, inside, after):
     alarm = f'<a href="Spells.aspx?ID=1"><i><u>alarm</i></u>{inside}</a>{after}'
     page = run(f'1st: {alarm}, <a href="Spells.aspx?ID=2"><i>heal</i></a>')["subclass"]
-    assert page["text"].replace("*", "") == "1st: alarm (uncommon), heal"
+    assert page["text"] == "1st: *alarm* (uncommon), *heal*"
     assert [link["name"] for link in page["links"]] == ["alarm", "heal"]
 
 
