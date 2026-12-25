@@ -21,7 +21,7 @@ MORE_RECENT = "more recent version"
 def parse_and_write(filename, options, fxn_struct, subdir=None, unique=False):
     """Parse a page with fxn_struct(filename, options) and write it unless it is superseded.
 
-    subdir: the output folder, for a game-obj of two words; default is the game-obj.
+    subdir: the output folder, when it is not the game-obj, as when several game-objs share it.
     unique: fail when the file holds the record of another page."""
     basename = os.path.basename(filename)
     if not options.stdout:
@@ -79,10 +79,10 @@ def write_unless_superseded(struct, options, basename, newer, subdir, *, unique=
         path = create_creature_filename(jsondir, struct)
         if newer:
             _remove_own_output(path, struct)
-        else:
-            if unique:
-                _assert_no_other_output(path, struct)
-            write_creature(makedirs(options.output, subdir, name), struct, name)
+            continue
+        if unique:
+            _assert_no_other_output(path, struct)
+        write_creature(makedirs(options.output, subdir, name), struct, name)
 
 
 def _is_same_page(record, struct):

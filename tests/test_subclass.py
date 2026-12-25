@@ -173,6 +173,7 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"source": ""}, "Enigma has no source"),
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
+        ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
     ],
 )
 def test_an_unknown_page_fails(run, parts, error):

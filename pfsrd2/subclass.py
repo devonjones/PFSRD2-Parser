@@ -131,6 +131,7 @@ def _read_opening(struct, folder):
     extract_bold_fields(page, bs, {"Prerequisites"}, decompose=True, stop_at_br=True)
     if "prerequisite" in page:
         page["prerequisite"] = page["prerequisite"].removeprefix(":").strip()
+        assert page["prerequisite"], f"{struct['name']} has an empty prerequisite"
         extract_field_links(page, "prerequisite")
     page["text"] = collapse_breaks(str(bs))
 
