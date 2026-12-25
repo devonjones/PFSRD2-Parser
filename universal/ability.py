@@ -201,6 +201,8 @@ def parse_abilities_from_nodes(
     abilities = []
     for entry in merged:
         ability = _build_ability_from_entry(entry, ability_type, labels)
+        if entry["addon_entries"] or entry is not merged[-1]:
+            drop_separator(ability)
         if fxn_post_process:
             fxn_post_process(ability)
         abilities.append(ability)
@@ -277,6 +279,7 @@ def parse_ability_from_html(
             bs = BeautifulSoup(text, "html.parser")
 
     # Extract bold fields (addons)
+    page_end = next((s for s in reversed(list(bs.strings)) if s.strip()), None)
     extract_bold_fields(
         ability,
         bs,
@@ -290,6 +293,9 @@ def parse_ability_from_html(
 
     # Extract result blocks
     extract_result_blocks(ability, bs, break_on_any_bold=break_results_on_any_bold)
+
+    # The extractors take a label's value out of bs with it
+    text_ends_page = any(s is page_end for s in bs.strings)
 
     # Extract and unwrap links from all field values (addons, results, stages)
     # Must run BEFORE _normalize_structured_fields so saving_throw/damage
@@ -316,6 +322,9 @@ def parse_ability_from_html(
 
     # Extract structured aura fields (range, damage, DC)
     _handle_aura(ability)
+
+    if not text_ends_page:
+        drop_separator(ability)
 
     # No extract_degree_effects call here: extract_result_blocks wrote the
     # degrees above and models them on the way out.
@@ -665,6 +674,23 @@ _HTML_VALUE_FIELDS = {
     "special",
     "access",
 }
+
+
+def drop_separator(ability):
+    """Drop the ";" that parted an ability's text from the label or entry after it.
+
+    "This curse affects only humanoids; Saving Throw DC 15 Fortitude": once the
+    save is a field of its own, the ";" ends the text. Call it only where
+    something did follow. A ";" that ends the page's text is an HTML typo, and
+    stays visible.
+    """
+    text = ability.get("text", "").rstrip()
+    if text.endswith(";"):
+        text = text[:-1].rstrip()
+        if text:
+            ability["text"] = text
+        else:
+            del ability["text"]
 
 
 def _extract_links_from_addon_fields(ability):

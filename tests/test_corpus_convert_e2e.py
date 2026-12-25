@@ -9,6 +9,7 @@ import os
 
 import pytest
 
+from pfsrd2.entry_ids import dump
 from pfsrd2.sql import get_db_path
 from tests.aon_data import aon_data
 
@@ -80,6 +81,7 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     assert struct["corpus"]["book"] == "PZO99999" and struct["corpus"]["page"] == 10
     assert struct["sources"][0]["name"] == "Bestiary" and struct["sources"][0]["page"] == 10
     assert "aonid" not in struct and len(struct["game-id"]) == 32
+    assert path.read_text() == dump(struct)  # as pf2_entry_ids rewrites it: no final newline
     text = json.dumps(struct)
     assert '"Athletics"' in text and '"value": 11' in text
     assert "swim" in text  # the continuation past the sidebar was stitched on
