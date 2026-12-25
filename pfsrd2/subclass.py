@@ -25,7 +25,6 @@ from universal.utils import (
     get_text,
     pfs_icon_filter,
     pfs_pass,
-    trim_breaks,
 )
 
 # AoN folder -> the class that makes the choice, and what the choice is called
@@ -115,8 +114,7 @@ def _creed_filter(soup):
         assert label and get_text(label) in ("Edicts", "Anathema"), f"Not a creed: {paragraph}"
         label.name = "b"
         paragraph.insert_before(soup.new_tag("br"))
-        paragraph.unwrap()
-    stray = soup.find("strong", string=["Edicts", "Anathema"])
+    stray = soup.find("strong", string=re.compile(r"^\s*(Edict|Anathema)"))
     assert not stray, f"A creed outside a hanging indent: {stray.parent}"
 
 
@@ -135,7 +133,7 @@ def _read_opening(struct, folder):
     if "prerequisite" in page:
         page["prerequisite"] = page["prerequisite"].removeprefix(":").strip()
         extract_field_links(page, "prerequisite")
-    page["text"] = trim_breaks(collapse_breaks(str(bs)))
+    page["text"] = collapse_breaks(str(bs))
 
 
 def _read_feature(heading):
@@ -150,5 +148,5 @@ def _read_entry(entry):
     match = LEVEL_IN_NAME.fullmatch(entry["name"])
     if match:
         return entry | {"name": match["name"], "level": int(match["level"])}
-    assert not re.search(r"\(\s*\d", entry["name"]), f"Not a level: {entry['name']}"
+    assert not re.search(r"\(.*\d", entry["name"]), f"Not a level: {entry['name']}"
     return entry

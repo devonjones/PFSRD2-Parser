@@ -43,7 +43,7 @@ def split_heading(html):
         return get_text(bs).strip(), None, None
     match = LEVEL.fullmatch(get_text(right.extract()))
     assert match, f"Not a level: {html}"
-    return get_text(bs).strip(), match["kind"] or "Level", int(match["level"])
+    return get_text(bs).strip(), match["kind"], int(match["level"])
 
 
 def read_text(section):

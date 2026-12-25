@@ -152,11 +152,11 @@ def test_edicts_and_anathema_are_entries(run):
 def test_the_text_goes_on_after_the_prerequisites(run):
     bard = '<a href="Classes.aspx?ID=32">bard</a>'
     page = run(
-        f"You sing.<br /><br /> <b>Prerequisites</b>: You are a {bard}. <br /><br />You rest."
+        f"You sing {_FEAT}.<br /><br /> <b>Prerequisites</b>: You are a {bard}. <br /><br />You rest."
     )["subclass"]
     assert page["prerequisite"] == "You are a bard."
-    assert page["text"] == "You sing.  \n  \nYou rest."
-    assert [link["game-obj"] for link in page["links"]] == ["Classes"]
+    assert page["text"] == "You sing Lore.  \n  \nYou rest."
+    assert [link["game-obj"] for link in page["links"]] == ["Classes", "Feats"]
 
 
 @pytest.mark.parametrize(
@@ -166,8 +166,9 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"owner": None}, r"Muses is a choice of Bard: \[\]"),
         ({"body": '<p class="hanging-indent"><strong>Edict</strong> sing</p>'}, "Not a creed"),
         ({"body": '<p class="hanging-indent">sing</p>'}, "Not a creed"),
-        ({"body": "<strong>Edicts</strong> sing"}, "A creed outside a hanging indent"),
+        ({"body": "<strong>Edicts:</strong> sing"}, "A creed outside a hanging indent"),
         ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
+        ({"body": "Sing.<br /><b>Verse (Level 1)</b> One."}, "Not a level: Verse"),
         ({"source": ""}, "Enigma has no source"),
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
@@ -176,6 +177,13 @@ def test_the_text_goes_on_after_the_prerequisites(run):
 def test_an_unknown_page_fails(run, parts, error):
     with pytest.raises(AssertionError, match=error):
         run(**parts)
+
+
+def test_the_text_goes_on_after_a_pfs_note(run):
+    label = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
+    record = run(f"{label} Ask first.<br />You sing.<br />")
+    assert record["pfs"]["note"] == "Ask first."
+    assert record["subclass"]["text"] == "You sing."
 
 
 def test_a_second_page_with_the_same_name_and_book_fails(run):

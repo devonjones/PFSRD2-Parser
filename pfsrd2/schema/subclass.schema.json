@@ -861,7 +861,7 @@
           "type": "array"
         },
         "level": {
-          "description": "The class level the feature is gained at, when the page prints one.",
+          "description": "The class level the feature is gained at, when the page prints one, or the item level of one version of an item.",
           "maximum": 20,
           "minimum": 1,
           "type": "integer"

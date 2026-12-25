@@ -1,5 +1,5 @@
-"""What the ancestry, heritage and class parsers share: reading a page's introduction, lists
-and sections of lore, and the passes that finish a record."""
+"""What the ancestry, heritage, class and subclass parsers share: reading a page's introduction,
+lists and sections of lore, and the passes that finish a record."""
 
 from bs4 import BeautifulSoup
 
