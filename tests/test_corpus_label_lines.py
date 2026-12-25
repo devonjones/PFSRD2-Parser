@@ -35,6 +35,7 @@ def _joined(*lines, head=_CREATURE):
         ("- *Recharge Spell* [one-action] **Cost** 1 Mythic Point;", "**Effect** It recharges."),
         ("- **Gas** (arcane) A cloud flows out.", "**Failure** The target is enfeebled 1."),
         ("| in | its | jaws. |", "**Effect** It flings."),
+        ("**Strangle** [one-action]", "**Effect** It squeezes."),
     ],
 )
 def test_a_label_line_joins_the_ability_above(above, line):
@@ -72,6 +73,8 @@ def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
         "**Ranged** [one-action] rock +17, **Damage** 2d10 bludgeoning",
         "**Perception** +5",
         "**Languages** Common",
+        "**Language** Common",
+        "**Range** [one-action] rock +17, **Damage** 2d10 bludgeoning",
         "**Skills** Stealth +5",
         "**Str** +1",
         "**Items** club",
@@ -79,6 +82,7 @@ def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
         "**HP** 40",
         "**Speed** 40 feet",
         "**Immunities** fire",
+        "**Immunity** fire",
         "**Weaknesses** cold 5",
         "**Weakness** cold 5",
         "**Resistances** cold 5",
@@ -104,9 +108,10 @@ def test_an_ability_named_like_a_defense_takes_a_label():
     assert lines == ["**Runic Resistance** [one-action] **Effect** It glows."]
 
 
-def test_a_strikes_own_damage_and_effect_still_join_with_a_comma():
+@pytest.mark.parametrize("label", ["Melee", "Ranged", "Range"])
+def test_a_strikes_own_damage_and_effect_still_join_with_a_comma(label):
     (line,) = _joined(
-        "**Melee** [one-action] trunk +9 (reach 10 feet)", "**Effect** grabbing trunk"
+        f"**{label}** [one-action] trunk +9 (reach 10 feet)", "**Effect** grabbing trunk"
     )
     assert line.endswith("(reach 10 feet), **Effect** grabbing trunk")
 
@@ -125,8 +130,8 @@ def test_a_strike_misprinted_range_is_a_strike_of_its_own():
     assert counts["range-strike"] == 1
 
 
-def test_a_range_label_with_no_action_glyph_is_left_alone():
-    line = "**Range** 30 feet"
+@pytest.mark.parametrize("line", ["**Range** 30 feet", "**Hurl** **Range** [one-action] sand"])
+def test_a_range_label_that_opens_no_strike_is_left_alone(line):
     assert _printed_to_aon(line, collections.Counter()) == line
 
 
@@ -235,7 +240,7 @@ def test_an_ability_named_after_a_label_fails(name):
 
 
 def test_other_ability_names_pass():
-    names = ["Stage Fright", "Special", "Effective Bite", "Rangefinder"]
+    names = ["Stage Fright", "Stage 2 Toxin", "Special", "Effective Bite", "Rangefinder"]
     assert not any(is_ability_label(n) for n in names)
     label_name_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
 

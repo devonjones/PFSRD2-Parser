@@ -227,8 +227,8 @@ _PRINTED_FORMS = [
     ),
 ]
 
-# Printed shapes that are not separators: a label word, a reordering. Same
-# content, but held apart from _PRINTED_FORMS so the PM can rule on them.
+# Printed shapes that are not separators: a label word, a reordering. Held
+# apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
     # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
     # book sometimes drops the semicolon between ranks (PZO12003 Phistophilus
@@ -256,7 +256,7 @@ _PRINTED_SHAPES = [
     (
         "watery-void-critical-failure",
         r"\*\*Critical Success\*\*(?= The creature takes double damage, is knocked prone, "
-        r"and takes a [–-]10-foot circumstance penalty)",
+        r"and takes a –10-foot circumstance penalty)",
         "**Critical Failure**",
     ),
     # "**Weakness** silver 5" -> "**Weaknesses** silver 5" (Auldegrund Grimcarver, PZOPF1002)
@@ -360,7 +360,7 @@ def titlecase(name):
     return re.sub(r"(^|[\s(-])(\w)", lambda m: m[1] + m[2].upper(), " ".join(name.lower().split()))
 
 
-_STAT_LABELS = "Perception|Languages|Skills|Str|Items|AC|HP|Speed"
+_STAT_LABELS = "Perception|Languages?|Skills|Str|Items|AC|HP|Speed"
 
 
 def _is_hanging(line):
@@ -376,9 +376,10 @@ def _is_label_line(line):
     return bool(m) and is_ability_label(m[1])
 
 
-# What a label can join: an ability, or a bullet or table row inside one
+# What a label can join: an ability, or a bullet or table row inside one. The
+# lines still have their printed forms here ("Language", "Range" for a Strike).
 _TAKES_A_LABEL = re.compile(
-    rf"\*\*(?!(?:Melee|Ranged|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
+    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
     r"|[\w' ]*(?:Spells|Rituals))\*\*)|- |\|"
 )
 
@@ -402,7 +403,7 @@ def join_wrapped(lines):
         # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
         strike_tail = (
             out
-            and re.match(r"\*\*(Melee|Ranged)\*\*", out[-1])
+            and re.match(r"\*\*(Melee|Ranged?)\*\*", out[-1])
             and not re.search(r"\*\*(Damage|Effect)\*\*", out[-1])
             and re.match(r"\*\*(Damage|Effect)\*\* ", line)
         )
