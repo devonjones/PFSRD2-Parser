@@ -165,6 +165,7 @@ class TestMint:
         assert rows["monsters", SHARED]["book"] == "Bestiary"  # the first path's
         ids = [r["entry-id"] for r in minted.read("entry_ids.json")]
         assert ids == sorted(ids)
+        assert (minted.path / "entry_ids.json").read_text().endswith("}\n]\n")
 
     def test_records_and_links_carry_the_ids(self, minted):
         fire, monster = minted.id("traits", "a" * 32), minted.id("monsters", SHARED)
@@ -196,10 +197,13 @@ class TestMint:
 
     def test_minting_again_changes_nothing(self, minted):
         before = minted.text()
-        assert "0 minted, 0 moved, 0 merged, 0 retired" in minted.mint(0)
+        out = minted.mint(0)
+        assert "0 minted, 0 moved, 0 merged, 0 retired" in out
+        assert "5 rows, 0 records written" in out
         assert minted.text() == before
 
     def test_an_unexpected_count_lists_the_new_records(self, data):
+        assert "expected 6 new entries, found 5" in refused(data, 6)
         out = refused(data, 4)
         assert "expected 4 new entries, found 5" in out
         assert f"conditions Blinded\u2019s ({'b' * 32})" in out
@@ -230,9 +234,13 @@ class TestMint:
         assert "not the top of a git checkout" in refused(sub, 1)
 
     def test_a_row_published_on_main_can_not_be_dropped(self, minted):
+        path = minted.path / "entry_ids.json"
         rows = [r for r in minted.read("entry_ids.json") if r["type"] != "traits"]
-        (minted.path / "entry_ids.json").write_text(ei.dump_map(rows))
-        assert "is on origin/main but not in this map" in refused(minted, 1)
+        for change in (lambda: path.write_text(ei.dump_map(rows)), path.unlink):
+            change()
+            git(minted.path, "commit", "-qam", "HEAD's map is not the published one")
+            new = 5 - len(rows) if path.exists() else 5
+            assert "is on origin/main but not in this map" in refused(minted, new)
 
     def test_map_only_leaves_the_records_alone(self, data):
         records = data.text()
@@ -473,7 +481,7 @@ class TestStamp:
             fd = os.open(data_dir, os.O_RDONLY)
             try:
                 with pytest.raises(BlockingIOError):
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
             finally:
                 os.close(fd)
 
@@ -568,6 +576,8 @@ class TestStampOnly:
         data.mint(5, "--map-only")
         data.push()
         data.run("--stamp", "conditions", "spells")
+        assert "ids compared in 2" in data.run("--check", "--stamp-only", "origin/main")
+        git(data.path, "commit", "-qam", "REF is no longer HEAD")
         assert "ids compared in 2" in data.run("--check", "--stamp-only", "origin/main")
 
     @pytest.mark.parametrize(

@@ -163,26 +163,29 @@ def test_every_run_script_is_listed_as_stamping():
     assert {run.split()[0] for run in STAMPS} == runs - {"deps", "licenses"}
 
 
+def _run_type(tmp_path, run, **env):
+    """_run for a key of STAMPS, with the source pages that the afflictions script looks for."""
+    name, *args = run.split()
+    for folder in ("Curses", "Diseases"):
+        (tmp_path / "web" / folder).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "web" / folder / f"{folder}.aspx.ID_1").touch()
+    return _run(tmp_path, f"pf2_run_{name}.sh", args=args, **env)
+
+
 @pytest.mark.parametrize("run,types", STAMPS.items())
 def test_a_run_stamps_the_types_it_wrote(tmp_path, run, types):
     # a parse drops the entry ids of the records it rewrites (PFSRD2-Parser-vm96)
-    name, *args = run.split()
-    web = tmp_path / "web"
-    for folder in ("Curses", "Diseases"):
-        (web / folder).mkdir(parents=True)
-        (web / folder / f"{folder}.aspx.ID_1").touch()
-    script = f"pf2_run_{name}.sh"
-    code, steps, lines = _run(tmp_path, script, args=args)
+    code, steps, lines = _run_type(tmp_path, run)
     assert code == 0
     assert f"pf2_entry_ids --stamp {tmp_path} {types}" in lines
     assert not any(step.endswith("_parse") for step in steps[steps.index("pf2_entry_ids") :])
-    assert _run(tmp_path, script, args=args, FAIL_pf2_entry_ids="1")[0] != 0
+    assert _run_type(tmp_path, run, FAIL_pf2_entry_ids="1")[0] != 0
 
 
 @pytest.mark.parametrize("run", STAMPS)
 def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
-    name, *args = run.split()
-    assert _run(tmp_path, f"pf2_run_{name}.sh", args=args, FAIL_copy_schema_sh="1")[0] != 0
+    code, steps, _ = _run_type(tmp_path, run, FAIL_copy_schema_sh="1")
+    assert code != 0 and "copy_schema.sh" in steps
 
 
 def test_deps_runs_every_store_loaded_type(tmp_path):
