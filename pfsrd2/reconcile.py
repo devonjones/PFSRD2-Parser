@@ -424,23 +424,24 @@ def rulings_from(ledger):
     out, ids = {}, set()
     for entry in ledger["entries"]:
         has = _RULING_KEYS & entry.keys()
-        if has and has != _RULING_KEYS:
+        if not has:
+            continue
+        if has != _RULING_KEYS:
             raise ValueError(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
-        if has:
-            lack = sorted({"id", "aon", "corpus"} - entry.keys())
-            if lack:
-                raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
-            if not isinstance(entry["id"], str) or not entry["id"]:
-                raise ValueError(f"ruling id {entry['id']!r} is not a name")
-            if entry["id"] in ids:
-                raise ValueError(f"ruling id {entry['id']} used twice")
-            ids.add(entry["id"])
-            key = (entry["game-id"], entry["path"])
-            if key in out:
-                raise ValueError(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
-            if entry["chosen"] not in ("aon", "corpus") or entry["class"] not in CLASSES:
-                raise ValueError(f"ruling {entry['id']}: bad chosen or class")
-            out[key] = entry
+        lack = sorted({"id", "aon", "corpus"} - entry.keys())
+        if lack:
+            raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
+        if not isinstance(entry["id"], str) or not entry["id"]:
+            raise ValueError(f"ruling id {entry['id']!r} is not a name")
+        if entry["id"] in ids:
+            raise ValueError(f"ruling id {entry['id']} used twice")
+        ids.add(entry["id"])
+        key = (entry["game-id"], entry["path"])
+        if key in out:
+            raise ValueError(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
+        if entry["chosen"] not in ("aon", "corpus") or entry["class"] not in CLASSES:
+            raise ValueError(f"ruling {entry['id']}: bad chosen or class")
+        out[key] = entry
     return out
 
 

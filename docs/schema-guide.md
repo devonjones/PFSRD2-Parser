@@ -477,6 +477,14 @@ version the schema currently declares. For an addition that is what you want.
 For a breaking change without a bump, it silently rewrites a contract that
 software is still using, and nothing warns you.
 
+When a schema's `schema_version` enum holds more than one version (creature
+1.4 and 1.5, hazard 1.0 and 1.1), the script writes one file per version, and
+each is generated from the current schema body. So the older, published file
+is rewritten too: a breaking change meant only for the new version must be
+gated on `schema_version` inside the schema (as the aonid/corpus `if`/`then`
+is), or it reaches the old version's file as well. A version listed in the
+script's `UNPUBLISHED` is held back and not written at all.
+
 `creature.schema.1.3.json` and `creature.schema.1.4.json` coexist because 1.4
 was a rev, not an edit — anything still reading 1.3 is unaffected.
 

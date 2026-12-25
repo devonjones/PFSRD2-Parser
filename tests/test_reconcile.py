@@ -520,6 +520,12 @@ def test_a_links_row_holds_both_full_lists_and_no_rule():
     assert row["rule"] is None
 
 
+def test_a_nameless_aon_link_is_not_carried_into_corpus_text():
+    nameless = dict(_link("slowed", 92), name="")
+    links, _, _, dropped = _links_run(_gaze("x", [nameless]), _gaze("slowed print", []))
+    assert links == [] and dropped == [("ability.links", ["", ["Conditions", 92]])]
+
+
 def test_links_ruling_wins_over_the_text_row_and_does_not_merge():
     rul = _ruling("ability.links", [["slowed", ["Conditions", 92]]], [], "corpus", rid="L")
     rul.update(_ruling("ability.text", "slowed AoN", "slowed print", "aon", rid="T"))
@@ -528,6 +534,7 @@ def test_links_ruling_wins_over_the_text_row_and_does_not_merge():
     )
     assert problems == [] and links == []
     assert rows["ability.links"]["ruling"] == "L"
+    assert rows["ability.links"]["class"] == "real_difference"
 
 
 def test_links_copy_a_text_row_choosing_aon_and_publish_aons_list_alone():
@@ -694,7 +701,8 @@ def test_an_npc_pairs_with_the_corpus_creature_and_keeps_its_type():
 
 
 @pytest.mark.parametrize(
-    "aon_type, corpus_type", [("creature", "npc"), ("npc", "hazard"), ("hazard", "npc")]
+    "aon_type, corpus_type",
+    [("creature", "npc"), ("npc", "hazard"), ("hazard", "npc"), ("hazard", "creature")],
 )
 def test_no_other_type_crosses(aon_type, corpus_type):
     aon, corpus = _pair()
@@ -780,7 +788,7 @@ def _reconcile(layers, out, aliases=(), ledger=None, errata=None):
         aliases=list(aliases),
     )
     files = {
-        os.path.relpath(os.path.join(d, f), out): open(os.path.join(d, f), "rb").read()
+        os.path.relpath(os.path.join(d, f), out): Path(d, f).read_bytes()
         for d, _, fs in os.walk(out)
         for f in fs
     }
@@ -993,6 +1001,75 @@ def test_two_corpus_records_pairing_with_one_aon_record_is_a_problem(layers, tmp
     report, _ = _reconcile(layers, tmp_path / "out", aliases=[alias])
     [(gid, why)] = report["problems"]
     assert gid == creature["game-id"] and why.startswith("two corpus records pair with it")
+
+
+_HP = "stat_block.defense.hitpoints[#1].hp"
+
+
+def _hp_ruling(creature, aon):
+    return _entry(
+        **{"game-id": creature["game-id"], "path": _HP},
+        aon=aon,
+        corpus=aon + 1,
+        chosen="aon",
+        **{"class": "real_difference"},
+    )
+
+
+def test_a_ruling_applies_to_a_published_layer_pair(layers, tmp_path):
+    _, _, creature = layers
+    hp = creature["stat_block"]["defense"]["hitpoints"][0]["hp"]
+    report, files = _reconcile(
+        layers, tmp_path / "out", ledger={"entries": [_hp_ruling(creature, hp)]}
+    )
+    assert report["problems"] == []
+    [row] = [r for r in report["rows"] if r["path"] == _HP]
+    assert (row["rule"], row["ruling"], row["chosen"]) == (1, "r1", "aon")
+    rec = json.loads(files["monsters/one/minion.json"])
+    assert rec["stat_block"]["defense"]["hitpoints"][0]["hp"] == hp
+
+
+def test_a_stale_ruling_on_a_published_layer_pair_is_a_problem(layers, tmp_path):
+    _, _, creature = layers
+    hp = creature["stat_block"]["defense"]["hitpoints"][0]["hp"]
+    stale = _hp_ruling(creature, hp - 1)
+    report, _ = _reconcile(layers, tmp_path / "out", ledger={"entries": [stale]})
+    assert ["r1", "stale: a source value no longer equals the ruling's"] in report["problems"]
+    assert ["r1", "unused ruling"] not in report["problems"]
+
+
+def test_the_report_gathers_rows_and_links_from_every_pair(layers, tmp_path):
+    aon, corpus, creature = layers
+    other = json.loads(json.dumps(creature))
+    other["game-id"], other["name"] = "d" * 32, "Other Minion"
+    twin = _corpus_twin(json.loads(json.dumps(other)))
+    _layer(aon, {"monsters/three/other.json": other})
+    _layer(corpus, {"monsters/three/other.json": twin})
+
+    def reword(rec):
+        ability = rec["stat_block"]["interaction_abilities"][0]
+        ability["text"], ability["links"] = "Made of force.", []
+
+    _edit(corpus, "monsters/one/minion.json", reword)
+    _edit(corpus, "monsters/three/other.json", reword)
+    report, _ = _reconcile(layers, tmp_path / "out")
+    assert report["problems"] == []
+    both = {creature["game-id"], "d" * 32}
+    assert {r["game-id"] for r in report["rows"]} == both
+    assert {d["game-id"] for d in report["links_not_carried"]} == both
+
+
+def test_a_key_error_while_pairing_is_a_problem(layers, tmp_path, monkeypatch):
+    _, _, creature = layers
+
+    def broken(*_a, **_k):
+        raise KeyError("stat_block")
+
+    monkeypatch.setattr("pfsrd2.reconcile.reconcile_pair", broken)
+    report, files = _reconcile(layers, tmp_path / "out")
+    [(gid, why)] = report["problems"]
+    assert gid == creature["game-id"] and "KeyError" in why
+    assert "monsters/one/minion.json" not in files
 
 
 def test_a_failed_pair_does_not_hide_another_record_s_unused_ruling(layers, tmp_path):
