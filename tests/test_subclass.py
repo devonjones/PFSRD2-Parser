@@ -310,7 +310,10 @@ _MORTAR = '<h3 class="title"><a href="SiegeWeapons.aspx?ID=36">Mortar</a><span>I
 _BLOCK = (
     '<span class="traituncommon"><a href="/Traits.aspx?ID=7">Uncommon</a></span><br />'
     f"{_SOURCE}<b>Ammunition</b> shot (5 sp)<hr /><b>Usage</b> mounted; <b>Space</b> 5 feet<br />"
-    "<b>Crew</b> 1; <b>Proficiency</b> martial<hr /><b>Speed</b> 20 feet<hr />"
+    "<b>Crew</b> 1; <b>Proficiency</b> martial<hr />"
+    "<b>AC</b> see text; <b>Fort</b> see text; <b>Ref</b> see text<br />"
+    "<b>Hardness</b> 5; <b>HP</b> see text (BT see text); <b>Immunities</b> object immunities"
+    "<hr /><b>Speed</b> 20 feet<hr />"
     "<i>Nethys Note: No price.</i><br /><br />Aim unlimited<br /><br />Load 1 time"
     "<br /><br />Launch 2d6 bludgeoning"
 )
@@ -335,7 +338,7 @@ def test_a_siege_weapon_is_a_link_and_the_modifications_after_it_stay(run):
 @pytest.mark.parametrize(
     "old, new, error",
     [
-        ("<b>Speed</b>", "<b>AC</b> 5; <b>Speed</b>", "other labels"),
+        ("<b>Speed</b>", "<b>Bulk</b> 5; <b>Speed</b>", "other labels"),
         ("<b>Crew</b> 1; ", "", "other labels"),
         ("Load 1 time", "Load 1 time<br />Repair 1 hour", "other lines"),
         ("Load 1 time", "Repair 1 hour", "other lines"),

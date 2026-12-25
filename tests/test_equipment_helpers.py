@@ -37,6 +37,9 @@ from pfsrd2.equipment import (
     _should_exclude_link,
     _split_compound_bulk,
     normalize_equipment_fields,
+    normalize_shield_fields,
+    normalize_siege_weapon_fields,
+    populate_equipment_buckets_pass,
 )
 from universal.utils import handle_trait_value
 
@@ -2417,3 +2420,63 @@ class TestHandleTraitValuePrefixes:
         trait = {"name": "thrown 10 feet"}
         handle_trait_value(trait)
         assert (trait["name"], trait["value"]) == ("thrown", "10 feet")
+
+
+class TestDefenseWithoutHitPoints:
+    """hitpoints requires hp, so hardness and immunities need another place without it."""
+
+    PRINTED = {
+        **{"ac": "see text", "fort": "see text", "ref": "see text", "hardness": "5"},
+        **{"hp_bt": "see text (BT see text)", "immunities": "object immunities"},
+    }
+    IMMUNITIES = [
+        {"type": "stat_block_section", "subtype": "immunity", "name": "object immunities"}
+    ]
+    BUCKET = {"type": "stat_block_section", "subtype": "defense"}
+
+    def _defense(self, **fields):
+        sb = {"siege_weapon": fields}
+        normalize_siege_weapon_fields(sb)
+        populate_equipment_buckets_pass({"stat_block": sb})
+        return sb["defense"]
+
+    def test_see_text_gives_no_number_and_keeps_the_rest(self):
+        expected = self.BUCKET | {"hardness": 5, "immunities": self.IMMUNITIES}
+        assert self._defense(**self.PRINTED) == expected
+
+    def test_hardness_and_immunities_stay_without_an_hp_field(self):
+        expected = self.BUCKET | {"hardness": 5, "immunities": self.IMMUNITIES}
+        assert self._defense(hardness="5", immunities="object immunities") == expected
+
+    def test_numbers_go_under_hitpoints_and_saves(self):
+        defense = self._defense(
+            **{"ac": "20", "fort": "+15", "ref": "+8", "hardness": "12"},
+            **{"hp_bt": "40 (BT 20)", "immunities": "object immunities"},
+        )
+        assert set(defense) == {"type", "subtype", "ac", "saves", "hitpoints"}
+        assert (defense["ac"], defense["saves"]["fort"]["value"]) == (20, 15)
+        assert defense["saves"]["ref"]["value"] == 8
+        assert defense["hitpoints"] == {
+            **{"type": "stat_block_section", "subtype": "hitpoints"},
+            **{"hp": 40, "break_threshold": 20, "hardness": 12, "immunities": self.IMMUNITIES},
+        }
+
+    def test_a_shield_keeps_its_hardness_without_hp(self):
+        sb = {"defense": self.BUCKET | {"hardness": "5"}}
+        normalize_shield_fields(sb)
+        assert sb["defense"] == self.BUCKET | {"hardness": 5}
+
+    @pytest.mark.parametrize(
+        "field, junk, error",
+        [
+            *((field, "see page 64", ValueError) for field in PRINTED if field != "immunities"),
+            *((field, "see text below", ValueError) for field in ("ac", "fort", "ref")),
+            ("hardness", "see text", ValueError),
+            ("hp_bt", "see text", ValueError),
+            ("hp_bt", "see text (BT 20)", ValueError),
+            ("immunities", ";", AssertionError),
+        ],
+    )
+    def test_anything_else_that_is_not_a_number_fails(self, field, junk, error):
+        with pytest.raises(error):
+            self._defense(**self.PRINTED | {field: junk})
