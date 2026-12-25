@@ -54,6 +54,7 @@ FILES = {
     ),
     "blog_images/x.json": {"type": "blog_image"},
     "blog_images_photos/y.json": {"type": "blog_image"},
+    ".claude/settings.json": {},
 }
 
 
@@ -101,10 +102,10 @@ class Data:
             mock.patch.object(sys, "argv", argv),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
-            pytest.raises((SystemExit, subprocess.CalledProcessError)) as end,
+            pytest.raises(SystemExit) as end,
         ):
             runpy.run_path(SCRIPT, run_name="__main__")
-        assert (getattr(end.value, "code", 1) == 0) == ok, out.getvalue()
+        assert (end.value.code == 0) == ok, out.getvalue()
         return out.getvalue()
 
     def mint(self, expect_new, *args, ok=True):
@@ -162,6 +163,8 @@ class TestMint:
             "book": "Player Core",
         }
         assert rows["monsters", SHARED]["book"] == "Bestiary"  # the first path's
+        ids = [r["entry-id"] for r in minted.read("entry_ids.json")]
+        assert ids == sorted(ids)
 
     def test_records_and_links_carry_the_ids(self, minted):
         fire, monster = minted.id("traits", "a" * 32), minted.id("monsters", SHARED)
@@ -224,7 +227,7 @@ class TestMint:
 
     def test_a_directory_inside_a_checkout_is_refused(self, minted):
         sub = Data(minted.path / "traits")
-        assert "not the top of a git checkout" in refused(sub, 0)
+        assert "not the top of a git checkout" in refused(sub, 1)
 
     def test_a_row_published_on_main_can_not_be_dropped(self, minted):
         rows = [r for r in minted.read("entry_ids.json") if r["type"] != "traits"]
@@ -233,7 +236,8 @@ class TestMint:
 
     def test_map_only_leaves_the_records_alone(self, data):
         records = data.text()
-        data.mint(5, "--map-only")
+        assert "5 rows, 0 records written" in data.mint(5, "--map-only")
+        assert not (data.path / "entry_ids.json.tmp").exists()
         after = data.text()
         assert after.pop(str(data.path / "entry_ids.json"))
         assert after == records
@@ -344,6 +348,37 @@ class TestLostAndMovedRecords:
         minted.write("conditions/player_core/dazzled.json", record("D", "e" * 32, "Conditions"))
         assert "has a record but a merged row" in refused(minted, 0)
 
+    def test_two_entries_that_become_one_new_entry(self, minted):
+        minted.write("conditions/player_core/dazzled.json", record("D", "e" * 32, "Conditions"))
+        minted.mint(1)
+        first, second = (minted.id("conditions", c * 32) for c in "be")
+        for name in ("blinded", "dazzled"):
+            (minted.path / f"conditions/player_core/{name}.json").unlink()
+        minted.write("conditions/player_core/new.json", record("N", "f" * 32, "Conditions"))
+        to_f = [{"type": "conditions", "alias": c * 32, "game-id": "f" * 32} for c in "be"]
+        minted.aliases(*to_f)
+        assert "0 minted, 1 moved, 1 merged" in minted.mint(0)
+        merged = minted.rows()["conditions", "e" * 32]
+        assert (minted.id("conditions", "f" * 32), merged["merged_into"]) == (first, first)
+
+        # the entry both became changes its game-id: the merged row stays as it is
+        (minted.path / "conditions/player_core/new.json").unlink()
+        minted.write("conditions/player_core/newer.json", record("N", "1" * 32, "Conditions"))
+        minted.aliases(
+            *({**a, "game-id": "1" * 32} for a in to_f),
+            {**to_f[0], "alias": "f" * 32, "game-id": "1" * 32},
+        )
+        assert "0 minted, 1 moved, 0 merged" in minted.mint(0)
+        assert minted.id("conditions", "1" * 32) == first
+        assert minted.rows()["conditions", "e" * 32] == merged
+        assert "not the live row" in refused(minted, 0, "--retire", second)
+        minted.run("--check")
+
+    def test_a_map_that_could_not_be_read_back_is_not_written(self):
+        row = {"entry-id": "1", "type": "feats", "name": "X", "retired": True}
+        with pytest.raises(ei.EntryIdError, match="more than one row"):
+            ei.update_map([{**row, "game-id": "a"}, {**row, "game-id": "b"}], {}, [], [], 0)
+
     def test_a_retired_entry_can_be_merged(self, minted):
         lost, fire = minted.id("conditions", "b" * 32), minted.id("traits", "a" * 32)
         (minted.path / "conditions/player_core/blinded.json").unlink()
@@ -415,6 +450,13 @@ class TestStamp:
         rec = ei.Record("feats", "x", record("X", "e" * 32, "Feats", t=[link("L", "1", game_obj)]))
         assert ei.stamp(rec, {("feats", "e" * 32): "me", (folder, "1"): "it"}) == []
         assert rec.obj["entry-id"] == "me" and rec.obj["t"][0]["entry-id"] == "it"
+
+    @pytest.mark.parametrize("state", [{"retired": True}, {"merged_into": "2"}])
+    def test_a_dead_row_is_not_stamped(self, state):
+        rec = ei.Record("feats", "x", record("X", "a", "Feats"))
+        row = {"entry-id": "1", "type": "feats", "game-id": "a", **state}
+        assert ei.stamp_all([rec], [row]) == ([], [(rec, ("feats", "a"))])
+        assert "entry-id" not in rec.obj
 
     def test_a_type_that_is_no_record_directory(self, minted):
         for type_ in ("trait", "blog_images"):
@@ -505,6 +547,13 @@ class TestCheck:
 
         assert "which is no row or a merged one" in self.break_map(minted, change)
 
+    def test_a_merge_into_a_merged_row(self, minted):
+        def change(rows):
+            rows[0]["merged_into"] = rows[1]["entry-id"]
+            rows[1]["merged_into"] = rows[2]["entry-id"]
+
+        assert "which is no row or a merged one" in self.break_map(minted, change)
+
     def test_a_row_lost_from_main(self, minted):
         assert "is on origin/main but not in this map" in self.break_map(minted, lambda r: r.pop())
 
@@ -542,6 +591,15 @@ class TestStampOnly:
         minted.run("--stamp")
         out = minted.run("--check", "--stamp-only", "origin/main", ok=False)
         assert f"{name} {problem}" in out
+
+    def test_an_ignored_file_is_not_a_change_and_a_new_type_is(self, minted):
+        (minted.path / ".git/info/exclude").write_text("ignored\n")
+        (minted.path / "ignored").touch()
+        minted.run("--check", "--stamp-only", "origin/main")
+        minted.write("feats/player_core/x.json", record("X", "e" * 32, "Feats"))
+        minted.mint(1)
+        out = minted.run("--check", "--stamp-only", "origin/main", ok=False)
+        assert "feats/player_core/x.json differs from origin/main" in out
 
     def test_a_lost_or_renamed_reprint_fails(self, minted):
         old = minted.path / "monsters/bestiary/servant.json"

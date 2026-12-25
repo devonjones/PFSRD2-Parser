@@ -70,6 +70,7 @@ def record_types(data_dir):
         d
         for d in os.listdir(data_dir)
         if d not in NO_ENTRY_IDS
+        and not d.startswith(".")
         and glob.glob(f"{glob.escape(data_dir)}/{d}/**/*.json", recursive=True)
     )
 
@@ -206,7 +207,6 @@ def _move(rows, moves, records):
         row.pop("retired", None)
         target = row_at.get(new)
         if target is None:
-            del row_at[old]
             row.update(_describe(records[new]))
             row_at[new] = row
             continue

@@ -4,7 +4,7 @@
   pf2_entry_ids --stamp DATA_DIR [TYPE ...]
       Write the map's ids into the records. Never adds a row; lists records
       that have none. Does nothing where there is no entry_ids.json.
-  pf2_entry_ids --mint --expect-new N [--retire ID ...] [--map-only] DATA_DIR
+  pf2_entry_ids --mint --expect-new N [--retire ID]... [--map-only] DATA_DIR
       Update the map, then stamp every record. Run it once per data set, last.
   pf2_entry_ids --check [--map-only] [--stamp-only REF] DATA_DIR
       Fail unless the map and the records agree. Writes nothing.
