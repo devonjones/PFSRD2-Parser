@@ -276,7 +276,7 @@ def test_the_pass_loads_the_committed_index(monkeypatch):
 @pytest.mark.parametrize(
     "module, function, args, parser",
     [
-        (creatures, "_finish_creature", ({"name": "Ogre"},), "creature"),
+        (creatures, "_finish_creature", ({"name": "Ogre", "stat_block": {}},), "creature"),
         (
             monster_family,
             "_parse_monster_family",

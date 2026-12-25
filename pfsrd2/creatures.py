@@ -36,7 +36,12 @@ from pfsrd2.sql.traits import (
 )
 from pfsrd2.trait import extract_starting_traits, trait_parse
 from pfsrd2.uma_usage import uma_usage_pass
-from universal.ability import drop_separator, is_ability_label, parse_ability_from_html
+from universal.ability import (
+    drop_separator,
+    is_ability_label,
+    parse_ability_from_html,
+    stat_heading_pass,
+)
 from universal.attack import parse_attack_action
 from universal.creatures import (
     universal_handle_perception,
@@ -285,6 +290,8 @@ def _finish_creature(struct, options):
     license_consolidation_pass(struct)
     action_glyph_pass(struct)
     label_name_pass(struct)
+    # not the family's text: its unparsed spell lists are PFSRD2-Parser-dxep.1
+    stat_heading_pass({k: v for k, v in struct["stat_block"].items() if k != "creature_type"})
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=markdown_valid_set)
     uma_usage_pass(struct, _walk_abilities)
     remove_empty_sections_pass(struct)
