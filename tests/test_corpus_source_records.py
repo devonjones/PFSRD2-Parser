@@ -473,3 +473,37 @@ def test_a_malformed_decision_fails_at_load(entry, monkeypatch, tmp_path):
     )
     with pytest.raises(AssertionError, match="PZO99999: corpus_licenses.json needs"):
         corpus_creatures.license_decisions()
+
+
+def test_the_bin_script_in_layer_mode_reads_the_aon_layer_and_writes_the_corpus_one(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = _corpus(tmp_path)
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    layer = tmp_path / "corpus-layer"
+    argv = ["pf2_corpus_creatures", "--layers", _DATA, str(layer), "-c", corpus]
+    review = ["--review", str(tmp_path / "review.tsv")]
+    monkeypatch.setattr(sys, "argv", [*argv, *review, "PZOPFS9999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 0
+    slug = "pathfinder_society_scenario_999_the_invented_vault"
+    assert (layer / "sources" / f"{slug}.json").exists()
+    assert (layer / "hazards" / slug / "clatter_grinder.json").exists()
+
+
+@pytest.mark.parametrize(
+    "extra", [["-o", "x", "--layers", "a", "b"], ["--layers", "a", "b", "--data=d"], []]
+)
+def test_the_bin_script_takes_one_place_to_write(tmp_path, monkeypatch, extra):
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    review = ["--review", str(tmp_path / "review.tsv")]
+    monkeypatch.setattr(sys, "argv", ["pf2_corpus_creatures", *extra, *review, "PZOPFS9999"])
+
+    with pytest.raises(SystemExit) as done:
+        runpy.run_path(script, run_name="__main__")
+
+    assert done.value.code == 2 and not (tmp_path / "review.tsv").exists()

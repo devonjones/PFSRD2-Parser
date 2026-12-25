@@ -727,8 +727,13 @@ def _aliased_row(code, page, probe, aliased):
     return _review(code, page, probe["name"], "full", reason, target)
 
 
-def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
+def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", layer=False):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
+
+    layer: out_dir is the corpus source layer and data_dir the AoN layer
+    (docs/source-layers.md section 4), so every block is written, AoN-twinned
+    ones included, for reconcile to compare. Aliased and same-name-and-level
+    blocks still get their review rows.
 
     Returns ([(name, error)], Counter of printed-form rewrites, ledger rules
     and block classes, [review rows]).
@@ -797,11 +802,14 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )
+            twinned = True  # has an AoN record: only layer mode writes it
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
-                continue
-            if row := _aliased_row(code, page, probe, aliased):
+            elif row := _aliased_row(code, page, probe, aliased):
                 review.append(row)
+            else:
+                twinned = False
+            if twinned and not layer:
                 continue
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
@@ -845,10 +853,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE"):
             counts["full"] += 1
             book_recs.append(struct)
             based.append((page, struct, base))
-            match = existing_match(struct, index, spec.level)
+            match = not twinned and existing_match(struct, index, spec.level)
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
-                continue
+                if not layer:
+                    continue
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)

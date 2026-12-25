@@ -153,7 +153,7 @@ FEN SKULKER CREATURE 1
 """
 
 
-def _convert(tmp_path, monkeypatch, name, second_hp=None):
+def _convert(tmp_path, monkeypatch, name, second_hp=None, page=4, layer=False):
     from pfsrd2.corpus_creatures import convert_book
     from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -161,12 +161,12 @@ def _convert(tmp_path, monkeypatch, name, second_hp=None):
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
-    md = _SMALL.format(pdf=5, page=4, hp=20).replace("FEN SKULKER", name)
+    md = _SMALL.format(pdf=page + 1, page=page, hp=20).replace("FEN SKULKER", name)
     if second_hp is not None:
         md += _SMALL.format(pdf=31, page=30, hp=second_hp).replace("FEN SKULKER", name)
     (corpus / "PZO99999" / "PZO99999.md").write_text(md)
     out = tmp_path / "json"
-    return convert_book("PZO99999", str(corpus), _DATA, str(out)), out
+    return convert_book("PZO99999", str(corpus), _DATA, str(out), layer=layer), out
 
 
 def _convert_twice(tmp_path, monkeypatch, second_hp):
@@ -479,3 +479,42 @@ def test_a_remastered_printing_of_a_legacy_aon_book_that_prints_no_license_fails
 
     with pytest.raises(AssertionError, match="PZO99999: .* prints no license"):
         convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+
+
+# Layer mode (docs/source-layers.md section 4): the corpus layer gets every
+# block, the AoN-twinned ones included, so reconcile has both sides to compare.
+
+
+def test_layer_mode_writes_a_block_already_in_pfsrd2_data(tmp_path, monkeypatch):
+    # Bestiary's Wolf on its own page 334: AoN's game-id from the header
+    (failures, counts, review), out = _convert(tmp_path, monkeypatch, "WOLF", page=334, layer=True)
+    assert failures == [] and counts["full-present"] == 1
+    assert review == []  # its own AoN twin is not a same-name-and-level match
+    assert [p.name for p in out.iterdir()] == ["wolf.json"]
+
+
+def test_layer_mode_writes_a_same_name_and_level_block_and_keeps_its_row(tmp_path, monkeypatch):
+    (failures, _, review), out = _convert(tmp_path, monkeypatch, "WOLF", layer=True)
+    assert failures == [] and [p.name for p in out.iterdir()] == ["wolf.json"]
+    [row] = review
+    assert row["reason"] == "same name and level"
+
+
+def test_layer_mode_writes_an_aliased_block_and_keeps_its_row(tmp_path, monkeypatch):
+    import pfsrd2.corpus_creatures as cc
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    cc.convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "first"))
+    corpus_id = json.loads((tmp_path / "first" / "mire_lurker.json").read_text())["game-id"]
+    monkeypatch.setattr(
+        cc, "load_game_id_aliases", lambda _path: [{"alias": corpus_id, "game-id": "f" * 32}]
+    )
+    out = tmp_path / "json"
+    failures, _, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out), layer=True)
+    assert failures == [] and [p.name for p in out.iterdir()] == ["mire_lurker.json"]
+    assert [cc.review_kind(r["reason"]) for r in review] == ["aliased"]
