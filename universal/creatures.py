@@ -240,7 +240,7 @@ _SAVE_TYPES = {
 }
 
 
-def parse_save_dc(text, strict=False):
+def parse_save_dc(text):
     """A saving throw string as a save_dc object, whether or not it has a DC.
 
     Saves are published both ways: "DC 22 Fortitude" carries a number, while
@@ -248,9 +248,8 @@ def parse_save_dc(text, strict=False):
     formula instead. The second is not a parser bug, so it keeps the text it
     was published with rather than a DC nobody wrote.
 
-    strict=True refuses to fall back once a numeric DC is present — for
-    callers whose corpus proves every printed DC parses, so a mangled one
-    fails the file instead of quietly degrading to prose.
+    A numeric DC that does not parse fails the file: kept as prose it would
+    have no dc, and templates would not raise it (e52z).
     """
     if not text:
         return {"type": "stat_block_section", "subtype": "save_dc", "text": ""}
@@ -263,9 +262,8 @@ def parse_save_dc(text, strict=False):
         except (ValueError, AssertionError):
             # Known case: non-numeric DCs like "the high spell DC for the
             # ghoul's level" that still print the letters DC. But a DC that
-            # prints an actual number and still will not parse is a bug, and
-            # strict callers refuse to degrade it to prose.
-            if strict and _NUMERIC_DC.search(text):
+            # prints an actual number and still will not parse is a bug.
+            if _NUMERIC_DC.search(text):
                 raise
     save_dc = {"type": "stat_block_section", "subtype": "save_dc", "text": text}
     for name, abbrev in _SAVE_TYPES.items():
