@@ -312,6 +312,36 @@ def test_a_rule_4_row_has_no_ruling_and_an_unknown_class():
     assert (row["rule"], row["ruling"], row["class"]) == (4, None, "unknown")
 
 
+@pytest.mark.parametrize(
+    "field, aon, corpus",
+    [
+        ("actions", [{"text": "b"}], [{"name": "Bite", "text": "b"}]),
+        ("spell_list", ["fire"], [{"level": 1, "spells": []}]),
+        ("hitpoints", ["20"], [{"hp": 20}]),
+    ],
+)
+def test_a_list_keyed_on_the_corpus_side_only_is_compared_whole(field, aon, corpus):
+    _, rows, _, _ = _run(*_pair(**{field: (aon, corpus)}))
+    assert list(rows) == [field]
+
+
+@pytest.mark.parametrize(
+    "a, c", [("Nymph\u2019s Gaze", "Nymph's Gaze"), ("Nymph's Gaze", "Nymph\u2019s Gaze")]
+)
+def test_links_differing_only_by_normalisation_give_no_row(a, c):
+    aon = {"name": "G", "text": "x", "links": [_link(a, 9)]}
+    corpus = {"name": "G", "text": "x", "links": [_link(c, 9)]}
+    _, rows, _, _ = _links_run(aon, corpus)
+    assert "ability.links" not in rows
+
+
+def test_links_merge_skips_an_aon_link_the_corpus_has_under_a_curly_name():
+    aon = {"name": "G", "text": "AoN", "links": [_link("x", 1), _link("Nymph's Gaze", 9)]}
+    corpus = {"name": "G", "text": "print nymph's gaze", "links": [_link("Nymph\u2019s Gaze", 9)]}
+    links, _, _, _ = _links_run(aon, corpus)
+    assert [link["name"] for link in links] == ["Nymph\u2019s Gaze"]
+
+
 def test_a_non_text_row_does_not_decide_a_holder_s_links():
     aon = {"name": "Gaze", "text": "x", "traits": ["a"], "links": [_link("slowed", 92)]}
     corpus = {"name": "Gaze", "text": "x", "traits": ["b"], "links": []}
@@ -544,6 +574,8 @@ def test_markers_are_stripped_only_in_spell_lists():
     [
         ("actions[Bite].name", "Bite", "Bite PC2"),  # not a spell
         ("spell_list[1].spells[fear].name", "fear", "fear"),  # no difference
+        ("spell_list[1].spells[x].name", "nymph\u2019s tear", "nymph's tear"),  # same once
+        ("spell_list[1].spells[x].name", "nymph's tear", "nymph\u2019s tear"),  # normalised
         ("spell_list[1].spells[fear].name", "fear", "fear XYZ"),  # not a listed marker
         ("spell_list[1].spells[fear].name", "fear", "fears PC2"),  # another name
         ("spell_list[1].spells[fear].name", "fear", None),  # one-sided
@@ -1088,7 +1120,7 @@ def test_a_corpus_book_missing_from_printings_is_a_problem(layers, tmp_path):
         ledger={"entries": [ruling]},
     )
     [(_, why)] = report["problems"]  # and its ruling is not called unused
-    assert "book 'PZO12015' is not in printings.tsv" in why
+    assert why.startswith("minion.json: book 'PZO12015' is not in printings.tsv")
     assert "monsters/one/minion.json" not in files
 
 

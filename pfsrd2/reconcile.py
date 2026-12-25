@@ -11,7 +11,6 @@ winning side's, plus the corpus citation, at the type's reconciled schema
 version. Every difference left after normalisation is a report row.
 """
 
-import copy
 import json
 import os
 import re
@@ -373,7 +372,6 @@ def reconcile_pair(aon, corpus, *, rulings=None, patterns=(), aon_is_newer=False
         raise ValueError(f"{aon['game-id']}: can't pair a {aon['type']} with a {corpus['type']}")
     pair = _Pair(aon["game-id"], rulings or {}, patterns, aon_is_newer)
     record = pair.holder(aon, corpus, "")
-    record["aonid"], record["corpus"] = aon["aonid"], copy.deepcopy(corpus["corpus"])
     record["schema_version"] = RECONCILED_VERSION[schema]
     return record, pair.rows, pair.used, pair.problems, pair.dropped_links
 
