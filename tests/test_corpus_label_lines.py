@@ -7,8 +7,9 @@ import collections
 
 import pytest
 
+from pfsrd2 import creatures
 from pfsrd2.constants import CREATURE_ABILITY_LABEL
-from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped
+from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
 from pfsrd2.creatures import label_name_pass, process_offensive_action
 
 _CREATURE = "TEST BEAST CREATURE 1"
@@ -90,6 +91,60 @@ def test_a_strike_misprinted_range_is_a_strike_of_its_own():
     assert counts["range-strike"] == 1
 
 
+def test_a_range_label_with_no_action_glyph_is_left_alone():
+    line = "**Range** 30 feet"
+    assert _printed_to_aon(line, collections.Counter()) == line
+
+
+_VOID = " The creature takes double damage, is knocked prone, and takes a –10-foot circumstance penalty."
+
+
+def test_watery_voids_misprinted_degree_is_the_critical_failure():
+    counts = collections.Counter()
+    line = f"**Critical Success** Unaffected. **Failure** Bad. **Critical Success**{_VOID}"
+    assert _printed_to_aon(line, counts) == (
+        f"**Critical Success** Unaffected. **Failure** Bad. **Critical Failure**{_VOID}"
+    )
+    assert counts["watery-void-critical-failure"] == 1
+
+
+def _html(*lines, kind="CREATURE"):
+    block = "\n".join([f"TEST BEAST {kind} 1", "[UNCOMMON]", *lines])
+    return statblock_html(block, "Test Book", 1, 5, "remastered", lambda name: None)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("**Glare** Save.", "**Success** Fine.", "**Success** Bad."),
+        ("**Glare** Save. **Critical Failure** Fine. **Critical Failure** Bad.",),
+        # two options of one ability: the parser reads both bullets as its text
+        (
+            "**Breath** Two ways.",
+            "- **Gas** Save.",
+            "**Failure** A.",
+            "- **Ice** Save.",
+            "**Failure** B.",
+        ),
+    ],
+)
+def test_a_degree_printed_twice_in_one_ability_fails(lines):
+    with pytest.raises(AssertionError, match="printed twice in one ability"):
+        _html(*lines)
+
+
+def test_each_ability_has_its_own_degrees():
+    degrees = [
+        f"**{d}** A." for d in ("Critical Success", "Success", "Failure", "Critical Failure")
+    ]
+    html = _html("**Glare** Save.", *degrees, "**Gaze** Save.", *degrees)
+    assert html.count("Critical Failure") == 2
+
+
+def test_a_hazards_degrees_are_not_checked_here():
+    assert "Fine" in _html("**Pit** Save.", "**Success** Fine.", "**Success** Bad.", kind="HAZARD")
+
+
 @pytest.mark.parametrize(
     "printed, aon, rule",
     [
@@ -142,3 +197,14 @@ def test_other_ability_names_pass():
     names = ["Stage Fright", "Special", "Effective Bite", "Rangefinder"]
     assert not any(CREATURE_ABILITY_LABEL.fullmatch(n) for n in names)
     label_name_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
+
+
+def test_finish_creature_checks_the_names(monkeypatch):
+    # every other call in _finish_creature is stubbed: no site or store needed
+    for name in creatures._finish_creature.__code__.co_names:
+        if name != "label_name_pass" and callable(getattr(creatures, name, None)):
+            monkeypatch.setattr(creatures, name, lambda *a, **k: None)
+    options = type("Options", (), {"skip_schema": True})()
+    struct = {"name": "Beast", "abilities": [{"subtype": "ability", "name": "Success"}]}
+    with pytest.raises(AssertionError, match="named after a label"):
+        creatures._finish_creature(struct, options)

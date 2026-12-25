@@ -249,6 +249,15 @@ _PRINTED_SHAPES = [
         r"\*\*(?:Saving throw|Maximum duration)\*\*",
         lambda m: m[0].title(),
     ),
+    # Watery Void's fourth degree is misprinted "Critical Success" (Deep One
+    # Elder, PZO12009 printed 89). Tied to its text: elsewhere a second
+    # "Critical Success" can open a second set of degrees.
+    (
+        "watery-void-critical-failure",
+        r"\*\*Critical Success\*\*(?= The creature takes double damage, is knocked prone, "
+        r"and takes a [–-]10-foot circumstance penalty)",
+        "**Critical Failure**",
+    ),
     # "**Weakness** silver 5" -> "**Weaknesses** silver 5" (Auldegrund Grimcarver, PZOPF1002)
     ("weakness-singular", r"^\*\*Weakness\*\* ", "**Weaknesses** "),
     # "**Resistance** all damage 10" -> "**Resistances** all damage 10" (Talamira, PZO90148)
@@ -407,6 +416,21 @@ def join_wrapped(lines):
     return out
 
 
+_DEGREE = re.compile(r"\*\*((?:Critical )?(?:Success|Failure))\*\*")
+
+
+def _assert_degrees_once(lines):
+    """Fail when an ability prints a degree twice: the parser would keep only the
+    last (PFSRD2-Parser-6w9e). Its bullets and table rows are part of it."""
+    seen = set()
+    for line in lines:
+        if re.match(r"\*\*|---$", line):
+            seen = set()
+        for degree in _DEGREE.findall(line):
+            assert degree not in seen, f"{degree!r} is printed twice in one ability: {line[:60]!r}"
+            seen.add(degree)
+
+
 def statblock_html(
     block,
     source,
@@ -457,6 +481,8 @@ def statblock_html(
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     rest = _section_rules(rest, counts)
+    if not hazard:
+        _assert_degrees_once(rest)
     for line in rest:
         if line == "---":
             if out[-1].endswith("<br>"):
