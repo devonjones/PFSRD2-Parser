@@ -24,5 +24,6 @@ else
 fi
 
 "$BIN_DIR/copy_schema.sh" item_group || exit
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" weapon_groups || exit
 # dependents embed this table: reload it on every run, seeded ones too (vgzm)
 "$BIN_DIR/pf2_weapon_group_load" -o "$PF2_DATA_DIR"

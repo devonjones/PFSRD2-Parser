@@ -6,6 +6,7 @@ import sys
 
 from sh import find
 
+from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import create_db, get_db_path
 from pfsrd2.sql.actions import check_action_pairs, insert_action, truncate_actions
 
@@ -19,7 +20,7 @@ def load_actions(conn, options):
     truncate_actions(curs)
     for f in files:
         with open(f) as fp:
-            data = json.load(fp)
+            data = json.load(fp, object_hook=drop_entry_id)
             print(data["name"])
             insert_action(curs, data)
     check_action_pairs(curs)

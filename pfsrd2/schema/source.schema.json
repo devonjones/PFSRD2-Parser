@@ -99,6 +99,10 @@
     "game-id": {
       "type": "string"
     },
+    "entry-id": {
+      "type": "string",
+      "format": "uuid"
+    },
     "game-obj": {
       "enum": [
         "Sources"

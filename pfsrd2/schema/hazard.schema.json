@@ -1583,6 +1583,10 @@
         "game-id": {
           "type": "string"
         },
+        "entry-id": {
+          "type": "string",
+          "format": "uuid"
+        },
         "game-obj": {
           "enum": [
             "Traits"
@@ -1673,6 +1677,10 @@
         },
         "game-id": {
           "type": "string"
+        },
+        "entry-id": {
+          "type": "string",
+          "format": "uuid"
         },
         "game-obj": {
           "enum": [
@@ -1778,6 +1786,10 @@
     },
     "game-id": {
       "type": "string"
+    },
+    "entry-id": {
+      "type": "string",
+      "format": "uuid"
     },
     "game-obj": {
       "enum": [

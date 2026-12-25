@@ -4,6 +4,7 @@ import os
 import json
 from sh import find
 import argparse
+from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import get_db_path, create_db
 from pfsrd2.sql.traits import (
     insert_trait,
@@ -32,7 +33,7 @@ def load_traits(conn, options):
     create_link_cache_table(curs)
     for f in files:
         with open(f) as fp:
-            data = json.load(fp)
+            data = json.load(fp, object_hook=drop_entry_id)
             print(data["name"])
             trait_id = insert_trait(curs, data)
             # Insert into link_cache if alternate_link exists

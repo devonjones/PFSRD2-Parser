@@ -4,6 +4,7 @@ import os
 import json
 from sh import find
 import argparse
+from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import get_db_path, create_db
 from pfsrd2.sql.monster_abilities import insert_monster_ability, truncate_monster_abilities
 
@@ -17,7 +18,7 @@ def load_monster_abilities(conn, options):
     truncate_monster_abilities(curs)
     for f in files:
         with open(f) as fp:
-            data = json.load(fp)
+            data = json.load(fp, object_hook=drop_entry_id)
             print(data["name"])
             insert_monster_ability(curs, data)
     conn.commit()

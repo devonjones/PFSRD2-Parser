@@ -65,4 +65,5 @@ else
 	done
 fi
 
-"$BIN_DIR/copy_schema.sh" equipment
+"$BIN_DIR/copy_schema.sh" equipment || exit
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" "$ERROR_SUFFIX"

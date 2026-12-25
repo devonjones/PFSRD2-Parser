@@ -24,3 +24,5 @@ else
 		fi
 	done
 fi
+
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" feats
