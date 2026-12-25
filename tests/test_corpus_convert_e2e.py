@@ -481,10 +481,6 @@ def test_a_remastered_printing_of_a_legacy_aon_book_that_prints_no_license_fails
         convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
 
 
-# Layer mode (docs/source-layers.md section 4): the corpus layer gets every
-# block, the AoN-twinned ones included, so reconcile has both sides to compare.
-
-
 def test_layer_mode_writes_a_block_already_in_pfsrd2_data(tmp_path, monkeypatch):
     # Bestiary's Wolf on its own page 334: AoN's game-id from the header
     (failures, counts, review), out = _convert(tmp_path, monkeypatch, "WOLF", page=334, layer=True)
@@ -518,3 +514,34 @@ def test_layer_mode_writes_an_aliased_block_and_keeps_its_row(tmp_path, monkeypa
     failures, _, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out), layer=True)
     assert failures == [] and [p.name for p in out.iterdir()] == ["mire_lurker.json"]
     assert [cc.review_kind(r["reason"]) for r in review] == ["aliased"]
+
+
+_WOLF_REFS = {
+    "in-book": "WOLF CREATURE 1\nPage 334",
+    "cited": "OLD FANG CREATURE 1\nWolf (*Pathfinder Bestiary* 334)",
+}
+
+
+@pytest.mark.parametrize("ref", sorted(_WOLF_REFS))
+def test_layer_mode_resolves_a_reference_to_the_aon_record_not_its_twin(tmp_path, monkeypatch, ref):
+    # Bestiary's Wolf has Perception +7; the book's twin and its reference print +6
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=335, page=334, hp=20).replace("FEN SKULKER", "WOLF")
+    md += "<!-- page pdf=341 printed=340 -->\n```statblock\n" + _WOLF_REFS[ref]
+    md += "\n**Initiative** Perception +6\n```\n"
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    rows = {}
+    for layer in (False, True):
+        out = tmp_path / f"json-{layer}"
+        failures, _, rows[layer] = convert_book(
+            "PZO99999", str(corpus), _DATA, str(out), layer=layer
+        )
+        assert failures == []
+    assert rows[True] == rows[False]
+    assert any("Perception" in r["reason"] for r in rows[True])

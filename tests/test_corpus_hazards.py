@@ -610,3 +610,22 @@ def test_a_remastered_printing_of_a_legacy_aon_book_licenses_its_hazards_orc(tmp
     struct = json.loads(path.read_text())
     assert struct["sources"][0]["name"] == "Dark Archive"
     assert struct["license"]["license"] == "Open RPG Creative license"
+
+
+@_needs_data
+def test_layer_mode_gives_a_twinned_hazards_reference_the_rows_dash_o_does(tmp_path, monkeypatch):
+    # Bestiary's Web Lurker Noose (page 325) and an in-book "Page 325" reference to it
+    full = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "WEB LURKER NOOSE HAZARD 2")
+    md = f"<!-- page pdf=326 printed=325 -->\n{full}\n<!-- page pdf=331 printed=330 -->\n"
+    md += _ref("WEB LURKER NOOSE HAZARD 2", "Page 325")
+    corpus = _corpus(tmp_path, monkeypatch, md, "PZO99999")
+    rows = {}
+    for layer in (False, True):
+        out = tmp_path / f"json-{layer}"
+        failures, _, review = convert_book(
+            "PZO99999", str(corpus), _DATA, str(out), "HAZARD", layer=layer
+        )
+        assert failures == []
+        rows[layer] = review
+    assert rows[True] == rows[False]
+    assert [p.name for p in (tmp_path / "json-True").iterdir()] == ["web_lurker_noose.json"]

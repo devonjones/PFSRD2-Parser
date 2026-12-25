@@ -727,13 +727,14 @@ def _aliased_row(code, page, probe, aliased):
     return _review(code, page, probe["name"], "full", reason, target)
 
 
-def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", layer=False):
+def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=False):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
     layer: out_dir is the corpus source layer and data_dir the AoN layer
-    (docs/source-layers.md section 4), so every block is written, AoN-twinned
-    ones included, for reconcile to compare. Aliased and same-name-and-level
-    blocks still get their review rows.
+    (the superrepo's docs/source-layers.md section 4), so AoN-twinned blocks
+    (full-present, aliased, same name and level) are written too, for
+    reconcile to compare. Their review rows are what -o gives: the AoN record
+    is what in-book references resolve to, so a twin is not added to them.
 
     Returns ([(name, error)], Counter of printed-form rewrites, ledger rules
     and block classes, [review rows]).
@@ -796,13 +797,13 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", layer=Fal
                 )
                 continue
             suffix = f" ({label})" if label else ""
-            # from the header alone: an AoN record wins, so its corpus
-            # copy is not parsed here (field differences are pfsrd2-5wt's)
+            # from the header alone: an AoN record wins, so outside layer
+            # mode its corpus copy is not parsed (field differences are pfsrd2-5wt's)
             probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )
-            twinned = True  # has an AoN record: only layer mode writes it
+            twinned = True
             if probe["game-id"] in ids or key in present:
                 counts["full-present"] += 1
             elif row := _aliased_row(code, page, probe, aliased):
@@ -846,13 +847,20 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", layer=Fal
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
             if slug in written:
                 _record_repeat(
-                    written[slug], stats, struct["name"], name, page, failures, book_recs
+                    written[slug],
+                    stats,
+                    struct["name"],
+                    name,
+                    page,
+                    failures,
+                    [] if twinned else book_recs,
                 )
                 continue
             written[slug] = stats, struct
-            counts["full"] += 1
-            book_recs.append(struct)
-            based.append((page, struct, base))
+            if not twinned:
+                counts["full"] += 1
+                book_recs.append(struct)
+                based.append((page, struct, base))
             match = not twinned and existing_match(struct, index, spec.level)
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
