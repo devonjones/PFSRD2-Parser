@@ -247,13 +247,16 @@ def lost_values(aon, record, rows, not_carried):
     or (links) reported as not carried. Returns what is in none of them."""
     a_leaves, a_links = _leaves_and_links(aon, [], [])
     r_leaves, r_links = _leaves_and_links(record, [], [])
-    in_rows = {repr(v) for r in rows for v in _leaves_and_links(r["aon"], [], [])[0]}
+    texts = [r["aon"] for r in rows if not r["path"].endswith("links")]  # links rows hold pairs
+    in_rows = collections.Counter(repr(v) for t in texts for v in _leaves_and_links(t, [], [])[0])
     kept = collections.Counter(map(repr, r_leaves))
     lost = []
     for v in a_leaves:
-        if kept[repr(v)]:
-            kept[repr(v)] -= 1
-        elif repr(v) not in in_rows:
+        for pool in (kept, in_rows):
+            if pool[repr(v)]:
+                pool[repr(v)] -= 1
+                break
+        else:
             lost.append(v)
     kept_links = collections.Counter(map(repr, r_links))
     told = collections.Counter(repr(normalise(n)) for n in not_carried)
@@ -284,6 +287,67 @@ def test_no_aon_value_is_lost_without_a_report_row():
     record, rows, _, problems, dropped = reconcile_pair(aon, corpus)
     assert problems == []
     assert lost_values(aon, record, rows, [link for _, link in dropped]) == []
+
+
+def _errata_pair(a_err, c_err):
+    src = {"name": "Feybound", "type": "source", "page": 3}
+    a, c = dict(src), dict(src)
+    if a_err:
+        a["errata"] = a_err
+    if c_err:
+        c["errata"] = c_err
+    return _pair(sources=([a], [c]))
+
+
+def test_a_link_object_dropped_by_a_ruling_is_reported():
+    aon, corpus = _errata_pair(_link("2.0", 216, "Sources"), None)
+    path = "sources[Feybound].errata"
+    rul = _ruling(path, {"name": "2.0", "type": "link"}, None, "corpus")
+    record, rows, _, problems, dropped = reconcile_pair(aon, corpus, rulings=rul)
+    assert problems == [] and rows[0]["ruling"] == "r1"
+    assert "errata" not in record["sources"][0]
+    assert dropped == [(path, ["2.0", ["Sources", 216]])]
+    assert lost_values(aon, record, rows, [link for _, link in dropped]) == []
+
+
+def test_differing_link_objects_are_compared_whole_not_merged():
+    aon, corpus = _errata_pair(_link("2.0", 216, "Sources"), _link("2.1", 217, "Sources"))
+    record, rows, _, _, dropped = reconcile_pair(aon, corpus)
+    assert [r["path"] for r in rows] == ["sources[Feybound].errata"]
+    assert record["sources"][0]["errata"] == _link("2.1", 217, "Sources")
+    assert dropped == [("sources[Feybound].errata", ["2.0", ["Sources", 216]])]
+
+
+def test_a_non_link_object_in_a_corpus_won_value_reports_no_link():
+    aon = [{"level": 1, "text": "fear", "held": {"name": "n1", "type": "source"}}]
+    corpus = [{"level": 1, "text": "fear!"}]
+    _, rows, _, dropped = _run(*_pair(effects=(aon, corpus)))
+    assert rows["effects"]["chosen"] == "corpus" and dropped == []
+
+
+def test_a_link_against_a_plain_object_is_compared_whole():
+    aon, corpus = _errata_pair(_link("2.0", 216, "Sources"), {"name": "2.1"})
+    record, rows, _, _, dropped = reconcile_pair(aon, corpus)
+    assert [r["path"] for r in rows] == ["sources[Feybound].errata"]
+    assert record["sources"][0]["errata"] == {"name": "2.1"}
+    assert dropped == [("sources[Feybound].errata", ["2.0", ["Sources", 216]])]
+
+
+def test_a_not_carried_link_keeps_aon_s_spelling():
+    aon = {"name": "G", "text": "AoN", "links": [_link("Nymph\u2019s Gaze", 9)]}
+    _, _, _, dropped = _links_run(aon, {"name": "G", "text": "print", "links": []})
+    assert dropped == [("ability.links", ["Nymph\u2019s Gaze", ["Conditions", 9]])]
+
+
+def test_one_row_value_excuses_only_one_lost_copy():
+    aon = {"a": "x", "b": "x"}
+    assert lost_values(aon, {}, [{"path": "a", "aon": "x"}], []) == ["x"]
+
+
+def test_a_links_row_does_not_excuse_a_lost_leaf():
+    aon = {"obj": "Conditions"}
+    row = {"path": "ability.links", "aon": [["slowed", ["Conditions", 92]]]}
+    assert lost_values(aon, {}, [row], []) == ["Conditions"]
 
 
 def test_the_invariant_catches_a_silent_loss():
@@ -1469,6 +1533,17 @@ def test_two_corpus_records_pairing_with_one_aon_record_is_a_problem(layers, tmp
     report, _ = _reconcile(layers, tmp_path / "out", aliases=[alias])
     [(gid, why)] = report["problems"]
     assert gid == creature["game-id"] and why.startswith("two corpus records pair with it")
+
+
+def test_two_corpus_only_records_joined_by_an_alias_are_a_problem(layers, tmp_path):
+    _, corpus, _ = layers
+    lone = json.loads((corpus / "monsters/one/print_only.json").read_text())
+    other = dict(lone, **{"game-id": "e" * 32})
+    _layer(corpus, {"monsters/two/print_only.json": other})
+    alias = {"alias": "e" * 32, "game-id": lone["game-id"]}  # an id AoN doesn't have
+    report, _ = _reconcile(layers, tmp_path / "out", aliases=[alias])
+    [(gid, why)] = report["problems"]
+    assert gid == lone["game-id"] and why.startswith("two corpus records pair with it")
 
 
 _HP = "stat_block.defense.hitpoints[#1].hp"

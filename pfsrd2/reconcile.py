@@ -174,16 +174,20 @@ def _link_pairs(links):
     return [[link.get("name"), [link.get("game-obj"), link.get("aonid")]] for link in links]
 
 
+def _is_link(value):
+    return isinstance(value, dict) and value.get("type") == "link"
+
+
 def _links_within(value):
     """Every link pair anywhere inside value, in document order: each
     holder's links list, then each link object it holds (a skill's link,
-    a source's link and errata)."""
-    found = []
+    a source's link and errata), value itself included."""
+    found = _link_pairs([value]) if _is_link(value) else []
 
     def collect(s, _):
         found.extend(_link_pairs(s.get("links") if isinstance(s.get("links"), list) else []))
         for v in s.values():
-            if isinstance(v, dict) and v.get("type") == "link":
+            if _is_link(v):
                 found.extend(_link_pairs([v]))
 
     walk(value, lambda s: isinstance(s, dict), collect)
@@ -251,6 +255,8 @@ class _Pair:
         return corpus
 
     def value(self, aon, corpus, path):
+        if _is_link(aon) or _is_link(corpus):  # a link's name and target go together
+            return self.leaf(aon, corpus, path)
         if isinstance(aon, dict) and isinstance(corpus, dict):
             return self.holder(aon, corpus, path)
         key_of = _keyer(path, aon, corpus)
@@ -351,8 +357,8 @@ class _Pair:
         return published if corpus is not None or published else None
 
     def _not_carried(self, path, aon_pairs, kept):
-        """Report each AoN link pair kept doesn't match once normalised,
-        counting repeats. Consumes kept: callers pass a list built for the call."""
+        """Report each AoN link pair the published side's pairs (kept) don't
+        match once normalised, counting repeats."""
         kept = [normalise(pair) for pair in kept]
         for pair in aon_pairs:
             if normalise(pair) in kept:
@@ -556,13 +562,13 @@ def reconcile_layers(aon_dir, corpus_dir, out_dir, *, errata, ledger, aliases):
 
     paired = _by_aon_id(corpus, alias, problems)
     for gid in sorted(set(aon) | set(paired)):
+        if len(paired.get(gid, ())) > 1:  # game-ids are unique, paired or not
+            problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
         if gid not in aon or gid not in paired:
             root, rels = (corpus_dir, paired[gid]) if gid not in aon else (aon_dir, aon[gid])
             for rel in rels:
                 put(rel, src=os.path.join(root, rel))
             continue
-        if len(paired[gid]) > 1:
-            problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
         aon_paths = [os.path.join(aon_dir, rel) for rel in aon[gid]]
         record, r, u, p, d = _reconcile_one(
             gid, aon_paths, os.path.join(corpus_dir, paired[gid][0]), errata, rulings
