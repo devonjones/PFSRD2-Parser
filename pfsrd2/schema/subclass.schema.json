@@ -930,7 +930,10 @@
                       "SiegeWeapons"
                     ]
                   }
-                }
+                },
+                "required": [
+                  "game-obj"
+                ]
               },
               "minItems": 1
             }

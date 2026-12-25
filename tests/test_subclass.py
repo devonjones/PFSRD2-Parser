@@ -346,7 +346,8 @@ def test_a_siege_weapon_with_an_unexpected_part_fails(run, old, new, error):
 @pytest.mark.parametrize(
     "mortar, error",
     [
-        (_MORTAR.replace("Item 1", "Item 1, heavy"), "Not a name"),
+        (_MORTAR.replace("</a>", "</a> (heavy)"), "Not a siege weapon"),
+        (_MORTAR.replace("Item 1", "1st"), "Not a siege weapon"),
         (_MORTAR.replace("h3", "h2"), "headings under it"),
     ],
 )
@@ -355,15 +356,24 @@ def test_a_siege_weapon_with_an_unexpected_heading_fails(run, mortar, error):
         run(f'You build.{mortar}{_BLOCK}{_MODIFICATIONS}<h3 class="title">More</h3>Five.')
 
 
-@pytest.mark.parametrize("change", [{"links": []}, {"game-obj": "Feats"}])
-def test_only_a_link_to_a_siege_weapon_can_stand_without_text(run, change):
+@pytest.mark.parametrize(
+    "links",
+    [
+        [],
+        [{"type": "link", "name": "Lore", "alt": "Lore", "game-obj": "Feats", "aonid": 4}],
+        [{"type": "link", "name": "Lore", "alt": "Lore", "href": "https://example.com"}],
+    ],
+)
+def test_only_a_link_to_a_siege_weapon_can_stand_without_text(run, links):
     record = run(f"You build.{_MORTAR}{_BLOCK}{_MODIFICATIONS}")
     schema = json.loads((_ROOT / "pfsrd2/schema/subclass.schema.json").read_text())
     validate(record, schema)
     section = record["subclass"]["sections"][0]
-    (section if "links" in change else section["links"][0]).update(change)
+    section["links"] = links
     with pytest.raises(ValidationError):
         validate(record, schema)
+    section["text"] = "Lore"
+    validate(record, schema)
 
 
 def _curse(icon=_ICON, legacy="", body=""):
@@ -393,6 +403,7 @@ def test_a_curse_has_its_traits_source_and_stages(run, legacy):
     "curse, error",
     [
         (_curse(icon=_ICON.replace("Standard", "Limited"), body="You burn."), "Not the page's PFS"),
+        (_curse(icon=_ICON.replace("</a>", "The </a>"), body="You burn."), "Text in the link"),
         (_curse(legacy=f"Loose.{_LEGACY}", body="You burn."), "before Legacy Content"),
         (_curse(body=f"Loose.<br />{_SOURCE}You burn."), "text before the source"),
     ],
@@ -440,6 +451,8 @@ def test_only_an_element_can_have_no_text(run, monkeypatch, pair):
     monkeypatch.setitem(subclass.KINDS, "Muses", ("Bard", pair[1]))
     if pair[1] == "Element":
         assert "text" not in run('<h2 class="title">Blast</h2>1d6 fire')["subclass"]
+        with pytest.raises(ValidationError):
+            run("")
         return
     with pytest.raises(ValidationError):
         run('<h2 class="title">Blast</h2>1d6 fire')

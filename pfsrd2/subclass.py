@@ -136,7 +136,9 @@ def _heading_icon_filter(soup):
     for icon in soup.select('#main h2 img[alt^="PFS"]'):
         of_page = soup.select_one('#main h1.title img[alt^="PFS"]')
         assert of_page and of_page["alt"] == icon["alt"], f"Not the page's PFS status: {icon}"
-        icon.find_parent("a").decompose()
+        link = icon.find_parent("a")
+        assert not get_text(link).strip(), f"Text in the link of a PFS icon: {link}"
+        link.decompose()
 
 
 def _feature_filter(soup):
@@ -247,8 +249,8 @@ def _split_siege_weapon(heading):
     the HTML after its stat block. AoN prints the innovation's modifications there, which
     belong to the text before the block."""
     _, link = extract_link(BeautifulSoup(heading["name"], "html.parser").find("a"))
-    name = plain_text(heading["name"])
-    assert re.fullmatch(rf"{re.escape(link['name'])}\s*Item \d+", name), f"Not a name: {name}"
+    name, kind, _ = split_heading(heading["name"])
+    assert (name, kind) == (link["name"], "Item"), f"Not a siege weapon: {heading['name']}"
     assert not heading["sections"], f"{name} has headings under it: {heading['sections']}"
     bs = BeautifulSoup(heading["text"], "html.parser")
     block = bs.new_tag("div")
