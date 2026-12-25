@@ -72,6 +72,23 @@ def test_a_constant_rank_printed_outside_the_bold():
     ]
 
 
+@pytest.mark.parametrize(
+    "printed, expected",
+    [
+        ("**(2nd)**", (2, False, False)),  # Morrigna, PZO12003
+        ("**2nd**", (2, False, False)),
+        ("**Cantrips (2nd)**", (2, False, True)),
+        ("**Constant (2nd)**", (2, True, False)),
+    ],
+)
+def test_a_comma_printed_before_a_rank_ends_the_list(printed, expected):
+    lists = _lists(f"{_HEAD}**5th** *truespeech*, {printed} *fear*, *slow*")
+    assert lists == [
+        (5, False, False, [("truespeech", None)]),
+        (*expected, [("fear", None), ("slow", None)]),
+    ]
+
+
 def test_ranks_printed_without_bold():
     # PZOPFS0106 line 770
     line = f"{_HEAD}2nd *speak with animals* (at will); 1st *bane*; Cantrips (1st) *daze*"

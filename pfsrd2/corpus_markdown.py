@@ -354,6 +354,9 @@ _SPELL_FORMS = [
         lambda m: f"{m[1]} *{m[3]}* ({m[2]}{'; ' + m[5] if m[5] else ''})"
         + (", *" if m[4] == ", " else ""),
     ),
+    # "*truespeech*, **(2nd)** *speak with animals*" (Morrigna, PZO12003): a comma
+    # printed for the semicolon between ranks
+    ("spell-rank-comma", rf", (?=\*\*(?:\(?{_RANK}\)?|(?:Cantrips|Constant)[^*]*)\*\*)", "; "),
     # "**Constant** (6th) *true seeing*" (Zelekhut, PZO2104), "; 1st *bane*",
     # "; Cantrips (1st) *daze*" (PZOPFS0106): a rank printed outside the bold
     ("spell-rank-bold", rf"(?<=\*\*Constant\*\* )(\({_RANK}\)) (?=\*\w)", r"**\1** "),
