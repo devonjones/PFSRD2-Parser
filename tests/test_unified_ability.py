@@ -778,3 +778,50 @@ class TestSaveByReference:
             parse_ability_from_html("Weeps", fields)
         with pytest.raises(AssertionError, match="Broken DC"):
             parse_abilities_from_nodes(_make_nodes(f"<b>Weeps</b> {fields}"))
+
+
+class TestSeparatorAfterTheText:
+    """A ";" before a label parts two fields; it is not part of the text (e52z)."""
+
+    CURSE = "This curse affects only humanoids%s <b>Saving Throw</b> DC 15 Fortitude"
+
+    @pytest.mark.parametrize("end", [";", ".;", " ;"])
+    def test_html_path(self, end):
+        ability = parse_ability_from_html("Curse", self.CURSE % end)
+        assert ability["text"] == "This curse affects only humanoids" + "." * ("." in end)
+
+    def test_node_path_before_a_label(self):
+        nodes = _make_nodes("<b>Curse</b> " + self.CURSE % ";")
+        assert parse_abilities_from_nodes(nodes)[0]["text"] == "This curse affects only humanoids"
+
+    def test_node_path_before_the_next_entry(self):
+        first, last = parse_abilities_from_nodes(
+            _make_nodes("<b>Opera</b> 5 gp; <b>Music</b> 5 cp;")
+        )
+        assert first["text"] == "5 gp"
+        assert last["text"] == "5 cp;"
+
+    def test_a_stage_or_a_degree_counts_as_a_label(self):
+        for label in ("Stage 1", "Success"):
+            ability = parse_ability_from_html("Rot", f"Undead are immune; <b>{label}</b> fine")
+            assert ability["text"] == "Undead are immune"
+
+    def test_nothing_but_the_separator_leaves_no_text(self):
+        ability = parse_ability_from_html("Leap", "; <b>Trigger</b> A foe moves")
+        assert "text" not in ability
+
+    def test_one_that_ends_the_page_stays(self):
+        ability = parse_ability_from_html("Swallow Whole", "Large, 2d10+9 bludgeoning, Rupture 30;")
+        assert ability["text"] == "Large, 2d10+9 bludgeoning, Rupture 30;"
+
+    def test_one_inside_the_text_stays(self):
+        ability = parse_ability_from_html("Leap", "It leaps; it lands. <b>Trigger</b> A foe moves")
+        assert ability["text"] == "It leaps; it lands."
+
+    @pytest.mark.parametrize("addons", [True, False])
+    def test_labels_the_creature_parser_takes_first(self, addons):
+        sections = [("Trigger", "A foe moves", None, None)] if addons else []
+        ability = creatures.process_interaction_ability(
+            {}, ("Buck", "It bucks;", None, None), sections
+        )
+        assert ability["text"] == ("It bucks" if addons else "It bucks;")
