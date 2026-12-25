@@ -496,7 +496,8 @@ def test_layer_mode_writes_a_same_name_and_level_block_and_keeps_its_row(tmp_pat
     assert row["reason"] == "same name and level"
 
 
-def test_layer_mode_writes_an_aliased_block_and_keeps_its_row(tmp_path, monkeypatch):
+def _aliased_run(tmp_path, monkeypatch, target, md=""):
+    """Convert _MD (+ md) in layer mode with Mire Lurker's corpus id aliased to target."""
     import pfsrd2.corpus_creatures as cc
     from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -504,16 +505,56 @@ def test_layer_mode_writes_an_aliased_block_and_keeps_its_row(tmp_path, monkeypa
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
-    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD + md)
     cc.convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "first"))
     corpus_id = json.loads((tmp_path / "first" / "mire_lurker.json").read_text())["game-id"]
     monkeypatch.setattr(
-        cc, "load_game_id_aliases", lambda _path: [{"alias": corpus_id, "game-id": "f" * 32}]
+        cc, "load_game_id_aliases", lambda _path: [{"alias": corpus_id, "game-id": target}]
     )
     out = tmp_path / "json"
-    failures, _, review = cc.convert_book("PZO99999", str(corpus), _DATA, str(out), layer=True)
-    assert failures == [] and [p.name for p in out.iterdir()] == ["mire_lurker.json"]
-    assert [cc.review_kind(r["reason"]) for r in review] == ["aliased"]
+    out.mkdir()
+    return cc.convert_book("PZO99999", str(corpus), _DATA, str(out), layer=True), out
+
+
+def _aon_id(path):
+    return json.loads(open(os.path.join(_DATA, path)).read())["game-id"]
+
+
+def test_layer_mode_writes_an_aliased_block_as_its_aon_record_and_keeps_its_row(
+    tmp_path, monkeypatch
+):
+    from pfsrd2.corpus_creatures import review_kind
+
+    target = _aon_id("monsters/monster_core/wolf.json")
+    (failures, _, review), out = _aliased_run(tmp_path, monkeypatch, target)
+    assert failures == [] and [p.name for p in out.iterdir()] == ["wolf.json"]
+    assert [review_kind(r["reason"]) for r in review] == ["aliased"]
+
+
+def test_layer_mode_fails_an_alias_to_a_record_the_aon_layer_lacks(tmp_path, monkeypatch):
+    (failures, _, _), out = _aliased_run(tmp_path, monkeypatch, "f" * 32)
+    [(_, err)] = failures
+    assert err == f"aliased to {'f' * 32}, not in the AoN layer"
+    assert list(out.iterdir()) == []
+
+
+def test_layer_mode_fails_two_aon_records_on_one_file_name(tmp_path, monkeypatch):
+    # Monster Core's Wolf, by alias, and Bestiary's, on its own page: both wolf.json
+    target = _aon_id("monsters/monster_core/wolf.json")
+    (failures, _, _), out = _aliased_run(tmp_path, monkeypatch, target, _wolf(334))
+    [(_, err)] = failures
+    assert err.startswith("wolf.json: twin of ")
+    assert json.loads((out / "wolf.json").read_text())["name"] == "Mire Lurker"  # the first stands
+
+
+def test_a_reprint_loaded_twice_gets_no_aonid_suffix():
+    import collections
+
+    from pfsrd2.corpus_creatures import _twin_file
+
+    wolf = {"name": "Wolf", "aonid": 1, "game-id": "a"}
+    assert _twin_file(wolf, collections.Counter({"wolf": 1})) == "wolf"
+    assert _twin_file(wolf, collections.Counter({"wolf": 2})) == "wolf_1"
 
 
 _WOLF_REFS = {
@@ -603,3 +644,21 @@ def test_layer_mode_fails_a_twin_printed_twice_unalike(tmp_path, monkeypatch):
     assert failures[False] == []
     [(_, err)] = failures[True]
     assert "printed twice with different stat blocks" in err
+
+
+def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
+    # Bestiary 2's Cornugon (p76) is loaded twice, also from Pathfinder #149's folder
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99995").mkdir(parents=True)
+    tsv = _TSV + "PZO99995\tlegacy\tFirst printing\tx\tx\tx\tx\tbestiary_2\tlegacy\tx\tyes\tx\n"
+    (corpus / "printings.tsv").write_text(tsv)
+    md = _SMALL.format(pdf=77, page=76, hp=20).replace("FEN SKULKER", "CORNUGON")
+    (corpus / "PZO99995" / "PZO99995.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, _ = convert_book("PZO99995", str(corpus), _DATA, str(out), layer=True)
+    assert failures == [] and counts["full-present"] == 1
+    assert [p.name for p in out.iterdir()] == ["cornugon.json"]

@@ -728,8 +728,10 @@ def _aliased_row(code, page, probe, aliased):
 
 
 def _twin_file(rec, book_slugs):
-    """AoN's file name for its record: the name, plus the aonid where the book
-    has two records of that name (summoning_rune_372, summoning_rune_373)."""
+    """A twin's file name in the corpus layer: its AoN record's name, plus the
+    aonid where AoN has two records of that name in the book
+    (summoning_rune_372, summoning_rune_373). Reconcile pairs by game-id, so
+    the name need only be unique, not AoN's own."""
     slug = _slug(rec["name"])
     return f"{slug}_{rec['aonid']}" if book_slugs[slug] > 1 else slug
 
@@ -770,9 +772,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
         _page_key(rec["sources"][0]["name"], rec["sources"][0].get("page"), rec["name"]): rec
         for rec in index.all
     }
-    book_slugs = collections.Counter(
-        _slug(rec["name"]) for rec in index.all if rec["sources"][0]["name"] == meta["source"]
-    )
+    # one count per record: a reprint can be loaded more than once
+    in_book = {r["game-id"]: r for r in index.all if r["sources"][0]["name"] == meta["source"]}
+    book_slugs = collections.Counter(_slug(rec["name"]) for rec in in_book.values())
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -782,7 +784,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     review, book_recs = [], []
-    written, twins, twin_files, failures = {}, {}, set(), []
+    written, twins, twin_files, failures = {}, {}, {}, []
     options = SimpleNamespace(
         stdout=False,
         dryrun=True,
@@ -822,7 +824,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 counts["full-present"] += 1
             elif row := _aliased_row(code, page, probe, aliased):
                 review.append(row)
-                twin = by_id.get(row["base"], probe)
+                twin = by_id.get(row["base"])
+                if twin is None:
+                    if layer:
+                        failures.append((name, f"aliased to {row['base']}, not in the AoN layer"))
+                    continue
             twinned = twin is not None
             if twinned and not layer:
                 continue
@@ -883,7 +889,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                     continue
             if twinned:
                 slug = _twin_file(twin, book_slugs)
-                twin_files.add(slug)
+                held = twin_files.setdefault(slug, twin["game-id"])
+                if held != twin["game-id"]:
+                    failures.append((name, f"{slug}.json: twin of {held} and {twin['game-id']}"))
+                    continue
             elif slug in twin_files:
                 continue
             os.makedirs(out_dir, exist_ok=True)
