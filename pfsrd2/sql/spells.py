@@ -2,6 +2,8 @@ import glob
 import json
 import os
 
+from pfsrd2.entry_ids import drop_entry_id
+
 
 def create_spells_table(curs):
     # Only what an edition pass on spell links needs (PFSRD2-Parser-dzgy).
@@ -82,4 +84,4 @@ def read_spell_files(data_dir):
     assert os.path.isdir(path), f"JSON Directory doesn't exist: {path}"
     for f in sorted(glob.glob(os.path.join(path, "**", "*.json"), recursive=True)):
         with open(f) as fp:
-            yield json.load(fp)
+            yield json.load(fp, object_hook=drop_entry_id)

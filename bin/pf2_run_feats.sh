@@ -4,7 +4,7 @@ source "$BIN_DIR/dir.conf"
 
 rm -f "$BIN_DIR/errors.pf2.feat.log"
 
-"$BIN_DIR/copy_schema.sh" feat
+"$BIN_DIR/copy_schema.sh" feat || exit
 
 if test -f "$BIN_DIR/errors.pf2.feat"; then
 	cat "$BIN_DIR/errors.pf2.feat" | while read i
@@ -24,3 +24,5 @@ else
 		fi
 	done
 fi
+
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" feats

@@ -4,7 +4,7 @@ source "$BIN_DIR/dir.conf"
 
 rm -f "$BIN_DIR/errors.pf2.hazard.log"
 
-"$BIN_DIR/copy_schema.sh" hazard
+"$BIN_DIR/copy_schema.sh" hazard || exit
 
 if test -f "$BIN_DIR/errors.pf2.hazard"; then
 	cat "$BIN_DIR/errors.pf2.hazard" | while read i
@@ -32,3 +32,5 @@ else
 		fi
 	done
 fi
+
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" hazards weatherhazards

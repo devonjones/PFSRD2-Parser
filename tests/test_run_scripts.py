@@ -37,7 +37,7 @@ CHECKS = {
 }
 
 
-def _run(tmp_path, script, seeded=True, **env):
+def _run(tmp_path, script, seeded=True, args=(), **env):
     """Run bin/<script> from a scratch dir whose $BIN_DIR commands are stubs."""
     shutil.copy(os.path.join(BIN, script), tmp_path)
     with open(os.path.join(BIN, script)) as fp:
@@ -60,7 +60,7 @@ def _run(tmp_path, script, seeded=True, **env):
     calls = tmp_path / "calls"
     calls.unlink(missing_ok=True)
     proc = subprocess.run(
-        ["bash", str(tmp_path / script)],
+        ["bash", str(tmp_path / script), *args],
         # HOME too: pf2_run_deps.sh deletes ~/.pfsrd2/pfsrd2.db
         env={**os.environ, "HOME": str(tmp_path), "CALLS": str(calls), **env},
         capture_output=True,
@@ -117,6 +117,75 @@ def test_a_failed_id_snapshot_stops_the_run(tmp_path, run):
     code, calls, _ = _run(tmp_path, f"pf2_run_{run}.sh", seeded=False, FAIL_ARG="--save")
     assert code != 0
     assert calls == ["pf2_check_game_ids"]
+
+
+STAMPS = {
+    "actions": "actions",
+    "afflictions curse": "curses",
+    "afflictions disease": "diseases",
+    "ancestries": "ancestries",
+    "armor_groups": "armor_groups",
+    "backgrounds": "backgrounds",
+    "classes": "classes",
+    "conditions": "conditions",
+    "creatures": "monsters",
+    "deities": "deities",
+    "deity_categories": "deity_categories",
+    "domains": "domains",
+    "equipment armor": "armor",
+    "equipment equipment": "equipment",
+    "equipment shield": "shields",
+    "equipment siege_weapon": "siege_weapons",
+    "equipment vehicle": "vehicles",
+    "equipment weapon": "weapons",
+    "feats": "feats",
+    "hazards": "hazards weatherhazards",
+    "heritages": "heritages",
+    "languages": "languages",
+    "monster_abilities": "monster_abilities",
+    "monster_families": "monster_families",
+    "monster_templates": "monster_templates",
+    "npcs": "npcs",
+    "planes": "planes",
+    "rituals": "rituals",
+    "skills": "skills",
+    "sources": "sources",
+    "spells": "spells",
+    "subclasses": "subclasses",
+    "traits": "traits",
+    "weapon_groups": "weapon_groups",
+}
+
+
+def test_every_run_script_is_listed_as_stamping():
+    runs = {f[len("pf2_run_") : -len(".sh")] for f in os.listdir(BIN) if f.startswith("pf2_run_")}
+    # deps only calls the others; the license has no game-id
+    assert {run.split()[0] for run in STAMPS} == runs - {"deps", "licenses"}
+
+
+def _run_type(tmp_path, run, **env):
+    """_run for a key of STAMPS, with the source pages that the afflictions script looks for."""
+    name, *args = run.split()
+    for folder in ("Curses", "Diseases"):
+        (tmp_path / "web" / folder).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "web" / folder / f"{folder}.aspx.ID_1").touch()
+    return _run(tmp_path, f"pf2_run_{name}.sh", args=args, **env)
+
+
+@pytest.mark.parametrize("run,types", STAMPS.items())
+def test_a_run_stamps_the_types_it_wrote(tmp_path, run, types):
+    # a parse drops the entry ids of the records it rewrites (PFSRD2-Parser-vm96)
+    code, steps, lines = _run_type(tmp_path, run)
+    assert code == 0
+    assert f"pf2_entry_ids --stamp {tmp_path} {types}" in lines
+    assert not any(step.endswith("_parse") for step in steps[steps.index("pf2_entry_ids") :])
+    assert _run_type(tmp_path, run, FAIL_pf2_entry_ids="1")[0] != 0
+
+
+@pytest.mark.parametrize("run", STAMPS)
+def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
+    code, steps, _ = _run_type(tmp_path, run, FAIL_copy_schema_sh="1")
+    assert code != 0 and "copy_schema.sh" in steps
 
 
 def test_deps_runs_every_store_loaded_type(tmp_path):

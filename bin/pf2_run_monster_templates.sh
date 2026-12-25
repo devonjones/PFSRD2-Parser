@@ -28,4 +28,5 @@ fi
 "$BIN_DIR/pf2_check_ability_pools" "$PF2_DATA_DIR/monster_templates"
 checked=$?
 "$BIN_DIR/copy_schema.sh" monster_template || exit
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" monster_templates || exit
 exit $checked

@@ -23,4 +23,5 @@ else
 	done
 fi
 
-"$BIN_DIR/copy_schema.sh" deity_category
+"$BIN_DIR/copy_schema.sh" deity_category || exit
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" deity_categories

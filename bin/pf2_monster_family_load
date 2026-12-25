@@ -7,6 +7,7 @@ import argparse
 
 from sh import find
 
+from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import get_db_path, create_db
 from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_id,
@@ -34,7 +35,7 @@ def load_monster_families(conn, options):
     create_link_cache_table(curs)
     for f in files:
         with open(f) as fp:
-            data = json.load(fp)
+            data = json.load(fp, object_hook=drop_entry_id)
             print(data["name"])
             family_id = insert_monster_family(curs, data)
             if data.get("alternate_link"):

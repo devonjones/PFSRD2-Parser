@@ -37,7 +37,7 @@ fi
 
 rm -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}.log"
 
-"$BIN_DIR/copy_schema.sh" affliction
+"$BIN_DIR/copy_schema.sh" affliction || exit
 
 if test -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}"; then
 	cat "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}" | while read i
@@ -64,3 +64,5 @@ else
 		fi
 	done
 fi
+
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" "$ERROR_SUFFIX"

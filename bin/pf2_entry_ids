@@ -1,0 +1,197 @@
+#!/usr/bin/env python
+"""Keep the entry ids of a pfsrd2-data checkout: entry_ids.json and its copies in the records.
+
+  pf2_entry_ids --stamp DATA_DIR [TYPE ...]
+      Write the map's ids into the records. Never adds a row; lists records
+      that have none. Does nothing where there is no entry_ids.json.
+  pf2_entry_ids --mint --expect-new N [--retire ID]... [--map-only] DATA_DIR
+      Update the map, then stamp every record. Run it once per data set, last.
+  pf2_entry_ids --check [--map-only] [--stamp-only REF] DATA_DIR
+      Fail unless the map and the records agree. Writes nothing.
+
+--map-only leaves the ids in the records alone (backfill step 2). --stamp-only
+also proves that each changed file is a record that had no entry ids at REF and
+has gained nothing else, and checks ids in the changed records only.
+"""
+import argparse
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+
+from pfsrd2 import entry_ids as ei
+
+UPSTREAM = "origin/main"
+GIT_TIMEOUT = 300  # seconds; a hung fetch would hold the lock
+
+
+def git(data_dir, *args, **kwargs):
+    return subprocess.run(
+        ["git", "-C", data_dir, *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        timeout=GIT_TIMEOUT,
+        **kwargs,
+    ).stdout
+
+
+def published_map(data_dir):
+    """The rows on origin/main after a fetch, [] before the first map is merged."""
+    top = git(data_dir, "rev-parse", "--show-toplevel", text=True).strip()
+    if os.path.realpath(top) != os.path.realpath(data_dir):
+        raise ei.EntryIdError(f"{data_dir} is not the top of a git checkout")
+    git(data_dir, "fetch", "--quiet", "origin")
+    if not git(data_dir, "ls-tree", "--name-only", UPSTREAM, ei.MAP_FILE):
+        return []
+    return ei.parse_map(git(data_dir, "show", f"{UPSTREAM}:{ei.MAP_FILE}", text=True))
+
+
+def lost_rows(rows, published):
+    here = {r["entry-id"] for r in rows}
+    return [
+        f"{r['entry-id']} ({r['type']} {r['name']}) is on {UPSTREAM} but not in this map"
+        for r in published
+        if r["entry-id"] not in here
+    ]
+
+
+def run_stamp(args):
+    rows = ei.read_map(args.data_dir)
+    if rows is None:
+        print(f"no {ei.MAP_FILE} in {args.data_dir}: no entry ids written")
+        return
+    records = ei.read_records(args.data_dir, args.types or ei.record_types(args.data_dir))
+    changed, missing = ei.stamp_all(records, rows)
+    ei.write_records(changed)
+    for line in ei.missing_problems(missing):
+        print(line)
+    print(f"stamped {len(changed)} of {len(records)} records, {len(missing)} ids missing")
+
+
+def summary(old, rows):
+    before = {r["entry-id"]: r for r in old}
+    pairs = [(before[r["entry-id"]], r) for r in rows if r["entry-id"] in before]
+    moved = sum(ei.key_of(was) != ei.key_of(now) for was, now in pairs)
+    merged, retired = (
+        sum(field in now and field not in was for was, now in pairs)
+        for field in ("merged_into", "retired")
+    )
+    return f"{len(rows) - len(old)} minted, {moved} moved, {merged} merged, {retired} retired"
+
+
+def run_mint(args):
+    published = published_map(args.data_dir)
+    if git(args.data_dir, "rev-list", "-1", UPSTREAM, "^HEAD"):
+        raise ei.EntryIdError(f"HEAD does not contain {UPSTREAM}: update the checkout first")
+    old = ei.read_map(args.data_dir) or []
+    ei.fail_on(lost_rows(old, published))
+    records = ei.read_records(args.data_dir, ei.record_types(args.data_dir))
+    moves = ei.read_aliases(args.data_dir)
+    rows = ei.update_map(old, ei.by_key(records), moves, args.retire, args.expect_new)
+    changed, missing = ei.stamp_all(records, rows)
+    ei.fail_on(ei.missing_problems(missing))
+    ei.write_map(args.data_dir, rows)
+    if not args.map_only:
+        ei.write_records(changed)
+    print(summary(old, rows))
+    print(f"{len(rows)} rows, {0 if args.map_only else len(changed)} records written")
+
+
+def changed_paths(data_dir, ref):
+    tracked = git(data_dir, "diff", "--no-renames", "--name-only", "-z", ref, text=True)
+    untracked = git(data_dir, "ls-files", "--others", "--exclude-standard", "-z", text=True)
+    return {p for p in (tracked + untracked).split("\0") if p}
+
+
+def stamp_only(data_dir, ref, records):
+    """(problems, changed records). Less its ids, a changed file must be `ref`'s byte for byte."""
+    paths = {os.path.relpath(r.path, data_dir): r for r in records}
+    changed = changed_paths(data_dir, ref)
+    problems = [f"{p} is changed but is not a record" for p in sorted(changed - set(paths))]
+    changed &= set(paths)
+    dirs = set(git(data_dir, "ls-tree", "-d", "--name-only", ref, text=True).split())
+    dirs &= {r.type for r in records}
+    tar = tarfile.open(fileobj=io.BytesIO(git(data_dir, "archive", ref, *sorted(dirs))))
+    base = {m.name: m for m in tar if m.name in changed}
+    for path in sorted(changed):
+        with open(paths[path].path) as fp:
+            text = fp.read()
+        bare = ei.dump(json.loads(text, object_hook=ei.drop_entry_id))
+        same = path in base and tar.extractfile(base[path]).read().decode() == bare
+        if not same or text != ei.dump(json.loads(text)):
+            problems.append(f"{path} differs from {ref} by more than new entry ids")
+    return problems, [paths[p] for p in sorted(changed)]
+
+
+def run_check(args):
+    rows = ei.read_map(args.data_dir)
+    if rows is None:
+        raise ei.EntryIdError(f"no {ei.MAP_FILE} in {args.data_dir}")
+    problems = lost_rows(rows, published_map(args.data_dir))
+    with open(os.path.join(args.data_dir, ei.MAP_FILE)) as fp:
+        if fp.read() != ei.dump_map(rows):
+            problems.append(f"{ei.MAP_FILE} is not one row per line, sorted by entry id")
+    records = ei.read_records(args.data_dir, ei.record_types(args.data_dir))
+    keys = ei.by_key(records)
+    problems += ei.alias_problems(ei.read_aliases(args.data_dir), keys)
+    problems += ei.coverage_problems(rows, keys)
+    to_match = [] if args.map_only else records
+    if args.stamp_only is not None:
+        more, to_match = stamp_only(args.data_dir, args.stamp_only, records)
+        problems += more
+    changed, missing = ei.stamp_all(records, rows)
+    problems += ei.missing_problems(missing)
+    stale = {r.path for r in changed}
+    problems += [f"{r.path}: an entry id differs from the map" for r in to_match if r.path in stale]
+    ei.fail_on(problems)
+    print(f"ok: {len(rows)} rows, {len(records)} records, ids compared in {len(to_match)}")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--stamp", dest="run", action="store_const", const=run_stamp)
+    mode.add_argument("--mint", dest="run", action="store_const", const=run_mint)
+    mode.add_argument("--check", dest="run", action="store_const", const=run_check)
+    parser.add_argument("--expect-new", type=int)
+    parser.add_argument("--retire", action="append", default=[], metavar="ID")
+    parser.add_argument("--map-only", action="store_true")
+    parser.add_argument("--stamp-only", metavar="REF")
+    parser.add_argument("data_dir")
+    parser.add_argument("types", nargs="*")
+    args = parser.parse_args()
+    for given, runs, name in (
+        (args.types, [run_stamp], "TYPE"),
+        (args.expect_new is not None, [run_mint], "--expect-new"),
+        (args.retire, [run_mint], "--retire"),
+        (args.map_only, [run_mint, run_check], "--map-only"),
+        (args.stamp_only is not None, [run_check], "--stamp-only"),
+    ):
+        if given and args.run not in runs:
+            parser.error(f"{name} does not go with this mode")
+    if args.run is run_mint and args.expect_new is None:
+        parser.error("--mint needs --expect-new")
+    return args
+
+
+def main():
+    args = parse_args()
+    try:
+        with ei.locked(args.data_dir):
+            args.run(args)
+    except ei.EntryIdError as e:
+        print("\n".join(e.problems), file=sys.stderr)
+        print(f"FAILED: {len(e.problems)} problem line(s), nothing written", file=sys.stderr)
+        return 1
+    except subprocess.SubprocessError as e:  # every git call comes before the first write
+        print(f"FAILED, nothing written: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
