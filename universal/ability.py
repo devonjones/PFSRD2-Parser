@@ -279,7 +279,7 @@ def parse_ability_from_html(
             bs = BeautifulSoup(text, "html.parser")
 
     # Extract bold fields (addons)
-    before_labels = set(ability)
+    page_end = next((s for s in reversed(list(bs.strings)) if s.strip()), None)
     extract_bold_fields(
         ability,
         bs,
@@ -294,7 +294,8 @@ def parse_ability_from_html(
     # Extract result blocks
     extract_result_blocks(ability, bs, break_on_any_bold=break_results_on_any_bold)
 
-    has_labels = set(ability) != before_labels
+    # The extractors take a label's value out of bs with it
+    text_ends_page = any(s is page_end for s in bs.strings)
 
     # Extract and unwrap links from all field values (addons, results, stages)
     # Must run BEFORE _normalize_structured_fields so saving_throw/damage
@@ -322,7 +323,7 @@ def parse_ability_from_html(
     # Extract structured aura fields (range, damage, DC)
     _handle_aura(ability)
 
-    if has_labels:
+    if not text_ends_page:
         drop_separator(ability)
 
     # No extract_degree_effects call here: extract_result_blocks wrote the

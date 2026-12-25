@@ -814,6 +814,21 @@ class TestSeparatorAfterTheText:
         ability = parse_ability_from_html("Swallow Whole", "Large, 2d10+9 bludgeoning, Rupture 30;")
         assert ability["text"] == "Large, 2d10+9 bludgeoning, Rupture 30;"
 
+    def test_traits_before_the_text_are_no_label(self):
+        ability = parse_ability_from_html(
+            "Swallow Whole", '(<a game-obj="Traits" aonid="15">attack</a>) Large, Rupture 30;'
+        )
+        assert ability["traits"]
+        assert ability["text"] == "Large, Rupture 30;"
+
+    def test_one_that_ends_the_page_after_a_label_stays(self):
+        html = "<b>Success</b> It lands<br/><br/>It leaps;"
+        assert parse_ability_from_html("Leap", html)["text"] == "It leaps;"
+
+    def test_a_label_whose_own_value_ends_in_one(self):
+        ability = parse_ability_from_html("Rot", "Undead are immune; <b>Stage 1</b> fine;")
+        assert ability["text"] == "Undead are immune"
+
     def test_one_inside_the_text_stays(self):
         ability = parse_ability_from_html("Leap", "It leaps; it lands. <b>Trigger</b> A foe moves")
         assert ability["text"] == "It leaps; it lands."
