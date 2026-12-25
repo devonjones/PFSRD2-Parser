@@ -394,7 +394,7 @@ _NEXT_RANK = re.compile(rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \
 # What a label can join: an ability, or a bullet or table row inside one. The
 # lines still have their printed forms here ("Language", "Range" for a Strike).
 _TAKES_A_LABEL = re.compile(
-    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
+    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immun(?:e|ity|ities)|Weakness(?:es)?|Resist(?:ances?)?"
     rf"|{_SPELLS_LABEL})\*\*)|- |\|"
 )
 

@@ -26,6 +26,7 @@ from universal.universal import (
     extract_link,
     extract_result_blocks,
     get_links,
+    test_key_is_value,
     walk,
 )
 from universal.utils import get_text, nodes_after, split_maintain_parens, trim_breaks
@@ -85,10 +86,10 @@ def stat_heading_pass(struct):
     "Weakness"): its spells or values are missing from their own field."""
 
     def _check(ability, _parent):
-        name = ability.get("name", "")
+        name = ability["name"]
         assert not _STAT_HEADING_RE.match(name), f"Ability named after a stat heading: {name}"
 
-    walk(struct, lambda o: isinstance(o, dict) and o.get("subtype") == "ability", _check)
+    walk(struct, test_key_is_value("subtype", "ability"), _check)
 
 
 # Addon fields that signal an affliction when combined with Stage N

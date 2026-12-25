@@ -83,10 +83,12 @@ def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
         "**Speed** 40 feet",
         "**Immunities** fire",
         "**Immunity** fire",
+        "**Immune** fire",
         "**Weaknesses** cold 5",
         "**Weakness** cold 5",
         "**Resistances** cold 5",
         "**Resistance** cold 5",
+        "**Resist** cold 5",
         "**Divine Innate Spells** DC 17; **1st** *fear*",
         "**Kereek’s Arcane Spontaneous Spells** DC 22; **1st** *fear*",
         "**Kereek's Arcane Spontaneous Spells** DC 22; **1st** *fear*",
@@ -147,6 +149,12 @@ def test_defenses_an_ability_grants_stay_in_it(label):
     above = "**Meld** [two-actions] It loses its fly Speed and gains **Immunities** healing;"
     line = f"**{label}** physical 3; and the following Strike."
     assert _joined(above, line) == [f"{above} {line}"]
+
+
+def test_only_a_defense_after_a_semicolon_joins_granted_immunities():
+    above = "**Meld** [two-actions] It gains **Immunities** healing"
+    assert len(_joined(f"{above};", "**Bite** It bites.")) == 2
+    assert len(_joined(above, "**Resistances** fire 5")) == 2
 
 
 def test_a_creatures_own_defenses_keep_their_line():
@@ -276,8 +284,16 @@ def _offensive(text):
     return process_offensive_action(section, None)["ability"]
 
 
-def test_a_defense_label_inside_an_ability_is_left_alone():
-    line = "**Curse** The target gains **Weakness** cold 5 and **Resistance** fire 5."
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**Curse** The target gains **Weakness** cold 5 and **Resistance** fire 5.",
+        "**Curse** The target gains **Immunity** fire and **Immune** cold.",
+        "**Champion Focus Spell** *lay on hands*",
+        "**Curse** It casts its **Champion Focus Spell** DC 20.",
+    ],
+)
+def test_a_label_out_of_its_place_is_left_alone(line):
     assert _printed_to_aon(line, collections.Counter()) == line
 
 
@@ -303,7 +319,11 @@ def test_joined_stages_are_the_afflictions():
     "name", ["Success", "Stage 2", "stage 2", "Maximum duration", "Requirements"]
 )
 def test_an_ability_named_after_a_label_fails(name):
-    struct = {"stat_block": {"abilities": [{"subtype": "ability", "name": name}]}}
+    struct = {
+        "stat_block": {
+            "abilities": [{"type": "stat_block_section", "subtype": "ability", "name": name}]
+        }
+    }
     with pytest.raises(AssertionError, match="named after a label"):
         label_name_pass(struct)
 
@@ -311,7 +331,13 @@ def test_an_ability_named_after_a_label_fails(name):
 def test_other_ability_names_pass():
     names = ["Stage Fright", "Stage 2 Toxin", "Special", "Effective Bite", "Rangefinder"]
     assert not any(is_ability_label(n) for n in names)
-    label_name_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
+    label_name_pass(
+        {
+            "abilities": [
+                {"type": "stat_block_section", "subtype": "ability", "name": n} for n in names
+            ]
+        }
+    )
 
 
 @pytest.mark.parametrize(
@@ -325,12 +351,25 @@ def test_other_ability_names_pass():
 )
 def test_an_ability_named_after_a_stat_heading_fails(name):
     with pytest.raises(AssertionError, match="named after a stat heading"):
-        stat_heading_pass({"abilities": [{"subtype": "ability", "name": name}]})
+        stat_heading_pass(
+            {"abilities": [{"type": "stat_block_section", "subtype": "ability", "name": name}]}
+        )
 
 
 def test_names_that_only_start_like_a_stat_heading_pass():
     names = ["Constant Gaze", "Runic Resistance", "Immunity to Magic", "10th Life", "Soul Spells"]
-    stat_heading_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
+    stat_heading_pass(
+        {
+            "abilities": [
+                {"type": "stat_block_section", "subtype": "ability", "name": n} for n in names
+            ]
+        }
+    )
+
+
+def test_an_ability_without_a_name_fails():
+    with pytest.raises(KeyError):
+        stat_heading_pass({"abilities": [{"type": "stat_block_section", "subtype": "ability"}]})
 
 
 def _stub_finish(monkeypatch, *keep):
@@ -342,7 +381,7 @@ def _stub_finish(monkeypatch, *keep):
 
 def test_finish_creature_checks_the_stat_headings_outside_the_family(monkeypatch):
     options = _stub_finish(monkeypatch, "stat_heading_pass")
-    ranks = [{"subtype": "ability", "name": "10th"}]
+    ranks = [{"type": "stat_block_section", "subtype": "ability", "name": "10th"}]
     struct = {"name": "Beast", "stat_block": {"creature_type": {"family": {"abilities": ranks}}}}
     creatures._finish_creature(struct, options)
     struct["stat_block"]["offense"] = {"offensive_actions": ranks}
@@ -354,7 +393,9 @@ def test_parse_hazard_checks_the_stat_headings(monkeypatch):
     struct = {
         "name": "Pit",
         "sections": [],
-        "hazard": {"abilities": [{"subtype": "ability", "name": "Weakness"}]},
+        "hazard": {
+            "abilities": [{"type": "stat_block_section", "subtype": "ability", "name": "Weakness"}]
+        },
     }
     stubs = {
         "parse_universal": [],
@@ -373,7 +414,7 @@ def test_parse_hazard_checks_the_stat_headings(monkeypatch):
 def test_finish_creature_checks_the_names(monkeypatch):
     # every other call in _finish_creature is stubbed: no site or store needed
     options = _stub_finish(monkeypatch, "label_name_pass")
-    abilities = [{"subtype": "ability", "name": "Success"}]
+    abilities = [{"type": "stat_block_section", "subtype": "ability", "name": "Success"}]
     struct = {"name": "Beast", "stat_block": {"abilities": abilities}}
     with pytest.raises(AssertionError, match="named after a label"):
         creatures._finish_creature(struct, options)
