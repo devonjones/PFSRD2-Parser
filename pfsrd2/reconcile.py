@@ -662,7 +662,7 @@ class _Run:
             return
         self.rows[book] += rows
         self.dropped += [{"game-id": gid, "path": path, "link": link} for path, link in dropped]
-        for b, whys in books.two_levels(book, gid, record, a, c, _by_block).items():
+        for b, whys in books.extra_spells(book, gid, record, a, c, _by_block).items():
             for why in whys:
                 self.fail(b, why, gid)
         if os.path.basename(corpus_rel) not in {os.path.basename(r) for r in self.aon[gid]}:

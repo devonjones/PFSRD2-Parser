@@ -184,15 +184,16 @@ def unknown_rows(book, rows):
     return _fail(book, f"{n} rows left unknown") if n else {}
 
 
-def _spell_levels(record, block_key):
-    """{(spells holder name, spell name): {block key}} over a record."""
-    out = collections.defaultdict(set)
+def _spells(record, block_key):
+    """{(spells holder name, block key): [spell name, ...]} over a record,
+    one entry per spell in a block, repeats kept."""
+    out = collections.defaultdict(list)
 
     def visit(value):
         if isinstance(value, dict):
             for block in value.get("spell_list") or []:
-                for spell in block.get("spells") or []:
-                    out[(value.get("name"), spell.get("name"))].add(block_key(0, block)[0])
+                key = (value.get("name"), block_key(0, block)[0])
+                out[key] += [spell.get("name") for spell in block.get("spells") or []]
             for v in value.values():
                 visit(v)
         elif isinstance(value, list):
@@ -203,12 +204,23 @@ def _spell_levels(record, block_key):
     return out
 
 
-def two_levels(book, gid, record, aon, corpus, block_key):
-    """B8: a spell the published record lists in two blocks of one spell list
-    when neither source does (a merge artefact)."""
-    pub, a, c = (_spell_levels(r, block_key) for r in (record, aon, corpus))
-    bad = sorted(k for k, lv in pub.items() if len(lv) > 1 and len(a[k]) < 2 and len(c[k]) < 2)
-    return merge(*(_fail(book, f"{gid}: {h!r} lists {s!r} at two levels") for h, s in bad))
+def extra_spells(book, gid, record, aon, corpus, block_key):
+    """B8: one spell published twice because the sides write it differently
+    (renamed, at another level, constant on one side only). A spell block,
+    or the record as a whole, with more spells than the larger of its two
+    sources fails; a ruling settles a record where each side lacks a
+    different spell."""
+    pub, a, c = (_spells(r, block_key) for r in (record, aon, corpus))
+    whys = [
+        f"{gid}: {holder!r} {blk} has {len(names)} spells, its sources"
+        f" {len(a.get((holder, blk), ()))} and {len(c.get((holder, blk), ()))}"
+        for (holder, blk), names in sorted(pub.items(), key=repr)
+        if len(names) > max(len(a.get((holder, blk), ())), len(c.get((holder, blk), ())))
+    ]
+    totals = [sum(map(len, d.values())) for d in (pub, a, c)]
+    if totals[0] > max(totals[1:]):
+        whys.append(f"{gid}: {totals[0]} spells published, its sources {totals[1]} and {totals[2]}")
+    return {book: whys} if whys else {}
 
 
 _TITLE = re.compile(r"<title>\s*(.*?) - ", re.S)

@@ -209,15 +209,31 @@ def _spells(*blocks):
     return {"offense": {"spells": [{"name": "Occult Innate Spells", "spell_list": lists}]}}
 
 
-def test_a_spell_merged_onto_two_levels_fails_its_book():
-    merged = _spells((4, ["fly"]), (2, ["fly"]))
-    out = books.two_levels(B, "g", merged, _spells((4, ["fly"])), _spells((2, ["fly"])), _by_block)
-    assert list(out) == [B]
+def test_a_spell_published_at_two_levels_fails_its_book():  # Sprilbrahn
+    merged = _spells((4, ["fly"]), (9, ["fly"]))
+    out = books.extra_spells(
+        B, "g", merged, _spells((4, ["fly"])), _spells((9, ["fly"])), _by_block
+    )
+    assert list(out) == [B] and any("its sources 1 and 1" in w for w in out[B])
 
 
-def test_a_spell_one_source_prints_at_two_levels_passes():
-    both = _spells((4, ["fly"]), (2, ["fly"]))
-    assert books.two_levels(B, "g", both, both, _spells((2, ["fly"])), _by_block) == {}
+def test_a_spell_published_under_both_names_fails_its_book():  # Pech
+    merged = _spells((4, ["shape stone", "stone shape"]))
+    aon, corpus = _spells((4, ["shape stone"])), _spells((4, ["stone shape"]))
+    out = books.extra_spells(B, "g", merged, aon, corpus, _by_block)
+    assert list(out) == [B] and "has 2 spells, its sources 1 and 1" in out[B][0]
+
+
+def test_a_spell_published_twice_in_one_block_fails_its_book():  # Summer Hora Queen
+    one = _spells((2, ["speak with animals"]))
+    twice = _spells((2, ["speak with animals", "speak with animals"]))
+    assert list(books.extra_spells(B, "g", twice, one, one, _by_block)) == [B]
+
+
+def test_a_spell_aon_itself_repeats_passes():  # Ujdavipr's invisibility
+    both = _spells((4, ["invisibility"]), (2, ["invisibility"]))
+    one = _spells((2, ["invisibility"]))
+    assert books.extra_spells(B, "g", both, both, one, _by_block) == {}
 
 
 def _page(web, aonid, title, kind="Monsters"):
