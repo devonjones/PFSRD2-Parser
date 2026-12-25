@@ -424,7 +424,7 @@ def join_wrapped(lines):
         # healing;" / "**Resistances** physical 3", Stone Lion Cub, PZO2107)
         granted_defense = (
             out
-            and re.search(r" gains \*\*Immunities\*\* [^*]*;$", out[-1])
+            and re.search(r" gains? \*\*Immunities\*\* [^*]*;$", out[-1])
             and re.match(r"\*\*(Weaknesses|Resistances)\*\*", line)
         )
         if strike_tail:

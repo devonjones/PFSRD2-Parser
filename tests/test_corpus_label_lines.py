@@ -151,10 +151,19 @@ def test_defenses_an_ability_grants_stay_in_it(label):
     assert _joined(above, line) == [f"{above} {line}"]
 
 
+def test_defenses_a_plural_subject_gains_stay_in_the_ability():
+    # Stone Spider, PZO14008
+    above = "**Inhabit Vessel** [two-actions] (manipulate) While Inhabiting the Vessel, they lose their fly Speed and gain **Immunities** healing, nonlethal;"
+    line = "**Resistances** physical 6 (except bludgeoning); **Speed** 25 feet, climb 25 feet; and the following Strike."
+    assert _joined(above, line) == [f"{above} {line}"]
+
+
 def test_only_a_defense_after_a_semicolon_joins_granted_immunities():
     above = "**Meld** [two-actions] It gains **Immunities** healing"
     assert len(_joined(f"{above};", "**Bite** It bites.")) == 2
     assert len(_joined(above, "**Resistances** fire 5")) == 2
+    # another label comes between, so the ability's list of defenses is over
+    assert len(_joined(f"{above}; **Speed** 20 feet;", "**Resistances** fire 5")) == 2
 
 
 def test_a_creatures_own_defenses_keep_their_line():
@@ -384,9 +393,10 @@ def test_finish_creature_checks_the_stat_headings_outside_the_family(monkeypatch
     ranks = [{"type": "stat_block_section", "subtype": "ability", "name": "10th"}]
     struct = {"name": "Beast", "stat_block": {"creature_type": {"family": {"abilities": ranks}}}}
     creatures._finish_creature(struct, options)
-    struct["stat_block"]["offense"] = {"offensive_actions": ranks}
-    with pytest.raises(AssertionError, match="named after a stat heading"):
-        creatures._finish_creature(struct, options)
+    for part in ("offense", "defense"):
+        stat_block = {**struct["stat_block"], part: {"abilities": ranks}}
+        with pytest.raises(AssertionError, match="named after a stat heading"):
+            creatures._finish_creature({"name": "Beast", "stat_block": stat_block}, options)
 
 
 def test_parse_hazard_checks_the_stat_headings(monkeypatch):
