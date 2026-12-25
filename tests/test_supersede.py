@@ -315,10 +315,10 @@ def test_the_page_that_supersedes_it_is_written(enrichment, tmp_path):
     ]
 
 
-def _stale(tmp_path, book, aonid):
+def _stale(tmp_path, book, aonid, game_obj="Monsters"):
     path = tmp_path / "monsters" / book / "tripkee_scout.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"aonid": aonid}))
+    path.write_text(json.dumps({"game-obj": game_obj, "aonid": aonid}))
     return path
 
 
@@ -326,16 +326,33 @@ def test_a_superseded_page_removes_only_the_files_it_wrote_before(tmp_path, monk
     monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
     own = _stale(tmp_path, "npc_core", 3673)
     newer = _stale(tmp_path, "monster_core_2", 4589)
+    other = _stale(tmp_path, "bestiary", 3673, "NPCs")
     struct = {
         "name": "Tripkee Scout",
         "game-obj": "Monsters",
         "aonid": 3673,
-        "sources": [_source("NPC Core"), _source("Monster Core 2")],
+        "sources": [_source("NPC Core"), _source("Monster Core 2"), _source("Bestiary")],
     }
     creatures._write_unless_superseded(struct, _options(tmp_path), "x.html", NOTE)
     assert not own.exists()
-    assert json.loads(newer.read_text()) == {"aonid": 4589}
+    assert json.loads(newer.read_text())["aonid"] == 4589
+    assert json.loads(other.read_text())["game-obj"] == "NPCs"
     assert "x.html: superseded by Monsters" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("game_obj, aonid", [("Muses", 2), ("Styles", 1)])
+def test_a_unique_page_fails_on_the_file_of_another_page(tmp_path, game_obj, aonid):
+    def write(game_obj, aonid, **kwargs):
+        struct = {"name": "X", "game-obj": game_obj, "aonid": aonid, "sources": [_source("Book")]}
+        supersede.write_unless_superseded(struct, _options(tmp_path), "x", None, "Out", **kwargs)
+
+    write("Muses", 1, unique=True)
+    write("Muses", 1, unique=True)  # a later run
+    with pytest.raises(AssertionError, match=f"holds Muses 1, not {game_obj} {aonid}"):
+        write(game_obj, aonid, unique=True)
+    write(game_obj, aonid)
+    (path,) = tmp_path.rglob("*.json")
+    assert json.loads(path.read_text())["aonid"] == aonid
 
 
 def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
@@ -369,6 +386,7 @@ _PARSERS = [
     ("pfsrd2.ancestry", "parse_ancestry", "_ancestry_struct", "Ancestries", None, "ancestries"),
     ("pfsrd2.heritage", "parse_heritage", "_heritage_struct", "Heritages", None, "heritages"),
     ("pfsrd2.character_class", "parse_class", "_class_struct", "Classes", None, "classes"),
+    ("pfsrd2.subclass", "parse_subclass", "_subclass_struct", "Muses", None, "subclasses"),
 ]
 
 

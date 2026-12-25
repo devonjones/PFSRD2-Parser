@@ -1,0 +1,212 @@
+"""Tests for pfsrd2/subclass.py. run writes a page about a muse, with the parts a test replaces,
+and returns the record the parser writes for it."""
+
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from pfsrd2 import lore as lore_module
+from pfsrd2 import subclass
+
+_ROOT = Path(subclass.__file__).parent.parent
+_SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 5</i></a><br />'
+_ICON = (
+    '<a href="PFS.aspx"><span style="float:left;"><img alt="PFS Standard" src="P.png"></a></span>'
+)
+_LEGACY = '<h3 class="title">Legacy Content</h3>'
+_FEAT = '<a href="Feats.aspx?ID=4">Lore</a>'
+
+
+def _box(name, body, level=None):
+    level = f' <span class="subclass-feature-level">{level}</span>' if level else ""
+    return (
+        '<div class="subclass-feature"><h2 class="title subclass-feature-header">'
+        f'<span class="subclass-feature-name">{name}</span>{level}</h2>'
+        f'<p class="subclass-feature-description">{body}</p></div>'
+    )
+
+
+@pytest.fixture
+def run(tmp_path, stub_database):
+    stub_database(lore_module)
+
+    def _run(
+        body="You sing.", owner="Bard", icon=_ICON, legacy="", banner="", source=_SOURCE, aonid=1
+    ):
+        details = f'<a href="Classes.aspx?ID=32">{owner} Details</a> | ' if owner else ""
+        html = (
+            '<span><h1><a href="Classes.aspx?ID=32">Bard</a></h1><hr /></span>'
+            f'<span><h2>{details}<a href="Muses.aspx">All</a></h2></span><hr />'
+            f'<span>{banner}<h1 class="title">{icon}<a href="Muses.aspx?ID={aonid}">Enigma</a></h1>'
+            f"</span>{legacy}{source}{body}"
+        )
+        page = tmp_path / f"Muses.aspx.ID_{aonid}"
+        page.write_text(f'<html><body><div id="main">{html}</div></body></html>')
+        options = SimpleNamespace(
+            output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=False
+        )
+        subclass.parse_subclass(str(page), options)
+        path = tmp_path / "out/subclasses/core_rulebook/enigma.json"
+        assert list((tmp_path / "out").rglob("*.json")) == [path]
+        return json.loads(path.read_text())
+
+    return _run
+
+
+def _sections(record):
+    sections = record["subclass"].get("sections", [])
+    return [(section["name"], section.get("level"), section.get("text")) for section in sections]
+
+
+def test_a_page_of_text(run):
+    record = run(f"You sing. You gain {_FEAT}.<br /><br />Then rest.")
+    link = {"type": "link", "name": "Lore", "alt": "Lore", "game-obj": "Feats", "aonid": 4}
+    assert record["subclass"] == {
+        "type": "stat_block_section",
+        "subtype": "subclass",
+        "name": "Enigma",
+        "class": "Bard",
+        "kind": "Muse",
+        "text": "You sing. You gain Lore.  \n  \nThen rest.",
+        "links": [link],
+    }
+    assert (record["name"], record["game-obj"], record["aonid"]) == ("Enigma", "Muses", 1)
+    assert record["edition"] == "remastered"
+    assert record["pfs"]["availability"] == "Standard"
+    assert [(source["name"], source["page"]) for source in record["sources"]] == [
+        ("Core Rulebook", 5)
+    ]
+
+
+@pytest.mark.parametrize("icon, status", [(_ICON, "Standard"), ("", "Not listed")])
+def test_a_legacy_page_with_and_without_an_icon(run, icon, status):
+    banner = (
+        '<div class="siderbarlook">There is a Remastered version '
+        '<a href="Muses.aspx?ID=5&NoRedirect=1">here</a>.</div>'
+    )
+    record = run(legacy=_LEGACY, icon=icon, banner=banner)
+    assert (record["edition"], record["pfs"]["availability"]) == ("legacy", status)
+    assert record["subclass"]["text"] == "You sing."
+    assert record["alternate_link"]["aonid"] == 5
+    assert record["alternate_link"]["alternate_type"] == "remastered"
+
+
+@pytest.mark.parametrize(
+    "level, read",
+    [("Level 9", 9), ("1st", 1), ("2nd", 2), ("3rd", 3), ("5th", 5), (None, None)],
+)
+@pytest.mark.parametrize("legacy", ["", _LEGACY])
+def test_a_feature_in_a_box(run, legacy, level, read):
+    record = run(
+        "You sing." + _box("Finale", "You bow.", level) + _box("Encore", "Again."), legacy=legacy
+    )
+    assert record["edition"] == ("legacy" if legacy else "remastered")
+    assert record["subclass"]["text"] == "You sing."
+    assert _sections(record) == [("Finale", read, "You bow."), ("Encore", None, "Again.")]
+
+
+def test_a_feature_nested_under_legacy_content(run):
+    record = run(legacy='<h2 class="title">Legacy Content</h2>', body="Sing.<h3>Finale</h3>Bow.")
+    assert record["subclass"]["text"] == "Sing."
+    assert _sections(record) == [("Finale", None, "Bow.")]
+
+
+def test_named_entries_and_their_levels(run):
+    record = run(
+        "You sing.<br /><br /><b>First Verse (1st):</b> One.<br /><b>Verse (11th)</b> Two."
+        "<br /><b>Verse (2nd)</b> Too.<br /><b>Verse (3rd)</b> Tree."
+        f"<br /><b>Muse Feat</b> {_FEAT}<br /><b>Song (loud)</b> Three."
+    )
+    assert _sections(record) == [
+        ("First Verse", 1, "One."),
+        ("Verse", 11, "Two."),
+        ("Verse", 2, "Too."),
+        ("Verse", 3, "Tree."),
+        ("Muse Feat", None, "Lore"),
+        ("Song (loud)", None, "Three."),
+    ]
+    assert record["subclass"]["sections"][4]["links"][0]["aonid"] == 4
+
+
+def test_an_action_under_a_heading(run):
+    heading = (
+        '<h3 class="title"><a href="Actions.aspx?ID=7">Sting</a> '
+        "<span class='action' title='Reaction'>[reaction]</span> </h3>"
+    )
+    record = run(
+        f'You sing.<br /><h2 class="title">Reaction</h2>{heading}{_SOURCE}'
+        "<b>Trigger</b> You are hit.<hr />You sting." + _box("Finale", "You bow.", "Level 9")
+    )
+    reaction, finale = record["subclass"]["sections"]
+    ((name, trigger, text),) = [(a["name"], a["trigger"], a["text"]) for a in reaction["abilities"]]
+    assert (name, trigger, text) == ("Sting", "You are hit.", "You sting.")
+    assert (finale["name"], finale["level"]) == ("Finale", 9)
+
+
+def test_edicts_and_anathema_are_entries(run):
+    record = run(
+        'You sing.<br /><br /><p class="hanging-indent"><strong>Edicts</strong> sing</p>'
+        '<p class="hanging-indent"><strong>Anathema</strong> hush</p>'
+    )
+    assert record["subclass"]["text"] == "You sing."
+    assert _sections(record) == [("Edicts", None, "sing"), ("Anathema", None, "hush")]
+
+
+def test_the_text_goes_on_after_the_prerequisites(run):
+    bard = '<a href="Classes.aspx?ID=32">bard</a>'
+    page = run(
+        f"You sing {_FEAT}.<br /><br /> <b>Prerequisites</b>: You are a {bard}. <br /><br />You rest."
+    )["subclass"]
+    assert page["prerequisite"] == "You are a bard."
+    assert page["text"] == "You sing Lore.  \n  \nYou rest."
+    assert [link["game-obj"] for link in page["links"]] == ["Classes", "Feats"]
+
+
+@pytest.mark.parametrize(
+    "parts, error",
+    [
+        ({"owner": "Cleric"}, r"Muses is a choice of Bard: \['Cleric'\]"),
+        ({"owner": None}, r"Muses is a choice of Bard: \[\]"),
+        ({"body": '<p class="hanging-indent"><strong>Edict</strong> sing</p>'}, "Not a creed"),
+        ({"body": '<p class="hanging-indent">sing</p>'}, "Not a creed"),
+        ({"body": "<strong>Edicts:</strong> sing"}, "A creed outside a hanging indent"),
+        ({"body": "<strong>Anathema:</strong> hush"}, "A creed outside a hanging indent"),
+        ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
+        ({"body": "Sing.<br /><b>Verse (Level 1)</b> One."}, "Not a level: Verse"),
+        ({"source": ""}, "Enigma has no source"),
+        ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
+        ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
+        ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
+    ],
+)
+def test_an_unknown_page_fails(run, parts, error):
+    with pytest.raises(AssertionError, match=error):
+        run(**parts)
+
+
+def test_the_text_goes_on_after_a_pfs_note(run):
+    label = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
+    record = run(f"{label} Ask first.<br />You sing.<br />")
+    assert record["pfs"]["note"] == "Ask first."
+    assert record["subclass"]["text"] == "You sing."
+
+
+def test_a_second_page_with_the_same_name_and_book_fails(run):
+    run()
+    with pytest.raises(AssertionError, match="holds Muses 1, not Muses 2"):
+        run(aonid=2)
+
+
+def test_the_kinds_are_in_the_schema_and_the_run_script():
+    script = (_ROOT / "bin/pf2_run_subclasses.sh").read_text()
+    assert re.search('FOLDERS="(.*)"', script)[1].split() == list(subclass.KINDS)
+    schema = json.loads((_ROOT / "pfsrd2/schema/subclass.schema.json").read_text())
+    page = schema["definitions"]["subclass"]
+    assert schema["properties"]["game-obj"]["enum"] == list(subclass.KINDS)
+    classes, kinds = zip(*subclass.KINDS.values(), strict=True)
+    assert page["properties"]["class"]["enum"] == sorted(set(classes))
+    assert page["properties"]["kind"]["enum"] == sorted(kinds)
+    assert {"class", "kind"} <= set(page["required"])

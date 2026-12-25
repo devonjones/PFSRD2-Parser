@@ -24,6 +24,7 @@ MAPPINGS=(
 	"item_group|armor_groups,weapon_groups"
 	"background|backgrounds"
 	"class|classes"
+	"subclass|subclasses"
 	"condition|conditions"
 	"creature|monsters,npcs"
 	"deity|deities"

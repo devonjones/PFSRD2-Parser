@@ -10,6 +10,7 @@ from pfsrd2.sql.traits import strip_nested_metadata
 from universal.universal import get_links
 from universal.utils import (
     clean_html_fields,
+    collapse_breaks,
     content_filter,
     dos_filter,
     filter_entities,
@@ -389,6 +390,11 @@ class TestTrimBreaks:
     )
     def test_only_the_ends(self, text, expected):
         assert trim_breaks(text) == expected
+
+
+def test_collapse_breaks_leaves_two_of_three_or_more():
+    text = "One<br/><br/>Two<br/> <br/>\n<br/>Three<br/><br/><br/><br/>Four"
+    assert collapse_breaks(text) == "One<br/><br/>Two<br/><br/>Three<br/><br/>Four"
 
 
 class TestCleanHtmlFields:
