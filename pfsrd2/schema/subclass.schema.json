@@ -787,7 +787,7 @@
         },
         "traits": {
           "additionalItems": false,
-          "description": "The rarity, when it is not common.",
+          "description": "The rarity, when it is not common. For an eidolon, the traits of the creature.",
           "items": {
             "$ref": "#/definitions/trait"
           },

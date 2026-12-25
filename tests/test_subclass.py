@@ -500,7 +500,15 @@ def test_the_statistics_of_an_eidolon_are_entries(run):
     [
         (_STATISTICS.replace("<hr /><b>Size", "<br /><b>Size"), {}, "Rules above"),
         (_STATISTICS.replace("<b>Speed", "<hr /><b>Speed"), {}, "Rules above"),
+        (
+            _STATISTICS.replace("<hr /><b>Size", "<br /><b>Size").replace(
+                "<br /><b>Speed", "<hr /><b>Speed"
+            ),
+            {},
+            "Rules above",
+        ),
         (_STATISTICS, {"source": _SOURCE}, "has traits"),
+        (_STATISTICS, {"source": _EIDOLON["source"].replace("Eidolon", "Fey")}, "has traits"),
         (_STATISTICS, {"owner": "Summoner"}, "is a choice of Summoner"),
     ],
 )
@@ -509,14 +517,27 @@ def test_an_unexpected_part_of_an_eidolon_fails(run, body, changed, error):
         run(body, **(_EIDOLON | changed))
 
 
-def test_a_sidebar_at_the_top_is_the_last_section(run):
-    sidebar = '<div class="sidebar"><div><h2 class="title">Sins</h2>Sins vary.</div></div>'
-    page = run("You sing." + _box("Finale", "You bow."), banner=sidebar)["subclass"]
+def _sidebar(content):
+    return f'<div class="sidebar"> <div>{content}</div></div>'
+
+
+@pytest.mark.parametrize("legacy", ["", _LEGACY])
+def test_sidebars_are_the_last_sections(run, legacy):
+    sidebars = _sidebar("<h2>Sins</h2>Sins vary.") + _sidebar("<h2>Virtues</h2>So do they.")
+    body = "You sing." + _box("Finale", "You bow.")
+    page = run(body, legacy=legacy + sidebars)["subclass"]
     assert page["text"] == "You sing."
     assert [(s["name"], s["text"]) for s in page["sections"]] == [
         ("Finale", "You bow."),
         ("Sins", "Sins vary."),
+        ("Virtues", "So do they."),
     ]
+
+
+@pytest.mark.parametrize("content", ["", "Sins vary.", "Sins vary.<h2>Sins</h2>They do."])
+def test_a_sidebar_that_does_not_start_with_a_heading_fails(run, content):
+    with pytest.raises(AssertionError, match="A sidebar with no heading"):
+        run("You sing." + _box("Finale", "You bow."), legacy=_sidebar(content))
 
 
 def _drain(name):

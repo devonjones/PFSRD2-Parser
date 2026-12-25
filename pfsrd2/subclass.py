@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.feature import read_text, split_heading
 from pfsrd2.lore import finish_page, start_page
-from universal.action_block import box_action_filter
+from universal.action_block import HEADINGS, box_action_filter
 from universal.supersede import parse_and_write
 from universal.universal import (
     edition_pass,
@@ -156,8 +156,10 @@ def _feature_filter(soup):
 
 
 def _sidebar_filter(soup):
-    """Move a sidebar at the top of a page to its end, where its heading makes it a section."""
+    """Move a sidebar to the end of the page, where its heading makes it a section."""
     for sidebar in soup.select("#main div.sidebar"):
+        first = sidebar.find(string=lambda text: text.strip())
+        assert first and first.find_parent(HEADINGS), f"A sidebar with no heading: {sidebar}"
         content = soup.select_one("#main h1.title").parent
         content.append(sidebar.extract())
         for div in [sidebar, *sidebar.find_all("div")]:
@@ -223,7 +225,8 @@ def _read_opening(struct, folder):
 
 
 def _join_statistics(bs):
-    """Replace the two rules AoN draws between an eidolon's statistics. Any other rule fails."""
+    """Replace the two rules AoN draws between an eidolon's statistics. Any other rule among
+    them fails."""
     rules = bs.find_all("hr", recursive=False)
     below = [get_text(rule.find_next_sibling()) for rule in rules]
     assert below == ["Size", "Eidolon Abilities"], f"Rules above {below}"
