@@ -15,9 +15,10 @@ from pfsrd2.corpus_aliases import (
     published,
     wave_books,
 )
+from pfsrd2.entry_ids import alias_keys
 from universal.files import load_game_id_aliases, vanished_game_ids
 
-_AON = {3308: ("aon-id", "Heliocoprion")}
+_AON = {3308: ("monsters", "aon-id", "Heliocoprion")}
 
 
 def _entry(name, aon=3308, reason="aon_typo"):
@@ -29,6 +30,17 @@ def test_an_explained_miss_becomes_a_pair():
         {("PZO12005", "Helicoprion"): "corpus-id"}, [_entry("Helicoprion")], _AON
     )
     assert (pair["alias"], pair["game-id"], pair["reason"]) == ("corpus-id", "aon-id", "aon_typo")
+
+
+def test_a_pair_has_the_type_the_entry_id_map_needs():
+    aon = {**_AON, 9: ("npcs", "guard-id", "Guard")}
+    misses = {("PZO12005", "Helicoprion"): "corpus-1", ("PZO12005", "Gaurd"): "corpus-2"}
+    pairs = corpus_aliases(misses, [_entry("Helicoprion"), _entry("Gaurd", 9)], aon)
+    assert {alias_keys(p) for p in pairs} == {
+        (("monsters", "corpus-1"), ("monsters", "aon-id")),
+        (("monsters", "corpus-2"), ("npcs", "guard-id")),  # the converter writes to monsters/
+    }
+    assert "old_type" not in pairs[1]  # Helicoprion: same type
 
 
 def test_a_creature_not_on_aon_has_no_pair():
@@ -111,7 +123,7 @@ def test_published_splits_aon_and_corpus_records(tmp_path):
     npc = {"aonid": 8, "game-id": "d" * 32, "name": "Guard", "stat_block": _sb(-1)}
     (tmp_path / "npcs" / "book" / "guard.json").write_text(json.dumps(npc))
     assert published(str(tmp_path)) == (
-        {7: ("a" * 32, "Wolf"), 8: ("d" * 32, "Guard")},
+        {7: ("monsters", "a" * 32, "Wolf"), 8: ("npcs", "d" * 32, "Guard")},
         {"b" * 32},
         {("wolf", 1), ("guard", -1)},
     )
