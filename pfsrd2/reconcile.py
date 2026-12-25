@@ -598,6 +598,7 @@ class _Run:
         self.problems, self.dropped, self.renamed, self.used = [], [], [], set()
         self.paired_books = set()
         self.checked_in = _checked_in(corpus_dir)
+        self.source_names = books.source_names(aon_dir, printings)
 
     def fail(self, book, why, what=None):
         self.failed[book].append(why)
@@ -605,7 +606,7 @@ class _Run:
 
     def aon_books(self, gid):
         source = self.aon_meta[gid]["source"]
-        return {b for b, row in self.printings.items() if row["aon_source"] == source}
+        return {b for b, name in self.source_names.items() if name == source}
 
     def plan(self):
         pair_problems = []
@@ -675,7 +676,6 @@ class _Run:
 
     def judge(self, web_dir):
         checked_in = self.checked_in
-        aon_sources = {m["source"] for m in self.aon_meta.values()}
         corpus_books = {m["book"] for m in self.corpus_meta.values()}
         unpaired = [
             (m["book"], m["name"], cid)
@@ -694,7 +694,7 @@ class _Run:
                     book,
                     self.printings.get(book),
                     book in self.paired_books,
-                    aon_sources,
+                    self.source_names.get(book),
                     aon_newer,
                 ),
                 books.unknown_rows(book, self.rows[book]),

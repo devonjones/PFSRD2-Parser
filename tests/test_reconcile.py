@@ -1217,7 +1217,7 @@ _PRINT_ONLY = {
 }
 
 
-def _printings(errata, source="Player Core"):
+def _printings(errata, source="player_core"):
     return {
         code: {"code": code, "aon_source": source, "pdf_vs_aon_errata": form}
         for code, form in errata.items()
@@ -1243,6 +1243,16 @@ def _corpus_twin(rec):
     return twin
 
 
+# AoN source records, as pfsrd2-data-aon holds them; printings.tsv names
+# them by file (aon_source)
+_SOURCE = {"game-id": "5" * 32, "name": "Player Core", "type": "source"}
+_HAZARD_SOURCE = {
+    "game-id": "6" * 32,
+    "name": "Pathfinder #195: Heavy is the Crown",
+    "type": "source",
+}
+
+
 @pytest.fixture
 def layers(tmp_path):
     creature = _fixture("creature_phantasmal_minion.json")
@@ -1257,6 +1267,8 @@ def layers(tmp_path):
             "monsters/one/minion.json": creature,
             "monsters/two/minion.json": creature,  # a reprint in two folders
             "hazards/one/cave-in.json": hazard,
+            "sources/player_core.json": _SOURCE,
+            "sources/heavy_is_the_crown.json": _HAZARD_SOURCE,
         },
     )
     corpus = _layer(
@@ -1482,10 +1494,13 @@ def test_an_npc_pair_is_written_once_at_its_aon_path(tmp_path):
     npc = _fixture("creature_phantasmal_minion.json")
     npc["type"] = "npc"
     twin = _corpus_twin(_fixture("creature_phantasmal_minion.json"))
-    aon = _layer(tmp_path / "aon", {"npcs/one/minion.json": npc})
+    aon = _layer(
+        tmp_path / "aon", {"npcs/one/minion.json": npc, "sources/player_core.json": _SOURCE}
+    )
     corpus = _layer(tmp_path / "corpus", {"monsters/one/minion.json": twin})
     report, files = _reconcile((aon, corpus, npc), tmp_path / "out")
-    assert report["problems"] == [] and list(files) == ["npcs/one/minion.json"]
+    assert report["problems"] == [] and report["failed"] == {}
+    assert sorted(files) == ["npcs/one/minion.json", "sources/player_core.json"]
     rec = json.loads(files["npcs/one/minion.json"])
     assert (rec["type"], rec["schema_version"]) == ("npc", 1.5)
     [row] = report["rows"]
@@ -1816,7 +1831,7 @@ def bin_layers(layers, tmp_path):
         _checkout(repo)
     tsv = tmp_path / "printings.tsv"
     tsv.write_text(
-        "code\taon_source\tpdf_vs_aon_errata\nPZO12015\tPlayer Core\tAoN lists no errata\n"
+        "code\taon_source\tpdf_vs_aon_errata\nPZO12015\tplayer_core\tAoN lists no errata\n"
     )
     ledger = tmp_path / "ledger.json"
     entries = [_PRINT_ONLY, *_fixture_hp_ruling(aon, corpus, [])]
@@ -1907,7 +1922,7 @@ def test_a_failed_book_is_withheld_and_another_book_is_written(layers, tmp_path)
 
 def test_a_vanished_corpus_twin_withholds_its_aon_record(layers, tmp_path):
     _, corpus, _ = layers
-    printings = _printings(_ERRATA, source="Another Book")  # AoN's source isn't the book's
+    printings = _printings(_ERRATA, source="another_book")  # AoN's source isn't the book's
     _reconcile(layers, tmp_path / "first", printings=printings)
     (corpus / "monsters/one/minion.json").unlink()
     report, files = _reconcile(layers, tmp_path / "out", printings=printings, check_in=False)
@@ -1920,7 +1935,7 @@ def test_an_aon_only_record_whose_source_maps_to_a_failed_book_is_withheld(layer
     rows = _printings(_ERRATA)
     rows["PZO11195"] = {
         "code": "PZO11195",
-        "aon_source": "Pathfinder #195: Heavy is the Crown",
+        "aon_source": "heavy_is_the_crown",
         "pdf_vs_aon_errata": "AoN lists no errata",
     }
     ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="h", book="PZO11195")

@@ -148,14 +148,28 @@ def ruling_size(rulings):
     )
 
 
-def printings(book, row, has_pair, aon_sources, accepted):
-    """B5: a reconciled book's printings.tsv row. accepted: errata -> bool,
-    raising ValueError on a form outside the closed list."""
+def source_names(aon_dir, rows):
+    """{book: its AoN source's name}, through each row's aon_source, the
+    AoN layer's sources/<aon_source>.json; a book whose file is missing (a
+    sentinel or a misspelt aon_source) has none."""
+    out = {}
+    for code, row in rows.items():
+        path = os.path.join(aon_dir, "sources", f"{row['aon_source']}.json")
+        if row["aon_source"] not in NOT_ON_AON and os.path.exists(path):
+            with open(path) as fp:
+                out[code] = json.load(fp)["name"]
+    return out
+
+
+def printings(book, row, has_pair, source_name, accepted):
+    """B5: a reconciled book's printings.tsv row. source_name: its AoN
+    source's name, or None. accepted: errata -> bool, raising ValueError on
+    a form outside the closed list."""
     if row is None:
         return _fail(book, "no printings.tsv row")
     if not has_pair:
         return {}
-    if row["aon_source"] in NOT_ON_AON or row["aon_source"] not in aon_sources:
+    if source_name is None:
         return _fail(book, f"aon_source {row['aon_source']!r} names no AoN source")
     try:
         accepted(row["pdf_vs_aon_errata"])

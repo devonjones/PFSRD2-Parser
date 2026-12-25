@@ -157,22 +157,30 @@ def _row(source="Player Core", errata="AoN lists no errata"):
 
 
 @pytest.mark.parametrize(
-    "row, has_pair",
+    "row, has_pair, name",
     [
-        (None, False),
-        (_row(source="Player Core 3"), True),  # misspelt
-        (_row(source="not in pfsrd2-data sources", errata=""), True),
-        (_row(errata="unknown: no PDF date"), True),
-        (_row(errata=""), True),
+        (None, False, None),
+        (_row(source="player_core_3"), True, None),  # misspelt: no sources file
+        (_row(source="not in pfsrd2-data sources", errata=""), True, None),
+        (_row(errata="unknown: no PDF date"), True, "Player Core"),
+        (_row(errata=""), True, "Player Core"),
     ],
 )
-def test_a_bad_printings_row_fails_its_book(row, has_pair):
-    assert list(books.printings(B, row, has_pair, {"Player Core"}, aon_newer)) == [B]
+def test_a_bad_printings_row_fails_its_book(row, has_pair, name):
+    assert list(books.printings(B, row, has_pair, name, aon_newer)) == [B]
 
 
 def test_a_sentinel_row_passes_for_a_book_with_no_pair():
     row = _row(source="not in pfsrd2-data sources", errata="")
-    assert books.printings(B, row, False, {"Player Core"}, aon_newer) == {}
+    assert books.printings(B, row, False, None, aon_newer) == {}
+
+
+def test_source_names_read_the_aon_layer_s_source_files(tmp_path):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "player_core.json").write_text('{"name": "Player Core"}')
+    rows = {B: _row(source="player_core"), "PZO2": _row(source="player_core_3")}
+    rows["PZO3"] = _row(source="not in pfsrd2-data sources")
+    assert books.source_names(str(tmp_path), rows) == {B: "Player Core"}
 
 
 @pytest.mark.parametrize(
