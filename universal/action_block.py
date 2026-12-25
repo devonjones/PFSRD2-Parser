@@ -121,8 +121,17 @@ def extract_called_actions(bs):
     abilities = []
     for div in bs.find_all("div", class_="calledAction"):
         heading = div.find(HEADINGS).extract()
-        name, link = extract_link(heading.find("a"))
-        heading.find("a").decompose()
+        title = heading.find("a")
+        if title:
+            name, link = extract_link(title)
+            assert (
+                link.get("game-obj") == "Actions" and "aonid" in link
+            ), f"{name}: heading {heading}"
+        else:  # AoN has no page for this action
+            title, link = heading.find(string=True, recursive=False), None
+            name = (title or "").strip()
+        assert name, f"An action with no name: {heading}"
+        title.extract()
         icons = [get_text(icon) for icon in heading.select("span.action")]
         printed = " ".join(get_text(heading).split())
         joined = (" to ".join(icons), " or ".join(icons))

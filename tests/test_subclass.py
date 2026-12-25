@@ -36,16 +36,23 @@ def run(tmp_path, stub_database):
     stub_database(lore_module)
 
     def _run(
-        body="You sing.", owner="Bard", icon=_ICON, legacy="", banner="", source=_SOURCE, aonid=1
+        body="You sing.",
+        owner="Bard",
+        icon=_ICON,
+        legacy="",
+        banner="",
+        source=_SOURCE,
+        aonid=1,
+        folder="Muses",
     ):
         details = f'<a href="Classes.aspx?ID=32">{owner} Details</a> | ' if owner else ""
         html = (
             '<span><h1><a href="Classes.aspx?ID=32">Bard</a></h1><hr /></span>'
-            f'<span><h2>{details}<a href="Muses.aspx">All</a></h2></span><hr />'
-            f'<span>{banner}<h1 class="title">{icon}<a href="Muses.aspx?ID={aonid}">Enigma</a></h1>'
+            f'<span><h2>{details}<a href="{folder}.aspx">All</a></h2></span><hr />'
+            f'<span>{banner}<h1 class="title">{icon}<a href="{folder}.aspx?ID={aonid}">Enigma</a></h1>'
             f"</span>{legacy}{source}{body}"
         )
-        page = tmp_path / f"Muses.aspx.ID_{aonid}"
+        page = tmp_path / f"{folder}.aspx.ID_{aonid}"
         page.write_text(f'<html><body><div id="main">{html}</div></body></html>')
         options = SimpleNamespace(
             output=str(tmp_path / "out"), dryrun=False, stdout=False, skip_schema=False
@@ -456,6 +463,91 @@ def test_only_an_element_can_have_no_text(run, monkeypatch, pair):
         return
     with pytest.raises(ValidationError):
         run('<h2 class="title">Blast</h2>1d6 fire')
+
+
+_STATISTICS = (
+    "You bond.<br /><b>Tradition</b> Primal<hr /><b>Size</b> Medium<br />"
+    "<b>Brute</b> <i>Str</i> 18, <i>Dex</i> 14; +2 AC (+3 Dex cap)<br /><b>Speed</b> 25 feet"
+    "<hr /><b>Eidolon Abilities</b> <i>Initial</i> bite"
+)
+_EIDOLON = {
+    "folder": "Eidolons",
+    "owner": "",
+    "source": "".join(
+        f'<span class="trait"><a href="/Traits.aspx?ID={aonid}">{name}</a></span>'
+        for aonid, name in ((386, "Eidolon"), (15, "Beast"))
+    )
+    + _SOURCE,
+}
+
+
+def test_the_statistics_of_an_eidolon_are_entries(run):
+    page = run(_STATISTICS + _box("Bite", "It bites.", "Level 7"), **_EIDOLON)["subclass"]
+    assert (page["class"], page["kind"], page["text"]) == ("Summoner", "Eidolon", "You bond.")
+    assert [trait["name"] for trait in page["traits"]] == ["Eidolon", "Beast"]
+    assert [(s["name"], s["text"]) for s in page["sections"]] == [
+        ("Tradition", "Primal"),
+        ("Size", "Medium"),
+        ("Brute", "*Str* 18, *Dex* 14; +2 AC (+3 Dex cap)"),
+        ("Speed", "25 feet"),
+        ("Eidolon Abilities", "*Initial* bite"),
+        ("Bite", "It bites."),
+    ]
+
+
+@pytest.mark.parametrize(
+    "body, changed, error",
+    [
+        (_STATISTICS.replace("<hr /><b>Size", "<br /><b>Size"), {}, "Rules above"),
+        (_STATISTICS.replace("<b>Speed", "<hr /><b>Speed"), {}, "Rules above"),
+        (_STATISTICS, {"source": _SOURCE}, "has traits"),
+        (_STATISTICS, {"owner": "Summoner"}, "is a choice of Summoner"),
+    ],
+)
+def test_an_unexpected_part_of_an_eidolon_fails(run, body, changed, error):
+    with pytest.raises(AssertionError, match=error):
+        run(body, **(_EIDOLON | changed))
+
+
+def test_a_sidebar_at_the_top_is_the_last_section(run):
+    sidebar = '<div class="sidebar"><div><h2 class="title">Sins</h2>Sins vary.</div></div>'
+    page = run("You sing." + _box("Finale", "You bow."), banner=sidebar)["subclass"]
+    assert page["text"] == "You sing."
+    assert [(s["name"], s["text"]) for s in page["sections"]] == [
+        ("Finale", "You bow."),
+        ("Sins", "Sins vary."),
+    ]
+
+
+def _drain(name):
+    icon = "<span class='action' title='Two Actions'>[two-actions]</span>"
+    return f'You sing.<h3 class="title">{name}{icon} </h3>{_SOURCE}<hr />You drain.'
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "",
+        "<b>Drain</b>",
+        "<a>Drain</a>",
+        '<a href="">Drain</a>',
+        '<a href="Actions.aspx">Drain</a>',
+        '<a href="Actions.aspx?ID=">Drain</a>',
+        '<a href="javascript:void(0);">Drain</a>',
+        '<a href="Spells.aspx?ID=7">Drain</a>',
+        '<a href="Actions.aspx?ID=7"></a>Drain',
+    ],
+)
+def test_an_action_with_a_broken_heading_fails(run, name):
+    with pytest.raises(AssertionError, match="heading|no name"):
+        run(_drain(name))
+
+
+def test_an_action_without_a_page_has_no_link(run):
+    (action,) = run(_drain("Drain "))["subclass"]["abilities"]
+    assert (action["name"], action["text"]) == ("Drain", "You drain.")
+    assert action["action_type"]["name"] == "Two Actions"
+    assert "link" not in action
 
 
 def test_the_kinds_are_in_the_schema_and_the_run_script():
