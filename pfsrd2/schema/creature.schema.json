@@ -3172,29 +3172,38 @@
       "type": "object"
     }
   },
-  "oneOf": [
-    {
-      "required": [
-        "aonid"
-      ]
-    },
-    {
-      "required": [
-        "corpus"
-      ]
+  "else": {
+    "anyOf": [
+      {
+        "required": [
+          "aonid"
+        ]
+      },
+      {
+        "required": [
+          "corpus"
+        ]
+      }
+    ]
+  },
+  "if": {
+    "properties": {
+      "schema_version": {
+        "const": 1.4
+      }
     }
-  ],
+  },
   "properties": {
     "alternate_link": {
       "$ref": "#/definitions/alternate_link"
     },
     "aonid": {
-      "description": "Archives of Nethys id. Exactly one of aonid and corpus is present.",
+      "description": "Archives of Nethys id. At 1.4, exactly one of aonid and corpus is present; at 1.5, a record reconciled from both sources carries both.",
       "type": "integer"
     },
     "corpus": {
       "additionalProperties": false,
-      "description": "Citation for a creature converted from the book itself rather than from Archives of Nethys. Exactly one of aonid and corpus is present.",
+      "description": "Citation for a creature converted from the book itself rather than from Archives of Nethys. At 1.4, exactly one of aonid and corpus is present; at 1.5, a record reconciled from both sources carries both.",
       "properties": {
         "book": {
           "description": "Paizo product code, e.g. PZO2102 or PZOPFS0101.",
@@ -3247,7 +3256,8 @@
     },
     "schema_version": {
       "enum": [
-        1.4
+        1.4,
+        1.5
       ]
     },
     "sections": {
@@ -3276,5 +3286,19 @@
     "license",
     "schema_version"
   ],
+  "then": {
+    "oneOf": [
+      {
+        "required": [
+          "aonid"
+        ]
+      },
+      {
+        "required": [
+          "corpus"
+        ]
+      }
+    ]
+  },
   "type": "object"
 }

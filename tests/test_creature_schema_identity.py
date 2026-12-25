@@ -1,4 +1,4 @@
-"""creature.schema: a creature carries an aonid or a corpus citation, never both."""
+"""creature.schema at 1.4: a creature carries an aonid or a corpus citation, never both."""
 
 import copy
 import json
@@ -71,5 +71,6 @@ def test_parser_stamps_the_published_version():
         (Path(__file__).parent.parent / "pfsrd2" / "schema" / "creature.schema.json").read_text()
     )
     source = (Path(__file__).parent.parent / "pfsrd2" / "creatures.py").read_text()
-    (version,) = schema["properties"]["schema_version"]["enum"]
+    # the parser stamps the first version; 1.5 is reconcile's, for pairs only
+    version, *_ = schema["properties"]["schema_version"]["enum"]
     assert f'struct["schema_version"] = {version}' in source

@@ -1,0 +1,66 @@
+#!/usr/bin/env python
+"""Reconcile the AoN and corpus source layers into one tree.
+
+usage: pf2_reconcile AON_DIR CORPUS_DIR OUT_DIR --printings TSV --report JSON
+Pairs records by game-id (through AON_DIR/game_id_aliases.json) and writes
+each pair, at the reconciled schema version, and each one-sided record,
+unchanged, under OUT_DIR. The report holds every difference row, the problems
+(stale, unused or contradicting rulings; a pair that can't be reconciled) and
+the AoN links not carried over. A record written twice, a corpus record in
+two files, two corpus records for one game-id, AoN copies that differ and a
+corpus book missing from the TSV are problems too. Exits 1 if there are
+problems.
+Book-level failure handling is pfsrd2-l6kg.1's next PR (the superrepo's
+docs/source-layers.md).
+"""
+
+import argparse
+import csv
+import json
+import os
+import sys
+
+from pfsrd2.reconcile import reconcile_layers
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("aon")
+    parser.add_argument("corpus")
+    parser.add_argument("out")
+    parser.add_argument("--printings", required=True, help="the corpus printings.tsv")
+    parser.add_argument("--report", required=True)
+    parser.add_argument(
+        "--ledger", default=os.path.join(HERE, "..", "overrides", "corpus_divergences.json")
+    )
+    args = parser.parse_args()
+    if os.path.exists(args.out) and os.listdir(args.out):
+        parser.error(f"{args.out} is not empty")
+    with open(args.printings, newline="") as fp:
+        errata = {
+            row["code"]: row["pdf_vs_aon_errata"] for row in csv.DictReader(fp, delimiter="\t")
+        }
+    with open(args.ledger) as fp:
+        ledger = json.load(fp)
+    with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
+        aliases = json.load(fp)
+    report = reconcile_layers(
+        args.aon, args.corpus, args.out, errata=errata, ledger=ledger, aliases=aliases
+    )
+    with open(args.report, "w") as fp:
+        json.dump(report, fp, indent=1, ensure_ascii=False)
+        fp.write("\n")
+    for what, why in report["problems"]:
+        print(f"PROBLEM\t{what}\t{why}")
+    print(
+        f"{len(report['rows'])} rows, {len(report['problems'])} problems,"
+        f" {len(report['links_not_carried'])} AoN links not carried over",
+        file=sys.stderr,
+    )
+    return 1 if report["problems"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
