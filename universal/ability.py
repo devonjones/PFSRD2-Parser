@@ -593,7 +593,8 @@ def _apply_addon(ability, addon_name, addon_nodes):
             stage["text"] = value
         ability.setdefault("stages", []).append(stage)
     elif addon_name == "Saving Throw":
-        _set_once(ability, "saving_throw", [_parse_save_dc(value)], addon_name)
+        _set_once(ability, "saving_throw", value, addon_name)
+        _set_saving_throw(ability, value)
     elif addon_name == "Damage":
         # Damage has no schema backstop, unlike Stage N and Saving Throw: an
         # empty value makes _parse_damage return [], _set_once writes it, and
@@ -705,7 +706,7 @@ def _normalize_structured_fields(ability):
     """
     if "saving_throw" in ability and isinstance(ability["saving_throw"], str):
         # Links already stripped by _extract_links_from_addon_fields
-        ability["saving_throw"] = [_parse_save_dc(ability["saving_throw"])]
+        _set_saving_throw(ability, ability["saving_throw"])
     if "damage" in ability and isinstance(ability["damage"], str):
         damage, dc = _split_damage_dc(ability["damage"])
         ability["damage"] = _parse_damage(damage)
@@ -722,10 +723,29 @@ def _normalize_structured_fields(ability):
             )
 
 
+# A curse prints its rule after the save: "DC 18 Fortitude save. On each full
+# moon, ..." (Wererat). Rabies has only the full stop (Chimpanzee Visitant).
+_SAVE_THEN_RULE_RE = re.compile(
+    r"^(?P<save>DC \d+ (?:Fortitude|Reflex|Will)(?: save)?)[.;](?:\s+(?P<rule>[A-Z].*))?$",
+    re.DOTALL,
+)
+
+
+def _set_saving_throw(ability, text):
+    """Set saving_throw from its label's text; a rule printed after the save goes to effect."""
+    m = _SAVE_THEN_RULE_RE.match(text)
+    if m:
+        text = m["save"]
+        if m["rule"]:
+            _set_once(ability, "effect", m["rule"], "Effect")
+    ability["saving_throw"] = [_parse_save_dc(text)]
+
+
 def _parse_save_dc(text):
     """Ability saves use the shared parser, so a creature and an affliction
-    read the same published text the same way."""
-    return parse_save_dc(text)
+    read the same published text the same way. A printed number that does not
+    parse fails the file: as prose, templates would not raise it (e52z)."""
+    return parse_save_dc(text, strict=True)
 
 
 # A Damage label may end in the usage's DC ("1d10+6 piercing, DC 25", Pagulin's

@@ -658,3 +658,57 @@ class TestDamageLabelDc:
         html = "<b>Damage</b> 1d10+6 piercing, DC 25 <b>Saving Throw</b> DC 20 Reflex"
         with pytest.raises(AssertionError):
             parse_ability_from_html("Constrict", html)
+
+
+class TestRuleAfterTheSave:
+    """The Wererat's curse prints its full-moon rule after the save (e52z)."""
+
+    RULE = "On each full moon, the cursed creature must succeed at another Fortitude save."
+
+    @staticmethod
+    def _both_paths(fields):
+        (from_nodes,) = parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> {fields}"))
+        return parse_ability_from_html("Curse", fields), from_nodes
+
+    @pytest.mark.parametrize("save", ["DC 18 Fortitude save", "DC 18 Fortitude"])
+    @pytest.mark.parametrize("stop", [".", ";"])
+    def test_the_rule_goes_to_effect(self, save, stop):
+        for ability in self._both_paths(f"<b>Saving Throw</b> {save}{stop} {self.RULE}"):
+            (parsed,) = ability["saving_throw"]
+            assert (parsed["dc"], parsed["save_type"], parsed["text"]) == (18, "Fort", save)
+            assert ability["effect"] == self.RULE
+
+    def test_a_bare_full_stop_leaves_no_effect(self):
+        for ability in self._both_paths("<b>Saving Throw</b> DC 16 Fortitude."):
+            (parsed,) = ability["saving_throw"]
+            assert (parsed["dc"], parsed["text"]) == (16, "DC 16 Fortitude")
+            assert "effect" not in ability
+
+    @pytest.mark.parametrize("swap", [False, True])
+    def test_a_rule_beside_a_printed_effect_fails(self, swap):
+        fields = [f"<b>Saving Throw</b> DC 18 Fortitude. {self.RULE} ", "<b>Effect</b> Other. "]
+        html = "".join(reversed(fields) if swap else fields)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_ability_from_html("Curse", html)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> {html}"))
+
+    def test_a_repeated_saving_throw_fails(self):
+        html = "<b>Curse</b> <b>Saving Throw</b> DC 18 Will <b>Saving Throw</b> DC 19 Will"
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(html))
+
+    def test_a_formula_dc_stays_text(self):
+        text = f"Fortitude DC is the moderate spell DC for the new level. {self.RULE}"
+        for ability in self._both_paths(f"<b>Saving Throw</b> {text}"):
+            (parsed,) = ability["saving_throw"]
+            assert parsed["text"] == text
+            assert "dc" not in parsed
+            assert "effect" not in ability
+
+    @pytest.mark.parametrize("text", ["DC 18 Fortitude, or else", "DC 18 Fortitude. or else"])
+    def test_a_number_that_does_not_parse_fails(self, text):
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_ability_from_html("Curse", f"<b>Saving Throw</b> {text}")
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> <b>Saving Throw</b> {text}"))
