@@ -3,16 +3,14 @@ from functools import partial
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.action import extract_action_type
+from pfsrd2.feature import read_entries, read_text, split_heading
 from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
-from universal.action_block import box_action_filter, extract_called_actions
+from universal.action_block import box_action_filter
 from universal.supersede import parse_and_write
 from universal.universal import (
     build_object,
     edition_pass,
     extract_bold_fields,
-    extract_field_links,
-    extract_span_traits,
     get_links,
     handle_alternate_link,
     parse_universal,
@@ -21,7 +19,6 @@ from universal.utils import (
     content_filter,
     get_text,
     nodes_after,
-    opens_a_line,
     pfs_icon_filter,
     pfs_pass,
     split_maintain_parens,
@@ -48,27 +45,9 @@ ADDITIONAL_SKILLS = re.compile(
     r"a number of (?:additional )?skills equal to (\d+) plus your Intelligence modifier"
 )
 SLOT_COLUMNS = ["1st", "2nd", "3rd", *(f"{rank}th" for rank in range(4, 11))]
-LEVEL = re.compile(r"(Level|Item) (\d+)")
 # Print gives the feature another name in the advancement table: Player Core heads the
 # witch's section "Hex Spells", and lists "hexes" at level 1.
 NAMES_IN_TABLE = {("Witch", "Hex Spells"): "hexes"}
-# Words that print sets in bold in the middle of a sentence or a list. Any other bold is a
-# label, and one that is not read as a label fails.
-TERMS = {
-    "Bomber",
-    "Chirurgeon",
-    "Mutagenist",
-    "Toxicologist",
-    "Harrow",
-    "Cosmic Caravan",
-    "Dragon Empires Zodiac",
-    "impulse attack roll",
-    "critical blast",
-    "elemental resistance",
-    "impulse junction",
-    "aura junction",
-    "skill junction",
-}
 
 
 def parse_class(filename, options):
@@ -172,7 +151,7 @@ def _take_statistic(bs, pattern):
 def _read_sidebar(div):
     name = get_text(div.find("h2").extract()).strip()
     section = {"type": "section", "name": name, "text": div.decode_contents()}
-    _read_entries(section)
+    read_entries(section)
     return section
 
 
@@ -264,81 +243,11 @@ def _read_rows(table, columns):
 
 
 def _read_feature(section):
-    name, kind, level = _split_heading(section["name"])
+    name, kind, level = split_heading(section["name"])
     assert kind != "Item", f"An item outside a feature: {name}"
     # _check_levels looks for the features with no level in the table
     keys = {"level": level or 1, "level_printed": bool(level)}
-    return build_object("stat_block_section", "class_feature", name, keys) | _read_text(section)
-
-
-def _split_heading(html):
-    """A heading's name, and the level printed at its right with what the level is of."""
-    bs = BeautifulSoup(html, "html.parser")
-    right = bs.find("span")
-    if not right:
-        return get_text(bs).strip(), None, None
-    match = LEVEL.fullmatch(get_text(right.extract()))
-    assert match, f"Not a level: {html}"
-    return get_text(bs).strip(), match[1], int(match[2])
-
-
-def _read_text(section):
-    """The actions, named entries, subheadings, links and text of a feature or subheading."""
-    bs = BeautifulSoup(section["text"], "html.parser")
-    for box in bs.select("div.calledAction"):
-        box.insert_after(bs.new_tag("br"), bs.new_tag("br"))  # the text goes on after the box
-    read = {"abilities": extract_called_actions(bs)}
-    for ability in read["abilities"]:
-        _read_entries(ability)
-    read["text"] = str(bs)
-    _read_entries(read)
-    for sub in section["sections"]:
-        name, kind, level = _split_heading(sub["name"])
-        subsection = {"type": "section", "name": name} | _read_text(sub)
-        if kind == "Item":  # a version of the item under the heading before
-            subsection["level"] = level
-            read["sections"][-1]["sections"].append(subsection)
-        else:
-            assert level is None, f"A level on a heading inside a feature: {name}"
-            read["sections"].append(subsection)
-    return read
-
-
-def _read_entries(section):
-    """Move the named entries of section["text"] into section["sections"]. An entry goes on
-    to the next one, and what is left stays as the text."""
-    bs = BeautifulSoup(section.get("text", ""), "html.parser")
-    if bs.find("b", string="Usage"):
-        _read_item(section, bs)
-    for bold in bs.find_all("b", string=list(TERMS)):
-        before = bold.previous_sibling
-        if isinstance(before, str) and before.strip():
-            bold.unwrap()
-    section["sections"] = []
-    for bold in bs.find_all("b"):
-        if not opens_a_line(bold):
-            continue
-        links = get_links(bold, unwrap=True)
-        entry = {"type": "section", "name": get_text(bold).strip().rstrip(":"), "links": links}
-        nodes = [node.extract() for node in nodes_after(bold, stop=opens_a_line)]
-        entry["text"] = trim_breaks("".join(map(str, nodes)).strip().removeprefix(":"))
-        assert entry["text"], f"An entry with no text: {entry['name']}"
-        extract_field_links(entry, "text")
-        section["sections"].append(entry)
-        bold.decompose()
-    for tag in bs.find_all(["ul", "hr"]):
-        if not get_text(tag).strip():
-            tag.replace_with(bs.new_tag("br"), bs.new_tag("br"))
-    section["text"] = str(bs)
-    extract_field_links(section, "text")
-
-
-def _read_item(section, bs):
-    """The traits and fields of an item printed in a feature."""
-    extract_span_traits(section, bs)
-    bs.find("hr").replace_with(bs.new_tag("br"))
-    extract_bold_fields(section, bs, {"Usage", "Bulk", "Activate"}, decompose=True, stop_at_br=True)
-    section["activate"], section["action_type"] = extract_action_type(section["activate"])
+    return build_object("stat_block_section", "class_feature", name, keys) | read_text(section)
 
 
 def _check_levels(page):
