@@ -36,7 +36,7 @@ CREED_LABELS = {"Popular Edicts": "edicts", "Popular Anathema": "anathema"}
 
 def start_page(lore, subtype):
     """The object, holding the title and the introduction, which a Legacy Content heading splits."""
-    text = lore["name"] + lore["text"]
+    text = lore["name"] + lore.get("text", "")
     if lore["sections"] and lore["sections"][0]["name"] == "Legacy Content":
         text += lore["sections"][0].pop("text")
     return {"type": "stat_block_section", "subtype": subtype, "text": text}

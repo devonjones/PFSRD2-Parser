@@ -18,16 +18,17 @@ from universal.files import char_replace, makedirs
 MORE_RECENT = "more recent version"
 
 
-def parse_and_write(filename, options, fxn_struct, subdir=None):
+def parse_and_write(filename, options, fxn_struct, subdir=None, unique=False):
     """Parse a page with fxn_struct(filename, options) and write it unless it is superseded.
 
-    subdir: the output folder, for a game-obj of two words; default is the game-obj."""
+    subdir: the output folder, for a game-obj of two words; default is the game-obj.
+    unique: fail when the file holds the record of another page."""
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = fxn_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: fxn_struct(path, options))
-    write_unless_superseded(struct, options, basename, newer, subdir or struct["game-obj"])
+    write_unless_superseded(struct, options, basename, newer, subdir or struct["game-obj"], unique)
     return struct
 
 
@@ -57,7 +58,7 @@ def cited_books(sources):
     return {source["name"] for source in sources}
 
 
-def write_unless_superseded(struct, options, basename, newer, subdir):
+def write_unless_superseded(struct, options, basename, newer, subdir, unique=False):
     """Write the page once per source; a superseded page writes nothing.
 
     A superseded page also removes the files it wrote on earlier runs: nothing
@@ -73,10 +74,13 @@ def write_unless_superseded(struct, options, basename, newer, subdir):
         announce_superseded(basename, newer)
     for source in struct["sources"]:
         name = char_replace(source["name"])
+        jsondir = os.path.abspath(f"{options.output}/{char_replace(subdir)}/{name}")
+        path = create_creature_filename(jsondir, struct)
         if newer:
-            jsondir = os.path.abspath(f"{options.output}/{char_replace(subdir)}/{name}")
-            _remove_own_output(create_creature_filename(jsondir, struct), struct)
+            _remove_own_output(path, struct)
         else:
+            if unique:
+                _assert_no_other_output(path, struct)
             write_creature(makedirs(options.output, subdir, name), struct, name)
 
 
@@ -88,6 +92,20 @@ def _remove_own_output(path, struct):
             return
     os.remove(path)
     sys.stderr.write(f"{path}: removed, written by this page before it was superseded\n")
+
+
+def _assert_no_other_output(path, struct):
+    """Fail if path holds another page's record. Each page is parsed by a process of its own,
+    so the file is what tells one page of a run about another."""
+    if not os.path.exists(path):
+        return
+    with open(path) as fp:
+        other = json.load(fp)
+    same = all(other.get(key) == struct[key] for key in ("game-obj", "aonid"))
+    assert same, (
+        f"{path} holds {other.get('game-obj')} {other.get('aonid')},"
+        f" not {struct['game-obj']} {struct['aonid']}; delete it if it is out of date"
+    )
 
 
 def announce_superseded(basename, newer):

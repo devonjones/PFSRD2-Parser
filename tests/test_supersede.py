@@ -338,6 +338,21 @@ def test_a_superseded_page_removes_only_the_files_it_wrote_before(tmp_path, monk
     assert "x.html: superseded by Monsters" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("game_obj, aonid", [("Muses", 2), ("Styles", 1)])
+def test_a_unique_page_fails_on_the_file_of_another_page(tmp_path, game_obj, aonid):
+    def write(game_obj, aonid, **kwargs):
+        struct = {"name": "X", "game-obj": game_obj, "aonid": aonid, "sources": [_source("Book")]}
+        supersede.write_unless_superseded(struct, _options(tmp_path), "x", None, "Out", **kwargs)
+
+    write("Muses", 1, unique=True)
+    write("Muses", 1, unique=True)  # a later run
+    with pytest.raises(AssertionError, match=f"holds Muses 1, not {game_obj} {aonid}"):
+        write(game_obj, aonid, unique=True)
+    write(game_obj, aonid)
+    (path,) = tmp_path.rglob("*.json")
+    assert json.loads(path.read_text())["aonid"] == aonid
+
+
 def test_a_dryrun_writes_nothing_and_prints_with_stdout(tmp_path, capsys):
     options = SimpleNamespace(dryrun=True, stdout=True, output=str(tmp_path))
     struct = {"name": "X", "game-obj": "Feats", "aonid": 1, "sources": [_source("Book")]}
@@ -369,6 +384,7 @@ _PARSERS = [
     ("pfsrd2.ancestry", "parse_ancestry", "_ancestry_struct", "Ancestries", None, "ancestries"),
     ("pfsrd2.heritage", "parse_heritage", "_heritage_struct", "Heritages", None, "heritages"),
     ("pfsrd2.character_class", "parse_class", "_class_struct", "Classes", None, "classes"),
+    ("pfsrd2.subclass", "parse_subclass", "_subclass_struct", "Muses", None, "subclasses"),
 ]
 
 
