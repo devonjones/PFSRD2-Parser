@@ -94,10 +94,12 @@ def _corpus(tmp_path, monkeypatch, md, code):
     return corpus
 
 
-def _convert(tmp_path, monkeypatch, md, code="PZO99999", kind="HAZARD", failures_ok=False):
+def _convert(
+    tmp_path, monkeypatch, md, code="PZO99999", kind="HAZARD", failures_ok=False, layer=False
+):
     corpus = _corpus(tmp_path, monkeypatch, md, code)
     out = tmp_path / "json"
-    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), kind)
+    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), kind, layer=layer)
     if not failures_ok:
         assert failures == []
     return counts, review, out, failures
@@ -276,6 +278,17 @@ def test_a_full_block_already_on_aon_in_other_casing_is_present(tmp_path, monkey
     counts, review, out, _ = _convert(tmp_path, monkeypatch, md, "PZO99998")
 
     assert counts["full-present"] == 1 and review == [] and not out.exists()
+
+
+@_needs_data
+def test_layer_mode_writes_a_block_found_by_its_page_as_a_twin(tmp_path, monkeypatch):
+    # GM Core 106 is AoN's "Dance of Death": only the page and name, case
+    # ignored, find it, so it is a twin, not a new block
+    block = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "DANCE OF DEATH HAZARD 16")
+    md = "<!-- page pdf=107 printed=106 -->\n" + block + "\n"
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, md, "PZO99998", layer=True)
+    assert counts["full-present"] == 1 and counts["full"] == 0 and review == []
+    assert [p.name for p in out.iterdir()] == ["dance_of_death.json"]
 
 
 @_needs_data
@@ -576,7 +589,7 @@ def test_the_bin_script_keeps_a_partly_failed_books_rows_and_goes_on(tmp_path, m
     meta = {"slug": "battlecry", "record": record}
     row = {"book": "PZO99999", "page": 3, "name": "Mire Lurker", "reason": "base unresolved"}
 
-    def convert_book(code, corpus, data, out, kind):
+    def convert_book(code, corpus, data, out, kind, layer=False):
         if code == "PZO99999" and kind == "HAZARD":
             raise ValueError("hazard\nparse")
         return [], {}, [{**row, "book": code}]
@@ -610,3 +623,42 @@ def test_a_remastered_printing_of_a_legacy_aon_book_licenses_its_hazards_orc(tmp
     struct = json.loads(path.read_text())
     assert struct["sources"][0]["name"] == "Dark Archive"
     assert struct["license"]["license"] == "Open RPG Creative license"
+
+
+@_needs_data
+def test_layer_mode_gives_a_twinned_hazards_reference_the_rows_dash_o_does(tmp_path, monkeypatch):
+    # Bestiary's Web Lurker Noose (page 325) and an in-book "Page 325" reference to it
+    full = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "WEB LURKER NOOSE HAZARD 2")
+    md = f"<!-- page pdf=326 printed=325 -->\n{full}\n<!-- page pdf=331 printed=330 -->\n"
+    md += _ref("WEB LURKER NOOSE HAZARD 2", "Page 325")
+    corpus = _corpus(tmp_path, monkeypatch, md, "PZO99999")
+    rows = {}
+    for layer in (False, True):
+        out = tmp_path / f"json-{layer}"
+        failures, _, review = convert_book(
+            "PZO99999", str(corpus), _DATA, str(out), "HAZARD", layer=layer
+        )
+        assert failures == []
+        rows[layer] = review
+    assert rows[True] == rows[False]
+    assert [p.name for p in (tmp_path / "json-True").iterdir()] == ["web_lurker_noose.json"]
+
+
+@_needs_data
+def test_layer_mode_writes_two_aon_hazards_of_one_name_under_aons_file_names(tmp_path, monkeypatch):
+    # Pathfinder #157 has two AoN "Summoning Rune" hazards, pages 50 and 51
+    tsv = _TSV + (
+        "PZO99996\tlegacy\tFirst printing\tx\tx\tx\tx\t"
+        "pathfinder_157_devil_at_the_dreaming_palace\tlegacy\tx\tyes\tx\n"
+    )
+    rune = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "SUMMONING RUNE HAZARD 5")
+    md = "".join(f"<!-- page pdf={p + 1} printed={p} -->\n{rune}\n" for p in (50, 51))
+    corpus = _corpus(tmp_path, monkeypatch, md, "PZO99996")
+    (corpus / "printings.tsv").write_text(tsv)
+    out = tmp_path / "json"
+    failures, _, _ = convert_book("PZO99996", str(corpus), _DATA, str(out), "HAZARD", layer=True)
+    assert failures == []
+    files = sorted(p.name for p in out.iterdir())
+    assert files == ["summoning_rune_372.json", "summoning_rune_373.json"]
+    pages = [json.loads((out / f).read_text())["sources"][0]["page"] for f in files]
+    assert pages == [50, 51]

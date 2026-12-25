@@ -2,12 +2,17 @@
 """Convert corpus books' creature and hazard stat blocks to JSON.
 
 usage: pf2_corpus_creatures -o DATA_DIR --review TSV CODE [CODE ...]
+       pf2_corpus_creatures --layers AON_DIR CORPUS_DIR --review TSV CODE [CODE ...]
 Writes DATA_DIR/monsters/<book source>/<creature>.json and
 DATA_DIR/hazards/<book source>/<hazard>.json for each block not already in
 pfsrd2-data, DATA_DIR/sources/<book source>.json for a book not on AoN, and
 the blocks that need a human to TSV. Prints each failure; a book that
 fails is listed (BOOK FAIL) and the others still convert. Exits nonzero if any
 block or book failed.
+
+--layers writes the corpus source layer instead (the superrepo's
+docs/source-layers.md): AON_DIR is the AoN layer, read in place of --data,
+and the blocks AoN already has are written under CORPUS_DIR too, for reconcile.
 """
 import argparse
 import collections
@@ -31,7 +36,9 @@ def convert(code, args, review):
     failed = 0
     for kind, spec in KINDS.items():
         out = os.path.join(args.output, spec.dir, slug)
-        failures, counts, rows = convert_book(code, args.corpus, args.data, out, kind)
+        failures, counts, rows = convert_book(
+            code, args.corpus, args.data, out, kind, layer=args.layers is not None
+        )
         review += [{"kind": kind.lower(), **row} for row in rows]
         for name, err in failures:
             print(f"{code}\t{kind.lower()}\t{name}\t{err.splitlines()[-1][:200]}")
@@ -48,15 +55,27 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("codes", nargs="+", help="corpus book codes, e.g. PZO2102")
-    parser.add_argument(
-        "-o", "--output", required=True, help="data dir; writes <type dir>/<book source>/ under it"
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("-o", "--output", help="data dir; writes <type dir>/<book source>/ under it")
+    where.add_argument(
+        "--layers",
+        nargs=2,
+        metavar=("AON_DIR", "CORPUS_DIR"),
+        help="read the AoN layer; write the corpus layer, AoN twins included",
     )
     parser.add_argument("-c", "--corpus", default=os.path.expanduser("~/pfsrd2-corpus-wave0-data"))
-    parser.add_argument(
-        "--data", default=os.environ.get("PF2_DATA_DIR"), help="pfsrd2-data (default $PF2_DATA_DIR)"
-    )
+    parser.add_argument("--data", help="pfsrd2-data (default $PF2_DATA_DIR)")
     parser.add_argument("--review", required=True, help="TSV of blocks that need review")
     args = parser.parse_args()
+    if args.layers:
+        if args.data:
+            parser.error("--layers reads AON_DIR; don't also give --data")
+        aon, corpus = args.layers
+        if not aon or not corpus or os.path.realpath(aon) == os.path.realpath(corpus):
+            parser.error("--layers needs two different, non-empty directories")
+        args.data, args.output = args.layers
+    if args.data is None:
+        args.data = os.environ.get("PF2_DATA_DIR")
     assert args.data, "set --data or source bin/dir.conf"
     failed, review = 0, []
     for code in args.codes:
