@@ -145,9 +145,16 @@ def _read_opening(struct, folder):
     page = struct["subclass"]
     bs = BeautifulSoup(page["text"], "html.parser")
     struct["name"] = page["name"] = extract_title_link(bs, folder)
-    extract_span_traits(page, bs)
+    before_source = bs.new_tag("div")  # the traits after it are those of an action
+    for node in list(bs.contents):
+        if getattr(node, "name", None) == "b" and get_text(node) == "Source":
+            break
+        before_source.append(node.extract())
+    extract_span_traits(page, before_source)
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
+    extra = get_text(before_source).strip()
+    assert not extra, f"{struct['name']} has text before the source: {extra}"
     # the text goes on in the paragraph after it
     extract_bold_fields(page, bs, {"Access", "Prerequisites"}, decompose=True, stop_at_br=True)
     for key in ("access", "prerequisite"):

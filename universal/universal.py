@@ -559,10 +559,11 @@ def extract_sources_after(label):
     """The books after a Source label, each with its errata, removing them and
     the label. AoN's "There is a more recent version" link after the books is
     kept on each source as its note, as creatures.py does. Any other node
-    before the line ends is unparsed source text, and fails."""
+    before a line break, a rule, a label or a table is unparsed source text, and
+    fails."""
     sources, note = [], None
     node = label.next_sibling
-    while node is not None and getattr(node, "name", None) not in ("br", "hr", "b"):
+    while node is not None and getattr(node, "name", None) not in ("br", "hr", "b", "table"):
         following = node.next_sibling
         if has_name(node, "a"):
             sources.append(extract_source(node))

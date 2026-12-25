@@ -146,6 +146,18 @@ def test_an_action_under_a_heading(run):
     assert (finale["name"], finale["level"]) == ("Finale", 9)
 
 
+def test_the_traits_of_an_action_in_the_opening_stay_with_it(run):
+    action = (
+        'You sing.<br /><div class="calledAction"><h3 class="title">'
+        "<a href=\"Actions.aspx?ID=7\">Sting</a> <span class='action' title='Reaction'>[reaction]</span></h3>"
+        f'<span class="trait"><a href="/Traits.aspx?ID=13">Bard</a></span><br />{_SOURCE}'
+        "<hr />You sting.</div>"
+    )
+    page = run(action)["subclass"]
+    assert "traits" not in page
+    assert [trait["name"] for trait in page["abilities"][0]["traits"]] == ["Bard"]
+
+
 def test_edicts_and_anathema_are_entries(run):
     record = run(
         'You sing.<br /><br /><p class="hanging-indent"><strong>Edicts</strong> sing</p>'
@@ -196,6 +208,15 @@ def test_a_heading_from_another_book(run):
     assert (kin["text"], kin.get("sections")) == ("You bow.", None)
 
 
+def test_a_table_right_after_the_source_of_a_heading(run):
+    source = '<b>Source</b> <a href="Sources.aspx?ID=2"><i>Mwangi Expanse pg. 76</i></a> '
+    (kin,) = run(f"You sing.<h2>Kin</h2>{source}<table><tr><td>Song</td></tr></table>")["subclass"][
+        "sections"
+    ]
+    assert kin["sources"][0]["name"] == "Mwangi Expanse"
+    assert "Song" in kin["text"]
+
+
 def test_bold_cells_are_the_headers_of_a_table(run):
     table = "<table><tr><td><b>Song</b></td></tr><tr><td>Dirge</td></tr></table>"
     text = run(f"You sing.<br />{table}")["subclass"]["text"]
@@ -222,6 +243,7 @@ def test_an_uncommon_spell_in_a_list(run):
         ({"body": "Sing.<br /><b>Verse (1 st)</b> One."}, r"Not a level: Verse \(1 st\)"),
         ({"body": "Sing.<br /><b>Verse (Level 1)</b> One."}, "Not a level: Verse"),
         ({"source": ""}, "Enigma has no source"),
+        ({"source": "Sing." + _SOURCE}, "Enigma has text before the source: Sing."),
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
         ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
