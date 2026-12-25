@@ -3,16 +3,15 @@ import re
 
 from bs4 import BeautifulSoup, Comment
 
-from pfsrd2.ancestry_lore import credited_sources, read_introduction, read_lore, start_ancestry
-from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
-from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.traits import trait_db_pass
-from universal.action_block import extract_called_actions, take_called_ability
-from universal.markdown import forbid_labels
-from universal.markdown import markdown_pass as universal_markdown_pass
+from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
+from universal.action_block import (
+    HEADINGS,
+    box_action_filter,
+    extract_called_actions,
+    take_called_ability,
+)
 from universal.supersede import parse_and_write
 from universal.universal import (
-    aon_pass,
     edition_pass,
     extract_bold_fields,
     extract_field_links,
@@ -21,10 +20,8 @@ from universal.universal import (
     extract_sources_from_bs,
     extract_span_traits,
     extract_title_link,
-    game_id_pass,
     handle_alternate_link,
     href_filter,
-    image_clearance_pass,
     is_action,
     parse_universal,
 )
@@ -37,13 +34,10 @@ from universal.utils import (
     next_content_sibling,
     pfs_icon_filter,
     pfs_pass,
-    remove_empty_fields,
-    strip_block_tags,
     trim_breaks,
 )
 
 VERSATILE = "Versatile Heritage"
-HEADINGS = ["h1", "h2", "h3"]
 
 
 def parse_heritage(filename, options):
@@ -63,7 +57,7 @@ def _heritage_struct(filename, options):
             _comment_filter,
             _feats_filter,
             _printed_text_filter(printed),
-            _action_box_filter,
+            box_action_filter,
             pfs_icon_filter(pfs_found),
         ],
     )
@@ -85,19 +79,7 @@ def _heritage_struct(filename, options):
     if not heritage.get("versatile"):
         assert lists_heritages, f"{struct['name']}: {ancestry} is not an ancestry with heritages"
         heritage["ancestry"] = ancestry
-    aon_pass(struct, filename.split("/")[-1])
-    game_id_pass(struct)
-    books = licensed_books(struct["sources"], credited_sources(heritage))
-    trait_db_pass(struct)
-    image_clearance_pass(struct, "heritage")
-    license_pass(struct, books)
-    license_consolidation_pass(struct)
-    strip_block_tags(struct)
-    universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
-    remove_empty_fields(struct)
-    if not options.skip_schema:
-        struct["schema_version"] = 1.0
-        validate_against_schema(struct, "heritage.schema.json")
+    finish_page(struct, filename, options)
     return struct
 
 
@@ -153,20 +135,6 @@ def _printed_text(html):
     for sidebar in bs.select("div.siderbarlook"):
         sidebar.decompose()
     return "".join(get_text(bs).split())
-
-
-def _action_box_filter(soup):
-    """Put an action that is printed under a bare heading in the box AoN gives most of them."""
-    for icon in soup.select("h3.title > span.action"):
-        heading = icon.parent
-        if heading.find_parent("div", class_="calledAction"):
-            continue
-        rest = list(heading.next_siblings)
-        box = soup.new_tag("div", attrs={"class": "calledAction"})
-        heading.insert_before(box)
-        for node in [heading, *rest]:
-            assert node is heading or node.name not in HEADINGS, f"Two headings: {node}"
-            box.append(node.extract())
 
 
 def _copy_filter(copies):
@@ -288,11 +256,12 @@ def _read_ancestry_page(struct, filename, printed, ancestry, alternate_link):
     assert copy == printed, f"{struct['name']}: its Ancestries page prints another text"
     page_link = handle_alternate_link(details)
     (lore,) = details
-    page = {"ancestry": start_ancestry(lore)}
-    page["ancestry"]["subtype"] = "ancestry_page"
+    page = {"ancestry": start_page(lore, "ancestry_page")}
     assert edition_pass(lore["sections"]) == struct["edition"], f"{struct['name']}: two editions"
     pfs_pass(page, page["ancestry"], pfs_found)
-    read_introduction(page)
+    bs = BeautifulSoup(page["ancestry"].pop("text"), "html.parser")
+    page["name"] = page["ancestry"]["name"] = extract_title_link(bs, "Ancestries")
+    read_introduction(page, page["ancestry"], bs, "Ancestries")
     read_lore(page["ancestry"], lore["sections"])
     assert page["name"] == struct["name"], f"{page['name']} is not {struct['name']}"
     heritage["ancestry_page"] = page["ancestry"] | {

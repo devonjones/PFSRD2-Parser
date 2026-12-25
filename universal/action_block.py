@@ -4,11 +4,12 @@ import re
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.action import ACTION_TITLE_MAP
+from pfsrd2.action import ACTION_TITLE_MAP, extract_action_type
 from universal.ability import parse_ability_from_html
-from universal.universal import build_object, extract_link, extract_sources_from_bs
+from universal.universal import build_object, extract_link, extract_sources_from_bs, is_trait
 from universal.utils import get_text, nodes_after, trim_breaks
 
+HEADINGS = ["h1", "h2", "h3"]
 _PROFICIENCY_LEVELS = ["untrained", "trained", "expert", "master", "legendary"]
 
 
@@ -99,6 +100,22 @@ def extract_action_text(section, bs, labels):
             section[key] = ability[key]
 
 
+def box_action_filter(soup):
+    """A pre-filter: put an action that is printed under a bare heading, up to the next
+    heading, in the box AoN gives most of them."""
+    for icon in soup.select("h3.title > span.action"):
+        heading = icon.parent
+        if heading.find_parent("div", class_="calledAction"):
+            continue
+        box = soup.new_tag("div", attrs={"class": "calledAction"})
+        heading.insert_before(box)
+        node = heading
+        while node is not None and (node is heading or node.name not in HEADINGS):
+            following = node.next_sibling
+            box.append(node.extract())
+            node = following
+
+
 def extract_called_actions(bs):
     """The actions AoN prints in full, each in a box under its own heading."""
     abilities = []
@@ -106,10 +123,17 @@ def extract_called_actions(bs):
         heading = div.find("h3").extract()
         name, link = extract_link(heading.find("a"))
         heading.find("a").decompose()
-        icon = heading.find("span", class_="action")
-        assert icon and get_text(heading).strip() == get_text(icon), f"{name}: heading {heading}"
+        icons = [get_text(icon) for icon in heading.select("span.action")]
+        printed = " ".join(get_text(heading).split())
+        joined = (" to ".join(icons), " or ".join(icons))
+        assert len(icons) < 3 and printed in joined, f"{name}: heading {heading}"
+        _, action_type = extract_action_type(heading.decode_contents())
+        # an exploration activity has no action icon
+        traits = [get_text(span).strip() for span in div.find_all("span") if is_trait(span)]
+        no_icon = not icons and "Exploration" in traits
+        assert action_type or no_icon, f"{name}: heading {heading}"
         assert div.find("hr"), f"{name}: no rule between the fields and the description"
-        ability = called_ability(name, str(icon), link)
+        ability = called_ability(name, heading.decode_contents(), link)
         ability["sources"] = extract_sources_from_bs(div)
         assert ability["sources"], f"{name} has no source"
         extract_action_text(ability, div, None)

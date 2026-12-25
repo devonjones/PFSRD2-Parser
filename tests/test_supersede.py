@@ -368,6 +368,7 @@ _PARSERS = [
     ),
     ("pfsrd2.ancestry", "parse_ancestry", "_ancestry_struct", "Ancestries", None, "ancestries"),
     ("pfsrd2.heritage", "parse_heritage", "_heritage_struct", "Heritages", None, "heritages"),
+    ("pfsrd2.character_class", "parse_class", "_class_struct", "Classes", None, "classes"),
 ]
 
 

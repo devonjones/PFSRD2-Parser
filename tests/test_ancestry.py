@@ -9,6 +9,7 @@ import pytest
 from jsonschema import Draft7Validator
 
 from pfsrd2 import ancestry as ancestry_module
+from pfsrd2 import lore as lore_module
 from pfsrd2.schema import get_schema
 
 _INTRODUCTION = (
@@ -71,7 +72,7 @@ def _page(introduction, lore, mechanics, title, banner):
 
 @pytest.fixture
 def run(tmp_path, stub_database):
-    licensed = stub_database(ancestry_module)
+    licensed = stub_database(lore_module)
 
     def _run(
         introduction=None, title="Imp Mechanics", lore=None, note="", page=1, banner="", **mechanics
