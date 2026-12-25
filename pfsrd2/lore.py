@@ -52,7 +52,7 @@ def finish_page(struct, filename, options):
     image_clearance_pass(struct, kind)
     license_pass(struct, books)
     license_consolidation_pass(struct)
-    strip_block_tags(struct)
+    strip_block_tags(struct, extra_tags=["u"])  # AoN underlines links, print does not
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
     if not options.skip_schema:
