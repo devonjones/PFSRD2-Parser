@@ -38,8 +38,9 @@ def test_a_pair_has_the_type_the_entry_id_map_needs():
     pairs = corpus_aliases(misses, [_entry("Helicoprion"), _entry("Gaurd", 9)], aon)
     assert {alias_keys(p) for p in pairs} == {
         (("monsters", "corpus-1"), ("monsters", "aon-id")),
-        (("npcs", "corpus-2"), ("npcs", "guard-id")),
+        (("monsters", "corpus-2"), ("npcs", "guard-id")),  # the converter writes to monsters/
     }
+    assert "old_type" not in pairs[1]  # Helicoprion: same type
 
 
 def test_a_creature_not_on_aon_has_no_pair():

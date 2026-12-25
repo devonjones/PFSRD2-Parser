@@ -10,10 +10,12 @@ import collections
 import csv
 import os
 
-from pfsrd2.corpus_creatures import NOT_ON_AON, corpus_game_ids, identity_name
+from pfsrd2.corpus_creatures import KINDS, NOT_ON_AON, corpus_game_ids, identity_name
 from pfsrd2.templated_references import load_records
 
 PERMANENT = "aon_id_changed"
+# where convert_book writes every creature, also one AoN lists as an NPC
+CORPUS_TYPE = KINDS["CREATURE"].dir
 # identity.unmatched reasons with no AoN target: the corpus id is the only id
 NO_PAIR = {"not_on_aon", "combined_block"}
 
@@ -25,13 +27,13 @@ def published(data_dir):
     AoN's (PFSRD2-Parser-3ry4); aon_name_levels the (name, level) of every AoN
     record."""
     aon, corpus_ids, aon_name_levels = {}, set(), set()
-    for type_ in ("monsters", "npcs"):
-        for rec in load_records(data_dir, type_):
-            if "corpus" in rec:
-                corpus_ids.add(rec["game-id"])
-                continue
-            aon[rec["aonid"]] = (type_, rec["game-id"], rec["name"])
-            aon_name_levels.add((rec["name"].lower(), rec["stat_block"]["creature_type"]["level"]))
+    records = [(t, rec) for t in ("monsters", "npcs") for rec in load_records(data_dir, t)]
+    for type_, rec in records:
+        if "corpus" in rec:
+            corpus_ids.add(rec["game-id"])
+            continue
+        aon[rec["aonid"]] = (type_, rec["game-id"], rec["name"])
+        aon_name_levels.add((rec["name"].lower(), rec["stat_block"]["creature_type"]["level"]))
     return aon, corpus_ids, aon_name_levels
 
 
@@ -69,6 +71,7 @@ def corpus_aliases(misses, unmatched, aon):
                 "alias": misses[key],
                 "game-id": gid,
                 "type": type_,
+                **({} if type_ == CORPUS_TYPE else {"old_type": CORPUS_TYPE}),
                 "name": name,
                 "book": key[0],
                 "reason": entry["reason"],
