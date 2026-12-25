@@ -88,6 +88,8 @@ def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
         "**Resistances** cold 5",
         "**Resistance** cold 5",
         "**Divine Innate Spells** DC 17; **1st** *fear*",
+        "**Kereek’s Arcane Spontaneous Spells** DC 22; **1st** *fear*",
+        "**Kereek's Arcane Spontaneous Spells** DC 22; **1st** *fear*",
         "**Rituals** DC 17; **1st** *fear*",
         "[UNCOMMON]",
         "---",
@@ -101,6 +103,14 @@ def test_a_label_line_with_no_ability_above_fails(above):
 def test_a_label_line_right_under_the_header_fails():
     with pytest.raises(AssertionError, match="no ability above it"):
         _joined("**Success** Half damage.")
+
+
+@pytest.mark.parametrize(
+    "name", ["Kereek’s Arcane Spontaneous", "Kereek's Arcane", "Divine Innate"]
+)
+def test_a_spell_list_wraps_onto_its_next_rank(name):
+    lines = _joined(f"**{name} Spells** DC 22; **2nd** *slow*;", "**1st** *fear*")
+    assert lines == [f"**{name} Spells** DC 22; **2nd** *slow*; **1st** *fear*"]
 
 
 def test_an_ability_named_like_a_defense_takes_a_label():
@@ -232,7 +242,9 @@ def test_joined_stages_are_the_afflictions():
     assert [s["name"] for s in ability["stages"]] == ["Stage 1", "Stage 2"]
 
 
-@pytest.mark.parametrize("name", ["Success", "Stage 2", "Maximum duration", "Requirements"])
+@pytest.mark.parametrize(
+    "name", ["Success", "Stage 2", "stage 2", "Maximum duration", "Requirements"]
+)
 def test_an_ability_named_after_a_label_fails(name):
     struct = {"stat_block": {"abilities": [{"subtype": "ability", "name": name}]}}
     with pytest.raises(AssertionError, match="named after a label"):

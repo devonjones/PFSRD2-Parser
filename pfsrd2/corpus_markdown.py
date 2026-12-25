@@ -376,11 +376,14 @@ def _is_label_line(line):
     return bool(m) and is_ability_label(m[1])
 
 
+# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Rituals)"
+
 # What a label can join: an ability, or a bullet or table row inside one. The
 # lines still have their printed forms here ("Language", "Range" for a Strike).
 _TAKES_A_LABEL = re.compile(
     rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
-    r"|[\w' ]*(?:Spells|Rituals))\*\*)|- |\|"
+    rf"|{_SPELLS_LABEL})\*\*)|- |\|"
 )
 
 
@@ -396,7 +399,7 @@ def join_wrapped(lines):
         # a spell list wraps onto a line opening with its next rank
         next_rank = (
             out
-            and re.match(r"\*\*[\w ]*(Spells|Rituals)\*\*", out[-1])
+            and re.match(rf"\*\*{_SPELLS_LABEL}\*\*", out[-1])
             and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
         )
         # a Strike wraps before its Damage/Effect; the book prints no comma
