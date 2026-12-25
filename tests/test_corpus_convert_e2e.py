@@ -517,7 +517,8 @@ def _aliased_run(tmp_path, monkeypatch, target, md="", before=""):
 
 
 def _aon_id(path):
-    return json.loads(open(os.path.join(_DATA, path)).read())["game-id"]
+    with open(os.path.join(_DATA, path)) as fp:
+        return json.load(fp)["game-id"]
 
 
 def test_layer_mode_writes_an_aliased_block_as_its_aon_record_and_keeps_its_row(
