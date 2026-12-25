@@ -67,6 +67,7 @@ def _subclass_struct(filename, options):
             partial(content_filter, hr_recursive=False),  # the navigation has an <hr> of its own
             _feature_filter,
             _creed_filter,
+            _rarity_filter,
             box_action_filter,
         ],
     )
@@ -110,6 +111,8 @@ def _nav_class_filter(classes):
 def _feature_filter(soup):
     """Unwrap the boxes AoN prints features in, so that their headings are read as headings."""
     for box in soup.select("div.subclass-feature"):
+        for name in box.select("span.subclass-feature-name"):
+            assert name.find_parent(re.compile("^h[1-6]$")), f"Not a feature's heading: {name}"
         for tag in box.select("p.subclass-feature-description, span.subclass-feature-name"):
             tag.unwrap()
         box.unwrap()
@@ -123,6 +126,15 @@ def _creed_filter(soup):
         label.name = "b"
     stray = soup.find("strong", string=re.compile("Edict|Anathema"))
     assert not stray, f"A creed outside a hanging indent: {stray.parent}"
+
+
+def _rarity_filter(soup):
+    """Print marks the uncommon spells of a list with a superscript, which AoN links with the
+    name. Spell it out after the link."""
+    for mark in soup.select('a[href^="Spells.aspx?ID="] sup'):
+        assert get_text(mark) == "U", f"Not a rarity: {mark}"
+        mark.find_parent("a").insert_after(" (uncommon)")
+        mark.decompose()
 
 
 # The page

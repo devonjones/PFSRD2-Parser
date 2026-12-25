@@ -10,6 +10,7 @@ from universal.action_block import extract_called_actions
 from universal.universal import (
     extract_bold_fields,
     extract_field_links,
+    extract_sources_from_bs,
     extract_span_traits,
     get_links,
 )
@@ -54,6 +55,9 @@ def read_text(section):
     read = {"abilities": extract_called_actions(bs)}
     for ability in read["abilities"]:
         read_entries(ability)
+    sources = extract_sources_from_bs(bs)
+    if sources:  # a heading from another book
+        read["sources"] = sources
     read["text"] = str(bs)
     read_entries(read)
     for sub in section["sections"]:

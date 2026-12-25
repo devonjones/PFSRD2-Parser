@@ -913,6 +913,9 @@
           "minItems": 1,
           "type": "array"
         },
+        "sources": {
+          "$ref": "#/definitions/sources"
+        },
         "text": {
           "type": "string"
         },

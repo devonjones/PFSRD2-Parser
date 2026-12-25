@@ -165,6 +165,51 @@ def test_the_text_goes_on_after_the_prerequisites(run):
     assert [link["game-obj"] for link in page["links"]] == ["Classes", "Feats"]
 
 
+def test_the_traits_and_the_access_of_an_uncommon_page(run):
+    trait = '<span class="traituncommon"><a href="/Traits.aspx?ID=721">Uncommon</a></span><br />'
+    access = '<b>Access</b> You are from <a href="Rules.aspx?ID=9">Tian Xia</a>.<br />'
+    page = run(source=trait + _SOURCE, body=f"{access}You sing {_FEAT}.")["subclass"]
+    assert [trait["name"] for trait in page["traits"]] == ["Uncommon"]
+    assert page["access"] == "You are from Tian Xia."
+    assert page["text"] == "You sing Lore."
+    assert [link["game-obj"] for link in page["links"]] == ["Rules", "Feats"]
+
+
+def test_the_links_of_the_access_come_before_those_of_the_prerequisites(run):
+    access = '<b>Access</b> <a href="Rules.aspx?ID=9">Tian Xia</a><br />'
+    page = run(f"{access}<b>Prerequisites</b> {_FEAT}<br />You sing.")["subclass"]
+    assert (page["access"], page["prerequisite"]) == ("Tian Xia", "Lore")
+    assert [link["game-obj"] for link in page["links"]] == ["Rules", "Feats"]
+
+
+def test_a_heading_with_only_subheadings(run):
+    record = run("You sing.<h2>Verses</h2><h3>Finale</h3>You bow.")
+    (verses,) = record["subclass"]["sections"]
+    assert (verses["name"], verses.get("text")) == ("Verses", None)
+    assert [(sub["name"], sub["text"]) for sub in verses["sections"]] == [("Finale", "You bow.")]
+
+
+def test_a_heading_from_another_book(run):
+    source = '<b>Source</b> <a href="Sources.aspx?ID=2"><i>Mwangi Expanse pg. 76</i></a><br />'
+    (kin,) = run(f"You sing.<h2>Kin</h2>{source}You bow.")["subclass"]["sections"]
+    assert [(book["name"], book["page"]) for book in kin["sources"]] == [("Mwangi Expanse", 76)]
+    assert (kin["text"], kin.get("sections")) == ("You bow.", None)
+
+
+def test_bold_cells_are_the_headers_of_a_table(run):
+    table = "<table><tr><td><b>Song</b></td></tr><tr><td>Dirge</td></tr></table>"
+    text = run(f"You sing.<br />{table}")["subclass"]["text"]
+    assert "Dirge" in text and "Song" in text
+    assert "**" not in text
+
+
+def test_an_uncommon_spell_in_a_list(run):
+    spell = '<a href="Spells.aspx?ID={}"><i><u>{}</i></u>{}</a>'.format
+    page = run(f"1st: {spell(1, 'alarm', '<sup>U</sup>')}, {spell(2, 'heal', '')}")["subclass"]
+    assert page["text"].replace("*", "") == "1st: alarm (uncommon), heal"
+    assert [link["name"] for link in page["links"]] == ["alarm", "heal"]
+
+
 @pytest.mark.parametrize(
     "parts, error",
     [
@@ -180,6 +225,12 @@ def test_the_text_goes_on_after_the_prerequisites(run):
         ({"body": "You sing." + _box("Finale", "Bow.", "9")}, "Not a level"),
         ({"body": "You sing." + _box("Finale", "Bow.", "Item 9")}, "An item outside a feature"),
         ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
+        ({"body": "<b>Access</b>:<br />You sing."}, "an empty access"),
+        ({"body": '<a href="Spells.aspx?ID=1">alarm<sup>R</sup></a>'}, "Not a rarity"),
+        (
+            {"body": _box("Finale", "Bow.").replace("h2", "div")},
+            "Not a feature's heading",
+        ),
     ],
 )
 def test_an_unknown_page_fails(run, parts, error):
