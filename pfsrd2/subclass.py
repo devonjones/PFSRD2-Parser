@@ -15,6 +15,7 @@ from universal.universal import (
     extract_bold_fields,
     extract_field_links,
     extract_sources_from_bs,
+    extract_span_traits,
     extract_title_link,
     handle_alternate_link,
     parse_universal,
@@ -29,13 +30,20 @@ from universal.utils import (
 
 # AoN folder -> the class that makes the choice, and what the choice is called
 KINDS = {
+    "ArcaneSchools": ("Wizard", "Arcane School"),
     "ArcaneThesis": ("Wizard", "Arcane Thesis"),
+    "Bloodlines": ("Sorcerer", "Bloodline"),
     "Causes": ("Champion", "Cause"),
+    "ConsciousMinds": ("Psychic", "Conscious Mind"),
     "Doctrines": ("Cleric", "Doctrine"),
     "DruidicOrders": ("Druid", "Druidic Order"),
+    "HybridStudies": ("Magus", "Hybrid Study"),
+    "Instincts": ("Barbarian", "Instinct"),
     "Methodologies": ("Investigator", "Methodology"),
     "Muses": ("Bard", "Muse"),
+    "Patrons": ("Witch", "Patron"),
     "Practices": ("Animist", "Animistic Practice"),
+    "Rackets": ("Rogue", "Racket"),
     "ResearchFields": ("Alchemist", "Research Field"),
     "Styles": ("Swashbuckler", "Swashbuckler's Style"),
 }
@@ -125,14 +133,17 @@ def _read_opening(struct, folder):
     page = struct["subclass"]
     bs = BeautifulSoup(page["text"], "html.parser")
     struct["name"] = page["name"] = extract_title_link(bs, folder)
+    extract_span_traits(page, bs)
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     # the text goes on in the paragraph after it
-    extract_bold_fields(page, bs, {"Prerequisites"}, decompose=True, stop_at_br=True)
-    if "prerequisite" in page:
-        page["prerequisite"] = page["prerequisite"].removeprefix(":").strip()
-        assert page["prerequisite"], f"{struct['name']} has an empty prerequisite"
-        extract_field_links(page, "prerequisite")
+    extract_bold_fields(page, bs, {"Access", "Prerequisites"}, decompose=True, stop_at_br=True)
+    for key in ("access", "prerequisite"):
+        if key not in page:
+            continue
+        page[key] = page[key].removeprefix(":").strip()
+        assert page[key], f"{struct['name']} has an empty {key}"
+        extract_field_links(page, key)
     page["text"] = collapse_breaks(str(bs))
 
 

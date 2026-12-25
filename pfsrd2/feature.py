@@ -13,7 +13,7 @@ from universal.universal import (
     extract_span_traits,
     get_links,
 )
-from universal.utils import get_text, nodes_after, opens_a_line, trim_breaks
+from universal.utils import bold_cells_to_headers, get_text, nodes_after, opens_a_line, trim_breaks
 
 LEVEL = re.compile(r"(?:(?P<kind>Level|Item) )?(?P<level>\d+)(?(kind)|(?:st|nd|rd|th))")
 # Words that print sets in bold in the middle of a sentence or a list. Any other bold is a
@@ -48,7 +48,7 @@ def split_heading(html):
 
 def read_text(section):
     """The actions, named entries, subheadings, links and text of a feature or subheading."""
-    bs = BeautifulSoup(section["text"], "html.parser")
+    bs = BeautifulSoup(section.get("text", ""), "html.parser")
     for box in bs.select("div.calledAction"):
         box.insert_after(bs.new_tag("br"), bs.new_tag("br"))  # the text goes on after the box
     read = {"abilities": extract_called_actions(bs)}
@@ -72,6 +72,8 @@ def read_entries(section):
     """Move the named entries of section["text"] into section["sections"]. An entry goes on
     to the next one, and what is left stays as the text."""
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
+    for table in bs.find_all("table"):
+        bold_cells_to_headers(table)
     if bs.find("b", string="Usage"):
         _read_item(section, bs)
     for bold in bs.find_all("b", string=list(TERMS)):
