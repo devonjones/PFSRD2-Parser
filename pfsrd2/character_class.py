@@ -191,6 +191,7 @@ def _read_proficiencies(section):
         read[key] = [
             _read_proficiency(line) for line in re.split(r"<br/?>", sub["text"]) if line.strip()
         ]
+        assert read[key], f"Nothing under {sub['name']}"
     numbers = [ADDITIONAL_SKILLS.fullmatch(skill["name"]) for skill in read["skills"]]
     (read["additional_skills"],) = [int(match[1]) for match in numbers if match]
     return read

@@ -490,6 +490,16 @@ def test_a_heading_inside_a_proficiency_fails(run):
         run(proficiencies={"Attacks": "Trained in claws<br />" + inner})
 
 
+def test_a_proficiency_heading_with_nothing_under_it_fails(run):
+    with pytest.raises(AssertionError, match="Nothing under Class DC"):
+        run(proficiencies={"Class DC": "<br />"})
+
+
+def test_a_third_table_fails(run):
+    with pytest.raises(ValueError, match="too many values"):
+        run(table=_table() + _slots() + _slots())
+
+
 def test_a_page_with_no_count_of_additional_skills_fails(run):
     with pytest.raises(ValueError, match="not enough values"):
         run(proficiencies={"Skills": "Trained in Stealth<br />"})

@@ -708,7 +708,7 @@
           ]
         }
       ],
-      "description": "A subheading, or an entry with a name in bold, inside a feature, action or sidebar.",
+      "description": "A sidebar, or a subheading or entry with a name in bold inside a feature, action or sidebar.",
       "properties": {
         "abilities": {
           "additionalItems": false,
