@@ -307,7 +307,7 @@ def parse_ability_from_html(
     # Set remaining text
     text = trim_breaks(str(bs))
     if text:
-        ability["text"] = text
+        _set_once(ability, "text", text, "text")
 
     _split_roll(ability)
 
@@ -730,14 +730,20 @@ _SAVE_THEN_RULE_RE = re.compile(
     re.DOTALL,
 )
 
+# "As larval ofalth, but DC 26." (Ofalth): the rest of the ability is printed there.
+_SAVE_BY_REFERENCE_RE = re.compile(r"^(?P<ref>As [^,.;]+), but (?P<save>DC \d+)\.?$")
+
 
 def _set_saving_throw(ability, text):
-    """Set saving_throw from its label's text; a rule printed after the save goes to effect."""
-    m = _SAVE_THEN_RULE_RE.match(text)
-    if m:
+    """Set saving_throw from its label's text; a rule printed after the save goes to
+    effect, and a reference to another creature's ability to text."""
+    if m := _SAVE_THEN_RULE_RE.match(text):
         text = m["save"]
         if m["rule"]:
             _set_once(ability, "effect", m["rule"], "Effect")
+    elif m := _SAVE_BY_REFERENCE_RE.match(text):
+        text = m["save"]
+        _set_once(ability, "text", m["ref"], "text")
     ability["saving_throw"] = [_parse_save_dc(text)]
 
 

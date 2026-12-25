@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 import pfsrd2.creatures as creatures
 from pfsrd2.action import extract_action_type
 from pfsrd2.change_extraction import collect_ability_nodes
+from pfsrd2.corpus_markdown import join_wrapped
 from pfsrd2.enrichment.overrides import load_overrides
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _SITE,
@@ -712,3 +713,45 @@ class TestRuleAfterTheSave:
             parse_ability_from_html("Curse", f"<b>Saving Throw</b> {text}")
         with pytest.raises(AssertionError, match="Broken DC"):
             parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> <b>Saving Throw</b> {text}"))
+
+
+class TestSaveByReference:
+    """Monster Core's Ofalth prints its disease as the larval ofalth's (e52z)."""
+
+    def test_ofalths_wrapped_line(self):
+        (line,) = join_wrapped(
+            ["**Wretched Weeps** (disease) **Saving Throw** As larval", "ofalth, but DC 26."]
+        )
+        value = line.partition("**Saving Throw** ")[2]
+        trait = '<a href="Traits.aspx?ID=46" game-obj="Traits" aonid="46">disease</a>'
+        fields = f"({trait}) <b>Saving Throw</b> {value}"
+        (from_nodes,) = parse_abilities_from_nodes(_make_nodes(f"<b>Wretched Weeps</b> {fields}"))
+        for ability in (parse_ability_from_html("Wretched Weeps", fields), from_nodes):
+            (save,) = ability["saving_throw"]
+            assert (save["dc"], save["text"]) == (26, "DC 26")
+            assert "save_type" not in save
+            assert ability["text"] == "As larval ofalth"
+            assert "effect" not in ability
+
+    def test_a_reference_beside_printed_text_fails(self):
+        fields = "It bleeds. <b>Saving Throw</b> As larval ofalth, but DC 26."
+        with pytest.raises(AssertionError, match="twice"):
+            parse_ability_from_html("Weeps", fields)
+        with pytest.raises(AssertionError, match="twice"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Weeps</b> {fields}"))
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "Like larval ofalth, but DC 26.",
+            "As larval ofalth, but DC 26 Fortitude.",
+            "As larval ofalth, but DC 26. It bleeds.",
+            "As larval ofalth, DC 26.",
+        ],
+    )
+    def test_a_near_miss_fails(self, value):
+        fields = f"<b>Saving Throw</b> {value}"
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_ability_from_html("Weeps", fields)
+        with pytest.raises(AssertionError, match="Broken DC"):
+            parse_abilities_from_nodes(_make_nodes(f"<b>Weeps</b> {fields}"))
