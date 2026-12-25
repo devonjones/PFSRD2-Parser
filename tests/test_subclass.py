@@ -397,12 +397,19 @@ def test_the_link_to_the_feats_of_an_element_is_dropped(run):
         run(f"You burn.{feats.format('Fire')}{blast}")
 
 
-def test_only_an_element_can_have_no_text(run, monkeypatch):
-    blast = '<h2 class="title">Blast</h2>1d6 fire'
+def test_a_heading_with_nothing_under_it_fails(run):
     with pytest.raises(ValidationError):
-        run(blast)
-    monkeypatch.setitem(subclass.KINDS, "Muses", ("Bard", "Element"))
-    assert "text" not in run(blast)["subclass"]
+        run('You sing.<h2 class="title">Verse</h2>')
+
+
+@pytest.mark.parametrize("pair", list(subclass.KINDS.values()))
+def test_only_an_element_can_have_no_text(run, monkeypatch, pair):
+    monkeypatch.setitem(subclass.KINDS, "Muses", ("Bard", pair[1]))
+    if pair[1] == "Element":
+        assert "text" not in run('<h2 class="title">Blast</h2>1d6 fire')["subclass"]
+        return
+    with pytest.raises(ValidationError):
+        run('<h2 class="title">Blast</h2>1d6 fire')
 
 
 def test_the_kinds_are_in_the_schema_and_the_run_script():
