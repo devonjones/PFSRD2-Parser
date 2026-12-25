@@ -284,7 +284,7 @@ _STAGE = "<b>Stage 1</b> sick"
         ("X.<br/><b>Success</b> One.<br/><b>Failure</b>", "'Failure' has no text"),
         (
             "X.<hr/><b>Heightened (6th)</b> <b>Success</b> A.<br/><b>Success</b> B.",
-            "is printed twice",
+            "^Animate Object: 'Success' is printed twice",
         ),
         ("X.<ul><li>Beside <b>Key</b> Make a key.</li></ul>", "Text beside the item Key"),
         (f"X.<br/><b>Rot</b> ({_CURSE}) <b>Special</b> no; {_STAGE}", "unknown affliction label"),

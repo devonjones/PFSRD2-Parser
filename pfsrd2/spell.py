@@ -9,7 +9,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
-from universal.ability import ADDON_LABELS_WITH_RESULTS
+from universal.ability import is_ability_label
 from universal.casting import (
     extract_heightened,
     normalize_title_case,
@@ -289,7 +289,7 @@ _SPELL_STAT_LABELS = {
     "Cost",
 }
 
-_NOT_AN_OPTION = _SPELL_STAT_LABELS | ADDON_LABELS_WITH_RESULTS
+_NOT_AN_OPTION = _SPELL_STAT_LABELS | {"Special"}
 
 
 def _has_named_options(bs):
@@ -303,11 +303,18 @@ def _has_named_options(bs):
     if not all(has_text(nodes_after(b)) for b in degree_bolds(bs)):
         return False
     name = None
-    for is_degree, run in groupby(bs.find_all("b"), key=lambda b: id(b) in degrees):
+    # a bold in a table is a column's heading, as in degree_bolds
+    bolds = [b for b in bs.find_all("b") if not b.find_parent("table")]
+    for is_degree, run in groupby(bolds, key=lambda b: id(b) in degrees):
         labels = [get_text(b).strip() for b in run]
         if not is_degree:
             name = labels[-1]
-        elif name is None or name in _NOT_AN_OPTION or len(labels) != len(set(labels)):
+        elif (
+            name is None
+            or name in _NOT_AN_OPTION
+            or is_ability_label(name)
+            or len(labels) != len(set(labels))
+        ):
             return False
     return True
 

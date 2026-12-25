@@ -957,7 +957,8 @@ def test_an_options_own_traits_and_actions_come_with_or_over_the_intros():
 
 
 def test_options_of_an_ability_with_no_actions_or_traits_get_none():
-    section = {"name": "Breath", "text": f"It breathes.<br/>{_COLD}<br/>\n{_ACID}", "sections": []}
+    acid = _ACID.replace("<i>Volcano</i>", "\n<i> Volcano </i>\n")
+    section = {"name": "Breath", "text": f"It breathes.<br/>{_COLD}<br/>{acid}", "sections": []}
     parts = split_named_options(section)
     assert [p["name"] for p in parts] == ["Breath", "Glacier", "Volcano"]
     assert not any(p.keys() & {"action_type", "traits"} for p in parts)
@@ -997,6 +998,8 @@ def test_options_without_degrees_of_their_own_stay_one_ability():
         "Save.<br/><i>fear</i> X.<br/><b>Success</b> A.<br/><i>slowed</i> Y.<br/><b>Success</b> B.",
         # an italic line that would take a degree from the option above it
         f"It breathes.<br/>{_COLD}<br/><i>Ice</i> X.<br/><b>Critical Failure</b> E.<br/>{_ACID}",
+        # as many degrees in every option, but not the same ones
+        f"It breathes.<br/>{_COLD}<br/>{_ACID.replace('Failure', 'Critical Failure')}",
         # a degree twice in every option
         "It breathes.<br/><i>Ice</i> X.<br/><b>Success</b> A.<br/><b>Success</b> B.",
     ],
