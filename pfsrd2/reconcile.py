@@ -1,0 +1,422 @@
+"""Reconcile the AoN and corpus source layers into one record per game-id.
+
+The superrepo's docs/source-layers.md is the design: pairing by game-id
+(section 1), the value rules 1-6, links and the row shape (section 2), and the
+record shape (section 3). Book-level failure handling (record sets, the
+ratchet, withholding a failed book) is pfsrd2-l6kg.1's next PR; here a stale,
+unused or contradicting ruling is returned as a problem.
+
+A paired record is AoN's record with each disputed value replaced by the
+winning side's, plus the corpus citation, at the type's reconciled schema
+version. Every difference left after normalisation is a report row.
+"""
+
+import copy
+import json
+import os
+import re
+import shutil
+
+import jsonschema
+
+from pfsrd2.schema import validate_against_schema
+
+# Not compared. Identity and metadata the corpus doesn't model, enrichment
+# attached after parsing, and links (compared per holder, below). A paired
+# record keeps AoN's values for these; aonid and corpus each come from their
+# own side.
+NOISE = frozenset(
+    {
+        "aonid",
+        "corpus",
+        "game-id",
+        "schema_version",
+        "license",
+        "links",
+        "link",
+        "alt",
+        "game-obj",
+        "edition",
+        "universal_monster_ability",
+        "href",
+        "alternate_link",
+        "image",
+        "images",
+        "blog_clearance",
+    }
+)
+
+# The reconciled version of each type that can be paired (section 3).
+RECONCILED_VERSION = {"creature": 1.5, "hazard": 1.1}
+
+CLASSES = ("converter_bug", "aon_error", "real_difference", "unknown")
+_CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
+
+# Comparison only, a closed list: curly versus straight quotes; en-dash,
+# minus and hyphen.
+_NORM = str.maketrans(
+    {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2212": "-"}
+)
+
+# Rule 4's closed list of expansions: print abbreviates, AoN writes it out.
+_EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
+
+# pdf_vs_aon_errata forms (printings.tsv): does AoN carry errata our PDF lacks?
+_DATE = r"\d{4}-\d\d-\d\d"
+_ERRATA_FORMS = (
+    (re.compile("AoN lists no errata"), False),
+    (re.compile(f"PDF last modified {_DATE} before AoN errata {_DATE}"), True),
+    (re.compile(f"text check {_DATE}: PDF before AoN errata {_DATE}"), True),
+    (re.compile(f"PDF last modified {_DATE} after AoN errata {_DATE}( \\(.*\\))?"), False),
+)
+
+_MISSING = object()
+
+
+def aon_newer(errata):
+    """Rule 5: True when printings.tsv's pdf_vs_aon_errata says AoN has errata
+    our PDF lacks. Any form outside the accepted list ("unknown: no PDF date"
+    included) raises: the book's level isn't recorded."""
+    for form, newer in _ERRATA_FORMS:
+        if form.fullmatch(errata):
+            return newer
+    raise ValueError(f"pdf_vs_aon_errata form not accepted: {errata!r}")
+
+
+def normalise(value):
+    if isinstance(value, str):
+        return value.translate(_NORM)
+    if isinstance(value, list):
+        return [normalise(v) for v in value]
+    if isinstance(value, dict):
+        return {k: normalise(v) for k, v in value.items()}
+    return value
+
+
+def _strip(value):
+    if isinstance(value, dict):
+        return {k: _strip(v) for k, v in value.items() if k not in NOISE}
+    if isinstance(value, list):
+        return [_strip(v) for v in value]
+    return value
+
+
+def _empty(value):
+    """No content, for rule 3: absent, or an empty string, list or object."""
+    return value is None or value in ("", [], {})
+
+
+def _named(value):
+    return (
+        isinstance(value, list)
+        and value
+        and all(isinstance(v, dict) and isinstance(v.get("name"), str) for v in value)
+    )
+
+
+def _labels(items):
+    """Each element's path label: its name, then #2, #3 for repeats."""
+    seen, out = {}, []
+    for item in items:
+        key = normalise(item["name"])
+        seen[key] = seen.get(key, 0) + 1
+        out.append((key, seen[key], item["name"] + (f"#{seen[key]}" if seen[key] > 1 else "")))
+    return out
+
+
+def _link_pairs(links):
+    if links is None:
+        return None
+    return [[link.get("name"), [link.get("game-obj"), link.get("aonid")]] for link in links]
+
+
+class _Pair:
+    def __init__(self, game_id, rulings, patterns, aon_is_newer):
+        self.game_id = game_id
+        self.rulings = rulings
+        self.patterns = patterns
+        self.aon_is_newer = aon_is_newer
+        self.rows, self.used, self.problems, self.dropped_links = [], set(), [], []
+
+    def ruling(self, row):
+        rul = self.rulings.get((self.game_id, row["path"]))
+        if rul is None:
+            return None
+        self.used.add(rul["id"])
+        if rul["aon"] != row["aon"] or rul["corpus"] != row["corpus"]:
+            self.problems.append((rul["id"], "stale: a source value no longer equals the ruling's"))
+        if _CULPRIT.get(rul["class"], rul["chosen"]) != rul["chosen"]:
+            self.problems.append(
+                (rul["id"], f"chooses {rul['chosen']} against its class {rul['class']}")
+            )
+        return rul
+
+    def pattern(self, row):
+        for pat in self.patterns:
+            cls = pat(row)
+            if cls:
+                return cls
+        return None
+
+    def decide(self, row):
+        rul = self.ruling(row)
+        if rul:
+            return dict(
+                row, chosen=rul["chosen"], rule=1, ruling=rul["id"], **{"class": rul["class"]}
+            )
+        cls = self.pattern(row) or "unknown"
+        done = {"class": cls, "ruling": None}
+        if cls in _CULPRIT:
+            return dict(row, chosen=_CULPRIT[cls], rule=2, **done)
+        if _empty(row["aon"]) or _empty(row["corpus"]):
+            return dict(row, chosen="aon" if _empty(row["corpus"]) else "corpus", rule=3, **done)
+        if isinstance(row["aon"], str) and isinstance(row["corpus"], str):
+            if any(exp.fullmatch(row["corpus"]) for exp in _EXPANSIONS):
+                return dict(row, chosen="aon", rule=4, **done)
+        if self.aon_is_newer:
+            return dict(row, chosen="aon", rule=5, **done)
+        return dict(row, chosen="corpus", rule=6, **done)
+
+    def leaf(self, aon, corpus, path):
+        """A value compared whole: the published value, or _MISSING."""
+        a = None if aon is _MISSING else _strip(aon)
+        c = None if corpus is _MISSING else _strip(corpus)
+        if a is not None and c is not None and normalise(a) == normalise(c):
+            return aon
+        row = self.decide({"game-id": self.game_id, "path": path, "aon": a, "corpus": c})
+        self.rows.append(row)
+        return aon if row["chosen"] == "aon" else corpus
+
+    def value(self, aon, corpus, path):
+        if isinstance(aon, dict) and isinstance(corpus, dict):
+            return self.holder(aon, corpus, path)
+        if _named(aon) and _named(corpus):
+            return self.elements(aon, corpus, path)
+        return self.leaf(aon, corpus, path)
+
+    def holder(self, aon, corpus, path):
+        start = len(self.rows)
+        out = {}
+        for key in [*aon, *(k for k in corpus if k not in aon)]:
+            if key in NOISE:
+                if key != "links":
+                    out[key] = aon[key] if key in aon else corpus[key]
+                continue
+            v = self.value(
+                aon.get(key, _MISSING), corpus.get(key, _MISSING), f"{path}.{key}" if path else key
+            )
+            if v is not _MISSING:
+                out[key] = v
+        if "links" in aon or "links" in corpus:
+            fields = {
+                f"{path}.{k}" if path else k
+                for k in {*aon, *corpus} - NOISE
+                if isinstance(aon.get(k), str) or isinstance(corpus.get(k), str)
+            }
+            texts = [r for r in self.rows[start:] if r["path"] in fields]
+            links = self.links(aon.get("links"), corpus.get("links"), path, out, texts)
+            if links is not None:
+                out["links"] = links
+        return out
+
+    def elements(self, aon, corpus, path):
+        """Named lists pair element by element on name and occurrence; an element
+        with no partner is a one-sided row under its own name."""
+        a_lab, c_lab = _labels(aon), _labels(corpus)
+        c_at = {(k, n): i for i, (k, n, _) in enumerate(c_lab)}
+        a_keys = {(k, n) for k, n, _ in a_lab}
+        out, placed = [], set()
+
+        def corpus_only(upto):
+            for i in range(upto):
+                key = c_lab[i][:2]
+                if key not in a_keys and i not in placed:
+                    placed.add(i)
+                    v = self.leaf(_MISSING, corpus[i], f"{path}[{c_lab[i][2]}]")
+                    if v is not _MISSING:
+                        out.append(v)
+
+        for i, (k, n, label) in enumerate(a_lab):
+            j = c_at.get((k, n))
+            if j is None:
+                v = self.leaf(aon[i], _MISSING, f"{path}[{label}]")
+            else:
+                corpus_only(j)
+                v = self.value(aon[i], corpus[j], f"{path}[{label}]")
+            if v is not _MISSING:
+                out.append(v)
+        corpus_only(len(corpus))
+        return out
+
+    def links(self, aon, corpus, path, out, texts):
+        """One links row per holder, compared as its (name, target) pairs.
+        texts: the rows of the holder's own text fields."""
+        pa, pc = _link_pairs(aon), _link_pairs(corpus)
+        if normalise(pa) == normalise(pc):
+            return aon
+        where = f"{path}.links" if path else "links"
+        row = {"game-id": self.game_id, "path": where, "aon": pa, "corpus": pc, "rule": None}
+        rul = self.ruling(row)
+        merge = False
+        if rul:
+            row.update(chosen=rul["chosen"], ruling=rul["id"], **{"class": rul["class"]})
+        elif texts:
+            # one links array, several text fields: any corpus-chosen text
+            # makes the links corpus's, and its row is the one copied
+            pick = next((r for r in texts if r["chosen"] == "corpus"), texts[0])
+            row.update(chosen=pick["chosen"], ruling=pick["ruling"], **{"class": pick["class"]})
+            merge = pick["chosen"] == "corpus"
+        else:
+            cls = self.pattern(row) or "unknown"
+            row.update(
+                chosen="corpus" if cls == "aon_error" else "aon", ruling=None, **{"class": cls}
+            )
+        self.rows.append(row)
+        if row["chosen"] == "aon":
+            return aon
+        published = list(corpus or [])
+        if merge:
+            text = normalise(" ".join(v for v in out.values() if isinstance(v, str))).lower()
+            names = {normalise(link.get("name", "")).lower() for link in published}
+            for link in aon or []:
+                name = normalise(link.get("name", "")).lower()
+                if name and name not in names and name in text:
+                    published.append(link)
+                    names.add(name)
+        kept = _link_pairs(published)
+        self.dropped_links += [(row["path"], p) for p in pa or [] if p not in kept]
+        return published if corpus is not None or published else None
+
+
+def reconcile_pair(aon, corpus, *, rulings=None, patterns=(), aon_is_newer=False):
+    """One paired record and its report rows.
+
+    rulings: {(game-id, path): ruling}, the ledger's entries in the ruling
+    shape. patterns: callables, row -> class or None, tried in order.
+    Returns (record, rows, used ruling ids, problems, AoN links not carried).
+    """
+    kind = aon["type"]
+    if kind not in RECONCILED_VERSION or corpus["type"] != kind:
+        raise ValueError(f"{aon['game-id']}: can't pair a {kind} with a {corpus['type']}")
+    pair = _Pair(aon["game-id"], rulings or {}, patterns, aon_is_newer)
+    record = pair.holder(aon, corpus, "")
+    record["aonid"], record["corpus"] = aon["aonid"], copy.deepcopy(corpus["corpus"])
+    record["schema_version"] = RECONCILED_VERSION[kind]
+    return record, pair.rows, pair.used, pair.problems, pair.dropped_links
+
+
+_SPLIT_NAMES = re.compile(
+    r"(Critical Success|Success|Failure|Critical Failure|Effect|Requirements?|Stage \d+)"
+)
+
+
+def split_element(row):
+    """A degree of success, affliction stage or Requirements line the converter
+    split out of its ability into an element of its own (9orl A1, A2;
+    PFSRD2-Parser-wk2s)."""
+    if row["aon"] is None and isinstance(row["corpus"], dict):
+        if _SPLIT_NAMES.fullmatch(row["corpus"].get("name", "")):
+            return "converter_bug"
+    return None
+
+
+# The closed list of known patterns, tried in order.
+PATTERNS = (split_element,)
+
+
+def rulings_from(ledger):
+    """{(game-id, path): ruling} for the ledger entries in the ruling shape;
+    the others are evidence (section 2, rule 1)."""
+    out = {}
+    for entry in ledger["entries"]:
+        if "game-id" in entry and "path" in entry:
+            key = (entry["game-id"], entry["path"])
+            if key in out:
+                raise ValueError(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
+            if entry["chosen"] not in ("aon", "corpus") or entry["class"] not in CLASSES:
+                raise ValueError(f"ruling {entry['id']}: bad chosen or class")
+            out[key] = entry
+    return out
+
+
+def _records(root):
+    """{game-id: [relative path, ...]} for the record files of a layer; the
+    layer's top-level files (README, game_id_aliases.json) are not records."""
+    out = {}
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        if dirpath == root:
+            continue
+        for name in files:
+            if name.endswith(".json"):
+                rel = os.path.relpath(os.path.join(dirpath, name), root)
+                with open(os.path.join(root, rel)) as fp:
+                    out.setdefault(json.load(fp)["game-id"], []).append(rel)
+    return {gid: sorted(rels) for gid, rels in out.items()}
+
+
+def reconcile_layers(aon_dir, corpus_dir, out_dir, errata, ledger, aliases, patterns=PATTERNS):
+    """Write the reconciled tree for two source layers into out_dir.
+
+    errata: {book code: pdf_vs_aon_errata}. aliases: game_id_aliases.json rows.
+    A record on one side only is copied byte for byte; a pair is written at
+    each of AoN's paths for it (a reprint can sit in two folders).
+    Returns the report: rows, problems and the AoN links not carried over.
+    """
+    alias = {row["alias"]: row["game-id"] for row in aliases}
+    rulings = rulings_from(ledger)
+    aon, corpus = _records(aon_dir), _records(corpus_dir)
+    rows, problems, dropped, used = [], [], [], set()
+    written = {}
+
+    def put(rel, data=None, src=None):
+        if rel in written:
+            problems.append((rel, f"written twice: {written[rel]} and {src or 'a pair'}"))
+            return
+        written[rel] = src or "a pair"
+        path = os.path.join(out_dir, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if src:
+            shutil.copyfile(src, path)
+        else:
+            with open(path, "w") as fp:
+                json.dump(data, fp, indent=2, sort_keys=True)
+
+    paired = {}
+    for cid, rels in sorted(corpus.items()):
+        if len(rels) > 1:
+            problems.append((cid, f"corpus record in two files: {rels}"))
+        paired.setdefault(alias.get(cid, cid), []).append(rels[0])
+    for gid in sorted(set(aon) | set(paired)):
+        if gid not in aon:
+            for rel in paired[gid]:
+                put(rel, src=os.path.join(corpus_dir, rel))
+            continue
+        if gid not in paired:
+            for rel in aon[gid]:
+                put(rel, src=os.path.join(aon_dir, rel))
+            continue
+        with open(os.path.join(aon_dir, aon[gid][0])) as fp:
+            a = json.load(fp)
+        (crel, *more) = paired[gid]
+        if more:
+            problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
+        with open(os.path.join(corpus_dir, crel)) as fp:
+            c = json.load(fp)
+        try:
+            newer = aon_newer(errata[c["corpus"]["book"]])
+            record, r, u, p, d = reconcile_pair(
+                a, c, rulings=rulings, patterns=patterns, aon_is_newer=newer
+            )
+            validate_against_schema(record, f"{record['type']}.schema.json")
+        except (KeyError, ValueError, jsonschema.ValidationError) as exc:
+            problems.append((gid, f"{crel}: {type(exc).__name__}: {str(exc).splitlines()[0]}"))
+            continue
+        rows += r
+        used |= u
+        problems += p
+        dropped += [{"game-id": gid, "path": path, "link": link} for path, link in d]
+        for rel in aon[gid]:
+            put(rel, record)
+    problems += [(r["id"], "unused ruling") for r in rulings.values() if r["id"] not in used]
+    return {"rows": rows, "problems": [list(p) for p in problems], "links_not_carried": dropped}
