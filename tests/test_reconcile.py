@@ -25,6 +25,7 @@ from pfsrd2.reconcile import (
     source_marker,
     split_element,
 )
+from pfsrd2.reconcile_books import BadInput
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CITATION = {"book": "PZO12015", "page": 30, "printing": "unknown"}
@@ -1294,7 +1295,7 @@ def _reconcile(
     aon, corpus, _ = layers
     extra = (ledger or {"entries": []})["entries"]
     kw = dict(
-        printings=_printings(_ERRATA if errata is None else errata),
+        printings=kw.pop("printings", None) or _printings(_ERRATA if errata is None else errata),
         ledger={
             "entries": [
                 _PRINT_ONLY,
@@ -1866,3 +1867,135 @@ def test_a_bad_input_writes_nothing_and_exits_2(bin_layers, tmp_path, monkeypatc
     out = tmp_path / "out"
     assert _bin(monkeypatch, *before, out, *after) == 2
     assert "BAD INPUT" in capsys.readouterr().out and not out.exists()
+
+
+# --- books: withholding (l6kg.1 items 15-17) ---
+
+
+def _two_books():
+    rows = _printings(_ERRATA)
+    rows["PZO12016"] = {
+        "code": "PZO12016",
+        "aon_source": "not in pfsrd2-data sources",
+        "pdf_vs_aon_errata": "",
+    }
+    return rows
+
+
+def _other_book_record(corpus):
+    """A corpus-only record of a second book, PZO12016, explained."""
+    other = json.loads((corpus / "monsters/one/print_only.json").read_text())
+    other.update({"game-id": "f" * 32, "name": "Other Book"})
+    other["corpus"] = dict(CITATION, book="PZO12016")
+    _layer(corpus, {"monsters/two/other_book.json": other})
+    return {**_PRINT_ONLY, "id": "u2", "book": "PZO12016", "creature": "Other Book"}
+
+
+def test_a_failed_book_is_withheld_and_another_book_is_written(layers, tmp_path):
+    _, corpus, _ = layers
+    entry = _other_book_record(corpus)
+    spare = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="spare")
+    ledger = {"entries": [entry, spare]}
+    report, files = _reconcile(layers, tmp_path / "out", ledger=ledger, printings=_two_books())
+    assert (
+        list(report["failed"]) == ["PZO12015"] and "unused ruling" in report["failed"]["PZO12015"]
+    )
+    assert "monsters/two/other_book.json" in files
+    assert not {"monsters/one/minion.json", "monsters/one/print_only.json"} & set(files)
+    assert "monsters/one/print_only.json" in report["withheld"]
+
+
+def test_a_vanished_corpus_twin_withholds_its_aon_record(layers, tmp_path):
+    _, corpus, _ = layers
+    printings = _printings(_ERRATA, source="Another Book")  # AoN's source isn't the book's
+    _reconcile(layers, tmp_path / "first", printings=printings)
+    (corpus / "monsters/one/minion.json").unlink()
+    report, files = _reconcile(layers, tmp_path / "out", printings=printings, check_in=False)
+    assert any("record set: lost" in why for why in report["failed"]["PZO12015"])
+    assert "monsters/one/minion.json" not in files and "monsters/two/minion.json" not in files
+
+
+def test_an_aon_only_record_whose_source_maps_to_a_failed_book_is_withheld(layers, tmp_path):
+    _, corpus, _ = layers
+    rows = _printings(_ERRATA)
+    rows["PZO11195"] = {
+        "code": "PZO11195",
+        "aon_source": "Pathfinder #195: Heavy is the Crown",
+        "pdf_vs_aon_errata": "AoN lists no errata",
+    }
+    ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="h", book="PZO11195")
+    report, files = _reconcile(
+        layers, tmp_path / "out", printings=rows, ledger={"entries": [ruling]}
+    )
+    assert "unused ruling" in report["failed"]["PZO11195"]  # a ruling makes the book reconciled
+    assert "checked-in files or rulings, but no records" in report["failed"]["PZO11195"]
+    assert "hazards/one/cave-in.json" not in files and "monsters/one/minion.json" in files
+
+
+def test_checked_in_files_for_a_book_with_no_records_fail_it(layers, tmp_path):
+    _, corpus, _ = layers
+    (corpus / "reconcile" / "PZO12099").mkdir(parents=True)
+    rows = dict(
+        _printings(_ERRATA), PZO12099=dict(_printings(_ERRATA)["PZO12015"], code="PZO12099")
+    )
+    report, _ = _reconcile(layers, tmp_path / "out", printings=rows, check_in=False)
+    assert "checked-in files or rulings, but no records" in report["failed"]["PZO12099"]
+
+
+def test_a_new_book_fails_until_its_files_are_checked_in_and_writes_them(layers, tmp_path):
+    report, files = _reconcile(
+        layers, tmp_path / "out", check_in=False, book_dir=str(tmp_path / "books")
+    )
+    whys = report["failed"]["PZO12015"]
+    assert any("no checked-in record set" in w for w in whys)
+    assert any("no checked-in report" in w for w in whys)
+    assert not {"monsters/one/minion.json", "monsters/two/minion.json"} & set(files)
+    record_set = json.loads((tmp_path / "books" / "PZO12015" / "records.json").read_text())
+    assert record_set["c" * 32] == "unmatched" and len(record_set) == 2
+
+
+def test_a_new_corpus_record_fails_the_ratcheted_record_set(layers, tmp_path):
+    _, corpus, _ = layers
+    _reconcile(layers, tmp_path / "first")
+    lone = json.loads((corpus / "monsters/one/print_only.json").read_text())
+    lone.update({"game-id": "9" * 32, "name": "Print Only"})
+    _layer(corpus, {"monsters/one/print_only_2.json": lone})
+    report, _ = _reconcile(layers, tmp_path / "out", check_in=False)
+    assert any(w.startswith("record set: new") for w in report["failed"]["PZO12015"])
+
+
+def test_a_pair_whose_file_names_differ_is_listed_and_written_at_aon_s_path(layers, tmp_path):
+    aon, corpus, _ = layers
+    hp = _fixture_hp_ruling(aon, corpus, [])  # read before the corpus file moves
+    (corpus / "monsters/one/minion.json").rename(corpus / "monsters/one/phantasmal-minion.json")
+    report, files = _reconcile(layers, tmp_path / "out", ledger={"entries": hp})
+    assert report["renamed"] == [
+        ["monsters/one/minion.json", "monsters/one/phantasmal-minion.json"]
+    ]
+    assert "monsters/one/phantasmal-minion.json" not in files
+    assert json.loads(files["monsters/one/minion.json"])["schema_version"] == 1.5
+
+
+def test_a_layer_record_carrying_an_entry_id_is_a_bad_input(layers, tmp_path):
+    aon, _, _ = layers
+    _edit(aon, "hazards/one/cave-in.json", lambda r: r.update({"entry-id": "x"}))
+    with pytest.raises(BadInput, match="entry-id"):
+        _reconcile(layers, tmp_path / "out", check_in=False)
+
+
+def test_a_book_with_not_on_aon_entries_needs_pfsrd2_web(layers, tmp_path):
+    entry = dict(_PRINT_ONLY, id="u9", reason="not_on_aon", creature="Elsewhere")
+    with pytest.raises(BadInput, match="pfsrd2-web is needed"):
+        _reconcile(layers, tmp_path / "out", ledger={"entries": [entry]}, check_in=False)
+
+
+def test_a_not_on_aon_record_with_an_unparsed_page_fails_its_book(layers, tmp_path):
+    web = tmp_path / "web" / "Monsters"
+    web.mkdir(parents=True)
+    page = "<title>Print Only - Monsters - Archives of Nethys</title>"
+    (web / "Monsters.aspx.ID_9999.html").write_text(page)
+    entry = dict(_PRINT_ONLY, id="u9", reason="not_on_aon")
+    report, _ = _reconcile(
+        layers, tmp_path / "out", ledger={"entries": [entry]}, web_dir=str(tmp_path / "web")
+    )
+    assert any("AoN page 9999 exists" in w for w in report["failed"]["PZO12015"])
