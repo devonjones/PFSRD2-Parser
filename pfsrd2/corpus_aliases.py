@@ -20,16 +20,18 @@ NO_PAIR = {"not_on_aon", "combined_block"}
 
 def published(data_dir):
     """(aon, corpus_ids, aon_name_levels) over monsters and npcs: aon is aonid
-    -> (game-id, name); corpus_ids the ids of corpus-written records, which
-    have no aonid: they are the book's, not AoN's (PFSRD2-Parser-3ry4);
-    aon_name_levels the (name, level) of every AoN record."""
+    -> (type, game-id, name), the type being the directory; corpus_ids the ids
+    of corpus-written records, which have no aonid: they are the book's, not
+    AoN's (PFSRD2-Parser-3ry4); aon_name_levels the (name, level) of every AoN
+    record."""
     aon, corpus_ids, aon_name_levels = {}, set(), set()
-    for rec in load_records(data_dir, "monsters") + load_records(data_dir, "npcs"):
-        if "corpus" in rec:
-            corpus_ids.add(rec["game-id"])
-            continue
-        aon[rec["aonid"]] = (rec["game-id"], rec["name"])
-        aon_name_levels.add((rec["name"].lower(), rec["stat_block"]["creature_type"]["level"]))
+    for type_ in ("monsters", "npcs"):
+        for rec in load_records(data_dir, type_):
+            if "corpus" in rec:
+                corpus_ids.add(rec["game-id"])
+                continue
+            aon[rec["aonid"]] = (type_, rec["game-id"], rec["name"])
+            aon_name_levels.add((rec["name"].lower(), rec["stat_block"]["creature_type"]["level"]))
     return aon, corpus_ids, aon_name_levels
 
 
@@ -61,11 +63,12 @@ def corpus_aliases(misses, unmatched, aon):
     for key, entry in sorted(explained.items()):
         if entry["aon"] is None:
             continue
-        gid, name = aon[entry["aon"]]
+        type_, gid, name = aon[entry["aon"]]
         out.append(
             {
                 "alias": misses[key],
                 "game-id": gid,
+                "type": type_,
                 "name": name,
                 "book": key[0],
                 "reason": entry["reason"],
@@ -102,7 +105,7 @@ def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_lev
 def generate(corpus_dir, data_dir, ledger, existing):
     aon, corpus_ids, aon_name_levels = published(data_dir)
     sets = {
-        "ids": {gid for gid, _ in aon.values()},
+        "ids": {gid for _, gid, _ in aon.values()},
         "permanent": {a["alias"] for a in existing if a["reason"] == PERMANENT},
         "corpus_ids": corpus_ids,
         "aon_name_levels": aon_name_levels,
