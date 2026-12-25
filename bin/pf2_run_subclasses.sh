@@ -3,7 +3,7 @@ BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$BIN_DIR/dir.conf"
 
 # The keys of KINDS in pfsrd2/subclass.py
-FOLDERS="ArcaneSchools ArcaneThesis Bloodlines Causes ConsciousMinds Doctrines DruidicOrders HybridStudies Instincts Methodologies Muses Patrons Practices Rackets ResearchFields Styles"
+FOLDERS="ArcaneSchools ArcaneThesis Bloodlines Causes ConsciousMinds Doctrines DruidicOrders Elements HuntersEdge HybridStudies Innovations Instincts Methodologies Muses Mysteries Patrons Practices Rackets ResearchFields Styles SubconsciousMinds Ways"
 
 rm -f "$BIN_DIR/errors.pf2.subclass.log"
 
