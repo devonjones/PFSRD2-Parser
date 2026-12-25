@@ -737,21 +737,17 @@ _SAVE_BY_REFERENCE_RE = re.compile(r"^(?P<ref>As [^,.;]+), but (?P<save>DC \d+)\
 def _set_saving_throw(ability, text):
     """Set saving_throw from its label's text; a rule printed after the save goes to
     effect, and a reference to another creature's ability to text."""
+    text = trim_breaks(text)
     if m := _SAVE_THEN_RULE_RE.match(text):
         text = m["save"]
-        if m["rule"]:
-            _set_once(ability, "effect", m["rule"], "Effect")
+        if rule := m["rule"]:
+            leaked = [k for k in _AFFLICTION_ADDON_KEYWORDS if k in rule]
+            assert not leaked, f"{ability.get('name')!r}: {leaked} not extracted from {rule!r}"
+            _set_once(ability, "effect", rule, "Effect")
     elif m := _SAVE_BY_REFERENCE_RE.match(text):
         text = m["save"]
         _set_once(ability, "text", m["ref"], "text")
-    ability["saving_throw"] = [_parse_save_dc(text)]
-
-
-def _parse_save_dc(text):
-    """Ability saves use the shared parser, so a creature and an affliction
-    read the same published text the same way. A printed number that does not
-    parse fails the file: as prose, templates would not raise it (e52z)."""
-    return parse_save_dc(text, strict=True)
+    ability["saving_throw"] = [parse_save_dc(text)]
 
 
 # A Damage label may end in the usage's DC ("1d10+6 piercing, DC 25", Pagulin's
@@ -765,7 +761,7 @@ def _place_damage_dc(ability):
     dc = ability.pop("damage_dc", None)
     if dc:
         assert "saving_throw" not in ability, ability
-        ability["saving_throw"] = [_parse_save_dc(dc)]
+        ability["saving_throw"] = [parse_save_dc(dc)]
 
 
 def _split_damage_dc(value):

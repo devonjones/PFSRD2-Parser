@@ -671,16 +671,36 @@ class TestRuleAfterTheSave:
         (from_nodes,) = parse_abilities_from_nodes(_make_nodes(f"<b>Curse</b> {fields}"))
         return parse_ability_from_html("Curse", fields), from_nodes
 
-    @pytest.mark.parametrize("save", ["DC 18 Fortitude save", "DC 18 Fortitude"])
+    @pytest.mark.parametrize(
+        "save, save_type",
+        [
+            ("DC 18 Fortitude save", "Fort"),
+            ("DC 18 Fortitude", "Fort"),
+            ("DC 18 Reflex", "Ref"),
+            ("DC 18 Will save", "Will"),
+        ],
+    )
     @pytest.mark.parametrize("stop", [".", ";"])
-    def test_the_rule_goes_to_effect(self, save, stop):
+    def test_the_rule_goes_to_effect(self, save, save_type, stop):
         for ability in self._both_paths(f"<b>Saving Throw</b> {save}{stop} {self.RULE}"):
             (parsed,) = ability["saving_throw"]
-            assert (parsed["dc"], parsed["save_type"], parsed["text"]) == (18, "Fort", save)
+            assert (parsed["dc"], parsed["save_type"], parsed["text"]) == (18, save_type, save)
             assert ability["effect"] == self.RULE
 
-    def test_a_bare_full_stop_leaves_no_effect(self):
-        for ability in self._both_paths("<b>Saving Throw</b> DC 16 Fortitude."):
+    def test_a_rule_may_hold_a_newline(self):
+        # AoN breaks the line inside its tags
+        rule = "On each full\nmoon, roll."
+        for ability in self._both_paths(f"<b>Saving Throw</b> DC 18 Will. {rule}"):
+            assert ability["effect"] == rule
+
+    def test_a_label_left_in_the_rule_fails(self):
+        html = "<b>Saving Throw</b> DC 18 Fortitude; Maximum Duration 6 rounds"
+        with pytest.raises(AssertionError, match="not extracted"):
+            parse_ability_from_html("Venom", html)
+
+    @pytest.mark.parametrize("tail", ["", " <br/>", "<br/><br/>"])
+    def test_a_bare_full_stop_leaves_no_effect(self, tail):
+        for ability in self._both_paths(f"<b>Saving Throw</b> DC 16 Fortitude.{tail}"):
             (parsed,) = ability["saving_throw"]
             assert (parsed["dc"], parsed["text"]) == (16, "DC 16 Fortitude")
             assert "effect" not in ability
@@ -718,9 +738,10 @@ class TestRuleAfterTheSave:
 class TestSaveByReference:
     """Monster Core's Ofalth prints its disease as the larval ofalth's (e52z)."""
 
-    def test_ofalths_wrapped_line(self):
+    @pytest.mark.parametrize("stop", [".", ""])
+    def test_ofalths_wrapped_line(self, stop):
         (line,) = join_wrapped(
-            ["**Wretched Weeps** (disease) **Saving Throw** As larval", "ofalth, but DC 26."]
+            ["**Wretched Weeps** (disease) **Saving Throw** As larval", f"ofalth, but DC 26{stop}"]
         )
         value = line.partition("**Saving Throw** ")[2]
         trait = '<a href="Traits.aspx?ID=46" game-obj="Traits" aonid="46">disease</a>'

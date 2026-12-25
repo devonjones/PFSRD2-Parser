@@ -431,9 +431,7 @@ def structure_fields(affliction):
         if links:
             affliction.setdefault("links", []).extend(links)
         plain = plain_text(raw).strip(" ;,")
-        # strict: every DC an affliction prints is a number, so a DC that will
-        # not parse is a bug to surface rather than prose to fall back on.
-        save = parse_save_dc(plain, strict=True)
+        save = parse_save_dc(plain)
         assert save.get("dc") or save.get("save_type"), (
             f"Saving throw {plain!r} on {affliction.get('name')!r} carries neither "
             "a DC nor a Fortitude/Reflex/Will save name"
