@@ -745,7 +745,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     aliased) and same-name-and-level matches. Review rows are the ones -o
     gives: twins are kept apart from the book's other blocks, so in-book
     references resolve to the AoN record. Where a twin and another printing
-    share a file name, the twin is written.
+    share a file name, the twin keeps it and the other gets its page (wolf_p30).
 
     Returns ([(name, error)], Counter of printed-form rewrites, ledger rules
     and block classes, [review rows]).
@@ -784,7 +784,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     review, book_recs = [], []
-    written, twins, twin_files, failures = {}, {}, {}, []
+    written, twins, twin_files, plain_files, failures = {}, {}, {}, {}, []
     options = SimpleNamespace(
         stdout=False,
         dryrun=True,
@@ -893,8 +893,13 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 if held != twin["game-id"]:
                     failures.append((name, f"{slug}.json: twin of {held} and {twin['game-id']}"))
                     continue
+                if slug in plain_files:  # a new block took the name first
+                    path = os.path.join(out_dir, slug)
+                    os.replace(path + ".json", f"{path}_p{plain_files.pop(slug)}.json")
             elif slug in twin_files:
-                continue
+                slug = f"{slug}_p{page}"
+            else:
+                plain_files[slug] = page
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)

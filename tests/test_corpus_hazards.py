@@ -94,10 +94,12 @@ def _corpus(tmp_path, monkeypatch, md, code):
     return corpus
 
 
-def _convert(tmp_path, monkeypatch, md, code="PZO99999", kind="HAZARD", failures_ok=False):
+def _convert(
+    tmp_path, monkeypatch, md, code="PZO99999", kind="HAZARD", failures_ok=False, layer=False
+):
     corpus = _corpus(tmp_path, monkeypatch, md, code)
     out = tmp_path / "json"
-    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), kind)
+    failures, counts, review = convert_book(code, str(corpus), _DATA, str(out), kind, layer=layer)
     if not failures_ok:
         assert failures == []
     return counts, review, out, failures
@@ -276,6 +278,17 @@ def test_a_full_block_already_on_aon_in_other_casing_is_present(tmp_path, monkey
     counts, review, out, _ = _convert(tmp_path, monkeypatch, md, "PZO99998")
 
     assert counts["full-present"] == 1 and review == [] and not out.exists()
+
+
+@_needs_data
+def test_layer_mode_writes_a_block_found_by_its_page_as_a_twin(tmp_path, monkeypatch):
+    # GM Core 106 is AoN's "Dance of Death": only the page and name, case
+    # ignored, find it, so it is a twin, not a new block
+    block = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "DANCE OF DEATH HAZARD 16")
+    md = "<!-- page pdf=107 printed=106 -->\n" + block + "\n"
+    counts, review, out, _ = _convert(tmp_path, monkeypatch, md, "PZO99998", layer=True)
+    assert counts["full-present"] == 1 and counts["full"] == 0 and review == []
+    assert [p.name for p in out.iterdir()] == ["dance_of_death.json"]
 
 
 @_needs_data

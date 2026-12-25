@@ -496,8 +496,8 @@ def test_layer_mode_writes_a_same_name_and_level_block_and_keeps_its_row(tmp_pat
     assert row["reason"] == "same name and level"
 
 
-def _aliased_run(tmp_path, monkeypatch, target, md=""):
-    """Convert _MD (+ md) in layer mode with Mire Lurker's corpus id aliased to target."""
+def _aliased_run(tmp_path, monkeypatch, target, md="", before=""):
+    """Convert before + _MD + md in layer mode with Mire Lurker's corpus id aliased to target."""
     import pfsrd2.corpus_creatures as cc
     from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 
@@ -505,7 +505,7 @@ def _aliased_run(tmp_path, monkeypatch, target, md=""):
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
-    (corpus / "PZO99999" / "PZO99999.md").write_text(_MD + md)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(before + _MD + md)
     cc.convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "first"))
     corpus_id = json.loads((tmp_path / "first" / "mire_lurker.json").read_text())["game-id"]
     monkeypatch.setattr(
@@ -545,6 +545,18 @@ def test_layer_mode_fails_two_aon_records_on_one_file_name(tmp_path, monkeypatch
     [(_, err)] = failures
     assert err.startswith("wolf.json: twin of ")
     assert json.loads((out / "wolf.json").read_text())["name"] == "Mire Lurker"  # the first stands
+
+
+@pytest.mark.parametrize("wolf_first", [False, True])
+def test_layer_mode_keeps_a_new_block_on_a_twins_file_name(tmp_path, monkeypatch, wolf_first):
+    # Mire Lurker, aliased to Monster Core's Wolf, takes wolf.json; a level 5
+    # Wolf, which AoN lacks and -o writes as wolf.json, keeps its page
+    target = _aon_id("monsters/monster_core/wolf.json")
+    wolf = {"before" if wolf_first else "md": _wolf(30, level=5)}
+    (failures, _, _), out = _aliased_run(tmp_path, monkeypatch, target, **wolf)
+    assert failures == []
+    names = {f.name: json.loads(f.read_text())["name"] for f in out.iterdir()}
+    assert names == {"wolf.json": "Mire Lurker", "wolf_p30.json": "Wolf"}
 
 
 def test_a_reprint_loaded_twice_gets_no_aonid_suffix():
@@ -588,8 +600,9 @@ def test_layer_mode_resolves_a_reference_to_the_aon_record_not_its_twin(tmp_path
     assert any("Perception" in r["reason"] for r in rows[True])
 
 
-def _wolf(page, hp=20, base=""):
+def _wolf(page, hp=20, base="", level=1):
     block = _SMALL.format(pdf=page + 1, page=page, hp=hp).replace("FEN SKULKER", "WOLF")
+    block = block.replace("WOLF CREATURE 1", f"WOLF CREATURE {level}")
     return block.replace("[N] [SMALL] [ANIMAL]\n", f"[N] [SMALL] [ANIMAL]\n{base}")
 
 
