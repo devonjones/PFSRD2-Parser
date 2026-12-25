@@ -26,6 +26,8 @@ from universal.universal import (
     extract_link,
     extract_result_blocks,
     get_links,
+    test_key_is_value,
+    walk,
 )
 from universal.utils import get_text, nodes_after, split_maintain_parens, trim_breaks
 
@@ -70,6 +72,24 @@ def is_ability_label(name):
     """A label of the ability above it, never an ability's own name. Any case:
     some books print "Saving throw"."""
     return name.lower() in _NEVER_A_NAME or bool(_STAGE_RE.match(name))
+
+
+_STAT_HEADING_RE = re.compile(
+    r"^(?:(?:Cantrips?|Constant)(?: \(?\d.*)?|\(?\d+(?:st|nd|rd|th)\)?(?: (?:rank|level))?"
+    r"|Weakness(?:es)?|Resist(?:ances?)?|Immun(?:e|ity|ities))\W*$",
+    re.IGNORECASE,
+)
+
+
+def stat_heading_pass(struct):
+    """Fail on an ability named after a spell rank or a defense ("Cantrips (1st)",
+    "Weakness"): its spells or values are missing from their own field."""
+
+    def _check(ability, _parent):
+        name = ability["name"]
+        assert not _STAT_HEADING_RE.match(name), f"Ability named after a stat heading: {name}"
+
+    walk(struct, test_key_is_value("subtype", "ability"), _check)
 
 
 # Addon fields that signal an affliction when combined with Stage N

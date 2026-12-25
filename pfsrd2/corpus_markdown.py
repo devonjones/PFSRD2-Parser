@@ -259,10 +259,18 @@ _PRINTED_SHAPES = [
         r"and takes a –10-foot circumstance penalty)",
         "**Critical Failure**",
     ),
-    # "**Weakness** silver 5" -> "**Weaknesses** silver 5" (Auldegrund Grimcarver, PZOPF1002)
-    ("weakness-singular", r"^\*\*Weakness\*\* ", "**Weaknesses** "),
-    # "**Resistance** all damage 10" -> "**Resistances** all damage 10" (Talamira, PZO90148)
-    ("resistance-singular", r"^\*\*Resistance\*\* ", "**Resistances** "),
+    # "**HP** 100; **Weakness** cold 5" -> "**Weaknesses** cold 5"; the label can
+    # also open the line (Auldegrund Grimcarver, PZOPF1002)
+    ("weakness-singular", r"(^|; )\*\*Weakness\*\* ", r"\1**Weaknesses** "),
+    # "**Weaknesses:** fire 5" (Mummy Shamblers, PZOPFQ0001)
+    ("weaknesses-colon", r"\*\*Weaknesses:\*\* ", "**Weaknesses** "),
+    # As weakness-singular, and "**Resist** fire 5" (Auldegrund Grimcarver)
+    ("resistance-singular", r"(^|; )\*\*Resist(?:ance)?\*\* ", r"\1**Resistances** "),
+    # "**Immunity** death effects" (Smiler, PZO90151), "**Immune** visual"
+    # (PZO2104 line 5457)
+    ("immunity-singular", r"(^|; )\*\*Immun(?:ity|e)\*\* ", r"\1**Immunities** "),
+    # "**Champion Focus Spell** DC 46" -> "Spells" (Draconal, PZO2107)
+    ("focus-spell-singular", r"^(\*\*[\w ]*Focus Spell)\*\* (?=DC )", r"\1s** "),
     # "**Constant (5th)** *tongues*" -> "**Constant** **(5th)** *tongues*"
     # (PZO12003 Balisse pdf 17 / printed 16, Pleroma pdf 12 / printed 11)
     (
@@ -377,12 +385,16 @@ def _is_label_line(line):
 
 
 # "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
-_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Rituals)"
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Focus Spell|Rituals)"
+
+# The next line of a spell list: "**2nd**", "**(7th)**", "**Cantrips (1st)**"
+_RANK = r"\d+(?:st|nd|rd|th)"
+_NEXT_RANK = re.compile(rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \({_RANK}\))?)\*\*")
 
 # What a label can join: an ability, or a bullet or table row inside one. The
 # lines still have their printed forms here ("Language", "Range" for a Strike).
 _TAKES_A_LABEL = re.compile(
-    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immunit(?:y|ies)|Weakness(?:es)?|Resistances?"
+    rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immun(?:e|ity|ities)|Weakness(?:es)?|Resist(?:ances?)?"
     rf"|{_SPELLS_LABEL})\*\*)|- |\|"
 )
 
@@ -398,9 +410,7 @@ def join_wrapped(lines):
         bare_label = out and re.search(r"[;,] \*\*[^*]+\*\*$", out[-1])
         # a spell list wraps onto a line opening with its next rank
         next_rank = (
-            out
-            and re.match(rf"\*\*{_SPELLS_LABEL}\*\*", out[-1])
-            and re.match(r"\*\*(\d+(st|nd|rd|th)|Cantrips|Constant)\*\*", line)
+            out and re.match(rf"\*\*{_SPELLS_LABEL}\*\*", out[-1]) and _NEXT_RANK.match(line)
         )
         # a Strike wraps before its Damage/Effect; the book prints no comma
         # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
@@ -409,6 +419,13 @@ def join_wrapped(lines):
             and re.match(r"\*\*(Melee|Ranged?)\*\*", out[-1])
             and not re.search(r"\*\*(Damage|Effect)\*\*", out[-1])
             and re.match(r"\*\*(Damage|Effect)\*\* ", line)
+        )
+        # an ability that grants defenses wraps between them ("gains **Immunities**
+        # healing;" / "**Resistances** physical 3", Stone Lion Cub, PZO2107)
+        granted_defense = (
+            out
+            and re.search(r" gains? \*\*Immunities\*\* [^*]*;$", out[-1])
+            and re.match(r"\*\*(Weaknesses|Resistances)\*\*", line)
         )
         if strike_tail:
             # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
@@ -421,7 +438,9 @@ def join_wrapped(lines):
                 out[-1]
             ), f"a label with no ability above it: {line[:60]!r} after {out[-1][:60]!r}"
             out[-1] += " " + line
-        elif out and (bare_label or next_rank or not re.match(r"\*\*|---$|- |\||\[", line)):
+        elif out and (
+            bare_label or next_rank or granted_defense or not re.match(r"\*\*|---$|- |\||\[", line)
+        ):
             out[-1] += " " + line
         else:
             out.append(line)
