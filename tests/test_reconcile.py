@@ -126,6 +126,25 @@ def test_rule_4_needs_one_clause_and_its_period(print_text):
     assert rows["text"]["rule"] == 6
 
 
+def test_rule_3_comes_before_rule_4():
+    record, rows, _, _ = _run(*_pair(text=("", "As wolf.")))
+    assert rows["text"]["rule"] == 3 and record["text"] == "As wolf."
+
+
+def test_rule_4_comes_before_rule_5():
+    _, rows, _, _ = _run(*_pair(text=("The wolf howls.", "As wolf.")), aon_is_newer=True)
+    assert rows["text"]["rule"] == 4
+
+
+def test_an_alias_joined_pair_takes_aon_s_game_id():
+    aon, corpus = _pair(text=("AoN", "print"))
+    corpus["game-id"] = "c" * 32
+    rul = _ruling("text", "AoN", "print", "aon")
+    record, rows, _, _ = _run(aon, corpus, rulings=rul)
+    assert record["game-id"] == "g1" and record["text"] == "AoN"
+    assert rows["text"]["game-id"] == "g1" and rows["text"]["ruling"] == "r1"
+
+
 def test_rule_4_matches_the_whole_print_text():
     _, rows, _, _ = _run(*_pair(text=("The wolf howls.", "As wolf. It also howls.")))
     assert rows["text"]["rule"] == 6
