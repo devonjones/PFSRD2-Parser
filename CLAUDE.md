@@ -754,6 +754,14 @@ in the schema AND in the parser FIRST, so publishing writes a new file and
 leaves the old contract intact. Nothing warns you if you get this backwards;
 the old file is simply gone.
 
+A bump alone doesn't protect the old file when the `schema_version` enum
+lists more than one version (creature 1.4 and 1.5, hazard 1.0 and 1.1). The
+script then writes one file per listed version, each generated from the
+current schema body, so the older published file is rewritten too. Gate a
+change meant only for the new version on `schema_version` inside the schema
+(as the aonid/corpus `if`/`then` is), or it reaches the old file as well. A
+version in the script's `UNPUBLISHED` list is held back and not written.
+
 See "What is a Breaking Change?" below for which is which, and
 `docs/schema-guide.md` for the worked example.
 
