@@ -171,6 +171,14 @@ def test_other_sidebars_are_kept_apart_from_the_key_terms(run):
     assert "key_terms" not in page and len(page["sidebars"]) == 1
 
 
+@pytest.mark.parametrize("tag", ["h2", "h3"])
+@pytest.mark.parametrize("legacy", ["", *(_heading("Legacy Content", tag=t) for t in ("h2", "h3"))])
+def test_any_other_heading_in_the_opening_fails(run, tag, legacy):
+    with pytest.raises(AssertionError, match="A heading in the opening"):
+        naps = _heading("Naps", tag=tag) + "Imps nap."
+        run(after_title=legacy, statistics=_KEY + _HIT_POINTS + naps)
+
+
 def test_a_legacy_page_with_an_image_a_rarity_and_another_edition(run):
     banner = (
         '<div class="siderbarlook">There is a Remastered version <a href="Classes.aspx?ID=5">here'
@@ -341,8 +349,10 @@ def test_only_an_exploration_activity_has_no_action_icon(run):
     (action,) = _feature(run, _box("", traits=traits))["abilities"]
     assert action["name"] == "Sting" and "action_type" not in action
     linked = _box("", '<hr />Go on an <span><a href="Traits.aspx?ID=66">Exploration</a></span>.')
-    with pytest.raises(AssertionError, match="Sting: heading"):
-        _feature(run, linked)
+    unknown = _box("<span class='action' title='Nap'>[nap]</span>", traits=traits)
+    for box in (linked, unknown):
+        with pytest.raises(AssertionError, match="Sting: heading"):
+            _feature(run, box)
 
 
 def test_the_named_parts_of_an_action(run):

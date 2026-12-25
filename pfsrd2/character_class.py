@@ -92,6 +92,9 @@ def _class_struct(filename, options):
     alternate_link = handle_alternate_link(details)
     opening, roleplaying, proficiencies, features = details
     page = start_page(opening, "class")
+    headings = [(section["name"], section["sections"]) for section in opening["sections"]]
+    # start_page took the text under Legacy Content
+    assert headings in ([], [("Legacy Content", [])]), f"A heading in the opening: {headings}"
     struct = {"type": "class", "class": page, "alternate_link": alternate_link}
     struct["edition"] = edition_pass(opening["sections"])
     pfs_pass(struct, page, pfs_found, stop_at_br=True)

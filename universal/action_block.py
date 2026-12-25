@@ -130,7 +130,8 @@ def extract_called_actions(bs):
         _, action_type = extract_action_type(heading.decode_contents())
         # an exploration activity has no action icon
         traits = [get_text(span).strip() for span in div.find_all("span") if is_trait(span)]
-        assert action_type or "Exploration" in traits, f"{name}: heading {heading}"
+        known = action_type or (not icons and "Exploration" in traits)
+        assert known, f"{name}: heading {heading}"
         assert div.find("hr"), f"{name}: no rule between the fields and the description"
         ability = called_ability(name, heading.decode_contents(), link)
         ability["sources"] = extract_sources_from_bs(div)
