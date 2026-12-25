@@ -255,7 +255,7 @@ Every content type schema should have these top-level properties (order matters 
 
 **Note:** Not all content types have `alternate_link` - only include if the content type has legacy/remastered variants.
 
-**Note:** creature.schema and hazard.schema are the exceptions to a required `aonid`. A creature or hazard converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead, and a top-level `"oneOf": [{"required": ["aonid"]}, {"required": ["corpus"]}]` requires exactly one of the two. Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
+**Note:** creature.schema and hazard.schema are the exceptions to a required `aonid`. A creature or hazard converted from the book itself carries a `corpus` citation (`{book, page, printing}`) instead. A top-level draft-07 `if`/`then`/`else` on `schema_version` sets the rule: at creature 1.4 / hazard 1.0 a record carries exactly one of the two, and at the reconciled versions, creature 1.5 / hazard 1.1, at least one (a reconciled pair carries both). Every other schema keeps `aonid` in `required`. Copy this pattern only for a content type that gets book-converted objects.
 
 ## Content-Specific Definitions
 
@@ -496,7 +496,7 @@ Use these as templates:
 - [ ] Content-specific definitions use prefixed names for non-standard types (e.g., `armor_stat_block`)
 - [ ] Top-level properties include all standard metadata (sources, sections, edition, license, schema_version)
 - [ ] Field ordering follows conventions (type, subtype, name, core, metadata, text)
-- [ ] Required fields include core metadata (name, type, aonid, game-obj, game-id, edition, license, schema_version; creature and hazard use the aonid/corpus oneOf instead of a required aonid)
+- [ ] Required fields include core metadata (name, type, aonid, game-obj, game-id, edition, license, schema_version; creature and hazard use the aonid/corpus if/then/else on schema_version instead of a required aonid)
 - [ ] Tested against single file successfully
 - [ ] Tested against full pipeline successfully
 - [ ] No validation errors in error log

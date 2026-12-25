@@ -20,7 +20,7 @@ import shutil
 import jsonschema
 
 from pfsrd2.schema import validate_against_schema
-from universal.universal import RESULT_LABELS
+from universal.universal import RESULT_LABELS, walk
 from universal.utils import error_line, is_empty
 
 # Not compared. Identity and metadata the corpus doesn't model, enrichment
@@ -49,8 +49,10 @@ NOISE = frozenset(
     }
 )
 
-# The reconciled version of each type that can be paired (section 3).
+# The reconciled version of each schema whose records can be paired
+# (section 3), and the schema each record type is written to.
 RECONCILED_VERSION = {"creature": 1.5, "hazard": 1.1}
+SCHEMA_OF = {"creature": "creature", "npc": "creature", "hazard": "hazard"}
 
 CLASSES = ("converter_bug", "aon_error", "real_difference", "unknown")
 _CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
@@ -172,12 +174,13 @@ def _link_pairs(links):
 
 def _links_within(value):
     """Every link pair anywhere inside value, in document order."""
-    if isinstance(value, dict):
-        own = _link_pairs(value.get("links")) or []
-        return own + [p for k, v in value.items() if k != "links" for p in _links_within(v)]
-    if isinstance(value, list):
-        return [p for v in value for p in _links_within(v)]
-    return []
+    found = []
+    walk(
+        value,
+        lambda s: isinstance(s, dict) and isinstance(s.get("links"), list),
+        lambda s, _: found.extend(_link_pairs(s["links"])),
+    )
+    return found
 
 
 class _Pair:
@@ -357,13 +360,15 @@ def reconcile_pair(aon, corpus, *, rulings=None, patterns=(), aon_is_newer=False
     shape. patterns: callables, row -> class or None, tried in order.
     Returns (record, rows, used ruling ids, problems, AoN links not carried).
     """
-    kind = aon["type"]
-    if kind not in RECONCILED_VERSION or corpus["type"] != kind:
-        raise ValueError(f"{aon['game-id']}: can't pair a {kind} with a {corpus['type']}")
+    schema = SCHEMA_OF.get(aon["type"])
+    # the corpus writes an NPC as a creature (pattern npc_type); nothing else crosses
+    same = corpus["type"] == aon["type"] or (aon["type"], corpus["type"]) == ("npc", "creature")
+    if schema not in RECONCILED_VERSION or not same:
+        raise ValueError(f"{aon['game-id']}: can't pair a {aon['type']} with a {corpus['type']}")
     pair = _Pair(aon["game-id"], rulings or {}, patterns, aon_is_newer)
     record = pair.holder(aon, corpus, "")
     record["aonid"], record["corpus"] = aon["aonid"], copy.deepcopy(corpus["corpus"])
-    record["schema_version"] = RECONCILED_VERSION[kind]
+    record["schema_version"] = RECONCILED_VERSION[schema]
     return record, pair.rows, pair.used, pair.problems, pair.dropped_links
 
 
@@ -396,8 +401,16 @@ def source_marker(row):
     return None
 
 
+def npc_type(row):
+    """An NPC the converter wrote as a creature: the corpus can't tell them
+    apart, so AoN's type stands."""
+    if row["path"] == "type" and (row["aon"], row["corpus"]) == ("npc", "creature"):
+        return "converter_bug"
+    return None
+
+
 # The closed list of known patterns, tried in order.
-PATTERNS = (split_element, source_marker)
+PATTERNS = (split_element, source_marker, npc_type)
 
 
 _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})
@@ -417,6 +430,8 @@ def rulings_from(ledger):
             lack = sorted({"id", "aon", "corpus"} - entry.keys())
             if lack:
                 raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
+            if not isinstance(entry["id"], str) or not entry["id"]:
+                raise ValueError(f"ruling id {entry['id']!r} is not a name")
             if entry["id"] in ids:
                 raise ValueError(f"ruling id {entry['id']} used twice")
             ids.add(entry["id"])
@@ -433,7 +448,13 @@ def _records(root):
     """{game-id: [relative path, ...]} for the record files of a layer; the
     layer's top-level files (README, game_id_aliases.json) are not records."""
     out = {}
-    for dirpath, dirs, files in os.walk(root):
+
+    def unreadable(exc):
+        raise exc
+
+    if not os.path.isdir(root):
+        raise ValueError(f"{root}: not a layer directory")
+    for dirpath, dirs, files in os.walk(root, onerror=unreadable):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         if dirpath == root:
             continue
@@ -477,14 +498,14 @@ def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
     except (KeyError, ValueError) as exc:
         return None, [], set(), [(gid, f"{where}: {error_line(exc)}")], []
     try:
-        validate_against_schema(record, f"{record['type']}.schema.json")
+        validate_against_schema(record, f"{SCHEMA_OF[record['type']]}.schema.json")
     except jsonschema.ValidationError as exc:
         at = "/".join(map(str, exc.absolute_path)) or "(top)"
         why = f"{where}: fails its schema at {at}: {exc.message}"
-        return None, [], used, [*problems, (gid, why)], []
+        return None, [], set(), [*problems, (gid, why)], []
     except AssertionError as exc:
         why = f"{where}: fails its degree check: {' '.join(str(exc).split())}"
-        return None, [], used, [*problems, (gid, why)], []
+        return None, [], set(), [*problems, (gid, why)], []
     return record, rows, used, problems, dropped
 
 
