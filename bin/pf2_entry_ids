@@ -138,7 +138,7 @@ def run_check(args):
     problems += ei.alias_problems(ei.read_aliases(args.data_dir), keys)
     problems += ei.coverage_problems(rows, keys)
     to_match = [] if args.map_only else records
-    if args.stamp_only:
+    if args.stamp_only is not None:
         more, to_match = stamp_only(args.data_dir, args.stamp_only, records)
         problems += more
     changed, missing = ei.stamp_all(records, rows)
@@ -169,7 +169,7 @@ def parse_args():
         (args.expect_new is not None, [run_mint], "--expect-new"),
         (args.retire, [run_mint], "--retire"),
         (args.map_only, [run_mint, run_check], "--map-only"),
-        (args.stamp_only, [run_check], "--stamp-only"),
+        (args.stamp_only is not None, [run_check], "--stamp-only"),
     ):
         if given and args.run not in runs:
             parser.error(f"{name} does not go with this mode")

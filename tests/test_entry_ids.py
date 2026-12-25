@@ -54,6 +54,7 @@ FILES = {
     ),
     "blog_images/x.json": {"type": "blog_image"},
     "blog_images_photos/y.json": {"type": "blog_image"},
+    "license/ogl.json": {"name": "OGL"},
     ".claude/settings.json": {},
 }
 
@@ -611,6 +612,23 @@ class TestStampOnly:
         out = minted.run("--check", "--stamp-only", "origin/main", ok=False)
         assert "feats/player_core/x.json differs from origin/main" in out
 
+    def test_a_stray_id_fails_and_a_stamp_removes_it(self, data):
+        data.mint(5, "--map-only")
+        data.push()
+        data.run("--stamp")
+        name = "traits/player_core/fire.json"
+        good = data.read(name)
+        stray = data.read(name)
+        stray["sources"][0]["entry-id"] = good["entry-id"]
+        data.write(name, stray)
+        out = data.run("--check", "--stamp-only", "origin/main", ok=False)
+        assert "fire.json: an entry id differs from the map" in out
+        data.run("--stamp")
+        assert data.read(name) == good
+
+    def test_an_empty_ref_fails(self, minted):
+        assert "FAILED" in minted.run("--check", "--stamp-only", "", ok=False)
+
     def test_a_lost_or_renamed_reprint_fails(self, minted):
         old = minted.path / "monsters/bestiary/servant.json"
         for change in (old.unlink, lambda: old.rename(old.with_name("renamed.json"))):
@@ -649,6 +667,7 @@ class TestStampOnly:
         ("--check", "traits"),
         ("--stamp", "--retire", "x"),
         ("--stamp", "--map-only"),
+        ("--stamp", "--stamp-only", ""),
         ("--stamp", "--mint"),
     ],
 )

@@ -281,17 +281,17 @@ def _link(obj, where):
 
 
 def stamp(record, ids):
-    """Write the map's ids into the record's object; return the keys the map lacks."""
+    """Leave the map's ids, and no others, in the record's object; return the keys it lacks."""
     todo = [((record.type, record.obj["game-id"]), "entry-id", record.obj)]
 
     def collect(node, _parent):
-        if link := _link(node, record.path):
+        drop_entry_id(node)
+        if node is not record.obj and (link := _link(node, record.path)):
             todo.append((*link, node))
 
-    walk(record.obj, lambda n: isinstance(n, dict) and n is not record.obj, collect)
+    walk(record.obj, lambda n: isinstance(n, dict), collect)
     missing = []
     for key, field, obj in todo:
-        obj.pop(field, None)
         if key in ids:
             obj[field] = ids[key]
         else:
