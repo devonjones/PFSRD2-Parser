@@ -177,14 +177,21 @@ def test_the_text_goes_on_after_the_prerequisites(run):
     assert [link["game-obj"] for link in page["links"]] == ["Classes", "Feats"]
 
 
-def test_the_traits_and_the_access_of_an_uncommon_page(run):
-    trait = '<span class="traituncommon"><a href="/Traits.aspx?ID=721">Uncommon</a></span><br />'
+@pytest.mark.parametrize("rarity", ["Uncommon", "Rare", "Unique"])
+def test_the_rarity_and_the_access_of_a_page(run, rarity):
+    trait = f'<span class="trait{rarity.lower()}"><a href="/Traits.aspx?ID=7">{rarity}</a></span>'
     access = '<b>Access</b> You are from <a href="Rules.aspx?ID=9">Tian Xia</a>.<br />'
     page = run(source=trait + _SOURCE, body=f"{access}You sing {_FEAT}.")["subclass"]
-    assert [trait["name"] for trait in page["traits"]] == ["Uncommon"]
+    assert [trait["name"] for trait in page["traits"]] == [rarity]
     assert page["access"] == "You are from Tian Xia."
     assert page["text"] == "You sing Lore."
     assert [link["game-obj"] for link in page["links"]] == ["Rules", "Feats"]
+
+
+def test_the_errata_of_a_source_is_not_a_rarity(run):
+    errata = ' <sup><a href="Sources.aspx?ID=1">4.0</a></sup><br />'
+    (source,) = run(source=_SOURCE.replace("<br />", errata))["sources"]
+    assert source["errata"]["name"] == "4.0"
 
 
 def test_the_links_of_the_access_come_before_those_of_the_prerequisites(run):
@@ -250,6 +257,7 @@ def test_an_uncommon_spell_in_a_list(run, inside, after):
         ({"body": "<b>Access</b>:<br />You sing."}, "an empty access"),
         ({"body": '<a href="Spells.aspx?ID=1">alarm<sup>R</sup></a>'}, "Not a rarity"),
         ({"body": "alarm<sup>U</sup>"}, "Not a rarity"),
+        ({"body": 'alarm<sup><a href="Rules.aspx?ID=8">U</a></sup>'}, "Not a rarity"),
         ({"body": f"{_FEAT}<sup>U</sup>"}, "Not a spell"),
         ({"source": '<span class="trait">Bard</span>' + _SOURCE}, "Enigma has traits: {'Bard'}"),
         ({"body": "Sing.<h2>Kin</h2><b>Source</b> A book<br />Bow."}, "A source that was not"),

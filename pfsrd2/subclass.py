@@ -133,7 +133,7 @@ def _rarity_filter(soup):
     """Print marks the uncommon spells of a list with a superscript, which AoN puts in the
     spell's link or right after it. Spell it out after the link."""
     for mark in soup.select("#main sup"):
-        if mark.find("a"):  # the errata of a source
+        if mark.select_one('a[href^="Sources.aspx?ID="]'):  # the errata of a source
             continue
         link = mark.find_parent("a") or mark.previous_sibling
         assert get_text(mark) == "U" and has_name(link, "a"), f"Not a rarity: {mark.parent}"
