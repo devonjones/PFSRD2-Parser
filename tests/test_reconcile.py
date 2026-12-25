@@ -1,6 +1,7 @@
 """reconcile: the value rules, links and the record shape (the superrepo's
 docs/source-layers.md, sections 2 and 3; pfsrd2-l6kg.1 items 11-14, 17, 18)."""
 
+import collections
 import copy
 import json
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from pfsrd2.reconcile import (
+    NOISE,
     PATTERNS,
     aon_newer,
     normalise,
@@ -213,6 +215,83 @@ def test_errata_forms(form, newer):
 def test_an_unaccepted_errata_form_raises(form):
     with pytest.raises(ValueError):
         aon_newer(form)
+
+
+# --- invariant: no AoN value lost without a report row ---
+
+
+def _is_link(v):
+    return isinstance(v, dict) and v.get("type") == "link"
+
+
+def _leaves_and_links(value, leaves, links):
+    """AoN leaves (NOISE keys skipped) and link pairs, found independently
+    of reconcile.py's own walkers."""
+    if _is_link(value):
+        links.append(normalise([value.get("name"), [value.get("game-obj"), value.get("aonid")]]))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if k in NOISE and k != "links" and not _is_link(v):
+                continue
+            _leaves_and_links(v, leaves, links)
+    elif isinstance(value, list):
+        for v in value:
+            _leaves_and_links(v, leaves, links)
+    elif value is not None and value != "":
+        leaves.append(normalise(value))
+    return leaves, links
+
+
+def lost_values(aon, record, rows, not_carried):
+    """Every AoN leaf and link is in the record, inside a row's AoN value,
+    or (links) reported as not carried. Returns what is in none of them."""
+    a_leaves, a_links = _leaves_and_links(aon, [], [])
+    r_leaves, r_links = _leaves_and_links(record, [], [])
+    in_rows = {repr(v) for r in rows for v in _leaves_and_links(r["aon"], [], [])[0]}
+    kept = collections.Counter(map(repr, r_leaves))
+    lost = []
+    for v in a_leaves:
+        if kept[repr(v)]:
+            kept[repr(v)] -= 1
+        elif repr(v) not in in_rows:
+            lost.append(v)
+    kept_links = collections.Counter(map(repr, r_links))
+    told = collections.Counter(repr(normalise(n)) for n in not_carried)
+    for pair in a_links:
+        for pool in (kept_links, told):
+            if pool[repr(pair)]:
+                pool[repr(pair)] -= 1
+                break
+        else:
+            lost.append(pair)
+    return lost
+
+
+def test_no_aon_value_is_lost_without_a_report_row():
+    hp = [{"hp": 20, "abilities": [{"name": "Regen", "link": _link("regen", 3)}]}]
+    src = {"name": "Feybound", "type": "source", "errata": _link("2.0", 216, "Sources")}
+    effects_a = [{"level": 1, "text": "fear", "sources": [src]}]
+    effects_c = [{"level": 1, "text": "fear!", "sources": [dict(src, errata=None)]}]
+    aon, corpus = _pair(
+        text=("AoN", "print"),
+        hitpoints=(hp, hp),
+        effects=(effects_a, effects_c),
+        ability=(
+            {"name": "G", "text": "AoN slowed", "links": [_link("slowed", 92), _link("x", 1)]},
+            {"name": "G", "text": "print slowed", "links": []},
+        ),
+    )
+    record, rows, _, problems, dropped = reconcile_pair(aon, corpus)
+    assert problems == []
+    assert lost_values(aon, record, rows, [link for _, link in dropped]) == []
+
+
+def test_the_invariant_catches_a_silent_loss():
+    aon, corpus = _pair(text=("AoN", "print"))
+    record, rows, _, _, _ = reconcile_pair(aon, corpus)
+    assert lost_values(aon, record, [], []) == ["AoN"]
+    aon["ability"] = {"name": "G", "links": [_link("slowed", 92)]}
+    assert lost_values(aon, {}, [], [])[-1] == ["slowed", ["Conditions", 92]]
 
 
 # --- named elements ---
