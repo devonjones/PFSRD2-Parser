@@ -175,6 +175,11 @@ class TestExtractResultBlocks:
         extract_result_blocks(section, bs)
         assert section["success"] == "You succeed."
 
+    def test_a_degree_printed_all_in_a_tag_has_text(self):
+        section = {"name": "Pit"}
+        extract_result_blocks(section, BeautifulSoup("<b>Failure</b> <i>fear</i>", "html.parser"))
+        assert section["failure"] == "<i>fear</i>"
+
     def test_a_repeated_degree_fails(self):
         """Watery Void's fourth degree was misprinted "Critical Success"."""
         html = "<b>Critical Success</b> No.<br/><b>Failure</b> Prone.<br/><b>Critical Success</b> Double."
