@@ -60,10 +60,13 @@ KINDS = {
 LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \((?P<level>\d+)(?:st|nd|rd|th)\)")
 # The stat block of a siege weapon: how its lines start after the traits, and its labels
 SIEGE_WEAPON_LINES = [
-    *("Source", "Ammunition", "Usage", "Crew", "Speed", "Nethys Note:"),
+    *("Source", "Ammunition", "Usage", "Crew", "AC", "Hardness", "Speed", "Nethys Note:"),
     *("Aim", "Load", "Launch"),
 ]
-SIEGE_WEAPON_LABELS = ["Source", "Ammunition", "Usage", "Space", "Crew", "Proficiency", "Speed"]
+SIEGE_WEAPON_LABELS = [
+    *("Source", "Ammunition", "Usage", "Space", "Crew", "Proficiency"),
+    *("AC", "Fort", "Ref", "Hardness", "HP", "Immunities", "Speed"),
+]
 
 
 def parse_subclass(filename, options):

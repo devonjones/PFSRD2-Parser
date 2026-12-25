@@ -6292,11 +6292,18 @@ def _normalize_vehicle_hitpoints(sb):
     sb["hp_bt"] = hitpoints
 
 
+# What a siege weapon prints when its text gives a formula and not a number
+SEE_TEXT = "see text"
+
+
 def _normalize_item_hitpoints(sb):
     """Build hitpoints object from hp_bt, hardness, and immunities fields.
 
     Creates a stat_block_section hitpoints object matching creature structure.
     Used by both shields and siege weapons.
+
+    hitpoints requires hp. An item without a number for it keeps hardness and
+    immunities as fields of their own instead.
     """
     if "hp_bt" not in sb and "hardness" not in sb and "immunities" not in sb:
         return
@@ -6307,9 +6314,9 @@ def _normalize_item_hitpoints(sb):
     # Parse HP (BT) string like "6 (3)", "20 (10)", or "40 (BT 20)" if present
     if "hp_bt" in sb:
         value_str = sb["hp_bt"]
-        if value_str:
+        if value_str != f"{SEE_TEXT} (BT {SEE_TEXT})":
             # Match both "6 (3)" and "40 (BT 20)" formats
-            match = re.match(r"(\d+)\s*\((?:BT\s+)?(\d+)\)", value_str.strip())
+            match = re.fullmatch(r"(\d+)\s*\((?:BT\s+)?(\d+)\)", value_str.strip())
             if not match:
                 raise ValueError(f"Could not parse hp_bt format: '{value_str}'")
 
@@ -6317,21 +6324,18 @@ def _normalize_item_hitpoints(sb):
             hitpoints["break_threshold"] = int(match.group(2))
         del sb["hp_bt"]
 
-    # Add hardness to hitpoints object if present
+    target = sb
+    if "hp" in hitpoints:
+        target = sb["hitpoints"] = hitpoints
+
     if "hardness" in sb:
-        hitpoints["hardness"] = int(sb["hardness"])
-        del sb["hardness"]
+        target["hardness"] = int(sb.pop("hardness"))
 
     # Parse immunities string into protection objects if present
     if "immunities" in sb:
-        immunities = _parse_immunities(sb["immunities"])
-        if immunities:
-            hitpoints["immunities"] = immunities
-        del sb["immunities"]
-
-    # Only add hitpoints object if we have at least hp
-    if "hp" in hitpoints:
-        sb["hitpoints"] = hitpoints
+        text = sb.pop("immunities")
+        target["immunities"] = _parse_immunities(text)
+        assert target["immunities"], f"No immunities in: {text!r}"
 
 
 def _parse_immunities(html_text, subtype="immunity"):
@@ -6458,10 +6462,11 @@ def _parse_immunities(html_text, subtype="immunity"):
 
 
 def _normalize_defensive_stats(sb):
-    """Normalize AC, Fort, Ref fields to integer values."""
+    """Normalize AC, Fort, Ref fields to integer values. "see text" has none, so it is removed."""
     for field in ["ac", "fort", "ref"]:
-        if field in sb:
-            _normalize_int_field(sb, field)
+        if sb.get(field) == SEE_TEXT:
+            del sb[field]
+        _normalize_int_field(sb, field)
 
 
 def _normalize_speed(sb):
@@ -6913,7 +6918,8 @@ def _build_defense_bucket(stat_block):
     Maps fields from:
     - ac_bonus (from armor, shield)
     - ac (from siege_weapon - raw AC value, not bonus)
-    - hardness, hitpoints (from shield, siege_weapon)
+    - hitpoints (from shield, siege_weapon)
+    - hardness, immunities (from siege_weapon without an HP number)
     - speed_penalty (from armor, shield)
     - check_penalty, dex_cap (from armor)
     - armor_group (from armor)
@@ -6962,6 +6968,10 @@ def _build_defense_bucket(stat_block):
             if "hitpoints" in defense and defense["hitpoints"] != siege["hitpoints"]:
                 raise ValueError("Conflicting 'hitpoints' definitions for hybrid item.")
             defense["hitpoints"] = siege["hitpoints"]
+        # Outside hitpoints only when the weapon has no number for its HP
+        for key in ["hardness", "immunities"]:
+            if key in siege:
+                defense[key] = siege[key]
 
         # Build saves container if fort or ref exist
         # Note: old structure has fort/ref as raw integers, need to wrap in save objects
