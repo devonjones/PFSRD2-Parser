@@ -144,6 +144,17 @@ def test_an_ability_named_like_a_rank_stays_its_own(line):
     assert len(_joined("**Occult Innate Spells** DC 16; **1st** *fear*", line)) == 2
 
 
+@pytest.mark.parametrize(
+    "above, line",
+    [
+        ("**Bite** It bites.", "**2nd** *fear*"),  # no spell list above
+        ("**Occult Innate Spells** DC 16;", "**Surge** It casts. **2nd** *fear*"),
+    ],
+)
+def test_a_rank_joins_only_a_spell_list_and_only_from_the_line_start(above, line):
+    assert _joined(above, line) == [above, line]
+
+
 @pytest.mark.parametrize("label", ["Resistances", "Weaknesses"])
 def test_defenses_an_ability_grants_stay_in_it(label):
     above = "**Meld** [two-actions] It loses its fly Speed and gains **Immunities** healing;"
