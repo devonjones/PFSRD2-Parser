@@ -30,7 +30,7 @@ def test_an_override_fills_a_source_the_store_lacks(store, capsys):
     )
     assert credit["text"].endswith("and Linda Zayas-Palmer")
     assert "evidence" not in credit
-    assert "not found" not in capsys.readouterr().out
+    assert capsys.readouterr().out == ""
 
 
 def test_the_store_wins_when_it_has_the_source(store):
