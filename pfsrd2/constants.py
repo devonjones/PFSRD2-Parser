@@ -1,3 +1,5 @@
+import re
+
 # Parser -> the AoN Images folders its pages link to
 IMAGE_FOLDERS = {
     "ancestry": ("Ancestries",),
@@ -24,6 +26,14 @@ CREATURE_ABILITY_ADDON_NAMES = [
     "Range",
     "Cost",
 ]
+
+# The bold labels that belong to the ability above them, so no creature ability
+# is named after one. Some books print "Saving throw", "Maximum duration".
+CREATURE_ABILITY_LABEL = re.compile(
+    "|".join([*CREATURE_ABILITY_ADDON_NAMES, "Saving Throw", "Onset", "Maximum Duration"])
+    + r"|Stage \d+",
+    re.IGNORECASE,
+)
 
 CREATURE_ABILITY_ADDON_KEYS = [
     "frequency",

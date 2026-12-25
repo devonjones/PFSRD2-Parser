@@ -1,0 +1,144 @@
+"""A stat-block line that opens on a label belongs to the ability above it (l8r5, wk2s).
+
+The blocks are invented (no book prose in this repo).
+"""
+
+import collections
+
+import pytest
+
+from pfsrd2.constants import CREATURE_ABILITY_LABEL
+from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped
+from pfsrd2.creatures import label_name_pass, process_offensive_action
+
+_CREATURE = "TEST BEAST CREATURE 1"
+_POX = "**Bog Pox** (disease) **Saving Throw** DC 17 Fortitude; **Stage 1** sickened 1 (1 round);"
+
+
+def _joined(*lines, head=_CREATURE):
+    return join_wrapped([head, *lines])[1:]
+
+
+@pytest.mark.parametrize(
+    "above, line",
+    [
+        (_POX, "**Stage 2** sickened 2 (1 round)"),
+        ("**Bog Pox** (disease)", "**Saving Throw** DC 17 Fortitude;"),
+        ("**Bog Pox** **Saving Throw** DC 17;", "**Maximum Duration** 6 rounds;"),
+        ("**Bog Pox** **Saving Throw** DC 17;", "**Maximum duration** 6 rounds;"),
+        ("**Bog Pox** **Saving Throw** DC 17;", "**Onset** 1 day;"),
+        ("**Glare** [one-action] Attempt a save.", "**Critical Success** Unaffected."),
+        ("**Glare** [one-action]", "**Requirements** The beast is awake;"),
+        ("**Glare** [reaction]", "**Trigger** The beast wakes;"),
+        ("**Glare** [one-action]", "**Frequency** once per day;"),
+        ("**Glare** [one-action] **Requirements** It is awake;", "**Effect** It glares."),
+        ("- *Recharge Spell* [one-action] **Cost** 1 Mythic Point;", "**Effect** It recharges."),
+        ("- **Gas** (arcane) A cloud flows out.", "**Failure** The target is enfeebled 1."),
+    ],
+)
+def test_a_label_line_joins_the_ability_above(above, line):
+    assert _joined(above, line) == [f"{above} {line}"]
+
+
+def test_label_lines_in_a_row_all_join_the_one_ability():
+    lines = _joined(
+        "**Glare** Save.", "**Success** Fine.", "**Failure** Bad.", "**Bite** It bites."
+    )
+    assert lines == ["**Glare** Save. **Success** Fine. **Failure** Bad.", "**Bite** It bites."]
+
+
+@pytest.mark.parametrize(
+    "name", ["Effective Bite", "Success Story", "Stage Fright", "Immunity to Magic"]
+)
+def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
+    assert len(_joined("**Glare** Save.", f"**{name}** It bites.")) == 2
+
+
+@pytest.mark.parametrize(
+    "above",
+    [
+        "**Melee** [one-action] foot +17, **Damage** 2d10 bludgeoning",
+        "**Ranged** [one-action] rock +17, **Damage** 2d10 bludgeoning",
+        "**Speed** 40 feet",
+        "**HP** 40",
+        "---",
+    ],
+)
+def test_a_label_line_with_no_ability_above_fails(above):
+    with pytest.raises(AssertionError, match="no ability above it"):
+        _joined(above, "**Success** Half damage.")
+
+
+def test_a_strikes_own_damage_and_effect_still_join_with_a_comma():
+    (line,) = _joined(
+        "**Melee** [one-action] trunk +9 (reach 10 feet)", "**Effect** grabbing trunk"
+    )
+    assert line.endswith("(reach 10 feet), **Effect** grabbing trunk")
+
+
+def test_a_hazards_label_lines_stay_apart():
+    lines = ["**Spring** [reaction] Save.", "**Success** Fine."]
+    assert _joined(*lines, head="TEST PIT HAZARD 1") == lines
+
+
+def test_a_strike_misprinted_range_is_a_strike_of_its_own():
+    lines = _joined("**Melee** [one-action] claw +18", "**Range** [one-action] sand +17")
+    counts = collections.Counter()
+    assert [_printed_to_aon(line, counts) for line in lines][
+        1
+    ] == "**Ranged** [one-action] sand +17"
+    assert counts["range-strike"] == 1
+
+
+@pytest.mark.parametrize(
+    "printed, aon, rule",
+    [
+        ("**Weakness** silver 5", "**Weaknesses** silver 5", "weakness-singular"),
+        ("**Resistance** cold 5", "**Resistances** cold 5", "resistance-singular"),
+        (
+            "**Pox** **Saving throw** DC 15; **Maximum duration** 3 rounds",
+            "**Pox** **Saving Throw** DC 15; **Maximum Duration** 3 rounds",
+            "affliction-label-case",
+        ),
+    ],
+)
+def test_a_label_printed_another_way_takes_the_usual_form(printed, aon, rule):
+    counts = collections.Counter()
+    assert _printed_to_aon(printed, counts) == aon
+    assert counts[rule]
+
+
+def _offensive(text):
+    section = {"name": "Glare", "text": text, "sections": []}
+    return process_offensive_action(section, None)["ability"]
+
+
+def test_joined_degrees_are_the_abilitys_fields():
+    ability = _offensive(
+        "Attempt a save. <b>Critical Success</b> Unaffected. <b>Success</b> Dazzled."
+        " <b>Failure</b> Blinded. <b>Critical Failure</b> As failure, for longer."
+    )
+    assert ability["text"] == "Attempt a save."
+    assert ability["critical_success"] == "Unaffected."
+    assert ability["critical_failure"] == "As failure, for longer."
+
+
+def test_joined_stages_are_the_afflictions():
+    ability = _offensive(
+        "<b>Saving Throw</b> DC 17 Fortitude; <b>Stage 1</b> sickened 1 (1 round);"
+        " <b>Stage 2</b> sickened 2 (1 round)"
+    )
+    assert [s["name"] for s in ability["stages"]] == ["Stage 1", "Stage 2"]
+
+
+@pytest.mark.parametrize("name", ["Success", "Stage 2", "Maximum duration", "Requirements"])
+def test_an_ability_named_after_a_label_fails(name):
+    struct = {"stat_block": {"abilities": [{"subtype": "ability", "name": name}]}}
+    with pytest.raises(AssertionError, match="named after a label"):
+        label_name_pass(struct)
+
+
+def test_other_ability_names_pass():
+    names = ["Stage Fright", "Special", "Effective Bite", "Rangefinder"]
+    assert not any(CREATURE_ABILITY_LABEL.fullmatch(n) for n in names)
+    label_name_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
