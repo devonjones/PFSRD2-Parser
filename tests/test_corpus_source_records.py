@@ -543,3 +543,13 @@ def test_the_bin_script_passes_its_mode_and_data_dir_to_convert_book(
 
     assert done.value.code == 0
     assert set(seen) == {(data, layer)}
+
+
+def test_the_bin_script_refuses_an_empty_data_dir_over_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("PF2_DATA_DIR", "/env/pfsrd2-data")
+    script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_corpus_creatures")
+    argv = ["pf2_corpus_creatures", "-o", str(tmp_path), "--data", ""]
+    monkeypatch.setattr(sys, "argv", [*argv, "--review", str(tmp_path / "r.tsv"), "PZOPFS9999"])
+
+    with pytest.raises(AssertionError, match="set --data"):
+        runpy.run_path(script, run_name="__main__")

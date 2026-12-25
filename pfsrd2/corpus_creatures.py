@@ -731,10 +731,12 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
     layer: out_dir is the corpus source layer and data_dir the AoN layer
-    (the superrepo's docs/source-layers.md section 4), so AoN-twinned blocks
-    (full-present, aliased, same name and level) are written too, for
-    reconcile to compare. Their review rows are what -o gives: the AoN record
-    is what in-book references resolve to, so a twin is not added to them.
+    (the superrepo's docs/source-layers.md section 4), so the blocks -o skips
+    are written too, for reconcile to compare: AoN twins (full-present,
+    aliased) and same-name-and-level matches. Review rows are the ones -o
+    gives: twins are kept apart from the book's other blocks, so in-book
+    references resolve to the AoN record. Where a twin and another printing
+    share a file name, the twin is written.
 
     Returns ([(name, error)], Counter of printed-form rewrites, ledger rules
     and block classes, [review rows]).
@@ -770,7 +772,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     review, book_recs = [], []
-    written, failures = {}, []
+    written, twins, failures = {}, {}, []
     options = SimpleNamespace(
         stdout=False,
         dryrun=True,
@@ -845,9 +847,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # the same block may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree
             stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
-            if slug in written:
+            seen = twins if twinned else written
+            if slug in seen:
                 _record_repeat(
-                    written[slug],
+                    seen[slug],
                     stats,
                     struct["name"],
                     name,
@@ -856,7 +859,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                     [] if twinned else book_recs,
                 )
                 continue
-            written[slug] = stats, struct
+            seen[slug] = stats, struct
             if not twinned:
                 counts["full"] += 1
                 book_recs.append(struct)
@@ -866,6 +869,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
                 if not layer:
                     continue
+            if not twinned and slug in twins:
+                continue
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 json.dump(struct, fp, indent=2, sort_keys=True)

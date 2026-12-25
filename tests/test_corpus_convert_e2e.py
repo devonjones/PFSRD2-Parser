@@ -545,3 +545,42 @@ def test_layer_mode_resolves_a_reference_to_the_aon_record_not_its_twin(tmp_path
         assert failures == []
     assert rows[True] == rows[False]
     assert any("Perception" in r["reason"] for r in rows[True])
+
+
+def _wolf(page, hp=20, base=""):
+    block = _SMALL.format(pdf=page + 1, page=page, hp=hp).replace("FEN SKULKER", "WOLF")
+    return block.replace("[N] [SMALL] [ANIMAL]\n", f"[N] [SMALL] [ANIMAL]\n{base}")
+
+
+_REF_334 = (
+    "<!-- page pdf=341 printed=340 -->\n```statblock\nWOLF CREATURE 1\nPage 334\n"
+    "**Initiative** Perception +6\n```\n"
+)
+_TWIN_BOOKS = {
+    "twin, then a plain printing alike": _wolf(334) + _wolf(30),
+    "twin, then a plain printing unalike": _wolf(334) + _wolf(30, hp=25),
+    "plain printing, then the twin": _wolf(30) + _wolf(334),
+    "twin with a base line": _wolf(334, base="Wolf (*Pathfinder Bestiary* 334)\n"),
+    "twin printed twice, then a reference": _wolf(334) + _wolf(334) + _REF_334,
+}
+
+
+@pytest.mark.parametrize("book", sorted(_TWIN_BOOKS))
+def test_layer_mode_gives_the_rows_and_failures_dash_o_does(tmp_path, monkeypatch, book):
+    # Bestiary's Wolf is on page 334: a printing there is its AoN twin
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(_TWIN_BOOKS[book])
+    runs = {}
+    for layer in (False, True):
+        out = tmp_path / f"json-{layer}"
+        failures, _, review = convert_book("PZO99999", str(corpus), _DATA, str(out), layer=layer)
+        runs[layer] = [n for n, _ in failures], review
+    assert runs[True] == runs[False]
+    wolf = json.loads((tmp_path / "json-True" / "wolf.json").read_text())
+    assert wolf["sources"][0]["page"] == 334  # the twin, whichever printing came first

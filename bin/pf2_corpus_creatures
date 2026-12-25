@@ -74,7 +74,8 @@ def main():
         if not aon or not corpus or os.path.realpath(aon) == os.path.realpath(corpus):
             parser.error("--layers needs two different, non-empty directories")
         args.data, args.output = args.layers
-    args.data = args.data or os.environ.get("PF2_DATA_DIR")
+    if args.data is None:
+        args.data = os.environ.get("PF2_DATA_DIR")
     assert args.data, "set --data or source bin/dir.conf"
     failed, review = 0, []
     for code in args.codes:
