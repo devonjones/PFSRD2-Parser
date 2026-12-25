@@ -104,21 +104,63 @@ def _strip(value):
     return value
 
 
+def _dicts(value, need=lambda v: True):
+    return isinstance(value, list) and value and all(isinstance(v, dict) and need(v) for v in value)
+
+
 def _named(value):
-    return (
-        isinstance(value, list)
-        and value
-        and all(isinstance(v, dict) and isinstance(v.get("name"), str) for v in value)
-    )
+    return _dicts(value, lambda v: isinstance(v.get("name"), str))
 
 
-def _labels(items):
-    """Each element's path label: its name, then #2, #3 for repeats."""
+# Printed source markers after a spell name, a closed list: Player Core 2,
+# Impossible Magic, Lost Omens Divine Mysteries, Rage of Elements (wk2s).
+_MARKER = re.compile(r"(.+) (?:PC2|IM|LODM|RoE)")
+
+
+def _unmarked(name):
+    m = _MARKER.fullmatch(name)
+    return m.group(1) if m else name
+
+
+def _by_name(i, item):
+    return normalise(item["name"]), item["name"]
+
+
+def _by_spell_name(i, item):
+    return _unmarked(normalise(item["name"])), item["name"]
+
+
+def _by_block(i, item):
+    kind = next((k for k in ("cantrips", "constant") if item.get(k)), "")
+    return (item.get("level"), kind), f"{kind} {item.get('level')}".strip()
+
+
+def _by_position(i, item):
+    return i, f"#{i + 1}"
+
+
+def _keyer(path, aon, corpus):
+    """How to pair the elements of two lists at path, or None: compare whole.
+    Named lists pair by name (a spell's printed source marker stripped);
+    spell_list blocks by (level, cantrips, constant); hitpoints entries by
+    position when both sides have as many. Any other list is compared whole."""
+    field = path.rsplit(".", 1)[-1]
+    if _named(aon) and _named(corpus):
+        return _by_spell_name if field == "spells" else _by_name
+    if field == "spell_list" and _dicts(aon) and _dicts(corpus):
+        return _by_block
+    if field == "hitpoints" and _dicts(aon) and _dicts(corpus) and len(aon) == len(corpus):
+        return _by_position
+    return None
+
+
+def _labels(items, key_of):
+    """Each element's (key, occurrence, path label): #2, #3 for repeats."""
     seen, out = {}, []
-    for item in items:
-        key = normalise(item["name"])
+    for i, item in enumerate(items):
+        key, label = key_of(i, item)
         seen[key] = seen.get(key, 0) + 1
-        out.append((key, seen[key], item["name"] + (f"#{seen[key]}" if seen[key] > 1 else "")))
+        out.append((key, seen[key], label + (f"#{seen[key]}" if seen[key] > 1 else "")))
     return out
 
 
@@ -201,8 +243,9 @@ class _Pair:
     def value(self, aon, corpus, path):
         if isinstance(aon, dict) and isinstance(corpus, dict):
             return self.holder(aon, corpus, path)
-        if _named(aon) and _named(corpus):
-            return self.elements(aon, corpus, path)
+        key_of = _keyer(path, aon, corpus)
+        if key_of:
+            return self.elements(aon, corpus, path, key_of)
         return self.leaf(aon, corpus, path)
 
     def holder(self, aon, corpus, path):
@@ -230,10 +273,10 @@ class _Pair:
                 out["links"] = links
         return out
 
-    def elements(self, aon, corpus, path):
-        """Named lists pair element by element on name and occurrence; an element
+    def elements(self, aon, corpus, path, key_of):
+        """Lists pair element by element on key_of's key and occurrence; an element
         with no partner is a one-sided row under its own name."""
-        a_lab, c_lab = _labels(aon), _labels(corpus)
+        a_lab, c_lab = _labels(aon, key_of), _labels(corpus, key_of)
         c_at = {(k, n): i for i, (k, n, _) in enumerate(c_lab)}
         a_keys = {(k, n) for k, n, _ in a_lab}
         out, placed = [], set()
@@ -339,8 +382,22 @@ def split_element(row):
     return None
 
 
+_SPELL_NAME = re.compile(r".*\.spells\[[^\]]*\]\.name")
+
+
+def source_marker(row):
+    """A spell name the converter kept print's source marker on ("agitate
+    LODM" for AoN's "agitate"; PFSRD2-Parser-wk2s). Pairing already strips
+    the marker, so the two are the same spell in the same block."""
+    a, c = row["aon"], row["corpus"]
+    if _SPELL_NAME.fullmatch(row["path"]) and isinstance(a, str) and isinstance(c, str):
+        if normalise(c) != normalise(a) and _unmarked(normalise(c)) == normalise(a):
+            return "converter_bug"
+    return None
+
+
 # The closed list of known patterns, tried in order.
-PATTERNS = (split_element,)
+PATTERNS = (split_element, source_marker)
 
 
 _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})

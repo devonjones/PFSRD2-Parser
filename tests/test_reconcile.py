@@ -278,6 +278,99 @@ def test_only_the_same_type_pairs():
         reconcile_pair(aon, corpus)
 
 
+# --- spell lists and hit points ---
+
+
+def _spell(name, **kw):
+    return {"name": name, "count": 1, "links": [_link(name, 1, "Spells")], **kw}
+
+
+def _block(level, *spells, **kw):
+    return {"level": level, "level_text": f"{level}th", "spells": list(spells), **kw}
+
+
+def _bare(block):
+    return dict(block, spells=[dict(sp, links=[]) for sp in block["spells"]])
+
+
+def test_spell_list_blocks_pair_by_level_and_kind_and_keep_an_aon_only_cantrips_block():
+    aon = [_block(4, _spell("fly")), _block(4, _spell("light"), cantrips=True)]
+    record, rows, _, dropped = _run(*_pair(spell_list=(aon, [_bare(_block(4, _spell("fly")))])))
+    row = rows["spell_list[cantrips 4]"]
+    assert (row["chosen"], row["rule"], row["corpus"]) == ("aon", 3, None)
+    assert record["spell_list"] == aon and dropped == []
+    assert rows["spell_list[4].spells[fly].links"]["chosen"] == "aon"
+
+
+def test_a_corpus_only_spell_or_block_is_a_row_and_kept():
+    aon = [_block(3, _spell("fear"))]
+    corpus = [_block(3, _spell("fear"), _spell("sleep")), _block(1, _spell("bless"), constant=True)]
+    record, rows, _, _ = _run(*_pair(spell_list=(aon, corpus)))
+    assert rows["spell_list[3].spells[sleep]"]["chosen"] == "corpus"
+    assert rows["spell_list[constant 1]"]["chosen"] == "corpus"
+    assert [b["level"] for b in record["spell_list"]] == [3, 1]
+    assert [sp["name"] for sp in record["spell_list"][0]["spells"]] == ["fear", "sleep"]
+
+
+def test_spell_order_alone_is_no_difference_and_aons_order_is_published():
+    aon = [_block(4, _spell("fly"), _spell("shatter")), _block(3, _spell("fear"))]
+    corpus = [_block(3, _spell("fear")), _block(4, _spell("shatter"), _spell("fly"))]
+    record, rows, _, _ = _run(*_pair(spell_list=(aon, corpus)))
+    assert rows == {} and record["spell_list"] == aon
+
+
+def test_a_spell_difference_is_a_row_on_that_spell():
+    aon = [_block(3, _spell("fear", count_text="x2"))]
+    corpus = [_block(3, _spell("fear", count_text="x2;"))]
+    record, rows, _, dropped = _run(*_pair(spell_list=(aon, corpus)))
+    assert list(rows) == ["spell_list[3].spells[fear].count_text"]
+    assert record["spell_list"][0]["spells"][0]["links"] == [_link("fear", 1, "Spells")]
+    assert dropped == []
+
+
+def test_a_repeated_block_key_is_labelled_by_occurrence():
+    aon = [_block(2, _spell("blur")), _block(2, _spell("fear"))]
+    corpus = [_block(2, _spell("blur")), _block(2, _spell("sleep"))]
+    _, rows, _, _ = _run(*_pair(spell_list=(aon, corpus)))
+    assert sorted(rows) == ["spell_list[2#2].spells[fear]", "spell_list[2#2].spells[sleep]"]
+
+
+@pytest.mark.parametrize("marker", ["PC2", "IM", "LODM", "RoE"])
+def test_a_printed_source_marker_pairs_and_keeps_aons_name(marker):
+    corpus = [_block(3, dict(_spell("agitate"), name=f"agitate {marker}"))]
+    record, rows, _, _ = _run(
+        *_pair(spell_list=([_block(3, _spell("agitate"))], corpus)), patterns=PATTERNS
+    )
+    [row] = rows.values()
+    assert row["path"] == "spell_list[3].spells[agitate].name"
+    assert (row["class"], row["chosen"], row["rule"]) == ("converter_bug", "aon", 2)
+    assert record["spell_list"][0]["spells"][0]["name"] == "agitate"
+
+
+@pytest.mark.parametrize("name", ["agitate XYZ", "agitated PC2"])
+def test_a_marker_outside_the_list_or_another_name_does_not_pair(name):
+    corpus = [_block(3, dict(_spell("x"), name=name))]
+    _, rows, _, _ = _run(
+        *_pair(spell_list=([_block(3, _spell("agitate"))], corpus)), patterns=PATTERNS
+    )
+    assert sorted(rows) == sorted(
+        ["spell_list[3].spells[agitate]", f"spell_list[3].spells[{name}]"]
+    )
+
+
+def test_hitpoints_with_as_many_entries_pair_by_position():
+    aon = [{"hp": 40, "subtype": "hitpoints"}, {"hp": 20, "subtype": "hitpoints"}]
+    corpus = [{"hp": 40, "subtype": "hitpoints"}, {"hp": 25, "subtype": "hitpoints"}]
+    record, rows, _, _ = _run(*_pair(hitpoints=(aon, corpus)))
+    assert list(rows) == ["hitpoints[#2].hp"] and record["hitpoints"][1]["hp"] == 25
+
+
+def test_hitpoints_with_different_counts_are_compared_whole():
+    aon = [{"hp": 40}, {"hp": 20}]
+    _, rows, _, _ = _run(*_pair(hitpoints=(aon, [{"hp": 40}])))
+    assert list(rows) == ["hitpoints"]
+
+
 # --- rulings ---
 
 
@@ -621,7 +714,7 @@ def _hp(rec, value):
 def test_a_pair_that_fails_its_schema_is_a_problem_and_keeps_its_rulings(layers, tmp_path):
     _, corpus, creature = layers
     [row] = [r for r in _reconcile(layers, tmp_path / "a")[0]["rows"] if "hitpoints" in r["path"]]
-    row["corpus"][0]["hp"] = "many"  # hitpoints is compared whole
+    row["corpus"] = "many"
     _edit(corpus, "monsters/one/minion.json", lambda r: _hp(r, "many"))
     ruling = _entry(
         **{
