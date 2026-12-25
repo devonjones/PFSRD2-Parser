@@ -4,10 +4,10 @@ import collections
 
 import pytest
 
-from pfsrd2 import creatures
+from pfsrd2 import creatures, hazard
 from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
 from pfsrd2.creatures import label_name_pass, process_offensive_action
-from universal.ability import is_ability_label
+from universal.ability import is_ability_label, stat_heading_pass
 
 _CREATURE = "TEST BEAST CREATURE 1"
 _POX = "**Bog Pox** (disease) **Saving Throw** DC 17 Fortitude; **Stage 1** sickened 1 (1 round);"
@@ -113,6 +113,47 @@ def test_a_spell_list_wraps_onto_its_next_rank(name):
     assert lines == [f"**{name} Spells** DC 22; **2nd** *slow*; **1st** *fear*"]
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**2nd** *slow*",
+        "**(7th)** *true seeing*",
+        "**Cantrips** *daze*",
+        "**Cantrips (1st)** *daze*",
+        "**Constant** (6th) *fly*",
+        "**Constant (10th)** *fly*",
+    ],
+)
+@pytest.mark.parametrize("label", ["Occult Innate Spells", "Rituals", "Champion Focus Spell"])
+def test_each_form_of_a_next_rank_joins_its_spell_list(label, line):
+    above = f"**{label}** DC 16; **3rd** *fear*;"
+    assert _joined(above, line, "**Bite** It bites.") == [f"{above} {line}", "**Bite** It bites."]
+
+
+def test_ranks_on_several_lines_all_join():
+    ranks = ("**2nd** *slow*;", "**Cantrips (3rd)** *daze*;", "**Constant (3rd)** *fly*")
+    assert _joined("**Occult Innate Spells** DC 16;", *ranks) == [
+        "**Occult Innate Spells** DC 16; " + " ".join(ranks)
+    ]
+
+
+@pytest.mark.parametrize("line", ["**Constant Gaze** It stares.", "**Cantrips Aplenty** It casts."])
+def test_an_ability_named_like_a_rank_stays_its_own(line):
+    assert len(_joined("**Occult Innate Spells** DC 16; **1st** *fear*", line)) == 2
+
+
+@pytest.mark.parametrize("label", ["Resistances", "Weaknesses"])
+def test_defenses_an_ability_grants_stay_in_it(label):
+    above = "**Meld** [two-actions] It loses its fly Speed and gains **Immunities** healing;"
+    line = f"**{label}** physical 3; and the following Strike."
+    assert _joined(above, line) == [f"{above} {line}"]
+
+
+def test_a_creatures_own_defenses_keep_their_line():
+    above = "**HP** 20; **Immunities** object immunities;"
+    assert len(_joined(above, "**Resistances** fire 5")) == 2
+
+
 def test_an_ability_named_like_a_defense_takes_a_label():
     lines = _joined("**Runic Resistance** [one-action]", "**Effect** It glows.")
     assert lines == ["**Runic Resistance** [one-action] **Effect** It glows."]
@@ -201,6 +242,22 @@ def test_each_ability_has_its_own_degrees():
     [
         ("**Weakness** silver 5", "**Weaknesses** silver 5", "weakness-singular"),
         ("**Resistance** cold 5", "**Resistances** cold 5", "resistance-singular"),
+        ("**HP** 9; **Weakness** fire 5", "**HP** 9; **Weaknesses** fire 5", "weakness-singular"),
+        (
+            "**HP** 9; **Resistance** fire 5",
+            "**HP** 9; **Resistances** fire 5",
+            "resistance-singular",
+        ),
+        ("**HP** 9; **Resist** fire 5", "**HP** 9; **Resistances** fire 5", "resistance-singular"),
+        ("**HP** 9; **Weaknesses:** fire 5", "**HP** 9; **Weaknesses** fire 5", "weaknesses-colon"),
+        ("**Immunity** disease", "**Immunities** disease", "immunity-singular"),
+        ("**HP** 9; **Immunity** disease", "**HP** 9; **Immunities** disease", "immunity-singular"),
+        ("**HP** 9; **Immune** visual", "**HP** 9; **Immunities** visual", "immunity-singular"),
+        (
+            "**Champion Focus Spell** DC 46, 3 Focus Points;",
+            "**Champion Focus Spells** DC 46, 3 Focus Points;",
+            "focus-spell-singular",
+        ),
         (
             "**Pox** **Saving throw** DC 15; **Maximum duration** 3 rounds",
             "**Pox** **Saving Throw** DC 15; **Maximum Duration** 3 rounds",
@@ -257,12 +314,66 @@ def test_other_ability_names_pass():
     label_name_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("10th", "(7th)", "Cantrips", "Cantrips (1st)", "Constant", "Constant (4th)", "constant"),
+        *("Cantrip", "Cantrips (1st", "Constant 5th", "9th Rank", "9th level", "Weakness:"),
+        *("Weakness", "Weaknesses", "Resist", "Resistance", "Resistances"),
+        *("Immune", "Immunity", "Immunities"),
+    ],
+)
+def test_an_ability_named_after_a_stat_heading_fails(name):
+    with pytest.raises(AssertionError, match="named after a stat heading"):
+        stat_heading_pass({"abilities": [{"subtype": "ability", "name": name}]})
+
+
+def test_names_that_only_start_like_a_stat_heading_pass():
+    names = ["Constant Gaze", "Runic Resistance", "Immunity to Magic", "10th Life", "Soul Spells"]
+    stat_heading_pass({"abilities": [{"subtype": "ability", "name": n} for n in names]})
+
+
+def _stub_finish(monkeypatch, *keep):
+    for name in creatures._finish_creature.__code__.co_names:
+        if name not in keep and callable(getattr(creatures, name, None)):
+            monkeypatch.setattr(creatures, name, lambda *a, **k: None)
+    return type("Options", (), {"skip_schema": True})()
+
+
+def test_finish_creature_checks_the_stat_headings_outside_the_family(monkeypatch):
+    options = _stub_finish(monkeypatch, "stat_heading_pass")
+    ranks = [{"subtype": "ability", "name": "10th"}]
+    struct = {"name": "Beast", "stat_block": {"creature_type": {"family": {"abilities": ranks}}}}
+    creatures._finish_creature(struct, options)
+    struct["stat_block"]["offense"] = {"offensive_actions": ranks}
+    with pytest.raises(AssertionError, match="named after a stat heading"):
+        creatures._finish_creature(struct, options)
+
+
+def test_parse_hazard_checks_the_stat_headings(monkeypatch):
+    struct = {
+        "name": "Pit",
+        "sections": [],
+        "hazard": {"abilities": [{"subtype": "ability", "name": "Weakness"}]},
+    }
+    stubs = {
+        "parse_universal": [],
+        "entity_pass": [],
+        "restructure_hazard_pass": struct,
+        "edition_from_alternate_link": "legacy",
+    }
+    for name in hazard.parse_hazard.__code__.co_names:
+        if name != "stat_heading_pass" and callable(getattr(hazard, name, None)):
+            monkeypatch.setattr(hazard, name, lambda *a, _n=name, **k: stubs.get(_n))
+    options = type("Options", (), {"skip_schema": True, "dryrun": True, "stdout": True})()
+    with pytest.raises(AssertionError, match="named after a stat heading: Weakness"):
+        hazard.parse_hazard("pit.html", options)
+
+
 def test_finish_creature_checks_the_names(monkeypatch):
     # every other call in _finish_creature is stubbed: no site or store needed
-    for name in creatures._finish_creature.__code__.co_names:
-        if name != "label_name_pass" and callable(getattr(creatures, name, None)):
-            monkeypatch.setattr(creatures, name, lambda *a, **k: None)
-    options = type("Options", (), {"skip_schema": True})()
-    struct = {"name": "Beast", "abilities": [{"subtype": "ability", "name": "Success"}]}
+    options = _stub_finish(monkeypatch, "label_name_pass")
+    abilities = [{"subtype": "ability", "name": "Success"}]
+    struct = {"name": "Beast", "stat_block": {"abilities": abilities}}
     with pytest.raises(AssertionError, match="named after a label"):
         creatures._finish_creature(struct, options)

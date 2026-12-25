@@ -30,7 +30,11 @@ from pfsrd2.action import extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import fetch_trait_by_name, trait_db_pass
-from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
+from universal.ability import (
+    ADDON_LABELS_WITH_RESULTS,
+    parse_abilities_from_nodes,
+    stat_heading_pass,
+)
 from universal.attack import parse_attack_action
 from universal.creatures import universal_handle_save_dc
 from universal.files import char_replace, disambiguated_filename, makedirs
@@ -174,6 +178,7 @@ def parse_hazard(filename, options):
     )
     license_consolidation_pass(struct)
     strip_block_tags(struct, extra_tags=["h2", "h3", "u"])
+    stat_heading_pass(struct["hazard"])
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
     if not options.skip_schema:
