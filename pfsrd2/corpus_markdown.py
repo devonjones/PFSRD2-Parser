@@ -481,8 +481,7 @@ def statblock_html(
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     rest = _section_rules(rest, counts)
-    if not hazard:
-        _assert_degrees_once(rest)
+    _assert_degrees_once(rest)
     for line in rest:
         if line == "---":
             if out[-1].endswith("<br>"):

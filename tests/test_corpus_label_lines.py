@@ -108,8 +108,8 @@ def test_watery_voids_misprinted_degree_is_the_critical_failure():
     assert counts["watery-void-critical-failure"] == 1
 
 
-def _html(*lines, kind="CREATURE"):
-    block = "\n".join([f"TEST BEAST {kind} 1", "[UNCOMMON]", *lines])
+def _html(*lines):
+    block = "\n".join([_CREATURE, "[UNCOMMON]", *lines])
     return statblock_html(block, "Test Book", 1, 5, "remastered", lambda name: None)
 
 
@@ -139,10 +139,6 @@ def test_each_ability_has_its_own_degrees():
     ]
     html = _html("**Glare** Save.", *degrees, "**Gaze** Save.", *degrees)
     assert html.count("Critical Failure") == 2
-
-
-def test_a_hazards_degrees_are_not_checked_here():
-    assert "Fine" in _html("**Pit** Save.", "**Success** Fine.", "**Success** Bad.", kind="HAZARD")
 
 
 @pytest.mark.parametrize(
