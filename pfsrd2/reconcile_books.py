@@ -1,12 +1,14 @@
 """Reconcile's input and book checks (the superrepo's docs/source-layers.md,
 "Failure handling"; the detail is pfsrd2-l6kg.1).
 
-A bad input (BadInput) means the run writes nothing. A failed book check
-withholds that book's records; the other books are still written. Each check
-here returns {book: [reason, ...]} for the books it fails.
+A bad input (BadInput) means the run writes nothing: the input checks
+raise it. A failed book check withholds that book's records; the other books
+are still written. Each book check returns {book: [reason, ...]} for the
+books it fails.
 """
 
 import collections
+import html
 import json
 import os
 import re
@@ -14,6 +16,7 @@ import subprocess
 
 from pfsrd2.corpus_aliases import NO_PAIR
 from pfsrd2.corpus_creatures import NOT_ON_AON
+from universal.universal import walk
 
 # Where a book's checked-in report and record set live in the corpus layer.
 CHECKED_IN = "reconcile"
@@ -23,63 +26,133 @@ UNMATCHED = "unmatched"
 # The ruling value cap (section 4): longer print text goes to the PM first.
 RULING_CAP = 333
 
-# The book types B9 reads in pfsrd2-web, by layer directory.
+# The page types B9 reads in pfsrd2-web, by AoN layer directory.
 WEB_TYPES = {"monsters": "Monsters", "npcs": "NPCs", "hazards": "Hazards"}
 
+GIT_TIMEOUT = 300  # seconds; a fetch from a stalled remote is a bad input
 
-class BadInput(Exception):
+
+class BadInput(ValueError):
     """An input the run can't trust: nothing is written."""
 
 
 # --- input checks ---
 
 
-def _git(repo, *args):
-    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+def _git(repo, *args, why):
+    """Run git in repo; a non-zero exit or a timeout raises BadInput(why),
+    with git's own message."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        done = subprocess.run(
+            ["git", "-C", repo, *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            timeout=GIT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BadInput(f"{repo}: {why}: no answer in {GIT_TIMEOUT}s") from exc
+    if done.returncode:
+        raise BadInput(f"{repo}: {why}: {done.stderr.strip()}")
+    return done.stdout
 
 
 def check_checkout(repo):
-    """A git checkout whose HEAD, after a fetch, contains origin/main."""
-    if _git(repo, "rev-parse", "--is-inside-work-tree").returncode:
-        raise BadInput(f"{repo}: not a git checkout")
-    if _git(repo, "fetch", "-q", "origin").returncode:
-        raise BadInput(f"{repo}: git fetch failed")
-    if _git(repo, "merge-base", "--is-ancestor", "origin/main", "HEAD").returncode:
-        raise BadInput(f"{repo}: HEAD does not contain origin/main")
+    """A git checkout, at its top level, whose HEAD after a fetch contains
+    origin/main."""
+    top = _git(repo, "rev-parse", "--show-toplevel", why="not a git checkout").strip()
+    if os.path.realpath(top) != os.path.realpath(repo):
+        raise BadInput(f"{repo}: not a git checkout (inside {top})")
+    _git(repo, "fetch", "-q", "origin", why="git fetch failed")
+    _git(
+        repo,
+        "merge-base",
+        "--is-ancestor",
+        "origin/main",
+        "HEAD",
+        why="HEAD does not contain origin/main",
+    )
 
 
 def check_checked_in(corpus_dir):
-    """The checked-in reports and record sets match HEAD."""
-    done = _git(corpus_dir, "status", "--porcelain", "--", CHECKED_IN)
-    if done.returncode or done.stdout.strip():
-        raise BadInput(f"{corpus_dir}: {CHECKED_IN}/ differs from HEAD: {done.stdout.strip()}")
+    """The checked-in reports and record sets match HEAD, untracked and
+    ignored files included."""
+    args = ("status", "--porcelain", "--untracked-files=all", "--ignored", "--", CHECKED_IN)
+    changed = _git(corpus_dir, *args, why="git status failed").strip()
+    if changed:
+        raise BadInput(f"{corpus_dir}: {CHECKED_IN}/ differs from HEAD: {changed}")
 
 
 def check_printings(rows):
-    """printings.tsv rows, each with the columns reconcile reads."""
+    """{code: printings.tsv row}, each with the columns reconcile reads and
+    no code listed twice."""
+    out = {}
     for row in rows:
         lack = [k for k in ("code", "aon_source", "pdf_vs_aon_errata") if row.get(k) is None]
         if lack or None in row:
             raise BadInput(f"printings.tsv row {row.get('code')!r}: missing {lack or 'columns'}")
-    return {row["code"]: row for row in rows}
+        if row["code"] in out:
+            raise BadInput(f"printings.tsv: {row['code']} listed twice")
+        out[row["code"]] = row
+    return out
+
+
+def _is_str(value):
+    return isinstance(value, str) and bool(value)
 
 
 def check_aliases(aliases):
-    """{alias: game-id}; an alias listed twice is a bad input."""
+    """{alias: game-id}; a row without both, or an alias listed twice, is a
+    bad input."""
     out = {}
-    for row in aliases:
+    for row in aliases if isinstance(aliases, list) else [aliases]:
+        if not (
+            isinstance(row, dict) and _is_str(row.get("alias")) and _is_str(row.get("game-id"))
+        ):
+            raise BadInput(f"game_id_aliases.json: not an alias row: {row!r:.80}")
         if row["alias"] in out:
             raise BadInput(f"game_id_aliases.json: alias {row['alias']} listed twice")
         out[row["alias"]] = row["game-id"]
     return out
 
 
+def check_ledger(ledger):
+    """The ledger's entries, each identity.unmatched one naming its book,
+    creature and reason."""
+    entries = ledger.get("entries") if isinstance(ledger, dict) else None
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise BadInput("ledger: no list of entries")
+    for e in entries:
+        if e.get("field") == "identity.unmatched":
+            if not all(_is_str(e.get(k)) for k in ("book", "creature", "reason")):
+                raise BadInput(f"ledger entry {e.get('id')!r}: needs book, creature and reason")
+    return entries
+
+
 def check_layer_record(side, rel, record):
-    """A layer record carries only its own side's identity."""
+    """A layer record carries only its own side's identity, and what book
+    attribution reads: a corpus record its corpus.book, an AoN record (but
+    an AoN source record) its sources[0].name."""
     foreign = {"aon": ("corpus", "entry-id"), "corpus": ("aonid", "entry-id")}[side]
     found = [k for k in foreign if k in record]
     if found:
         raise BadInput(f"{side} layer {rel}: carries {', '.join(found)}")
+    if side == "corpus" and not _is_str((record.get("corpus") or {}).get("book")):
+        raise BadInput(f"corpus layer {rel}: no corpus.book")
+    if side == "aon" and record.get("type") != "source":
+        sources = record.get("sources")
+        if not (isinstance(sources, list) and sources and _is_str(sources[0].get("name"))):
+            raise BadInput(f"aon layer {rel}: no sources[0].name")
+
+
+def check_checked_in_files(book, report, record_set):
+    """A book's checked-in report is a list and its record set an object."""
+    if report is not None and not isinstance(report, list):
+        raise BadInput(f"{CHECKED_IN}/{book}/{REPORT}: not a list")
+    if record_set is not None and not isinstance(record_set, dict):
+        raise BadInput(f"{CHECKED_IN}/{book}/{RECORD_SET}: not an object")
 
 
 # --- book checks ---
@@ -185,37 +258,30 @@ def unknown_rows(book, rows):
 
 
 def _spells(record, block_key):
-    """{(spells holder name, block key): [spell name, ...]} over a record,
-    one entry per spell in a block, repeats kept."""
+    """{block_key(holder, block): [spell name, ...]} over a record, one entry
+    per spell in a block, repeats kept."""
     out = collections.defaultdict(list)
 
-    def visit(value):
-        if isinstance(value, dict):
-            for block in value.get("spell_list") or []:
-                key = (value.get("name"), block_key(0, block)[0])
-                out[key] += [spell.get("name") for spell in block.get("spells") or []]
-            for v in value.values():
-                visit(v)
-        elif isinstance(value, list):
-            for v in value:
-                visit(v)
+    def add(holder, _parent):
+        for block in holder["spell_list"]:
+            out[block_key(holder, block)] += [s.get("name") for s in block.get("spells") or []]
 
-    visit(record)
+    walk(record, lambda v: isinstance(v, dict) and v.get("spell_list"), add)
     return out
 
 
-def extra_spells(book, gid, record, aon, corpus, block_key):
+def extra_spells(book, gid, record, sides, block_key):
     """B8: one spell published twice because the sides write it differently
     (renamed, at another level, constant on one side only). A spell block,
     or the record as a whole, with more spells than the larger of its two
     sources fails; a ruling settles a record where each side lacks a
     different spell."""
-    pub, a, c = (_spells(r, block_key) for r in (record, aon, corpus))
+    pub, a, c = (_spells(r, block_key) for r in (record, *sides))
     whys = [
-        f"{gid}: {holder!r} {blk} has {len(names)} spells, its sources"
-        f" {len(a.get((holder, blk), ()))} and {len(c.get((holder, blk), ()))}"
-        for (holder, blk), names in sorted(pub.items(), key=repr)
-        if len(names) > max(len(a.get((holder, blk), ())), len(c.get((holder, blk), ())))
+        f"{gid}: {key[0]!r} {key[1:]} has {len(names)} spells, its sources"
+        f" {len(a.get(key, ()))} and {len(c.get(key, ()))}"
+        for key, names in sorted(pub.items(), key=repr)
+        if len(names) > max(len(a.get(key, ())), len(c.get(key, ())))
     ]
     totals = [sum(map(len, d.values())) for d in (pub, a, c)]
     if totals[0] > max(totals[1:]):
@@ -237,10 +303,12 @@ def missing_pages(web_dir, layer_type, aonids):
     for name in os.listdir(root):
         m = re.fullmatch(rf"{kind}\.aspx\.ID_(\d+)\.html", name)
         if m and int(m.group(1)) not in aonids:
-            with open(os.path.join(root, name), errors="replace") as fp:
+            path = os.path.join(root, name)
+            with open(path, errors="replace") as fp:
                 title = _TITLE.search(fp.read())
-            if title:
-                out[_page_key(title.group(1))] = int(m.group(1))
+            if not title:
+                raise BadInput(f"{path}: no '<title>Name - ' to read")
+            out[_page_key(html.unescape(title.group(1)))] = int(m.group(1))
     return out
 
 

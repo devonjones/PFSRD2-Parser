@@ -10,8 +10,9 @@ docs/source-layers.md, "Failure handling") is withheld: its records are left
 out of OUT_DIR, and each withheld path is printed. Every reconciled book's
 report and record set go to DIR/<book>/ for review. --web is pfsrd2-web's
 2e.aonprd.com directory, read for books with not_on_aon entries.
-Exits 0 if every book passed, 1 if any failed, 2 on a bad input (then
-nothing is written).
+Exits 0 if every book passed, 1 if any failed, 2 on a bad input or an
+output path it can't write (then nothing is written), 3 if writing failed
+part way (OUT_DIR is then incomplete: don't publish it).
 """
 
 import argparse
@@ -20,7 +21,7 @@ import json
 import os
 import sys
 
-from pfsrd2.reconcile import reconcile_layers
+from pfsrd2.reconcile import plan_layers, write_layers
 from pfsrd2.reconcile_books import BadInput, check_checked_in, check_checkout, check_printings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,13 @@ def _inputs(args):
     with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
         aliases = json.load(fp)
     return printings, ledger, aliases
+
+
+def _outputs(args):
+    """Check the output paths can be written, before anything is."""
+    os.makedirs(args.book_reports, exist_ok=True)
+    with open(args.report, "a"):
+        pass
 
 
 def main():
@@ -56,22 +64,26 @@ def main():
         parser.error(f"{args.out} is not empty")
     try:
         printings, ledger, aliases = _inputs(args)
-        report = reconcile_layers(
+        run = plan_layers(
             args.aon,
             args.corpus,
-            args.out,
             printings=printings,
             ledger=ledger,
             aliases=aliases,
             web_dir=args.web,
-            book_dir=args.book_reports,
         )
+        _outputs(args)
     except (BadInput, ValueError, OSError) as exc:
         print(f"BAD INPUT\t{exc}")
         return 2
-    with open(args.report, "w") as fp:
-        json.dump(report, fp, indent=1, ensure_ascii=False)
-        fp.write("\n")
+    try:
+        report = write_layers(run, args.out, args.book_reports)
+        with open(args.report, "w") as fp:
+            json.dump(report, fp, indent=1, ensure_ascii=False)
+            fp.write("\n")
+    except OSError as exc:
+        print(f"WRITE FAILED\t{exc}")
+        return 3
     for book, whys in report["failed"].items():
         for why in whys:
             print(f"FAILED\t{book}\t{why}")

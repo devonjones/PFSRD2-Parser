@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from pfsrd2 import reconcile_books as books
-from pfsrd2.reconcile import _by_block, aon_newer
+from pfsrd2.reconcile import _spell_block, aon_newer
 
 B = "PZO12015"
 
@@ -212,7 +212,7 @@ def _spells(*blocks):
 def test_a_spell_published_at_two_levels_fails_its_book():  # Sprilbrahn
     merged = _spells((4, ["fly"]), (9, ["fly"]))
     out = books.extra_spells(
-        B, "g", merged, _spells((4, ["fly"])), _spells((9, ["fly"])), _by_block
+        B, "g", merged, (_spells((4, ["fly"])), _spells((9, ["fly"]))), _spell_block
     )
     assert list(out) == [B] and any("its sources 1 and 1" in w for w in out[B])
 
@@ -220,20 +220,20 @@ def test_a_spell_published_at_two_levels_fails_its_book():  # Sprilbrahn
 def test_a_spell_published_under_both_names_fails_its_book():  # Pech
     merged = _spells((4, ["shape stone", "stone shape"]))
     aon, corpus = _spells((4, ["shape stone"])), _spells((4, ["stone shape"]))
-    out = books.extra_spells(B, "g", merged, aon, corpus, _by_block)
+    out = books.extra_spells(B, "g", merged, (aon, corpus), _spell_block)
     assert list(out) == [B] and "has 2 spells, its sources 1 and 1" in out[B][0]
 
 
 def test_a_spell_published_twice_in_one_block_fails_its_book():  # Summer Hora Queen
     one = _spells((2, ["speak with animals"]))
     twice = _spells((2, ["speak with animals", "speak with animals"]))
-    assert list(books.extra_spells(B, "g", twice, one, one, _by_block)) == [B]
+    assert list(books.extra_spells(B, "g", twice, (one, one), _spell_block)) == [B]
 
 
 def test_a_spell_aon_itself_repeats_passes():  # Ujdavipr's invisibility
     both = _spells((4, ["invisibility"]), (2, ["invisibility"]))
     one = _spells((2, ["invisibility"]))
-    assert books.extra_spells(B, "g", both, both, one, _by_block) == {}
+    assert books.extra_spells(B, "g", both, (both, one), _spell_block) == {}
 
 
 def _page(web, aonid, title, kind="Monsters"):
@@ -258,3 +258,217 @@ def test_a_parsed_aon_page_is_not_missing(tmp_path):
 def test_missing_pfsrd2_web_pages_are_a_bad_input(tmp_path):
     with pytest.raises(books.BadInput, match="no pfsrd2-web pages"):
         books.missing_pages(str(tmp_path), "npcs", set())
+
+
+# --- round 1: input checks ---
+
+
+def test_an_untracked_or_ignored_checked_in_file_is_a_bad_input(repo):
+    work, _ = repo
+    _git(work, "config", "status.showUntrackedFiles", "no")  # a user config can't hide it
+    (work / books.CHECKED_IN / B).mkdir(parents=True)
+    (work / books.CHECKED_IN / B / books.RECORD_SET).write_text("{}")
+    with pytest.raises(books.BadInput, match="differs from HEAD"):
+        books.check_checked_in(str(work))
+    (work / ".gitignore").write_text(f"{books.CHECKED_IN}/\n")
+    with pytest.raises(books.BadInput, match="differs from HEAD"):
+        books.check_checked_in(str(work))
+
+
+def test_a_dirty_file_outside_the_checked_in_files_passes(repo):
+    work, _ = repo
+    (work / "f").write_text("edited")
+    (work / "new.json").write_text("{}")
+    books.check_checked_in(str(work))
+
+
+def test_a_failing_git_status_is_a_bad_input_with_git_s_message(repo):
+    work, _ = repo
+    (work / ".git" / "index").write_text("not an index")
+    with pytest.raises(books.BadInput, match="git status failed: .*index"):
+        books.check_checked_in(str(work))
+
+
+def test_a_failed_fetch_names_git_s_reason(repo):
+    work, origin = repo
+    _git(work, "remote", "set-url", "origin", str(origin) + ".gone")
+    with pytest.raises(books.BadInput, match="fetch failed: .*gone"):
+        books.check_checkout(str(work))
+
+
+def test_a_layer_inside_another_checkout_is_not_a_checkout(repo):
+    work, _ = repo
+    (work / "layer").mkdir()
+    with pytest.raises(books.BadInput, match="not a git checkout"):
+        books.check_checkout(str(work / "layer"))
+
+
+def test_a_git_call_that_does_not_answer_is_a_bad_input(repo, monkeypatch):
+    work, _ = repo
+    monkeypatch.setattr(books, "GIT_TIMEOUT", 0.001)
+    _git(work, "config", "core.sshCommand", "sleep 5;:")
+    _git(work, "remote", "set-url", "origin", "ssh://nowhere.invalid/x")
+    with pytest.raises(books.BadInput, match="no answer in"):
+        books.check_checkout(str(work))
+
+
+_TSV_ROW = {"code": "PZO1", "aon_source": "x", "pdf_vs_aon_errata": "AoN lists no errata"}
+
+
+@pytest.mark.parametrize("column", ["code", "aon_source", "pdf_vs_aon_errata"])
+def test_a_printings_row_without_a_column_is_a_bad_input(column):
+    row = {k: v for k, v in _TSV_ROW.items() if k != column}
+    with pytest.raises(books.BadInput, match=column):
+        books.check_printings([row])
+
+
+def test_a_printings_row_with_extra_columns_is_a_bad_input():
+    with pytest.raises(books.BadInput, match="columns"):
+        books.check_printings([{**_TSV_ROW, None: ["stray"]}])
+
+
+def test_a_printings_code_listed_twice_is_a_bad_input():
+    with pytest.raises(books.BadInput, match="listed twice"):
+        books.check_printings([_TSV_ROW, {**_TSV_ROW, "aon_source": "y"}])
+
+
+@pytest.mark.parametrize(
+    "aliases", [{"alias": "a"}, [{"alias": "a"}], [{"game-id": "g"}], ["a"], [{"alias": ""}]]
+)
+def test_an_alias_file_not_of_alias_rows_is_a_bad_input(aliases):
+    with pytest.raises(books.BadInput, match="not an alias row"):
+        books.check_aliases(aliases)
+
+
+@pytest.mark.parametrize("ledger", [{}, [], {"entries": {}}, {"entries": ["x"]}])
+def test_a_ledger_without_a_list_of_entries_is_a_bad_input(ledger):
+    with pytest.raises(books.BadInput, match="no list of entries"):
+        books.check_ledger(ledger)
+
+
+@pytest.mark.parametrize("key", ["book", "creature", "reason"])
+def test_an_unmatched_entry_short_of_a_key_is_a_bad_input(key):
+    entry = {"id": "u", "field": "identity.unmatched", **_unmatched("not_on_aon")}
+    del entry[key]
+    with pytest.raises(books.BadInput, match="needs book, creature and reason"):
+        books.check_ledger({"entries": [entry]})
+
+
+@pytest.mark.parametrize("corpus", [None, {}, {"book": ""}, {"book": 1}])
+def test_a_corpus_record_without_its_book_is_a_bad_input(corpus):
+    record = {"game-id": "g"} if corpus is None else {"game-id": "g", "corpus": corpus}
+    with pytest.raises(books.BadInput, match="no corpus.book"):
+        books.check_layer_record("corpus", "monsters/x.json", record)
+
+
+@pytest.mark.parametrize("sources", [None, [], [{}], [{"name": None}]])
+def test_an_aon_record_without_its_source_is_a_bad_input(sources):
+    record = {"game-id": "g", "type": "creature"}
+    if sources is not None:
+        record["sources"] = sources
+    with pytest.raises(books.BadInput, match="no sources"):
+        books.check_layer_record("aon", "monsters/x.json", record)
+
+
+def test_an_aon_source_record_needs_no_sources():
+    books.check_layer_record("aon", "sources/x.json", {"game-id": "g", "type": "source"})
+
+
+@pytest.mark.parametrize("report, record_set", [({}, None), (None, []), ([], [])])
+def test_checked_in_files_of_the_wrong_shape_are_a_bad_input(report, record_set):
+    with pytest.raises(books.BadInput, match="not a"):
+        books.check_checked_in_files(B, report, record_set)
+
+
+# --- round 1: book checks ---
+
+
+def test_another_book_s_unmatched_entry_does_not_excuse_a_record():
+    entry = {**_unmatched("not_on_aon"), "book": "PZO99999"}
+    assert list(books.pairing([(B, "Lone", "g")], [entry])) == [B]
+
+
+def test_a_pair_becoming_unmatched_fails_the_record_set():
+    out = books.record_set(B, {"g": books.UNMATCHED}, {"g": "g"})
+    assert out == {B: ['record set: new ["g", "unmatched"]', 'record set: lost ["g", "g"]']}
+
+
+def _ruling_of(side, value):
+    other = "aon" if side == "corpus" else "corpus"
+    return {("g", "p"): {"id": "r", "book": B, side: value, other: "short"}}
+
+
+@pytest.mark.parametrize("side", ["aon", "corpus"])
+def test_an_over_long_ruling_value_on_either_side_fails(side):
+    assert list(books.ruling_size(_ruling_of(side, "x" * books.RULING_CAP))) == [B]
+
+
+def test_the_ruling_cap_counts_characters_not_escapes():
+    # 333 curly quotes, plus the JSON string's two quote marks, is under the cap
+    assert books.ruling_size(_ruling_of("corpus", "\u201c" * (books.RULING_CAP - 2))) == {}
+
+
+def _holders(*holders):
+    return {
+        "offense": [
+            {"name": n, "spell_list": [{"level": lv, "spells": [{"name": s} for s in ss]}]}
+            for n, lv, ss in holders
+        ]
+    }
+
+
+def test_each_spell_holder_is_counted_on_its_own():
+    aon = _holders(("Arcane Prepared Spells", 1, ["a"]), ("Rituals", 1, ["b", "c"]))
+    corpus = _holders(("Arcane Prepared Spells", 1, ["a"]), ("Rituals", 1, ["b", "c"]))
+    merged = _holders(("Arcane Prepared Spells", 1, ["a", "c"]), ("Rituals", 1, ["b"]))
+    out = books.extra_spells(B, "g", merged, (aon, corpus), _spell_block)
+    assert out == {B: ["g: 'Arcane Prepared Spells' (1, '') has 2 spells, its sources 1 and 1"]}
+
+
+def test_a_repeat_split_over_two_blocks_of_one_key_fails():
+    one = _holders(("Rituals", 2, ["a"]))
+    split = {"offense": [*one["offense"], *_holders(("Rituals", 2, ["a"]))["offense"]]}
+    assert list(books.extra_spells(B, "g", split, (one, one), _spell_block)) == [B]
+
+
+def test_a_block_where_print_has_more_spells_than_aon_passes():
+    aon, corpus = _holders(("Rituals", 2, ["a"])), _holders(("Rituals", 2, ["a", "b"]))
+    assert books.extra_spells(B, "g", corpus, (aon, corpus), _spell_block) == {}
+
+
+def test_spell_holders_whose_names_differ_only_by_quotes_are_one():
+    aon = _holders(("Champion's Focus Spells", 1, ["x"]))
+    corpus = _holders(("Champion\u2019s Focus Spells", 1, ["x", "y"]))
+    published = _holders(("Champion's Focus Spells", 1, ["x", "y"]))
+    assert books.extra_spells(B, "g", published, (aon, corpus), _spell_block) == {}
+
+
+@pytest.mark.parametrize(
+    "title, name",
+    [
+        ("Will-o&rsquo;-Wisp", "Will-O'-Wisp"),
+        ("H&#257;rakasura", "H\u0101rakasura"),
+        ("Grace &ldquo;The Rhino&rdquo; Owano", "Grace \u201cThe Rhino\u201d Owano"),
+        ("Will-o\u2019-Wisp", "Will-o'-Wisp"),
+        ("\n  Split\n  Name", "Split\n  Name"),
+    ],
+)
+def test_a_page_title_matches_its_printed_name(tmp_path, title, name):
+    _page(tmp_path, 7, title)
+    found = books.missing_pages(str(tmp_path), "monsters", set())
+    assert list(books.not_on_aon(B, [{"creature": name}], found)) == [B]
+
+
+def test_a_page_with_no_title_is_a_bad_input(tmp_path):
+    root = tmp_path / "Monsters"
+    root.mkdir()
+    (root / "Monsters.aspx.ID_7.html").write_text("<html>no title</html>")
+    with pytest.raises(books.BadInput, match="no '<title>Name - '"):
+        books.missing_pages(str(tmp_path), "monsters", set())
+
+
+def test_a_page_with_a_stray_byte_is_still_read(tmp_path):
+    root = tmp_path / "Monsters"
+    root.mkdir()
+    (root / "Monsters.aspx.ID_7.html").write_bytes(b"<title>Lone \xff - Monsters</title>")
+    assert books.missing_pages(str(tmp_path), "monsters", set()) == {"lone \ufffd": 7}
