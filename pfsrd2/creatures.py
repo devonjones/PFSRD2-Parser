@@ -2153,7 +2153,7 @@ def split_named_options(section):
     """One ability printed as an intro and several options, each opening a line on
     its italic name and each with its own degrees of success, is an ability per
     option after the intro's (Arms of Balance's Breath of Energy Technique).
-    Anything else that repeats a degree fails in extract_result_blocks."""
+    Any other ability that repeats a degree fails in extract_result_blocks."""
     if not repeats_a_degree(BeautifulSoup(section["text"], "html.parser")):
         return [section]
     intro, *options = re.split(r"<br/?>\s*(?=<i>)", section["text"])

@@ -918,18 +918,32 @@ _ACID = "<i>Volcano</i> (Usvani; acid) Save.<br/><b>Success</b> C.<br/><b>Failur
 
 
 def _breath(text):
-    return {"name": "Breath", "action_type": "Two Actions", "text": text, "sections": []}
+    return {
+        "name": "Breath",
+        "action_type": "Two Actions",
+        "traits": [{"name": "monk"}],
+        "text": text,
+        "sections": [],
+    }
 
 
 def test_named_options_are_an_ability_each():
     """Arms of Balance's Breath of Energy Technique."""
     parts = get_attacks({"sections": [_breath(f"It breathes.<br/>{_COLD}<br/>{_ACID}")]})
     assert [p["name"] for p in parts] == ["Breath", "Glacier", "Volcano"]
+    # an option is used as its ability is: same actions, same traits
+    assert all(p["action_type"] == "Two Actions" for p in parts)
+    assert all(p["traits"] == [{"name": "monk"}] for p in parts)
     abilities = [process_offensive_action(p, None)["ability"] for p in parts]
     assert abilities[0]["text"] == "It breathes."
     assert "success" not in abilities[0]
     assert abilities[1]["text"].startswith("(Pravan; cold) Save.")
     assert [(a["success"], a["failure"]) for a in abilities[1:]] == [("A.", "B."), ("C.", "D.")]
+
+
+def test_one_set_of_degrees_is_not_split():
+    section = _breath(f"It breathes.<br/>{_COLD}")
+    assert split_named_options(section) == [section]
 
 
 def test_options_without_degrees_of_their_own_stay_one_ability():

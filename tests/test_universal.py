@@ -181,8 +181,16 @@ class TestExtractResultBlocks:
         with pytest.raises(AssertionError, match="Void: 'Critical Success' is printed twice"):
             extract_result_blocks({"name": "Void"}, BeautifulSoup(html, "html.parser"))
 
-    def test_a_degree_with_no_text_fails(self):
-        bs = BeautifulSoup("<b>Success</b> Yes.<br/><b>Failure</b><br/>", "html.parser")
+    @pytest.mark.parametrize(
+        "html",
+        [
+            "<b>Success</b> Yes.<br/><b>Failure</b><br/>",
+            "<b>Failure</b><br/><br/><b>Critical Failure</b> No.",
+            "<b>Failure</b> <i> </i><br/><b>Critical Failure</b> No.",
+        ],
+    )
+    def test_a_degree_with_no_text_fails(self, html):
+        bs = BeautifulSoup(html, "html.parser")
         with pytest.raises(AssertionError, match="Pit: 'Failure' has no text"):
             extract_result_blocks({}, bs, owner_name="Pit")
 

@@ -9,6 +9,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
+from universal.ability import ADDON_LABELS_WITH_RESULTS
 from universal.casting import (
     extract_heightened,
     normalize_title_case,
@@ -32,6 +33,7 @@ from universal.universal import (
     extract_sources_from_bs,
     game_id_pass,
     handle_alternate_link,
+    has_text,
     is_action,
     parse_universal,
     remove_empty_sections_pass,
@@ -43,6 +45,7 @@ from universal.utils import (
     content_filter,
     dos_filter,
     get_text,
+    nodes_after,
     pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
@@ -286,19 +289,27 @@ _SPELL_STAT_LABELS = {
     "Cost",
 }
 
+_NOT_AN_OPTION = _SPELL_STAT_LABELS | ADDON_LABELS_WITH_RESULTS
+
 
 def _has_named_options(bs):
     """True when the spell offers options, each a bold name with its own degrees
     (Mad Monkeys; Tempest of Shades' Arrive and Depart). All of them then stay in
-    the text. A repeat with no name before each set fails in extract_result_blocks."""
+    the text. A repeat with no name before each set, a label ("Special") in a
+    name's place or an empty degree fails in extract_result_blocks."""
     if not repeats_a_degree(bs):
         return False
     degrees = {id(b) for b in degree_bolds(bs)}
-    runs = [
-        (is_degree, [get_text(b).strip() for b in run])
-        for is_degree, run in groupby(bs.find_all("b"), key=lambda b: id(b) in degrees)
-    ]
-    return not runs[0][0] and all(len(r) == len(set(r)) for is_degree, r in runs if is_degree)
+    if not all(has_text(nodes_after(b)) for b in degree_bolds(bs)):
+        return False
+    name = None
+    for is_degree, run in groupby(bs.find_all("b"), key=lambda b: id(b) in degrees):
+        labels = [get_text(b).strip() for b in run]
+        if not is_degree:
+            name = labels[-1]
+        elif name is None or name in _NOT_AN_OPTION or len(labels) != len(set(labels)):
+            return False
+    return True
 
 
 def spell_struct_pass(struct):

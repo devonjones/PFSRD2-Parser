@@ -462,10 +462,19 @@ class TestSpellSources:
             "Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Save.<br/><b>Success</b> B.",
             "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Save.<br/><b>Success</b> B."
             "<br/><b>Success</b> C.",
+            # a label is not an option's name
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Special</b> Y.<br/><b>Success</b> B.",
         ],
     )
     def test_a_repeated_degree_without_a_name_before_each_set_fails(self, body):
         with pytest.raises(AssertionError, match="'Success' is printed twice"):
+            self._body(body)
+
+    def test_an_option_with_an_empty_degree_fails(self):
+        body = (
+            "<b>Din</b> Save.<br/><b>Failure</b><br/><br/><b>Leaps</b> Save.<br/><b>Failure</b> B."
+        )
+        with pytest.raises(AssertionError, match="'Failure' "):
             self._body(body)
 
     def test_one_option_with_degrees_is_the_spells(self):

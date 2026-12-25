@@ -666,6 +666,11 @@ def repeats_a_degree(bs):
     return len(labels) != len(set(labels))
 
 
+def has_text(nodes):
+    """True when the nodes print something: "<br/><br/>" does not."""
+    return any(get_text(n).strip() if isinstance(n, Tag) else n.strip() for n in nodes)
+
+
 def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None):
     """Extract Critical Success/Success/Failure/Critical Failure from description.
 
@@ -684,10 +689,7 @@ def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None)
             If False (default), only stop at <b> tags that are result labels
             (skill/spell behavior - allows non-result bolds within result text).
         owner_name: name of the nearest enclosing NAMED object, when `section`
-            has none of its own. Only the exemption table reads it. Every
-            production caller passes a named object today, so it is unused --
-            it exists because this was the ONE degree-writer with no way to
-            supply an owner, and a caller that needed to could not.
+            has none of its own.
     """
     # Only the LAST degree needs a paragraph/block terminator. A middle degree
     # already has one -- the next degree's bold -- and everything between the
@@ -732,7 +734,7 @@ def extract_result_blocks(section, bs, break_on_any_bold=False, owner_name=None)
         value = "".join(str(n) for n in value_nodes).strip()
         value = re.sub(r"<br/?>[\s]*$", "", value)
         name = section.get("name") or owner_name
-        assert value, f"{name}: {label!r} has no text"
+        assert has_text(value_nodes), f"{name}: {label!r} has no text"
         assert key not in section, f"{name}: {label!r} is printed twice"
         section[key] = value
         for node in value_nodes:
