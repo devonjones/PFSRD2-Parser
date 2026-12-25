@@ -97,6 +97,17 @@ def test_copy_schema_copies_a_one_version_schema_as_it_is(tmp_path):
         assert published == (ROOT / "pfsrd2" / "schema" / f"{name}.schema.json").read_bytes()
 
 
+def test_copy_schema_fails_when_a_version_cannot_be_written(tmp_path):
+    data = _copy_schemas(tmp_path, [], unpublished="")
+    data.chmod(0o500)
+    try:
+        script = tmp_path / "bin" / "copy_schema.sh"
+        proc = subprocess.run(["bash", str(script), "creature"], capture_output=True, text=True)
+    finally:
+        data.chmod(0o700)
+    assert proc.returncode == 1 and "Schema copied" not in proc.stdout
+
+
 @pytest.mark.parametrize("kind", sorted(TYPES))
 def test_each_published_file_takes_only_its_own_version(tmp_path, kind):
     _, old, new = TYPES[kind]

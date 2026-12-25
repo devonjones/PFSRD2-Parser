@@ -20,11 +20,14 @@ import shutil
 import jsonschema
 
 from pfsrd2.schema import validate_against_schema
+from universal.universal import RESULT_LABELS
+from universal.utils import is_empty
 
 # Not compared. Identity and metadata the corpus doesn't model, enrichment
 # attached after parsing, and links (compared per holder, below). A paired
 # record keeps AoN's values for these; aonid and corpus each come from their
-# own side.
+# own side. Inside a value compared whole these go with the winning side, and
+# each AoN link the corpus side doesn't also carry is reported as not carried.
 NOISE = frozenset(
     {
         "aonid",
@@ -101,11 +104,6 @@ def _strip(value):
     return value
 
 
-def _empty(value):
-    """No content, for rule 3: absent, or an empty string, list or object."""
-    return value is None or value in ("", [], {})
-
-
 def _named(value):
     return (
         isinstance(value, list)
@@ -128,6 +126,16 @@ def _link_pairs(links):
     if links is None:
         return None
     return [[link.get("name"), [link.get("game-obj"), link.get("aonid")]] for link in links]
+
+
+def _links_within(value):
+    """Every link pair anywhere inside value, in document order."""
+    if isinstance(value, dict):
+        own = _link_pairs(value.get("links")) or []
+        return own + [p for k, v in value.items() if k != "links" for p in _links_within(v)]
+    if isinstance(value, list):
+        return [p for v in value for p in _links_within(v)]
+    return []
 
 
 class _Pair:
@@ -168,8 +176,8 @@ class _Pair:
         done = {"class": cls, "ruling": None}
         if cls in _CULPRIT:
             return dict(row, chosen=_CULPRIT[cls], rule=2, **done)
-        if _empty(row["aon"]) or _empty(row["corpus"]):
-            return dict(row, chosen="aon" if _empty(row["corpus"]) else "corpus", rule=3, **done)
+        if is_empty(row["aon"]) or is_empty(row["corpus"]):
+            return dict(row, chosen="aon" if is_empty(row["corpus"]) else "corpus", rule=3, **done)
         if isinstance(row["aon"], str) and isinstance(row["corpus"], str):
             if any(exp.fullmatch(row["corpus"]) for exp in _EXPANSIONS):
                 return dict(row, chosen="aon", rule=4, **done)
@@ -185,7 +193,10 @@ class _Pair:
             return aon
         row = self.decide({"game-id": self.game_id, "path": path, "aon": a, "corpus": c})
         self.rows.append(row)
-        return aon if row["chosen"] == "aon" else corpus
+        if row["chosen"] == "aon":
+            return aon
+        self._not_carried(path, _links_within(aon), _links_within(corpus))
+        return corpus
 
     def value(self, aon, corpus, path):
         if isinstance(aon, dict) and isinstance(corpus, dict):
@@ -283,9 +294,17 @@ class _Pair:
                 if name and name not in names and name in text:
                     published.append(link)
                     names.add(name)
-        kept = _link_pairs(published)
-        self.dropped_links += [(row["path"], p) for p in pa or [] if p not in kept]
+        self._not_carried(row["path"], pa or [], _link_pairs(published))
         return published if corpus is not None or published else None
+
+    def _not_carried(self, path, aon_pairs, kept):
+        """Report each AoN link pair kept doesn't match, counting repeats."""
+        kept = list(kept)
+        for pair in aon_pairs:
+            if pair in kept:
+                kept.remove(pair)
+            else:
+                self.dropped_links.append((path, pair))
 
 
 def reconcile_pair(aon, corpus, *, rulings=None, patterns=(), aon_is_newer=False):
@@ -306,14 +325,14 @@ def reconcile_pair(aon, corpus, *, rulings=None, patterns=(), aon_is_newer=False
 
 
 _SPLIT_NAMES = re.compile(
-    r"(Critical Success|Success|Failure|Critical Failure|Effect|Requirements?|Stage \d+)"
+    "|".join([*map(re.escape, RESULT_LABELS), "Effect", r"Requirements?", r"Stage \d+"])
 )
 
 
 def split_element(row):
-    """A degree of success, affliction stage or Requirements line the converter
-    split out of its ability into an element of its own (9orl A1, A2;
-    PFSRD2-Parser-wk2s)."""
+    """A degree of success, affliction stage, Effect or Requirements line the
+    converter split out of its ability into an element of its own (9orl A1,
+    A2; PFSRD2-Parser-wk2s)."""
     if row["aon"] is None and isinstance(row["corpus"], dict):
         if _SPLIT_NAMES.fullmatch(row["corpus"].get("name", "")):
             return "converter_bug"
@@ -324,12 +343,22 @@ def split_element(row):
 PATTERNS = (split_element,)
 
 
+_RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})
+
+
 def rulings_from(ledger):
     """{(game-id, path): ruling} for the ledger entries in the ruling shape;
-    the others are evidence (section 2, rule 1)."""
-    out = {}
+    the others are evidence (section 2, rule 1). An entry with only some of
+    the ruling keys, or a ruling id used twice, raises."""
+    out, ids = {}, set()
     for entry in ledger["entries"]:
-        if "game-id" in entry and "path" in entry:
+        has = _RULING_KEYS & entry.keys()
+        if has and has != _RULING_KEYS:
+            raise ValueError(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
+        if has:
+            if entry["id"] in ids:
+                raise ValueError(f"ruling id {entry['id']} used twice")
+            ids.add(entry["id"])
             key = (entry["game-id"], entry["path"])
             if key in out:
                 raise ValueError(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
@@ -347,15 +376,66 @@ def _records(root):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         if dirpath == root:
             continue
-        for name in files:
-            if name.endswith(".json"):
-                rel = os.path.relpath(os.path.join(dirpath, name), root)
-                with open(os.path.join(root, rel)) as fp:
-                    out.setdefault(json.load(fp)["game-id"], []).append(rel)
+        for rel in (os.path.relpath(os.path.join(dirpath, n), root) for n in files):
+            if rel.endswith(".json"):
+                out.setdefault(_game_id(os.path.join(root, rel)), []).append(rel)
     return {gid: sorted(rels) for gid, rels in out.items()}
 
 
-def reconcile_layers(aon_dir, corpus_dir, out_dir, errata, ledger, aliases, patterns=PATTERNS):
+def _game_id(path):
+    try:
+        with open(path) as fp:
+            return json.load(fp)["game-id"]
+    except (ValueError, KeyError) as exc:
+        raise ValueError(f"{path}: not a record: {type(exc).__name__}: {exc}") from exc
+
+
+def _load(path):
+    with open(path) as fp:
+        return json.load(fp)
+
+
+def _reconcile_one(gid, aon_paths, corpus_path, errata, rulings):
+    """One pair: (record or None when it can't be published, rows, used ruling
+    ids, problems, AoN links not carried). A failed pair still reports the
+    rulings it used and the problems found before it failed."""
+    a = _load(aon_paths[0])
+    if any(_load(other) != a for other in aon_paths[1:]):
+        return None, [], set(), [(gid, f"AoN copies differ: {aon_paths}")], []
+    c = _load(corpus_path)
+    where = os.path.basename(corpus_path)
+    book = c.get("corpus", {}).get("book")
+    if book not in errata:
+        return None, [], set(), [(gid, f"{where}: book {book!r} is not in printings.tsv")], []
+    try:
+        newer = aon_newer(errata[book])
+        record, rows, used, problems, dropped = reconcile_pair(
+            a, c, rulings=rulings, patterns=PATTERNS, aon_is_newer=newer
+        )
+    except (KeyError, ValueError) as exc:
+        return None, [], set(), [(gid, f"{where}: {type(exc).__name__}: {exc}")], []
+    try:
+        validate_against_schema(record, f"{record['type']}.schema.json")
+    except jsonschema.ValidationError as exc:
+        at = "/".join(map(str, exc.absolute_path)) or "(top)"
+        why = f"{where}: fails its schema at {at}: {exc.message}"
+        return None, [], used, [*problems, (gid, why)], []
+    except AssertionError as exc:
+        return None, [], used, [*problems, (gid, f"{where}: fails its degree check: {exc}")], []
+    return record, rows, used, problems, dropped
+
+
+def _by_aon_id(corpus, alias, problems):
+    """{AoN game-id: [corpus path, ...]}, resolving corpus ids through alias."""
+    paired = {}
+    for cid, rels in sorted(corpus.items()):
+        if len(rels) > 1:
+            problems.append((cid, f"corpus record in two files: {rels}"))
+        paired.setdefault(alias.get(cid, cid), []).append(rels[0])
+    return paired
+
+
+def reconcile_layers(aon_dir, corpus_dir, out_dir, *, errata, ledger, aliases):
     """Write the reconciled tree for two source layers into out_dir.
 
     errata: {book code: pdf_vs_aon_errata}. aliases: game_id_aliases.json rows.
@@ -382,39 +462,24 @@ def reconcile_layers(aon_dir, corpus_dir, out_dir, errata, ledger, aliases, patt
             with open(path, "w") as fp:
                 json.dump(data, fp, indent=2, sort_keys=True)
 
-    paired = {}
-    for cid, rels in sorted(corpus.items()):
-        if len(rels) > 1:
-            problems.append((cid, f"corpus record in two files: {rels}"))
-        paired.setdefault(alias.get(cid, cid), []).append(rels[0])
+    paired = _by_aon_id(corpus, alias, problems)
     for gid in sorted(set(aon) | set(paired)):
-        if gid not in aon:
-            for rel in paired[gid]:
-                put(rel, src=os.path.join(corpus_dir, rel))
+        if gid not in aon or gid not in paired:
+            root, rels = (corpus_dir, paired[gid]) if gid not in aon else (aon_dir, aon[gid])
+            for rel in rels:
+                put(rel, src=os.path.join(root, rel))
             continue
-        if gid not in paired:
-            for rel in aon[gid]:
-                put(rel, src=os.path.join(aon_dir, rel))
-            continue
-        with open(os.path.join(aon_dir, aon[gid][0])) as fp:
-            a = json.load(fp)
-        (crel, *more) = paired[gid]
-        if more:
+        if len(paired[gid]) > 1:
             problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
-        with open(os.path.join(corpus_dir, crel)) as fp:
-            c = json.load(fp)
-        try:
-            newer = aon_newer(errata[c["corpus"]["book"]])
-            record, r, u, p, d = reconcile_pair(
-                a, c, rulings=rulings, patterns=patterns, aon_is_newer=newer
-            )
-            validate_against_schema(record, f"{record['type']}.schema.json")
-        except (KeyError, ValueError, jsonschema.ValidationError) as exc:
-            problems.append((gid, f"{crel}: {type(exc).__name__}: {str(exc).splitlines()[0]}"))
-            continue
-        rows += r
+        aon_paths = [os.path.join(aon_dir, rel) for rel in aon[gid]]
+        record, r, u, p, d = _reconcile_one(
+            gid, aon_paths, os.path.join(corpus_dir, paired[gid][0]), errata, rulings
+        )
         used |= u
         problems += p
+        if record is None:
+            continue
+        rows += r
         dropped += [{"game-id": gid, "path": path, "link": link} for path, link in d]
         for rel in aon[gid]:
             put(rel, record)

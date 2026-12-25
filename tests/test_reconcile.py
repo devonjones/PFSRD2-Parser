@@ -4,11 +4,21 @@ docs/source-layers.md, sections 2 and 3; pfsrd2-l6kg.1 items 11-14, 17, 18)."""
 import copy
 import json
 import os
+import runpy
+import sys
 from pathlib import Path
 
 import pytest
 
-from pfsrd2.reconcile import aon_newer, reconcile_layers, reconcile_pair
+from pfsrd2.reconcile import (
+    PATTERNS,
+    aon_newer,
+    normalise,
+    reconcile_layers,
+    reconcile_pair,
+    rulings_from,
+    split_element,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CITATION = {"book": "PZO12015", "page": 30, "printing": "unknown"}
@@ -181,8 +191,6 @@ def test_a_corpus_only_element_keeps_its_place():
 
 
 def test_a_split_degree_of_success_is_a_converter_bug():
-    from pfsrd2.reconcile import PATTERNS
-
     record, rows, _, _ = _run(
         *_pair(actions=(_abilities("Gaze"), _abilities("Gaze", "Critical Success"))),
         patterns=PATTERNS,
@@ -190,6 +198,118 @@ def test_a_split_degree_of_success_is_a_converter_bug():
     row = rows["actions[Critical Success]"]
     assert (row["class"], row["chosen"], row["rule"]) == ("converter_bug", "aon", 2)
     assert [a["name"] for a in record["actions"]] == ["Gaze"]
+
+
+def test_a_repeated_name_is_labelled_by_occurrence():
+    corpus = _abilities("Melee", "Melee")
+    corpus[1]["text"] = "print"
+    _, rows, _, _ = _run(*_pair(actions=(_abilities("Melee", "Melee"), corpus)))
+    assert list(rows) == ["actions[Melee#2].text"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Critical Success",
+        "Success",
+        "Failure",
+        "Critical Failure",
+        "Effect",
+        "Requirement",
+        "Requirements",
+        "Stage 2",
+    ],
+)
+def test_split_element_classes_each_split_name(name):
+    assert split_element({"aon": None, "corpus": {"name": name}}) == "converter_bug"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"aon": None, "corpus": {"name": "Bite"}},
+        {"aon": None, "corpus": {"name": "Critical Success Bite"}},
+        {"aon": {"name": "Success"}, "corpus": {"name": "Success"}},
+        {"aon": None, "corpus": "Success"},
+        {"aon": None, "corpus": {}},
+    ],
+)
+def test_split_element_leaves_other_rows_alone(row):
+    assert split_element(row) is None
+
+
+def test_normalise_reaches_into_lists_and_objects():
+    value = ["\u201cx\u201d", {"k": ["a\u2212b"]}]
+    assert normalise(value) == ['"x"', {"k": ["a-b"]}]
+
+
+def test_a_whole_value_differing_only_in_noise_gives_no_row():
+    aon = [{"level": 1, "text": "fear", "aonid": 5, "links": [{"name": "fear"}]}]
+    corpus = [{"level": 1, "text": "fear"}]
+    record, rows, _, dropped = _run(*_pair(spells=(aon, corpus)))
+    assert rows == {} and record["spells"] == aon and dropped == []
+
+
+def _spells(text, *links):
+    return [{"level": 1, "text": text, "links": list(links)}]
+
+
+def test_a_whole_value_print_wins_reports_the_aon_links_it_drops():
+    fear, sleep = _link("fear", 1, "Spells"), _link("sleep", 2, "Spells")
+    aon = _spells("fear, sleep", fear, sleep)
+    record, rows, _, dropped = _run(*_pair(spells=(aon, _spells("fear; sleep", sleep))))
+    assert rows["spells"]["chosen"] == "corpus" and record["spells"] == _spells(
+        "fear; sleep", sleep
+    )
+    assert dropped == [("spells", ["fear", ["Spells", 1]])]
+
+
+def test_a_whole_value_aon_wins_drops_no_aon_link():
+    aon = _spells("fear", _link("fear", 1, "Spells"))
+    rul = _ruling("spells", [{"level": 1, "text": "fear"}], [{"level": 1, "text": "fear!"}], "aon")
+    record, _, problems, dropped = _run(*_pair(spells=(aon, _spells("fear!"))), rulings=rul)
+    assert problems == [] and record["spells"] == aon and dropped == []
+
+
+def test_only_the_same_type_pairs():
+    aon, corpus = _pair()
+    corpus["type"] = "hazard"
+    with pytest.raises(ValueError, match="can't pair a creature with a hazard"):
+        reconcile_pair(aon, corpus)
+
+
+# --- rulings ---
+
+
+def _entry(**kw):
+    base = {"id": "r1", "game-id": "g1", "path": "text", "chosen": "aon", "class": "aon_error"}
+    return {k: v for k, v in {**base, **kw}.items() if v is not None}
+
+
+def test_rulings_from_keys_rulings_and_skips_evidence():
+    evidence = {"id": "e1", "book": "PZO12015", "field": "hp", "evidence": "page 30"}
+    assert rulings_from({"entries": [evidence, _entry()]}) == {("g1", "text"): _entry()}
+
+
+def test_the_checked_in_ledger_loads():
+    path = Path(__file__).parent / ".." / "overrides" / "corpus_divergences.json"
+    rulings_from(json.loads(path.read_text()))
+
+
+@pytest.mark.parametrize(
+    "entries, why",
+    [
+        ([_entry(), _entry(id="r2")], "two rulings"),
+        ([_entry(), _entry(path="name")], "used twice"),
+        ([_entry(chosen="both")], "bad chosen or class"),
+        ([_entry(**{"class": "typo"})], "bad chosen or class"),
+        ([_entry(**{"game-id": None})], "missing"),
+        ([_entry(path=None, chosen=None, **{"class": None})], "missing"),
+    ],
+)
+def test_rulings_from_refuses_a_malformed_ruling(entries, why):
+    with pytest.raises(ValueError, match=why):
+        rulings_from({"entries": entries})
 
 
 # --- links ---
@@ -285,6 +405,66 @@ def test_one_links_array_over_several_text_fields_follows_any_corpus_choice():
     assert links == [_link("slowed", 92)]  # carried: effect is print's, and names it
 
 
+@pytest.mark.parametrize("corpus_first", [True, False])
+def test_any_corpus_chosen_text_field_makes_the_links_corpus_s(corpus_first):
+    aon = {"name": "Gaze", "text": "A", "effect": "E", "links": [_link("slowed", 92)]}
+    corpus = {"name": "Gaze", "text": "B", "effect": "F", "links": []}
+    aon_side = "effect" if corpus_first else "text"
+    a, c = aon[aon_side], corpus[aon_side]
+    rul = _ruling(f"ability.{aon_side}", a, c, "aon", rid="T")
+    links, rows, _, dropped = _links_run(aon, corpus, rulings=rul)
+    assert rows["ability.links"]["chosen"] == "corpus" and rows["ability.links"]["ruling"] is None
+    assert links == [] and dropped == [("ability.links", ["slowed", ["Conditions", 92]])]
+
+
+def test_corpus_links_absent_and_none_carried_leaves_no_links_key():
+    record, rows, _, dropped = _run(
+        *_pair(ability=(_gaze("slowed", [_link("slowed", 92)]), {"name": "Gaze", "text": "x"}))
+    )
+    assert "links" not in record["ability"] and rows["ability.links"]["chosen"] == "corpus"
+    assert dropped == [("ability.links", ["slowed", ["Conditions", 92]])]
+
+
+def test_links_merge_matches_names_after_normalisation_and_case():
+    aon = _gaze("Nymph\u2019s gaze", [_link("nymph's gaze", 9)])
+    links, _, _, dropped = _links_run(aon, _gaze("Nymph's Gaze!", []))
+    assert links == [_link("nymph's gaze", 9)] and dropped == []
+
+
+def test_a_nested_holder_s_text_row_does_not_decide_this_holder_s_links():
+    aon = {"name": "Gaze", "text": "same", "sub": {"text": "A"}, "links": [_link("slowed", 92)]}
+    corpus = {"name": "Gaze", "text": "same", "sub": {"text": "B"}, "links": []}
+    links, rows, _, _ = _links_run(aon, corpus)
+    assert rows["ability.sub.text"]["chosen"] == "corpus"
+    assert rows["ability.links"]["chosen"] == "aon" and links == [_link("slowed", 92)]
+
+
+def test_links_merge_carries_a_repeated_aon_link_once():
+    aon = _gaze("slowed", [_link("slowed", 92), _link("slowed", 92)])
+    links, _, _, dropped = _links_run(aon, _gaze("slowed!", []))
+    assert links == [_link("slowed", 92)]
+    assert dropped == [("ability.links", ["slowed", ["Conditions", 92]])]
+
+
+def test_a_noise_key_on_the_corpus_side_only_is_kept():
+    alt = {"game-obj": "Monsters", "aonid": 9, "type": "alternate_link"}
+    record, rows, _, _ = _run(*_pair(alternate_link=(None, alt)))
+    assert rows == {} and record["alternate_link"] == alt
+
+
+@pytest.mark.parametrize("blank", ["", " ", [], {}])
+def test_a_blank_side_loses_by_rule_3(blank):
+    record, rows, _, _ = _run(*_pair(text=("AoN", blank)))
+    assert (rows["text"]["chosen"], rows["text"]["rule"]) == ("aon", 3) and record["text"] == "AoN"
+
+
+def test_element_names_pair_after_normalisation():
+    aon = _abilities("Nymph's Beauty")
+    corpus = [{"name": "Nymph\u2019s Beauty", "text": "Nymph's Beauty text"}]
+    record, rows, _, _ = _run(*_pair(actions=(aon, corpus)))
+    assert rows == {} and record["actions"] == aon
+
+
 def test_an_aon_link_whose_name_changes_is_a_new_links_row():
     base = _links_run(_gaze("x", [_link("slowed", 92)]), _gaze("x", []))[1]["ability.links"]
     moved = _links_run(_gaze("x", [_link("Slowed", 92)]), _gaze("x", []))[1]["ability.links"]
@@ -360,10 +540,15 @@ def layers(tmp_path):
     return aon, corpus, creature
 
 
-def _reconcile(layers, out, aliases=(), ledger=None):
+def _reconcile(layers, out, aliases=(), ledger=None, errata=None):
     aon, corpus, _ = layers
     report = reconcile_layers(
-        str(aon), str(corpus), str(out), _ERRATA, ledger or {"entries": []}, list(aliases)
+        str(aon),
+        str(corpus),
+        str(out),
+        errata=_ERRATA if errata is None else errata,
+        ledger=ledger or {"entries": []},
+        aliases=list(aliases),
     )
     files = {
         os.path.relpath(os.path.join(d, f), out): open(os.path.join(d, f), "rb").read()
@@ -415,24 +600,143 @@ def test_an_unused_ruling_is_a_problem(layers, tmp_path):
 
 
 def test_a_pair_from_a_book_with_an_unaccepted_errata_form_is_a_problem(layers, tmp_path):
-    aon, corpus, creature = layers
-    report = reconcile_layers(
-        str(aon),
-        str(corpus),
-        str(tmp_path / "out"),
-        {"PZO12015": "unknown: no PDF date"},
-        {"entries": []},
-        [],
-    )
+    _, _, creature = layers
+    report, _ = _reconcile(layers, tmp_path / "out", errata={"PZO12015": "unknown: no PDF date"})
     [(gid, why)] = report["problems"]
     assert gid == creature["game-id"] and "pdf_vs_aon_errata form not accepted" in why
     assert not (tmp_path / "out" / "monsters" / "one" / "minion.json").exists()
 
 
-def _bin(tmp_path, monkeypatch, *args):
-    import runpy
-    import sys
+def _edit(root, rel, change):
+    rec = json.loads((root / rel).read_text())
+    change(rec)
+    (root / rel).write_text(json.dumps(rec))
+    return rec
 
+
+def _hp(rec, value):
+    rec["stat_block"]["defense"]["hitpoints"][0]["hp"] = value
+
+
+def test_a_pair_that_fails_its_schema_is_a_problem_and_keeps_its_rulings(layers, tmp_path):
+    _, corpus, creature = layers
+    [row] = [r for r in _reconcile(layers, tmp_path / "a")[0]["rows"] if "hitpoints" in r["path"]]
+    row["corpus"][0]["hp"] = "many"  # hitpoints is compared whole
+    _edit(corpus, "monsters/one/minion.json", lambda r: _hp(r, "many"))
+    ruling = _entry(
+        **{
+            "game-id": creature["game-id"],
+            "path": row["path"],
+            "chosen": "corpus",
+            "class": "real_difference",
+            "aon": row["aon"],
+            "corpus": row["corpus"],
+        }
+    )
+    report, files = _reconcile(layers, tmp_path / "b", ledger={"entries": [ruling]})
+    [(gid, why)] = report["problems"]
+    assert gid == creature["game-id"] and "fails its schema at stat_block/defense" in why
+    assert "monsters/one/minion.json" not in files and report["rows"] == []
+
+
+def test_a_pair_that_fails_the_degree_check_is_a_problem(layers, tmp_path, monkeypatch):
+    def degree_gate(record, schema):
+        raise AssertionError("Success has no degree_effects")
+
+    monkeypatch.setattr("pfsrd2.reconcile.validate_against_schema", degree_gate)
+    report, files = _reconcile(layers, tmp_path / "out")
+    [(_, why)] = report["problems"]
+    assert "fails its degree check: Success has no degree_effects" in why
+    assert "monsters/one/minion.json" not in files
+
+
+def test_a_corpus_book_missing_from_printings_is_a_problem(layers, tmp_path):
+    report, files = _reconcile(layers, tmp_path / "out", errata={"PZO0000": "AoN lists no errata"})
+    [(_, why)] = report["problems"]
+    assert "book 'PZO12015' is not in printings.tsv" in why
+    assert "monsters/one/minion.json" not in files
+
+
+def test_aon_errata_wiring_lets_aon_win(layers, tmp_path):
+    newer = {"PZO12015": "PDF last modified 2020-01-01 before AoN errata 2021-01-01"}
+    report, _ = _reconcile(layers, tmp_path / "out", errata=newer)
+    [row] = [r for r in report["rows"] if "hitpoints" in r["path"]]
+    assert (row["chosen"], row["rule"]) == ("aon", 5)
+
+
+def test_patterns_are_applied_to_layer_pairs(layers, tmp_path, monkeypatch):
+    monkeypatch.setattr("pfsrd2.reconcile.PATTERNS", (lambda row: "aon_error",))
+    report, _ = _reconcile(layers, tmp_path / "out")
+    [row] = [r for r in report["rows"] if "hitpoints" in r["path"]]
+    assert (row["class"], row["chosen"], row["rule"]) == ("aon_error", "corpus", 2)
+
+
+def test_a_layer_pair_reports_the_aon_links_it_does_not_carry(layers, tmp_path):
+    _, corpus, creature = layers
+
+    def reword(rec):
+        ability = rec["stat_block"]["interaction_abilities"][0]
+        ability["text"], ability["links"] = "Made of force.", []
+
+    _edit(corpus, "monsters/one/minion.json", reword)
+    report, _ = _reconcile(layers, tmp_path / "out")
+    ability = creature["stat_block"]["interaction_abilities"][0]
+    [attack] = ability["links"]
+    assert report["links_not_carried"] == [
+        {
+            "game-id": creature["game-id"],
+            "path": f"stat_block.interaction_abilities[{ability['name']}].links",
+            "link": ["attack", [attack["game-obj"], attack["aonid"]]],
+        }
+    ]
+
+
+def test_differing_aon_copies_are_a_problem(layers, tmp_path):
+    aon, _, creature = layers
+    _edit(aon, "monsters/two/minion.json", lambda r: _hp(r, 5))
+    report, files = _reconcile(layers, tmp_path / "out")
+    [(gid, why)] = report["problems"]
+    assert gid == creature["game-id"] and why.startswith("AoN copies differ")
+    assert "monsters/one/minion.json" not in files
+
+
+def test_a_path_written_twice_is_a_problem(layers, tmp_path):
+    _, corpus, _ = layers
+    lone = json.loads((corpus / "monsters/one/print_only.json").read_text())
+    lone["game-id"] = "e" * 32
+    _layer(corpus, {"hazards/one/cave-in.json": lone})
+    report, _ = _reconcile(layers, tmp_path / "out")
+    assert [why.split(":")[0] for _, why in report["problems"]] == ["written twice"]
+
+
+def test_a_corpus_record_in_two_files_is_a_problem(layers, tmp_path):
+    _, corpus, creature = layers
+    twin = json.loads((corpus / "monsters/one/minion.json").read_text())
+    _layer(corpus, {"monsters/one/minion_again.json": twin})
+    report, _ = _reconcile(layers, tmp_path / "out")
+    assert [p[0] for p in report["problems"]] == [creature["game-id"]]
+    assert "corpus record in two files" in report["problems"][0][1]
+
+
+def test_two_corpus_records_pairing_with_one_aon_record_is_a_problem(layers, tmp_path):
+    _, corpus, creature = layers
+    twin = json.loads((corpus / "monsters/one/minion.json").read_text())
+    twin["game-id"] = "f" * 32
+    _layer(corpus, {"monsters/one/minion_alias.json": twin})
+    alias = {"alias": "f" * 32, "game-id": creature["game-id"]}
+    report, _ = _reconcile(layers, tmp_path / "out", aliases=[alias])
+    [(gid, why)] = report["problems"]
+    assert gid == creature["game-id"] and why.startswith("two corpus records pair with it")
+
+
+def test_an_unreadable_record_file_is_named(layers, tmp_path):
+    _, corpus, _ = layers
+    (corpus / "monsters/one/broken.json").write_text("{")
+    with pytest.raises(ValueError, match="broken.json: not a record"):
+        _reconcile(layers, tmp_path / "out")
+
+
+def _bin(tmp_path, monkeypatch, *args):
     script = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_reconcile")
     monkeypatch.setattr(sys, "argv", [script, *map(str, args)])
     with pytest.raises(SystemExit) as done:
