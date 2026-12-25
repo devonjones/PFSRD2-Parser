@@ -464,6 +464,10 @@ class TestSpellSources:
             "<br/><b>Success</b> C.",
             # a label is not an option's name
             "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Special</b> Y.<br/><b>Success</b> B.",
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Amp</b> Y.<br/><b>Success</b> B.",
+            # nor is the bold above the label nearest the degrees
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Y.<br/><b>Special</b> Z.<br/>"
+            "<b>Success</b> B.",
         ],
     )
     def test_a_repeated_degree_without_a_name_before_each_set_fails(self, body):

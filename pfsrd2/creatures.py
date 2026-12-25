@@ -2151,22 +2151,32 @@ def process_speed(section):
 
 def split_named_options(section):
     """One ability printed as an intro and several options, each opening a line on
-    its italic name and each with its own degrees of success, is an ability per
-    option after the intro's (Arms of Balance's Breath of Energy Technique).
+    its italic name and each with the same degrees of success, is an ability per
+    option after the intro's (Arms of Balance's Breath of Energy Technique). An
+    option takes the intro's actions and traits. A line that opens on a lowercase
+    italic is a spell or condition, not an option.
     Any other ability that repeats a degree fails in extract_result_blocks."""
     if not repeats_a_degree(BeautifulSoup(section["text"], "html.parser")):
         return [section]
-    intro, *options = re.split(r"<br/?>\s*(?=<i>)", section["text"])
-    soups = [BeautifulSoup(option, "html.parser") for option in options]
-    if degree_bolds(BeautifulSoup(intro, "html.parser")) or not all(
-        degree_bolds(bs) and not repeats_a_degree(bs) for bs in soups
+    intro, *options = re.split(r"<br/?>\s*(?=<i>\s*[A-Z])", section["text"])
+    intro_degrees, *degrees = (
+        [get_text(b).strip() for b in degree_bolds(BeautifulSoup(part, "html.parser"))]
+        for part in (intro, *options)
+    )
+    if (
+        intro_degrees
+        or any(d != degrees[0] for d in degrees)
+        or len(degrees[0]) != len(set(degrees[0]))
     ):
         return [section]
     assert not section["sections"], f"{section['name']}: options with sections: {section}"
     parts = [{**section, "text": intro}]
+    rest, action = extract_action_type(intro.strip())
+    _, traits = extract_starting_traits(rest)
+    printed = {k: v for k, v in (("action_type", action), ("traits", traits)) if v}
     for option in options:
         name, text = re.fullmatch(r"<i>(.*?)</i>(.*)", option, re.DOTALL).groups()
-        parts.append({**section, "name": name.strip(), "text": text})
+        parts.append({**section, **copy.deepcopy(printed), "name": name.strip(), "text": text})
     return parts
 
 
@@ -2308,7 +2318,7 @@ def process_offensive_action(section, aonid):
         section["action_type"] = action
     text, traits = extract_starting_traits(text)
     if len(traits) > 0:
-        section["traits"] = traits
+        section["traits"] = section.get("traits", []) + traits
     section["text"] = text.strip()
 
     if section["name"] in ["Melee", "Ranged"]:
