@@ -48,7 +48,8 @@ def split_heading(html):
 
 
 def read_text(section):
-    """The actions, named entries, subheadings, links and text of a feature or subheading."""
+    """The actions, sources, named entries, subheadings, links and text of a feature or
+    subheading."""
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
     for box in bs.select("div.calledAction"):
         box.insert_after(bs.new_tag("br"), bs.new_tag("br"))  # the text goes on after the box
@@ -58,6 +59,8 @@ def read_text(section):
     sources = extract_sources_from_bs(bs)
     if sources:  # a heading from another book
         read["sources"] = sources
+    stray = bs.find("b", string=re.compile(r"^\s*Source\b"))
+    assert not stray, f"A source that was not read: {stray.parent}"
     read["text"] = str(bs)
     read_entries(read)
     for sub in section["sections"]:

@@ -220,13 +220,13 @@ def test_a_table_right_after_the_source_of_a_heading(run):
 def test_bold_cells_are_the_headers_of_a_table(run):
     table = "<table><tr><td><b>Song</b></td></tr><tr><td>Dirge</td></tr></table>"
     text = run(f"You sing.<br />{table}")["subclass"]["text"]
-    assert "Dirge" in text and "Song" in text
-    assert "**" not in text
+    assert "| Song |\n| --- |\n| Dirge |" in text
 
 
-def test_an_uncommon_spell_in_a_list(run):
-    spell = '<a href="Spells.aspx?ID={}"><i><u>{}</i></u>{}</a>'.format
-    page = run(f"1st: {spell(1, 'alarm', '<sup>U</sup>')}, {spell(2, 'heal', '')}")["subclass"]
+@pytest.mark.parametrize("inside, after", [("<sup>U</sup>", ""), ("", "<sup>U</sup>")])
+def test_an_uncommon_spell_in_a_list(run, inside, after):
+    alarm = f'<a href="Spells.aspx?ID=1"><i><u>alarm</i></u>{inside}</a>{after}'
+    page = run(f'1st: {alarm}, <a href="Spells.aspx?ID=2"><i>heal</i></a>')["subclass"]
     assert page["text"].replace("*", "") == "1st: alarm (uncommon), heal"
     assert [link["name"] for link in page["links"]] == ["alarm", "heal"]
 
@@ -249,6 +249,11 @@ def test_an_uncommon_spell_in_a_list(run):
         ({"body": "Sing.<br /><b>Prerequisites</b>:<br />Rest."}, "an empty prerequisite"),
         ({"body": "<b>Access</b>:<br />You sing."}, "an empty access"),
         ({"body": '<a href="Spells.aspx?ID=1">alarm<sup>R</sup></a>'}, "Not a rarity"),
+        ({"body": "alarm<sup>U</sup>"}, "Not a rarity"),
+        ({"body": f"{_FEAT}<sup>U</sup>"}, "Not a spell"),
+        ({"source": '<span class="trait">Bard</span>' + _SOURCE}, "Enigma has traits: {'Bard'}"),
+        ({"body": "Sing.<h2>Kin</h2><b>Source</b> A book<br />Bow."}, "A source that was not"),
+        ({"body": f"Sing.<h2>Kin</h2>{_SOURCE}{_SOURCE}Bow."}, "A source that was not"),
         (
             {"body": _box("Finale", "Bow.").replace("h2", "div")},
             "Not a feature's heading",

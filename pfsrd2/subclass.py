@@ -24,6 +24,7 @@ from universal.utils import (
     collapse_breaks,
     content_filter,
     get_text,
+    has_name,
     pfs_icon_filter,
     pfs_pass,
 )
@@ -129,33 +130,39 @@ def _creed_filter(soup):
 
 
 def _rarity_filter(soup):
-    """Print marks the uncommon spells of a list with a superscript, which AoN links with the
-    name. Spell it out after the link."""
-    for mark in soup.select('a[href^="Spells.aspx?ID="] sup'):
-        assert get_text(mark) == "U", f"Not a rarity: {mark}"
-        mark.find_parent("a").insert_after(" (uncommon)")
-        mark.decompose()
+    """Print marks the uncommon spells of a list with a superscript, which AoN puts in the
+    spell's link or right after it. Spell it out after the link."""
+    for mark in soup.select("#main sup"):
+        if mark.find("a"):  # the errata of a source
+            continue
+        link = mark.find_parent("a") or mark.previous_sibling
+        assert get_text(mark) == "U" and has_name(link, "a"), f"Not a rarity: {mark.parent}"
+        assert link["href"].startswith("Spells.aspx?ID="), f"Not a spell: {link}"
+        mark.extract()
+        link.insert_after(" (uncommon)")
 
 
 # The page
 
 
 def _read_opening(struct, folder):
-    """Take the title, the source and the prerequisites from the text."""
+    """Take the title, traits, source, access and prerequisites from the text."""
     page = struct["subclass"]
     bs = BeautifulSoup(page["text"], "html.parser")
     struct["name"] = page["name"] = extract_title_link(bs, folder)
-    before_source = bs.new_tag("div")  # the traits after it are those of an action
+    before_source = bs.new_tag("div")  # traits after the source are an action's
     for node in list(bs.contents):
-        if getattr(node, "name", None) == "b" and get_text(node) == "Source":
+        if has_name(node, "b") and get_text(node) == "Source":
             break
         before_source.append(node.extract())
     extract_span_traits(page, before_source)
+    names = {trait["name"] for trait in page.get("traits", [])}
+    assert names <= {"Uncommon", "Rare", "Unique"}, f"{struct['name']} has traits: {names}"
     struct["sources"] = extract_sources_from_bs(bs)
     assert struct["sources"], f"{struct['name']} has no source"
     extra = get_text(before_source).strip()
     assert not extra, f"{struct['name']} has text before the source: {extra}"
-    # the text goes on in the paragraph after it
+    # the text goes on in the paragraph after these labels
     extract_bold_fields(page, bs, {"Access", "Prerequisites"}, decompose=True, stop_at_br=True)
     for key in ("access", "prerequisite"):
         if key not in page:
