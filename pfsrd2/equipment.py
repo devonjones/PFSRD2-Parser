@@ -6314,9 +6314,9 @@ def _normalize_item_hitpoints(sb):
     # Parse HP (BT) string like "6 (3)", "20 (10)", or "40 (BT 20)" if present
     if "hp_bt" in sb:
         value_str = sb["hp_bt"]
-        if value_str and value_str.strip() != f"{SEE_TEXT} (BT {SEE_TEXT})":
+        if value_str != f"{SEE_TEXT} (BT {SEE_TEXT})":
             # Match both "6 (3)" and "40 (BT 20)" formats
-            match = re.match(r"(\d+)\s*\((?:BT\s+)?(\d+)\)", value_str.strip())
+            match = re.fullmatch(r"(\d+)\s*\((?:BT\s+)?(\d+)\)", value_str.strip())
             if not match:
                 raise ValueError(f"Could not parse hp_bt format: '{value_str}'")
 
@@ -6324,7 +6324,6 @@ def _normalize_item_hitpoints(sb):
             hitpoints["break_threshold"] = int(match.group(2))
         del sb["hp_bt"]
 
-    # Only add hitpoints object if we have at least hp
     target = sb
     if "hp" in hitpoints:
         target = sb["hitpoints"] = hitpoints
@@ -6465,7 +6464,7 @@ def _parse_immunities(html_text, subtype="immunity"):
 def _normalize_defensive_stats(sb):
     """Normalize AC, Fort, Ref fields to integer values. "see text" has none, so it is removed."""
     for field in ["ac", "fort", "ref"]:
-        if sb.get(field, "").strip() == SEE_TEXT:
+        if sb.get(field) == SEE_TEXT:
             del sb[field]
         _normalize_int_field(sb, field)
 
@@ -6919,7 +6918,8 @@ def _build_defense_bucket(stat_block):
     Maps fields from:
     - ac_bonus (from armor, shield)
     - ac (from siege_weapon - raw AC value, not bonus)
-    - hardness, hitpoints (from shield, siege_weapon)
+    - hitpoints (from shield, siege_weapon)
+    - hardness, immunities (from siege_weapon without an HP number)
     - speed_penalty (from armor, shield)
     - check_penalty, dex_cap (from armor)
     - armor_group (from armor)
@@ -7194,8 +7194,6 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
                 assert (
                     defense["hitpoints"] == siege["hitpoints"]
                 ), "defense.hitpoints != siege.hitpoints"
-            for key in ["hardness", "immunities"]:
-                assert defense.get(key) == siege.get(key), f"defense.{key} != siege.{key}"
             if "speed" in defense:
                 assert defense["speed"] == siege["speed"], "defense.speed != siege.speed"
             # Validate saves (old structure has integers, new has save objects)

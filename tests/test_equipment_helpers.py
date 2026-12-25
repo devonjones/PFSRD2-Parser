@@ -2474,6 +2474,8 @@ class TestDefenseWithoutHitPoints:
             ("hardness", "see text", ValueError),
             ("hp_bt", "see text", ValueError),
             ("hp_bt", "see text (BT 20)", ValueError),
+            ("hp_bt", "40 (BT 20), see text", ValueError),
+            ("hp_bt", "", ValueError),
             ("immunities", ";", AssertionError),
         ],
     )
