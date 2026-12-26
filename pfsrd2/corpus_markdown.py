@@ -154,13 +154,13 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
 
 
 def _is_trait(item, trait_aonid, trait_names, unlinked):
-    """Whether _link_trait_list takes the whole item as one trait: past the
-    trait's own words only a value ("thrown 20 feet", "deadly d10")."""
+    """Whether _link_trait_list knows the item."""
     words = item.split()
-    if words[:1] and words[0] in trait_names or item in (unlinked or {}):
-        return True
-    aonid, n = _leading_trait(words, trait_aonid)
-    return bool(aonid and re.match(r"(d?\d.*|[BPS])?$", " ".join(words[n:])))
+    return bool(
+        words
+        and (words[0] in trait_names or _leading_trait(words, trait_aonid)[0])
+        or item in (unlinked or {})
+    )
 
 
 def _link_strike_traits(line, link_traits):
@@ -173,6 +173,11 @@ def _link_strike_traits(line, link_traits):
         line,
         count=1,
     )
+
+
+_ACTION_SPAN = r"<span class=\"action\"[^>]*>[^<]*</span>"
+# a glyph or an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
+_GLYPHS = rf"(?: {_ACTION_SPAN}(?: (?:or|to) {_ACTION_SPAN})?)?"
 
 
 def _link_ability_traits(line, link_traits):
@@ -193,9 +198,7 @@ def _link_ability_traits(line, link_traits):
         return f"{m[1]}({count}; {link_traits(traits)})" if traits else m[0]
 
     return re.sub(
-        r"^(<b>(?!Site Bound</b>)[^<]+</b>" r"(?: <span class=\"action\"[^>]*>[^<]*</span>"
-        # an action range, "[two-actions] or [three-actions]" (Monaciello, PZO12015)
-        r"(?: (?:or|to) <span class=\"action\"[^>]*>[^<]*</span>)?)? )\(([^)]*)\)",
+        rf"^(<b>(?!Site Bound</b>)[^<]+</b>{_GLYPHS} )\(([^)]*)\)",
         link,
         line,
         count=1,
@@ -206,10 +209,9 @@ def _link_item_traits(item, is_trait, link_traits):
     """A list item's traits, after its name and glyph ("*Remove a Condition*
     [one-action] (concentrate)", Vulot, PZO12006). Its parentheses can hold
     something else ("**Fiery Akkarok** (tyrannosaurus mask)", PZO12007): with no
-    trait in them they stay text; with one, link_traits fails on a word that is
-    none."""
+    trait in them they stay text."""
     return re.sub(
-        r"^(<([bi])>[^<]+</\2>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        rf"^(<([bi])>[^<]+</\2>{_GLYPHS} )\(([^)]*)\)",
         lambda m: (
             f"{m[1]}({link_traits(m[3])})"
             if any(is_trait(t.strip()) for t in m[3].split(","))
@@ -543,9 +545,7 @@ def _split_spell_entries(line):
 
 
 # "**Roar** [one-action] ...", "**Roar** (fire) ...": a new ability, not a Strike
-_OPENS_ABILITY = re.compile(
-    r"\*\*(?!(?:Melee|Ranged)\*\*)[^*]+\*\* (?:\[(?:one-|two-|three-|free-|reaction)|\()"
-)
+_OPENS_ABILITY = re.compile(r"\*\*(?!(?:Melee|Ranged)\*\*)[^*]+\*\* [\[(]")
 
 
 def join_wrapped(lines):

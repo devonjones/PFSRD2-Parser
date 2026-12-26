@@ -68,6 +68,11 @@ def test_a_bullets_mark_printed_bold_is_dropped():
     assert "<ul><li><b>Bat, Old</b> flies</li></ul>" in html
 
 
+def test_a_bold_mark_inside_a_line_stays():
+    line = "a list - **•** goes on"
+    assert _printed_to_aon(line, collections.Counter()) == line
+
+
 @pytest.mark.parametrize("name", ["**Flame**", "*Flame*"])
 @pytest.mark.parametrize("glyph", ["", " [one-action]"])
 def test_a_list_items_traits_are_linked(name, glyph):
@@ -86,7 +91,7 @@ def test_a_list_items_trait_can_come_from_the_ledger():
     assert '(<a href="Traits.aspx?ID=3">concentrate</a>) It burns.' in html
 
 
-@pytest.mark.parametrize("text", ["(goat mask)", "(fire burst)", "(goat; fire)"])
+@pytest.mark.parametrize("text", ["(goat mask)", "(goat; fire)", "()"])
 def test_a_list_items_other_parentheses_stay_text(text):
     assert f"<li><b>Flame</b> {text}; it burns</li>" in _html(
         _SHAPE, f"- **Flame** {text}; it burns"
@@ -101,6 +106,11 @@ def test_a_list_items_later_parentheses_stay_text():
 def test_a_list_items_trait_can_carry_a_value():
     html = _html(_SHAPE, "- **Flame** (thrown 20 feet) It burns.")
     assert '(<a href="Traits.aspx?ID=4">thrown 20 feet</a>) It burns.' in html
+
+
+def test_a_list_items_traits_follow_an_action_range():
+    html = _html(_SHAPE, "- **Flame** [one-action] to [three-actions] (fire) It burns.")
+    assert '(<a href="Traits.aspx?ID=1">fire</a>) It burns.' in html
 
 
 def test_a_list_items_trait_can_be_printed_and_unlinked():
@@ -213,7 +223,7 @@ def test_only_a_bullet_goes_on_past_a_semicolon():
         ("(see **Table 5: Nature of It** below)", "(see Table 5: Nature of It below)"),
         ("(see the table **Flaws and Fixes** below)", "(see the table Flaws and Fixes below)"),
         ("(see **Table 7** on page 20)", "(see Table 7 on page 20)"),
-        ("it sees **Table Manners** done", "it sees **Table Manners** done"),
+        ("they see **Table Manners** done", "they see **Table Manners** done"),
         ("(**Table Manners** apply)", "(**Table Manners** apply)"),
     ],
 )
