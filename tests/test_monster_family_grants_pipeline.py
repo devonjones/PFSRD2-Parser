@@ -153,3 +153,24 @@ def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
         assert badge["target"] == "$.creature_type.traits"
         assert {e["operation"] for e in option["effects"]} == {"add_item"}
         assert badge["item"]["name"] == option["name"]
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "printed, edited, error",
+    [
+        ("Read the Cards</b>", "Read the Deck</b>", "list became changes"),
+        ("Harrowkin Abilities</h", "Harrowkin Powers</h", "no section named"),
+    ],
+)
+def test_an_edited_harrowkin_page_fails_loudly(printed, edited, error, tmp_path, monkeypatch):
+    page = _GHOST.with_name(_GHOST.name.replace("ID_418", "ID_339"))
+    html = page.read_text(encoding="utf-8")
+    assert printed in html
+    copy = tmp_path / page.name
+    copy.write_text(html.replace(printed, edited), encoding="utf-8")
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    with pytest.raises(AssertionError, match=error):
+        parse_monster_family(str(copy), options)

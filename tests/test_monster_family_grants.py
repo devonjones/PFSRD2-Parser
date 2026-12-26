@@ -14,6 +14,7 @@ from pfsrd2 import monster_family
 from pfsrd2.monster_family import (
     _OPTIONAL_PICKS,
     _attach_grant_changes,
+    _check_listed_sections,
     _consolidate_creation_changes,
     _drop_pick_colons,
     _extract_changes_from_section,
@@ -411,6 +412,7 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     (change,) = mf["changes"]
     sentence, offered = _OPTIONAL_PICKS[(family, name)]
     assert change["text"] == sentence
+    assert change["change_category"] == "abilities"
     assert "abilities" not in change
     (select,) = change["effects"]
     assert select["operation"] == "select"
@@ -498,10 +500,18 @@ def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
     assert _LIST in section["text"]
 
 
+def test_a_missing_listed_section_fails_loudly():
+    struct = _family(_section("Harrowkin Powers", [_ability("Lurk", "...")]))
+    _check_listed_sections(struct)
+    struct["monster_family"]["name"] = "Harrowkin"
+    with pytest.raises(AssertionError, match="no section named"):
+        _check_listed_sections(struct)
+
+
 @pytest.mark.parametrize("label, fails", [("Read the Cards", False), ("Read the Deck", True)])
 def test_a_harrowkin_list_with_a_new_label_fails_loudly(label, fails):
     section = {"name": "Harrowkin Abilities", "text": f"<b>{label}</b> Roll 1d6. {_LIST}"}
-    struct = {"name": "Harrowkin", "sections": [section]}
+    struct = {"name": '<a href="x">Harrowkin</a>', "sections": [section]}
     with pytest.raises(AssertionError, match="list became changes") if fails else nullcontext():
         _extract_creation_changes(struct)
 

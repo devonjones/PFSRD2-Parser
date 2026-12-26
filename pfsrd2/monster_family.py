@@ -51,6 +51,7 @@ from universal.universal import (
 from universal.utils import (
     clean_html_fields,
     get_text,
+    has_name,
     normalize_dashes,
     parse_defense_line,
     plain_text,
@@ -96,6 +97,7 @@ def _parse_monster_family(filename, options):
     _lift_stat_line_grants(struct)
     link_pass(struct)
     restructure_pass(struct, "monster_family", find_monster_family)
+    _check_listed_sections(struct)
     _consolidate_creation_changes(struct)
     _extract_level_table_pass(struct)
     change_enrichment_pass(struct, "monster_family")
@@ -310,7 +312,8 @@ def _extract_creation_changes(struct):
         _process_section(section)
 
     # A new label or layout would turn the ability's list into family changes
-    if struct["name"] in _KEEPS_ITS_LIST.values():
+    # (the name is still the page's <a>)
+    if plain_text(struct["name"]) in _KEEPS_ITS_LIST.values():
         taken = [s["name"] for s in _walk_sections(all_sections) if "changes" in s]
         assert not taken, f"{struct['name']}: an ability's list became changes of {taken}"
 
@@ -329,7 +332,7 @@ def _owning_ability(line_nodes):
     it. If that starts an ability, the list is part of the ability's text.
     """
     for node in line_nodes:
-        if isinstance(node, Tag) and node.name == "b":
+        if has_name(node, "b"):
             return get_text(node).strip()
     return None
 
@@ -342,6 +345,7 @@ def _extract_changes_from_section(section):
     that predate the <ul> convention, or level changes buried in intro
     sentences — are additionally extracted in document order, but stay in
     the display text (sections remain the source of truth for reading).
+    A list owned by an ability in _KEEPS_ITS_LIST is left alone.
     """
 
     text = section.get("text", "")
@@ -360,7 +364,7 @@ def _extract_changes_from_section(section):
 
     ul_found = False
     for node in list(bs.children):
-        is_ul = isinstance(node, Tag) and node.name == "ul"
+        is_ul = has_name(node, "ul")
         if is_ul and _owning_ability(line_nodes) in _KEEPS_ITS_LIST:
             continue
         elif is_ul and not ul_found:
@@ -566,6 +570,14 @@ def _grant_sentence(intro, name):
         start = max(start, len(name))
     end = intro.find(".", sentence.end())
     return intro[start : end + 1 if end >= 0 else None].strip()
+
+
+def _check_listed_sections(struct):
+    """A renamed section would silently grant nothing."""
+    name = struct["monster_family"]["name"]
+    listed = {section for family, section in _GRANTED_WITHOUT_A_GRANT_SENTENCE if family == name}
+    missing = listed - {s.get("name") for s in _walk_sections(struct.get("sections", []))}
+    assert not missing, f"{name}: no section named {sorted(missing)}"
 
 
 def _grant_section_change(family, section, subtype, all_changes):
