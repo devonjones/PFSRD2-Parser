@@ -142,13 +142,15 @@ def test_a_picked_abilitys_damage_grows_with_the_creature(aonid, tmp_path, monke
     mf = _family_page(aonid, tmp_path, monkeypatch)["monster_family"]
     for changes in (mf["changes"], mf["subtypes"][0]["changes"]):
         (select,) = [e for c in changes for e in c.get("effects", []) if "selection" in e]
-        at_level_9 = {
-            o["name"]: e["value"]
+        # a list: the family's and the subtype's options must not share effects,
+        # or each would be scaled twice
+        at_level_9 = [
+            (o["name"], e["value"])
             for o in select["selection"]["options"]
             for e in o["effects"]
             if e.get("conditional") == "$.creature_type.level >= 9 && $.creature_type.level <= 9"
-        }
-        assert at_level_9 == {"Mindburning Gaze": "9d4", "Shattering Death": "9d8"}
+        ]
+        assert at_level_9 == [("Mindburning Gaze", "9d4"), ("Shattering Death", "9d8")]
 
 
 @needs_site
@@ -183,7 +185,7 @@ def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
     "printed, edited, error",
     [
         ("Read the Cards</b>", "Read the Deck</b>", "list became changes"),
-        ("Harrowkin Abilities</h", "Harrowkin Powers</h", "no section named"),
+        ("Harrowkin Abilities</h", "Harrowkin Powers</h", "no abilities in a section named"),
     ],
 )
 def test_an_edited_harrowkin_page_fails_loudly(printed, edited, error, tmp_path, monkeypatch):

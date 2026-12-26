@@ -426,6 +426,7 @@ def _consolidate_creation_changes(struct):
             _collect_changes(section.get("sections", []))
 
     _collect_changes(struct.get("sections", []))
+    is_template = bool(all_changes)  # before any grant joins them
 
     def _section_path_filter(name):
         """Build a JSONPath name filter for a section."""
@@ -478,7 +479,9 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
-        subtype["_granted"] = _grant_section_change(mf["name"], section, subtype, all_changes)
+        subtype["_granted"] = _grant_section_change(
+            mf["name"], section, subtype, all_changes, is_template
+        )
         # Recurse into subsections
         child_subtypes = []
         for sub in section.get("sections", []):
@@ -573,14 +576,15 @@ def _grant_sentence(intro, name):
 
 
 def _check_listed_sections(struct):
-    """A renamed section would silently grant nothing."""
+    """A renamed or emptied section would silently grant nothing."""
     name = struct["monster_family"]["name"]
     listed = {section for family, section in _GRANTED_WITHOUT_A_GRANT_SENTENCE if family == name}
-    missing = listed - {s.get("name") for s in _walk_sections(struct.get("sections", []))}
-    assert not missing, f"{name}: no section named {sorted(missing)}"
+    sections = _walk_sections(struct.get("sections", []))
+    missing = listed - {s.get("name") for s in sections if s.get("abilities")}
+    assert not missing, f"{name}: no abilities in a section named {sorted(missing)}"
 
 
-def _grant_section_change(family, section, subtype, all_changes):
+def _grant_section_change(family, section, subtype, all_changes, is_template):
     """Add a section's abilities to a template family's changes if it grants them.
 
     The engine applies only the family's changes, never its subtypes, so a
@@ -591,7 +595,7 @@ def _grant_section_change(family, section, subtype, all_changes):
     and the engine never applies them, unless a person listed the section.
     """
     listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
-    if not (all_changes or listed) or not ("changes" in subtype or "_grants" in subtype):
+    if not (is_template or listed) or not ("changes" in subtype or "_grants" in subtype):
         return False
     # The intro is the prose before the first ability's bold name (not "<br>")
     lead = re.split(r"<b[\s>]", section.get("text", ""), maxsplit=1)[0]

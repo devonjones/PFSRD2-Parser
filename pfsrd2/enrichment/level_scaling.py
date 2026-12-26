@@ -290,11 +290,15 @@ def _scale_inline_items(change):
     """
     for effect in change.get("effects", []):
         for option in effect.get("selection", {}).get("options", []):
-            for add in [e for e in option.get("effects", []) if "item" in e]:
-                for name, dmg in _scaled_damage([add["item"]]):
-                    option["effects"] += _replaces(
-                        add["target"], name, dmg["formula"], dmg["level_scaling"], 0
-                    )
+            _scale_option(option)
+
+
+def _scale_option(option):
+    for add in [e for e in option.get("effects", []) if "item" in e]:
+        for name, dmg in _scaled_damage([add["item"]]):
+            option["effects"] += _replaces(
+                add["target"], name, dmg["formula"], dmg["level_scaling"], 0
+            )
 
 
 def level_scaling_effects_pass(obj):

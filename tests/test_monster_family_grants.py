@@ -423,7 +423,6 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert (selection["min"], selection["max"]) == (0, 1)
     assert "default" not in str(selection)
     assert [o["name"] for o in selection["options"]] == list(offered)
-    # each option adds exactly the section's own ability, where that one belongs
     in_section = struct["sections"][0]["sections"][-1]["abilities"]
     effects = [e for o in selection["options"] for e in o["effects"]]
     assert [e["item"] for e in effects] == in_section
@@ -502,18 +501,38 @@ def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
     assert _LIST in section["text"]
 
 
+def test_a_listed_grant_does_not_make_the_family_a_template(capsys):
+    listed = _section("Harrowkin Abilities", [_ability("Lurk", "...")])
+    later = _section("Elder Abilities", [_ability("Loom", "...")])
+    later["text"] = "It gains the following abilities. <b>Loom</b>"
+    struct = _family(listed, later)
+    struct["monster_family"]["name"] = "Harrowkin"
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    (change,) = struct["monster_family"]["changes"]
+    assert "Harrowkin Abilities" in change["effects"][0]["source"]
+    assert "not granted" not in capsys.readouterr().err
+
+
 def test_a_missing_listed_section_fails_loudly():
-    struct = _family(_section("Harrowkin Powers", [_ability("Lurk", "...")]))
+    section = _section("Harrowkin Powers", [_ability("Lurk", "...")])
+    struct = _family(_section("Harrowkin", [], [section]))
     _check_listed_sections(struct)
     struct["monster_family"]["name"] = "Harrowkin"
-    with pytest.raises(AssertionError, match="no section named"):
+    with pytest.raises(AssertionError, match="no abilities in a section named"):
+        _check_listed_sections(struct)
+    section["name"] = "Harrowkin Abilities"
+    _check_listed_sections(struct)
+    section["abilities"] = []
+    with pytest.raises(AssertionError, match="no abilities in a section named"):
         _check_listed_sections(struct)
 
 
 @pytest.mark.parametrize("label, fails", [("Read the Cards", False), ("Read the Deck", True)])
 def test_a_harrowkin_list_with_a_new_label_fails_loudly(label, fails):
     section = {"name": "Harrowkin Abilities", "text": f"<b>{label}</b> Roll 1d6. {_LIST}"}
-    struct = {"name": '<a href="x">Harrowkin</a>', "sections": [section]}
+    top = {"name": "Top", "text": "", "sections": [section]}
+    struct = {"name": '<a href="x">Harrowkin</a>', "sections": [top]}
     with pytest.raises(AssertionError, match="list became changes") if fails else nullcontext():
         _extract_creation_changes(struct)
 
