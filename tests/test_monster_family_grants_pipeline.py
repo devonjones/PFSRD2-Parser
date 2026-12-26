@@ -210,12 +210,16 @@ def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
 @needs_site
 def test_a_vampires_lists_stay_in_their_abilities(tmp_path, monkeypatch):
     # PFSRD2-Parser-0vms: the bat's Speed was a change of every vampire
-    changes = _family_page(480, tmp_path, monkeypatch)["monster_family"]["changes"]
+    page = _family_page(480, tmp_path, monkeypatch)
+    changes = page["monster_family"]["changes"]
     items = ("Compulsions", "Revulsion", "Stake", "Sunlight", "Bat")
     assert not [c["text"] for c in changes if any(f"**{i}**" in c["text"] for i in items)]
     granted = [e["item"] for c in changes for e in c.get("effects", []) if "item" in e]
     (weak,) = [a for a in granted if a["name"] == "Vampire Vulnerabilities"]
     assert all(f"**{i}**" in weak["text"] for i in items[:4])
+    (true,) = [s for s in page["sections"] if s["name"] == "True Vampire Abilities"]
+    (shape,) = [a for a in true["abilities"] if a["name"] == "Change Shape"]
+    assert "**Bat**" in shape["text"]
 
 
 @needs_site

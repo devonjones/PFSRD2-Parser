@@ -527,6 +527,7 @@ def test_a_missing_listed_section_fails_loudly():
     "name, before, owner",
     [
         ("Creating a Vampire", "<b>Note</b> Change its statistics as follows.", "'Note'"),
+        ("Creating a Vampire", f"As follows. {_LIST}<br/><b>Note</b> Or these.", "'Note'"),
         ("Vampire Abilities", "<b>Change Shape</b> Any of these forms.<br/>", "None"),
         ("Vampire Abilities", f"<b>Change Shape</b> Forms. {_LIST}<br/>Or these.", "None"),
     ],
