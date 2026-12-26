@@ -1065,7 +1065,7 @@ class TestStrikeRenameOrdering:
 
 
 class TestMoralAxis:
-    """PFSRD2-Parser-953g. Each text is its family's stored change text."""
+    """PFSRD2-Parser-953g."""
 
     @pytest.mark.parametrize(
         ("text", "links"),
@@ -1121,13 +1121,31 @@ class TestMoralAxis:
         "text",
         [
             "It gains the undead trait. If it was neutral, it becomes evil.",
+            "If slain, it gains the undead trait and becomes evil.",
+            "It gains the undead trait, and usually it becomes evil.",
             "It gains the undead trait and often becomes evil.",
+            "It gains the undead trait and always becomes evil.",
             "It gains the undead trait and becomes evil at night.",
+            "It gains the undead trait and becomes evil",
+            "It gains the undead trait and usually becomes evil. A slain one becomes evil.",
         ],
     )
     def test_a_condition_or_unknown_wording_goes_to_review(self, text):
         with pytest.raises(change_extractor.UnmodelledChangeError, match="becomes evil"):
             _build_trait_effects(text)
+
+    def test_a_condition_in_another_sentence_changes_nothing(self):
+        text = "If slain, it rises. It gains the undead trait and becomes evil. If burned, it dies."
+        assert _build_trait_effects(text)[-1]["operation"] == "set_moral_axis"
+
+    def test_it_follows_a_gated_removal(self):
+        text = (
+            "If the creature was an animal, it loses the animal trait and gains the beast "
+            "trait. It gains the undead trait and becomes evil."
+        )
+        *_, gated, last = _build_trait_effects(text, _links("animal", "beast", "undead"))
+        assert gated["operation"] == "remove_item" and gated["conditional"]
+        assert last["operation"] == "set_moral_axis"
 
     @pytest.mark.parametrize("kind", ["monster_family", "monster_template"])
     def test_the_schemas_know_the_operation(self, kind):

@@ -944,15 +944,24 @@ def _build_trait_effects(text, links=None):
     return _gated_removals_last(effects) + _moral_axis_effects(t)
 
 
+_BECOMES_EVIL = re.compile(
+    r"\s*(?:<li>)?(?:it|a \w+) gains the [\w, ]+ traits?,? and (?:it )?"
+    r"(?P<hedge>usually |almost always )?becomes evil\."
+)
+
+
 def _moral_axis_effects(t):
     """The creature "becomes evil", said outright. "Usually becomes evil" and
-    "almost always becomes evil" set nothing (PFSRD2-Parser-953g)."""
-    m = re.search(r"([^.]*)\bbecomes evil\b(.?)", t)
-    if not m or re.search(r"\b(?:usually|always) $", m[1]):
+    "almost always becomes evil" set nothing; any other sentence goes to review
+    (PFSRD2-Parser-953g)."""
+    sentences = re.findall(r"[^.]*\bbecomes evil\b[^.]*\.?", t)
+    if not sentences:
         return []
-    outright = re.search(r"\b(?:and|it) $", m[1]) and m[2] == "."
-    if not outright or re.search(r"\bif\b", m[1]):
-        raise UnmodelledChangeError(f"alignment change: {m[0]}")
+    m = _BECOMES_EVIL.fullmatch(sentences[0])
+    if not m or len(sentences) > 1:
+        raise UnmodelledChangeError(f"alignment change: {' '.join(sentences).strip()}")
+    if m["hedge"]:
+        return []
     evil = _trait_item("Evil")
     return [
         {
