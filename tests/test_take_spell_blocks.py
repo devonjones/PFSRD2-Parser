@@ -165,6 +165,7 @@ def test_only_the_known_section_may_print_a_ritual_dc_with_no_ritual():
     [
         "<b>Divine Spells</b> The creature can cast spells it knows.",
         "<b>Primal Rituals</b> The creature knows rituals.",
+        "<b>Primal Rituals</b> The creature knows rituals, DC 30 to learn.",
         "<b>Divine Spells</b> 1st: fear",
     ],
 )
@@ -489,9 +490,10 @@ def test_a_number_label_in_a_header_note_fails(note):
         _take(f"<b>Divine Spells</b> DC 24, {note}; <b>3rd</b> {FEAR}")
 
 
-def test_a_lost_plus_fails(monkeypatch):
-    html = f"<b>Divine Spells</b> DC 24, plus; <b>3rd</b> {FEAR}"
-    _fails_without(monkeypatch, html, lambda block: block.pop("notes"))
+@pytest.mark.parametrize("note", ["plus", "same as before, plus"])
+def test_a_lost_plus_fails(monkeypatch, note):
+    html = f"<b>Divine Spells</b> DC 24, {note}; <b>3rd</b> {FEAR}"
+    _fails_without(monkeypatch, html, lambda block: block["notes"].remove("plus"))
 
 
 def test_cantrips_with_no_rank_fail():
