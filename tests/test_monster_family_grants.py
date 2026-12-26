@@ -486,6 +486,7 @@ _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
         ("Then <a>use</a> <b> Read the Cards </b> as printed.", False),
         ("<b>Vampire Weaknesses</b> All vampires have these.", False),
         ("<b>Change Shape</b> Any of these forms.<br/>", True),
+        (f"<b>Change Shape</b> Forms. {_LIST} Or these.", False),
     ],
 )
 def test_a_list_inside_an_ability_is_not_a_family_change(before, is_the_familys):
@@ -528,6 +529,12 @@ def test_a_missing_listed_section_fails_loudly():
     section["abilities"] = []
     with pytest.raises(AssertionError, match="no abilities in a section named"):
         _check_listed_sections(struct)
+
+
+def test_an_abilitys_list_outside_an_abilities_section_fails_loudly():
+    text = f"<b>Note</b> Change its statistics as follows. {_LIST}"
+    with pytest.raises(AssertionError, match="belongs to 'Note' in section 'Creating a Vampire'"):
+        _extract_changes_from_section({"name": "Creating a Vampire", "text": text})
 
 
 def test_a_list_under_a_heading_is_the_familys():
