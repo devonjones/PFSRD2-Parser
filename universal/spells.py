@@ -37,7 +37,7 @@ _HEADING_IN_NAME = re.compile(rf"{_HEADING_WORDS}|Focus Points?\b|\bDC\b|\battac
 _HEADING_IN_NOTE = re.compile(_HEADING_WORDS)
 
 _RANK = r"\d+(?:st|nd|rd|th)\b"
-_RANK_IN_NAME = re.compile(rf"{_RANK}|^\s*[—–-]")
+_LABEL_IN_NAME = re.compile(rf"{_RANK}|\b(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
 # A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
@@ -434,7 +434,7 @@ def _parse_spell(html):
     # a "|" is table markup the corpus extraction made of a spell list
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
-    assert not _RANK_IN_NAME.search(name), f"A rank ran into a spell's name: {name!r}"
+    assert not _LABEL_IN_NAME.search(name), f"A list label ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
     assert not rest.strip(), f"Text after a spell's parens: {html}"

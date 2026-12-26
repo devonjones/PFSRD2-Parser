@@ -191,12 +191,13 @@ def test_a_comma_before_a_bold_rank_starts_a_new_list():
     # Monster Core 2 120 prints it so: Young Coral Dragon (MonsterFamilies 583)
     text = (
         "DC 26, attack +18; <b>\n4th</b> <i>hydraulic torrent</i>, <i>vapor form</i>, "
-        "<b>\n3rd</b> <i>aqueous orb</i>, <i>slow</i>; <b>2nd</b> <i>mist</i>"
+        "<b>\n3rd</b> <i>aqueous orb</i>, <i>slow</i>, <b>2nd</b> <i>mist</i>, <b>1st</b> <i>grease</i>"
     )
     assert _spells_by_rank(parse_spell_block("Primal Prepared Spells", text)) == [
         ("4th", ["hydraulic torrent", "vapor form"]),
         ("3rd", ["aqueous orb", "slow"]),
         ("2nd", ["mist"]),
+        ("1st", ["grease"]),
     ]
 
 
@@ -227,10 +228,21 @@ def test_a_dash_after_the_heading_is_not_part_of_a_spell():
 
 @pytest.mark.parametrize(
     "name",
-    ["prying eye; 4th dimension door", "3rd slow", "— dominate", "– dominate", "-dominate"],
+    [
+        "prying eye; 4th dimension door",
+        "3rd slow",
+        "— dominate",
+        "– dominate",
+        "-dominate",
+        "Constant tongues",
+        "web Constant tongues",
+        "At Will charm",
+        "At-Will charm",
+        "29",
+    ],
 )
-def test_a_rank_or_a_dash_in_a_spells_name_fails(name):
-    with pytest.raises(AssertionError, match="A rank ran into a spell's name"):
+def test_a_list_label_in_a_spells_name_fails(name):
+    with pytest.raises(AssertionError, match="A list label ran into a spell's name"):
         _parse_spell(f"<i>{name}</i>")
 
 
@@ -247,8 +259,8 @@ def test_a_variant_rank_in_parens_is_a_note():
 
 
 def test_a_note_that_starts_with_a_number_is_kept():
-    block = parse_spell_block("Primal Prepared Spells", "DC 24, 2 targets; <b>2nd</b> mist")
-    assert block["notes"] == ["2 targets"]
+    block = parse_spell_block("Primal Prepared Spells", "DC 24, 2 targets—willing; <b>2nd</b> mist")
+    assert block["notes"] == ["2 targets—willing"]
 
 
 @pytest.mark.parametrize("text", [" , attack +21; <b>4th</b> fly", "DC 29; <b>4th</b> fly"])
@@ -266,5 +278,5 @@ def test_a_dc_in_the_heading_needs_its_number(text):
 )
 def test_text_after_a_spells_parens_fails(text):
     # The comma rule is for a bold rank only: "Constant" after a comma is not one
-    with pytest.raises(AssertionError, match="Text after a spell's parens"):
+    with pytest.raises(AssertionError, match="Text after a spell's parens|A list label ran"):
         parse_spell_block("Primal Prepared Spells", f"DC 20; {text}")
