@@ -1,8 +1,11 @@
 """A spell list leaves the text it was printed in and becomes a block (PFSRD2-Parser-dxep.1)."""
 
+from types import SimpleNamespace
+
 import pytest
 from bs4 import BeautifulSoup
 
+import pfsrd2.monster_family as monster_family
 import universal.spells as spells
 from pfsrd2.monster_family import _extract_section_abilities, _grant_section_change
 from pfsrd2.spell_slot import parse_spell_entries
@@ -63,7 +66,7 @@ def test_prose_on_the_lists_own_line_fails():
 BROKEN = f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE};<br/>"
 
 
-@pytest.mark.parametrize("rank", ["1st", "(2nd)", "Cantrips (1st)", "Constant"])
+@pytest.mark.parametrize("rank", ["1st", "(2nd)", "Cantrips (1st)", "Constant", "At Will"])
 def test_a_list_goes_on_past_a_break_before_a_rank(rank):
     [block], left = _take(f"{BROKEN}<b>{rank}</b> {FEAR}")
     assert len(block["spell_list"]) == 2 and left == ""
@@ -134,9 +137,73 @@ def test_only_the_known_section_may_print_a_ritual_dc_with_no_ritual():
         _section(LIST, "Sky Archdragon", 650)
 
 
-def test_prose_about_spells_is_not_a_list():
-    html = "<b>Divine Spells</b> The creature can cast spells it knows."
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<b>Divine Spells</b> The creature can cast spells it knows.",
+        "<b>Primal Rituals</b> The creature knows rituals.",
+    ],
+)
+def test_prose_about_spells_is_not_a_list(html):
     assert _take(html) == ([], html)
+    assert _section(html)["text"] == html
+
+
+def test_rituals_with_a_tradition_are_a_block():
+    [block], left = _take(f"<b>Primal Rituals</b> DC 30; {GEAS}")
+    assert block["name"] == "Primal Rituals" and left == ""
+
+
+@pytest.mark.parametrize(
+    "label", ["3rd", "<strong>3rd</strong>", "<i><b>3rd</b></i>", "<b>Cantrip (3rd)</b>"]
+)
+@pytest.mark.parametrize("header", [" DC 20; ", " ", " — "])
+def test_a_list_with_a_misprinted_first_rank_fails(header, label):
+    with pytest.raises(AssertionError, match="a spell list with no block"):
+        _section(f"<b>Arcane Innate Spells</b>{header}{label} {FEAR}")
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        f"<b>Arcane Prepared Spells</b> DC 30; <b>3rd</b><br/>{FEAR}",
+        f"<b>Arcane Prepared Spells</b> DC 30; <b>3rd</b>; <b>2nd</b> {FEAR}",
+    ],
+)
+def test_a_rank_with_no_spell_fails(html):
+    with pytest.raises(AssertionError):
+        _take(html)
+
+
+def test_a_section_with_no_list_keeps_its_text_as_it_is():
+    text = "<br/><b>Bite</b> Jaws.<br>"
+    assert _section(text)["text"] == text
+
+
+def test_the_page_id_is_set_before_the_lists_are_taken(monkeypatch):
+    class Reached(Exception):
+        pass
+
+    def extract(struct):
+        raise Reached(struct.get("aonid"))
+
+    for name in (
+        "parse_universal",
+        "entity_pass",
+        "handle_alternate_link",
+        "_extract_image",
+        "restructure_monster_family_pass",
+        "monster_family_struct_pass",
+        "_strip_empty_text",
+        "source_pass",
+        "_extract_creation_changes",
+    ):
+        monkeypatch.setattr(monster_family, name, lambda *_, **__: {})
+    monkeypatch.setattr(monster_family, "_extract_section_abilities", extract)
+    with pytest.raises(Reached, match="^196$"):
+        monster_family._parse_monster_family(
+            "MonsterFamilies.aspx.ID_196.html", SimpleNamespace(stdout=True)
+        )
 
 
 FULL = (
@@ -158,6 +225,13 @@ def test_a_missing_list_label_fails(monkeypatch, i, field):
 def test_a_missing_spell_note_fails(monkeypatch):
     _fails_without(
         monkeypatch, FULL, lambda block: block["spell_list"][1]["spells"][0].pop("count_text")
+    )
+
+
+def test_one_of_two_equal_notes_missing_fails(monkeypatch):
+    html = f"<b>Divine Innate Spells</b> DC 28; <b>3rd</b> {FIRE} (x2), {FEAR} (x2)"
+    _fails_without(
+        monkeypatch, html, lambda block: block["spell_list"][0]["spells"][1].pop("count_text")
     )
 
 
@@ -218,14 +292,27 @@ def test_the_bosun_exception_fails_once_the_page_changes(text, name):
 
 def test_a_list_still_in_its_own_or_a_parents_text_fails():
     block = {"name": "Divine Prepared Spells"}
+    heading = "<b>Divine Prepared Spells</b> are its best."
     child = {"name": "Young", "text": "Prose.", "spells": [block]}
     check_lists_left_text([{"name": "Top", "text": "Prose.", "sections": [child]}])
     with pytest.raises(AssertionError, match="still in the text"):
-        check_lists_left_text([{"name": "Top", "text": LIST, "sections": [child]}])
+        check_lists_left_text([{"name": "Top", "text": heading, "sections": [child]}])
     with pytest.raises(AssertionError, match="still in the text"):
-        check_lists_left_text([{**child, "text": LIST}])
+        check_lists_left_text([{**child, "text": heading}])
     with pytest.raises(AssertionError, match="still in the text"):
-        check_lists_left_text([{**child, "text": "<b>Divine Prepared Spells DC</b> 29"}])
+        check_lists_left_text([{**child, "text": "<b>Divine Prepared Spells DC</b> are its best."}])
+
+
+def test_only_the_named_section_may_keep_its_list():
+    kept = {
+        "name": "Shipboard Spells",
+        "text": LIST,
+        "spells": [{"name": "Divine Prepared Spells"}],
+    }
+    stays = {"Shipboard Spells"}
+    check_lists_left_text([{"name": "Top", "text": "Prose.", "sections": [kept]}], stays)
+    with pytest.raises(AssertionError):
+        check_lists_left_text([kept, {**kept, "name": "Other"}], stays)
 
 
 def test_a_familys_own_text_is_checked_for_a_childs_list():
@@ -247,7 +334,12 @@ def test_a_section_left_with_no_text_grants_nothing():
 
 @pytest.mark.parametrize(
     "html",
-    ["<i>shield</i><b>Constant</b>", "<i>web</i> x2) <i>haste</i>", "<i>web</i> (x2"],
+    [
+        "<i>shield</i><b>Constant</b>",
+        "<i>web</i> x2) <i>haste</i>",
+        "<i>web</i> (x2",
+        "<i>web)</i> (x2",
+    ],
 )
 def test_a_glued_label_or_stray_paren_is_not_a_spell(html):
     with pytest.raises(AssertionError):
@@ -261,4 +353,4 @@ def test_constantine_is_a_name():
 def test_a_number_with_the_s_of_cantrips_fails():
     assert parse_spell_entries("* **1st** fear")
     with pytest.raises(AssertionError, match="Not a rank"):
-        parse_spell_entries("* **1s** fear")
+        parse_spell_entries("* **1st** fear\n* **1s** fear")

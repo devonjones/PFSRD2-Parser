@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup, Tag
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
 from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
-from universal.utils import get_text, is_tag_named, split_maintain_parens
+from universal.utils import get_text, is_tag_named, plain_text, split_maintain_parens
 
 # Class → tradition mapping for auto-inserting tradition from class name.
 # No witch: her tradition is her patron's.
@@ -41,8 +41,12 @@ _RANK = r"\d+(?:st|nd|rd|th)\b"
 _LABEL_IN_NAME = re.compile(rf"{_RANK}|(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
 # A bold label inside a spell list: "3rd", "Cantrips (3rd)", "Constant", "(2nd)"
 _RANK_LABEL = re.compile(rf"\(?{_RANK}|(?:Cantrips|Constant|At Will)\b")
-# The start of a rank left behind by a list that was cut short, bold or not
-_NEXT_RANK = re.compile(rf"[\s,;]*(?:\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)")
+# What a list prints right after its heading, bold or not. "1st:" (Lorthact's
+# deity spells) and "4th-rank" (prose) are no rank labels.
+_LIST_START = re.compile(
+    rf"[\s,;:—–-]*(?:DC (?:\d|varies)|\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)"
+)
+_LIST_HEADING = re.compile(r"\b(?:Spells|Rituals|Formulas|Hexes|Hex Cantrips)(?: DC)?$")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
 # A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
@@ -91,13 +95,16 @@ def take_spell_blocks(bs, no_ritual=False):
             name, html.removesuffix(";"), no_ritual=no_ritual and name == "Rituals"
         )
         _check_block_is_complete(f"{heading} {html}", block)
-        after = "".join(str(n) for n in [heading, *line][-1].next_siblings)
-        rest = get_text(BeautifulSoup(after, "html.parser"))
-        assert not _NEXT_RANK.match(rest), f"{name}: the list goes on: {rest[:80]!r}"
+        rest = _text_after([heading, *line][-1])
+        assert not _LIST_START.match(rest), f"{name}: the list goes on: {rest[:80]!r}"
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
     return blocks
+
+
+def _text_after(node):
+    return plain_text("".join(str(n) for n in node.next_siblings))
 
 
 def _is_rank_label(node):
@@ -149,23 +156,35 @@ def _check_block_is_complete(html, block):
     lost = sorted(printed - kept)
     assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
     assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
+    empty = [x for x in block.get("spell_list", []) if not x["spells"]]
+    assert not empty, f"{block['name']}: a rank with no spell: {html}"
 
 
 def check_lists_left_text(sections, stays=(), above=()):
-    """No spell block's heading is still in the text of its section or a parent.
+    """No spell list is left in a section's text, its own block's or a new one's.
 
-    A reader draws text and blocks both, so such a list would show twice. stays:
-    names of sections whose list is meant to be in both.
+    A reader draws text and blocks both, so a block's heading left in the text of
+    its section or a parent shows twice; a heading followed by a DC or a rank, in
+    bold or not, is a list no block was built from. stays: names of sections
+    whose list is meant to be in both.
     """
     for section in sections:
         soup = BeautifulSoup(section.get("text", ""), "html.parser")
         bolds = {get_text(b).strip().removesuffix(" DC") for b in soup.find_all("b")}
         texts = [*above, bolds]
         if section.get("name") not in stays:
+            for b in soup.find_all("b"):
+                _check_starts_no_list(section, b)
             for block in section.get("spells", []):
                 still = any(block["name"] in t for t in texts)
                 assert not still, f"{section.get('name')}: {block['name']} is still in the text"
         check_lists_left_text(section.get("sections", []), stays, texts)
+
+
+def _check_starts_no_list(section, heading):
+    name, after = get_text(heading).strip(), _text_after(heading)
+    unread = _LIST_HEADING.search(name) and _LIST_START.match(after)
+    assert not unread, f"{section.get('name')}: a spell list with no block: {name} {after[:80]!r}"
 
 
 def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False):
@@ -298,8 +317,7 @@ def _add_header_notes(section, remains):
     clean_notes = []
     for note in remains:
         if "<" in note:
-            note_bs = BeautifulSoup(note, "html.parser")
-            note = get_text(note_bs).strip()
+            note = plain_text(note)
         clean_notes.append(note)
     section.setdefault("notes", []).extend(clean_notes)
     addons = ["DC", "attack", "Focus"]
