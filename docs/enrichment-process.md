@@ -377,7 +377,7 @@ Effects use JSONPath-style targets and operations:
 | `add_item` | Append an item to an array |
 | `remove_item` | Remove a named item from an array |
 | `remove_all_except` | Remove all items from array except the named `movement_type` |
-| `add_items` | Append items: all of them at a `source` path, or one inline `item` (a family's pick, see `_OPTIONAL_PICKS`) |
+| `add_items` | Append items: all of them at a `source` path, or one inline `item` (a family's pick, see `_SECTION_PICKS`) |
 | `add_modifier` | *(deprecated — use `add_item` with `attack_damage`)* |
 | `no_op` | Explicit no-change (e.g., "Do not modify the ghost's Hit Points") |
 | `replace_one_die` | Change one damage die to a new type |

@@ -1,4 +1,5 @@
 import copy
+import itertools
 import json
 import os
 import re
@@ -9,6 +10,7 @@ from bs4 import BeautifulSoup, Tag
 from pfsrd2 import ability_enrichment
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
+from pfsrd2.affliction import affliction_struct
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
     collect_ability_nodes,
@@ -30,7 +32,7 @@ from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
-from universal.files import char_replace, makedirs
+from universal.files import char_replace, makedirs, sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
 from universal.spells import check_lists_left_text, take_spell_blocks
@@ -117,7 +119,8 @@ def _parse_monster_family(filename, options):
     template_ability_enrichment_pass(struct)
     family_uma_usage_pass(struct)
     _inline_grants_pass(struct)
-    _optional_picks_pass(struct)
+    _borne_curse_pass(struct, filename)
+    _section_picks_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -404,8 +407,8 @@ def _consolidate_creation_changes(struct):
     "True Vampire Abilities") into monster_family.subtypes. Each subtype
     references abilities via JSONPath back to the sections tree rather
     than copying them — sections remain the source of truth for display.
-    A section in _OPTIONAL_PICKS gets its change later, from
-    _optional_picks_pass, which does copy them.
+    A section in _SECTION_PICKS gets its change later, from
+    _section_picks_pass, which does copy them.
     """
     mf = struct.get("monster_family")
     assert mf is not None, f"No monster_family in struct: {struct.get('name')}"
@@ -434,7 +437,7 @@ def _consolidate_creation_changes(struct):
         JSONPath source references back to the sections tree. This keeps
         sections as the single source of truth for display while giving
         the template engine the structured change objects it needs.
-        _optional_picks_pass handles the sections in _OPTIONAL_PICKS.
+        _section_picks_pass handles the sections in _SECTION_PICKS.
         """
         subtype = {
             "name": section.get("name", ""),
@@ -444,7 +447,7 @@ def _consolidate_creation_changes(struct):
         if "_grants" in section:
             subtype["_grants"] = section.pop("_grants")
         # Text stays in sections (source of truth for display), not duplicated here.
-        picked = (mf["name"], section["name"]) in _OPTIONAL_PICKS
+        picked = (mf["name"], section["name"]) in _SECTION_PICKS
         if (section.get("abilities") and not picked) or section.get("spells"):
             change = {
                 "type": "stat_block_section",
@@ -473,7 +476,8 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
-        subtype["_granted"] = _grant_section_change(
+        # A pick is only of the abilities: every member has the stat lines
+        subtype["_granted"] = picked or _grant_section_change(
             mf["name"], section, subtype, all_changes, is_template
         )
         # Recurse into subsections
@@ -526,21 +530,49 @@ _GRANTED_WITHOUT_A_GRANT_SENTENCE = {
     ("Graveknight", "Graveknight Abilities"),
     # "Each harrowkin ... has the following shared abilities" (Pathfinder #192)
     ("Harrowkin", "Harrowkin Abilities"),
-    # "Swarm striders typically have the following abilities" (Monster Core 2)
-    ("Swarm Strider", "Swarm Strider Abilities"),
 }
 
-# Sections whose abilities are a pick of none or one. Each was read by a person:
-# the printed sentence that says so, and the abilities it offers.
-_OPTIONAL_PICKS = {
+# Sections whose abilities are a pick. Each was read by a person: the fewest and
+# most to take, the printed sentence that says so, and the abilities it offers.
+_SECTION_PICKS = {
     ("Blackfrost Dead", "Blackfrost Dead Abilities"): (
+        (1, 1),
         "Most blackfrost dead have one other ability from this list as well.",
         ("Blackfrost Breath", "Ice Climb", "Mindburning Gaze", "Shattering Death"),
     ),
+    ("Swarm Strider", "Swarm Strider Abilities"): (
+        (0, 8),
+        "Swarm striders typically have the following abilities.",
+        (
+            "Darkvision",
+            "Tremorsense",
+            "All-around Vision",
+            "Clinging Remnants",
+            "Discorporate",
+            "Draw Bugs",
+            "Squirming Embrace",
+            "Swarm Shape",
+        ),
+    ),
     ("Swarm Strider", "Swarms of Different Forms"): (
+        (0, 1),
         "The following are several possible variants.",
         ("Bookworm", "Cicada", "Lamprey", "Leech", "Wasp"),
     ),
+}
+
+# "All blackfrost dead bear the curse of blackfrost (page 236)": the curse is on
+# another page. Family aonid -> the family, the sentence, and the curse's aonid
+# in the same book and name. AoN links both families to the older book's curse.
+_BORNE_CURSES = {
+    aonid: (
+        "Blackfrost Dead",
+        "All blackfrost dead bear the curse of blackfrost and have some way to inflict it, "
+        "usually using one of their existing Strikes.",
+        curse,
+        "Blackfrost",
+    )
+    for aonid, curse in ((333, 51), (664, 96))
 }
 
 
@@ -623,7 +655,7 @@ def _inline_grants_pass(struct):
 
     The engine puts everything a $.sections source names into the effect's one
     target, so a granted Darkvision became an automatic ability. Each effect
-    carries its ability, like a pick's option (see _optional_picks_pass).
+    carries its ability, like a pick's option (see _section_picks_pass).
     Subtypes keep the source: the engine never applies them.
     """
     mf = struct["monster_family"]
@@ -677,15 +709,70 @@ def _walk_sections(sections, key="sections"):
 def _drop_pick_colons(struct):
     """Print's "Bookworm:" is the ability Bookworm. Only where a pick names it:
     PFSRD2-Parser-h6gm has the other families."""
-    picks = {name for _, name in _OPTIONAL_PICKS}
+    picks = {name for _, name in _SECTION_PICKS}
     for section in _walk_sections(struct.get("sections", [])):
         if section.get("name") in picks:
             for ability in section.get("abilities", []):
                 ability["name"] = filter_name(ability["name"])
 
 
-def _optional_picks_pass(struct):
-    """Give each section in _OPTIONAL_PICKS a select of none or one ability.
+def _borne_curse_pass(struct, filename):
+    """Grant the curse that every member bears, as the curse's own page prints it."""
+    mf = struct["monster_family"]
+    named = mf["name"] in {family for family, *_ in _BORNE_CURSES.values()}
+    assert named == (
+        struct["aonid"] in _BORNE_CURSES
+    ), f"_BORNE_CURSES does not expect {mf['name']} to be family {struct['aonid']}"
+    if not named:
+        return
+    _, sentence, aonid, name = _BORNE_CURSES[struct["aonid"]]
+    (section,) = [s for s in _walk_sections(struct["sections"]) if sentence in s.get("text", "")]
+    (subtype,) = [
+        s for s in _walk_sections(mf["subtypes"], "subtypes") if s["name"] == section["name"]
+    ]
+    curse = affliction_struct(sibling_page(filename, "Curses", aonid), "curse")["affliction"]
+    assert curse["name"] == name, f"Curses {aonid} is {curse['name']!r}, not {name!r}"
+    change = {
+        "type": "stat_block_section",
+        "subtype": "change",
+        "text": sentence,
+        "change_category": "abilities",
+        "effects": [_add_ability(_curse_ability(curse), CATEGORY_TARGETS["offensive"])],
+    }
+    subtype.setdefault("changes", []).append(change)
+    mf["changes"].append(copy.deepcopy(change))
+
+
+def _curse_ability(curse):
+    """A curse page's affliction as the ability a stat block prints."""
+    # An ability has no level, and the family's own source covers the curse
+    dropped = {"type", "subtype", "affliction_type", "level", "sources"}
+    used = {"name", "description", "saving_throw", "stages", "traits", "links"}
+    assert set(curse) == dropped | used, f"{curse['name']}: {set(curse) ^ (dropped | used)}"
+    return {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": curse["name"],
+        "ability_type": "affliction",
+        "ability_category": "offensive",
+        "text": curse["description"],
+        "saving_throw": [curse["saving_throw"]],
+        "stages": [
+            {
+                "type": "stat_block_section",
+                "subtype": "affliction_stage",
+                "name": stage["name"],
+                "text": f"{stage['effect']} ({stage['duration']})",
+            }
+            for stage in curse["stages"]
+        ],
+        "traits": curse["traits"],
+        "links": curse["links"] + [x for s in curse["stages"] for x in s.get("links", [])],
+    }
+
+
+def _section_picks_pass(struct):
+    """Give each section in _SECTION_PICKS a select over its abilities.
 
     The engine reads a name filter in a $.sections source as a section's name,
     so each option carries its ability inline. This runs after every pass
@@ -694,22 +781,22 @@ def _optional_picks_pass(struct):
     mf = struct["monster_family"]
     sections = {s["name"]: s for s in _walk_sections(struct.get("sections", [])) if "name" in s}
     subtypes = {s["name"]: s for s in _walk_sections(mf.get("subtypes", []), "subtypes")}
-    for (family, name), (sentence, offered) in _OPTIONAL_PICKS.items():
+    for (family, name), (bounds, sentence, offered) in _SECTION_PICKS.items():
         assert (family == mf["name"]) == (
             name in sections
-        ), f"{mf['name']}: _OPTIONAL_PICKS expects {name!r} in {family}, and only there"
+        ), f"{mf['name']}: _SECTION_PICKS expects {name!r} in {family}, and only there"
         if family != mf["name"]:
             continue
         section = sections[name]
         assert sentence in section["text"], f"{family}: {name} no longer says {sentence!r}"
         found = tuple(a["name"] for a in section["abilities"])
         assert found == offered, f"{family}: {name} offers {found}, not {offered}"
-        change = _pick_change(sentence, section["abilities"])
+        change = _pick_change(bounds, sentence, section["abilities"])
         subtypes[name].setdefault("changes", []).append(change)
         mf.setdefault("changes", []).append(copy.deepcopy(change))
 
 
-def _pick_change(sentence, abilities):
+def _pick_change(bounds, sentence, abilities):
     options = [
         {
             "name": ability["name"],
@@ -722,19 +809,20 @@ def _pick_change(sentence, abilities):
         "subtype": "change",
         "text": sentence,
         "change_category": "abilities",
-        "effects": [_select_one_or_none(CATEGORY_TARGETS["automatic"], options, sentence)],
+        "effects": [_select(CATEGORY_TARGETS["automatic"], options, sentence, bounds)],
     }
 
 
-def _select_one_or_none(target, options, description):
+def _select(target, options, description, bounds=(0, 1)):
     """No option is a default: with no answer, the engine must add nothing."""
+    low, high = bounds
     return {
         "target": target,
         "operation": "select",
         "selection": {
             "type": "select",
-            "min": 0,
-            "max": 1,
+            "min": low,
+            "max": high,
             "options": options,
             "description": description,
         },
@@ -965,6 +1053,12 @@ _PROTECTIONS = {
 # The printed list form, as in a creature's stat block: no sentences, no "plus
 # one energy type" choice, no level scaling.
 _PROSE = re.compile(r"\.|\bplus\b|\bincreas")
+# "resistance 2 to physical and poison, increasing to 5 at 5th level, 10 at 10th
+# level, and 15 at 15th level": the sentence form, which is parsed too
+_BANDED = re.compile(r"(resistance|weakness) (\d+) to ")
+_BANDS = re.compile(
+    _BANDED.pattern + r"([a-z' -]+?), increasing to ((?:(?:, )?(?:and )?\d+ at \d+th level)+)\.?"
+)
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -997,8 +1091,8 @@ def _grant_change(ability):
     """Build a change from one grant line.
 
     A list-form protection line becomes add_item effects carrying the same
-    protection objects a creature's stat block has; anything else stays as the
-    change's text alone.
+    protection objects a creature's stat block has, and so does one that grows
+    at given levels; anything else stays as the change's text alone.
     """
     label = ability["name"]
     text = ability["text"].strip()
@@ -1013,7 +1107,9 @@ def _grant_change(ability):
     if ability.get("links"):
         change["links"] = ability["links"]
     subtype = _PROTECTIONS.get(label)
-    if subtype and not _PROSE.search(text):
+    if subtype and _BANDED.match(plain_text(text)):
+        change["effects"] = _banded_effects(plain_text(text), subtype, category)
+    elif subtype and not _PROSE.search(text):
         entries = parse_defense_line(text, subtype)
         for entry in entries:
             assert _ENTRY_NAME.match(entry["name"]), f"{label}: unexpected entry {entry}"
@@ -1027,12 +1123,43 @@ def _grant_change(ability):
     return change
 
 
+def _banded_effects(text, subtype, category):
+    """One add_item for each protection in each span of creature levels."""
+    match = _BANDS.fullmatch(text)
+    assert match and match[1] == subtype, f"{category}: new wording {text!r}"
+    steps = [(int(value), int(level)) for value, level in re.findall(r"(\d+) at (\d+)", match[4])]
+    values = [int(match[2]), *(value for value, _ in steps)]
+    starts = [level for _, level in steps]
+    assert starts == sorted(set(starts)), f"{category}: levels out of order in {text!r}"
+    level = "$.creature_type.level"
+    spans = [
+        f"{level} <= {starts[0] - 1}",
+        *(f"{level} >= {a} && {level} <= {b - 1}" for a, b in itertools.pairwise(starts)),
+        f"{level} >= {starts[-1]}",
+    ]
+    return [
+        {
+            "target": f"$.defense.hitpoints[*].{category}",
+            "operation": "add_item",
+            "conditional": span,
+            "item": {
+                "type": "stat_block_section",
+                "subtype": subtype,
+                "name": name,
+                "value": value,
+            },
+        }
+        for name in re.split(r", (?:and )?| and ", match[3])
+        for span, value in zip(spans, values, strict=True)
+    ]
+
+
 def _sanctification_effect(text):
     """A pick of holy, unholy or neither: the deity decides, and may not care."""
     plain = plain_text(text)
     assert "gaining the holy or unholy traits" in plain, f"Sanctification: new wording {plain!r}"
     options = [{"name": n, "effects": trait_add_effects(n)} for n in ("Holy", "Unholy")]
-    return _select_one_or_none("$.creature_type.traits", options, plain)
+    return _select("$.creature_type.traits", options, plain)
 
 
 def _attach_grant_changes(struct):
@@ -1049,8 +1176,8 @@ def _attach_grant_changes(struct):
             grants = subtype.pop("_grants", [])
             if grants:
                 subtype.setdefault("changes", []).extend(grants)
-            if granted:
-                mf["changes"].extend(copy.deepcopy(grants))
+            if granted and grants:
+                mf.setdefault("changes", []).extend(copy.deepcopy(grants))
             _attach(subtype.get("subtypes", []))
 
     _attach(struct["monster_family"].get("subtypes", []))

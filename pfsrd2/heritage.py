@@ -1,4 +1,3 @@
-import os
 import re
 
 from bs4 import BeautifulSoup, Comment
@@ -10,6 +9,7 @@ from universal.action_block import (
     extract_called_actions,
     take_called_ability,
 )
+from universal.files import sibling_page
 from universal.supersede import parse_and_write
 from universal.universal import (
     edition_pass,
@@ -288,9 +288,7 @@ def _heritage_of(filename, aonid):
 def _parse_ancestry_page(filename, aonid):
     copies, pfs_found = [], []
     details = parse_universal(
-        os.path.join(
-            os.path.dirname(filename), "..", "Ancestries", f"Ancestries.aspx.ID_{aonid}.html"
-        ),
+        sibling_page(filename, "Ancestries", aonid),
         max_title=3,
         cssclass="main",
         pre_filters=[

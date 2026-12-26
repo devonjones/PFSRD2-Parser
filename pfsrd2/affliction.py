@@ -116,6 +116,22 @@ def parse_affliction(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
+    struct = affliction_struct(filename, options.subtype)
+    if not options.skip_schema:
+        struct["schema_version"] = 1.0
+        validate_against_schema(struct, "affliction.schema.json")
+    if not options.dryrun:
+        output = options.output
+        for source in struct["sources"]:
+            name = char_replace(source["name"])
+            jsondir = makedirs(output, struct["game-obj"], name)
+            write_affliction(jsondir, struct, name)
+    elif options.stdout:
+        print(json.dumps(struct, indent=2, sort_keys=True))
+
+
+def affliction_struct(filename, subtype):
+    """The page's finished affliction, for its own file or for a monster family."""
     pfs_found = []
     details = parse_universal(
         filename,
@@ -132,7 +148,7 @@ def parse_affliction(filename, options):
     # keeping [0] of a list silently drops the rest.
     alternate_link = handle_alternate_link(details)
 
-    struct = restructure_affliction_pass(details, options.subtype)
+    struct = restructure_affliction_pass(details, subtype)
     if alternate_link:
         struct["alternate_link"] = alternate_link
 
@@ -140,7 +156,7 @@ def parse_affliction(filename, options):
 
     affliction_extract_pass(struct)
     source_pass(struct, find_affliction)
-    aon_pass(struct, basename)
+    aon_pass(struct, os.path.basename(filename))
     restructure_pass(struct, "affliction", find_affliction)
     struct["edition"] = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
     source_edition_override_pass(struct)
@@ -153,17 +169,7 @@ def parse_affliction(filename, options):
     strip_block_tags(struct, extra_tags=["h2", "h3", "u"])
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
-    if not options.skip_schema:
-        struct["schema_version"] = 1.0
-        validate_against_schema(struct, "affliction.schema.json")
-    if not options.dryrun:
-        output = options.output
-        for source in struct["sources"]:
-            name = char_replace(source["name"])
-            jsondir = makedirs(output, struct["game-obj"], name)
-            write_affliction(jsondir, struct, name)
-    elif options.stdout:
-        print(json.dumps(struct, indent=2, sort_keys=True))
+    return struct
 
 
 def find_affliction(struct):

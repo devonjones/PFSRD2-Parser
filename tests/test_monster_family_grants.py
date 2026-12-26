@@ -14,8 +14,9 @@ import pytest
 
 from pfsrd2 import ability_enrichment, monster_family
 from pfsrd2.monster_family import (
-    _OPTIONAL_PICKS,
+    _SECTION_PICKS,
     _attach_grant_changes,
+    _borne_curse_pass,
     _check_listed_sections,
     _consolidate_creation_changes,
     _drop_pick_colons,
@@ -24,7 +25,7 @@ from pfsrd2.monster_family import (
     _grant_skip_reason,
     _inline_grants_pass,
     _lift_stat_line_grants,
-    _optional_picks_pass,
+    _section_picks_pass,
 )
 
 
@@ -73,13 +74,15 @@ def test_list_resistances_carry_value_and_modifier():
     "label, text",
     [
         ("Resistances", "The vampire resists all physical damage except magical silver."),
-        ("Resistances", "resistance 2 to physical, increasing to 5 at 5th level"),
-        ("Weaknesses", "weakness 2 to area damage, increasing to 5 at 5th level"),
+        (
+            "Resistances",
+            "all damage 5 (except force). This resistance increases to 10 at 9th level",
+        ),
         ("Immunities", "bleed, poison, plus one energy type (same type as its weapon)"),
         ("Immunities", "All worms that walk have immunity to disease and poison."),
     ],
 )
-def test_prose_and_level_scaling_lines_stay_text_only(label, text):
+def test_prose_lines_stay_text_only(label, text):
     change = _grant_change(_ability(label, text))
     assert "effects" not in change
     assert change["text"] == f"<b>{label}</b> {text}"
@@ -384,12 +387,15 @@ def test_a_listed_section_is_granted_in_a_family_with_no_other_changes():
     assert grant["text"] == "Harrowkin Abilities"
 
 
-_PICKS = sorted(_OPTIONAL_PICKS)
+_PICKS = sorted(_SECTION_PICKS)
 
 
 def _pick_family(monkeypatch, family, name, abilities=None, text=None):
     monkeypatch.setattr(monster_family, "ability_target", lambda a: f"$.{a['name']}")
-    sentence, offered = _OPTIONAL_PICKS[(family, name)]
+    pick = _SECTION_PICKS[(family, name)]
+    # a page with the family's other pick would need that section too
+    monkeypatch.setattr(monster_family, "_SECTION_PICKS", {(family, name): pick})
+    _, sentence, offered = pick
     abilities = abilities or [_ability(n, f"About {n}.") for n in offered]
     section = {**_section(name, abilities), "text": text or f"Intro. {sentence} <b>X</b>"}
     members = _section("Members", [_ability("Lurk", "...")])
@@ -403,16 +409,16 @@ def _run_picks(struct):
     _lift_stat_line_grants(struct)
     _consolidate_creation_changes(struct)
     _attach_grant_changes(struct)
-    _optional_picks_pass(struct)
+    _section_picks_pass(struct)
     return struct["monster_family"]
 
 
 @pytest.mark.parametrize("family, name", _PICKS)
-def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family, name):
+def test_a_pick_offers_the_sections_abilities(monkeypatch, family, name):
     struct = _pick_family(monkeypatch, family, name)
     mf = _run_picks(struct)
     (change,) = mf["changes"]
-    sentence, offered = _OPTIONAL_PICKS[(family, name)]
+    bounds, sentence, offered = _SECTION_PICKS[(family, name)]
     assert change["text"] == sentence
     assert change["change_category"] == "abilities"
     assert "abilities" not in change
@@ -421,7 +427,7 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert select["target"] == "$.defense.automatic_abilities"
     selection = select["selection"]
     assert selection["description"] == sentence
-    assert (selection["min"], selection["max"]) == (0, 1)
+    assert (selection["min"], selection["max"]) == bounds
     assert "default" not in str(selection)
     assert [o["name"] for o in selection["options"]] == list(offered)
     in_section = struct["sections"][0]["sections"][-1]["abilities"]
@@ -429,6 +435,17 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert [e["item"] for e in effects] == in_section
     assert {e["operation"] for e in effects} == {"add_items"}
     assert [e["target"] for e in effects] == [f"$.{n}" for n in offered]
+
+
+def test_a_picks_stat_lines_are_every_members(monkeypatch):
+    picked = ("Swarm Strider", "Swarm Strider Abilities")
+    *_, offered = _SECTION_PICKS[picked]
+    abilities = [_ability("Immunities", "precision"), *(_ability(n, "...") for n in offered)]
+    mf = _run_picks(_pick_family(monkeypatch, *picked, abilities=abilities))
+    immunity, pick = mf["changes"]
+    assert [e["item"]["name"] for e in immunity["effects"]] == ["precision"]
+    assert [e["operation"] for e in pick["effects"]] == ["select"]
+    assert mf["subtypes"][-1]["changes"] == mf["changes"]
 
 
 @pytest.mark.parametrize("family, name", _PICKS)
@@ -440,6 +457,34 @@ def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family
     assert '"source"' in json.dumps(members)
 
 
+def test_a_protection_that_grows_gets_one_value_for_each_level_span():
+    line = "weakness 2 to area damage and splash damage, increasing to 5 at 5th level, and 10 at 10th level."
+    effects = _grant_change(_ability("Weaknesses", line))["effects"]
+    assert {(e["operation"], e["target"]) for e in effects} == {
+        ("add_item", "$.defense.hitpoints[*].weaknesses")
+    }
+    assert {e["item"]["subtype"] for e in effects} == {"weakness"}
+    level = "$.creature_type.level"
+    spans = [(f"{level} <= 4", 2), (f"{level} >= 5 && {level} <= 9", 5), (f"{level} >= 10", 10)]
+    assert [(e["item"]["name"], e["conditional"], e["item"]["value"]) for e in effects] == [
+        (name, *span) for name in ("area damage", "splash damage") for span in spans
+    ]
+
+
+@pytest.mark.parametrize(
+    "line, error",
+    [
+        ("resistance 2 to poison, rising to 5 at 5th level", "new wording"),
+        ("resistance 2 to poison, increasing to 5 at 5th level or by 10", "new wording"),
+        ("weakness 2 to poison, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 4th level", "out of order"),
+    ],
+)
+def test_a_growing_protection_it_cannot_read_fails_loudly(line, error):
+    with pytest.raises(AssertionError, match=error):
+        _grant_change(_ability("Resistances", line))
+
+
 def test_a_pick_is_not_reported_as_a_section_that_grants_nothing(monkeypatch, capsys):
     struct = _pick_family(monkeypatch, "Blackfrost Dead", "Blackfrost Dead Abilities")
     struct["sections"].append({"name": "Creating One", "text": "", "changes": [{"text": "x"}]})
@@ -449,7 +494,7 @@ def test_a_pick_is_not_reported_as_a_section_that_grants_nothing(monkeypatch, ca
 
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_pick_whose_page_changed_fails_loudly(monkeypatch, family, name):
-    _, offered = _OPTIONAL_PICKS[(family, name)]
+    *_, offered = _SECTION_PICKS[(family, name)]
     fewer = [_ability(n, "...") for n in offered[:-1]]
     with pytest.raises(AssertionError, match="offers"):
         _run_picks(_pick_family(monkeypatch, family, name, abilities=fewer))
@@ -706,3 +751,67 @@ def test_a_section_source_must_add_items():
     struct["monster_family"]["changes"][1]["effects"][1]["operation"] = "remove"
     with pytest.raises(AssertionError, match="Ghost: remove from"):
         _inline_grants_pass(struct)
+
+
+_BEARS = "All blackfrost dead bear the curse of blackfrost and have some way to inflict it, usually using one of their existing Strikes."
+
+
+def _curse(**changed):
+    stage = {"name": "Stage 1", "effect": "4d6 cold damage", "duration": "1 minute"}
+    fields = ("type", "subtype", "affliction_type", "level", "sources", "description", "traits")
+    return {
+        **dict.fromkeys(fields, "x"),
+        "name": "Blackfrost",
+        "saving_throw": {"dc": 27},
+        "stages": [{**stage, "links": ["stage link"]}],
+        "links": ["link"],
+        **changed,
+    }
+
+
+def _bearers(monkeypatch, curse, aonid=664, name="Blackfrost Dead", text=_BEARS):
+    pages = []
+    monkeypatch.setattr(
+        monster_family, "affliction_struct", lambda *a: pages.append(a) or {"affliction": curse}
+    )
+    section = {**_section("Blackfrost Dead Abilities", []), "text": text}
+    struct = {**_family(section), "aonid": aonid}
+    subtypes = [{"name": section["name"]}]
+    struct["monster_family"].update(name=name, changes=[], subtypes=subtypes)
+    _borne_curse_pass(struct, "web/MonsterFamilies/MonsterFamilies.aspx.ID_664.html")
+    return struct["monster_family"], pages
+
+
+@pytest.mark.parametrize("aonid, page", [(664, 96), (333, 51)])
+def test_a_borne_curse_is_granted_from_its_own_page(monkeypatch, aonid, page):
+    mf, pages = _bearers(monkeypatch, _curse(), aonid)
+    assert pages == [(f"web/MonsterFamilies/../Curses/Curses.aspx.ID_{page}.html", "curse")]
+    (change,) = mf["changes"]
+    assert mf["subtypes"][0]["changes"] == [change]
+    assert change["text"] == _BEARS
+    (effect,) = change["effects"]
+    assert (effect["operation"], effect["target"]) == ("add_items", "$.offense.offensive_actions")
+    item = effect["item"]
+    assert (item["name"], item["ability_type"]) == ("Blackfrost", "affliction")
+    assert item["saving_throw"] == [{"dc": 27}]
+    assert [s["text"] for s in item["stages"]] == ["4d6 cold damage (1 minute)"]
+    assert item["links"] == ["link", "stage link"]
+
+
+@pytest.mark.parametrize(
+    "curse, family, error",
+    [
+        ({"name": "Whitefrost"}, {}, "Curses 96 is 'Whitefrost'"),
+        ({"onset": "1 day"}, {}, "onset"),
+        ({}, {"aonid": 665}, "does not expect Blackfrost Dead to be family 665"),
+        ({}, {"name": "Ghost"}, "does not expect Ghost to be family 664"),
+    ],
+)
+def test_a_borne_curse_whose_page_changed_fails_loudly(monkeypatch, curse, family, error):
+    with pytest.raises(AssertionError, match=error):
+        _bearers(monkeypatch, _curse(**curse), **family)
+
+
+def test_a_family_that_no_longer_says_it_bears_the_curse_fails_loudly(monkeypatch):
+    with pytest.raises(ValueError):
+        _bearers(monkeypatch, _curse(), text="Some bear a curse.")

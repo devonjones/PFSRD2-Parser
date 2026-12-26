@@ -12,11 +12,13 @@ import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
 
 from pfsrd2 import ability_enrichment, monster_family
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.monster_family import parse_monster_family
+from pfsrd2.schema import get_schema
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 
@@ -108,10 +110,10 @@ def _abilities_by_section(sections):
 @pytest.mark.parametrize(
     "aonid, granted, picked",
     [
-        (624, "Swarm Strider Abilities", "Swarms of Different Forms"),
-        (664, None, "Blackfrost Dead Abilities"),
-        (333, None, "Blackfrost Dead Abilities"),
-        (339, "Harrowkin Abilities", None),
+        (624, [], ["Swarm Strider Abilities", "Swarms of Different Forms"]),
+        (664, ["Blackfrost"], ["Blackfrost Dead Abilities"]),
+        (333, ["Blackfrost"], ["Blackfrost Dead Abilities"]),
+        (339, "Harrowkin Abilities", []),
     ],
 )
 def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_path, monkeypatch):
@@ -121,7 +123,11 @@ def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_p
     assert not [e for e in effects if "source" in e]
     assert not [c for c in changes if "abilities" in c]
     by_section = dict(_abilities_by_section(struct["sections"]))
-    assert [e["item"] for e in effects if _adds_inline(e)] == by_section.get(granted, [])
+    outright = [e["item"] for e in effects if _adds_inline(e)]
+    if isinstance(granted, str):
+        assert outright == by_section[granted]
+    else:
+        assert [a["name"] for a in outright] == granted
     inline = [
         e["item"]
         for s in effects
@@ -131,8 +137,37 @@ def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_p
         if _adds_inline(e)
     ]
     # after every pass, the option's ability is still the section's
-    assert inline == by_section.get(picked, [])
+    assert inline == [a for section in picked for a in by_section[section]]
+    names = [a["name"] for a in outright + inline]
+    assert len(set(names)) == len(names)
     assert not [a["name"] for a in inline if a["name"].endswith(":")]
+
+
+@needs_site
+@pytest.mark.parametrize("aonid, cure", [(664, "cleanse affliction"), (333, "remove curse")])
+def test_blackfrost_dead_bear_the_curse_of_their_own_book(aonid, cure, tmp_path, monkeypatch):
+    changes = _family_page(aonid, tmp_path, monkeypatch)["monster_family"]["changes"]
+    effects = [e for c in changes for e in c.get("effects", [])]
+    (curse,) = [e["item"] for e in effects if _adds_inline(e)]
+    assert f"*{cure}*" in curse["text"]
+    assert [s["text"] for s in curse["stages"]] == [
+        "4d6 cold damage (1 minute)",
+        "weakness to cold 5 and drained 1 (1 day)",
+        "weakness to cold 10 and drained 2 (1 day)",
+    ]
+    definitions = get_schema("monster_family.schema.json")["definitions"]
+    jsonschema.validate(curse, {"$ref": "#/definitions/ability", "definitions": definitions})
+
+
+@needs_site
+def test_swarm_strider_protections_fit_the_printed_striders(tmp_path, monkeypatch):
+    changes = _family_page(624, tmp_path, monkeypatch)["monster_family"]["changes"]
+    effects = [e for c in changes for e in c.get("effects", []) if "conditional" in e]
+    names = ["physical", "poison", "area damage", "splash damage"]
+    # Worm Prophet is level 12, Thousand Thieves 16 (Monster Core 2)
+    for span, value in ((">= 10 && $.creature_type.level <= 14", 10), (">= 15 && ", 15)):
+        at = [e["item"] for e in effects if span in e["conditional"]]
+        assert [(i["name"], i["value"]) for i in at] == [(n, value) for n in names]
 
 
 @needs_site
