@@ -181,3 +181,63 @@ def test_a_witchs_tradition_is_only_the_one_in_the_heading():
     stated = parse_spell_block("Occult Witch Hexes", text)
     assert (stated["spell_tradition"], stated["spell_type"]) == ("Occult", "Witch Hexes")
     assert parse_spell_block("Wizard School Spells", text)["spell_tradition"] == "Arcane"
+
+
+def _spells_by_rank(block):
+    return [(x["level_text"], [s["name"] for s in x["spells"]]) for x in block["spell_list"]]
+
+
+def test_a_comma_before_a_bold_rank_starts_a_new_list():
+    # Monster Core 2 120 prints it so: Young Coral Dragon (MonsterFamilies 583)
+    text = (
+        "DC 26, attack +18; <b>\n4th</b> <i>hydraulic torrent</i>, <i>vapor form</i>, "
+        "<b>\n3rd</b> <i>aqueous orb</i>, <i>slow</i>; <b>2nd</b> <i>mist</i>"
+    )
+    assert _spells_by_rank(parse_spell_block("Primal Prepared Spells", text)) == [
+        ("4th", ["hydraulic torrent", "vapor form"]),
+        ("3rd", ["aqueous orb", "slow"]),
+        ("2nd", ["mist"]),
+    ]
+
+
+def test_a_comma_between_the_attack_and_the_first_rank():
+    # Draconic Codex 121: Young Crystal Dragon (MonsterFamilies 638)
+    text = "DC 25, attack +17, <b>4th</b> <i>mountain resilience</i>, <i>shatter</i>; <b>3rd</b> x"
+    block = parse_spell_block("Primal Prepared Spells", text)
+    assert block["spell_attack"] == 17
+    assert "notes" not in block
+    assert _spells_by_rank(block) == [("4th", ["mountain resilience", "shatter"]), ("3rd", ["x"])]
+
+
+def test_a_dc_bolded_with_the_heading_is_the_saving_throw():
+    # Young Cinder Dragon (MonsterFamilies 582)
+    text = " 29, attack +21; <b>4th</b> <i>fire shield</i>"
+    block = parse_spell_block("Primal Prepared Spells DC", text)
+    assert block["name"] == "Primal Prepared Spells"
+    assert block["saving_throw"]["dc"] == 29
+    assert "notes" not in block
+
+
+def test_a_dash_after_the_heading_is_not_part_of_a_spell():
+    # Risen Runelord (MonsterFamilies 668): "Envy Spells—6th dispelling globe"
+    text = "— <b>6th</b> <i>dispelling globe</i>, <i>repulsion</i>"
+    block = parse_spell_block("Envy Spells", text)
+    assert _spells_by_rank(block) == [("6th", ["dispelling globe", "repulsion"])]
+
+
+@pytest.mark.parametrize("name", ["prying eye; 4th dimension door", "3rd slow", "— dominate"])
+def test_a_rank_or_a_dash_in_a_spells_name_fails(name):
+    with pytest.raises(AssertionError, match="A rank ran into a spell's name"):
+        _parse_spell(f"<i>{name}</i>")
+
+
+@pytest.mark.parametrize("note", ["29", "8th", "4th mountain resilience"])
+def test_a_note_that_is_a_number_or_a_rank_fails(note):
+    with pytest.raises(AssertionError, match="Not a note"):
+        parse_spell_block("Rituals", f"DC 37, {note}; <b>5th</b> <i>resurrect</i>")
+
+
+def test_a_variant_rank_in_parens_is_a_note():
+    # Bosun (MonsterFamilies 196)
+    block = parse_spell_block("Primal Prepared Spells", "DC 24; <b>(2nd, 1st for bosun)</b> mist")
+    assert block["notes"] == ["(2nd, 1st for bosun)"]

@@ -40,7 +40,7 @@ WAND_EXCLUDED_SPELL_TYPES = ("cantrip", "focus", "ritual")
 # A bullet line naming a rank and the spells at it:
 #   "* **Cantrip** *light*"      "* 1st fear, phantom pain"
 _BULLET = re.compile(
-    r"^\*\s*(?:\*\*)?(Cantrip|\d+)(?:st|nd|rd|th)?(?:\*\*)?\s+(.+?)\s*$",
+    r"^\*\s*(?:\*\*)?(Cantrip|\d+)(?:s|st|nd|rd|th)?(?:\*\*)?\s+(.+?)\s*$",
     re.I | re.M,
 )
 

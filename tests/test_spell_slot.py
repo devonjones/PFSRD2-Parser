@@ -61,6 +61,12 @@ class TestParseSpellEntries:
         assert [e["rank"] for e in entries] == ["cantrip", 1]
         assert [s["name"] for s in entries[1]["spells"]] == ["fear", "phantom pain"]
 
+    def test_plural_cantrips(self):
+        # Staff of Sieges (Equipment 672)
+        entries = parse_spell_entries("* **Cantrips** *shield*, *telekinetic projectile*")
+        assert entries[0]["rank"] == "cantrip"
+        assert [s["name"] for s in entries[0]["spells"]] == ["shield", "telekinetic projectile"]
+
     def test_prose_preamble_is_ignored(self):
         text = "You expend a number of charges.\n* **Cantrip** *light*\n* **2nd** *everlight*"
         assert [e["rank"] for e in parse_spell_entries(text, LINKS)] == ["cantrip", 2]

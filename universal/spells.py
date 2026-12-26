@@ -36,6 +36,13 @@ _HEADING_IN_NAME = re.compile(rf"{_HEADING_WORDS}|Focus Points?\b|\bDC\b|\battac
 # A spell's parens may hold "1 Focus Point" or "DC 25"
 _HEADING_IN_NOTE = re.compile(_HEADING_WORDS)
 
+_RANK = r"\d+(?:st|nd|rd|th)\b"
+_RANK_IN_NAME = re.compile(rf"{_RANK}|^\s*[—–-]")
+# "29" lost its "DC"; "4th mountain resilience" is a spell list
+_UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
+# A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
+_COMMA_BEFORE_RANK = re.compile(rf",(?=\s*<b>\s*{_RANK})")
+
 # One item of a spell's parens that ends in a number: "Player Core 2 255", "DC 25"
 _NUMBERED_ITEM = re.compile(r"(?:^|[;,])([^;,]*) \d+\s*(?=[;,]|$)")
 
@@ -82,10 +89,14 @@ def parse_spell_block(name, text, action_type=None, traits=None):
     if traits:
         section["traits"] = traits
 
-    # Strip trailing "DC" from name (some family HTML bakes it in)
+    # Some family HTML bolds the "DC" with the name: "<b>Spells DC</b> 29"
     if name.endswith(" DC"):
         name = name[:-3]
         section["name"] = name
+        text = f"DC {text.strip()}"
+    # "Envy Spells—6th": the dash only sets the name off from the first rank
+    text = re.sub(r"^\s*—", "", text)
+    text = _COMMA_BEFORE_RANK.sub(";", text)
 
     # Parse tradition and spell type from name
     name_parts = name.split(" ")
@@ -195,6 +206,8 @@ def parse_spell_block(name, text, action_type=None, traits=None):
             spell_lists.append(_parse_spell_list(section, p_stripped))
             _carry_constant(spell_lists)
     section["spell_list"] = spell_lists
+    for note in section.get("notes", []):
+        assert not _UNREAD_NOTE.search(note), f"Not a note: {note!r} in {name}"
 
     return section
 
@@ -416,6 +429,7 @@ def _parse_spell(html):
     # a "|" is table markup the corpus extraction made of a spell list
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
+    assert not _RANK_IN_NAME.search(name), f"A rank ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
     return spell
