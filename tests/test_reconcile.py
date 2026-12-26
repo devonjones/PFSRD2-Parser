@@ -2211,6 +2211,7 @@ _OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
         (_printings_with("PZO9\theavy_is_the_crwn\tAoN lists no errata\n"), "PZO9 'heavy_is"),
         (_printings_with("PZO9\t\tAoN lists no errata\n"), "PZO9 ''"),
         (_layer_edit(0, lambda r: r.update(aonid=["1"])), "aonid is not a number"),
+        (_layer_edit(0, lambda r: r.update(aonid="1")), "aonid is not a number"),
         (_write(lambda b, a: b[1] / "monsters/one/nameless.json", "{}"), "not a record"),
         (_layer_edit(1, lambda r: r.update({"game-id": ["g"]})), "game-id is not a name"),
         (_layer_edit(1, lambda r: r.update(corpus="PZO12015")), "no corpus.book"),
@@ -2280,6 +2281,37 @@ def test_a_report_path_that_is_a_directory_exits_2(bin_layers, tmp_path, monkeyp
     (tmp_path / "r.json").mkdir()
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
     assert "r.json: not writable" in capsys.readouterr().out and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "flag, value, says",
+    [
+        ("--report", "nodir/../r.json", "not writable"),
+        ("--report", "newdir/", "not writable"),
+        ("--book-reports", "", "empty"),
+        ("--book-reports", "dangling", "not writable"),
+        ("--report", "out", "inside OUT_DIR"),
+        ("--book-reports", "out/books", "inside OUT_DIR"),
+    ],
+)
+def test_an_output_path_is_checked_as_given(
+    bin_layers, tmp_path, monkeypatch, capsys, flag, value, says
+):
+    before, after = bin_layers
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "dangling").symlink_to(tmp_path / "gone")
+    after[after.index(flag) + 1] = value
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
+    assert says in capsys.readouterr().out and not (tmp_path / "out").exists()
+
+
+def test_relative_output_paths_with_missing_parents_pass(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    monkeypatch.chdir(tmp_path)
+    after[after.index("--report") + 1] = "r.json"
+    after[after.index("--book-reports") + 1] = "a/b/books"
+    assert _bin(monkeypatch, *before, "x/out", *after) == 0
+    assert (tmp_path / "r.json").is_file() and (tmp_path / "a/b/books").is_dir()
 
 
 def test_a_report_to_dev_null_passes(bin_layers, tmp_path, monkeypatch):

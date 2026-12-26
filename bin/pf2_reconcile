@@ -45,12 +45,15 @@ def _inputs(args):
 
 
 def _writable(path, is_dir):
-    """path, or else the directory it would be made in, can be written."""
-    at = os.path.abspath(path)
+    """path, or else the directory it would be made in, can be written.
+    The path is checked as given: open and makedirs don't normalise it."""
+    if not path:
+        raise BadInput("an output path is empty")
+    at = path
     if not os.path.lexists(at):  # a directory's missing parents are made too
-        at = os.path.dirname(at)
+        at = os.path.dirname(at) or "."
         while is_dir and not os.path.lexists(at):
-            at = os.path.dirname(at)
+            at = os.path.dirname(at) or "."
         is_dir = True
     kind = os.path.isdir(at) == is_dir  # a report may be a device, such as /dev/null
     if not (kind and os.access(at, os.W_OK | (os.X_OK if is_dir else 0))):
@@ -64,6 +67,10 @@ def _outputs(args):
     _writable(args.report, False)
     for path in (args.book_reports, args.out):
         _writable(path, True)
+    out = os.path.realpath(args.out)
+    for path in (args.report, args.book_reports):  # neither may be published
+        if os.path.commonpath([out, os.path.realpath(path)]) == out:
+            raise BadInput(f"{path}: inside OUT_DIR")
 
 
 def main():
