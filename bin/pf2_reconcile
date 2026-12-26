@@ -2,16 +2,17 @@
 """Reconcile the AoN and corpus source layers into one tree.
 
 usage: pf2_reconcile AON_DIR CORPUS_DIR OUT_DIR --printings TSV --report JSON
+                     --book-reports DIR [--web DIR] [--ledger JSON]
 Pairs records by game-id (through AON_DIR/game_id_aliases.json) and writes
 each pair, at the reconciled schema version, and each one-sided record,
-unchanged, under OUT_DIR. The report holds every difference row, the problems
-(stale, unused or contradicting rulings; a pair that can't be reconciled) and
-the AoN links not carried over. A record written twice, a corpus record in
-two files, two corpus records for one game-id, AoN copies that differ and a
-corpus book missing from the TSV are problems too. Exits 1 if there are
-problems.
-Book-level failure handling is pfsrd2-l6kg.1's next PR (the superrepo's
-docs/source-layers.md).
+unchanged, under OUT_DIR. A book that fails a check (the superrepo's
+docs/source-layers.md, "Failure handling") is withheld: its records are left
+out of OUT_DIR, and each withheld path is printed. Every reconciled book's
+report and record set go to DIR/<book>/ for review. --web is pfsrd2-web's
+2e.aonprd.com directory, read for books with not_on_aon entries.
+Exits 0 if every book passed, 1 if any failed, 2 on a bad input or an
+output path it can't write (then nothing is written), 3 if a write failed
+(OUT_DIR may then be incomplete: don't publish it).
 """
 
 import argparse
@@ -20,9 +21,58 @@ import json
 import os
 import sys
 
-from pfsrd2.reconcile import reconcile_layers
+from pfsrd2.reconcile import plan_layers, write_layers
+from pfsrd2.reconcile_books import BadInput, check_checked_in, check_checkout, check_printings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _json(path):
+    try:
+        with open(path) as fp:
+            return json.load(fp)
+    except ValueError as exc:
+        raise BadInput(f"{path}: {exc}") from exc
+
+
+def _inputs(args):
+    for repo in (args.aon, args.corpus):
+        check_checkout(repo)
+    check_checked_in(args.corpus)
+    with open(args.printings, newline="") as fp:
+        printings = check_printings(list(csv.DictReader(fp, delimiter="\t")))
+    return printings, _json(args.ledger), _json(os.path.join(args.aon, "game_id_aliases.json"))
+
+
+def _writable(path, is_dir):
+    """path, or else the directory it would be made in, can be written.
+    The path is checked as given: open and makedirs don't normalise it."""
+    if not path:
+        raise BadInput("an output path is empty")
+    at = path
+    if not os.path.lexists(at):  # a directory's missing parents are made too
+        at = os.path.dirname(at) or "."
+        while is_dir and not os.path.lexists(at):
+            at = os.path.dirname(at) or "."
+        is_dir = True
+    kind = os.path.isdir(at) == is_dir  # a report may be a device, such as /dev/null
+    if not (kind and os.access(at, os.W_OK | (os.X_OK if is_dir else 0))):
+        raise BadInput(f"{path}: not writable")
+
+
+def _outputs(args):
+    """Check the output paths can be written, creating none of them."""
+    if os.path.exists(args.out) and not (os.path.isdir(args.out) and not os.listdir(args.out)):
+        raise BadInput(f"{args.out}: not an empty directory")
+    _writable(args.report, False)
+    for path in (args.book_reports, args.out):
+        _writable(path, True)
+    if os.path.realpath(args.report) == os.path.realpath(args.book_reports):
+        raise BadInput(f"{args.report}: also --book-reports")
+    out = os.path.realpath(args.out)
+    for path in (args.report, args.book_reports):  # neither may be published
+        if os.path.commonpath([out, os.path.realpath(path)]) == out:
+            raise BadInput(f"{path}: inside OUT_DIR")
 
 
 def main():
@@ -32,34 +82,50 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--printings", required=True, help="the corpus printings.tsv")
     parser.add_argument("--report", required=True)
+    parser.add_argument("--book-reports", required=True, help="scratch: each book's files")
+    parser.add_argument("--web", help="pfsrd2-web's 2e.aonprd.com directory")
     parser.add_argument(
         "--ledger", default=os.path.join(HERE, "..", "overrides", "corpus_divergences.json")
     )
     args = parser.parse_args()
-    if os.path.exists(args.out) and os.listdir(args.out):
-        parser.error(f"{args.out} is not empty")
-    with open(args.printings, newline="") as fp:
-        errata = {
-            row["code"]: row["pdf_vs_aon_errata"] for row in csv.DictReader(fp, delimiter="\t")
-        }
-    with open(args.ledger) as fp:
-        ledger = json.load(fp)
-    with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
-        aliases = json.load(fp)
-    report = reconcile_layers(
-        args.aon, args.corpus, args.out, errata=errata, ledger=ledger, aliases=aliases
-    )
-    with open(args.report, "w") as fp:
-        json.dump(report, fp, indent=1, ensure_ascii=False)
-        fp.write("\n")
-    for what, why in report["problems"]:
-        print(f"PROBLEM\t{what}\t{why}")
+    try:
+        printings, ledger, aliases = _inputs(args)
+        run = plan_layers(
+            args.aon,
+            args.corpus,
+            printings=printings,
+            ledger=ledger,
+            aliases=aliases,
+            web_dir=args.web,
+        )
+        _outputs(args)
+    except (BadInput, ValueError, OSError, csv.Error) as exc:
+        print(f"BAD INPUT\t{exc}")
+        return 2
+    try:
+        for path in (args.book_reports, args.out):
+            os.makedirs(path, exist_ok=True)
+        report = write_layers(run, args.out, args.book_reports)
+        with open(args.report, "w") as fp:
+            json.dump(report, fp, indent=1, ensure_ascii=False)
+            fp.write("\n")
+    except (OSError, ValueError) as exc:  # ValueError: a name the encoder or filesystem refuses
+        print(f"WRITE FAILED\t{exc}")
+        return 3
+    for book, whys in report["failed"].items():
+        for why in whys:
+            print(f"FAILED\t{book}\t{why}")
+    for rel in report["withheld"]:
+        print(f"WITHHELD\t{rel}")
+    for aon_rel, corpus_rel in report["renamed"]:
+        print(f"RENAMED\t{aon_rel}\t{corpus_rel}")
     print(
-        f"{len(report['rows'])} rows, {len(report['problems'])} problems,"
+        f"{len(report['rows'])} rows, {len(report['failed'])} failed books,"
+        f" {len(report['withheld'])} withheld,"
         f" {len(report['links_not_carried'])} AoN links not carried over",
         file=sys.stderr,
     )
-    return 1 if report["problems"] else 0
+    return 1 if report["failed"] else 0
 
 
 if __name__ == "__main__":
