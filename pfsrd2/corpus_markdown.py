@@ -327,8 +327,9 @@ _PAGE_CITES = [
 ]
 
 
-# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020)
-_SPELLS_LABEL = r"[\w'’ ]*(?:Spells|Focus Spell|Rituals)"
+# "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020),
+# "Occult Spells Known" (PZO2103), "Witch Hexes" (PZO16Q023)
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells(?: Known)?|Focus Spell|Rituals|Hexes)"
 
 _RANK = r"\d+(?:st|nd|rd|th)"
 _SPELL_COUNT = r"\d+ (?:slots?|Focus Points?)"
@@ -336,6 +337,14 @@ _SPELL_COUNT = r"\d+ (?:slots?|Focus Points?)"
 # A book and page inside a spell's parens: "*Player Core 2* 256", once with the
 # page in the italics and once with none.
 _BOOK_CITE = r"(?:\*[A-Z][\w’' ]*\* \d+|\*[A-Z][\w’' ]* \d+\*|Core Rulebook \d+)"
+
+
+def _count_on_first_spell(m):
+    rank, count, name, tail, note = m.groups()
+    note = f"; {note}" if note else ""
+    # italics that hold several spells close after the first and open again
+    return f"{rank} *{name}* ({count}{note})" + (", *" if tail == ", " else "")
+
 
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
@@ -351,8 +360,7 @@ _SPELL_FORMS = [
     (
         "spell-count-first",
         rf"(\*\*(?:{_RANK}|\({_RANK}\))\*\*) \(({_SPELL_COUNT})\) \*([^*,]+)(\*(?: \(([^)]*)\))?|, )",
-        lambda m: f"{m[1]} *{m[3]}* ({m[2]}{'; ' + m[5] if m[5] else ''})"
-        + (", *" if m[4] == ", " else ""),
+        _count_on_first_spell,
     ),
     # "*truespeech*, **(2nd)** *speak with animals*" (Morrigna, PZO12003): a comma
     # printed for the semicolon between ranks

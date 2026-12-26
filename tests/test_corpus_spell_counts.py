@@ -1,6 +1,7 @@
 """A corpus spell line keeps its spells' names, counts and ranks (xr8j, c6fo)."""
 
 import collections
+import re
 
 import pytest
 
@@ -10,12 +11,11 @@ from universal.spells import _parse_spell, parse_spell_block
 _HEAD = "**Occult Spontaneous Spells** DC 22, attack +14; "
 
 
-def _lists(line, label="Occult Spontaneous Spells"):
+def _lists(line):
     """[(level, constant, cantrips, [(name, count_text)])] of a printed spell line."""
     body = _inline(_printed_to_aon(line, collections.Counter()))
-    prefix = f"<b>{label}</b>"
-    assert body.startswith(prefix)
-    section = parse_spell_block(label, body[len(prefix) :].strip())
+    label, body = re.fullmatch(r"<b>(.*?)</b>(.*)", body).groups()
+    section = parse_spell_block(label, body.strip())
     return [
         (
             spells["level"],
@@ -89,8 +89,20 @@ def test_a_comma_printed_before_a_rank_ends_the_list(printed, expected):
     ]
 
 
+def test_a_constant_rank_printed_without_bold():
+    assert _lists(f"{_HEAD}**5th** *fear*; Constant (6th) *true seeing*")[1:] == [
+        (6, True, False, [("true seeing", None)])
+    ]
+
+
+@pytest.mark.parametrize("note", ["(self only; 2nd for its rider)", "(**Constant** (6th) only)"])
+def test_a_rank_with_no_spell_after_it_stays_text(note):
+    line = f"{_HEAD}**3rd** *fear* {note}, *slow*"
+    assert _printed_to_aon(line, collections.Counter()) == line
+
+
 def test_ranks_printed_without_bold():
-    # PZOPFS0106 line 770
+    # PZOPFS0106
     line = f"{_HEAD}2nd *speak with animals* (at will); 1st *bane*; Cantrips (1st) *daze*"
     assert _lists(line) == [
         (2, False, False, [("speak with animals", "at will")]),
@@ -108,6 +120,9 @@ def test_ranks_printed_without_bold():
         ("*Advanced Player’s Guide* 214", None),
         ("at will; *Player Core* 370", "at will"),
         ("×3, *Player Core 2* 243", "×3"),
+        ("*Player Core* 372, ×2", "×2"),
+        ("at will; *Player Core* 372; ×2", "at will; ×2"),
+        ("at will; *Player Core* 372, ×2", "at will, ×2"),
         ("*Lost Omens World Guide* 83; self only", "self only"),
         (
             "as *touch of obedience*, *Core Rulebook* 398, but with a range of 30 feet",
@@ -119,6 +134,21 @@ def test_ranks_printed_without_bold():
 def test_a_spells_page_cite_is_not_a_count(printed, count_text):
     line = f"{_HEAD}**3rd** *lay on hands* ({printed}), *fear*"
     assert _lists(line) == [(3, False, False, [("lay on hands", count_text), ("fear", None)])]
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Divine Innate Spells",
+        "Occult Spells Known",
+        "Divine Rituals",
+        "Champion Focus Spell",
+        "Witch Hexes",
+    ],
+)
+def test_every_kind_of_spell_line_drops_its_page_cites(label):
+    line = f"**{label}** DC 21; **2nd** *needle of vengeance* (*Player Core* 385)"
+    assert _printed_to_aon(line, collections.Counter()).endswith("**2nd** *needle of vengeance*")
 
 
 def test_a_count_and_a_page_cite_on_one_spell():
