@@ -105,6 +105,7 @@ def test_a_note_beside_a_page_cite_stays(note, expected):
         ("see Reshape Reality", None),
         ("DC 25", None),
         ("see page 40", None),
+        ("Large 2 times", None),
     ],
 )
 def test_other_notes_are_unchanged(note, count):
