@@ -559,6 +559,10 @@ _INLINE_ACTION_SKIP = {"Melee", "Ranged"}
 def _inline_action_lead(node):
     if getattr(node, "name", None) != "b" or get_text(node).strip() in _INLINE_ACTION_SKIP:
         return False
+    # An item's activation can take a varying number of actions and so print no
+    # icon (Tengu Feather Fan, Feats 2439 and 5685)
+    if re.match(r"Activate\b", get_text(node).strip()):
+        return True
     nxt = next_content_sibling(node)
     return has_name(nxt, "span") and is_action(nxt)
 
