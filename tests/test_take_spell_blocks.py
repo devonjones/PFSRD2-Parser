@@ -4,7 +4,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 import universal.spells as spells
-from pfsrd2.monster_family import _extract_section_abilities
+from pfsrd2.monster_family import _extract_section_abilities, _grant_section_change
 from pfsrd2.spell_slot import parse_spell_entries
 from universal.spells import _parse_spell, check_lists_left_text, take_spell_blocks
 
@@ -20,7 +20,7 @@ def _take(html, **kwargs):
 
 def _section(text, name="Young", aonid=None):
     section = {"name": name, "text": text, "sections": []}
-    _extract_section_abilities({"sections": [section]}, aonid)
+    _extract_section_abilities({"sections": [section], "aonid": aonid})
     return section
 
 
@@ -43,7 +43,9 @@ def test_an_ability_after_the_list_stays_in_the_text_and_is_an_ability():
 
 
 @pytest.mark.parametrize(
-    "after", ["<hr/><b>Understudy</b> It casts.", "<br/>It casts once.", "<p>It casts once.</p>"]
+    "after",
+    ["<hr/><b>Understudy</b> It casts.", "<br/>It casts once."]
+    + [f"<{tag}>It casts once.</{tag}>" for tag in ("p", "div", "ul", "table", "h2", "h3")],
 )
 def test_prose_after_the_list_stays(after):
     # The Grandmother (Monsters 1740) prints a rule and an ability after its list
@@ -58,11 +60,26 @@ def test_prose_on_the_lists_own_line_fails():
             _take(LIST + prose)
 
 
-def test_a_list_goes_on_past_a_break_before_a_rank():
-    [block], left = _take(
-        f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE};<br/><b>1st</b> {FEAR}"
-    )
+BROKEN = f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE};<br/>"
+
+
+@pytest.mark.parametrize("rank", ["1st", "(2nd)", "Cantrips (1st)", "Constant"])
+def test_a_list_goes_on_past_a_break_before_a_rank(rank):
+    [block], left = _take(f"{BROKEN}<b>{rank}</b> {FEAR}")
     assert len(block["spell_list"]) == 2 and left == ""
+
+
+@pytest.mark.parametrize(
+    "rank", ["2nd", "<strong>2nd</strong>", "<b>Cantrip (3rd)</b>", "Constant", "<p>1st</p>"]
+)
+def test_a_list_cut_short_at_a_misprinted_rank_fails(rank):
+    with pytest.raises(AssertionError, match="the list goes on"):
+        _take(f"{BROKEN}{rank} {FEAR}")
+
+
+def test_an_ability_that_opens_with_a_level_is_not_a_rank():
+    [_], left = _take(f"{LIST}<br/>1st-level creatures flee.")
+    assert left == "<br/>1st-level creatures flee."
 
 
 def test_rituals_are_their_own_block_named_as_printed():
@@ -107,9 +124,41 @@ def test_a_note_keeps_its_as(word):
     assert block["notes"] == [f"{word} young dragon"]
 
 
+def test_only_the_known_section_may_print_a_ritual_dc_with_no_ritual():
+    html = f"{LIST}; <b>Rituals</b> DC 44"
+    assert len(_section(html, "Sky Archdragon", 650)["spells"]) == 2
+    for name, aonid in (("Sky Archdragon", 229), ("Adult Sky Dragon", 650)):
+        with pytest.raises(AssertionError):
+            _section(html, name, aonid)
+    with pytest.raises(AssertionError, match="_NO_RITUAL"):
+        _section(LIST, "Sky Archdragon", 650)
+
+
 def test_prose_about_spells_is_not_a_list():
     html = "<b>Divine Spells</b> The creature can cast spells it knows."
     assert _take(html) == ([], html)
+
+
+FULL = (
+    f"<b>Divine Innate Spells</b> DC 28, spell attack varies, 2 Focus Points; "
+    f"<b>Cantrips (3rd)</b> {FIRE}; <b>Constant (1st)</b> {FEAR} (at will)"
+)
+
+
+@pytest.mark.parametrize("field", ["focus_points", "spell_attack_text"])
+def test_a_missing_header_field_fails(monkeypatch, field):
+    _fails_without(monkeypatch, FULL, lambda block: block.pop(field))
+
+
+@pytest.mark.parametrize("i, field", [(0, "cantrips"), (1, "constant")])
+def test_a_missing_list_label_fails(monkeypatch, i, field):
+    _fails_without(monkeypatch, FULL, lambda block: block["spell_list"][i].pop(field))
+
+
+def test_a_missing_spell_note_fails(monkeypatch):
+    _fails_without(
+        monkeypatch, FULL, lambda block: block["spell_list"][1]["spells"][0].pop("count_text")
+    )
 
 
 def _drop_last_spell(block):
@@ -136,6 +185,10 @@ def _drop_the_notes(block):
     "drop", [_drop_last_spell, _drop_a_link, _drop_the_attack, _drop_the_dc, _drop_the_notes]
 )
 def test_anything_missing_from_the_block_fails(monkeypatch, drop):
+    _fails_without(monkeypatch, LIST.replace("<b>3rd", "As young dragon, plus <b>3rd"), drop)
+
+
+def _fails_without(monkeypatch, html, drop):
     parse = spells.parse_spell_block
 
     def lossy(*args, **kwargs):
@@ -143,7 +196,6 @@ def test_anything_missing_from_the_block_fails(monkeypatch, drop):
         drop(block)
         return block
 
-    html = LIST.replace("<b>3rd", "As young dragon, plus <b>3rd")
     _take(html)
     monkeypatch.setattr(spells, "parse_spell_block", lossy)
     with pytest.raises(AssertionError, match="not in the block"):
@@ -172,6 +224,25 @@ def test_a_list_still_in_its_own_or_a_parents_text_fails():
         check_lists_left_text([{"name": "Top", "text": LIST, "sections": [child]}])
     with pytest.raises(AssertionError, match="still in the text"):
         check_lists_left_text([{**child, "text": LIST}])
+    with pytest.raises(AssertionError, match="still in the text"):
+        check_lists_left_text([{**child, "text": "<b>Divine Prepared Spells DC</b> 29"}])
+
+
+def test_a_familys_own_text_is_checked_for_a_childs_list():
+    child = {"name": "Young", "text": LIST}
+    top = {
+        "name": "Top",
+        "text": "<b>Divine Prepared Spells</b> are below.",
+        "sections": [child],
+    }
+    with pytest.raises(AssertionError, match="still in the text"):
+        _extract_section_abilities({"sections": [top]})
+
+
+def test_a_section_left_with_no_text_grants_nothing():
+    changes = [{"text": "Change."}]
+    assert not _grant_section_change("Ghost", {"name": "Young"}, {"changes": [{}]}, changes)
+    assert changes == [{"text": "Change."}]
 
 
 @pytest.mark.parametrize(

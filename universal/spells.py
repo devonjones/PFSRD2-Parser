@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup, Tag
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
 from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
-from universal.utils import get_text, split_maintain_parens
+from universal.utils import get_text, is_tag_named, split_maintain_parens
 
 # Class → tradition mapping for auto-inserting tradition from class name.
 # No witch: her tradition is her patron's.
@@ -41,6 +41,8 @@ _RANK = r"\d+(?:st|nd|rd|th)\b"
 _LABEL_IN_NAME = re.compile(rf"{_RANK}|(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
 # A bold label inside a spell list: "3rd", "Cantrips (3rd)", "Constant", "(2nd)"
 _RANK_LABEL = re.compile(rf"\(?{_RANK}|(?:Cantrips|Constant|At Will)\b")
+# The start of a rank left behind by a list that was cut short, bold or not
+_NEXT_RANK = re.compile(rf"[\s,;]*(?:\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
 # A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
@@ -89,6 +91,9 @@ def take_spell_blocks(bs, no_ritual=False):
             name, html.removesuffix(";"), no_ritual=no_ritual and name == "Rituals"
         )
         _check_block_is_complete(f"{heading} {html}", block)
+        after = "".join(str(n) for n in [heading, *line][-1].next_siblings)
+        rest = get_text(BeautifulSoup(after, "html.parser"))
+        assert not _NEXT_RANK.match(rest), f"{name}: the list goes on: {rest[:80]!r}"
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
@@ -96,18 +101,14 @@ def take_spell_blocks(bs, no_ritual=False):
 
 
 def _is_rank_label(node):
-    return (
-        isinstance(node, Tag)
-        and node.name == "b"
-        and bool(_RANK_LABEL.match(get_text(node).strip()))
-    )
+    return is_tag_named(node, ["b"]) and bool(_RANK_LABEL.match(get_text(node).strip()))
 
 
 _LINE_ENDERS = {"hr", "p", "div", "ul", "table", "h2", "h3"}
 
 
 def _spell_line(heading):
-    """The nodes after a spell heading, up to the next heading or its last rank's <br>."""
+    """The nodes of a spell heading's list."""
     line = []
     for node in heading.next_siblings:
         if isinstance(node, Tag):
@@ -178,8 +179,7 @@ def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False
         no_ritual: the entry is a ritual DC with no ritual, as printed
 
     Returns:
-        dict with subtype="spells", containing spell_tradition, spell_type,
-        saving_throw, spell_attack, focus_points, spell_list array.
+        dict with subtype="spells"
     """
     section = {
         "type": "stat_block_section",
@@ -250,26 +250,7 @@ def _read_header(section, text):
     remains = []
     for tt in tt_parts:
         tt = tt.strip()
-        if tt == "":
-            continue
-        if tt.startswith("DC"):
-            section["saving_throw"] = universal_handle_save_dc(tt)
-        elif tt.startswith("attack") or tt.startswith("spell attack"):
-            # Strip parenthesized modifiers: "attack +16 (+10 bosun)"
-            att_text, att_mods = extract_modifiers(tt)
-            att_chunks = att_text.split(" ")
-            att_val = att_chunks.pop()
-            if att_val == "varies":
-                section["spell_attack_text"] = "varies"
-            else:
-                section["spell_attack"] = int(att_val)
-            if att_mods:
-                section.setdefault("notes", []).append("spell attack " + tt[tt.index("(") :])
-        elif tt.endswith("Focus Points"):
-            section["focus_points"] = int(tt.replace(" Focus Points", "").strip())
-        elif tt.endswith("Focus Point"):
-            section["focus_points"] = int(tt.replace(" Focus Point", "").strip())
-        else:
+        if tt and not _read_header_item(section, tt):
             remains.append(tt)
 
     if remains and remains != tt_parts:
@@ -277,6 +258,29 @@ def _read_header(section, text):
     elif remains:
         parts.insert(0, ", ".join(remains))
     return parts
+
+
+def _read_header_item(section, tt):
+    """Set the DC, attack or focus points that tt prints; False if it prints none."""
+    if tt.startswith("DC"):
+        section["saving_throw"] = universal_handle_save_dc(tt)
+    elif tt.startswith("attack") or tt.startswith("spell attack"):
+        # Strip parenthesized modifiers: "attack +16 (+10 bosun)"
+        att_text, att_mods = extract_modifiers(tt)
+        att_val = att_text.split(" ").pop()
+        if att_val == "varies":
+            section["spell_attack_text"] = "varies"
+        else:
+            section["spell_attack"] = int(att_val)
+        if att_mods:
+            section.setdefault("notes", []).append("spell attack " + tt[tt.index("(") :])
+    elif tt.endswith("Focus Points"):
+        section["focus_points"] = int(tt.replace(" Focus Points", "").strip())
+    elif tt.endswith("Focus Point"):
+        section["focus_points"] = int(tt.replace(" Focus Point", "").strip())
+    else:
+        return False
+    return True
 
 
 def _add_header_notes(section, remains):

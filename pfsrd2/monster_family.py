@@ -39,6 +39,7 @@ from universal.universal import (
     remove_empty_sections_pass,
     restructure_pass,
     source_pass,
+    walk,
 )
 from universal.utils import (
     clean_html_fields,
@@ -48,6 +49,7 @@ from universal.utils import (
     plain_text,
     remove_empty_fields,
     strip_block_tags,
+    trim_breaks,
 )
 
 
@@ -81,10 +83,10 @@ def _parse_monster_family(filename, options):
     _strip_empty_text(struct)
     source_pass(struct, find_monster_family)
     _extract_creation_changes(struct)
-    _extract_section_abilities(struct, int(re.search(r"ID_(\d+)", basename)[1]))
+    aon_pass(struct, basename)
+    _extract_section_abilities(struct)
     _lift_stat_line_grants(struct)
     link_pass(struct)
-    aon_pass(struct, basename)
     restructure_pass(struct, "monster_family", find_monster_family)
     _consolidate_creation_changes(struct)
     _extract_level_table_pass(struct)
@@ -687,18 +689,19 @@ _LIST_STAYS = {(196, "Shipboard Spells"): "(DC 18 bosun)"}
 _NO_RITUAL = {(650, "Sky Archdragon")}
 
 
-_EDGE_BREAKS = re.compile(r"^(?:\s|<br/>)+|(?:\s|<br/>)+$")
-
-
 def _take_spells(section, bs, aonid):
     """Take the spell lists out of bs, and out of the section's text."""
     where = (aonid, section.get("name"))
     before = str(bs)
-    spells = take_spell_blocks(bs, no_ritual=where in _NO_RITUAL)
+    no_ritual = where in _NO_RITUAL
+    spells = take_spell_blocks(bs, no_ritual=no_ritual)
+    if no_ritual:
+        bare = [b for b in spells if "spell_list" not in b]
+        assert bare, f"{where}: drop it from _NO_RITUAL"
     if where in _LIST_STAYS:
         assert spells and _LIST_STAYS[where] in before, f"{where}: drop it from _LIST_STAYS"
     elif spells:
-        text = _EDGE_BREAKS.sub("", str(bs))
+        text = trim_breaks(str(bs))
         if text:
             section["text"] = text
         else:
@@ -706,32 +709,12 @@ def _take_spells(section, bs, aonid):
     return spells
 
 
-def _extract_section_abilities(struct, aonid=None):
-    """Extract inline abilities from section text fields.
-
-    Monster family "Creating X" sections contain abilities as <b>Name</b>
-    followed by description text, separated by <br>. This extracts them
-    into structured ability objects on the section using the unified parser.
-    """
+def _extract_section_abilities(struct):
+    """Extract inline abilities and spell lists from section text fields."""
+    aonid = struct.get("aonid")
 
     def _process(section):
-        if "text" in section:
-            text = section["text"]
-            # Only process if there are <b> tags (potential abilities)
-            if "<b>" in text or "<b " in text:
-                # Parse a COPY — collect_ability_nodes mutates the tree via
-                # extract(). The section's text keeps its abilities for display;
-                # a spell list leaves it.
-                bs = BeautifulSoup(text, "html.parser")
-                # Don't extract from text that's purely in tables
-                if bs.find("b") and not (bs.find("table") and not bs.find("b", recursive=False)):
-                    spells = _take_spells(section, bs, aonid)
-                    abilities = _extract_abilities_from_bs(bs)
-                    if abilities:
-                        _name_sidebar_afflictions(abilities, section)
-                        section.setdefault("abilities", []).extend(abilities)
-                    if spells:
-                        section.setdefault("spells", []).extend(spells)
+        _extract_from_text(section, aonid)
         for sub in section.get("sections", []):
             _process(sub)
 
@@ -740,14 +723,32 @@ def _extract_section_abilities(struct, aonid=None):
         _process(section)
     stays = {name for page, name in _LIST_STAYS if page == aonid}
     check_lists_left_text(sections, stays)
-    missing = stays - {s.get("name") for s in _walk_sections(sections) if s.get("spells")}
+    missing = set(stays)
+    walk(
+        sections,
+        lambda s: isinstance(s, dict) and "spells" in s,
+        lambda s, _: missing.discard(s.get("name")),
+    )
     assert not missing, f"{aonid} {missing}: no such list, drop it from _LIST_STAYS"
 
 
-def _walk_sections(sections):
-    for section in sections:
-        yield section
-        yield from _walk_sections(section.get("sections", []))
+def _extract_from_text(section, aonid):
+    text = section.get("text") or ""
+    if "<b>" not in text and "<b " not in text:
+        return
+    # A COPY: collect_ability_nodes mutates the tree via extract(). The section's
+    # text keeps its abilities for display; a spell list leaves it.
+    bs = BeautifulSoup(text, "html.parser")
+    # Don't extract from text that's purely in tables
+    if not bs.find("b") or (bs.find("table") and not bs.find("b", recursive=False)):
+        return
+    spells = _take_spells(section, bs, aonid)
+    abilities = _extract_abilities_from_bs(bs)
+    if abilities:
+        _name_sidebar_afflictions(abilities, section)
+        section.setdefault("abilities", []).extend(abilities)
+    if spells:
+        section.setdefault("spells", []).extend(spells)
 
 
 # A family's ability section prints what it grants as bold stat lines in the
