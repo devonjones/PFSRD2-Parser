@@ -5,14 +5,21 @@ format as an ability. Left as an ability, applying the family would hand the
 creature a fake automatic ability named "Immunities".
 """
 
+import json
+
 import pytest
 
+from pfsrd2 import monster_family
 from pfsrd2.monster_family import (
+    _OPTIONAL_PICKS,
     _attach_grant_changes,
     _consolidate_creation_changes,
+    _drop_pick_colons,
+    _extract_changes_from_section,
     _grant_change,
     _grant_skip_reason,
     _lift_stat_line_grants,
+    _optional_picks_pass,
 )
 
 
@@ -359,3 +366,152 @@ def test_a_granting_section_of_stat_lines_only_reaches_the_family_changes():
         "x",
         "<b>Immunities</b> poison",
     ]
+
+
+def test_a_listed_section_is_granted_in_a_family_with_no_other_changes():
+    # Harrowkin's only family change is this grant
+    section = _section("Harrowkin Abilities", [_ability("Defensive Suit", "...")])
+    struct = _family(section)
+    struct["monster_family"]["name"] = "Harrowkin"
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    (grant,) = struct["monster_family"]["changes"]
+    assert grant["text"] == "Harrowkin Abilities"
+
+
+_PICKS = sorted(_OPTIONAL_PICKS)
+
+
+def _pick_family(monkeypatch, family, name, abilities=None, text=None):
+    monkeypatch.setattr(monster_family, "ability_target", lambda a: f"$.{a['name']}")
+    sentence, offered = _OPTIONAL_PICKS[(family, name)]
+    abilities = abilities or [_ability(n, f"About {n}.") for n in offered]
+    section = {**_section(name, abilities), "text": text or f"Intro. {sentence} <b>X</b>"}
+    struct = _family({"name": "Lore", "text": "", "sections": [section]})
+    struct["monster_family"]["name"] = family
+    return struct
+
+
+def _run_picks(struct):
+    _drop_pick_colons(struct)
+    _lift_stat_line_grants(struct)
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    _optional_picks_pass(struct)
+    return struct["monster_family"]
+
+
+@pytest.mark.parametrize("family, name", _PICKS)
+def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family, name):
+    struct = _pick_family(monkeypatch, family, name)
+    mf = _run_picks(struct)
+    (change,) = mf["changes"]
+    sentence, offered = _OPTIONAL_PICKS[(family, name)]
+    assert change["text"] == sentence
+    assert "abilities" not in change
+    (select,) = change["effects"]
+    assert select["operation"] == "select"
+    selection = select["selection"]
+    assert (selection["min"], selection["max"]) == (0, 1)
+    assert "default" not in str(selection)
+    assert [o["name"] for o in selection["options"]] == list(offered)
+    # each option adds exactly the section's own ability, where that one belongs
+    in_section = struct["sections"][0]["sections"][0]["abilities"]
+    effects = [e for o in selection["options"] for e in o["effects"]]
+    assert [e["item"] for e in effects] == in_section
+    assert {e["operation"] for e in effects} == {"add_items"}
+    assert [e["target"] for e in effects] == [f"$.{n}" for n in offered]
+
+
+@pytest.mark.parametrize("family, name", _PICKS)
+def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family, name):
+    mf = _run_picks(_pick_family(monkeypatch, family, name))
+    (subtype,) = mf["subtypes"]
+    assert subtype["changes"] == mf["changes"]
+    assert '"source"' not in json.dumps(mf)
+
+
+@pytest.mark.parametrize("family, name", _PICKS)
+def test_a_pick_whose_page_changed_fails_loudly(monkeypatch, family, name):
+    _, offered = _OPTIONAL_PICKS[(family, name)]
+    fewer = [_ability(n, "...") for n in offered[:-1]]
+    with pytest.raises(AssertionError, match="offers"):
+        _run_picks(_pick_family(monkeypatch, family, name, abilities=fewer))
+    with pytest.raises(AssertionError, match="no longer says"):
+        _run_picks(_pick_family(monkeypatch, family, name, text="All have these. <b>X</b>"))
+    renamed_section = _pick_family(monkeypatch, family, name)
+    renamed_section["sections"][0]["sections"][0]["name"] = "Other"
+    with pytest.raises(AssertionError, match="only there"):
+        _run_picks(renamed_section)
+    renamed_family = _pick_family(monkeypatch, family, name)
+    renamed_family["monster_family"]["name"] = "Other"
+    with pytest.raises(AssertionError, match="only there"):
+        _run_picks(renamed_family)
+
+
+def test_only_a_picks_abilities_lose_their_colon():
+    forms = _section("Swarms of Different Forms", [_ability("Bookworm:", "...")])
+    other = _section("Clockwork Quirks", [_ability("Backfire:", "...")], [forms])
+    _drop_pick_colons({"sections": [other]})
+    assert forms["abilities"][0]["name"] == "Bookworm"
+    assert other["abilities"][0]["name"] == "Backfire:"
+
+
+_LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
+
+
+@pytest.mark.parametrize(
+    "before, is_the_familys",
+    [
+        ("Change its statistics as follows.", True),
+        ("<b>Read the Cards</b> Roll 1d6. <b>Effect</b> It gains the suit's effects.", False),
+        ("<b>Read the Cards</b> Roll 1d6.<br/>Change its statistics as follows.", True),
+        # until PFSRD2-Parser-0vms
+        ("<b>Vampire Weaknesses</b> All vampires have these.", True),
+    ],
+)
+def test_a_list_inside_an_ability_is_not_a_family_change(before, is_the_familys):
+    section = {"name": "Harrowkin Abilities", "text": f"Intro.<br/>{before} {_LIST}<br/>After."}
+    _extract_changes_from_section(section)
+    assert ("changes" in section) == is_the_familys
+    assert (_LIST in section["text"]) != is_the_familys
+
+
+def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
+    text = f"<b>Read the Cards</b> Roll. {_LIST}<br/>As follows. <ul><li>Reduce HP.</li></ul>"
+    section = {"name": "Harrowkin Abilities", "text": text}
+    _extract_changes_from_section(section)
+    assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
+    assert _LIST in section["text"]
+
+
+def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):
+    monkeypatch.setattr(monster_family, "trait_add_effects", lambda name: [f"add {name}"])
+    text = "Wardens are often sanctified, gaining the <a>holy</a> or <a>unholy</a> traits."
+    section = _section(
+        "Divine Warden Abilities",
+        [_ability("Faith Bound", "..."), _ability("Sanctification", text)],
+    )
+    section["text"] = "It gains the abilities listed below. <b>Faith Bound</b>"
+    struct = _template_family(section)
+    _lift_stat_line_grants(struct)
+    assert [a["name"] for a in section["abilities"]] == ["Faith Bound"]
+    _consolidate_creation_changes(struct)
+    _attach_grant_changes(struct)
+    _, grant, change = struct["monster_family"]["changes"]
+    assert grant["change_category"] == "abilities"
+    assert change["change_category"] == "traits"
+    (select,) = change["effects"]
+    selection = select["selection"]
+    assert (selection["min"], selection["max"]) == (0, 1)
+    assert "default" not in str(selection)
+    assert selection["options"] == [
+        {"name": "Holy", "effects": ["add Holy"]},
+        {"name": "Unholy", "effects": ["add Unholy"]},
+    ]
+    assert struct["monster_family"]["subtypes"][0]["changes"][-1] == change
+
+
+def test_a_new_sanctification_wording_fails_loudly():
+    with pytest.raises(AssertionError, match="new wording"):
+        _grant_change(_ability("Sanctification", "Wardens gain the holy trait."))

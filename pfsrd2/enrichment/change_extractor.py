@@ -184,6 +184,11 @@ def _trait_effect(name, operation):
     return {"target": tgt, "operation": operation, "name": name}
 
 
+def trait_add_effects(name):
+    """The effects that give a creature a trait: its type list and its badge."""
+    return canonicalize_trait_effects([_trait_effect(name, "add_item")])
+
+
 def enrich_change(raw_json_str, source_name):
     """Enrich a single change record.
 

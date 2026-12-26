@@ -77,3 +77,59 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
     assert sources == ["$.sections[?(@.name=='Ghost Abilities')].abilities"]
     assert [c.get("change_category") for c in changes].count("immunities") == 1
     assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err
+
+
+def _family_page(aonid, tmp_path, monkeypatch):
+    from pfsrd2.monster_family import parse_monster_family
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    parse_monster_family(str(_GHOST).replace("ID_418", f"ID_{aonid}"), options)
+    (path,) = (tmp_path / "monster_families").rglob("*.json")
+    return json.loads(path.read_text())
+
+
+def _abilities_by_section(sections):
+    for section in sections:
+        yield section["name"], section.get("abilities", [])
+        yield from _abilities_by_section(section.get("sections", []))
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "aonid, granted, picked",
+    [
+        (624, "Swarm Strider Abilities", "Swarms of Different Forms"),
+        (664, None, "Blackfrost Dead Abilities"),
+        (333, None, "Blackfrost Dead Abilities"),
+        (339, "Harrowkin Abilities", None),
+    ],
+)
+def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_path, monkeypatch):
+    struct = _family_page(aonid, tmp_path, monkeypatch)
+    changes = struct["monster_family"]["changes"]
+    effects = [e for c in changes for e in c.get("effects", [])]
+    sources = [e["source"] for e in effects if "source" in e]
+    assert sources == ([f"$.sections[?(@.name=='{granted}')].abilities"] if granted else [])
+    assert not [c for c in changes if "abilities" in c]
+    inline = [
+        e["item"]
+        for s in effects
+        if s["operation"] == "select"
+        for o in s["selection"]["options"]
+        for e in o["effects"]
+    ]
+    # after every pass, the option's ability is still the section's
+    assert inline == dict(_abilities_by_section(struct["sections"])).get(picked, [])
+    assert not [a["name"] for a in inline if a["name"].endswith(":")]
+
+
+@needs_site
+def test_read_the_cards_keeps_its_suits(tmp_path, monkeypatch):
+    struct = _family_page(339, tmp_path, monkeypatch)
+    abilities = dict(_abilities_by_section(struct["sections"]))["Harrowkin Abilities"]
+    (cards,) = [a for a in abilities if a["name"] == "Read the Cards"]
+    for suit in ("Hammers", "Keys", "Shields", "Books", "Stars", "Crown"):
+        assert f"* **{suit}** The harrowkin" in cards["effect"]
+    assert len(struct["monster_family"]["changes"]) == 1
