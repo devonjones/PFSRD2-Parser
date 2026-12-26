@@ -318,7 +318,7 @@ _PRINTED_SHAPES = [
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
     # "*drop dead* PC2" -> "*drop dead*": print names the source book after an
-    # italic name (PZO12015 Veredram's gear); only after a closing italic, not a
+    # italic name (PZO12015 Booted Tom, printed 96); only after a closing italic, not a
     # bold label, so a name that ends in those letters is untouched
     ("source-marker", rf"(?<=[^\s*]\*) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
     # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
