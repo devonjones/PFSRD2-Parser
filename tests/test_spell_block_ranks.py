@@ -156,9 +156,18 @@ def test_a_spells_own_note_passes(note):
 
 
 @pytest.mark.parametrize(
-    "name", ["Spell Turning", "Ritual Obstruction", "Extend Spell", "Cantripsmith", "ant-haul"]
+    "name",
+    [
+        "Spell Turning",
+        "Ritual Obstruction",
+        "Extend Spell",
+        "Cantripsmith",
+        "ant-haul",
+        "Constantine",
+        "3 wishes",
+    ],
 )
-def test_a_spell_named_after_a_heading_word_passes(name):
+def test_a_name_that_only_looks_like_a_label_passes(name):
     assert _parse_spell(f"<i>{name}</i>")["name"] == name
 
 
@@ -215,7 +224,7 @@ def test_a_dc_bolded_with_the_heading_is_the_saving_throw():
     text = " 29, attack +21; <b>4th</b> <i>fire shield</i>"
     block = parse_spell_block("Primal Prepared Spells DC", text)
     assert block["name"] == "Primal Prepared Spells"
-    assert block["saving_throw"]["dc"] == 29
+    assert (block["saving_throw"]["dc"], block["saving_throw"]["text"]) == (29, "DC 29")
     assert "notes" not in block
 
 
@@ -232,6 +241,7 @@ def test_a_dash_after_the_heading_is_not_part_of_a_spell():
         "prying eye; 4th dimension door",
         "3rd slow",
         "— dominate",
+        " — dominate",
         "– dominate",
         "-dominate",
         "Constant tongues",
