@@ -2564,6 +2564,109 @@
       "class": "real_difference",
       "evidence": "Not citation-only: print ends 'acts as Tied to the Land (*Monster Core* 245)', and AoN writes the cited rule out (more than 500 feet from the boundary for 24 hours: the weak adjustments) (PM E.e).",
       "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-bogeyman-striking-fear-saving-throw",
+      "book": "PZO12015",
+      "creature": "Bogeyman",
+      "field": "offense.offensive_actions[].ability.saving_throw",
+      "game-id": "e3159f5647bc6c1027fcead851e2ae98",
+      "path": "stat_block.offense.offensive_actions[Striking Fear].ability.saving_throw",
+      "aon": [
+        {
+          "dc": 29,
+          "save_type": "Will",
+          "subtype": "save_dc",
+          "text": "DC 29 Will save",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": [
+        {
+          "dc": 29,
+          "subtype": "save_dc",
+          "text": "DC 29",
+          "type": "stat_block_section"
+        }
+      ],
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's 'As bugaboo, but DC 29.' gives only the DC; AoN writes the save out (DC 29 Will). Same DC. PM ruling 2026-12-26: a single ruling, not a part rule.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-saving-throw",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.saving_throw",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.saving_throw",
+      "aon": [
+        {
+          "basic": true,
+          "dc": 40,
+          "save_type": "Ref",
+          "subtype": "save_dc",
+          "text": "DC 40 basic Reflex save",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": [
+        {
+          "dc": 40,
+          "subtype": "save_dc",
+          "text": "DC 40",
+          "type": "stat_block_section"
+        }
+      ],
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's 'As asterid, but 9d6 fire and DC 40.' gives only the DC; AoN writes the save out (DC 40 basic Reflex). Same DC. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-area",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.area",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.area",
+      "aon": [
+        {
+          "shape": "line",
+          "size": 120,
+          "subtype": "area",
+          "text": "120-foot line",
+          "type": "stat_block_section",
+          "unit": "feet"
+        }
+      ],
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "The shorthand in .effect ('As asterid, but 9d6 fire and DC 40.') carries no area; AoN writes out the 120-foot line. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-damage",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.damage",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.damage",
+      "aon": [
+        {
+          "damage_type": "fire",
+          "formula": "9d6",
+          "subtype": "attack_damage",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "The shorthand in .effect ('As asterid, but 9d6 fire and DC 40.') is not parsed into damage; AoN gives 9d6 fire, the same number. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
     }
   ]
 }
