@@ -26,7 +26,7 @@ from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_no
 from universal.files import char_replace, makedirs
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
-from universal.spells import is_spell_name, parse_spell_block
+from universal.spells import check_lists_left_text, take_spell_blocks
 from universal.universal import (
     aon_pass,
     entity_pass,
@@ -81,7 +81,7 @@ def _parse_monster_family(filename, options):
     _strip_empty_text(struct)
     source_pass(struct, find_monster_family)
     _extract_creation_changes(struct)
-    _extract_section_abilities(struct)
+    _extract_section_abilities(struct, int(re.search(r"ID_(\d+)", basename)[1]))
     _lift_stat_line_grants(struct)
     link_pass(struct)
     aon_pass(struct, basename)
@@ -526,7 +526,7 @@ def _grant_section_change(family, section, subtype, all_changes):
     if not all_changes or not ("changes" in subtype or "_grants" in subtype):
         return False
     # The intro is the prose before the first ability's bold name (not "<br>")
-    lead = re.split(r"<b[\s>]", section["text"], maxsplit=1)[0]
+    lead = re.split(r"<b[\s>]", section.get("text", ""), maxsplit=1)[0]
     intro = f"{section['name']} {plain_text(lead)}"
     listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
     reason = None if listed else _grant_skip_reason(intro)
@@ -680,7 +680,33 @@ def _name_sidebar_afflictions(abilities, section):
             ability["name"] = section["name"]
 
 
-def _extract_section_abilities(struct):
+# The bosun's own DC and attack, "DC 24 (DC 18 bosun)", have no field yet: the
+# list stays in the text too, until PFSRD2-Parser-dxep.1 (c) gives them one.
+_LIST_STAYS = {(196, "Shipboard Spells"): "(DC 18 bosun)"}
+# Draconic Codex prints "Rituals DC 44" here, with no ritual after it.
+_NO_RITUAL = {(650, "Sky Archdragon")}
+
+
+_EDGE_BREAKS = re.compile(r"^(?:\s|<br/>)+|(?:\s|<br/>)+$")
+
+
+def _take_spells(section, bs, aonid):
+    """Take the spell lists out of bs, and out of the section's text."""
+    where = (aonid, section.get("name"))
+    before = str(bs)
+    spells = take_spell_blocks(bs, no_ritual=where in _NO_RITUAL)
+    if where in _LIST_STAYS:
+        assert spells and _LIST_STAYS[where] in before, f"{where}: drop it from _LIST_STAYS"
+    elif spells:
+        text = _EDGE_BREAKS.sub("", str(bs))
+        if text:
+            section["text"] = text
+        else:
+            del section["text"]
+    return spells
+
+
+def _extract_section_abilities(struct, aonid=None):
     """Extract inline abilities from section text fields.
 
     Monster family "Creating X" sections contain abilities as <b>Name</b>
@@ -694,11 +720,13 @@ def _extract_section_abilities(struct):
             # Only process if there are <b> tags (potential abilities)
             if "<b>" in text or "<b " in text:
                 # Parse a COPY — collect_ability_nodes mutates the tree via
-                # extract(), but we want section text to stay intact for display.
+                # extract(). The section's text keeps its abilities for display;
+                # a spell list leaves it.
                 bs = BeautifulSoup(text, "html.parser")
                 # Don't extract from text that's purely in tables
                 if bs.find("b") and not (bs.find("table") and not bs.find("b", recursive=False)):
-                    abilities, spells = _extract_abilities_from_bs(bs)
+                    spells = _take_spells(section, bs, aonid)
+                    abilities = _extract_abilities_from_bs(bs)
                     if abilities:
                         _name_sidebar_afflictions(abilities, section)
                         section.setdefault("abilities", []).extend(abilities)
@@ -707,8 +735,19 @@ def _extract_section_abilities(struct):
         for sub in section.get("sections", []):
             _process(sub)
 
-    for section in struct.get("sections", []):
+    sections = struct.get("sections", [])
+    for section in sections:
         _process(section)
+    stays = {name for page, name in _LIST_STAYS if page == aonid}
+    check_lists_left_text(sections, stays)
+    missing = stays - {s.get("name") for s in _walk_sections(sections) if s.get("spells")}
+    assert not missing, f"{aonid} {missing}: no such list, drop it from _LIST_STAYS"
+
+
+def _walk_sections(sections):
+    for section in sections:
+        yield section
+        yield from _walk_sections(section.get("sections", []))
 
 
 # A family's ability section prints what it grants as bold stat lines in the
@@ -818,133 +857,11 @@ def _attach_grant_changes(struct):
 
 
 def _extract_abilities_from_bs(bs):
-    """Extract abilities and spells from a BS object.
-
-    Uses shared collect_ability_nodes to find and extract nodes, then
-    splits into spell blocks and ability nodes.
-
-    Returns: (abilities_list_or_None, spells_list_or_None)
-    """
-    all_nodes = collect_ability_nodes(bs)
-    if not all_nodes:
-        return None, None
-
-    # Split into spell blocks and ability nodes
-    spells, ability_nodes = _split_spell_nodes(all_nodes)
-
-    abilities = (
-        parse_abilities_from_nodes(ability_nodes, addon_labels=ADDON_LABELS_WITH_RESULTS)
-        if ability_nodes
-        else None
-    )
-    return abilities, spells if spells else None
-
-
-def _split_spell_nodes(nodes):
-    """Split nodes into spell blocks and remaining ability nodes.
-
-    Walks through nodes looking for <b> tags whose text matches
-    is_spell_name(). When found, collects that <b> and all following
-    nodes (spell levels like <b>3rd</b>, <b>Cantrips</b>) until a <br>
-    before a non-spell <b> or end of nodes. The collected nodes become
-    the HTML text for parse_spell_block.
-    """
-    spells = []
-    ability_nodes = []
-    i = 0
-
-    while i < len(nodes):
-        node = nodes[i]
-
-        # Check if this node is a <b> with a spell name
-        if isinstance(node, Tag) and node.name == "b":
-            name = get_text(node).strip()
-            if is_spell_name(name):
-                # Collect this spell block — name <b> + all following text/levels
-                spell_html_parts = []
-                i += 1  # skip the name <b>
-                while i < len(nodes):
-                    n = nodes[i]
-                    # Stop at <br> if next significant node is a non-spell <b>
-                    if isinstance(n, Tag) and n.name == "br":
-                        # Peek ahead for next <b>
-                        next_b = _find_next_b(nodes, i + 1)
-                        if next_b is None or not _is_spell_level(get_text(next_b).strip()):
-                            break
-                    spell_html_parts.append(str(n))
-                    i += 1
-
-                # Parse the spell block — but only if it has spell level
-                # indicators (<b>1st</b>, <b>Cantrips</b>, etc.). Narrative
-                # spell descriptions without levels stay as abilities.
-                spell_text = "".join(spell_html_parts).strip()
-                has_levels = any(
-                    f"<b>{lvl}</b>" in spell_text or f"<b>\n{lvl}</b>" in spell_text
-                    for lvl in [
-                        "1st",
-                        "2nd",
-                        "3rd",
-                        "4th",
-                        "5th",
-                        "6th",
-                        "7th",
-                        "8th",
-                        "9th",
-                        "10th",
-                        "Cantrips",
-                        "Constant",
-                        "Rituals",
-                    ]
-                ) or re.search(r"<b>\s*Cantrips\s*\(", spell_text)
-                if spell_text and has_levels:
-                    spell = parse_spell_block(name, spell_text)
-                    spells.append(spell)
-                else:
-                    # No spell levels — keep as ability
-                    ability_nodes.append(node)
-                    for part_html in spell_html_parts:
-                        bs_part = BeautifulSoup(part_html, "html.parser")
-                        for child in bs_part.children:
-                            ability_nodes.append(child)
-                continue
-
-        ability_nodes.append(node)
-        i += 1
-
-    return spells, ability_nodes
-
-
-def _find_next_b(nodes, start):
-    """Find the next <b> tag in nodes starting from index start."""
-    for i in range(start, len(nodes)):
-        n = nodes[i]
-        if isinstance(n, Tag) and n.name == "b":
-            return n
-        if isinstance(n, Tag) and n.name == "a" and n.find("b"):
-            return n.find("b")
-    return None
-
-
-_SPELL_LEVEL_NAMES = {
-    "1st",
-    "2nd",
-    "3rd",
-    "4th",
-    "5th",
-    "6th",
-    "7th",
-    "8th",
-    "9th",
-    "10th",
-    "Constant",
-}
-
-
-def _is_spell_level(text):
-    """Check if text looks like a spell level name."""
-    if text in _SPELL_LEVEL_NAMES:
-        return True
-    return bool(text.startswith("Cantrips") or text == "Rituals")
+    """Extract abilities from a BS object, or None if it has none."""
+    nodes = collect_ability_nodes(bs)
+    if not nodes:
+        return None
+    return parse_abilities_from_nodes(nodes, addon_labels=ADDON_LABELS_WITH_RESULTS)
 
 
 def monster_family_cleanup_pass(struct):
