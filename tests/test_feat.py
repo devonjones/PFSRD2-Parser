@@ -27,6 +27,7 @@ from pfsrd2.feat import (
 from pfsrd2.license import license_pass, licensed_books
 from tests.test_universal import FEAT_1167_SOURCE
 from universal.universal import extract_result_blocks
+from universal.utils import trim_breaks
 
 # --- find_feat ---
 
@@ -257,6 +258,38 @@ class TestExtractInlineActions:
         feat, rest = self._run(f"<ul><li><b>Shot</b> {self._ONE} Bang.</li></ul>")
         assert "abilities" not in feat
         assert "<b>Shot</b>" in rest
+
+    @pytest.mark.parametrize(
+        ("lead", "text"), [("Activate", "Interact"), ("Activate—Wave Fan", None)]
+    )
+    def test_an_activation_without_an_icon_is_an_action(self, lead, text):
+        # Tengu Feather Fan (Feats 2439 and 5685): the number of actions varies
+        feat, rest = self._run(
+            f"You make a fan.<br/><br/><b>{lead}</b> {text or ''}; "
+            "<b>Frequency</b> once per day; <b>Effect</b> You cast a spell."
+        )
+        [ability] = feat["abilities"]
+        assert (ability["name"], ability.get("text")) == (lead, text)
+        assert (ability["frequency"], ability["effect"]) == ("once per day", "You cast a spell.")
+        assert "action_type" not in ability
+        assert "frequency" not in feat and "effect" not in feat
+        assert trim_breaks(rest) == "You make a fan."
+
+    def test_an_activation_without_an_icon_ends_the_action_before_it(self):
+        feat, _ = self._run(f"<b>Shot</b> {self._ONE} Bang.<br/><b>Activate</b> Interact")
+        assert [(a["name"], a["text"]) for a in feat["abilities"]] == [
+            ("Shot", "Bang."),
+            ("Activate", "Interact"),
+        ]
+
+    @pytest.mark.parametrize(
+        "html",
+        ["You can Activate the fan.", "<b>Activated</b> prose.", "<b>To Activate</b> prose."],
+    )
+    def test_text_that_only_mentions_activating_is_not_an_action(self, html):
+        feat, rest = self._run(html)
+        assert "abilities" not in feat
+        assert rest == html
 
     def test_a_bold_without_an_action_icon_is_not_an_action(self):
         feat, rest = self._run("<b>Note</b> just prose.")
