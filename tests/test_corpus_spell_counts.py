@@ -64,7 +64,7 @@ def test_a_count_on_a_later_spell_stays_there():
 
 
 def test_a_constant_rank_printed_outside_the_bold():
-    # Zelekhut, PZO2104
+    # the first rank is Zelekhut's (PZO2104); the second is made up
     line = f"{_HEAD}**5th** *fear*; **Constant** (6th) *true seeing*; (2nd) *see invisibility*"
     assert _lists(line)[1:] == [
         (6, True, False, [("true seeing", None)]),
