@@ -464,6 +464,14 @@ def test_a_picks_stat_lines_are_every_members(monkeypatch):
     assert mf["subtypes"][-1]["changes"] == mf["changes"]
 
 
+def test_a_variants_stat_lines_fail_loudly(monkeypatch):
+    picked = ("Swarm Strider", "Swarms of Different Forms")
+    *_, offered = _SECTION_PICKS[picked]
+    abilities = [_ability("Weaknesses", "fire 5"), *(_ability(n, "...") for n in offered)]
+    with pytest.raises(AssertionError, match="Swarms of Different Forms: stat lines"):
+        _run_picks(_pick_family(monkeypatch, *picked, abilities=abilities))
+
+
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family, name):
     mf = _run_picks(_pick_family(monkeypatch, family, name))
@@ -474,7 +482,7 @@ def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family
 
 
 def test_a_protection_that_grows_gets_one_value_for_each_level_span():
-    line = "weakness 2 to area damage and splash damage, increasing to 5 at 5th level, and 10 at 10th level."
+    line = "weakness 2 to <a href='x'>area damage</a> and splash damage, increasing to 5 at 5th level, and 10 at 10th level."
     effects = _grant_change(_ability("Weaknesses", line))["effects"]
     assert {(e["operation"], e["target"]) for e in effects} == {
         ("add_item", "$.defense.hitpoints[*].weaknesses")
@@ -494,6 +502,8 @@ def test_a_protection_that_grows_gets_one_value_for_each_level_span():
         ("resistance 2 to poison, increasing to 5 at 5th level or by 10", "new wording"),
         ("weakness 2 to poison, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 4th level", "out of order"),
+        ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 5th level", "out of order"),
+        ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 150th level", "out of order"),
         ("resistance 2 to physical except silver, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to cold or fire, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to cold and one energy type, increasing to 5 at 5th level", "new wording"),
@@ -777,14 +787,15 @@ _BEARS = "All blackfrost dead bear the curse of blackfrost and have some way to 
 
 
 def _curse(**changed):
-    stage = {"name": "Stage 1", "effect": "4d6 cold damage", "duration": "1 minute"}
+    first = {"name": "Stage 1", "effect": "4d6 cold damage", "duration": "1 minute"}
+    second = {"name": "Stage 2", "effect": "drained 1", "duration": "1 day", "links": ["drained"]}
     fields = ("type", "subtype", "affliction_type", "level", "sources", "description")
     return {
         **dict.fromkeys(fields, "x"),
         "name": "Blackfrost",
         "traits": [{"name": "Cold"}],
         "saving_throw": {"dc": 27},
-        "stages": [{**stage, "links": ["stage link"]}],
+        "stages": [first, second],
         "links": ["link"],
         **changed,
     }
@@ -816,8 +827,11 @@ def test_a_borne_curse_is_granted_from_its_own_page(monkeypatch, aonid, page):
     assert (item["ability_category"], item["traits"]) == ("offensive", [{"name": "Cold"}])
     assert item["saving_throw"] == [{"dc": 27}]
     stages = [(s["name"], s["text"]) for s in item["stages"]]
-    assert stages == [("Stage 1", "4d6 cold damage (1 minute)")]
-    assert item["links"] == ["link", "stage link"]
+    assert stages == [
+        ("Stage 1", "4d6 cold damage (1 minute)"),
+        ("Stage 2", "drained 1 (1 day)"),
+    ]
+    assert item["links"] == ["link", "drained"]
 
 
 @pytest.mark.parametrize(

@@ -483,7 +483,10 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
-        # A pick is only of the abilities: every member has the stat lines
+        # A pick is only of the abilities: every member has the stat lines. A variant's
+        # would be its own, so those must not reach every member.
+        of_all = section["name"] == f"{mf['name']} Abilities"
+        assert of_all or not (picked and "_grants" in subtype), f"{section['name']}: stat lines"
         subtype["_granted"] = picked or _grant_section_change(
             mf["name"], section, subtype, all_changes, is_template
         )
@@ -1139,7 +1142,8 @@ def _banded_effects(text, subtype, category):
     steps = [(int(value), int(level)) for value, level in re.findall(r"(\d+) at (\d+)", match[4])]
     values = [int(match[2]), *(value for value, _ in steps)]
     starts = [level for _, level in steps]
-    assert starts == sorted(set(starts)), f"{category}: levels out of order in {text!r}"
+    in_order = starts == sorted(set(starts)) and starts[-1] <= MAX_LEVEL
+    assert in_order, f"{category}: levels out of order in {text!r}"
     edges = [MIN_LEVEL, *starts, MAX_LEVEL + 1]
     spans = [level_conditional(low, end - 1) for low, end in itertools.pairwise(edges)]
     names = match[3].split(" and ")
