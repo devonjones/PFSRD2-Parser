@@ -1183,7 +1183,10 @@ class TestTraitItem:
         item2 = _REAL_TRAIT_ITEM("Uncommon")
         assert item2 == item and item2 is not item
 
-    @pytest.mark.parametrize(("name", "classes"), [("Evil", ["alignment"]), ("Undead", [])])
+    @pytest.mark.parametrize(
+        ("name", "classes"),
+        [(n, ["alignment"]) for n in ("Good", "Evil", "Lawful", "Chaotic")] + [("Undead", [])],
+    )
     def test_an_alignment_trait_gets_its_class(self, monkeypatch, name, classes):
         trait = {"name": name, "schema_version": 1.1, "type": "trait"}
         row = {"trait": json.dumps(trait), "classes": "[]"}
