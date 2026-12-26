@@ -73,11 +73,18 @@ def test_a_list_goes_on_past_a_break_before_a_rank(rank):
 
 
 @pytest.mark.parametrize(
-    "rank", ["2nd", "<strong>2nd</strong>", "<b>Cantrip (3rd)</b>", "Constant", "<p>1st</p>"]
+    "rank",
+    ["2nd", "<strong>2nd</strong>", "<b>Cantrip (3rd)</b>", "Constant", "<p>1st</p>", "(2nd)"],
 )
 def test_a_list_cut_short_at_a_misprinted_rank_fails(rank):
     with pytest.raises(AssertionError, match="the list goes on"):
         _take(f"{BROKEN}{rank} {FEAR}")
+
+
+@pytest.mark.parametrize("tail", [f",<br/>{FEAR}", f"<br/>{FEAR}", f"<br/>, {FEAR}", ",<br/>fear"])
+def test_a_list_cut_short_at_a_break_before_a_spell_fails(tail):
+    with pytest.raises(AssertionError, match="the list goes on"):
+        _take(f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE}{tail}")
 
 
 def test_an_ability_that_opens_with_a_level_is_not_a_rank():
@@ -179,6 +186,7 @@ def test_a_list_under_an_unread_heading_fails(heading):
         f"<b>Divine Rituals DC</b> 29; {GEAS}",
         f"<b>Divine Spells</b> DC varies; <strong>3rd</strong> {FEAR}",
         f"<b>Divine Spells</b> At Will {FEAR}",
+        f"<div><b>Divine Spells</b> DC 28; <b>3rd</b> {FEAR}</div>",
     ],
 )
 def test_a_list_with_an_unread_start_fails(html):
@@ -385,5 +393,11 @@ def test_constantine_is_a_name():
 
 def test_a_number_with_the_s_of_cantrips_fails():
     assert parse_spell_entries("* **1st** fear")
-    with pytest.raises(AssertionError, match="Not a rank"):
-        parse_spell_entries("* **1st** fear\n* **1s** fear")
+    for bad in ("* **1s** fear", "* 1s fear"):
+        with pytest.raises(AssertionError, match="Not a rank"):
+            parse_spell_entries(f"* **1st** fear\n{bad}")
+
+
+def test_a_rituals_heading_keeps_its_tradition_out_of_the_type():
+    [block], _ = _take(f"<b>Primal Rituals</b> DC 30; <b>1st</b> {GEAS}")
+    assert block["spell_type"] == "Rituals"

@@ -16,7 +16,13 @@ from bs4 import BeautifulSoup, Tag
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
 from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
-from universal.utils import get_text, is_tag_named, plain_text, split_maintain_parens
+from universal.utils import (
+    get_text,
+    is_tag_named,
+    parens_balanced,
+    plain_text,
+    split_maintain_parens,
+)
 
 # Class → tradition mapping for auto-inserting tradition from class name.
 # No witch: her tradition is her patron's.
@@ -46,6 +52,8 @@ _RANK_LABEL = re.compile(rf"\(?{_RANK}|(?:Cantrips|Constant|At Will)\b")
 _LIST_START = re.compile(
     rf"[\s,;:—–-]*(?:DC (?:\d|varies)|\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)"
 )
+# A spell on the line after its list: "*fear*,<br/>*haste*"
+_SPELL_START = re.compile(r"(?:<br/?>|[\s,;])*<[aiu]\b")
 _LIST_HEADING = re.compile(r"\b(?:Spells|Rituals|Formulas|Hexes|Hex Cantrips)$")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
@@ -91,12 +99,11 @@ def take_spell_blocks(bs, no_ritual=False):
         ranked = any(_is_rank_label(n) for n in line)
         if not ranked and not (name.endswith("Rituals") and re.match(r"DC \d", html)):
             continue
-        block = parse_spell_block(
-            name, html.removesuffix(";"), no_ritual=no_ritual and name == "Rituals"
-        )
+        block = parse_spell_block(name, html, no_ritual=no_ritual and name == "Rituals")
         _check_block_is_complete(f"{heading} {html}", block)
-        rest = plain_text("".join(str(n) for n in [heading, *line][-1].next_siblings))
-        assert not _LIST_START.match(rest), f"{name}: the list goes on: {rest[:80]!r}"
+        rest = "".join(str(n) for n in [heading, *line][-1].next_siblings)
+        goes_on = _LIST_START.match(plain_text(rest)) or _SPELL_START.match(rest)
+        assert not goes_on and not html.endswith(","), f"{name}: the list goes on: {rest[:80]!r}"
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
@@ -581,7 +588,7 @@ def _parse_spell(html):
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
     assert not _LABEL_IN_NAME.search(name), f"A list label ran into a spell's name: {name!r}"
-    assert ")" not in name and text.count("(") == text.count(")"), f"Stray paren: {html}"
+    assert ")" not in name and parens_balanced(text), f"Stray paren: {html}"
     assert not re.search(r"\.\s+\S", name), f"Prose ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
