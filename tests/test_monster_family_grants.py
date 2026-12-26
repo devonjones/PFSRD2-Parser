@@ -515,6 +515,14 @@ def test_a_familys_second_list_stays_display_text():
     assert second in section["text"]
 
 
+def test_a_list_gives_one_change_per_filled_top_level_item():
+    text = "As follows. <ul><li> </li><li>Reduce HP.<ul><li>By 2.</li></ul></li></ul>"
+    section = {"name": "Harrowkin Abilities", "text": text}
+    _extract_changes_from_section(section)
+    (change,) = section["changes"]
+    assert "Reduce HP." in change["text"]
+
+
 def test_a_section_of_only_spells_grants_only_its_spells():
     section = {"name": "Hexes", "text": "", "sections": [], "spells": [{"name": "Hex"}]}
     struct = _family(section)
