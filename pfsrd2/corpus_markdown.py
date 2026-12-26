@@ -329,7 +329,7 @@ _PAGE_CITES = [
 
 # "Divine Innate Spells", "Kereek’s Arcane Spontaneous Spells" (PZO2020),
 # "Occult Spells Known" (PZO2103), "Witch Hexes" (PZO16Q023)
-_SPELLS_LABEL = r"[\w'’ ]*(?:Spells(?: Known)?|Focus Spell|Rituals|Hexes)"
+_SPELLS_LABEL = r"[\w'’ ]*(?:Spells(?: Known)?|Focus Spell|Rituals|Hexes|Hex Cantrips)"
 
 _RANK = r"\d+(?:st|nd|rd|th)"
 _SPELL_COUNT = r"\d+ (?:slots?|Focus Points?)"
@@ -348,6 +348,10 @@ def _count_on_first_spell(m):
 
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
+    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does; a
+    # rank of "Witch Hexes" (PZO90181, "Hex Cantrip (8th)" PZO90167) is a cantrip rank
+    ("hex-cantrips-entry", r"^\*\*Hex Cantrips\*\*", "**Witch Hex Cantrips**"),
+    ("hex-cantrips-rank", rf"\*\*Hex Cantrips? (\({_RANK}\)\*\*)", r"**Cantrips \1"),
     # "*lay on hands* (*Player Core 2* 256)" cites the spell's page; a use beside
     # it stays: "(at will; *Player Core* 372)", "(*Player Core* 372; ×2)"
     ("spell-page-cite", rf" \({_BOOK_CITE}\)", ""),

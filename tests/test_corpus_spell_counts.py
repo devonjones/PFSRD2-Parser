@@ -186,3 +186,22 @@ def test_a_class_dc_is_not_a_page_cite():
 def test_a_spell_without_a_real_name_fails(html):
     with pytest.raises(AssertionError, match="Not a spell name"):
         _parse_spell(html)
+
+
+def test_a_hex_cantrips_entry_takes_its_class():
+    # Kerrdremak, PZO9562
+    line = "**Hex Cantrips** DC 17; **1st** *stoke the heart* (*Advanced Player’s Guide* 239)"
+    assert _printed_to_aon(line, collections.Counter()).startswith("**Witch Hex Cantrips** DC 17")
+    assert _lists(line) == [(1, False, False, [("stoke the heart", None)])]
+
+
+@pytest.mark.parametrize("label", ["Hex Cantrips (3rd)", "Hex Cantrip (3rd)"])
+def test_hex_cantrips_inside_witch_hexes_is_a_cantrip_rank(label):
+    # Kepgeda, PZO90181; the singular is PZO90167's
+    line = (
+        f"**Witch Hexes** 2 Focus Points, DC 22; **3rd** *phase familiar*; **{label}** *evil eye*"
+    )
+    assert _lists(line) == [
+        (3, False, False, [("phase familiar", None)]),
+        (3, False, True, [("evil eye", None)]),
+    ]

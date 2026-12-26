@@ -42,7 +42,8 @@ _NUMBERED_ITEM = re.compile(r"(?:^|[;,])([^;,]*) \d+\s*(?=[;,]|$)")
 def is_spell_name(name):
     """Check if a name indicates a spell section.
 
-    Checks for 'Spells' in parts, or ends with 'Rituals'/'Formulas'/'Hexes'.
+    Checks for 'Spells' in parts, or ends with 'Rituals'/'Formulas'/'Hexes'/
+    'Hex Cantrips'.
     Excludes known non-spell names like 'Soul Spells', 'Signature Spells'.
     """
     if name in constants.CREATURE_NOT_SPELLS:
@@ -53,6 +54,7 @@ def is_spell_name(name):
         or name.endswith("Rituals")
         or name.endswith("Formulas")
         or name.endswith("Hexes")
+        or name.endswith("Hex Cantrips")
     )
 
 

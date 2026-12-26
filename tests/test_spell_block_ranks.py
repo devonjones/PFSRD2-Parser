@@ -2,7 +2,7 @@
 
 import pytest
 
-from universal.spells import _parse_spell, parse_spell_block
+from universal.spells import _parse_spell, is_spell_name, parse_spell_block
 
 
 def _ranks(text):
@@ -141,3 +141,11 @@ def test_a_heading_run_into_a_spell_name_fails(name):
 @pytest.mark.parametrize("name", ["Spell Turning", "Ritual Obstruction", "Extend Spell"])
 def test_a_spell_named_after_a_heading_word_passes(name):
     assert _parse_spell(f"<i>{name}</i>")["name"] == name
+
+
+def test_witch_hex_cantrips_is_a_spell_entry():
+    # Kerrdremak (NPCs 2166)
+    assert is_spell_name("Witch Hex Cantrips")
+    block = parse_spell_block("Witch Hex Cantrips", "DC 17; <b>1st</b> <i>stoke the heart</i>")
+    assert block["spell_type"] == "Witch Hex Cantrips"
+    assert block["spell_list"][0]["spells"][0]["name"] == "stoke the heart"
