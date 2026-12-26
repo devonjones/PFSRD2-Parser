@@ -425,3 +425,75 @@ def test_a_number_with_the_s_of_cantrips_fails():
 def test_a_rituals_heading_keeps_its_tradition_out_of_the_type():
     [block], _ = _take(f"<b>Primal Rituals</b> DC 30; <b>1st</b> {GEAS}")
     assert block["spell_type"] == "Rituals"
+
+
+def test_a_list_still_in_a_grandparents_text_fails():
+    child = {"name": "Young", "text": "Prose.", "spells": [{"name": "Divine Prepared Spells"}]}
+    mid = {"name": "Mid", "text": "Prose.", "sections": [child]}
+    top = {"name": "Top", "text": "<b> Divine Prepared Spells </b> are its best."}
+    with pytest.raises(AssertionError, match="still in the text"):
+        check_lists_left_text([{**top, "sections": [mid]}])
+
+
+def test_an_ability_beside_a_table_is_read_and_one_inside_it_is_not():
+    [bite] = _section("<b>Bite</b> Jaws.<table><tr><td>x</td></tr></table>")["abilities"]
+    assert bite["name"] == "Bite"
+    assert "abilities" not in _section("<table><tr><td><b>Bite</b> Jaws.</td></tr></table>")
+
+
+def test_a_section_with_no_text_is_left_alone():
+    section = {"name": "Young", "sections": []}
+    _extract_section_abilities({"sections": [section]})
+    assert section == {"name": "Young", "sections": []}
+
+
+def test_a_bold_that_is_no_spell_heading_is_no_block():
+    blocks, left = _take(f"<b>Innate Magic</b> It gains <b>1st</b> {FEAR}")
+    assert blocks == [] and left.startswith("<b>Innate Magic</b> It gains <b>1st</b> <i>")
+
+
+def test_two_lists_on_one_line_are_two_blocks():
+    devotion = f"<b> Devotion Spells </b> DC 27, 1 Focus Point; <b> 3rd </b> {GEAS}"
+    [first, second], left = _take(f"{LIST}; {devotion}")
+    assert (first["name"], second["name"]) == ("Divine Prepared Spells", "Devotion Spells")
+    assert second["focus_points"] == 1 and left == ""
+
+
+def test_a_list_goes_on_past_a_break_before_a_spaced_rank():
+    [block], left = _take(f"{BROKEN}<b> 1st </b> {FEAR}")
+    assert len(block["spell_list"]) == 2 and left == ""
+
+
+@pytest.mark.parametrize(
+    "header, note",
+    [
+        ("attack +16 (+10 bosun)", "spell attack (+10 bosun)"),
+        ("<i>only at night</i>", "only at night"),
+        ("(only at night)", "only at night"),
+        ("only at night (or dusk)", "only at night (or dusk)"),
+    ],
+)
+def test_what_a_header_prints_besides_its_numbers_is_a_note(header, note):
+    [block], _ = _take(f"<b>Divine Spells</b> DC 24, {header}; <b>3rd</b> {FEAR}")
+    assert block["notes"] == [note]
+
+
+@pytest.mark.parametrize("note", ["see the Focus rules", "see the focus rules"])
+def test_a_number_label_in_a_header_note_fails(note):
+    with pytest.raises(AssertionError, match="should not be in spell notes"):
+        _take(f"<b>Divine Spells</b> DC 24, {note}; <b>3rd</b> {FEAR}")
+
+
+def test_a_lost_plus_fails(monkeypatch):
+    html = f"<b>Divine Spells</b> DC 24, plus; <b>3rd</b> {FEAR}"
+    _fails_without(monkeypatch, html, lambda block: block.pop("notes"))
+
+
+def test_cantrips_with_no_rank_fail():
+    with pytest.raises(AssertionError, match="Cantrips level not found"):
+        _take(f"<b>Divine Spells</b> DC 24; <b>Cantrips</b> {FEAR}")
+
+
+def test_a_list_ends_at_a_spaced_rituals_heading():
+    blocks, left = _take(f"{LIST}; <b>Rituals </b> DC 30; {GEAS}")
+    assert [b["name"] for b in blocks] == ["Divine Prepared Spells", "Rituals"] and left == ""
