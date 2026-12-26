@@ -264,4 +264,4 @@ def test_a_spell_entry_on_the_line_of_another_is_its_own():
     assert _split_spell_entries(ability) == [ability]
     block = f"BARBAZU CREATURE 5\n**Speed** 35 feet\n{innate} {rituals}"
     page = statblock_html(block, "Lionlodge", 1, 5, "legacy", lambda name: None)
-    assert "(at will)<br><b>Rituals</b> DC 19" in page
+    assert '(at will)</span><span class="hanging-indent"><b>Rituals</b> DC 19' in page
