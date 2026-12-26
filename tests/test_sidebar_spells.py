@@ -102,16 +102,16 @@ def test_the_pass_runs_once_the_pages_copy_of_the_family_is_gone(monkeypatch):
     class Reached(Exception):
         pass
 
-    def stop(struct):
+    def stop(struct, **kwargs):
         raise Reached
 
     calls = []
     for name in [*(n for n in dir(creatures) if n.endswith("_pass")), "find_stat_block"]:
         monkeypatch.setattr(creatures, name, lambda *a, _name=name, **k: calls.append(_name))
-    monkeypatch.setattr(creatures, "sidebar_spells_pass", stop)
+    monkeypatch.setattr(creatures, "universal_trait_db_pass", stop)
     with pytest.raises(Reached):
         creatures._finish_creature({}, None)
-    assert "monster_family_db_pass" in calls and "section_pass" not in calls
+    assert calls[-3:] == ["monster_family_db_pass", "sidebar_spells_pass", "section_pass"]
 
 
 def test_an_ability_before_the_list_is_not_its_owner():
