@@ -139,6 +139,13 @@ class TestCreatureHandleValue:
         assert trait["name"] == "reload"
         assert trait["value"] == "1"
 
+    def test_modular(self):
+        # no published record carried Modular: "modular B, P, or S" missed the DB
+        trait = self._make_trait("modular B, P, or S")
+        _creature_handle_value(trait)
+        assert trait["name"] == "modular"
+        assert trait["value"] == "B, P, or S"
+
     def test_precious(self):
         trait = self._make_trait("precious cold iron")
         _creature_handle_value(trait)

@@ -732,6 +732,34 @@ class TestAttacks:
         # is where creatures put it, not to the Strike as a whole.
         assert [link["name"] for link in attack["damage"][1]["links"]] == ["bleed"]
 
+    def test_a_note_in_the_traits_slot_is_kept(self):
+        # Orb Blast Trap (Hazards 293); print has it in the same place
+        text = (
+            self.SOURCE + "<b>Ranged</b> force bolt +35 (can target any creature in area "
+            "<b>A8</b>), <b>Damage</b> 4d10+18 force damage"
+        )
+        attack = _parsed(text=text)["attacks"][0]
+        assert attack["note"] == "can target any creature in area A8"
+        assert attack["traits"] == []
+
+    @pytest.mark.parametrize(
+        "slot, error",
+        [
+            (
+                '(<a game-obj="Traits" aonid="1">fire</a> or <a game-obj="Traits" aonid="2">cold</a>)',
+                "as linked traits",
+            ),
+            ("(fire) (cold)", "not one parenthetical note"),
+            ("()", "not one parenthetical note"),
+        ],
+    )
+    def test_a_traits_slot_that_is_not_one_note_fails(self, slot, error):
+        text = (
+            self.SOURCE + f"<b>Ranged</b> force bolt +35 {slot}, <b>Damage</b> 4d10+18 force damage"
+        )
+        with pytest.raises(AssertionError, match=error):
+            _parsed(text=text)
+
     def test_other_abilities_are_left_alone(self):
         text = (
             self.SOURCE + "<b>Pitfall</b> "

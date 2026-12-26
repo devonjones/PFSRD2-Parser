@@ -69,6 +69,7 @@ from universal.utils import (
     flatten_fields,
     get_text,
     handle_trait_value,
+    is_one_paren_group,
     next_content_sibling,
     nodes_after,
     parse_defense_line,
@@ -610,7 +611,7 @@ def _extract_attacks(hazard, bs):
             f"{name} of hazard {hazard.get('name')!r} has an unbalanced parenthesis in "
             f"{plain_text(line)!r} — the attack run stopped part way through the line"
         )
-        parse_attack_action(section, name.lower())
+        unparsed = parse_attack_action(section, name.lower(), note_ok=True)
         attack = section["attack"]
         assert attack.get(
             "weapon"
@@ -619,19 +620,19 @@ def _extract_attacks(hazard, bs):
             f"{name} of hazard {hazard.get('name')!r} parsed the weapon as "
             f"{attack['weapon']!r} — a parenthetical ended up inside the name"
         )
-        # extract_starting_traits only objects to a parenthetical where SOME
-        # traits are linked; one with none silently yields nothing. The fix for
-        # an unlinked trait is to link it in the source, so say so. Only the
-        # parenthetical before the Damage label holds traits — later ones are
-        # notes on the damage.
-        # A parenthetical the attack parser did not turn into traits is either
-        # a source problem or a note, and which one is decidable rather than
-        # guessable: if it carries trait links, they ARE traits and the line
-        # shape defeated the parser; if it carries none, judge the plain text.
-        head = re.split(r"(?:<b>\s*)?\b(?:Damage|Effect)\b", line)[0]
-        paren = re.search(r"\(([^)]*)\)", head)
-        if paren and paren.group(1).strip() and not attack.get("traits"):
-            inner = paren.group(1)
+        # The parenthetical before the Damage label that parse_attack_action
+        # did not turn into traits is either a source problem or a note, and
+        # which one is decidable rather than guessable: if it carries trait
+        # links, they ARE traits and the line shape defeated the parser; if it
+        # carries none, judge the plain text. The fix for an unlinked trait is
+        # to link it in the source, so say so.
+        if unparsed:
+            outer = unparsed.strip()
+            inner = outer[1:-1]
+            assert is_one_paren_group(outer) and inner.strip(), (
+                f"{name} of hazard {hazard.get('name')!r} leaves {outer!r} before its Damage, "
+                "not one parenthetical note"
+            )
             assert "Traits.aspx" not in inner and 'game-obj="Traits"' not in inner, (
                 f"{name} of hazard {hazard.get('name')!r} publishes ({plain_text(inner)}) "
                 "as linked traits but the attack parser did not read them — the line "
@@ -642,9 +643,6 @@ def _extract_attacks(hazard, bs):
                 f"{name} of hazard {hazard.get('name')!r} publishes ({plain_text(inner)}) "
                 "with no trait links, so the traits are lost — link them in the source"
             )
-            # A note in the traits slot ("can target any creature in area A8")
-            # is published content; parse_attack_action discards it with the
-            # traits it could not find.
             attack["note"] = plain_text(inner)
         attacks.append(attack)
         for node in run:

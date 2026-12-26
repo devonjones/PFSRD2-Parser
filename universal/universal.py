@@ -591,6 +591,26 @@ def extract_sources_after(label):
     return sources
 
 
+# Print's source markers: the abbreviation of the book a spell or item comes
+# from, printed after its italic name ("*drop dead* PC2", "*snowball* LOWG").
+# AoN links the name instead. A closed list, read off the corpus books.
+PRINT_SOURCE_MARKERS = (
+    "APG",
+    "DA",
+    "GB",
+    "IM",
+    "LOCG",
+    "LODM",
+    "LOGB",
+    "LOGM",
+    "LOWG",
+    "PC2",
+    "ROE",
+    "RoE",
+    "SoM",
+    "TV",
+)
+
 RESULT_LABELS = {
     "Critical Success": "critical_success",
     "Success": "success",
@@ -1551,6 +1571,10 @@ def link_modifiers(modifiers):
         if links:
             m["name"] = clear_tags(str(bs), ["i"])
             m["links"] = links
+        elif bs.find("i"):
+            # a name holds no markdown: "as *+1 striking short sword*" with no
+            # link is the same name as AoN's linked one (PFSRD2-Parser-wk2s)
+            m["name"] = clear_tags(m["name"], ["i"])
     return modifiers
 
 

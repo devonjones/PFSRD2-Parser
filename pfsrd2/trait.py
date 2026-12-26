@@ -27,7 +27,7 @@ from universal.universal import (
     source_edition_override_pass,
     source_pass,
 )
-from universal.utils import bs_pop_spaces, get_text
+from universal.utils import bs_pop_spaces, get_text, split_maintain_parens
 
 
 def _content_filter(soup):
@@ -373,6 +373,18 @@ def _trait_from_part(child, handle_template):
     raise Exception(f"Unexpected non-link trait: {child}")
 
 
+def _closing_paren(text):
+    # the ")" that closes an already-open "(": a trait's own value has parens
+    # ("precious (cold iron)"), and the first ")" dropped every trait after it
+    # (Iron Hag lost magical and reach)
+    depth = 0
+    for i, c in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if depth < 0:
+            return i
+    raise AssertionError(f"unclosed '(': {text!r}")
+
+
 def _extract_trait(description):
     def _handle_trait_template(text):
         text = text.strip()
@@ -389,15 +401,20 @@ def _extract_trait(description):
     if description.find("(") > -1:
         front, middle = description.split("(", 1)
         newdescription.append(front)
-        s = middle.split(")", 1)
-        assert len(s) == 2, s
-        text, back = s
+        end = _closing_paren(middle)
+        text, back = middle[:end], middle[end + 1 :]
         bs = BeautifulSoup(text, "html.parser")
         traits_link = bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits"
         if traits_link or bs.find("i", attrs={"data-unlinked": True}):
-            if text.find(" or ") > -1:
+            # "(arcane or primal)" is a choice, not a trait list. An "or" inside
+            # one trait's link ("versatile B or P") is that trait's value: bailing
+            # on it dropped every trait of the Strike (Melfesh Monster, Risen Fetch).
+            outside = "".join(s for s in bs.find_all(string=True) if not s.find_parent("a"))
+            if " or " in outside:
                 return description, []
-            parts = [p.strip() for p in text.replace("(", "").split(",")]
+            # a comma inside one trait's link is its value's ("modular B, P, or S")
+            text = text.replace("(", "").replace(")", "")
+            parts = split_maintain_parens(text, ",", "<a", "</a>")
             for part in parts:
                 try:
                     bs = BeautifulSoup(part, "html.parser")
