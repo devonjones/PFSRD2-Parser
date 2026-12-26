@@ -453,6 +453,22 @@ def test_inline_abilities_in_options_scale_from_the_final_level():
     assert options[1] == {"effects": [add(plain)]}
 
 
+def test_an_inline_ability_scales_for_a_later_level_change():
+    def add(name, target):
+        return {"operation": "add_items", "target": target, "item": _scaled(name, "1d6", POWER)}
+
+    other = {"operation": "add_item", "target": "$.a", "item": _scaled("Z", "1d6", POWER)}
+    adds = [add("X", "$.offense.offensive_actions"), add("Y", "$.interaction_abilities"), other]
+    change = _change(effects=list(adds))
+    level_scaling_effects([_level_change(1), change, _level_change(2)])
+    assert change["effects"][:3] == adds
+    x = "$.offense.offensive_actions[?(@.name=='X')].ability.damage[?(@.formula=='1d6')].formula"
+    y = "$.interaction_abilities[?(@.name=='Y')].damage[?(@.formula=='1d6')].formula"
+    low = "$.creature_type.level >= 7 && $.creature_type.level <= 12"
+    high = "$.creature_type.level >= 13"
+    assert _replaces(change) == [(p, *v) for p in (x, y) for v in (("2d6", low), ("3d6", high))]
+
+
 def test_every_scaled_ability_of_a_change_scales():
     adds = [_add_items(name, "$.interaction_abilities") for name in "XY"]
     change = _change(_scaled("X", "1d6", POWER), _scaled("Y", "1d6", POWER), effects=adds)
