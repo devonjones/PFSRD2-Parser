@@ -275,6 +275,13 @@ class TestExtractInlineActions:
         assert "frequency" not in feat and "effect" not in feat
         assert trim_breaks(rest) == "You make a fan."
 
+    def test_an_activation_without_an_icon_ends_the_action_before_it(self):
+        feat, _ = self._run(f"<b>Shot</b> {self._ONE} Bang.<br/><b>Activate</b> Interact")
+        assert [(a["name"], a["text"]) for a in feat["abilities"]] == [
+            ("Shot", "Bang."),
+            ("Activate", "Interact"),
+        ]
+
     @pytest.mark.parametrize(
         "html",
         ["You can Activate the fan.", "<b>Activated</b> prose.", "<b>To Activate</b> prose."],
