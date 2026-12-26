@@ -38,6 +38,16 @@ WEB_TYPES = {"monsters": "Monsters", "npcs": "NPCs", "hazards": "Hazards"}
 GIT_TIMEOUT = 300  # seconds; a fetch from a stalled remote is a bad input
 
 
+# `git rev-parse --local-env-vars`: inherited from a hook or an alias, these
+# would point git at another repo, index or config than -C names.
+_GIT_LOCAL_ENV = frozenset(
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT"  # noqa: SIM905
+    " GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE"
+    " GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX"
+    " GIT_SHALLOW_FILE GIT_COMMON_DIR".split()
+)
+
+
 class BadInput(ValueError):
     """An input the run can't trust: nothing is written."""
 
@@ -48,9 +58,7 @@ class BadInput(ValueError):
 def _git(repo, *args, why):
     """Run git in repo; a non-zero exit or a timeout raises BadInput(why),
     with git's own message."""
-    # An inherited GIT_DIR or GIT_WORK_TREE (a hook, an alias) would point
-    # git at another repo than -C names.
-    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_LOCAL_ENV}
     env["GIT_TERMINAL_PROMPT"] = "0"
     try:
         done = subprocess.run(
@@ -112,6 +120,11 @@ def _is_str(value):
     return isinstance(value, str) and bool(value)
 
 
+def is_code(value):
+    """A book code, safe as a directory name."""
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
+
+
 def dig(value, *keys):
     """value[k1][k2]..., or None where a step is missing or the wrong type."""
     for k in keys:
@@ -160,8 +173,10 @@ def check_layer_record(side, rel, record):
         raise BadInput(f"{side} layer {rel}: carries {', '.join(found)}")
     if not _is_str(record.get("game-id")):
         raise BadInput(f"{side} layer {rel}: game-id is not a name")
-    if side == "corpus" and not _is_str(dig(record, "corpus", "book")):
-        raise BadInput(f"corpus layer {rel}: no corpus.book")
+    if side == "corpus" and not (
+        is_code(dig(record, "corpus", "book")) and _is_str(record.get("name"))
+    ):
+        raise BadInput(f"corpus layer {rel}: no corpus.book code or no name")
     if side == "aon" and record.get("type") != "source":
         if not _is_str(dig(record, "sources", 0, "name")):
             raise BadInput(f"aon layer {rel}: no sources[0].name")
@@ -253,7 +268,10 @@ def source_names(aon_dir, rows):
         path = os.path.join(aon_dir, "sources", f"{row['aon_source']}.json")
         if row["aon_source"] not in NOT_ON_AON and os.path.exists(path):
             with open(path) as fp:
-                out[code] = dig(json.load(fp), "name")
+                try:
+                    out[code] = dig(json.load(fp), "name")
+                except ValueError as exc:
+                    raise BadInput(f"{path}: {exc}") from exc
             if not _is_str(out[code]):
                 raise BadInput(f"{path}: no name")
     return out
@@ -320,6 +338,8 @@ _TITLE = re.compile(r"<title>\s*([^<]*?) - ")
 def missing_pages(web_dir, layer_type, aonids):
     """{normalised page title: page id} for pfsrd2-web pages of one type
     that have no record in the AoN layer (a parse that failed)."""
+    if layer_type not in WEB_TYPES:
+        raise BadInput(f"B9 reads no pfsrd2-web pages for {layer_type}/ records")
     kind = WEB_TYPES[layer_type]
     root = os.path.join(web_dir, kind)
     if not os.path.isdir(root):

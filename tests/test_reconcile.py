@@ -9,10 +9,12 @@ import runpy
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
+import pfsrd2.reconcile as reconcile
 from pfsrd2 import reconcile_books as books
 from pfsrd2.reconcile import (
     NOISE,
@@ -2109,6 +2111,16 @@ def _checked_in_as(text):
     return change
 
 
+def _checked_in_named(name):
+    def change(before, after, tmp_path):
+        (before[1] / "reconcile" / name).write_text("notes")
+        _git(before[1], "add", "-A")
+        _git(before[1], "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "notes")
+        return after
+
+    return change
+
+
 def _ruling_with(key, value):
     def change(before, after, tmp_path):
         ledger = json.loads(Path(after[5]).read_text())
@@ -2129,7 +2141,16 @@ _OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
         (_not_a_checkout(0), "not a git checkout"),
         (_not_a_checkout(1), "not a git checkout"),
         (_unlink(5), "ledger.json"),
-        (_write(lambda b, a: a[5], "{"), "Expecting"),
+        (_write(lambda b, a: a[5], "{"), "ledger.json: Expecting"),
+        (
+            _write(lambda b, a: b[0] / "game_id_aliases.json", "{"),
+            "game_id_aliases.json: Expecting",
+        ),
+        (
+            _write(lambda b, a: a[1], "code\taon_source\tpdf_vs_aon_errata\n" + "x" * 140000),
+            "field",
+        ),
+        (_checked_in_named("README.md"), "not a book's directory"),
         (_write(lambda b, a: a[5], "{}"), "no list of entries"),
         (_unlink(1), "printings.tsv"),
         (_write(lambda b, a: b[0] / "game_id_aliases.json", '[{"alias": "a"}]'), "alias row"),
@@ -2179,6 +2200,7 @@ def _read_only(path):
         (lambda t: _read_only(t / "locked") / "out", "Permission denied"),
         (lambda t: _read_only(t / "out"), "out: not writable"),
         (lambda t: _read_only(t / "books") and t / "out", "books: not writable"),
+        (lambda t: (t / "books").mkdir() or (t / "books").chmod(0o600) or t / "out", "books: not"),
     ],
 )
 def test_an_output_path_it_can_t_write_exits_2_and_leaves_out_dir_alone(
@@ -2207,8 +2229,6 @@ def test_a_run_into_an_existing_book_reports_dir_passes(bin_layers, tmp_path, mo
 
 
 def test_a_write_that_fails_part_way_exits_3(bin_layers, tmp_path, monkeypatch, capsys):
-    import pfsrd2.reconcile as reconcile
-
     def fails(run, out_dir, book_dir):
         Path(out_dir, "half.json").write_text("{")
         raise OSError("disk full")
@@ -2425,8 +2445,14 @@ def test_a_failed_book_withholds_its_checked_in_twins(layers, tmp_path, checked_
     record_set["q" * 32] = hazard if checked_in == "HAZARD" else checked_in
     path.write_text(json.dumps(record_set))
     aliases = [dict(a, **{"game-id": hazard}) for a in aliases]
-    report, files = _reconcile(layers, tmp_path / "b", aliases=aliases, check_in=False)
-    assert "PZO12015" in report["failed"]  # its checked-in set lists a record it lacks
+    first = {"entries": [_spare("PZO10000")]}  # fails before PZO12015 does
+    report, files = _reconcile(
+        layers, tmp_path / "b", aliases=aliases, check_in=False, ledger=first
+    )
+    assert list(report["failed"]) == [
+        "PZO10000",
+        "PZO12015",
+    ]  # PZO12015's set lists a record it lacks
     assert "hazards/one/cave-in.json" in report["withheld"]
 
 
@@ -2476,18 +2502,18 @@ def test_the_report_and_book_files_are_in_a_fixed_order(layers, tmp_path):
 
 
 def test_a_written_record_set_is_in_corpus_id_order(layers, tmp_path):
-    import pfsrd2.reconcile as reconcile
-
     aon, corpus, _ = layers
     _reconcile(layers, tmp_path / "first")
     kw = {"printings": _printings(_ERRATA), "ledger": {"entries": [_PRINT_ONLY]}, "aliases": []}
     run = reconcile.plan_layers(str(aon), str(corpus), **kw)
     [(book, rs)] = run.record_sets.items()
-    run.record_sets[book] = dict(sorted(rs.items(), reverse=True))
+    run.record_sets[book] = dict(sorted({**rs, "\u00e9": "x"}.items(), reverse=True))
     assert len(rs) > 1
-    reconcile.write_layers(run, str(tmp_path / "out"), str(tmp_path / "b"))
-    written = json.loads((tmp_path / "b" / book / "records.json").read_text())
-    assert list(written) == sorted(rs)
+    run.rows = collections.defaultdict(list, {"Z": [{"of": "Z"}], "A": [{"of": "A"}]})
+    report = reconcile.write_layers(run, str(tmp_path / "out"), str(tmp_path / "b"))
+    raw = (tmp_path / "b" / book / "records.json").read_text(encoding="utf-8")
+    assert list(json.loads(raw)) == sorted([*rs, "\u00e9"]) and '"\u00e9"' in raw
+    assert report["rows"] == [{"of": "A"}, {"of": "Z"}]
 
 
 class _BackwardsSet(set):
@@ -2496,8 +2522,6 @@ class _BackwardsSet(set):
 
 
 def test_rulings_applied_to_another_book_s_record_fail_in_id_order(layers, tmp_path, monkeypatch):
-    import pfsrd2.reconcile as reconcile
-
     def one(gid, *args):
         return None, [], _BackwardsSet({"r1", "r2"}), [], [], ({}, {})
 
@@ -2520,8 +2544,6 @@ def test_rulings_applied_to_another_book_s_record_fail_in_id_order(layers, tmp_p
 def test_a_game_id_in_two_files_is_summarised_from_the_first_in_path_order(
     layers, tmp_path, monkeypatch, rels
 ):
-    import pfsrd2.reconcile as reconcile
-
     _, corpus, _ = layers
     for rel, name in zip(rels, ("Aa", "Bb"), strict=True):
         _corpus_only(corpus, rel, "e" * 32, "PZO12015", name)
@@ -2529,8 +2551,8 @@ def test_a_game_id_in_two_files_is_summarised_from_the_first_in_path_order(
 
     def backwards(root, **kw):
         for dirpath, dirs, files in walk(root, **kw):
-            dirs.reverse()
-            files.reverse()
+            dirs.sort(reverse=True)
+            files.sort(reverse=True)
             yield dirpath, dirs, files
 
     monkeypatch.setattr(reconcile.os, "walk", backwards)
@@ -2540,10 +2562,6 @@ def test_a_game_id_in_two_files_is_summarised_from_the_first_in_path_order(
 
 
 def test_b9_reads_only_the_page_types_of_the_book_s_own_records(monkeypatch):
-    import types
-
-    import pfsrd2.reconcile as reconcile
-
     read = []
     monkeypatch.setattr(books, "missing_pages", lambda web, kind, ids: read.append(kind) or {})
     run = types.SimpleNamespace(
@@ -2566,3 +2584,113 @@ def test_a_corpus_record_in_two_books_files_fails_both_books(layers, tmp_path):
         any(w.startswith(two) for w in report["failed"][b]) for b in ("PZO12015", "PZO12016")
     )
     assert "monsters/two/bb.json" not in files
+
+
+# --- round 3 ---
+
+
+@pytest.mark.parametrize(
+    "key, value", [("book", ""), ("book", "../x"), ("game-id", ["g"]), ("path", [])]
+)
+def test_a_ruling_whose_book_game_id_or_path_is_not_a_name_is_a_bad_input(key, value):
+    with pytest.raises(BadInput, match="is not a name"):
+        rulings_from({"entries": [dict(_spare("PZO12015"), **{key: value})]})
+
+
+def test_b9_passes_a_not_on_aon_name_whose_page_is_parsed(layers, tmp_path):
+    _, _, creature = layers
+    web = tmp_path / "web"
+    for kind in ("Monsters", "NPCs"):
+        (web / kind).mkdir(parents=True)
+    page = web / "Monsters" / f"Monsters.aspx.ID_{creature['aonid']}.html"
+    page.write_text(f"<title>{creature['name']} - Monsters</title>")
+    entry = dict(_PRINT_ONLY, id="u9", reason="not_on_aon", creature=creature["name"])
+    report, _ = _reconcile(layers, tmp_path / "out", ledger={"entries": [entry]}, web_dir=str(web))
+    assert not any("AoN page" in w for w in report["failed"].get("PZO12015", []))
+
+
+def test_an_unreadable_record_file_is_a_bad_input(layers, tmp_path):
+    _, corpus, _ = layers
+    locked = corpus / "monsters/one/print_only.json"
+    locked.chmod(0)
+    try:
+        with pytest.raises(BadInput, match="print_only.json: not a record"):
+            _reconcile(layers, tmp_path / "out", check_in=False)
+    finally:
+        locked.chmod(0o600)
+
+
+def test_an_unreadable_checked_in_file_is_a_bad_input(layers, tmp_path):
+    _, corpus, _ = layers
+    _reconcile(layers, tmp_path / "a")  # checks in the reviewed book
+    locked = corpus / "reconcile/PZO12015/records.json"
+    locked.chmod(0)
+    try:
+        with pytest.raises(BadInput, match="reconcile/PZO12015"):
+            _reconcile(layers, tmp_path / "b", check_in=False)
+    finally:
+        locked.chmod(0o600)
+
+
+def test_a_pair_s_file_name_alone_decides_renamed(layers, tmp_path):
+    _, corpus, _ = layers
+    (corpus / "monsters/three").mkdir()
+    (corpus / "monsters/one/minion.json").rename(corpus / "monsters/three/minion.json")
+    report, _ = _reconcile(layers, tmp_path / "out")
+    assert report["renamed"] == []
+
+
+def test_a_failed_pair_is_not_listed_renamed(layers, tmp_path):
+    _, corpus, _ = layers
+    (corpus / "monsters/one/minion.json").rename(corpus / "monsters/one/phantasmal.json")
+    printings = _printings(_ERRATA, source="player_core")
+    printings["PZO1"] = printings.pop("PZO12015")  # the pair's book is not in printings.tsv
+    report, _ = _reconcile(layers, tmp_path / "out", check_in=False, printings=printings)
+    assert any("is not in printings.tsv" in w for w in report["failed"]["PZO12015"])
+    assert report["renamed"] == []
+
+
+@pytest.mark.parametrize(
+    "out_of", [_out_a_file, lambda t: (t / "out").mkdir() or (t / "out" / "x").write_text("")]
+)
+def test_an_out_dir_that_is_not_empty_leaves_no_report_or_book_reports(
+    bin_layers, tmp_path, monkeypatch, out_of
+):
+    before, after = bin_layers
+    out_of(tmp_path)
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
+    assert not (tmp_path / "r.json").exists() and not (tmp_path / "books").exists()
+
+
+def test_the_bin_script_needs_book_reports(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after[:-2]) == 2
+    assert "--book-reports" in capsys.readouterr().err
+
+
+def test_a_passing_run_replaces_the_last_report(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    (tmp_path / "r.json").write_text('{"the last run": 1}')
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 0
+    assert json.loads((tmp_path / "r.json").read_text())["failed"] == {}
+
+
+def test_the_bin_script_names_every_failed_book_in_order(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    ledger = json.loads(Path(after[5]).read_text())
+    ledger["entries"] += [_spare("PZO10002", "s2"), dict(_spare("PZO10001", "s1"), path="p1")]
+    Path(after[5]).write_text(json.dumps(ledger))
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 1
+    failed = [
+        line.split("\t")[1]
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("FAILED")
+    ]
+    assert sorted(set(failed)) == ["PZO10001", "PZO10002"] and failed == sorted(failed)
+
+
+def test_a_name_the_report_can_t_encode_is_a_failed_write(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    _edit(before[1], "monsters/one/minion.json", lambda r: r.update(name="Odd\ud800"))  # a row
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 3
+    assert capsys.readouterr().out.startswith("WRITE FAILED\t")

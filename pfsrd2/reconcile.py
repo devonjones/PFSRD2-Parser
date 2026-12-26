@@ -448,7 +448,8 @@ def rulings_from(ledger):
             raise books.BadInput(f"ruling {entry.get('id')}: missing {lack}")
         if not isinstance(entry["id"], str) or not entry["id"]:
             raise books.BadInput(f"ruling id {entry['id']!r} is not a name")
-        if not all(isinstance(entry[k], str) and entry[k] for k in ("book", "game-id", "path")):
+        names = all(isinstance(entry[k], str) and entry[k] for k in ("game-id", "path"))
+        if not (names and books.is_code(entry["book"])):
             raise books.BadInput(f"ruling {entry['id']}: book, game-id or path is not a name")
         if entry["id"] in ids:
             raise books.BadInput(f"ruling id {entry['id']} used twice")
@@ -495,7 +496,8 @@ def _records(root, side):
 def _summary(rel, record):
     """What book attribution and B9 read: the layer directory, name, the
     corpus book, AoN's first source (none for an AoN source record) and the
-    aonid. check_layer_record has made sure the ones a side needs are there."""
+    aonid. check_layer_record has checked a corpus record's book and name and
+    an AoN record's source; the aonid may be absent."""
     return {
         "type": rel.split(os.sep, 1)[0],
         "name": record.get("name"),
@@ -576,6 +578,8 @@ def _checked_in(corpus_dir):
     root = os.path.join(corpus_dir, books.CHECKED_IN)
     out = {}
     for book in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        if not os.path.isdir(os.path.join(root, book)):
+            raise books.BadInput(f"{root}/{book}: not a book's directory")
         files = [os.path.join(root, book, f) for f in (books.REPORT, books.RECORD_SET)]
         try:
             out[book] = tuple(_load(f) if os.path.exists(f) else None for f in files)

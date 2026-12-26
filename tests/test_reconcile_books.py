@@ -345,7 +345,17 @@ def test_a_printings_code_listed_twice_is_a_bad_input():
 
 
 @pytest.mark.parametrize(
-    "aliases", [{}, {"alias": "a"}, [{"alias": "a"}], [{"game-id": "g"}], ["a"], [{"alias": ""}]]
+    "aliases",
+    [
+        {},
+        {"alias": "a"},
+        [{"alias": "a"}],
+        [{"game-id": "g"}],
+        ["a"],
+        [{"alias": ""}],
+        [{"alias": ["a"], "game-id": "g"}],
+        [{"alias": "a", "game-id": ["g"]}],
+    ],
 )
 def test_an_alias_file_not_of_alias_rows_is_a_bad_input(aliases):
     with pytest.raises(books.BadInput, match="not an alias row"):
@@ -366,14 +376,21 @@ def test_an_unmatched_entry_short_of_a_key_is_a_bad_input(key):
         books.check_ledger({"entries": [entry]})
 
 
-@pytest.mark.parametrize("corpus", [None, {}, {"book": ""}, {"book": 1}, "PZO12015", ["x"]])
+@pytest.mark.parametrize(
+    "corpus",
+    [None, {}, {"book": ""}, {"book": 1}, "PZO12015", ["x"], {"book": "../x"}, {"book": "a\0b"}],
+)
 def test_a_corpus_record_without_its_book_is_a_bad_input(corpus):
-    record = {"game-id": "g"} if corpus is None else {"game-id": "g", "corpus": corpus}
+    record = {"game-id": "g", "name": "N"}
+    if corpus is not None:
+        record["corpus"] = corpus
     with pytest.raises(books.BadInput, match="no corpus.book"):
         books.check_layer_record("corpus", "monsters/x.json", record)
 
 
-@pytest.mark.parametrize("sources", [None, [], [{}], [{"name": None}], ["Player Core"], "x", {}])
+@pytest.mark.parametrize(
+    "sources", [None, [], [{}], [{"name": None}], ["Player Core"], "x", {}, [{"name": ["n"]}]]
+)
 def test_an_aon_record_without_its_source_is_a_bad_input(sources):
     record = {"game-id": "g", "type": "creature"}
     if sources is not None:
@@ -566,3 +583,96 @@ def test_git_reads_no_stdin_and_keeps_the_caller_s_environment(repo, monkeypatch
     books.check_checkout(str(repo[0]))
     assert all(kw["stdin"] is subprocess.DEVNULL for kw in calls)
     assert all(kw["env"]["PFSRD2_PROBE"] == "kept" for kw in calls)
+
+
+# --- round 3 ---
+
+
+@pytest.mark.parametrize("name", [None, "", ["x"]])
+def test_a_corpus_record_whose_name_is_not_a_name_is_a_bad_input(name):
+    record = {"game-id": "g", "corpus": {"book": B}, "name": name}
+    with pytest.raises(books.BadInput, match="no name"):
+        books.check_layer_record("corpus", "monsters/x.json", record)
+
+
+def test_a_corpus_record_needs_no_sources():
+    record = {"game-id": "g", "corpus": {"book": B}, "name": "N", "sources": []}
+    books.check_layer_record("corpus", "monsters/x.json", record)
+
+
+@pytest.mark.parametrize(
+    "ledger",
+    [
+        {"entries": [{}, "x"]},
+        {
+            "entries": [
+                _unmatched("combined_block") | {"book": ["B"], "field": "identity.unmatched"}
+            ]
+        },
+    ],
+)
+def test_a_ledger_with_a_bad_entry_after_a_good_one_is_a_bad_input(ledger):
+    with pytest.raises(books.BadInput, match="ledger"):
+        books.check_ledger(ledger)
+
+
+@pytest.mark.parametrize("text", ['{"name": ["n"]}', "{"])
+def test_a_source_file_with_a_bad_name_or_no_json_is_a_bad_input(tmp_path, text):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "player_core.json").write_text(text)
+    with pytest.raises(books.BadInput, match="player_core.json"):
+        books.source_names(str(tmp_path), {B: _row(source="player_core")})
+
+
+def test_a_git_work_tree_set_alone_does_not_move_git(repo, tmp_path, monkeypatch):
+    work, _ = repo
+    monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
+    books.check_checkout(str(work))
+
+
+def test_an_inherited_index_file_does_not_dirty_a_clean_checkout(repo, tmp_path, monkeypatch):
+    work, _ = repo
+    (work / "reconcile").mkdir()
+    _commit(work, "reconcile/r.json")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "other-index"))
+    books.check_checked_in(str(work))
+
+
+def test_differences_are_listed_in_order_and_each_repeat_counts():
+    now, then = [["b"], ["a"], ["a"]], [["d"], ["c"], ["c"]]
+    assert books.ratchet(B, now, then)[B] == [
+        'report: new ["a"]',
+        'report: new ["a"]',
+        'report: new ["b"]',
+        'report: lost ["c"]',
+        'report: lost ["c"]',
+        'report: lost ["d"]',
+    ]
+
+
+def test_report_tuples_are_sorted():
+    keys = ("game-id", "path", "aon", "corpus", "chosen", "class")
+    rows = [dict.fromkeys(keys, v) for v in ("b", "a")]
+    assert books.report_tuples(rows) == [["a"] * 6, ["b"] * 6]
+
+
+def test_b8_lists_failing_blocks_by_key_repr_and_states_the_totals():
+    record = {"name": "H", "spell_list": [{"k": k, "spells": [{"name": "s"}]} for k in (2, 10)]}
+    a = {"name": "H", "spell_list": [{"k": 99, "spells": [{"name": "s"}]}]}
+    whys = books.extra_spells(B, "g", record, (a, {}), lambda h, b: (h["name"], b["k"]))[B]
+    assert whys == [
+        "g: 'H' (10,) has 1 spells, its sources 0 and 0",
+        "g: 'H' (2,) has 1 spells, its sources 0 and 0",
+        "g: 2 spells published, its sources 1 and 0",
+    ]
+
+
+def test_a_web_file_that_is_not_a_page_is_skipped(tmp_path):
+    _page(tmp_path, 7, "Lone")
+    (tmp_path / "Monsters" / "Monsters.aspx.Letter_A.html").write_text("<title>A - x</title>")
+    assert books.missing_pages(str(tmp_path), "monsters", set()) == {"lone": 7}
+
+
+def test_b9_for_a_type_it_has_no_pages_for_is_a_bad_input(tmp_path):
+    with pytest.raises(books.BadInput, match="no pfsrd2-web pages for afflictions"):
+        books.missing_pages(str(tmp_path), "afflictions", set())

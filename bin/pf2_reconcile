@@ -11,8 +11,8 @@ out of OUT_DIR, and each withheld path is printed. Every reconciled book's
 report and record set go to DIR/<book>/ for review. --web is pfsrd2-web's
 2e.aonprd.com directory, read for books with not_on_aon entries.
 Exits 0 if every book passed, 1 if any failed, 2 on a bad input or an
-output path it can't write (then nothing is written), 3 if writing failed
-part way (OUT_DIR is then incomplete: don't publish it).
+output path it can't write (then nothing is written), 3 if a write failed
+(OUT_DIR may then be incomplete: don't publish it).
 """
 
 import argparse
@@ -27,29 +27,33 @@ from pfsrd2.reconcile_books import BadInput, check_checked_in, check_checkout, c
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def _json(path):
+    try:
+        with open(path) as fp:
+            return json.load(fp)
+    except ValueError as exc:
+        raise BadInput(f"{path}: {exc}") from exc
+
+
 def _inputs(args):
     for repo in (args.aon, args.corpus):
         check_checkout(repo)
     check_checked_in(args.corpus)
     with open(args.printings, newline="") as fp:
         printings = check_printings(list(csv.DictReader(fp, delimiter="\t")))
-    with open(args.ledger) as fp:
-        ledger = json.load(fp)
-    with open(os.path.join(args.aon, "game_id_aliases.json")) as fp:
-        aliases = json.load(fp)
-    return printings, ledger, aliases
+    return printings, _json(args.ledger), _json(os.path.join(args.aon, "game_id_aliases.json"))
 
 
 def _outputs(args):
     """Check the output paths can be written, before anything is."""
+    if os.path.exists(args.out) and not (os.path.isdir(args.out) and not os.listdir(args.out)):
+        raise BadInput(f"{args.out}: not an empty directory")
     with open(args.report, "a"):
         pass
     for path in (args.book_reports, args.out):  # OUT_DIR last: it is left untouched
         os.makedirs(path, exist_ok=True)
         if not os.access(path, os.W_OK | os.X_OK):
             raise BadInput(f"{path}: not writable")
-    if os.listdir(args.out):
-        raise BadInput(f"{args.out} is not empty")
 
 
 def main():
@@ -76,7 +80,7 @@ def main():
             web_dir=args.web,
         )
         _outputs(args)
-    except (BadInput, ValueError, OSError) as exc:
+    except (BadInput, ValueError, OSError, csv.Error) as exc:
         print(f"BAD INPUT\t{exc}")
         return 2
     try:
@@ -84,7 +88,7 @@ def main():
         with open(args.report, "w") as fp:
             json.dump(report, fp, indent=1, ensure_ascii=False)
             fp.write("\n")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: a name the filesystem refuses
         print(f"WRITE FAILED\t{exc}")
         return 3
     for book, whys in report["failed"].items():
