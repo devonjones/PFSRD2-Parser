@@ -1,0 +1,111 @@
+"""Constant ranks and page cites in universal/spells.py (kgyn, ldvw)."""
+
+import pytest
+
+from universal.spells import _parse_spell, parse_spell_block
+
+
+def _ranks(text):
+    lists = parse_spell_block("Occult Innate Spells", text)["spell_list"]
+    return [(x["level_text"], x.get("constant"), x.get("cantrips")) for x in lists]
+
+
+def test_every_rank_after_constant_is_constant():
+    # Green Hag (Monsters 255)
+    text = (
+        "DC 20, attack +14; <b>2nd</b> <i>invisibility</i> (at will); "
+        "<b>Cantrips</b> <b>(2nd)</b> <i>message</i>; <b>Constant</b> <b>(5th)</b> <i>tongues</i>; "
+        "<b>(2nd)</b> <i>water breathing</i>; <b>(1st)</b> <i>pass without trace</i>"
+    )
+    assert _ranks(text) == [
+        ("2nd", None, None),
+        ("(2nd)", None, True),
+        ("(5th)", True, None),
+        ("(2nd)", True, None),
+        ("(1st)", True, None),
+    ]
+
+
+def test_constant_and_its_rank_in_one_bold():
+    text = "DC 20; <b>Constant (5th)</b> <i>tongues</i>; <b>(2nd)</b> <i>water breathing</i>"
+    assert _ranks(text) == [("(5th)", True, None), ("(2nd)", True, None)]
+
+
+def test_a_variant_rank_after_constant_is_constant():
+    text = (
+        "DC 20; <b>Constant</b> <b>(5th)</b> <i>fly</i>; <b>(2nd, 1st for bosun)</b> <i>haste</i>"
+    )
+    assert _ranks(text) == [("(5th)", True, None), ("(2nd, 1st for bosun)", True, None)]
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "",  # Lickweed (Monsters 2381)
+        "<b>2nd</b> <i>acid arrow</i>; ",
+        "<b>Cantrips</b> <b>(2nd)</b> <i>shield</i>; ",
+        "<b>Constant</b> <b>(5th)</b> <i>tongues</i>; <b>3rd</b> <i>haste</i>; ",
+    ],
+)
+def test_a_rank_in_parens_with_no_constant_before_it_is_ordinary(before):
+    assert _ranks(f"DC 21; {before}<b>(1st)</b> <i>heal</i>")[-1] == ("(1st)", None, None)
+
+
+@pytest.mark.parametrize(
+    "after", ["<b>4th</b> <i>fly</i>", "<b>Cantrips</b> <b>(4th)</b> <i>shield</i>"]
+)
+def test_a_rank_with_its_own_form_after_constant_is_not_constant(after):
+    assert _ranks(f"DC 21; <b>Constant</b> <b>(5th)</b> <i>tongues</i>; {after}")[-1][1] is None
+
+
+def _counts(note):
+    spell = _parse_spell(f"<i>web</i> ({note})")
+    assert spell["name"] == "web"
+    return spell.get("count_text"), spell.get("count")
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Player Core 2 255",  # Clockwork Mage (Monsters 4296)
+        "Pathfinder Secrets of Magic 138",  # Ivarsa (NPCs 1832)
+        "Guns & Gears 40",
+        "Bestiary 12",
+    ],
+)
+def test_a_page_cite_alone_leaves_one_plain_spell(note):
+    assert _counts(note) == (None, 1)
+    assert _counts(note) == (None, _parse_spell("<i>web</i>")["count"])
+
+
+@pytest.mark.parametrize(
+    "note, expected",
+    [
+        ("2 slots; Player Core 255", ("2 slots", None)),
+        ("Player Core 255; at will", ("at will", None)),
+        ("x2, Player Core 255", ("x2", 2)),
+        (
+            "as touch of obedience, Core Rulebook 398, but with a range of 30 feet",
+            ("as touch of obedience, but with a range of 30 feet", None),
+        ),
+    ],
+)
+def test_a_note_beside_a_page_cite_stays(note, expected):
+    assert _counts(note) == expected
+
+
+@pytest.mark.parametrize(
+    "note, count",
+    [
+        ("x2", 2),
+        ("at will", None),
+        ("4 slots", None),
+        ("4 slots; 1 already used to cast contingency", None),  # Nyrissa (Monsters 2197)
+        ("Large only", None),
+        ("see Reshape Reality", None),
+        ("DC 25", None),
+        ("see page 40", None),
+    ],
+)
+def test_other_notes_are_unchanged(note, count):
+    assert _counts(note) == (note, count)

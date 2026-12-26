@@ -30,6 +30,10 @@ _CLASS_TRADITIONS = {
 
 _VALID_TRADITIONS = {"Occult", "Arcane", "Divine", "Primal", "Unique"}
 
+# A book title and page as one item of a spell's parens: "Player Core 2 255".
+# The lower-case second letter leaves "DC 25" alone.
+_PAGE_CITE = re.compile(r"(?:^|[;,])\s*[A-Z][a-z][\w’'&#: -]* \d+\s*(?=[;,]|$)")
+
 
 def is_spell_name(name):
     """Check if a name indicates a spell section.
@@ -181,7 +185,18 @@ def parse_spell_block(name, text, action_type=None, traits=None):
         if ref_note:
             section.setdefault("notes", []).append(ref_note)
         if p_stripped.strip():
-            spell_lists.append(_parse_spell_list(section, p_stripped))
+            spell_list = _parse_spell_list(section, p_stripped)
+            # "Constant (5th) tongues; (2nd) water breathing": a rank in parens
+            # with no label of its own is constant like the one before it. Not
+            # so after Cantrips, where no stat block prints a second rank.
+            if (
+                spell_lists
+                and spell_lists[-1].get("constant")
+                and not spell_list.get("cantrips")
+                and spell_list.get("level_text", "").startswith("(")
+            ):
+                spell_list["constant"] = True
+            spell_lists.append(spell_list)
     section["spell_list"] = spell_lists
 
     return section
@@ -343,11 +358,18 @@ def _parse_spell(html):
         links.append(link)
     spell["links"] = links
     text = get_text(bsh)
-    if text.find("(") > -1:
+    name, count_text = text, ""
+    if "(" in text:
         parts = [t.strip() for t in text.split("(")]
         assert len(parts) == 2, f"Failed to parse spell: {html}"
-        spell["name"] = parts.pop(0)
-        count_text = parts.pop().replace(")", "")
+        name = parts[0]
+        count_text = parts[1].replace(")", "")
+        # the spell's page in another book is not a use count
+        without_cite = _PAGE_CITE.sub("", count_text)
+        if without_cite != count_text:
+            count_text = without_cite.strip(";, ")
+    spell["name"] = name
+    if count_text:
         spell["count_text"] = count_text
         count = None
         for split in [";", ","]:
@@ -363,7 +385,6 @@ def _parse_spell(html):
         if count:
             spell["count"] = count
     else:
-        spell["name"] = text
         spell["count"] = 1
     # a "|" is table markup the corpus extraction made of a spell list
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"

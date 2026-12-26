@@ -68,7 +68,7 @@ def test_a_constant_rank_printed_outside_the_bold():
     line = f"{_HEAD}**5th** *fear*; **Constant** (6th) *true seeing*; (2nd) *see invisibility*"
     assert _lists(line)[1:] == [
         (6, True, False, [("true seeing", None)]),
-        (2, False, False, [("see invisibility", None)]),
+        (2, True, False, [("see invisibility", None)]),
     ]
 
 
