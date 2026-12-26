@@ -317,13 +317,13 @@ _PRINTED_SHAPES = [
     # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
-    # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
-    # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
-    # Fetch); AoN prints the pair in one trait ("versatile S or P")
     # "*drop dead* PC2" -> "*drop dead*": print names the source book after an
     # italic name (PZO12015 Veredram's gear, spells on 22 creatures); only after
     # the closing italic, so a name that ends in those letters is untouched
     ("source-marker", rf"(?<=\*) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
+    # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
+    # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
+    # Fetch); AoN prints the pair in one trait ("versatile S or P")
     ("versatile-pair-comma", r"\bversatile ([BPS]), ([BPS])(?=[,)])", r"versatile \1 or \2"),
 ]
 
