@@ -355,10 +355,11 @@ def _extract_changes_from_section(section):
     for node in list(bs.children):
         is_ul = has_name(node, "ul")
         owner = _owning_ability(line_nodes) if is_ul else None
-        if owner:
-            # Elsewhere it is the family's own list, on a line that lost its <br>
+        if is_ul and (owner or not ul_found):
+            # A lost or added <br> would move the list from one to the other
             name = section.get("name", "")
-            assert "Abilities" in name, f"a list belongs to {owner!r} in section {name!r}"
+            assert bool(owner) == ("Abilities" in name), f"{name!r}: a list belongs to {owner!r}"
+        if owner:
             continue
         elif is_ul and not ul_found:
             ul_found = True

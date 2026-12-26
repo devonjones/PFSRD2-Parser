@@ -20,7 +20,6 @@ from pfsrd2.monster_family import (
     _consolidate_creation_changes,
     _drop_pick_colons,
     _extract_changes_from_section,
-    _extract_creation_changes,
     _grant_change,
     _grant_skip_reason,
     _inline_grants_pass,
@@ -490,18 +489,11 @@ _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
     ],
 )
 def test_a_list_inside_an_ability_is_not_a_family_change(before, is_the_familys):
-    section = {"name": "Harrowkin Abilities", "text": f"Intro.<br/>{before} {_LIST}<br/>After."}
+    name = "Creating a Vampire" if is_the_familys else "Vampire Abilities"
+    section = {"name": name, "text": f"Intro.<br/>{before} {_LIST}<br/>After."}
     _extract_changes_from_section(section)
     assert ("changes" in section) == is_the_familys
     assert (_LIST in section["text"]) != is_the_familys
-
-
-def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
-    text = f"<b>Read the Cards</b> Roll. {_LIST}<br/>As follows. <ul><li>Reduce HP.</li></ul>"
-    section = {"name": "Harrowkin Abilities", "text": text}
-    _extract_changes_from_section(section)
-    assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
-    assert _LIST in section["text"]
 
 
 def test_a_listed_grant_does_not_make_the_family_a_template(capsys):
@@ -531,23 +523,23 @@ def test_a_missing_listed_section_fails_loudly():
         _check_listed_sections(struct)
 
 
-def test_an_abilitys_list_outside_an_abilities_section_fails_loudly():
-    text = f"<b>Note</b> Change its statistics as follows. {_LIST}"
-    with pytest.raises(AssertionError, match="belongs to 'Note' in section 'Creating a Vampire'"):
-        _extract_changes_from_section({"name": "Creating a Vampire", "text": text})
-
-
-def test_a_list_under_a_heading_is_the_familys():
-    section = {"name": "Vampire Weaknesses Abilities", "text": f"All have these. {_LIST}"}
-    _extract_creation_changes({"name": "Vampire", "sections": [section]})
-    assert len(section["changes"]) == 1
-    assert _LIST not in section["text"]
+@pytest.mark.parametrize(
+    "name, before, owner",
+    [
+        ("Creating a Vampire", "<b>Note</b> Change its statistics as follows.", "'Note'"),
+        ("Vampire Abilities", "<b>Change Shape</b> Any of these forms.<br/>", "None"),
+        ("Vampire Abilities", f"<b>Change Shape</b> Forms. {_LIST}<br/>Or these.", "None"),
+    ],
+)
+def test_a_list_on_the_wrong_side_of_a_break_fails_loudly(name, before, owner):
+    with pytest.raises(AssertionError, match=f"'{name}': a list belongs to {owner}"):
+        _extract_changes_from_section({"name": name, "text": f"{before} {_LIST}"})
 
 
 def test_a_familys_second_list_stays_display_text():
     second = "<ul><li>Increase its AC by 2.</li></ul>"
     text = f"As follows. <ul><li>Reduce HP.</li></ul><br/>Or: {second}"
-    section = {"name": "Harrowkin Abilities", "text": text}
+    section = {"name": "Creating a Harrowkin", "text": text}
     _extract_changes_from_section(section)
     assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
     assert second in section["text"]
@@ -555,7 +547,7 @@ def test_a_familys_second_list_stays_display_text():
 
 def test_a_list_gives_one_change_per_filled_top_level_item():
     text = "As follows. <ul><li> </li><li>Reduce HP.<ul><li>By 2.</li></ul></li></ul>"
-    section = {"name": "Harrowkin Abilities", "text": text}
+    section = {"name": "Creating a Harrowkin", "text": text}
     _extract_changes_from_section(section)
     (change,) = section["changes"]
     assert "Reduce HP." in change["text"]
