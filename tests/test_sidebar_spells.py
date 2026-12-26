@@ -5,18 +5,20 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from bs4 import BeautifulSoup
 
 import pfsrd2.creatures as creatures
 from pfsrd2.creatures import sidebar_spells_pass
+from universal.spells import split_owned_lists
 
 SCHEMA = json.loads((Path(__file__).parents[1] / "pfsrd2/schema/creature.schema.json").read_text())
 LIST = "<b>{} Prepared Spells</b> DC 25, attack +18; <b>3rd</b> <i>slow</i>"
 ARCANE, DIVINE = LIST.format("Arcane"), LIST.format("Divine")
 
 
-def _sidebar(text, sections=(), name="Casters", aonid=1):
-    section = {"type": "section", "name": name, "text": text, "sections": list(sections)}
-    sidebar_spells_pass({"aonid": aonid, "sections": [section]})
+def _sidebar(text, sections=()):
+    section = {"type": "section", "name": "Casters", "text": text, "sections": list(sections)}
+    sidebar_spells_pass({"sections": [section]})
     return section
 
 
@@ -95,30 +97,21 @@ def test_a_section_with_no_text_is_fine():
     assert "text" not in section
 
 
-def test_only_the_sky_archdragon_prints_a_ritual_dc_with_no_ritual():
-    text = f"{DIVINE}; <b>Rituals</b> DC 44"
-    rituals = _sidebar(text, name="Sky Archdragon", aonid=4173)["spells"][-1]
-    assert rituals["saving_throw"]["dc"] == 44 and "spell_list" not in rituals
-    for name, aonid in (("Sky Archdragon", 4174), ("Adult Sky Dragon", 4173)):
-        with pytest.raises(AssertionError):
-            _sidebar(text, name=name, aonid=aonid)
-    with pytest.raises(AssertionError, match="_NO_RITUAL"):
-        _sidebar(DIVINE, name="Sky Archdragon", aonid=4173)
-
-
-def test_the_creature_parser_runs_the_pass(monkeypatch):
+def test_the_pass_runs_once_the_pages_copy_of_the_family_is_gone(monkeypatch):
+    # The sky dragons' pages (Monsters 4170-4173) repeat family 650's lists
     class Reached(Exception):
         pass
 
     def stop(struct):
         raise Reached
 
-    passes = [name for name in dir(creatures) if name.endswith("_pass")]
-    for name in [*passes, "find_stat_block"]:
-        monkeypatch.setattr(creatures, name, lambda *args, **kwargs: None)
+    calls = []
+    for name in [*(n for n in dir(creatures) if n.endswith("_pass")), "find_stat_block"]:
+        monkeypatch.setattr(creatures, name, lambda *a, _name=name, **k: calls.append(_name))
     monkeypatch.setattr(creatures, "sidebar_spells_pass", stop)
     with pytest.raises(Reached):
         creatures._finish_creature({}, None)
+    assert "monster_family_db_pass" in calls and "section_pass" not in calls
 
 
 def test_an_ability_before_the_list_is_not_its_owner():
@@ -158,6 +151,14 @@ def test_a_label_with_no_list_in_its_paragraph_is_not_an_owner(label):
     section = _sidebar(f"x<br/>{label}{DIVINE}")
     assert section["sections"] == []
     assert section["spells"] and "<b>Slurp</b>" in section["text"]
+
+
+def test_a_space_inside_a_headings_bold_does_not_hide_it():
+    def owners(html):
+        return [name for name, _ in split_owned_lists(BeautifulSoup(html, "html.parser"))]
+
+    assert owners("<b>Young</b><br/><b>Rituals </b> DC 25") == ["Young"]
+    assert owners(f"<b>Rituals </b><br/>{ARCANE}") == []
 
 
 def test_owners_come_before_the_subsections_already_there():

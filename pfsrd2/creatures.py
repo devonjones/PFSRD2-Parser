@@ -283,9 +283,10 @@ def _finish_creature(struct, options):
     trait_pass(struct)
     creature_type_db_pass(struct)
     stub_body_pass(struct)
+    # Drops the page's copy of the family, which the family parser has checked.
+    monster_family_db_pass(struct)
     sidebar_spells_pass(struct)
     section_pass(struct)
-    monster_family_db_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
 
     universal_monster_ability_db_pass(struct, fxn_handle_trait_template=_handle_trait_template)
@@ -354,11 +355,6 @@ def _sourced_struct(filename, subtype):
     return struct
 
 
-# Draconic Codex prints "Rituals DC 44" here, with no ritual after it. The four
-# sky dragons' pages share the sidebar.
-_NO_RITUAL = {(aonid, "Sky Archdragon") for aonid in (4170, 4171, 4172, 4173)}
-
-
 def sidebar_spells_pass(struct):
     """Take the spell lists printed in sidebars out of the text (PFSRD2-Parser-dxep.1).
 
@@ -371,8 +367,7 @@ def sidebar_spells_pass(struct):
             _take(sub)
         bs = BeautifulSoup(section.get("text", ""), "html.parser")
         owned = split_owned_lists(bs)
-        where = (struct.get("aonid"), section["name"])
-        spells = take_spell_blocks(bs, no_ritual=where in _NO_RITUAL)
+        spells = take_spell_blocks(bs)
         if not owned and not spells:
             return
         section["text"] = trim_breaks(str(bs))
