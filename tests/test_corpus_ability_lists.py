@@ -10,14 +10,21 @@ from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
 from pfsrd2.creatures import process_offensive_action
 from universal.universal import href_filter
 
-_TRAITS = {"fire": 1, "arcane": 2, "concentrate": 3}
+_TRAITS = {"fire": 1, "arcane": 2, "concentrate": 3, "thrown": 4}
 _SHAPE = "**Change Shape** [one-action] The beast takes a shape."
 
 
-def _html(*lines, kind="CREATURE", trait_names=None):
+def _html(*lines, kind="CREATURE", trait_names=None, unlinked=None):
     body = "\n".join([f"TEST BEAST {kind} 1", *lines])
     return statblock_html(
-        body, "Book", 9, 10, "remastered", _TRAITS.get, trait_names=trait_names, unlinked_traits={}
+        body,
+        "Book",
+        9,
+        10,
+        "remastered",
+        _TRAITS.get,
+        trait_names=trait_names,
+        unlinked_traits=unlinked,
     )
 
 
@@ -79,15 +86,35 @@ def test_a_list_items_trait_can_come_from_the_ledger():
     assert '(<a href="Traits.aspx?ID=3">concentrate</a>) It burns.' in html
 
 
-@pytest.mark.parametrize("text", ["(goat mask)", "(fire, goat mask)", "(fire burst)"])
+@pytest.mark.parametrize("text", ["(goat mask)", "(fire burst)", "(goat; fire)"])
 def test_a_list_items_other_parentheses_stay_text(text):
     assert f"<li><b>Flame</b> {text}; it burns</li>" in _html(
         _SHAPE, f"- **Flame** {text}; it burns"
     )
 
 
+def test_a_list_items_later_parentheses_stay_text():
+    html = _html(_SHAPE, "- **Flame** It burns; **Boon** (fire) It glows.")
+    assert "<li><b>Flame</b> It burns; <b>Boon</b> (fire) It glows.</li>" in html
+
+
+def test_a_list_items_trait_can_carry_a_value():
+    html = _html(_SHAPE, "- **Flame** (thrown 20 feet) It burns.")
+    assert '(<a href="Traits.aspx?ID=4">thrown 20 feet</a>) It burns.' in html
+
+
+def test_a_list_items_trait_can_be_printed_and_unlinked():
+    html = _html(_SHAPE, "- **Flame** (oddity) It burns.", unlinked={"oddity": "rule"})
+    assert "(<i data-unlinked>oddity</i>) It burns." in html
+
+
+@pytest.mark.parametrize("text", ["(arcane, fier)", "(goat mask, fire)"])
+def test_an_unknown_word_among_a_list_items_traits_fails(text):
+    with pytest.raises(AssertionError, match="unknown trait"):
+        _html(_SHAPE, f"- **Flame** {text} It burns.")
+
+
 def test_a_list_is_part_of_the_abilitys_text():
-    # Courtly Game (Green Knight, PZO12015): an option is no ability of its own
     text = _entry(
         _html(
             "**Hard Bargain** [one-action] The target must attempt a DC 35 Will save.",
@@ -130,6 +157,12 @@ def test_mythic_power_reads_its_activations_from_the_list():
         "**Boon** The beast bleeds.",  # Iruxi Masked Mummer, PZO12007
         "**Effect** It regains a spell.",
         "[one-action] fangs +9",
+        "[two-actions] fangs +9",
+        "[three-actions] fangs +9",
+        "[free-action] fangs +9",
+        "[reaction] fangs +9",
+        "**Melee** [one-action] fangs +9",
+        "**Ranged** (fire) spit +9",
     ],
 )
 def test_a_bullet_ending_on_a_semicolon_goes_on(line):
@@ -153,6 +186,22 @@ def test_a_bullet_without_the_semicolon_is_closed():
     assert _joined(*lines) == lines
 
 
+def test_a_bullet_with_a_semicolon_inside_it_is_closed():
+    lines = [_SHAPE, "- **Raven** scent; beak +9", "**Heal** [one-action] It heals."]
+    assert _joined(*lines) == lines
+
+
+@pytest.mark.parametrize("line", ["**Roar** [one-action] It roars.", "**Roar** (fire) It roars."])
+def test_an_ability_after_an_open_bullet_fails(line):
+    with pytest.raises(AssertionError, match="an ability after an open bullet"):
+        _joined(_SHAPE, "- **Bat** fly 30 feet;", line)
+
+
+def test_a_hazards_bullet_never_takes_the_next_entry():
+    lines = ["**Flood** It floods.", "- **Mud** slow;", "**Reset** It drains."]
+    assert join_wrapped(["TEST TRAP HAZARD 1", *lines])[1:] == lines
+
+
 def test_only_a_bullet_goes_on_past_a_semicolon():
     lines = ["**Snarl** It snarls;", "**Melee** fangs +9, **Damage** 1d6 piercing"]
     assert _joined(*lines) == lines
@@ -165,6 +214,7 @@ def test_only_a_bullet_goes_on_past_a_semicolon():
         ("(see the table **Flaws and Fixes** below)", "(see the table Flaws and Fixes below)"),
         ("(see **Table 7** on page 20)", "(see Table 7 on page 20)"),
         ("it sees **Table Manners** done", "it sees **Table Manners** done"),
+        ("(**Table Manners** apply)", "(**Table Manners** apply)"),
     ],
 )
 def test_a_bold_table_reference_is_plain_text(printed, want):

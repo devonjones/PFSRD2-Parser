@@ -7,6 +7,7 @@ and validation as every AoN page.
 """
 
 import collections
+import functools
 import html
 import re
 
@@ -117,6 +118,15 @@ def _link_skills(line, skill_names, unlinked, counts):
     )
 
 
+def _leading_trait(words, trait_aonid):
+    """The longest leading run of words the trait table knows: (its AoN id, how
+    many words), or (None, 0)."""
+    for n in range(len(words), 0, -1):
+        if aonid := trait_aonid(" ".join(words[:n])):
+            return aonid, n
+    return None, 0
+
+
 def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
     """Link each comma-separated trait to its AoN page, as AoN does.
 
@@ -132,16 +142,25 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
             rule, words[0] = trait_names[words[0]]
             counts[rule] += 1
             item = " ".join(words)
-        for n in range(len(words), 0, -1):
-            aonid = trait_aonid(" ".join(words[:n]))
-            if aonid:
-                return f'<a href="Traits.aspx?ID={aonid}">{item}</a>'
+        aonid, _ = _leading_trait(words, trait_aonid)
+        if aonid:
+            return f'<a href="Traits.aspx?ID={aonid}">{item}</a>'
         if item in (unlinked or {}):  # a ledger entry: printed, no PF2 trait
             counts[unlinked[item]] += 1
             return f"<i data-unlinked>{item}</i>"
         raise AssertionError(f"unknown trait: {item!r}")
 
     return ", ".join(link_one(i.strip()) for i in traits.split(","))
+
+
+def _is_trait(item, trait_aonid, trait_names, unlinked):
+    """Whether _link_trait_list takes the whole item as one trait: past the
+    trait's own words only a value ("thrown 20 feet", "deadly d10")."""
+    words = item.split()
+    if words[:1] and words[0] in trait_names or item in (unlinked or {}):
+        return True
+    aonid, n = _leading_trait(words, trait_aonid)
+    return bool(aonid and re.match(r"(d?\d.*|[BPS])?$", " ".join(words[n:])))
 
 
 def _link_strike_traits(line, link_traits):
@@ -186,13 +205,14 @@ def _link_ability_traits(line, link_traits):
 def _link_item_traits(item, is_trait, link_traits):
     """A list item's traits, after its name and glyph ("*Remove a Condition*
     [one-action] (concentrate)", Vulot, PZO12006). Its parentheses can hold
-    something else ("**Fiery Akkarok** (tyrannosaurus mask)", PZO12007): then
-    they stay text."""
+    something else ("**Fiery Akkarok** (tyrannosaurus mask)", PZO12007): with no
+    trait in them they stay text; with one, link_traits fails on a word that is
+    none."""
     return re.sub(
         r"^(<([bi])>[^<]+</\2>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
         lambda m: (
             f"{m[1]}({link_traits(m[3])})"
-            if all(is_trait(t.strip()) for t in m[3].split(","))
+            if any(is_trait(t.strip()) for t in m[3].split(","))
             else m[0]
         ),
         item,
@@ -522,6 +542,12 @@ def _split_spell_entries(line):
     return re.split(rf" (?=\*\*{_SPELLS_LABEL}\*\*)(?!{_HEX_RANK.pattern})", line)
 
 
+# "**Roar** [one-action] ...", "**Roar** (fire) ...": a new ability, not a Strike
+_OPENS_ABILITY = re.compile(
+    r"\*\*(?!(?:Melee|Ranged)\*\*)[^*]+\*\* (?:\[(?:one-|two-|three-|free-|reaction)|\()"
+)
+
+
 def join_wrapped(lines):
     """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
     head = HEAD.match(lines[0])
@@ -554,11 +580,13 @@ def join_wrapped(lines):
         # a bullet ending on ";" goes on, even onto a Strike or a label: "...climb
         # 25 feet;" / "**Melee** fangs +9" (Imp, PZOPF1002)
         open_bullet = (
-            out
+            creature
+            and out
             and re.match(r"- .*;$", out[-1])
             and not re.match(r"---$|- |\||\[(?!one-|two-|three-|free-|reaction)", line)
         )
         if open_bullet:
+            assert not _OPENS_ABILITY.match(line), f"an ability after an open bullet: {line[:60]!r}"
             out[-1] += " " + line
         elif strike_tail:
             # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
@@ -595,6 +623,24 @@ def _assert_degrees_once(lines):
             seen.add(degree)
 
 
+def _add_list_item(out, item):
+    """AoN sets an ability's options as a list inside its entry, the last of out."""
+    entry = out[-1].removesuffix("</span>")
+    entry = entry.removesuffix("</ul>") if entry.endswith("</ul>") else entry + " <ul>"
+    out[-1] = f"{entry}<li>{item}</li></ul></span>"
+
+
+def _hanging_entry(line, hazard, link_traits):
+    body = _inline(line)
+    if re.match(r"\*\*(Melee|Ranged)\*\*", line):
+        # AoN prints no multiple attack penalty on a hazard's Strike
+        body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
+    else:
+        body = _link_ability_traits(body, link_traits)
+    # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
+    return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'
+
+
 def statblock_html(
     block,
     source,
@@ -623,8 +669,9 @@ def statblock_html(
     def link_traits(traits):
         return _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked_traits)
 
-    def is_trait(word):
-        return word in trait_names or bool(trait_aonid(word))
+    is_trait = functools.partial(
+        _is_trait, trait_aonid=trait_aonid, trait_names=trait_names, unlinked=unlinked_traits
+    )
 
     assert edition in ("legacy", "remastered"), edition
     joined = join_wrapped(
@@ -652,30 +699,15 @@ def statblock_html(
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     rest = _section_rules(rest, counts)
     _assert_degrees_once(rest)
-    listing = False  # the lines before this one are a list inside the entry above
     for line in rest:
-        bullet = line.startswith("- ") and not hazard
-        if bullet and (listing or out[-1].startswith('<span class="hanging-indent">')):
-            # AoN sets an ability's options as a list inside its entry
-            item = _link_item_traits(_inline(line[2:]), is_trait, link_traits)
-            opened = out[-1][: -len("</ul></span>" if listing else "</span>")]
-            out[-1] = f"{opened}{'' if listing else ' <ul>'}<li>{item}</li></ul></span>"
-            listing = True
-            continue
-        listing = False
-        if line == "---":
+        if line.startswith("- ") and out[-1].startswith('<span class="hanging-indent">'):
+            _add_list_item(out, _link_item_traits(_inline(line[2:]), is_trait, link_traits))
+        elif line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]
             out.append("<hr>")
         elif _is_hanging(line):
-            body = _inline(line)
-            if re.match(r"\*\*(Melee|Ranged)\*\*", line):
-                # AoN prints no multiple attack penalty on a hazard's Strike
-                body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
-            else:
-                body = _link_ability_traits(body, link_traits)
-            # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
-            out.append(body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>')
+            out.append(_hanging_entry(line, hazard, link_traits))
         elif line.startswith("**Skills**"):
             out.append(_link_skills(_inline(line), skill_names, unlinked_skills, counts) + "<br>")
         else:
