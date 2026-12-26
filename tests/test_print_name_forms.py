@@ -4,16 +4,20 @@ AoN links it, so the same name must come out the same from both."""
 
 import collections
 
+import pytest
+
 from pfsrd2.corpus_markdown import (
     _PRINTED_LINE_STARTS,
     _link_strike_traits,
     _printed_to_aon,
     _rewrite,
     join_wrapped,
+    statblock_html,
 )
 from pfsrd2.creatures import _communication_ability, _creature_handle_value, markdown_valid_set
 from pfsrd2.reconcile import _unmarked
-from universal.universal import link_modifiers
+from pfsrd2.trait import extract_starting_traits
+from universal.universal import PRINT_SOURCE_MARKERS, link_modifiers
 
 
 def test_an_italic_spell_without_a_link_is_a_plain_name():
@@ -65,14 +69,23 @@ def test_a_source_marker_after_an_italic_name_is_dropped():
 
 def test_a_name_ending_in_marker_letters_is_untouched():
     counts = collections.Counter()
-    for line in ("**Items** *IM*plement", "**Languages** Common, PC2", "**Melee** fist DA"):
+    for line in (
+        "**Items** *IM*plement",
+        "**Languages** Common, PC2",
+        "**Melee** fist DA",
+        "**Melee** DA fist",
+        "**Items** *snowball* LOWGx",
+    ):
         assert _printed_to_aon(line, counts) == line
     assert counts["source-marker"] == 0
 
 
-def test_reconcile_pairs_on_every_marker():
-    assert _unmarked("snowball LOWG") == "snowball"
-    assert _unmarked("time sense DA") == "time sense"
+@pytest.mark.parametrize("marker", PRINT_SOURCE_MARKERS)
+def test_reconcile_pairs_on_every_marker(marker):
+    assert _unmarked(f"time sense {marker}") == "time sense"
+
+
+def test_reconcile_keeps_a_name_without_a_marker():
     assert _unmarked("drama") == "drama"
 
 
@@ -118,3 +131,21 @@ def test_a_plain_strike_label_starts_its_own_line():
     assert [line[:12] for line in out] == ["**Melee** [o", "**Ranged** ["]
     assert out[1].endswith("6 mental Ranged attacks against it take a –2 penalty.")
     assert counts["strike-plain-label"] == 1
+
+
+def test_a_stat_block_puts_a_plain_strike_label_on_its_own_line():
+    block = "\n".join(
+        [
+            "TEST BEAST CREATURE 1",
+            "[UNCOMMON]",
+            "**Melee** [one-action] claw +9, **Damage** 1d6 slashing",
+            "Ranged [one-action] spit +9, **Damage** 1d6 acid",
+        ]
+    )
+    html = statblock_html(block, "Test Book", 1, 5, "remastered", lambda name: None)
+    assert '<span class="hanging-indent"><b>Ranged</b>' in html
+
+
+def test_an_unclosed_trait_paren_fails():
+    with pytest.raises(AssertionError, match="unclosed"):
+        extract_starting_traits('(<a game-obj="Traits" aonid="1">precious (cold iron</a>')

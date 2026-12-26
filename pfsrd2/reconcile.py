@@ -118,8 +118,6 @@ def _named(value):
     return _dicts(value, lambda v: isinstance(v.get("name"), str))
 
 
-# Printed source markers after a spell name, a closed list: Player Core 2,
-# Impossible Magic, Lost Omens Divine Mysteries, Rage of Elements (wk2s).
 _MARKER = re.compile(rf"(.+) (?:{'|'.join(PRINT_SOURCE_MARKERS)})")
 
 

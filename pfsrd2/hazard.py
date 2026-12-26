@@ -71,6 +71,7 @@ from universal.utils import (
     handle_trait_value,
     next_content_sibling,
     nodes_after,
+    parens_balanced,
     parse_defense_line,
     pfs_icon_filter,
     pfs_pass,
@@ -626,7 +627,14 @@ def _extract_attacks(hazard, bs):
         # carries none, judge the plain text. The fix for an unlinked trait is
         # to link it in the source, so say so.
         if unparsed:
-            inner = unparsed.strip()[1:-1]
+            outer = unparsed.strip()
+            inner = outer[1:-1]
+            assert (
+                outer[:1] == "(" and outer[-1:] == ")" and parens_balanced(inner) and inner.strip()
+            ), (
+                f"{name} of hazard {hazard.get('name')!r} leaves {outer!r} before its Damage, "
+                "not one parenthetical note"
+            )
             assert "Traits.aspx" not in inner and 'game-obj="Traits"' not in inner, (
                 f"{name} of hazard {hazard.get('name')!r} publishes ({plain_text(inner)}) "
                 "as linked traits but the attack parser did not read them — the line "
@@ -637,9 +645,6 @@ def _extract_attacks(hazard, bs):
                 f"{name} of hazard {hazard.get('name')!r} publishes ({plain_text(inner)}) "
                 "with no trait links, so the traits are lost — link them in the source"
             )
-            # A note in the traits slot ("can target any creature in area A8")
-            # is published content; parse_attack_action discards it with the
-            # traits it could not find.
             attack["note"] = plain_text(inner)
         attacks.append(attack)
         for node in run:

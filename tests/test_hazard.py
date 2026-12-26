@@ -742,6 +742,24 @@ class TestAttacks:
         assert attack["note"] == "can target any creature in area A8"
         assert attack["traits"] == []
 
+    @pytest.mark.parametrize(
+        "slot, error",
+        [
+            (
+                '(<a game-obj="Traits" aonid="1">fire</a> or <a game-obj="Traits" aonid="2">cold</a>)',
+                "as linked traits",
+            ),
+            ("(fire) (cold)", "not one parenthetical note"),
+            ("()", "not one parenthetical note"),
+        ],
+    )
+    def test_a_traits_slot_that_is_not_one_note_fails(self, slot, error):
+        text = (
+            self.SOURCE + f"<b>Ranged</b> force bolt +35 {slot}, <b>Damage</b> 4d10+18 force damage"
+        )
+        with pytest.raises(AssertionError, match=error):
+            _parsed(text=text)
+
     def test_other_abilities_are_left_alone(self):
         text = (
             self.SOURCE + "<b>Pitfall</b> "
