@@ -207,8 +207,11 @@ class _Pair:
         if rul is None:
             return None
         self.used.add(rul["id"])
-        if rul["aon"] != row["aon"] or rul["corpus"] != row["corpus"]:
+        if not self._matches(rul, row):
             self.problems.append((rul["id"], "stale: a source value no longer equals the ruling's"))
+        for side in ("aon", "corpus"):
+            if books.needless_hash(rul[side], row[side]):
+                self.problems.append((rul["id"], f"{side} value is hashed but fits the cap"))
         if _CULPRIT.get(rul["class"], rul["chosen"]) != rul["chosen"]:
             self.problems.append(
                 (rul["id"], f"chooses {rul['chosen']} against its class {rul['class']}")
@@ -314,7 +317,11 @@ class _Pair:
         rul = self.rulings.get((self.game_id, row["path"]))
         if rul is None or row["ruling"] != rul["id"]:
             return False
-        return (rul["aon"], rul["corpus"]) != (row["aon"], row["corpus"])
+        return not self._matches(rul, row)
+
+    @staticmethod
+    def _matches(rul, row):
+        return all(books.ruling_value_matches(rul[s], row[s]) for s in ("aon", "corpus"))
 
     def elements(self, aon, corpus, path, key_of):
         """Lists pair element by element on key_of's key and occurrence; an element

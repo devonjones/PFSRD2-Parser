@@ -93,6 +93,54 @@ def test_rule_1_a_stale_ruling_is_a_problem():
     assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
 
 
+_LONG_TEXT = "A long AoN text. " * 25
+
+
+def test_rule_1_a_hashed_ruling_decides_a_long_value():
+    stored = books.ruled_value(_LONG_TEXT)
+    assert books.is_hashed(stored)
+    record, rows, problems, _ = _run(
+        *_pair(text=(_LONG_TEXT, "print")), rulings=_ruling("text", stored, "print", "aon")
+    )
+    assert problems == [] and record["text"] == _LONG_TEXT
+    assert rows["text"]["rule"] == 1 and rows["text"]["aon"] == _LONG_TEXT  # never the hash
+
+
+def test_rule_1_a_hashed_ruling_goes_stale_on_a_one_character_change():
+    stored = books.ruled_value(_LONG_TEXT)
+    _, rows, problems, _ = _run(
+        *_pair(text=(_LONG_TEXT[:-2] + ".", "print")),
+        rulings=_ruling("text", stored, "print", "aon"),
+    )
+    assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
+
+
+def test_rule_1_a_hash_for_a_value_that_fits_the_cap_is_a_problem():
+    stored = {"sha256": books.ruled_value(_LONG_TEXT)["sha256"]}
+    _, _, problems, _ = _run(
+        *_pair(text=("AoN", "print")), rulings=_ruling("text", stored, "print", "aon")
+    )
+    assert [p for _, p in problems] == [
+        "stale: a source value no longer equals the ruling's",
+        "aon value is hashed but fits the cap",
+    ]
+
+
+def test_a_stale_hashed_text_ruling_leaves_its_parts_unknown():
+    aon = {"name": "Gaze", "effect": "AoN effect."}
+    corpus = {"name": "Gaze", "text": _LONG_TEXT}
+    stored = books.ruled_value(_LONG_TEXT + "!")
+    _, rows, _, _ = _run(
+        *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
+    )
+    assert rows["ability.effect"]["class"] == "unknown"
+    stored = books.ruled_value(_LONG_TEXT)
+    _, rows, _, _ = _run(
+        *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
+    )
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
 def test_rule_1_a_ruling_against_its_class_is_a_problem():
     _, _, problems, _ = _run(
         *_pair(text=("AoN", "print")),

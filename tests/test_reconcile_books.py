@@ -457,6 +457,50 @@ def test_an_over_long_ruling_value_on_either_side_fails(side):
     assert list(books.ruling_size(_ruling_of(side, "x" * books.RULING_CAP))) == [B]
 
 
+_LONG = "x" * books.RULING_CAP
+
+
+def test_a_long_value_is_ruled_by_its_hash_and_passes_the_size_check():
+    stored = books.ruled_value(_LONG)
+    assert stored.keys() == {"sha256"} and len(stored["sha256"]) == 64
+    assert books.ruling_size(_ruling_of("aon", stored)) == {}
+    assert books.ruled_value("short") == "short"
+
+
+def test_a_hash_matches_its_value_exactly():
+    stored = books.ruled_value(_LONG)
+    assert books.ruling_value_matches(stored, _LONG)
+    assert not books.ruling_value_matches(stored, _LONG[:-1] + "y")  # one character
+    assert books.ruling_value_matches("short", "short")
+    assert not books.ruling_value_matches("short", {"sha256": "short"})
+
+
+def test_a_hash_is_of_canonical_json_so_key_order_does_not_matter():
+    value = {"name": "Wild Gaze", "text": _LONG}
+    assert books.ruled_value(value) == books.ruled_value(dict(reversed(list(value.items()))))
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"sha256": "ab"},
+        {"sha256": "A" * 64},
+        {"sha256": "a" * 64, "note": "x"},
+        {"sha256": None},
+    ],
+)
+def test_a_malformed_hash_fails_its_book(stored):
+    assert list(books.ruling_size(_ruling_of("corpus", stored))) == [B]
+    assert not books.ruling_value_matches(stored, _LONG)
+
+
+def test_a_hash_for_a_value_under_the_cap_is_needless():
+    stored = {"sha256": books.ruled_value(_LONG)["sha256"]}
+    assert books.needless_hash(stored, "short")
+    assert not books.needless_hash(stored, _LONG)
+    assert not books.needless_hash("short", "short")
+
+
 def test_the_ruling_cap_counts_characters_not_escapes():
     # RULING_CAP - 2 curly quotes, plus the JSON string's two quote marks, is at the cap
     assert books.ruling_size(_ruling_of("corpus", "\u201c" * (books.RULING_CAP - 2))) == {}
