@@ -153,16 +153,13 @@ def test_a_label_with_no_list_in_its_paragraph_is_not_an_owner(label):
     assert section["spells"] and "<b>Slurp</b>" in section["text"]
 
 
-def test_a_space_inside_a_headings_bold_does_not_hide_it():
-    def owners(html):
-        return [name for name, _ in split_owned_lists(BeautifulSoup(html, "html.parser"))]
-
-    assert owners("<b>Young</b><br/><b>Rituals </b> DC 25") == ["Young"]
-    assert owners(f"<b>Rituals </b><br/>{ARCANE}") == []
-
-
 def _owners(html):
     return split_owned_lists(BeautifulSoup(html, "html.parser"))
+
+
+def test_a_space_inside_a_headings_bold_does_not_hide_it():
+    assert [name for name, _ in _owners("<b>Young</b><br/><b>Rituals </b> DC 25")] == ["Young"]
+    assert _owners(f"<b>Rituals </b><br/>{ARCANE}") == []
 
 
 @pytest.mark.parametrize(
@@ -205,6 +202,33 @@ def test_an_owner_needs_a_plain_name(label):
 def test_two_lists_whose_owners_were_missed_fail(prose):
     with pytest.raises(AssertionError, match="owners missed"):
         _sidebar(f"x<br/><b>Young</b>{prose}{ARCANE}<br/><br/><b>Adult</b>{prose}{ARCANE}")
+
+
+def test_an_owner_with_a_second_owners_list_fails():
+    with pytest.raises(AssertionError, match="owners missed"):
+        _sidebar(f"x<br/><b>Young</b><br/>{ARCANE}<br/><br/>The adult.<br/>{ARCANE}")
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        f"<i><b>Slurp</b></i> x<br/><b>Young</b><br/>{ARCANE}",
+        f"x<br/><b>Young</b><br/>{ARCANE}<br/><br/>y <i><b>Slurp</b></i>",
+    ],
+)
+def test_a_label_inside_another_tag_beside_an_owner_fails(html):
+    with pytest.raises(AssertionError, match="a label"):
+        _sidebar(html)
+
+
+def test_every_section_and_subsection_is_read():
+    def section(sections=()):
+        return {"type": "section", "name": "S", "text": ARCANE, "sections": list(sections)}
+
+    struct = {"sections": [section(), section([section(), section()])]}
+    sidebar_spells_pass(struct)
+    first, last = struct["sections"]
+    assert all(s["spells"] and s["text"] == "" for s in [first, last, *last["sections"]])
 
 
 def test_an_owners_text_keeps_one_gap_where_its_list_was():

@@ -142,6 +142,11 @@ def test_a_known_page_that_gains_its_ritual_fails():
         _take(f"{LIST}; <b>Rituals</b> DC 44; {GEAS}", no_ritual=True)
 
 
+def test_a_known_page_that_loses_its_lists_fails():
+    with pytest.raises(AssertionError, match="drop the page"):
+        _take("Prose.", no_ritual=True)
+
+
 @pytest.mark.parametrize("word", ["As", "as"])
 def test_a_note_keeps_its_as(word):
     [block], _ = _take(

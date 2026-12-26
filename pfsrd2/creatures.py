@@ -369,8 +369,6 @@ def sidebar_spells_pass(struct):
         bs = BeautifulSoup(section.get("text", ""), "html.parser")
         owned = split_owned_lists(bs)
         spells = take_spell_blocks(bs)
-        twice = len(spells) - len({block["name"] for block in spells})
-        assert not twice, f"{section['name']}: two lists of one name, their owners missed: {bs}"
         if not owned and not spells:
             return
         section["text"] = collapse_breaks(trim_breaks(str(bs)))

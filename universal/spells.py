@@ -108,6 +108,8 @@ def take_spell_blocks(bs, no_ritual=False):
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
+    names = [b["name"] for b in blocks]
+    assert len(names) == len(set(names)), f"two lists of one name, their owners missed: {names}"
     bare = any("spell_list" not in b for b in blocks)
     assert bare or not no_ritual, "every list has a spell: drop the page from _NO_RITUAL"
     return blocks
