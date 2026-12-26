@@ -156,7 +156,7 @@ def test_a_spells_own_note_passes(note):
 
 
 @pytest.mark.parametrize(
-    "name", ["Spell Turning", "Ritual Obstruction", "Extend Spell", "Cantripsmith"]
+    "name", ["Spell Turning", "Ritual Obstruction", "Extend Spell", "Cantripsmith", "ant-haul"]
 )
 def test_a_spell_named_after_a_heading_word_passes(name):
     assert _parse_spell(f"<i>{name}</i>")["name"] == name
@@ -220,12 +220,15 @@ def test_a_dc_bolded_with_the_heading_is_the_saving_throw():
 
 def test_a_dash_after_the_heading_is_not_part_of_a_spell():
     # Risen Runelord (MonsterFamilies 668): "Envy Spells—6th dispelling globe"
-    text = "— <b>6th</b> <i>dispelling globe</i>, <i>repulsion</i>"
+    text = " — <b>6th</b> <i>dispelling globe</i>, <i>repulsion</i>"
     block = parse_spell_block("Envy Spells", text)
     assert _spells_by_rank(block) == [("6th", ["dispelling globe", "repulsion"])]
 
 
-@pytest.mark.parametrize("name", ["prying eye; 4th dimension door", "3rd slow", "— dominate"])
+@pytest.mark.parametrize(
+    "name",
+    ["prying eye; 4th dimension door", "3rd slow", "— dominate", "– dominate", "-dominate"],
+)
 def test_a_rank_or_a_dash_in_a_spells_name_fails(name):
     with pytest.raises(AssertionError, match="A rank ran into a spell's name"):
         _parse_spell(f"<i>{name}</i>")
@@ -241,3 +244,27 @@ def test_a_variant_rank_in_parens_is_a_note():
     # Bosun (MonsterFamilies 196)
     block = parse_spell_block("Primal Prepared Spells", "DC 24; <b>(2nd, 1st for bosun)</b> mist")
     assert block["notes"] == ["(2nd, 1st for bosun)"]
+
+
+def test_a_note_that_starts_with_a_number_is_kept():
+    block = parse_spell_block("Primal Prepared Spells", "DC 24, 2 targets; <b>2nd</b> mist")
+    assert block["notes"] == ["2 targets"]
+
+
+@pytest.mark.parametrize("text", [" , attack +21; <b>4th</b> fly", "DC 29; <b>4th</b> fly"])
+def test_a_dc_in_the_heading_needs_its_number(text):
+    with pytest.raises(AssertionError, match="No number after Primal Spells DC"):
+        parse_spell_block("Primal Spells DC", text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<b>4th</b> <i>web</i> (x2) <b>3rd</b> <i>haste</i>",
+        "<b>4th</b> <i>web</i>, <b>Constant (5th)</b> <i>tongues</i>",
+    ],
+)
+def test_text_after_a_spells_parens_fails(text):
+    # The comma rule is for a bold rank only: "Constant" after a comma is not one
+    with pytest.raises(AssertionError, match="Text after a spell's parens"):
+        parse_spell_block("Primal Prepared Spells", f"DC 20; {text}")

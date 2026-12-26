@@ -93,6 +93,7 @@ def parse_spell_block(name, text, action_type=None, traits=None):
     if name.endswith(" DC"):
         name = name[:-3]
         section["name"] = name
+        assert re.match(r"\s*\d", text), f"No number after {name} DC: {text!r}"
         text = f"DC {text.strip()}"
     # "Envy Spells—6th": the dash only sets the name off from the first rank
     text = re.sub(r"^\s*—", "", text)
@@ -206,10 +207,14 @@ def parse_spell_block(name, text, action_type=None, traits=None):
             spell_lists.append(_parse_spell_list(section, p_stripped))
             _carry_constant(spell_lists)
     section["spell_list"] = spell_lists
-    for note in section.get("notes", []):
-        assert not _UNREAD_NOTE.search(note), f"Not a note: {note!r} in {name}"
+    _check_notes(section)
 
     return section
+
+
+def _check_notes(section):
+    for note in section.get("notes", []):
+        assert not _UNREAD_NOTE.search(note), f"Not a note: {note!r} in {section['name']}"
 
 
 def _carry_constant(spell_lists):
@@ -400,12 +405,12 @@ def _parse_spell(html):
         links.append(link)
     spell["links"] = links
     text = get_text(bsh)
-    name, count_text = text, ""
+    name, count_text, rest = text, "", ""
     if "(" in text:
         parts = [t.strip() for t in text.split("(")]
         assert len(parts) == 2, f"Failed to parse spell: {html}"
         name = parts[0]
-        count_text = parts[1].replace(")", "")
+        count_text, _, rest = parts[1].partition(")")
         assert count_text.strip(), f"Empty parens after a spell: {html}"
         count_text = _drop_page_cites(count_text)
     spell["name"] = name
@@ -432,4 +437,5 @@ def _parse_spell(html):
     assert not _RANK_IN_NAME.search(name), f"A rank ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
+    assert not rest.strip(), f"Text after a spell's parens: {html}"
     return spell
