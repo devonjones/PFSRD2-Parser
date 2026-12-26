@@ -1148,7 +1148,9 @@ class TestMoralAxis:
             "Its Strikes gain the magical trait. It gains the rare, shadow, undead, and vampire "
             "traits and becomes evil."
         )
-        assert _build_trait_effects(text)[-1]["operation"] == "set_moral_axis"
+        *others, last = _build_trait_effects(text)
+        assert others and others == change_extractor._build_strike_trait_effects(text)
+        assert last["operation"] == "set_moral_axis"
 
     def test_it_follows_a_gated_removal(self):
         text = (

@@ -103,9 +103,7 @@ class TraitLookupError(ChangeReviewError):
 
 
 class UnmodelledChangeError(ChangeReviewError):
-    """A recognised form the effect model cannot express: a condition that is
-    not one trait ("is a growing plant", "is not an animal"), or a
-    conditional rarity add."""
+    """A recognised form the effect model cannot express."""
 
     kind = "unmodelled"
 
