@@ -175,6 +175,39 @@ class TestExtractResultBlocks:
         extract_result_blocks(section, bs)
         assert section["success"] == "You succeed."
 
+    def test_a_degree_printed_all_in_a_tag_has_text(self):
+        section = {"name": "Pit"}
+        extract_result_blocks(section, BeautifulSoup("<b>Failure</b> <i>fear</i>", "html.parser"))
+        assert section["failure"] == "<i>fear</i>"
+
+    def test_a_repeated_degree_fails(self):
+        """Watery Void's fourth degree was misprinted "Critical Success"."""
+        html = "<b>Critical Success</b> No.<br/><b>Failure</b> Prone.<br/><b>Critical Success</b> Double."
+        with pytest.raises(AssertionError, match="Void: 'Critical Success' is printed twice"):
+            extract_result_blocks({"name": "Void"}, BeautifulSoup(html, "html.parser"))
+
+    @pytest.mark.parametrize(
+        "html",
+        [
+            "<b>Success</b> Yes.<br/><b>Failure</b><br/>",
+            "<b>Failure</b><br/><br/><b>Critical Failure</b> No.",
+            "<b>Failure</b> <i> </i><br/><b>Critical Failure</b> No.",
+        ],
+    )
+    def test_a_degree_with_no_text_fails(self, html):
+        bs = BeautifulSoup(html, "html.parser")
+        with pytest.raises(AssertionError, match="Pit: 'Failure' has no text"):
+            extract_result_blocks({}, bs, owner_name="Pit")
+
+    def test_a_column_heading_is_not_a_degree(self):
+        """Splash of Art's table has Failure and Critical Failure columns."""
+        table = "<table><tr><td><b>1d4</b></td><td><b>Failure</b></td></tr></table>"
+        bs = BeautifulSoup(f"<b>Failure</b> See it.<br/><br/>{table}", "html.parser")
+        section = {}
+        extract_result_blocks(section, bs)
+        assert section == {"failure": "See it."}
+        assert table in str(bs)
+
     def test_non_result_bold_preserved_default(self):
         """Default mode: non-result bolds don't break collection."""
         html = "<b>Success</b> You get <b>Special</b> stuff.<b>Failure</b> You fail."
