@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from pfsrd2.enrichment import change_extractor
+from pfsrd2.monster_family import parse_monster_family
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 
@@ -34,8 +36,6 @@ needs_site = pytest.mark.skipif(
 
 @needs_site
 def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, monkeypatch):
-    from pfsrd2.monster_family import parse_monster_family
-
     store = str(tmp_path / "enrichment.db")
     monkeypatch.setenv(DB_PATH_ENV_VAR, store)
     get_enrichment_db_connection().close()
@@ -64,8 +64,6 @@ def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, mon
 @needs_site
 def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monkeypatch, capsys):
     # 521Studios-g8mx: the engine applies only the family's changes
-    from pfsrd2.monster_family import parse_monster_family
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     get_enrichment_db_connection().close()
     options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
@@ -80,8 +78,6 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
 
 
 def _family_page(aonid, tmp_path, monkeypatch):
-    from pfsrd2.monster_family import parse_monster_family
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     get_enrichment_db_connection().close()
     options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
@@ -133,3 +129,20 @@ def test_read_the_cards_keeps_its_suits(tmp_path, monkeypatch):
     for suit in ("Hammers", "Keys", "Shields", "Books", "Stars", "Crown"):
         assert f"* **{suit}** The harrowkin" in cards["effect"]
     assert len(struct["monster_family"]["changes"]) == 1
+
+
+@needs_site
+def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
+    # the real store's creature types include both; the empty test store has none
+    monkeypatch.setattr(change_extractor, "_CREATURE_TYPES_CACHE", {"holy", "unholy"})
+    changes = _family_page(581, tmp_path, monkeypatch)["monster_family"]["changes"]
+    (select,) = [e for c in changes for e in c.get("effects", []) if e.get("operation") == "select"]
+    assert select["target"] == "$.creature_type.traits"
+    options = select["selection"]["options"]
+    assert [o["name"] for o in options] == ["Holy", "Unholy"]
+    for option in options:
+        type_list, badge = option["effects"]
+        assert type_list["target"] == "$.creature_type.creature_types"
+        assert badge["target"] == "$.creature_type.traits"
+        assert {e["operation"] for e in option["effects"]} == {"add_item"}
+        assert badge["item"]["name"] == option["name"]

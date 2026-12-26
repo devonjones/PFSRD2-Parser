@@ -37,6 +37,7 @@ from universal.universal import (
     aon_pass,
     entity_pass,
     extract_sources_from_bs,
+    filter_name,
     game_id_pass,
     handle_alternate_link,
     image_clearance_pass,
@@ -301,18 +302,24 @@ def _extract_creation_changes(struct):
     def _process_section(section):
         name = section.get("name", "")
         if _is_creation_section(name) and "text" in section:
-            _extract_changes_from_section(section, all_sections)
+            _extract_changes_from_section(section)
         for sub in section.get("sections", []):
             _process_section(sub)
 
     for section in all_sections:
         _process_section(section)
 
+    # A new label or layout would turn the ability's list into family changes
+    if struct["name"] in _KEEPS_ITS_LIST.values():
+        taken = [s["name"] for s in _walk_sections(all_sections) if "changes" in s]
+        assert not taken, f"{struct['name']}: an ability's list became changes of {taken}"
+
 
 # Abilities whose list stays theirs. The rule holds for any ability, but turning
 # it on for the vampires changes how their weaknesses are shown, so that waits
-# for PFSRD2-Parser-0vms, which drops this set.
-_KEEPS_ITS_LIST = {"Read the Cards"}
+# for PFSRD2-Parser-0vms, which drops this table. Ability -> its family, which
+# has no changes of its own.
+_KEEPS_ITS_LIST = {"Read the Cards": "Harrowkin"}
 
 
 def _owning_ability(line_nodes):
@@ -327,7 +334,7 @@ def _owning_ability(line_nodes):
     return None
 
 
-def _extract_changes_from_section(section, all_sections=None):
+def _extract_changes_from_section(section):
     """Extract changes from a creation section's text.
 
     <ul><li> lists are the primary form (each li is a change, destructively
@@ -359,10 +366,8 @@ def _extract_changes_from_section(section, all_sections=None):
         elif is_ul and not ul_found:
             ul_found = True
             _flush_line()
-            for li in node.find_all("li", recursive=False):
-                if not get_text(li).strip():
-                    continue
-                changes.append(parse_change(li))
+            items = node.find_all("li", recursive=False)
+            changes.extend(parse_change(li) for li in items if get_text(li).strip())
             node.decompose()
         elif isinstance(node, Tag) and node.name == "br":
             _flush_line()
@@ -401,6 +406,8 @@ def _consolidate_creation_changes(struct):
     "True Vampire Abilities") into monster_family.subtypes. Each subtype
     references abilities via JSONPath back to the sections tree rather
     than copying them — sections remain the source of truth for display.
+    A section in _OPTIONAL_PICKS gets its change later, from
+    _optional_picks_pass, which does copy them.
     """
     mf = struct.get("monster_family")
     assert mf is not None, f"No monster_family in struct: {struct.get('name')}"
@@ -428,6 +435,7 @@ def _consolidate_creation_changes(struct):
         JSONPath source references back to the sections tree. This keeps
         sections as the single source of truth for display while giving
         the template engine the structured change objects it needs.
+        _optional_picks_pass handles the sections in _OPTIONAL_PICKS.
         """
         subtype = {
             "name": section.get("name", ""),
@@ -590,10 +598,10 @@ def _grant_section_change(family, section, subtype, all_changes):
     return True
 
 
-def _walk_sections(sections):
+def _walk_sections(sections, key="sections"):
     for section in sections:
         yield section
-        yield from _walk_sections(section.get("sections", []))
+        yield from _walk_sections(section.get(key, []), key)
 
 
 def _drop_pick_colons(struct):
@@ -603,26 +611,19 @@ def _drop_pick_colons(struct):
     for section in _walk_sections(struct.get("sections", [])):
         if section.get("name") in picks:
             for ability in section.get("abilities", []):
-                ability["name"] = ability["name"].removesuffix(":")
+                ability["name"] = filter_name(ability["name"])
 
 
 def _optional_picks_pass(struct):
     """Give each section in _OPTIONAL_PICKS a select of none or one ability.
 
     The engine reads a name filter in a $.sections source as a section's name,
-    so each option carries its ability inline. This runs last, so the copy is
-    the section's finished ability.
+    so each option carries its ability inline. This runs after every pass
+    that changes abilities, so the copy is the section's finished ability.
     """
     mf = struct["monster_family"]
     sections = {s["name"]: s for s in _walk_sections(struct.get("sections", [])) if "name" in s}
-    subtypes = {}
-
-    def _index(items):
-        for subtype in items:
-            subtypes[subtype["name"]] = subtype
-            _index(subtype.get("subtypes", []))
-
-    _index(mf.get("subtypes", []))
+    subtypes = {s["name"]: s for s in _walk_sections(mf.get("subtypes", []), "subtypes")}
     for (family, name), (sentence, offered) in _OPTIONAL_PICKS.items():
         assert (family == mf["name"]) == (
             name in sections

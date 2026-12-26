@@ -1861,3 +1861,15 @@ class TestCombatStatRiders:
     def test_no_rider_no_effect(self):
         effects = _build_combat_stat_effects("Increase AC and saving throws by 1.")
         assert not any("hitpoints" in e["target"] or "damage" in e["target"] for e in effects)
+
+
+@pytest.mark.parametrize(
+    "is_type, targets", [(True, ["creature_types", "traits"]), (False, ["traits"])]
+)
+def test_trait_add_effects_adds_the_badge_and_a_type_to_both_lists(monkeypatch, is_type, targets):
+    monkeypatch.setattr(change_extractor, "_CREATURE_TYPES_CACHE", {"holy"} if is_type else {"x"})
+    monkeypatch.setattr(change_extractor, "_trait_item", lambda name: {"name": name})
+    effects = change_extractor.trait_add_effects("Holy")
+    assert [e["target"] for e in effects] == [f"$.creature_type.{t}" for t in targets]
+    assert {e["operation"] for e in effects} == {"add_item"}
+    assert effects[-1]["item"] == {"name": "Holy"}

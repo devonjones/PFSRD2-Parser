@@ -6,6 +6,7 @@ creature a fake automatic ability named "Immunities".
 """
 
 import json
+from contextlib import nullcontext
 
 import pytest
 
@@ -16,6 +17,7 @@ from pfsrd2.monster_family import (
     _consolidate_creation_changes,
     _drop_pick_colons,
     _extract_changes_from_section,
+    _extract_creation_changes,
     _grant_change,
     _grant_skip_reason,
     _lift_stat_line_grants,
@@ -412,6 +414,7 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert "abilities" not in change
     (select,) = change["effects"]
     assert select["operation"] == "select"
+    assert select["target"] == "$.defense.automatic_abilities"
     selection = select["selection"]
     assert (selection["min"], selection["max"]) == (0, 1)
     assert "default" not in str(selection)
@@ -495,6 +498,14 @@ def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
     assert _LIST in section["text"]
 
 
+@pytest.mark.parametrize("label, fails", [("Read the Cards", False), ("Read the Deck", True)])
+def test_a_harrowkin_list_with_a_new_label_fails_loudly(label, fails):
+    section = {"name": "Harrowkin Abilities", "text": f"<b>{label}</b> Roll 1d6. {_LIST}"}
+    struct = {"name": "Harrowkin", "sections": [section]}
+    with pytest.raises(AssertionError, match="list became changes") if fails else nullcontext():
+        _extract_creation_changes(struct)
+
+
 def test_a_familys_second_list_stays_display_text():
     second = "<ul><li>Increase its AC by 2.</li></ul>"
     text = f"As follows. <ul><li>Reduce HP.</li></ul><br/>Or: {second}"
@@ -530,6 +541,7 @@ def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):
     assert grant["change_category"] == "abilities"
     assert change["change_category"] == "traits"
     (select,) = change["effects"]
+    assert select["target"] == "$.creature_type.traits"
     selection = select["selection"]
     assert (selection["min"], selection["max"]) == (0, 1)
     assert "default" not in str(selection)
