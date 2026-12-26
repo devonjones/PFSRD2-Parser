@@ -17,12 +17,12 @@ from universal.creatures import universal_handle_save_dc
 from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
 from universal.utils import get_text, split_maintain_parens
 
-# Class → tradition mapping for auto-inserting tradition from class name
+# Class → tradition mapping for auto-inserting tradition from class name.
+# No witch: her tradition is her patron's.
 _CLASS_TRADITIONS = {
     "Wizard": "Arcane",
     "Magus": "Arcane",
     "Bard": "Occult",
-    "Witch": "Occult",
     "Champion": "Divine",
     "Cleric": "Divine",
     "Druid": "Primal",

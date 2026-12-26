@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from pfsrd2.corpus_markdown import _inline, _printed_to_aon
+from pfsrd2.corpus_markdown import _inline, _printed_to_aon, join_wrapped
 from universal.spells import _parse_spell, parse_spell_block
 
 _HEAD = "**Occult Spontaneous Spells** DC 22, attack +14; "
@@ -195,9 +195,11 @@ def test_a_hex_cantrips_entry_takes_its_class():
     assert _lists(line) == [(1, False, False, [("stoke the heart", None)])]
 
 
-@pytest.mark.parametrize("label", ["Hex Cantrips (3rd)", "Hex Cantrip (3rd)"])
+@pytest.mark.parametrize(
+    "label", ["Hex Cantrips (3rd)", "Hex Cantrip (3rd)", "Hex Cantrip** **(3rd)"]
+)
 def test_hex_cantrips_inside_witch_hexes_is_a_cantrip_rank(label):
-    # Kepgeda, PZO90181; the singular is PZO90167's
+    # Kepgeda, PZO90181; the singulars are PZO90167's
     line = (
         f"**Witch Hexes** 2 Focus Points, DC 22; **3rd** *phase familiar*; **{label}** *evil eye*"
     )
@@ -205,3 +207,18 @@ def test_hex_cantrips_inside_witch_hexes_is_a_cantrip_rank(label):
         (3, False, False, [("phase familiar", None)]),
         (3, False, True, [("evil eye", None)]),
     ]
+
+
+def test_a_hex_cantrip_that_wraps_before_its_rank_is_a_cantrip_rank():
+    # Juspix Rammel, PZO90167
+    hexes = "**Witch Hexes** 3 Focus Points, DC 35; **7th** *cackle*, *life boost*; **Hex Cantrip**"
+    (line,) = join_wrapped([hexes, "**(7th)** *clinging ice*"])
+    assert _lists(line) == [
+        (7, False, False, [("cackle", None), ("life boost", None)]),
+        (7, False, True, [("clinging ice", None)]),
+    ]
+
+
+def test_hex_cantrips_with_no_rank_inside_witch_hexes_fail():
+    with pytest.raises(AssertionError):
+        _lists("**Witch Hexes** DC 35; **7th** *cackle*; **Hex Cantrip** *clinging ice*")

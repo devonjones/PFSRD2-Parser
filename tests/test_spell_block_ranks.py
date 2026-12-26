@@ -148,4 +148,14 @@ def test_witch_hex_cantrips_is_a_spell_entry():
     assert is_spell_name("Witch Hex Cantrips")
     block = parse_spell_block("Witch Hex Cantrips", "DC 17; <b>1st</b> <i>stoke the heart</i>")
     assert block["spell_type"] == "Witch Hex Cantrips"
+    assert "spell_tradition" not in block
     assert block["spell_list"][0]["spells"][0]["name"] == "stoke the heart"
+
+
+def test_a_witchs_tradition_is_only_the_one_in_the_heading():
+    # Minargul (Monsters 3336) is a divine witch; AoN prints "Witch Hexes"
+    text = "DC 28; <b>4th</b> <i>cackle</i>"
+    assert "spell_tradition" not in parse_spell_block("Witch Hexes", text)
+    stated = parse_spell_block("Occult Witch Hexes", text)
+    assert (stated["spell_tradition"], stated["spell_type"]) == ("Occult", "Witch Hexes")
+    assert parse_spell_block("Wizard School Spells", text)["spell_tradition"] == "Arcane"

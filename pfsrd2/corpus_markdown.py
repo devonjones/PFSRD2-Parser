@@ -348,10 +348,15 @@ def _count_on_first_spell(m):
 
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
-    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does; a
-    # rank of "Witch Hexes" (PZO90181, "Hex Cantrip (8th)" PZO90167) is a cantrip rank
+    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does. A rank
+    # of "Witch Hexes" is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
+    # "**Hex Cantrip** **(7th)**" (PZO90167)
     ("hex-cantrips-entry", r"^\*\*Hex Cantrips\*\*", "**Witch Hex Cantrips**"),
-    ("hex-cantrips-rank", rf"\*\*Hex Cantrips? (\({_RANK}\)\*\*)", r"**Cantrips \1"),
+    (
+        "hex-cantrips-rank",
+        rf"\*\*Hex Cantrips?(?=(?:\*\*)? (?:\*\*)?\({_RANK}\))",
+        "**Cantrips",
+    ),
     # "*lay on hands* (*Player Core 2* 256)" cites the spell's page; a use beside
     # it stays: "(at will; *Player Core* 372)", "(*Player Core* 372; ×2)"
     ("spell-page-cite", rf" \({_BOOK_CITE}\)", ""),
