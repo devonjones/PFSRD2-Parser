@@ -144,6 +144,19 @@ def refused(data, *args):
     return out
 
 
+def test_the_licence_takes_the_id_production_gave_it_never_a_minted_one(minted, monkeypatch):
+    gid, id_ = "license/open_game_license_version_10a.json", "0ce762a0-52d1-4adc-b449-ae5398b662ad"
+    monkeypatch.setattr(ei, "NO_ENTRY_IDS", ei.NO_ENTRY_IDS - {"license"})
+    minted.write("license/ogl.json", record("OGL", gid, "License"))
+    assert f"'entry-id': '{id_}'" in refused(minted, 1)
+    row = {"entry-id": id_, "type": "license", "game-id": gid, "name": "OGL", "book": None}
+    with pytest.raises(ei.EntryIdError, match="for a second licence"):
+        ei.parse_map(json.dumps([{**row, "game-id": "e" * 32}]))
+    minted.write("entry_ids.json", [*minted.read("entry_ids.json"), row])
+    minted.mint(0)
+    assert minted.id("license", gid) == id_ == minted.read("license/ogl.json")["entry-id"]
+
+
 class TestMint:
     def test_one_id_per_type_and_game_id(self, minted):
         rows = minted.rows()
