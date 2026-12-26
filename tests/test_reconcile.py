@@ -921,6 +921,69 @@ def test_rulings_from_takes_every_class(cls):
     assert rulings_from({"entries": [_entry(**{"class": cls})]})[("g1", "text")]["class"] == cls
 
 
+# --- parts of a ruled shorthand text ---
+
+_SHORTHAND = "As bogey. After devouring six souls, it transforms."
+
+
+def _devour(aon_extra, corpus_extra, rulings):
+    """Bugaboo's Devour Soul: print's shorthand text against AoN's parts and link."""
+    aon = {"name": "Devour Soul", "effect": "The soul is destroyed.", "links": [_link("wish", 2)]}
+    corpus = {"name": "Devour Soul", "text": _SHORTHAND, "links": []}
+    aon.update(aon_extra)
+    corpus.update(corpus_extra)
+    return _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+
+
+def _text_ruling(corpus=_SHORTHAND, cls="real_difference", chosen="aon"):
+    return _ruling("ability.text", None, corpus, chosen, cls=cls)
+
+
+def test_a_part_aon_alone_writes_takes_the_ruled_text_s_class():
+    record, rows, problems, _ = _devour(
+        {"requirement": "It killed a creature."}, {}, _text_ruling()
+    )
+    assert problems == [] and "text" not in record["ability"]
+    for part in ("ability.effect", "ability.requirement"):
+        assert rows[part]["rule"] == 3 and rows[part]["chosen"] == "aon"
+        assert rows[part]["class"] == "real_difference" and rows[part]["ruling"] is None
+    # links rule 2: the holder's links follow the text row to AoN
+    assert rows["ability.links"]["chosen"] == "aon"
+    assert record["ability"]["links"] == [_link("wish", 2)]
+
+
+def test_a_part_with_a_value_on_both_sides_stays_unknown():
+    _, rows, _, _ = _devour({}, {"effect": "The soul is eaten."}, _text_ruling())
+    assert rows["ability.effect"]["class"] == "unknown"
+    assert rows["ability.text"]["class"] == "real_difference"
+
+
+def test_a_stale_text_ruling_leaves_its_parts_unknown():
+    _, rows, problems, _ = _devour({}, {}, _text_ruling(corpus="As bogey."))
+    assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_ruled_aon_error_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(cls="aon_error", chosen="corpus"))
+    assert rows["ability.text"]["chosen"] == "corpus"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_an_unruled_text_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, None)
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_part_in_a_nested_holder_takes_only_its_own_holder_s_text():
+    aon = {"name": "Devour Soul", "effect": "AoN effect.", "inner": {"effect": "x"}}
+    corpus = {"name": "Devour Soul", "text": _SHORTHAND, "inner": {"text": "y"}}
+    _, rows, _, _ = _run(*_pair(ability=(aon, corpus)), rulings=_text_ruling())
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.inner.effect"]["class"] == "unknown"
+
+
 # --- links ---
 
 
@@ -1685,6 +1748,27 @@ def test_two_corpus_records_pairing_with_one_aon_record_is_a_problem(layers, tmp
     assert gid == creature["game-id"] and why.startswith("two corpus records pair with it")
 
 
+def test_a_pair_s_rows_go_to_the_book_whose_file_was_reconciled(layers, tmp_path):
+    """Two books' corpus records joined onto one AoN id, the corpus ids in the
+    opposite order to their paths (PFSRD2-Parser-z2hj): the pair takes the
+    first id's file, so its rows go to that file's book, PZO12016."""
+    _, corpus, creature = layers
+    other = json.loads((corpus / "monsters/one/minion.json").read_text())
+    other["game-id"], other["corpus"] = "0" * 32, dict(CITATION, book="PZO12016")
+    assert other["game-id"] < creature["game-id"]  # first by id, last by path
+    _layer(corpus, {"monsters/zz/minion_alias.json": other})
+    alias = {"alias": "0" * 32, "game-id": creature["game-id"]}
+    rows = _printings(_ERRATA)
+    rows["PZO12016"] = dict(rows["PZO12015"], code="PZO12016")  # same AoN source
+    report, _ = _reconcile(
+        layers, tmp_path / "out", aliases=[alias], printings=rows, classify=False
+    )
+    hp = [r for r in report["rows"] if r["path"] == _HP]
+    assert [r["class"] for r in hp] == ["unknown"]
+    assert "1 rows left unknown" in report["failed"]["PZO12016"]
+    assert "1 rows left unknown" not in report["failed"].get("PZO12015", [])
+
+
 def test_two_corpus_only_records_joined_by_an_alias_are_a_problem(layers, tmp_path):
     _, corpus, _ = layers
     lone = json.loads((corpus / "monsters/one/print_only.json").read_text())
@@ -1921,6 +2005,20 @@ def test_the_bin_script_withholds_a_failed_book_and_names_it(
     assert (out / "hazards" / "one" / "cave-in.json").exists()  # another book's record
     assert printed.err.split(" rows, ")[0].isdigit()
     assert "1 failed books, 3 withheld" in printed.err  # both minion copies, print_only
+
+
+@pytest.mark.parametrize("flag", ["--printings", "--report", "--book-reports"])
+def test_a_run_without_a_required_flag_is_a_usage_error(
+    bin_layers, tmp_path, monkeypatch, capsys, flag
+):
+    before, after = bin_layers
+    i = after.index(flag)
+    after = after[:i] + after[i + 2 :]
+    out = tmp_path / "out"
+    assert _bin(monkeypatch, *before, out, *after) == 2  # PFSRD2-Parser-tb7e
+    err = capsys.readouterr().err
+    assert err.startswith("usage:") and f"required: {flag}" in err
+    assert not out.exists()
 
 
 def test_a_bad_input_writes_nothing_and_exits_2(bin_layers, tmp_path, monkeypatch, capsys):

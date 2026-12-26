@@ -277,6 +277,7 @@ class _Pair:
             )
             if v is not _MISSING:
                 out[key] = v
+        self._parts_follow_text(path, start)
         if "links" in aon or "links" in corpus:
             fields = {
                 f"{path}.{k}" if path else k
@@ -288,6 +289,32 @@ class _Pair:
             if links is not None:
                 out["links"] = links
         return out
+
+    def _parts_follow_text(self, path, start):
+        """A part AoN alone writes out (an effect, a requirement: corpus null,
+        so rule 3 took AoN) takes the class of its holder's text row: print's
+        shorthand ("As bogey. ...") is that text, and the class is decided
+        there. A part with a value on both sides keeps its own row, a stale
+        ruling on the text classes no part, and nor does a class whose
+        culprit is AoN (the part keeps AoN's value)."""
+        prefix = f"{path}." if path else ""
+        text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
+        if text is None or text["class"] == "unknown" or self._stale(text):
+            return
+        if _CULPRIT.get(text["class"], "aon") != "aon":  # the parts keep AoN's value
+            return
+        for row in self.rows[start:]:
+            part = row["path"][len(prefix) :]
+            if row is text or not row["path"].startswith(prefix) or "." in part or "[" in part:
+                continue
+            if row["rule"] == 3 and row["corpus"] is None and row["class"] == "unknown":
+                row["class"] = text["class"]
+
+    def _stale(self, row):
+        rul = self.rulings.get((self.game_id, row["path"]))
+        if rul is None or row["ruling"] != rul["id"]:
+            return False
+        return (rul["aon"], rul["corpus"]) != (row["aon"], row["corpus"])
 
     def elements(self, aon, corpus, path, key_of):
         """Lists pair element by element on key_of's key and occurrence; an element
