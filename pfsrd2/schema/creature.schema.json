@@ -2380,6 +2380,13 @@
             "index"
           ]
         },
+        "spells": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/spells"
+          },
+          "type": "array"
+        },
         "text": {
           "type": "string"
         },

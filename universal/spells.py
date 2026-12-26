@@ -110,6 +110,46 @@ def take_spell_blocks(bs, no_ritual=False):
     return blocks
 
 
+def trim_breaks(bs):
+    """The text left around a taken list, without the breaks that set it off."""
+    return re.sub(r"^(?:\s|<br/>)+|(?:\s|<br/>)+$", "", str(bs))
+
+
+def split_owned_lists(bs):
+    """Split a sidebar's lists by the owner printed over each: [(name, soup)].
+
+    An owner is a bold label with nothing but breaks before its list ("Young
+    Black Dragon"), or one ending in ":" with its own prose first ("Divine:
+    Divine living runes ..."). bs keeps what comes before the first owner.
+    """
+    owners = [b for b in bs.find_all("b", recursive=False) if _owns_a_list(b)]
+    owned = []
+    for owner in reversed(owners):
+        soup = BeautifulSoup("", "html.parser")
+        for node in reversed(list(owner.next_siblings)):
+            soup.insert(0, node.extract())
+        first = soup.contents[0]
+        if isinstance(first, str) and first.lstrip().startswith(":"):
+            first.replace_with(first.lstrip()[1:].lstrip())
+        owned.insert(0, (get_text(owner.extract()).strip(), soup))
+    return owned
+
+
+def _owns_a_list(label):
+    if _is_rank_label(label) or is_spell_name(get_text(label).strip()):
+        return False
+    after = [n for n in label.next_siblings if getattr(n, "name", None) == "b"]
+    if not any(is_spell_name(get_text(b).strip()) for b in after):
+        return False
+    for node in label.next_siblings:
+        if isinstance(node, Tag):
+            if node.name != "br":
+                return node.name == "b" and is_spell_name(get_text(node).strip())
+        elif node.strip():
+            return node.lstrip().startswith(":")
+    return False
+
+
 def _is_rank_label(node):
     return is_tag_named(node, ["b"]) and bool(_RANK_LABEL.match(get_text(node).strip()))
 
@@ -241,6 +281,8 @@ def _read_name(section, text):
 
     # Parse tradition and spell type from name
     name_parts = name.split(" ")
+    if name_parts[0] == "Additional":  # Aspect's Agony (Monsters 3748)
+        name_parts.pop(0)
     _handle_traditions(name_parts)
     if name_parts[-1] not in ["Formulas", "Rituals"] and "Monk" not in name_parts:
         if name_parts[0] in _VALID_TRADITIONS:

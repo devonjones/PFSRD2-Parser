@@ -1,0 +1,96 @@
+"""Creature sidebar spell lists leave the text and become blocks (PFSRD2-Parser-dxep.1)."""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from pfsrd2.creatures import sidebar_spells_pass
+
+SCHEMA = json.loads((Path(__file__).parents[1] / "pfsrd2/schema/creature.schema.json").read_text())
+LIST = "<b>{} Prepared Spells</b> DC 25, attack +18; <b>3rd</b> <i>slow</i>"
+ARCANE, DIVINE = LIST.format("Arcane"), LIST.format("Divine")
+
+
+def _sidebar(text, sections=()):
+    section = {"type": "section", "name": "Casters", "text": text, "sections": list(sections)}
+    sidebar_spells_pass({"sections": [section]})
+    return section
+
+
+def test_each_owner_becomes_a_subsection_in_printed_order():
+    # Adult Black Dragon (Monsters 128)
+    section = _sidebar(
+        f"They cast these.<br/><br/><b>Young Dragon</b><br/>{ARCANE}"
+        f"<br/><br/><b>Adult Dragon</b><br/>{ARCANE.replace('; <b>3rd', '; As young dragon, plus <b>5th')}"
+    )
+    assert section["text"] == "They cast these."
+    assert "spells" not in section
+    young, adult = section["sections"]
+    assert (young["name"], adult["name"]) == ("Young Dragon", "Adult Dragon")
+    assert [b["name"] for b in young["spells"]] == ["Arcane Prepared Spells"]
+    assert adult["spells"][0]["notes"] == ["As young dragon"]
+
+
+def test_an_owner_with_a_colon_keeps_its_prose():
+    # Living Rune (Monsters 1222)
+    section = _sidebar(
+        f"Runes vary.<br/><b>Divine</b>: Made by churches. <br/>{DIVINE}<br/><br/>"
+        f"<b>Occult</b>: Made by unknown hands. <br/>{ARCANE}"
+    )
+    assert section["text"] == "Runes vary."
+    assert [(s["name"], s["text"]) for s in section["sections"]] == [
+        ("Divine", "Made by churches."),
+        ("Occult", "Made by unknown hands."),
+    ]
+
+
+def test_an_ability_before_the_list_is_not_its_owner():
+    # The Grandmother (Monsters 1740)
+    before = "A mask.<br/><b>Gentle Facade</b> (aura) 60 feet.<br/>"
+    after = "<hr/><b>Understudy</b> It casts."
+    section = _sidebar(before + DIVINE + after)
+    assert section["sections"] == []
+    assert [b["name"] for b in section["spells"]] == ["Divine Prepared Spells"]
+    assert section["text"] == before + after
+
+
+def test_owners_come_before_the_subsections_already_there():
+    inner = {"type": "section", "name": "Inner", "text": "Prose.", "sections": []}
+    section = _sidebar(f"x<br/><b>Young</b><br/>{ARCANE}", [inner])
+    assert [s["name"] for s in section["sections"]] == ["Young", "Inner"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"<b>Trigger</b> A thing.<br/><b>Young</b><br/>{ARCANE}",
+        f"<b>Young</b><br/>{ARCANE}<br/><b>Bite</b> Jaws.",
+        f"{DIVINE}<br/><b>Young</b><br/>{ARCANE}",
+    ],
+)
+def test_a_label_that_is_no_owner_beside_an_owner_fails(text):
+    with pytest.raises(AssertionError, match="label"):
+        _sidebar(text)
+
+
+def test_a_sidebar_with_no_list_is_untouched():
+    text = "<b>Divine Spells</b> They cast spells.<br/>"
+    assert _sidebar(text)["text"] == text
+
+
+def test_additional_is_in_the_name_and_not_the_type():
+    # Aspect's Agony (Monsters 3748)
+    text = "<b>Additional Divine Innate Spells</b> <b>8th</b> <i>slow</i>"
+    [block] = _sidebar(text)["spells"]
+    assert block["name"] == "Additional Divine Innate Spells"
+    assert (block["spell_tradition"], block["spell_type"]) == ("Divine", "Innate Spells")
+
+
+def test_the_schema_allows_spells_on_a_section():
+    section = _sidebar(f"x<br/><b>Young</b><br/>{ARCANE}")
+    schema = {"definitions": SCHEMA["definitions"], "$ref": "#/definitions/section"}
+    jsonschema.validate(section, schema)
+    spells = SCHEMA["definitions"]["section"]["properties"]["spells"]
+    assert spells["items"] == {"$ref": "#/definitions/spells"}

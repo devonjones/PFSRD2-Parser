@@ -51,7 +51,14 @@ from universal.creatures import (
 )
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
-from universal.spells import is_spell_name, parse_spell_block
+from universal.spells import (
+    check_lists_left_text,
+    is_spell_name,
+    parse_spell_block,
+    split_owned_lists,
+    take_spell_blocks,
+    trim_breaks,
+)
 from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
     aon_pass,
@@ -276,6 +283,7 @@ def _finish_creature(struct, options):
     trait_pass(struct)
     creature_type_db_pass(struct)
     stub_body_pass(struct)
+    sidebar_spells_pass(struct)
     section_pass(struct)
     monster_family_db_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
@@ -344,6 +352,48 @@ def _sourced_struct(filename, subtype):
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)
     return struct
+
+
+def sidebar_spells_pass(struct):
+    """Take the spell lists printed in sidebars out of the text (PFSRD2-Parser-dxep.1).
+
+    A list with an owner over it becomes a subsection named for the owner, as a
+    monster family prints them; any other list is the section's own.
+    """
+
+    def _take(section):
+        for sub in section["sections"]:
+            _take(sub)
+        if "<b>" not in section.get("text", ""):
+            return
+        bs = BeautifulSoup(section["text"], "html.parser")
+        owned = split_owned_lists(bs)
+        spells = take_spell_blocks(bs)
+        if not owned and not spells:
+            return
+        section["text"] = trim_breaks(bs)
+        if spells:
+            section["spells"] = spells
+        if owned:
+            stray = spells or bs.find("b")
+            assert not stray, f"{section['name']}: a label with no owner: {bs}"
+            section["sections"][:0] = [_owner_section(name, soup) for name, soup in owned]
+
+    for section in struct["sections"]:
+        _take(section)
+    check_lists_left_text(struct["sections"])
+
+
+def _owner_section(name, soup):
+    spells = take_spell_blocks(soup)
+    assert spells and not soup.find("b"), f"{name}: a label that is no list: {soup}"
+    return {
+        "type": "section",
+        "name": name,
+        "text": trim_breaks(soup),
+        "spells": spells,
+        "sections": [],
+    }
 
 
 def section_pass(struct):
