@@ -135,17 +135,23 @@ class TestSeedCLIExitCodes:
 
     def test_a_stale_field_override_alone_exits_nonzero(self, tmp_path):
         # Every other override matches; only the field overrides' text is gone.
+        # Leech is also a category override, so staging that one stages its text.
         db_path = tmp_path / "enrichment.db"
+        abilities = load_overrides("ability_overrides.json")
         _populate_records(
             db_path,
             load_overrides("change_overrides.json")
             + load_overrides("change_overrides.json", key="quarantines"),
-            load_overrides("ability_overrides.json"),
+            abilities,
         )
+        staged = {(ov["name"], ov.get("text")) for ov in abilities}
+        fields = load_overrides("ability_overrides.json", key="fields")
+        stale = [ov["name"] for ov in fields if (ov["name"], ov["text"]) not in staged]
+        assert stale
         result = _run_cli(db_path)
         assert result.returncode == 1, result.stdout + result.stderr
-        for ov in load_overrides("ability_overrides.json", key="fields"):
-            assert f"  ability: {ov['name']!r}" in result.stderr
+        missed = [ln for ln in result.stderr.splitlines() if ln.startswith("  ability: ")]
+        assert missed == [f"  ability: {name!r}" for name in stale]
 
     def test_clean_seed_exits_zero(self, tmp_path):
         # With a matching record staged for every committed override, the CLI

@@ -14,6 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from pfsrd2 import ability_enrichment
+from pfsrd2.enrichment import change_extractor
+from pfsrd2.monster_family import parse_monster_family
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 
@@ -32,10 +35,14 @@ needs_site = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    """The empty test store would send any ability the regexes miss to the model."""
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)
+
+
 @needs_site
 def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, monkeypatch):
-    from pfsrd2.monster_family import parse_monster_family
-
     store = str(tmp_path / "enrichment.db")
     monkeypatch.setenv(DB_PATH_ENV_VAR, store)
     get_enrichment_db_connection().close()
@@ -64,8 +71,6 @@ def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, mon
 @needs_site
 def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monkeypatch, capsys):
     # 521Studios-g8mx: the engine applies only the family's changes
-    from pfsrd2.monster_family import parse_monster_family
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     get_enrichment_db_connection().close()
     options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
@@ -77,3 +82,120 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
     assert sources == ["$.sections[?(@.name=='Ghost Abilities')].abilities"]
     assert [c.get("change_category") for c in changes].count("immunities") == 1
     assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err
+
+
+def _family_page(aonid, tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    parse_monster_family(str(_GHOST).replace("ID_418", f"ID_{aonid}"), options)
+    (path,) = (tmp_path / "monster_families").rglob("*.json")
+    return json.loads(path.read_text())
+
+
+def _abilities_by_section(sections):
+    for section in sections:
+        yield section["name"], section.get("abilities", [])
+        yield from _abilities_by_section(section.get("sections", []))
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "aonid, granted, picked",
+    [
+        (624, "Swarm Strider Abilities", "Swarms of Different Forms"),
+        (664, None, "Blackfrost Dead Abilities"),
+        (333, None, "Blackfrost Dead Abilities"),
+        (339, "Harrowkin Abilities", None),
+    ],
+)
+def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_path, monkeypatch):
+    struct = _family_page(aonid, tmp_path, monkeypatch)
+    changes = struct["monster_family"]["changes"]
+    effects = [e for c in changes for e in c.get("effects", [])]
+    sources = [e["source"] for e in effects if "source" in e]
+    assert sources == ([f"$.sections[?(@.name=='{granted}')].abilities"] if granted else [])
+    assert not [c for c in changes if "abilities" in c]
+    inline = [
+        e["item"]
+        for s in effects
+        if s["operation"] == "select"
+        for o in s["selection"]["options"]
+        for e in o["effects"]
+        if e["operation"] == "add_items"
+    ]
+    # after every pass, the option's ability is still the section's
+    assert inline == dict(_abilities_by_section(struct["sections"])).get(picked, [])
+    assert not [a["name"] for a in inline if a["name"].endswith(":")]
+
+
+@needs_site
+@pytest.mark.parametrize("aonid", [333, 664])
+def test_a_picked_abilitys_damage_grows_with_the_creature(aonid, tmp_path, monkeypatch):
+    # only inline enrichment finds the damage; its regexes do, so stub the model
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", True)
+    no_answer = {
+        llm_type: (lambda *_: None, field)
+        for llm_type, field in ability_enrichment.LLM_TYPE_FIELDS.items()
+    }
+    monkeypatch.setattr(ability_enrichment, "llm_extractors", lambda: no_answer)
+    mf = _family_page(aonid, tmp_path, monkeypatch)["monster_family"]
+    for changes in (mf["changes"], mf["subtypes"][0]["changes"]):
+        (select,) = [e for c in changes for e in c.get("effects", []) if "selection" in e]
+        # a list: the family's and the subtype's options must not share effects,
+        # or each would be scaled twice
+        at_level_9 = [
+            (o["name"], e["value"])
+            for o in select["selection"]["options"]
+            for e in o["effects"]
+            if e.get("conditional") == "$.creature_type.level >= 9 && $.creature_type.level <= 9"
+        ]
+        assert at_level_9 == [("Mindburning Gaze", "9d4"), ("Shattering Death", "9d8")]
+
+
+@needs_site
+def test_read_the_cards_keeps_its_suits(tmp_path, monkeypatch):
+    struct = _family_page(339, tmp_path, monkeypatch)
+    abilities = dict(_abilities_by_section(struct["sections"]))["Harrowkin Abilities"]
+    (cards,) = [a for a in abilities if a["name"] == "Read the Cards"]
+    for suit in ("Hammers", "Keys", "Shields", "Books", "Stars", "Crown"):
+        assert f"* **{suit}** The harrowkin" in cards["effect"]
+    assert len(struct["monster_family"]["changes"]) == 1
+
+
+@needs_site
+def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
+    # the real store's creature types include both; the empty test store has none
+    monkeypatch.setattr(change_extractor, "_CREATURE_TYPES_CACHE", {"holy", "unholy"})
+    changes = _family_page(581, tmp_path, monkeypatch)["monster_family"]["changes"]
+    (select,) = [e for c in changes for e in c.get("effects", []) if e.get("operation") == "select"]
+    assert select["target"] == "$.creature_type.traits"
+    options = select["selection"]["options"]
+    assert [o["name"] for o in options] == ["Holy", "Unholy"]
+    for option in options:
+        type_list, badge = option["effects"]
+        assert type_list["target"] == "$.creature_type.creature_types"
+        assert badge["target"] == "$.creature_type.traits"
+        assert {e["operation"] for e in option["effects"]} == {"add_item"}
+        assert badge["item"]["name"] == option["name"]
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "printed, edited, error",
+    [
+        ("Read the Cards</b>", "Read the Deck</b>", "list became changes"),
+        ("Harrowkin Abilities</h", "Harrowkin Powers</h", "no abilities in a section named"),
+    ],
+)
+def test_an_edited_harrowkin_page_fails_loudly(printed, edited, error, tmp_path, monkeypatch):
+    page = _GHOST.with_name(_GHOST.name.replace("ID_418", "ID_339"))
+    html = page.read_text(encoding="utf-8")
+    assert printed in html
+    copy = tmp_path / page.name
+    copy.write_text(html.replace(printed, edited), encoding="utf-8")
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    get_enrichment_db_connection().close()
+    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    with pytest.raises(AssertionError, match=error):
+        parse_monster_family(str(copy), options)
