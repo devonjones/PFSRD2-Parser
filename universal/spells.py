@@ -103,6 +103,9 @@ def _is_rank_label(node):
     )
 
 
+_LINE_ENDERS = {"hr", "p", "div", "ul", "table", "h2", "h3"}
+
+
 def _spell_line(heading):
     """The nodes after a spell heading, up to the next heading or its last rank's <br>."""
     line = []
@@ -111,6 +114,8 @@ def _spell_line(heading):
             if node.name == "b" and is_spell_name(get_text(node).strip()):
                 break
             if node.name == "br" and not _is_rank_label(node.find_next_sibling("b")):
+                break
+            if node.name in _LINE_ENDERS:
                 break
         line.append(node)
     return line
@@ -555,6 +560,7 @@ def _parse_spell(html):
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
     assert not _LABEL_IN_NAME.search(name), f"A list label ran into a spell's name: {name!r}"
     assert ")" not in name and text.count("(") == text.count(")"), f"Stray paren: {html}"
+    assert not re.search(r"\.\s+\S", name), f"Prose ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
     assert not rest.strip(), f"Text after a spell's parens: {html}"

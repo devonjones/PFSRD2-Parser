@@ -42,6 +42,22 @@ def test_an_ability_after_the_list_stays_in_the_text_and_is_an_ability():
     assert [a["name"] for a in section["abilities"]] == ["Bite"]
 
 
+@pytest.mark.parametrize(
+    "after", ["<hr/><b>Understudy</b> It casts.", "<br/>It casts once.", "<p>It casts once.</p>"]
+)
+def test_prose_after_the_list_stays(after):
+    # The Grandmother (Monsters 1740) prints a rule and an ability after its list
+    [block], left = _take(LIST + after)
+    assert left == after
+    assert [s["name"] for x in block["spell_list"] for s in x["spells"]] == ["fireball", "fear"]
+
+
+def test_prose_on_the_lists_own_line_fails():
+    for prose in (". It casts once.", " (at will) It casts once."):
+        with pytest.raises(AssertionError):
+            _take(LIST + prose)
+
+
 def test_a_list_goes_on_past_a_break_before_a_rank():
     [block], left = _take(
         f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE};<br/><b>1st</b> {FEAR}"
