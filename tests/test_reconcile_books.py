@@ -458,7 +458,7 @@ def test_an_over_long_ruling_value_on_either_side_fails(side):
 
 
 def test_the_ruling_cap_counts_characters_not_escapes():
-    # 333 curly quotes, plus the JSON string's two quote marks, is under the cap
+    # RULING_CAP - 2 curly quotes, plus the JSON string's two quote marks, is at the cap
     assert books.ruling_size(_ruling_of("corpus", "\u201c" * (books.RULING_CAP - 2))) == {}
 
 

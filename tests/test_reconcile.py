@@ -2294,6 +2294,7 @@ def test_a_report_path_that_is_a_directory_exits_2(bin_layers, tmp_path, monkeyp
         ("--book-reports", "dangling/b", "not writable"),
         ("--book-reports", "afile/x/y", "not writable"),
         ("--report", "books", "also --book-reports"),
+        ("--book-reports", "r.json", "also --book-reports"),
         ("--report", "out", "inside OUT_DIR"),
         ("--book-reports", "out/books", "inside OUT_DIR"),
     ],
