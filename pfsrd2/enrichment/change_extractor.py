@@ -959,7 +959,7 @@ def _moral_axis_effects(t):
         return []
     m = _BECOMES_EVIL.fullmatch(sentences[0])
     if not m or len(sentences) > 1:
-        raise UnmodelledChangeError(f"alignment change: {' '.join(sentences).strip()}")
+        raise UnmodelledChangeError(f"alignment change: {' '.join(sentences)}")
     if m["hedge"]:
         return []
     evil = _trait_item("Evil")
