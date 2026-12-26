@@ -9,7 +9,12 @@ import pfsrd2.monster_family as monster_family
 import universal.spells as spells
 from pfsrd2.monster_family import _extract_section_abilities, _grant_section_change
 from pfsrd2.spell_slot import parse_spell_entries
-from universal.spells import _parse_spell, check_lists_left_text, take_spell_blocks
+from universal.spells import (
+    _parse_spell,
+    check_lists_left_text,
+    parse_spell_block,
+    take_spell_blocks,
+)
 
 SPELL = '<i><a href="Spells.aspx?ID=1" game-obj="Spells" aonid="1">{}</a></i>'
 FIRE, FEAR, GEAS = (SPELL.format(n) for n in ("fireball", "fear", "geas"))
@@ -497,3 +502,19 @@ def test_cantrips_with_no_rank_fail():
 def test_a_list_ends_at_a_spaced_rituals_heading():
     blocks, left = _take(f"{LIST}; <b>Rituals </b> DC 30; {GEAS}")
     assert [b["name"] for b in blocks] == ["Divine Prepared Spells", "Rituals"] and left == ""
+
+
+@pytest.mark.parametrize("gap", ["<br/>", "<br/> ", "<br/>\n"])
+def test_a_break_between_ranks_is_not_in_the_next_name(gap):
+    bs = BeautifulSoup(
+        f"<b>Divine Innate Spells</b> DC 20; <b>1st</b> <i>bless</i>;{gap}<b>2nd</b> <i>heal</i>",
+        "html.parser",
+    )
+    [block] = take_spell_blocks(bs)
+    assert [s["name"] for r in block["spell_list"] for s in r["spells"]] == ["bless", "heal"]
+
+
+@pytest.mark.parametrize("text", ["DC 20; <b>1st</b>", "DC 20; <b>1st</b> <i>fear</i>; <b>2nd</b>"])
+def test_a_creatures_own_block_fails_on_a_rank_with_no_spell(text):
+    with pytest.raises(AssertionError, match="no spell"):
+        parse_spell_block("Divine Innate Spells", text)

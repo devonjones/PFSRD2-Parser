@@ -110,11 +110,6 @@ def take_spell_blocks(bs, no_ritual=False):
     return blocks
 
 
-def trim_breaks(bs):
-    """The text left around a taken list, without the breaks that set it off."""
-    return re.sub(r"^(?:\s|<br/>)+|(?:\s|<br/>)+$", "", str(bs))
-
-
 def split_owned_lists(bs):
     """Split a sidebar's lists by the owner printed over each: [(name, soup)].
 
@@ -209,9 +204,6 @@ def _check_block_is_complete(html, block):
     lost = sorted(printed - kept)
     assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
     assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
-    if "spell_list" in block:
-        ranks = block["spell_list"]
-        assert ranks and all(x["spells"] for x in ranks), f"{block['name']}: no spell: {html}"
 
 
 def check_lists_left_text(sections, stays=(), above=()):
@@ -271,7 +263,9 @@ def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False
     parts = _merge_unranked(_read_header(section, text))
     assert bool(parts) != no_ritual, section
     if parts:
-        section["spell_list"] = _parse_spell_lists(section, parts)
+        ranks = _parse_spell_lists(section, parts)
+        assert ranks and all(x["spells"] for x in ranks), f"{section['name']}: no spell: {text}"
+        section["spell_list"] = ranks
     _check_notes(section)
     return section
 
@@ -609,7 +603,7 @@ def _parse_spell(html):
         _, link = extract_link(a)
         links.append(link)
     spell["links"] = links
-    text = get_text(bsh)
+    text = get_text(bsh).strip()
     name, count_text, rest = text, "", ""
     if "(" in text:
         parts = [t.strip() for t in text.split("(")]

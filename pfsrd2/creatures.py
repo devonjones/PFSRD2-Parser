@@ -57,7 +57,6 @@ from universal.spells import (
     parse_spell_block,
     split_owned_lists,
     take_spell_blocks,
-    trim_breaks,
 )
 from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
@@ -113,6 +112,7 @@ from universal.utils import (
     split_maintain_parens,
     split_on_tag,
     split_stat_block_line,
+    trim_breaks,
 )
 
 # TODO: Greater barghest (43), deal with mutations
@@ -371,7 +371,7 @@ def sidebar_spells_pass(struct):
         spells = take_spell_blocks(bs)
         if not owned and not spells:
             return
-        section["text"] = trim_breaks(bs)
+        section["text"] = trim_breaks(str(bs))
         if spells:
             section["spells"] = spells
         if owned:
@@ -390,7 +390,7 @@ def _owner_section(name, soup):
     return {
         "type": "section",
         "name": name,
-        "text": trim_breaks(soup),
+        "text": trim_breaks(str(soup)),
         "spells": spells,
         "sections": [],
     }
