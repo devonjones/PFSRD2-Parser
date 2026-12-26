@@ -404,7 +404,7 @@ def test_a_familys_own_text_is_checked_for_a_childs_list():
 
 def test_a_section_left_with_no_text_grants_nothing():
     changes = [{"text": "Change."}]
-    assert not _grant_section_change("Ghost", {"name": "Young"}, {"changes": [{}]}, changes)
+    assert not _grant_section_change("Ghost", {"name": "Young"}, {"changes": [{}]}, changes, True)
     assert changes == [{"text": "Change."}]
 
 

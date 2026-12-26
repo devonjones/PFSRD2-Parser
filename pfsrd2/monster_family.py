@@ -7,13 +7,19 @@ import sys
 from bs4 import BeautifulSoup, Tag
 
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
+from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
     collect_ability_nodes,
     parse_adjustments_table,
     parse_change,
 )
-from pfsrd2.enrichment.change_extractor import GRANTS_ABILITIES, choice_bounds, name_filter
+from pfsrd2.enrichment.change_extractor import (
+    GRANTS_ABILITIES,
+    choice_bounds,
+    name_filter,
+    trait_add_effects,
+)
 from pfsrd2.enrichment.level_scaling import level_scaling_effects_pass
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
@@ -31,6 +37,7 @@ from universal.universal import (
     aon_pass,
     entity_pass,
     extract_sources_from_bs,
+    filter_name,
     game_id_pass,
     handle_alternate_link,
     image_clearance_pass,
@@ -44,6 +51,7 @@ from universal.universal import (
 from universal.utils import (
     clean_html_fields,
     get_text,
+    has_name,
     normalize_dashes,
     parse_defense_line,
     plain_text,
@@ -85,9 +93,11 @@ def _parse_monster_family(filename, options):
     _extract_creation_changes(struct)
     aon_pass(struct, basename)
     _extract_section_abilities(struct)
+    _drop_pick_colons(struct)
     _lift_stat_line_grants(struct)
     link_pass(struct)
     restructure_pass(struct, "monster_family", find_monster_family)
+    _check_listed_sections(struct)
     _consolidate_creation_changes(struct)
     _extract_level_table_pass(struct)
     change_enrichment_pass(struct, "monster_family")
@@ -105,6 +115,7 @@ def _parse_monster_family(filename, options):
     _markdown_pass(struct)
     template_ability_enrichment_pass(struct)
     family_uma_usage_pass(struct)
+    _optional_picks_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -293,15 +304,40 @@ def _extract_creation_changes(struct):
     def _process_section(section):
         name = section.get("name", "")
         if _is_creation_section(name) and "text" in section:
-            _extract_changes_from_section(section, all_sections)
+            _extract_changes_from_section(section)
         for sub in section.get("sections", []):
             _process_section(sub)
 
     for section in all_sections:
         _process_section(section)
 
+    # A new label or layout would turn the ability's list into family changes
+    # (the name is still the page's <a>)
+    if plain_text(struct["name"]) in _KEEPS_ITS_LIST.values():
+        taken = [s["name"] for s in _walk_sections(all_sections) if "changes" in s]
+        assert not taken, f"{struct['name']}: an ability's list became changes of {taken}"
 
-def _extract_changes_from_section(section, all_sections=None):
+
+# Abilities whose list stays theirs. The rule holds for any ability, but turning
+# it on for the vampires changes how their weaknesses are shown, so that waits
+# for PFSRD2-Parser-0vms, which drops this table. Ability -> its family, which
+# has no changes of its own.
+_KEEPS_ITS_LIST = {"Read the Cards": "Harrowkin"}
+
+
+def _owning_ability(line_nodes):
+    """The ability a list after these nodes belongs to, or None.
+
+    line_nodes is what the list's own line (since the last <br>) holds before
+    it. If that starts an ability, the list is part of the ability's text.
+    """
+    for node in line_nodes:
+        if has_name(node, "b"):
+            return get_text(node).strip()
+    return None
+
+
+def _extract_changes_from_section(section):
     """Extract changes from a creation section's text.
 
     <ul><li> lists are the primary form (each li is a change, destructively
@@ -309,6 +345,7 @@ def _extract_changes_from_section(section, all_sections=None):
     that predate the <ul> convention, or level changes buried in intro
     sentences — are additionally extracted in document order, but stay in
     the display text (sections remain the source of truth for reading).
+    A list owned by an ability in _KEEPS_ITS_LIST is left alone.
     """
 
     text = section.get("text", "")
@@ -327,17 +364,18 @@ def _extract_changes_from_section(section, all_sections=None):
 
     ul_found = False
     for node in list(bs.children):
-        if isinstance(node, Tag) and node.name == "ul" and not ul_found:
+        is_ul = has_name(node, "ul")
+        if is_ul and _owning_ability(line_nodes) in _KEEPS_ITS_LIST:
+            continue
+        elif is_ul and not ul_found:
             ul_found = True
             _flush_line()
-            for li in node.find_all("li", recursive=False):
-                if not get_text(li).strip():
-                    continue
-                changes.append(parse_change(li))
+            items = node.find_all("li", recursive=False)
+            changes.extend(parse_change(li) for li in items if get_text(li).strip())
             node.decompose()
         elif isinstance(node, Tag) and node.name == "br":
             _flush_line()
-        elif isinstance(node, Tag) and node.name == "ul":
+        elif is_ul:
             # A second <ul> stays in display text (main's behavior) rather
             # than being swallowed into a prose line's change text.
             _flush_line()
@@ -372,6 +410,8 @@ def _consolidate_creation_changes(struct):
     "True Vampire Abilities") into monster_family.subtypes. Each subtype
     references abilities via JSONPath back to the sections tree rather
     than copying them — sections remain the source of truth for display.
+    A section in _OPTIONAL_PICKS gets its change later, from
+    _optional_picks_pass, which does copy them.
     """
     mf = struct.get("monster_family")
     assert mf is not None, f"No monster_family in struct: {struct.get('name')}"
@@ -386,6 +426,7 @@ def _consolidate_creation_changes(struct):
             _collect_changes(section.get("sections", []))
 
     _collect_changes(struct.get("sections", []))
+    is_template = bool(all_changes)  # before any grant joins them
 
     def _section_path_filter(name):
         """Build a JSONPath name filter for a section."""
@@ -399,6 +440,7 @@ def _consolidate_creation_changes(struct):
         JSONPath source references back to the sections tree. This keeps
         sections as the single source of truth for display while giving
         the template engine the structured change objects it needs.
+        _optional_picks_pass handles the sections in _OPTIONAL_PICKS.
         """
         subtype = {
             "name": section.get("name", ""),
@@ -408,14 +450,15 @@ def _consolidate_creation_changes(struct):
         if "_grants" in section:
             subtype["_grants"] = section.pop("_grants")
         # Text stays in sections (source of truth for display), not duplicated here.
-        if section.get("abilities") or section.get("spells"):
+        picked = (mf["name"], section["name"]) in _OPTIONAL_PICKS
+        if (section.get("abilities") and not picked) or section.get("spells"):
             change = {
                 "type": "stat_block_section",
                 "subtype": "change",
                 "text": section.get("name", ""),
                 "change_category": "abilities",
             }
-            if section.get("abilities"):
+            if section.get("abilities") and not picked:
                 change["effects"] = [
                     {
                         "target": "$.defense.automatic_abilities",
@@ -436,7 +479,9 @@ def _consolidate_creation_changes(struct):
             if section.get("links"):
                 change["links"] = section["links"]
             subtype["changes"] = [change]
-        subtype["_granted"] = _grant_section_change(mf["name"], section, subtype, all_changes)
+        subtype["_granted"] = _grant_section_change(
+            mf["name"], section, subtype, all_changes, is_template
+        )
         # Recurse into subsections
         child_subtypes = []
         for sub in section.get("sections", []):
@@ -487,6 +532,21 @@ _GRANTED_WITHOUT_A_GRANT_SENTENCE = {
     ("Graveknight", "Graveknight Abilities"),
     # "Each harrowkin ... has the following shared abilities" (Pathfinder #192)
     ("Harrowkin", "Harrowkin Abilities"),
+    # "Swarm striders typically have the following abilities" (Monster Core 2)
+    ("Swarm Strider", "Swarm Strider Abilities"),
+}
+
+# Sections whose abilities are a pick of none or one. Each was read by a person:
+# the printed sentence that says so, and the abilities it offers.
+_OPTIONAL_PICKS = {
+    ("Blackfrost Dead", "Blackfrost Dead Abilities"): (
+        "Most blackfrost dead have one other ability from this list as well.",
+        ("Blackfrost Breath", "Ice Climb", "Mindburning Gaze", "Shattering Death"),
+    ),
+    ("Swarm Strider", "Swarms of Different Forms"): (
+        "The following are several possible variants.",
+        ("Bookworm", "Cicada", "Lamprey", "Leech", "Wasp"),
+    ),
 }
 
 
@@ -515,7 +575,16 @@ def _grant_sentence(intro, name):
     return intro[start : end + 1 if end >= 0 else None].strip()
 
 
-def _grant_section_change(family, section, subtype, all_changes):
+def _check_listed_sections(struct):
+    """A renamed or emptied section would silently grant nothing."""
+    name = struct["monster_family"]["name"]
+    listed = {section for family, section in _GRANTED_WITHOUT_A_GRANT_SENTENCE if family == name}
+    sections = _walk_sections(struct.get("sections", []))
+    missing = listed - {s.get("name") for s in sections if s.get("abilities")}
+    assert not missing, f"{name}: no abilities in a section named {sorted(missing)}"
+
+
+def _grant_section_change(family, section, subtype, all_changes, is_template):
     """Add a section's abilities to a template family's changes if it grants them.
 
     The engine applies only the family's changes, never its subtypes, so a
@@ -523,14 +592,14 @@ def _grant_section_change(family, section, subtype, all_changes):
     (521Studios-g8mx). Skipped "<X> Abilities" sections are logged, so a new
     wording shows up instead of silently granting nothing. A family with no
     changes of its own is not a template: its sections describe its members,
-    and the engine never applies them.
+    and the engine never applies them, unless a person listed the section.
     """
-    if not all_changes or not ("changes" in subtype or "_grants" in subtype):
+    listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
+    if not (is_template or listed) or not ("changes" in subtype or "_grants" in subtype):
         return False
     # The intro is the prose before the first ability's bold name (not "<br>")
     lead = re.split(r"<b[\s>]", section.get("text", ""), maxsplit=1)[0]
     intro = f"{section['name']} {plain_text(lead)}"
-    listed = (family, section["name"]) in _GRANTED_WITHOUT_A_GRANT_SENTENCE
     reason = None if listed else _grant_skip_reason(intro)
     if reason is not None:
         if "Abilities" in section["name"]:
@@ -543,6 +612,86 @@ def _grant_section_change(family, section, subtype, all_changes):
             change["text"] = _grant_sentence(intro, section["name"])
         all_changes.append(change)
     return True
+
+
+def _walk_sections(sections, key="sections"):
+    for section in sections:
+        yield section
+        yield from _walk_sections(section.get(key, []), key)
+
+
+def _drop_pick_colons(struct):
+    """Print's "Bookworm:" is the ability Bookworm. Only where a pick names it:
+    PFSRD2-Parser-h6gm has the other families."""
+    picks = {name for _, name in _OPTIONAL_PICKS}
+    for section in _walk_sections(struct.get("sections", [])):
+        if section.get("name") in picks:
+            for ability in section.get("abilities", []):
+                ability["name"] = filter_name(ability["name"])
+
+
+def _optional_picks_pass(struct):
+    """Give each section in _OPTIONAL_PICKS a select of none or one ability.
+
+    The engine reads a name filter in a $.sections source as a section's name,
+    so each option carries its ability inline. This runs after every pass
+    that changes abilities, so the copy is the section's finished ability.
+    """
+    mf = struct["monster_family"]
+    sections = {s["name"]: s for s in _walk_sections(struct.get("sections", [])) if "name" in s}
+    subtypes = {s["name"]: s for s in _walk_sections(mf.get("subtypes", []), "subtypes")}
+    for (family, name), (sentence, offered) in _OPTIONAL_PICKS.items():
+        assert (family == mf["name"]) == (
+            name in sections
+        ), f"{mf['name']}: _OPTIONAL_PICKS expects {name!r} in {family}, and only there"
+        if family != mf["name"]:
+            continue
+        section = sections[name]
+        assert sentence in section["text"], f"{family}: {name} no longer says {sentence!r}"
+        found = tuple(a["name"] for a in section["abilities"])
+        assert found == offered, f"{family}: {name} offers {found}, not {offered}"
+        change = _pick_change(sentence, section["abilities"])
+        subtypes[name].setdefault("changes", []).append(change)
+        mf.setdefault("changes", []).append(copy.deepcopy(change))
+
+
+def _pick_change(sentence, abilities):
+    options = [
+        {
+            "name": ability["name"],
+            "effects": [
+                {
+                    # add_items, not add_item: it wraps an offensive ability
+                    "target": ability_target(ability),
+                    "operation": "add_items",
+                    "item": copy.deepcopy(ability),
+                }
+            ],
+        }
+        for ability in abilities
+    ]
+    return {
+        "type": "stat_block_section",
+        "subtype": "change",
+        "text": sentence,
+        "change_category": "abilities",
+        "effects": [_select_one_or_none(CATEGORY_TARGETS["automatic"], options, sentence)],
+    }
+
+
+def _select_one_or_none(target, options, description):
+    """No option is a default: with no answer, the engine must add nothing."""
+    return {
+        "target": target,
+        "operation": "select",
+        "selection": {
+            "type": "select",
+            "min": 0,
+            "max": 1,
+            "options": options,
+            "description": description,
+        },
+    }
 
 
 def _markdown_pass(struct):
@@ -758,6 +907,7 @@ _GRANT_CATEGORIES = {
     "Saving Throws": "combat_stats",
     "Senses": "senses",
     "Speed": "speed",
+    "Sanctification": "traits",  # divine warden
 }
 _PROTECTIONS = {
     "Immunities": "immunity",
@@ -825,7 +975,17 @@ def _grant_change(ability):
             {"target": f"$.defense.hitpoints[*].{category}", "operation": "add_item", "item": e}
             for e in entries
         ]
+    if label == "Sanctification":
+        change["effects"] = [_sanctification_effect(text)]
     return change
+
+
+def _sanctification_effect(text):
+    """A pick of holy, unholy or neither: the deity decides, and may not care."""
+    plain = plain_text(text)
+    assert "gaining the holy or unholy traits" in plain, f"Sanctification: new wording {plain!r}"
+    options = [{"name": n, "effects": trait_add_effects(n)} for n in ("Holy", "Unholy")]
+    return _select_one_or_none("$.creature_type.traits", options, plain)
 
 
 def _attach_grant_changes(struct):

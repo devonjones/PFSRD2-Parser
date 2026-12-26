@@ -1020,31 +1020,31 @@
       "note": "bare weakness list (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Bookworm:",
+      "name": "Bookworm",
       "text": "Born students trapped in labyrinthine libraries, these swarm striders voraciously consume knowledge—including the spellbooks and scrolls of those damaged by their Squirming Embrace!",
       "ability_category": null,
       "note": "flavor variant description, not an ability (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Cicada:",
+      "name": "Cicada",
       "text": "These noisome swarm striders often hibernate for years at a time, and their screeching is known to counteract auditory effects.",
       "ability_category": null,
       "note": "flavor variant description, not an ability (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Lamprey:",
+      "name": "Lamprey",
       "text": "A kraken’s corpse or awakened whalefall can seep intelligence into the lampreys that feast on their flesh, creating aquatic swarm striders with prodigious size and reach.",
       "ability_category": null,
       "note": "flavor variant description, not an ability (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Leech:",
-      "text": "This bloodsucking swarm strider usually forms from a fresh corpse exsanguinated in a leechinfested swamp, gaining both the ability to swim and to deal persistent bleed damage instead of piercing damage.",
+      "name": "Leech",
+      "text": "This bloodsucking swarm strider usually forms from a fresh corpse exsanguinated in a leech-infested swamp, gaining both the ability to swim and to deal persistent bleed damage instead of piercing damage.",
       "ability_category": null,
       "note": "flavor variant description (mentions swim/bleed but is a blurb) (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
     },
     {
-      "name": "Wasp:",
+      "name": "Wasp",
       "text": "Stinging and buzzing, a wasp strider flies, moving much faster in the air than on the ground.",
       "ability_category": null,
       "note": "flavor variant description (mentions flying but is a blurb) (checked against MonsterFamilies 624; PFSRD2-Parser-aiub)"
@@ -1486,6 +1486,14 @@
         "frequency": null
       },
       "note": "Greater Barghest (Monsters ID_43). The parent has no frequency of its own: the regex reads Toxic Breath's option text 'can't use Toxic Breath again for 1d4 rounds'. Remove when option lists become sub-abilities (PFSRD2-Parser-q1a2)."
+    },
+    {
+      "name": "Leech",
+      "text": "This bloodsucking swarm strider usually forms from a fresh corpse exsanguinated in a leech-infested swamp, gaining both the ability to swim and to deal persistent bleed damage instead of piercing damage.",
+      "enriched": {
+        "damage": null
+      },
+      "note": "flavor variant description: 'persistent bleed damage' with no amount, so there is no damage value to extract. Pinned so that, once seeded, no parse asks the model for one (PFSRD2-Parser-qg47)."
     }
   ]
 }
