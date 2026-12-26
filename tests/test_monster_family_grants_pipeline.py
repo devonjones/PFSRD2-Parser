@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pfsrd2 import ability_enrichment
+from pfsrd2 import ability_enrichment, monster_family
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.monster_family import parse_monster_family
 from pfsrd2.sql import get_db_path
@@ -77,9 +77,10 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
     parse_monster_family(str(_GHOST), options)
 
     (path,) = (tmp_path / "monster_families").rglob("ghost.json")
-    changes = json.loads(path.read_text())["monster_family"]["changes"]
-    sources = [e["source"] for c in changes for e in c.get("effects", []) if "source" in e]
-    assert sources == ["$.sections[?(@.name=='Ghost Abilities')].abilities"]
+    struct = json.loads(path.read_text())
+    changes = struct["monster_family"]["changes"]
+    granted = [e["item"] for c in changes for e in c.get("effects", []) if _adds_inline(e)]
+    assert granted == dict(_abilities_by_section(struct["sections"]))["Ghost Abilities"]
     assert [c.get("change_category") for c in changes].count("immunities") == 1
     assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err
 
@@ -91,6 +92,10 @@ def _family_page(aonid, tmp_path, monkeypatch):
     parse_monster_family(str(_GHOST).replace("ID_418", f"ID_{aonid}"), options)
     (path,) = (tmp_path / "monster_families").rglob("*.json")
     return json.loads(path.read_text())
+
+
+def _adds_inline(effect):
+    return effect["operation"] == "add_items" and "item" in effect
 
 
 def _abilities_by_section(sections):
@@ -113,19 +118,20 @@ def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_p
     struct = _family_page(aonid, tmp_path, monkeypatch)
     changes = struct["monster_family"]["changes"]
     effects = [e for c in changes for e in c.get("effects", [])]
-    sources = [e["source"] for e in effects if "source" in e]
-    assert sources == ([f"$.sections[?(@.name=='{granted}')].abilities"] if granted else [])
+    assert not [e for e in effects if "source" in e]
     assert not [c for c in changes if "abilities" in c]
+    by_section = dict(_abilities_by_section(struct["sections"]))
+    assert [e["item"] for e in effects if _adds_inline(e)] == by_section.get(granted, [])
     inline = [
         e["item"]
         for s in effects
         if s["operation"] == "select"
         for o in s["selection"]["options"]
         for e in o["effects"]
-        if e["operation"] == "add_items"
+        if _adds_inline(e)
     ]
     # after every pass, the option's ability is still the section's
-    assert inline == dict(_abilities_by_section(struct["sections"])).get(picked, [])
+    assert inline == by_section.get(picked, [])
     assert not [a["name"] for a in inline if a["name"].endswith(":")]
 
 
@@ -151,6 +157,27 @@ def test_a_picked_abilitys_damage_grows_with_the_creature(aonid, tmp_path, monke
             if e.get("conditional") == "$.creature_type.level >= 9 && $.creature_type.level <= 9"
         ]
         assert at_level_9 == [("Mindburning Gaze", "9d4"), ("Shattering Death", "9d8")]
+
+
+@needs_site
+def test_a_granted_abilitys_damage_grows_with_the_creature(tmp_path, monkeypatch):
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", True)
+    no_answer = {
+        llm_type: (lambda *_: None, field)
+        for llm_type, field in ability_enrichment.LLM_TYPE_FIELDS.items()
+    }
+    monkeypatch.setattr(ability_enrichment, "llm_extractors", lambda: no_answer)
+    # the empty test store has classified nothing
+    monkeypatch.setattr(monster_family, "_grant_target", lambda *_: "$.defense.automatic_abilities")
+    changes = _family_page(581, tmp_path, monkeypatch)["monster_family"]["changes"]
+    (grant,) = [c for c in changes if c.get("change_category") == "abilities"]
+    # the empty store gives the family's level increase no effect, so nothing shifts
+    at_level_3 = [
+        e["value"]
+        for e in grant["effects"]
+        if e.get("conditional") == "$.creature_type.level >= 3 && $.creature_type.level <= 3"
+    ]
+    assert at_level_3 == ["3d6"]
 
 
 @needs_site

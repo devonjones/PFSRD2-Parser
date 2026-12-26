@@ -280,25 +280,27 @@ def level_scaling_effects(changes):
             assert name in placed, f"scaled ability {name!r} has no add_items placement"
             target, sink = placed[name]
             sink(_replaces(target, name, dmg["formula"], dmg["level_scaling"], delta))
-        _scale_inline_items(change)
+        _scale_inline_items(change, delta)
 
 
-def _scale_inline_items(change):
-    """Scale the abilities that select options carry inline (a family's pick).
+def _scale_inline_items(change, delta):
+    """Scale the abilities a change's effects carry inline (a family's grants
+    and the options of its picks).
 
-    Selections apply after every change, so the level is already the final one.
+    Selections apply after every change, so for an option the level is already
+    the final one.
     """
-    for effect in change.get("effects", []):
+    effects = change.get("effects", [])
+    for effect in effects:
         for option in effect.get("selection", {}).get("options", []):
-            _scale_option(option)
+            _scale_added(option.get("effects", []), 0)
+    _scale_added(effects, delta)
 
 
-def _scale_option(option):
-    for add in [e for e in option.get("effects", []) if "item" in e]:
+def _scale_added(effects, delta):
+    for add in [e for e in effects if e["operation"] == "add_items" and "item" in e]:
         for name, dmg in _scaled_damage([add["item"]]):
-            option["effects"] += _replaces(
-                add["target"], name, dmg["formula"], dmg["level_scaling"], 0
-            )
+            effects += _replaces(add["target"], name, dmg["formula"], dmg["level_scaling"], delta)
 
 
 def level_scaling_effects_pass(obj):

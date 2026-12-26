@@ -6,6 +6,7 @@ import sys
 
 from bs4 import BeautifulSoup, Tag
 
+from pfsrd2 import ability_enrichment
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.change_enrichment import change_enrichment_pass
@@ -115,6 +116,7 @@ def _parse_monster_family(filename, options):
     _markdown_pass(struct)
     template_ability_enrichment_pass(struct)
     family_uma_usage_pass(struct)
+    _inline_grants_pass(struct)
     _optional_picks_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
@@ -614,6 +616,67 @@ def _grant_section_change(family, section, subtype, all_changes, is_template):
     return True
 
 
+# Granted abilities that have no ability_category, and stay in automatic_abilities:
+# spell lists printed as prose, and a heading over a list (PFSRD2-Parser-8ayg).
+_GRANTED_WITHOUT_A_CATEGORY = {
+    ("Divine Warden", "Divine Domain Spells"),
+    ("Divine Warden", "Divine Innate Spells"),
+    ("Vampire", "Vampire Weaknesses"),
+    ("Vampire, Nosferatu", "Divine Innate Spells"),
+    ("Woodblessed", "Primal Innate Spells"),
+}
+
+
+def _inline_grants_pass(struct):
+    """Give each ability a section grants its own effect, in its own list.
+
+    The engine puts everything a $.sections source names into the effect's one
+    target, so a granted Darkvision became an automatic ability. Each effect
+    carries its ability, like a pick's option (see _optional_picks_pass).
+    Subtypes keep the source: the engine never applies them.
+    """
+    mf = struct["monster_family"]
+    for change in mf.get("changes", []):
+        if "effects" in change:
+            change["effects"] = [
+                inline
+                for effect in change["effects"]
+                for inline in _inline_grants(mf["name"], struct["sections"], effect)
+            ]
+
+
+def _inline_grants(family, sections, effect):
+    source = effect.get("source", "")
+    if not source.startswith("$.sections"):
+        return [effect]
+    assert effect["operation"] == "add_items", f"{family}: {effect['operation']} from {source}"
+    (section,) = [
+        s
+        for s in _walk_sections(sections)
+        if source.endswith(f"{name_filter(s.get('name', ''))}.abilities")
+    ]
+    names = [a["name"] for a in section["abilities"]]
+    assert len(set(names)) == len(names), f"{family}: one name twice in {section['name']}: {names}"
+    return [_add_ability(a, _grant_target(family, a)) for a in section["abilities"]]
+
+
+def _grant_target(family, ability):
+    category = ability.get("ability_category")
+    if category:
+        return CATEGORY_TARGETS[category]
+    if (family, ability["name"]) not in _GRANTED_WITHOUT_A_CATEGORY:
+        problem = f"{family}: granted ability {ability['name']!r} has no category"
+        # Under --no-enrich nothing may be classified yet (a rebuild's first pass)
+        assert not ability_enrichment._inline_enrich, f"{problem}: classify it, then reparse"
+        sys.stderr.write(f"{problem}\n")
+    return CATEGORY_TARGETS["automatic"]
+
+
+def _add_ability(ability, target):
+    # add_items, not add_item: it wraps an offensive ability
+    return {"target": target, "operation": "add_items", "item": copy.deepcopy(ability)}
+
+
 def _walk_sections(sections, key="sections"):
     for section in sections:
         yield section
@@ -659,14 +722,7 @@ def _pick_change(sentence, abilities):
     options = [
         {
             "name": ability["name"],
-            "effects": [
-                {
-                    # add_items, not add_item: it wraps an offensive ability
-                    "target": ability_target(ability),
-                    "operation": "add_items",
-                    "item": copy.deepcopy(ability),
-                }
-            ],
+            "effects": [_add_ability(ability, ability_target(ability))],
         }
         for ability in abilities
     ]
