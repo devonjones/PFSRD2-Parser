@@ -676,3 +676,8 @@ def test_a_web_file_that_is_not_a_page_is_skipped(tmp_path):
 def test_b9_for_a_type_it_has_no_pages_for_is_a_bad_input(tmp_path):
     with pytest.raises(books.BadInput, match="no pfsrd2-web pages for afflictions"):
         books.missing_pages(str(tmp_path), "afflictions", set())
+
+
+def test_a_spell_block_with_null_spells_counts_none():
+    record = {"name": "H", "spell_list": [{"k": 1, "spells": None}]}
+    assert books.extra_spells(B, "g", record, (record, record), lambda h, b: (b["k"],)) == {}
