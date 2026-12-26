@@ -369,6 +369,8 @@ def sidebar_spells_pass(struct):
         bs = BeautifulSoup(section.get("text", ""), "html.parser")
         owned = split_owned_lists(bs)
         spells = take_spell_blocks(bs)
+        twice = len(spells) - len({block["name"] for block in spells})
+        assert not twice, f"{section['name']}: two lists of one name, their owners missed: {bs}"
         if not owned and not spells:
             return
         section["text"] = collapse_breaks(trim_breaks(str(bs)))
@@ -390,7 +392,7 @@ def _owner_section(name, soup):
     return {
         "type": "section",
         "name": name,
-        "text": trim_breaks(str(soup)),
+        "text": collapse_breaks(trim_breaks(str(soup))),
         "spells": spells,
         "sections": [],
     }
@@ -832,9 +834,8 @@ def monster_family_db_pass(struct):
         struct["sections"] = [s for s in sections if s is not marked[0]]
 
 
-# Set by restructure_creature_pass while the heading still holds its link. By
-# section_pass the heading is plain text, and a creature named like its family
-# (Troll) has its own description under the same name (PFSRD2-Parser-9p45).
+# Set by restructure_creature_pass. A creature named like its family (Troll) has
+# its own description under the same name (PFSRD2-Parser-9p45).
 FAMILY_SECTION_MARK = "_family_section_aonid"
 
 

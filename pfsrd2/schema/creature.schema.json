@@ -2374,18 +2374,18 @@
         "sources": {
           "$ref": "#/definitions/sources"
         },
-        "subtype": {
-          "enum": [
-            "sidebar",
-            "index"
-          ]
-        },
         "spells": {
           "additionalItems": false,
           "items": {
             "$ref": "#/definitions/spells"
           },
           "type": "array"
+        },
+        "subtype": {
+          "enum": [
+            "sidebar",
+            "index"
+          ]
         },
         "text": {
           "type": "string"

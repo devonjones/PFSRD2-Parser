@@ -22,6 +22,7 @@ from universal.utils import (
     parens_balanced,
     plain_text,
     split_maintain_parens,
+    starts_a_blank_line,
 )
 
 # Class → tradition mapping for auto-inserting tradition from class name.
@@ -127,8 +128,10 @@ def split_owned_lists(bs):
             soup.insert(0, node.extract())
         first = soup.contents[0]
         if isinstance(first, str):
-            first.replace_with(first.lstrip().removeprefix(":").lstrip())
-        owned.insert(0, (get_text(owner.extract()).strip(), soup))
+            first.replace_with(first.lstrip().removeprefix(":"))
+        name = get_text(owner.extract()).strip()
+        assert name and not name.endswith(":"), f"not an owner's name: {name!r}"
+        owned.insert(0, (name, soup))
     return owned
 
 
@@ -136,24 +139,19 @@ def _owns_a_list(label):
     """A list follows the label: at once, or after ":" and prose in its paragraph."""
     if _is_rank_label(label) or is_spell_name(get_text(label).strip()):
         return False
-    colon, breaks = False, 0
+    colon = False
     for node in label.next_siblings:
-        if not isinstance(node, Tag):
-            if node.strip():
-                colon = colon or node.lstrip().startswith(":")
-                breaks = 0
-                if not colon:
-                    return False
+        if isinstance(node, str):
+            colon = colon or node.lstrip().startswith(":")
+            if node.strip() and not colon:
+                return False
         elif node.name == "b":
             return is_spell_name(get_text(node).strip())
         elif node.name == "br":
-            breaks += 1
-            if colon and breaks == 2:
+            if colon and starts_a_blank_line(node):
                 return False
         elif not colon or node.name in _LINE_ENDERS:
             return False
-        else:
-            breaks = 0
     return False
 
 

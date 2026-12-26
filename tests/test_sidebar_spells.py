@@ -161,6 +161,58 @@ def test_a_space_inside_a_headings_bold_does_not_hide_it():
     assert owners(f"<b>Rituals </b><br/>{ARCANE}") == []
 
 
+def _owners(html):
+    return split_owned_lists(BeautifulSoup(html, "html.parser"))
+
+
+@pytest.mark.parametrize(
+    ("prose", "text"),
+    [
+        (": a.<br/>b.<br/>", " a.<br/>b.<br/>"),
+        (": a.<br/><i>b</i><br/>", " a.<br/><i>b</i><br/>"),
+        (" : a.<br/>", " a.<br/>"),
+    ],
+)
+def test_an_owners_prose_may_hold_single_breaks(prose, text):
+    [(name, soup)] = _owners(f"<b>Divine</b>{prose}{DIVINE}")
+    assert (name, str(soup)) == ("Divine", text + DIVINE)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        f"{DIVINE}<br/><br/><b>Slurp</b>: She drinks.",
+        f"<p><b>Young</b><br/>{ARCANE}</p>",
+        *(
+            f"<b>Slurp</b>: a<{tag}></{tag}>{ARCANE}"
+            for tag in ("p", "div", "ul", "table", "h2", "h3")
+        ),
+    ],
+)
+def test_no_owner_without_a_list_of_its_own_beside_it(html):
+    assert _owners(html) == []
+
+
+@pytest.mark.parametrize("label", ["<b> </b>", "<b>Young:</b>"])
+def test_an_owner_needs_a_plain_name(label):
+    with pytest.raises(AssertionError, match="not an owner's name"):
+        _sidebar(f"x<br/>{label}<br/>{ARCANE}")
+
+
+@pytest.mark.parametrize(
+    "prose", [", the weaker.<br/>", ": Weak.<br/><br/>More.<br/>", "<br/>They cast.<br/>"]
+)
+def test_two_lists_whose_owners_were_missed_fail(prose):
+    with pytest.raises(AssertionError, match="owners missed"):
+        _sidebar(f"x<br/><b>Young</b>{prose}{ARCANE}<br/><br/><b>Adult</b>{prose}{ARCANE}")
+
+
+def test_an_owners_text_keeps_one_gap_where_its_list_was():
+    section = _sidebar(f"x<br/><b>Young</b>: Before.<br/>{ARCANE}<br/><br/>After.")
+    [young] = section["sections"]
+    assert young["text"] == "Before.<br/><br/>After."
+
+
 def test_owners_come_before_the_subsections_already_there():
     inner = {"type": "section", "name": "Inner", "text": "Prose.", "sections": []}
     section = _sidebar(f"x<br/><b>Young</b><br/>{ARCANE}", [inner])
