@@ -36,6 +36,13 @@ _HEADING_IN_NAME = re.compile(rf"{_HEADING_WORDS}|Focus Points?\b|\bDC\b|\battac
 # A spell's parens may hold "1 Focus Point" or "DC 25"
 _HEADING_IN_NOTE = re.compile(_HEADING_WORDS)
 
+_RANK = r"\d+(?:st|nd|rd|th)\b"
+_LABEL_IN_NAME = re.compile(rf"{_RANK}|\b(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
+# "29" lost its "DC"; "4th mountain resilience" is a spell list
+_UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
+# A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
+_COMMA_BEFORE_RANK = re.compile(rf",(?=\s*<b>\s*{_RANK})")
+
 # One item of a spell's parens that ends in a number: "Player Core 2 255", "DC 25"
 _NUMBERED_ITEM = re.compile(r"(?:^|[;,])([^;,]*) \d+\s*(?=[;,]|$)")
 
@@ -82,10 +89,15 @@ def parse_spell_block(name, text, action_type=None, traits=None):
     if traits:
         section["traits"] = traits
 
-    # Strip trailing "DC" from name (some family HTML bakes it in)
+    # Some family HTML bolds the "DC" with the name: "<b>Spells DC</b> 29"
     if name.endswith(" DC"):
         name = name[:-3]
         section["name"] = name
+        assert re.match(r"\s*\d", text), f"No number after {name} DC: {text!r}"
+        text = f"DC {text.strip()}"
+    # "Envy Spells—6th": the dash only sets the name off from the first rank
+    text = re.sub(r"^\s*—", "", text)
+    text = _COMMA_BEFORE_RANK.sub(";", text)
 
     # Parse tradition and spell type from name
     name_parts = name.split(" ")
@@ -195,8 +207,14 @@ def parse_spell_block(name, text, action_type=None, traits=None):
             spell_lists.append(_parse_spell_list(section, p_stripped))
             _carry_constant(spell_lists)
     section["spell_list"] = spell_lists
+    _check_notes(section)
 
     return section
+
+
+def _check_notes(section):
+    for note in section.get("notes", []):
+        assert not _UNREAD_NOTE.search(note), f"Not a note: {note!r} in {section['name']}"
 
 
 def _carry_constant(spell_lists):
@@ -387,12 +405,12 @@ def _parse_spell(html):
         links.append(link)
     spell["links"] = links
     text = get_text(bsh)
-    name, count_text = text, ""
+    name, count_text, rest = text, "", ""
     if "(" in text:
         parts = [t.strip() for t in text.split("(")]
         assert len(parts) == 2, f"Failed to parse spell: {html}"
         name = parts[0]
-        count_text = parts[1].replace(")", "")
+        count_text, _, rest = parts[1].partition(")")
         assert count_text.strip(), f"Empty parens after a spell: {html}"
         count_text = _drop_page_cites(count_text)
     spell["name"] = name
@@ -416,6 +434,8 @@ def _parse_spell(html):
     # a "|" is table markup the corpus extraction made of a spell list
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
+    assert not _LABEL_IN_NAME.search(name), f"A list label ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
+    assert not rest.strip(), f"Text after a spell's parens: {html}"
     return spell
