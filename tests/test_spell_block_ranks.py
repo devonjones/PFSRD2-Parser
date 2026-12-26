@@ -1,7 +1,8 @@
-"""Constant ranks and page cites in universal/spells.py (kgyn, ldvw)."""
+"""Spell headings, constant ranks and page cites in universal/spells.py (kgyn, ldvw, 20ol)."""
 
 import pytest
 
+from pfsrd2.schema import get_schema
 from universal.spells import _parse_spell, is_spell_name, parse_spell_block
 
 
@@ -126,7 +127,10 @@ def test_empty_parens_after_a_spell_fail():
     "name",
     [
         "take its courseRituals DC 33",  # Aliriel (Monsters 1962)
-        "tanglefootSorcerer Bloodline Spells 1 Focus Point",  # Zalavexus (Monsters 3349)
+        "shieldRituals",  # Bloom Cultist (Monsters 2296)
+        "tanglefootSorcerer Bloodline Spells",  # Zalavexus (Monsters 3349)
+        "shieldWitch Hexes",
+        "shieldAlchemical Formulas",
         "sigilHex Cantrips",  # Kerrdremak (NPCs 2166)
         "3 Focus Points",
         "DC 21",
@@ -146,6 +150,9 @@ def test_a_spell_named_after_a_heading_word_passes(name):
 def test_witch_hex_cantrips_is_a_spell_entry():
     # Kerrdremak (NPCs 2166)
     assert is_spell_name("Witch Hex Cantrips")
+    for schema in ("creature", "monster_family"):
+        spells = get_schema(f"{schema}.schema.json")["definitions"]["spells"]
+        assert "Witch Hex Cantrips" in spells["properties"]["spell_type"]["enum"]
     block = parse_spell_block("Witch Hex Cantrips", "DC 17; <b>1st</b> <i>stoke the heart</i>")
     assert block["spell_type"] == "Witch Hex Cantrips"
     assert "spell_tradition" not in block

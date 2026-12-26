@@ -220,5 +220,5 @@ def test_a_hex_cantrip_that_wraps_before_its_rank_is_a_cantrip_rank():
 
 
 def test_hex_cantrips_with_no_rank_inside_witch_hexes_fail():
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match="Failed to parse spells"):
         _lists("**Witch Hexes** DC 35; **7th** *cackle*; **Hex Cantrip** *clinging ice*")
