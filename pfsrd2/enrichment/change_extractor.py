@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 34
+ENRICHMENT_VERSION = 35
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -131,6 +131,7 @@ _BADGE_TRAIT_KEYS = frozenset(
 )
 
 _RARITY_TRAITS = frozenset({"common", "uncommon", "rare", "unique"})
+_ALIGNMENT_TRAITS = frozenset({"good", "evil", "lawful", "chaotic"})
 
 
 def _trait_item(name):
@@ -163,9 +164,12 @@ def _trait_item(name):
     classes = db_trait.get("classes") or json.loads(data["classes"] or "[]")
     if not classes:
         # Parse-time badges get classes from HTML span styling, which the
-        # traits table doesn't carry; rarity is the one group enrichment
-        # adds today and its styling class is derivable.
-        classes = ["rarity"] if key in _RARITY_TRAITS else []
+        # traits table doesn't carry; rarity and alignment are the groups
+        # enrichment adds today and their styling class is derivable.
+        if key in _RARITY_TRAITS:
+            classes = ["rarity"]
+        elif key in _ALIGNMENT_TRAITS:
+            classes = ["alignment"]
     db_trait["classes"] = classes
     _TRAIT_ITEM_CACHE[key] = json.dumps(db_trait)
     return json.loads(_TRAIT_ITEM_CACHE[key])
@@ -937,7 +941,27 @@ def _build_trait_effects(text, links=None):
         # order, and the Uncommon->Rare swap must run before any badge add
         # group, or a Common creature steps twice
         effects = _raise_rarity() + effects
-    return _gated_removals_last(effects)
+    return _gated_removals_last(effects) + _moral_axis_effects(t)
+
+
+def _moral_axis_effects(t):
+    """The creature "becomes evil", said outright. "Usually becomes evil" and
+    "almost always becomes evil" set nothing (PFSRD2-Parser-953g)."""
+    m = re.search(r"([^.]*)\bbecomes evil\b(.?)", t)
+    if not m or re.search(r"\b(?:usually|always) $", m[1]):
+        return []
+    outright = re.search(r"\b(?:and|it) $", m[1]) and m[2] == "."
+    if not outright or re.search(r"\bif\b", m[1]):
+        raise UnmodelledChangeError(f"alignment change: {m[0]}")
+    evil = _trait_item("Evil")
+    return [
+        {
+            "operation": "set_moral_axis",
+            "target": "$.creature_type.alignment",
+            "value": evil["name"],
+            "item": evil,
+        }
+    ]
 
 
 _RARITY_ORDER = ("Uncommon", "Rare", "Unique")

@@ -382,6 +382,7 @@ Effects use JSONPath-style targets and operations:
 | `no_op` | Explicit no-change (e.g., "Do not modify the ghost's Hit Points") |
 | `replace_one_die` | Change one damage die to a new type |
 | `replace_highest_with` | Replace highest speed with a new type (includes `item` template) |
+| `set_moral_axis` | Set the good/evil half of the alignment to `value`; `item` is the full alignment trait |
 | `set_reach` | Set melee reach to a specific value |
 | `size_increment` | Increase size by N categories |
 | `select` | Human/tool choice required (see below) |
