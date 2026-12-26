@@ -5,7 +5,13 @@ import re
 
 import pytest
 
-from pfsrd2.corpus_markdown import _inline, _printed_to_aon
+from pfsrd2.corpus_markdown import (
+    _inline,
+    _printed_to_aon,
+    _split_spell_entries,
+    join_wrapped,
+    statblock_html,
+)
 from universal.spells import _parse_spell, parse_spell_block
 
 _HEAD = "**Occult Spontaneous Spells** DC 22, attack +14; "
@@ -186,3 +192,76 @@ def test_a_class_dc_is_not_a_page_cite():
 def test_a_spell_without_a_real_name_fails(html):
     with pytest.raises(AssertionError, match="Not a spell name"):
         _parse_spell(html)
+
+
+def test_a_hex_cantrips_entry_takes_its_class():
+    # Kerrdremak, PZO9562
+    line = "**Hex Cantrips** DC 17; **1st** *stoke the heart* (*Advanced Player’s Guide* 239)"
+    assert _printed_to_aon(line, collections.Counter()).startswith("**Witch Hex Cantrips** DC 17")
+    assert _lists(line) == [(1, False, False, [("stoke the heart", None)])]
+
+
+@pytest.mark.parametrize(
+    "label", ["Hex Cantrips (3rd)", "Hex Cantrip (3rd)", "Hex Cantrip** **(3rd)"]
+)
+def test_hex_cantrips_inside_witch_hexes_is_a_cantrip_rank(label):
+    # Kepgeda, PZO90181; the singulars are PZO90167's
+    line = (
+        f"**Witch Hexes** 2 Focus Points, DC 22; **3rd** *phase familiar*; **{label}** *evil eye*"
+    )
+    assert _lists(line) == [
+        (3, False, False, [("phase familiar", None)]),
+        (3, False, True, [("evil eye", None)]),
+    ]
+
+
+def test_a_hex_cantrip_that_wraps_before_its_rank_is_a_cantrip_rank():
+    # Juspix Rammel, PZO90167
+    hexes = "**Witch Hexes** 3 Focus Points, DC 35; **7th** *cackle*, *life boost*; **Hex Cantrip**"
+    (line,) = join_wrapped([hexes, "**(7th)** *clinging ice*"])
+    assert _lists(line) == [
+        (7, False, False, [("cackle", None), ("life boost", None)]),
+        (7, False, True, [("clinging ice", None)]),
+    ]
+
+
+def test_hex_cantrips_with_no_rank_inside_witch_hexes_fail():
+    with pytest.raises(AssertionError, match="Failed to parse spells"):
+        _lists("**Witch Hexes** DC 35; **7th** *cackle*; **Hex Cantrip** *clinging ice*")
+
+
+@pytest.mark.parametrize("label", ["Hex Cantrip (7th)", "Hex Cantrips** **(7th)"])
+def test_a_line_opening_on_a_hex_cantrip_rank_joins_its_hexes(label):
+    hexes = "**Witch Hexes** 3 Focus Points, DC 35; **7th** *cackle*;"
+    (line,) = join_wrapped([hexes, f"**{label}** *clinging ice*"])
+    assert _split_spell_entries(line) == [line]
+    assert _lists(line) == [
+        (7, False, False, [("cackle", None)]),
+        (7, False, True, [("clinging ice", None)]),
+    ]
+
+
+def test_a_hex_cantrips_entry_stays_off_the_entry_above_it():
+    # Kerrdremak, PZO9562
+    lines = [
+        "**Divine Prepared Spells** DC 17; **1st** *fear*",
+        "**Hex Cantrips** DC 17; **1st** *x*",
+    ]
+    assert join_wrapped(lines) == lines
+
+
+def test_a_hex_cantrip_rank_in_no_spell_list_fails():
+    with pytest.raises(AssertionError, match="a hex rank in no spell list"):
+        join_wrapped(["**Speed** 25 feet", "**Hex Cantrips** **(7th)** *clinging ice*"])
+
+
+def test_a_spell_entry_on_the_line_of_another_is_its_own():
+    # Barbazu Devil, PZOPF1002
+    innate = "**Divine Innate Spells** DC 19; **4th** *dimension door* (at will)"
+    rituals = "**Rituals** DC 19; *infernal pact*"
+    assert _split_spell_entries(f"{innate} {rituals}") == [innate, rituals]
+    ability = f"**Pact** The devil gains {rituals}"
+    assert _split_spell_entries(ability) == [ability]
+    block = f"BARBAZU CREATURE 5\n**Speed** 35 feet\n{innate} {rituals}"
+    page = statblock_html(block, "Lionlodge", 1, 5, "legacy", lambda name: None)
+    assert '(at will)</span><span class="hanging-indent"><b>Rituals</b> DC 19' in page

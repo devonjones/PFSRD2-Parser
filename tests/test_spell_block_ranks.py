@@ -1,8 +1,9 @@
-"""Constant ranks and page cites in universal/spells.py (kgyn, ldvw)."""
+"""Spell headings, constant ranks and page cites in universal/spells.py (kgyn, ldvw, 20ol)."""
 
 import pytest
 
-from universal.spells import _parse_spell, parse_spell_block
+from pfsrd2.schema import get_schema
+from universal.spells import _parse_spell, is_spell_name, parse_spell_block
 
 
 def _ranks(text):
@@ -120,3 +121,63 @@ def test_other_notes_are_unchanged(note, count):
 def test_empty_parens_after_a_spell_fail():
     with pytest.raises(AssertionError, match="Empty parens"):
         _parse_spell("<i>web</i> ()")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "take its courseRituals DC 33",  # Aliriel (Monsters 1962)
+        "shieldRituals",  # Bloom Cultist (Monsters 2296)
+        "tanglefootSorcerer Bloodline Spells",  # Zalavexus (Monsters 3349)
+        "shieldWitch Hexes",
+        "shieldAlchemical Formulas",
+        "sigilHex Cantrips",  # Kerrdremak (NPCs 2166)
+        "3 Focus Points",
+        "DC 21",
+        "attack +21",
+        "1 Focus Point",
+    ],
+)
+def test_a_heading_run_into_a_spell_name_fails(name):
+    with pytest.raises(AssertionError, match="heading ran into"):
+        _parse_spell(f"<i>{name}</i>")
+
+
+@pytest.mark.parametrize("note", ["at will Cantrips", "at will Rituals DC 19; infernal pact"])
+def test_a_heading_run_into_a_spells_note_fails(note):
+    # Primal Warden of Zibik (Monsters 3720); Barbazu Devil, PZOPF1002
+    with pytest.raises(AssertionError, match="heading ran into a spell's note"):
+        _parse_spell(f"<i>speak with animals</i> ({note})")
+
+
+@pytest.mark.parametrize("note", ["1 Focus Point", "DC 25", "at will; self only"])
+def test_a_spells_own_note_passes(note):
+    assert _parse_spell(f"<i>wild shape</i> ({note})")["count_text"] == note
+
+
+@pytest.mark.parametrize(
+    "name", ["Spell Turning", "Ritual Obstruction", "Extend Spell", "Cantripsmith"]
+)
+def test_a_spell_named_after_a_heading_word_passes(name):
+    assert _parse_spell(f"<i>{name}</i>")["name"] == name
+
+
+def test_witch_hex_cantrips_is_a_spell_entry():
+    # Kerrdremak (NPCs 2166)
+    assert is_spell_name("Witch Hex Cantrips")
+    for schema in ("creature", "monster_family"):
+        spells = get_schema(f"{schema}.schema.json")["definitions"]["spells"]
+        assert "Witch Hex Cantrips" in spells["properties"]["spell_type"]["enum"]
+    block = parse_spell_block("Witch Hex Cantrips", "DC 17; <b>1st</b> <i>stoke the heart</i>")
+    assert block["spell_type"] == "Witch Hex Cantrips"
+    assert "spell_tradition" not in block
+    assert block["spell_list"][0]["spells"][0]["name"] == "stoke the heart"
+
+
+def test_a_witchs_tradition_is_only_the_one_in_the_heading():
+    # Minargul (Monsters 3336) is a divine witch; AoN prints "Witch Hexes"
+    text = "DC 28; <b>4th</b> <i>cackle</i>"
+    assert "spell_tradition" not in parse_spell_block("Witch Hexes", text)
+    stated = parse_spell_block("Occult Witch Hexes", text)
+    assert (stated["spell_tradition"], stated["spell_type"]) == ("Occult", "Witch Hexes")
+    assert parse_spell_block("Wizard School Spells", text)["spell_tradition"] == "Arcane"
