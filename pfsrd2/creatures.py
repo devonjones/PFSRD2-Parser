@@ -94,6 +94,7 @@ from universal.universal import (
 )
 from universal.utils import (
     clear_garbage,
+    clear_tags,
     collapse_breaks,
     dos_filter,
     extract_modifier,
@@ -1574,7 +1575,7 @@ def _communication_ability(text, modifier):
     elif bs.i:
         # print italicizes a spell it doesn't link ("*speak with animals*"); a
         # name holds no markdown (PFSRD2-Parser-wk2s)
-        text = " ".join(get_text(bs).split())
+        text = " ".join(clear_tags(text, ["i"]).split())
     name, rng = re.match(r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", text.strip()).groups()
     ability = build_object("stat_block_section", "ability", name, {"ability_type": "communication"})
     if rng:

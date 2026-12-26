@@ -24,6 +24,12 @@ def test_an_italic_spell_without_a_link_is_a_plain_name():
     assert _communication_ability("<i>speak with animals</i>", None)["name"] == "speak with animals"
 
 
+def test_only_the_italics_leave_an_unlinked_name():
+    # a stray bold is a parse fault for markdown validation to catch, not to hide
+    name = _communication_ability("<i>speak with animals</i> <b>x</b>", None)["name"]
+    assert name == "speak with animals <b>x</b>"
+
+
 def test_a_linked_communication_ability_keeps_its_link():
     ability = _communication_ability(
         '<i><a game-obj="Spells" aonid="1680">speak with animals</a></i>', None
@@ -110,6 +116,25 @@ def test_a_strikes_plain_damage_label_is_bolded():
     assert _printed_to_aon(traits, counts) == traits.replace(", Damage", ", **Damage**")
     assert _printed_to_aon(bare, counts) == bare.replace(", Damage", ", **Damage**")
     assert counts["strike-plain-damage"] == 2
+
+
+@pytest.mark.parametrize("label", ["Melee", "Ranged"])
+def test_plain_damage_is_bolded_on_either_strike(label):
+    counts = collections.Counter()
+    line = f"**{label}** [one-action] shortbow +9 (deadly 1d10), Damage 1d6 piercing"
+    assert _printed_to_aon(line, counts) == line.replace(", Damage", ", **Damage**")
+    assert counts["strike-plain-damage"] == 1
+
+
+@pytest.mark.parametrize("label", ["Melee", "Ranged"])
+@pytest.mark.parametrize(
+    "action", ["one-action", "two-actions", "three-actions", "reaction", "free-action"]
+)
+def test_each_plain_strike_label_is_bolded(label, action):
+    counts = collections.Counter()
+    line = f"{label} [{action}] claw +9, **Damage** 1d6 slashing"
+    assert _rewrite(line, _PRINTED_LINE_STARTS, counts) == f"**{label}** {line[len(label) + 1:]}"
+    assert counts["strike-plain-label"] == 1
 
 
 def test_plain_damage_outside_a_strike_is_untouched():

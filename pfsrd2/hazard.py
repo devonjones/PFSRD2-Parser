@@ -69,9 +69,9 @@ from universal.utils import (
     flatten_fields,
     get_text,
     handle_trait_value,
+    is_one_paren_group,
     next_content_sibling,
     nodes_after,
-    parens_balanced,
     parse_defense_line,
     pfs_icon_filter,
     pfs_pass,
@@ -629,9 +629,7 @@ def _extract_attacks(hazard, bs):
         if unparsed:
             outer = unparsed.strip()
             inner = outer[1:-1]
-            assert (
-                outer[:1] == "(" and outer[-1:] == ")" and parens_balanced(inner) and inner.strip()
-            ), (
+            assert is_one_paren_group(outer) and inner.strip(), (
                 f"{name} of hazard {hazard.get('name')!r} leaves {outer!r} before its Damage, "
                 "not one parenthetical note"
             )
