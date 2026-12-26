@@ -104,6 +104,35 @@ def test_a_label_that_is_no_owner_beside_an_owner_fails(text):
         _sidebar(text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<b>Divine Innate Spells</b> DC 37; Constant (8th) <i>haste</i>",  # Taljjae (Monsters 1740)
+        "<b>Primal Innate Spells</b> 4th <i>darkness</i>; 3rd <i>slow</i>",  # Kasesh (Monsters 2409)
+        "<b>Primal Rituals</b> (5th) <i>commune</i>",
+        "<b>Witch Hexes</b> Cantrips <i>evil eye</i>",
+        "<ul><li><b>Divine Innate Spells</b> DC 20; <b>1st</b> <i>fear</i></li></ul>",
+    ],
+)
+def test_a_list_whose_ranks_are_not_bold_fails(text):
+    with pytest.raises(AssertionError, match="a spell list with no block"):
+        _sidebar(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<b>Divine Innate Spells</b> The nosferatu can cast 4th-rank spells.",
+        "<b>Additional Spells</b> <i>phantom pain</i>",  # Brainchild
+        "<b>Cleric Spells</b> 1st: <i>magic missile</i>, 3rd: <i>haste</i>",  # Lorthact
+        "<b>Arcane Spells</b> 4th-rank spells are the strongest it casts.",
+        "<b>Trigger</b> DC 20 or more.",
+    ],
+)
+def test_a_heading_followed_by_prose_or_a_deity_list_is_fine(text):
+    assert _sidebar(text)["text"] == text
+
+
 def test_a_sidebar_with_no_list_is_untouched():
     text = "<b>Divine Spells</b> They cast spells.<br/>"
     assert _sidebar(text)["text"] == text
