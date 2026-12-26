@@ -21,7 +21,7 @@ import jsonschema
 
 from pfsrd2 import reconcile_books as books
 from pfsrd2.schema import validate_against_schema
-from universal.universal import RESULT_LABELS, walk
+from universal.universal import PRINT_SOURCE_MARKERS, RESULT_LABELS, walk
 from universal.utils import error_line, is_empty
 
 # Not compared as values. Identity and metadata the corpus doesn't model, and
@@ -120,7 +120,7 @@ def _named(value):
 
 # Printed source markers after a spell name, a closed list: Player Core 2,
 # Impossible Magic, Lost Omens Divine Mysteries, Rage of Elements (wk2s).
-_MARKER = re.compile(r"(.+) (?:PC2|IM|LODM|RoE)")
+_MARKER = re.compile(rf"(.+) (?:{'|'.join(PRINT_SOURCE_MARKERS)})")
 
 
 def _unmarked(name):

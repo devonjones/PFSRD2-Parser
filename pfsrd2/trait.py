@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 
 import html2markdown
@@ -389,15 +390,29 @@ def _extract_trait(description):
     if description.find("(") > -1:
         front, middle = description.split("(", 1)
         newdescription.append(front)
-        s = middle.split(")", 1)
-        assert len(s) == 2, s
-        text, back = s
+        # the ")" that closes this "(": a trait's own value has parens
+        # ("precious (cold iron)"), and the first ")" dropped every trait
+        # after it (Iron Hag lost magical and reach)
+        depth, end = 0, None
+        for i, c in enumerate(middle):
+            depth += {"(": 1, ")": -1}.get(c, 0)
+            if depth < 0:
+                end = i
+                break
+        assert end is not None, middle
+        text, back = middle[:end], middle[end + 1 :]
         bs = BeautifulSoup(text, "html.parser")
         traits_link = bs.a and bs.a.has_attr("game-obj") and bs.a["game-obj"] == "Traits"
         if traits_link or bs.find("i", attrs={"data-unlinked": True}):
-            if text.find(" or ") > -1:
+            # "(arcane or primal)" is a choice, not a trait list. An "or" inside
+            # one trait's link ("versatile B or P") is that trait's value: bailing
+            # on it dropped every trait of the Strike (Melfesh Monster, Risen Fetch).
+            outside = "".join(s for s in bs.find_all(string=True) if not s.find_parent("a"))
+            if " or " in outside:
                 return description, []
-            parts = [p.strip() for p in text.replace("(", "").split(",")]
+            # a comma inside one trait's link is its value's ("modular B, P, or S")
+            text = text.replace("(", "").replace(")", "")
+            parts = [p.strip() for p in re.split(r",(?!(?:(?!<a[\s>]).)*</a>)", text, flags=re.S)]
             for part in parts:
                 try:
                     bs = BeautifulSoup(part, "html.parser")

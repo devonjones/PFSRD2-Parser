@@ -560,6 +560,8 @@ DEGREE_CONTINUES_PAST_A_PARAGRAPH_BREAK = {
 CREATURE_UL_ALLOWED = [
     "Archer Regiment",
     "First-Class Infantry",
+    # Courtly Game's two choices, a bulleted list in print (Feybound p110)
+    "Green Knight",
     "Vampire Servant",
 ]
 
