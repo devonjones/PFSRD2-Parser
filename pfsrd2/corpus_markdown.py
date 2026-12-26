@@ -11,7 +11,7 @@ import html
 import re
 
 from universal.ability import is_ability_label
-from universal.universal import RESULT_LABELS
+from universal.universal import PRINT_SOURCE_MARKERS, RESULT_LABELS
 
 _ALIGNMENTS = {"LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE"}
 _SIZES = {"TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN"}
@@ -145,9 +145,11 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
 
 
 def _link_strike_traits(line, link_traits):
-    """A Strike's traits sit in the parentheses before its Damage."""
+    """A Strike's traits sit in the parentheses before its Damage, or its
+    Effect when it deals none ("barbed net +14 (ranged trip, thrown 20 feet),
+    **Effect** cruel net", Spriggan Stooge, PZO12015)."""
     return re.sub(
-        r"\(([^)]*)\)(?=, <b>Damage</b>)",
+        r"\(([^)]*)\)(?=, <b>(?:Damage|Effect)</b>)",
         lambda m: f"({link_traits(m[1])})",
         line,
         count=1,
@@ -243,6 +245,14 @@ _PRINTED_SHAPES = [
     # "**Range** [one-action] sand slash +17" -> "**Ranged**" (Grit Flinger,
     # PZO12015; Ore Louse, PZO2113)
     ("range-strike", r"^\*\*Range\*\* (?=\[one-action\] )", "**Ranged** "),
+    # "lance +10 (deadly d8, jousting d6, reach 10 feet), Damage 1d8+4": the book
+    # sets a Strike's Damage label in plain type (PZOPFQ0010 Otyughs, PZOPFS0103
+    # lances, PZOPFS0106 shortbows), and the traits are linked only before a bold one
+    (
+        "strike-plain-damage",
+        r"^(\*\*(?:Melee|Ranged)\*\* .*?(?:\+\d+|\))), Damage ",
+        r"\1, **Damage** ",
+    ),
     # "**Saving throw** DC 15", "**Maximum duration** 3 rounds": the parser reads
     # the usual capitals (Marcon Tinol, PZOPFS0107; Young Sea Serpents, PZOPFQ0003)
     (
@@ -307,6 +317,10 @@ _PRINTED_SHAPES = [
     # modifier. PZO2102: Catfolk Pouncer pdf 55 / printed 54, Satyr pdf 285 / 284;
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
+    # "*drop dead* PC2" -> "*drop dead*": print names the source book after an
+    # italic name (PZO12015 Veredram's gear, spells on 22 creatures); only after
+    # the closing italic, so a name that ends in those letters is untouched
+    ("source-marker", rf"(?<=\*) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
     # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
     # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
     # Fetch); AoN prints the pair in one trait ("versatile S or P")
@@ -387,14 +401,30 @@ _SPELL_FORMS = [
 ]
 
 
-def _printed_to_aon(line, counts):
-    forms = _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES
-    if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
-        forms = forms + _SPELL_FORMS
+# Printed shapes that decide where a line starts, so they apply before
+# join_wrapped: "Ranged [one-action] illusory weapon" in plain type would join
+# the Strike above it (Brainchild, PZO2107)
+_PRINTED_LINE_STARTS = [
+    (
+        "strike-plain-label",
+        r"^(Melee|Ranged) (?=\[(?:one-action|two-actions|three-actions|reaction|free-action)\] )",
+        r"**\1** ",
+    ),
+]
+
+
+def _rewrite(line, forms, counts):
     for name, pattern, repl in forms:
         line, n = re.subn(pattern, repl, line)
         counts[name] += n
     return line
+
+
+def _printed_to_aon(line, counts):
+    forms = _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES
+    if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
+        forms = forms + _SPELL_FORMS
+    return _rewrite(line, forms, counts)
 
 
 def _section_rules(lines, counts):
@@ -562,7 +592,9 @@ def statblock_html(
         return _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked_traits)
 
     assert edition in ("legacy", "remastered"), edition
-    joined = join_wrapped([line for line in block.split("\n") if line.strip()])
+    joined = join_wrapped(
+        [_rewrite(line, _PRINTED_LINE_STARTS, counts) for line in block.split("\n") if line.strip()]
+    )
     lines = [entry for line in joined for entry in _split_spell_entries(line)]
     m = HEAD.match(lines[0])
     assert m, f"not a stat block header: {lines[0]!r}"

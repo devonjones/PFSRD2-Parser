@@ -591,7 +591,7 @@ def markdown_valid_set(struct, name, path, validset):
         validset.add("a")
 
 
-_CREATURE_PREFIX_TRAITS = ["versatile", "reload", "precious", "attached"]
+_CREATURE_PREFIX_TRAITS = ["versatile", "reload", "precious", "attached", "modular"]
 
 
 def _creature_handle_value(trait):
@@ -1570,6 +1570,10 @@ def _communication_ability(text, modifier):
     if bs.a:
         _, link = extract_link(bs.a)
         bs.a.unwrap()
+        text = " ".join(get_text(bs).split())
+    elif bs.i:
+        # print italicizes a spell it doesn't link ("*speak with animals*"); a
+        # name holds no markdown (PFSRD2-Parser-wk2s)
         text = " ".join(get_text(bs).split())
     name, rng = re.match(r"^(.*?)(?: (\d+ (?:feet|ft\.?|miles?)))?$", text.strip()).groups()
     ability = build_object("stat_block_section", "ability", name, {"ability_type": "communication"})

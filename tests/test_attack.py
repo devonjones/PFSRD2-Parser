@@ -148,3 +148,57 @@ class TestAbilityDamageDelegation:
         from universal.ability import _parse_damage
 
         assert _parse_damage("") == []
+
+
+def _trait(name, aonid=724):
+    return f'<a aonid="{aonid}" game-obj="Traits">{name}</a>'
+
+
+class TestStrikeTraits:
+    def test_an_or_inside_one_trait_keeps_every_trait(self):
+        # "versatile B or P" used to drop the whole list (Risen Fetch, Melfesh Monster)
+        attack = _attack(
+            f"fetch weapon +41 [{MAP_LINK}] ({_trait('agile', 526)}, {_trait('versatile B or P')}),"
+            " Damage 4d8+18 slashing"
+        )
+        assert [t["name"] for t in attack["traits"]] == ["agile", "versatile B or P"]
+
+    def test_an_unlinked_trait_list_fails(self):
+        with pytest.raises(AssertionError, match="Strike traits not parsed"):
+            _attack(f"barbed net +14 [{MAP_LINK}] (ranged trip, thrown 20 feet), Effect cruel net")
+
+    def test_a_note_in_a_creature_strikes_traits_slot_fails(self):
+        # only the hazard parser stores a note there
+        with pytest.raises(AssertionError, match="Strike traits not parsed"):
+            _attack(
+                f"force bolt +35 [{MAP_LINK}] (can target any creature in area <b>A8</b>),"
+                " Damage 4d10+18 force damage"
+            )
+
+    def test_an_or_between_two_traits_fails(self):
+        with pytest.raises(AssertionError, match="Strike traits not parsed"):
+            _attack(
+                f"claw +14 [{MAP_LINK}] ({_trait('agile', 526)} or {_trait('finesse', 602)}),"
+                " Damage 1d6 slashing"
+            )
+
+    def test_a_trait_value_in_parens_keeps_the_traits_after_it(self):
+        # the first ")" closed the list: Iron Hag's claw lost magical and reach
+        attack = _attack(
+            f"claw +16 [{MAP_LINK}] ({_trait('agile', 170)}, {_trait('precious (cold iron)', 673)},"
+            f" {_trait('magical', 103)}, {_trait('reach 10 feet', 192)}), Damage 2d8+10 slashing"
+        )
+        assert [t["name"] for t in attack["traits"]] == [
+            "agile",
+            "precious cold iron",
+            "magical",
+            "reach 10 feet",
+        ]
+
+    def test_a_comma_inside_one_trait_link_is_its_value(self):
+        # "modular B, P, or S" split into three parts (Arms Dealer, NPC Core)
+        attack = _attack(
+            f"hand cannon +11 [{MAP_LINK}] ({_trait('modular B, P, or S', 271)},"
+            f" {_trait('reload 1', 254)}), Damage 1d6+3 modular"
+        )
+        assert [t["name"] for t in attack["traits"]] == ["modular B, P, or S", "reload 1"]

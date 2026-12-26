@@ -732,6 +732,16 @@ class TestAttacks:
         # is where creatures put it, not to the Strike as a whole.
         assert [link["name"] for link in attack["damage"][1]["links"]] == ["bleed"]
 
+    def test_a_note_in_the_traits_slot_is_kept(self):
+        # Orb Blast Trap (Hazards 293); print has it in the same place
+        text = (
+            self.SOURCE + "<b>Ranged</b> force bolt +35 (can target any creature in area "
+            "<b>A8</b>), <b>Damage</b> 4d10+18 force damage"
+        )
+        attack = _parsed(text=text)["attacks"][0]
+        assert attack["note"] == "can target any creature in area A8"
+        assert attack["traits"] == []
+
     def test_other_abilities_are_left_alone(self):
         text = (
             self.SOURCE + "<b>Pitfall</b> "

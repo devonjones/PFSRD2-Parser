@@ -128,7 +128,7 @@ def remove_html_weapon(text, section):
     return str(bs)
 
 
-def parse_attack_action(parent_section, attack_type):
+def parse_attack_action(parent_section, attack_type, note_ok=False):
     def _handle_requirements(text):
         if "Requirements" in text:
             if "Effect" in text:
@@ -220,9 +220,17 @@ def parse_attack_action(parent_section, attack_type):
     _ = damage.pop(0)
     section["damage"] = parse_attack_damage(" ".join(damage).strip())
 
+    unparsed = None
     if len(attack_data) > 0:
-        _, traits = extract_starting_traits(f"({attack_data.pop()})")
+        rest, traits = extract_starting_traits(f"({attack_data.pop()})")
+        # An unparsed parenthetical (an unlinked list, or "or" between two
+        # traits) would drop every trait of the Strike silently. Only a caller
+        # that stores a note there takes it back (a hazard's "(can target any
+        # creature in area A8)", Orb Blast Trap).
+        assert note_ok or not rest, f"Strike traits not parsed: {text}"
+        unparsed = rest or None
         assert "traits" not in section
         section["traits"] = traits
     assert len(attack_data) == 0, f"Failed to parse: {text}"
     parent_section["attack"] = section
+    return unparsed
