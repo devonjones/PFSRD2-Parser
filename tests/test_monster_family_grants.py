@@ -679,3 +679,32 @@ def test_a_grant_must_name_one_section(names):
     sections = [_section(n, [_in_category("Claws", "offensive")]) for n in names]
     with pytest.raises(ValueError):
         _inline_grants_pass(_granting("$.sections[?(@.name=='X')].abilities", *sections))
+
+
+def test_only_the_familys_section_grants_are_inlined():
+    struct = _granting(
+        "$.sections[?(@.name=='X')].abilities", _section("X", [_in_category("Claws", "offensive")])
+    )
+    mf = struct["monster_family"]
+    # Military (543) grants from its own change
+    own = {
+        "operation": "add_items",
+        "target": "$.offense.offensive_actions",
+        "source": "$.changes[*].abilities",
+    }
+    mf["changes"].append({"effects": [own]})
+    mf["subtypes"] = [{"changes": copy.deepcopy(mf["changes"])}]
+    before = copy.deepcopy(mf)
+    _inline_grants_pass(struct)
+    assert mf["changes"][1] != before["changes"][1]
+    assert mf["changes"][2] == before["changes"][2]
+    # the engine never applies a subtype
+    assert mf["subtypes"] == before["subtypes"]
+
+
+def test_a_section_source_must_add_items():
+    source = "$.sections[?(@.name=='X')].abilities"
+    struct = _granting(source, _section("X", [_in_category("Claws", "offensive")]))
+    struct["monster_family"]["changes"][1]["effects"][1]["operation"] = "remove"
+    with pytest.raises(AssertionError, match="Ghost: remove from"):
+        _inline_grants_pass(struct)

@@ -637,18 +637,18 @@ def _inline_grants_pass(struct):
     """
     mf = struct["monster_family"]
     for change in mf.get("changes", []):
-        effects = []
-        for effect in change.get("effects", []):
-            if str(effect.get("source", "")).startswith("$.sections"):
-                effects += _inline_grants(mf["name"], struct["sections"], effect)
-            else:
-                effects.append(effect)
-        if effects:
-            change["effects"] = effects
+        if "effects" in change:
+            change["effects"] = [
+                inline
+                for effect in change["effects"]
+                for inline in _inline_grants(mf["name"], struct["sections"], effect)
+            ]
 
 
 def _inline_grants(family, sections, effect):
-    source = effect["source"]
+    source = effect.get("source", "")
+    if not source.startswith("$.sections"):
+        return [effect]
     assert effect["operation"] == "add_items", f"{family}: {effect['operation']} from {source}"
     (section,) = [
         s
