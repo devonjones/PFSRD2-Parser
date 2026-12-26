@@ -185,7 +185,8 @@ def _trait_effect(name, operation):
 
 
 def trait_add_effects(name):
-    """The effects that give a creature a trait: its type list and its badge."""
+    """The effects that give a creature a trait: its badge, and its type list if
+    the trait is a creature type."""
     return canonicalize_trait_effects([_trait_effect(name, "add_item")])
 
 

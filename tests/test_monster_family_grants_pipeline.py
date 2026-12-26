@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from pfsrd2 import ability_enrichment
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.monster_family import parse_monster_family
 from pfsrd2.sql import get_db_path
@@ -32,6 +33,12 @@ needs_site = pytest.mark.skipif(
     not _GHOST.exists() or not os.path.exists(get_db_path("pfsrd2.db")),
     reason="needs pfsrd2-web beside the parser and the pfsrd2.db trait DB",
 )
+
+
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    """The empty test store would send any ability the regexes miss to the model."""
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)
 
 
 @needs_site

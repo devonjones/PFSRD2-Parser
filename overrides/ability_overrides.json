@@ -1493,7 +1493,7 @@
       "enriched": {
         "damage": null
       },
-      "note": "flavor variant description: 'persistent bleed damage' with no amount, so there is no damage value to extract. Pinned so no parse asks the model for one (PFSRD2-Parser-qg47)."
+      "note": "flavor variant description: 'persistent bleed damage' with no amount, so there is no damage value to extract. Pinned so that, once seeded, no parse asks the model for one (PFSRD2-Parser-qg47)."
     }
   ]
 }

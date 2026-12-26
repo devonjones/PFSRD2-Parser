@@ -377,7 +377,7 @@ Effects use JSONPath-style targets and operations:
 | `add_item` | Append an item to an array |
 | `remove_item` | Remove a named item from an array |
 | `remove_all_except` | Remove all items from array except the named `movement_type` |
-| `add_items` | Append multiple items (from a source path) |
+| `add_items` | Append items: all of them at a `source` path, or one inline `item` (a select's option) |
 | `add_modifier` | *(deprecated — use `add_item` with `attack_damage`)* |
 | `no_op` | Explicit no-change (e.g., "Do not modify the ghost's Hit Points") |
 | `replace_one_die` | Change one damage die to a new type |
@@ -446,7 +446,7 @@ Each effect object can have these fields:
 | `value_from` | Computed value source (e.g., `"$.skills[*].value \| max"`) |
 | `movement_type` | Speed type for speed operations |
 | `selection` | Choice specification for `select` operations |
-| `source` | Source path for `add_items` (bulk copy from template) |
+| `source` | Source path for `add_items` (bulk copy from template); a select's option has an inline `item` instead |
 
 **Conditionals** use JSONPath expressions against the creature being modified:
 
