@@ -97,6 +97,8 @@ Many families define tiers or categories of abilities:
 
 Each subtype contains a change with `change_category: "abilities"` holding the extracted abilities array.
 
+The engine applies only the family's own `changes`, never `subtypes`, so a section that grants its abilities outright is also copied into `changes`. A section that offers a pick (Blackfrost Dead, Swarm Strider's forms) becomes one `select` with `min` 0 and `max` 1 in both places, each option carrying its ability inline. No option is a default.
+
 ## Creature Integration
 
 When parsing creatures, the parser replaces the minimal family reference on `stat_block.creature_type.family` with the full DB-loaded family object.
