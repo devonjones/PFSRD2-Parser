@@ -183,6 +183,22 @@ def _link_ability_traits(line, link_traits):
     )
 
 
+def _link_item_traits(item, is_trait, link_traits):
+    """A list item's traits, after its name and glyph ("*Remove a Condition*
+    [one-action] (concentrate)", Vulot, PZO12006). Its parentheses can hold
+    something else ("**Fiery Akkarok** (tyrannosaurus mask)", PZO12007): then
+    they stay text."""
+    return re.sub(
+        r"^(<([bi])>[^<]+</\2>(?: <span class=\"action\"[^>]*>[^<]*</span>)? )\(([^)]*)\)",
+        lambda m: (
+            f"{m[1]}({link_traits(m[3])})"
+            if all(is_trait(t.strip()) for t in m[3].split(","))
+            else m[0]
+        ),
+        item,
+    )
+
+
 def _add_map(line):
     """Add AoN's multiple attack penalty column to a Strike, which the book omits.
 
@@ -321,6 +337,13 @@ _PRINTED_SHAPES = [
     # italic name (PZO12015 Booted Tom, printed 96); only after a closing italic, not a
     # bold label, so a name that ends in those letters is untouched
     ("source-marker", rf"(?<=[^\s*]\*) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
+    # "(see **Table 5: Nature of the Haunt** below)" (Scrabbling Hands), "(see the
+    # table **Ritual Flaws and Solutions** below)" (Deeply Flawed Ritual, PZOPFS0101):
+    # bold here would read as the name of a new ability
+    ("bold-table-reference", r"(\(see (?:the table )?)\*\*([^*]+)\*\*", r"\1\2"),
+    # "- **•** **Brave, Bold, and Courteous** ...": the bullet's mark printed bold
+    # (Green Knight, PZO12015)
+    ("bold-bullet-mark", r"^- \*\*•\*\* ", "- "),
     # "(agile, magical, versatile B, P)" -> "versatile B or P": a two-type
     # versatile printed as a list, which reads as a trait "P" (PZO12015 Risen
     # Fetch); AoN prints the pair in one trait ("versatile S or P")
@@ -528,7 +551,16 @@ def join_wrapped(lines):
             and re.search(r" gains? \*\*Immunities\*\* [^*]*;$", out[-1])
             and re.match(r"\*\*(Weaknesses|Resistances)\*\*", line)
         )
-        if strike_tail:
+        # a bullet ending on ";" goes on, even onto a Strike or a label: "...climb
+        # 25 feet;" / "**Melee** fangs +9" (Imp, PZOPF1002)
+        open_bullet = (
+            out
+            and re.match(r"- .*;$", out[-1])
+            and not re.match(r"---$|- |\||\[(?!one-|two-|three-|free-|reaction)", line)
+        )
+        if open_bullet:
+            out[-1] += " " + line
+        elif strike_tail:
             # one ends the Strike line on its ";" (Asterid Queen, PZO12015);
             # strike-semicolon then makes it AoN's comma
             out[-1] += (" " if out[-1].endswith(";") else ", ") + line
@@ -591,6 +623,9 @@ def statblock_html(
     def link_traits(traits):
         return _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked_traits)
 
+    def is_trait(word):
+        return word in trait_names or bool(trait_aonid(word))
+
     assert edition in ("legacy", "remastered"), edition
     joined = join_wrapped(
         [_rewrite(line, _PRINTED_LINE_STARTS, counts) for line in block.split("\n") if line.strip()]
@@ -617,7 +652,17 @@ def statblock_html(
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
     rest = _section_rules(rest, counts)
     _assert_degrees_once(rest)
+    listing = False  # the lines before this one are a list inside the entry above
     for line in rest:
+        bullet = line.startswith("- ") and not hazard
+        if bullet and (listing or out[-1].startswith('<span class="hanging-indent">')):
+            # AoN sets an ability's options as a list inside its entry
+            item = _link_item_traits(_inline(line[2:]), is_trait, link_traits)
+            opened = out[-1][: -len("</ul></span>" if listing else "</span>")]
+            out[-1] = f"{opened}{'' if listing else ' <ul>'}<li>{item}</li></ul></span>"
+            listing = True
+            continue
+        listing = False
         if line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]
