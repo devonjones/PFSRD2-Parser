@@ -332,6 +332,8 @@ _PAGE_CITES = [
 _SPELLS_LABEL = r"[\w'’ ]*(?:Spells(?: Known)?|Focus Spell|Rituals|Hexes|Hex Cantrips)"
 
 _RANK = r"\d+(?:st|nd|rd|th)"
+# What follows "**Hex Cantrip" where it is a rank: " (7th)**", "** **(7th)**"
+_HEX_RANK_TAIL = rf"(?:\*\*)? (?:\*\*)?\({_RANK}\)"
 _SPELL_COUNT = r"\d+ (?:slots?|Focus Points?)"
 
 # A book and page inside a spell's parens: "*Player Core 2* 256", once with the
@@ -354,7 +356,7 @@ _SPELL_FORMS = [
     ("hex-cantrips-entry", r"^\*\*Hex Cantrips\*\*", "**Witch Hex Cantrips**"),
     (
         "hex-cantrips-rank",
-        rf"\*\*Hex Cantrips?(?=(?:\*\*)? (?:\*\*)?\({_RANK}\))",
+        rf"\*\*Hex Cantrips?(?={_HEX_RANK_TAIL})",
         "**Cantrips",
     ),
     # "*lay on hands* (*Player Core 2* 256)" cites the spell's page; a use beside
@@ -445,7 +447,10 @@ def _is_label_line(line):
 
 
 # The next line of a spell list: "**2nd**", "**(7th)**", "**Cantrips (1st)**"
-_NEXT_RANK = re.compile(rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \({_RANK}\))?)\*\*")
+_HEX_RANK = re.compile(rf"\*\*Hex Cantrips?{_HEX_RANK_TAIL}")
+_NEXT_RANK = re.compile(
+    rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \({_RANK}\))?)\*\*|{_HEX_RANK.pattern}"
+)
 
 # What a label can join: an ability, or a bullet or table row inside one. The
 # lines still have their printed forms here ("Language", "Range" for a Strike).
@@ -453,6 +458,14 @@ _TAKES_A_LABEL = re.compile(
     rf"\*\*(?!(?:Melee|Ranged?|{_STAT_LABELS}|Immun(?:e|ity|ities)|Weakness(?:es)?|Resist(?:ances?)?"
     rf"|{_SPELLS_LABEL})\*\*)|- |\|"
 )
+
+
+def _split_spell_entries(line):
+    """A spell entry printed on the line of the one before it, on its own line:
+    "*dimension door* (at will) **Rituals** DC 19; ..." (Barbazu, PZOPF1002)."""
+    if not re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
+        return [line]
+    return re.split(rf" (?=\*\*{_SPELLS_LABEL}\*\*)(?!{_HEX_RANK.pattern})", line)
 
 
 def join_wrapped(lines):
@@ -468,6 +481,7 @@ def join_wrapped(lines):
         next_rank = (
             out and re.match(rf"\*\*{_SPELLS_LABEL}\*\*", out[-1]) and _NEXT_RANK.match(line)
         )
+        assert next_rank or not _HEX_RANK.match(line), f"a hex rank in no spell list: {line[:60]!r}"
         # a Strike wraps before its Damage/Effect; the book prints no comma
         # at the break ("(agile, ... magical)" / "**Damage** 1d8 ...", Cacodaemon)
         strike_tail = (
@@ -547,7 +561,8 @@ def statblock_html(
         return _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked_traits)
 
     assert edition in ("legacy", "remastered"), edition
-    lines = join_wrapped([line for line in block.split("\n") if line.strip()])
+    joined = join_wrapped([line for line in block.split("\n") if line.strip()])
+    lines = [entry for line in joined for entry in _split_spell_entries(line)]
     m = HEAD.match(lines[0])
     assert m, f"not a stat block header: {lines[0]!r}"
     name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")

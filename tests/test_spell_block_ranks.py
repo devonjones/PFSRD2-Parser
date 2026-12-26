@@ -135,6 +135,7 @@ def test_empty_parens_after_a_spell_fail():
         "3 Focus Points",
         "DC 21",
         "attack +21",
+        "1 Focus Point",
     ],
 )
 def test_a_heading_run_into_a_spell_name_fails(name):
@@ -142,7 +143,21 @@ def test_a_heading_run_into_a_spell_name_fails(name):
         _parse_spell(f"<i>{name}</i>")
 
 
-@pytest.mark.parametrize("name", ["Spell Turning", "Ritual Obstruction", "Extend Spell"])
+@pytest.mark.parametrize("note", ["at will Cantrips", "at will Rituals DC 19; infernal pact"])
+def test_a_heading_run_into_a_spells_note_fails(note):
+    # Primal Warden of Zibik (Monsters 3720); Barbazu Devil, PZOPF1002
+    with pytest.raises(AssertionError, match="heading ran into a spell's note"):
+        _parse_spell(f"<i>speak with animals</i> ({note})")
+
+
+@pytest.mark.parametrize("note", ["1 Focus Point", "DC 25", "at will; self only"])
+def test_a_spells_own_note_passes(note):
+    assert _parse_spell(f"<i>wild shape</i> ({note})")["count_text"] == note
+
+
+@pytest.mark.parametrize(
+    "name", ["Spell Turning", "Ritual Obstruction", "Extend Spell", "Cantripsmith"]
+)
 def test_a_spell_named_after_a_heading_word_passes(name):
     assert _parse_spell(f"<i>{name}</i>")["name"] == name
 

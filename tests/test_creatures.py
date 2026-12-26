@@ -915,7 +915,15 @@ def test_a_pfs_note_joins_the_icon(parse_troll, status):
 
 @pytest.mark.parametrize(
     "first",
-    ["Arcane Wizard Spells Prepared", "Primal Spells Known", "Divine Innate Spells", "Rituals"],
+    [
+        "Arcane Wizard Spells Prepared",
+        "Primal Spells Known",
+        "Divine Innate Spells",
+        "Rituals",
+        "Occult Witch Hexes",
+        "Alchemical Formulas",
+        "Witch Hex Cantrips",
+    ],
 )
 def test_each_spell_entry_after_a_br_is_its_own(first):
     # Aliriel (Monsters 1962) has a school entry and rituals after "Spells Prepared"
@@ -933,6 +941,13 @@ def test_each_spell_entry_after_a_br_is_its_own(first):
         ["geas"],
     ]
     assert [b.get("focus_points") for b in blocks] == [None, 3, None]
+
+
+@pytest.mark.parametrize("rank", ["2nd", "(2nd)", "Cantrips (1st)", "Cantrips", "Constant"])
+def test_a_spell_rank_after_a_br_fails(rank):
+    text = f"DC 36; <b>1st</b> <i>grease</i><br/><b>{rank}</b> <i>light</i>"
+    with pytest.raises(AssertionError, match="A spell rank after a <br>"):
+        get_attacks({"sections": [{"name": "Arcane Innate Spells", "text": text, "sections": []}]})
 
 
 _COLD = "<i>Glacier</i> (Pravan; cold) Save.<br/><b>Success</b> A.<br/><b>Failure</b> B."
