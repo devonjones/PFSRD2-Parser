@@ -484,8 +484,8 @@ _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
         ("<b>Read the Cards</b> Roll 1d6. <b>Effect</b> It gains the suit's effects.", False),
         ("<b>Read the Cards</b> Roll 1d6.<br/>Change its statistics as follows.", True),
         ("Then <a>use</a> <b> Read the Cards </b> as printed.", False),
-        # until PFSRD2-Parser-0vms
-        ("<b>Vampire Weaknesses</b> All vampires have these.", True),
+        ("<b>Vampire Weaknesses</b> All vampires have these.", False),
+        ("<b>Change Shape</b> Any of these forms.<br/>", True),
     ],
 )
 def test_a_list_inside_an_ability_is_not_a_family_change(before, is_the_familys):
@@ -530,13 +530,11 @@ def test_a_missing_listed_section_fails_loudly():
         _check_listed_sections(struct)
 
 
-@pytest.mark.parametrize("label, fails", [("Read the Cards", False), ("Read the Deck", True)])
-def test_a_harrowkin_list_with_a_new_label_fails_loudly(label, fails):
-    section = {"name": "Harrowkin Abilities", "text": f"<b>{label}</b> Roll 1d6. {_LIST}"}
-    top = {"name": "Top", "text": "", "sections": [section]}
-    struct = {"name": '<a href="x">Harrowkin</a>', "sections": [top]}
-    with pytest.raises(AssertionError, match="list became changes") if fails else nullcontext():
-        _extract_creation_changes(struct)
+def test_a_list_under_a_heading_is_the_familys():
+    section = {"name": "Vampire Weaknesses Abilities", "text": f"All have these. {_LIST}"}
+    _extract_creation_changes({"name": "Vampire", "sections": [section]})
+    assert len(section["changes"]) == 1
+    assert _LIST not in section["text"]
 
 
 def test_a_familys_second_list_stays_display_text():

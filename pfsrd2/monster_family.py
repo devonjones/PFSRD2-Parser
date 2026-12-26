@@ -313,19 +313,6 @@ def _extract_creation_changes(struct):
     for section in all_sections:
         _process_section(section)
 
-    # A new label or layout would turn the ability's list into family changes
-    # (the name is still the page's <a>)
-    if plain_text(struct["name"]) in _KEEPS_ITS_LIST.values():
-        taken = [s["name"] for s in _walk_sections(all_sections) if "changes" in s]
-        assert not taken, f"{struct['name']}: an ability's list became changes of {taken}"
-
-
-# Abilities whose list stays theirs. The rule holds for any ability, but turning
-# it on for the vampires changes how their weaknesses are shown, so that waits
-# for PFSRD2-Parser-0vms, which drops this table. Ability -> its family, which
-# has no changes of its own.
-_KEEPS_ITS_LIST = {"Read the Cards": "Harrowkin"}
-
 
 def _owning_ability(line_nodes):
     """The ability a list after these nodes belongs to, or None.
@@ -347,7 +334,7 @@ def _extract_changes_from_section(section):
     that predate the <ul> convention, or level changes buried in intro
     sentences — are additionally extracted in document order, but stay in
     the display text (sections remain the source of truth for reading).
-    A list owned by an ability in _KEEPS_ITS_LIST is left alone.
+    A list that belongs to an ability stays in the ability's text.
     """
 
     text = section.get("text", "")
@@ -367,7 +354,7 @@ def _extract_changes_from_section(section):
     ul_found = False
     for node in list(bs.children):
         is_ul = has_name(node, "ul")
-        if is_ul and _owning_ability(line_nodes) in _KEEPS_ITS_LIST:
+        if is_ul and _owning_ability(line_nodes):
             continue
         elif is_ul and not ul_found:
             ul_found = True
@@ -617,11 +604,10 @@ def _grant_section_change(family, section, subtype, all_changes, is_template):
 
 
 # Granted abilities that have no ability_category, and stay in automatic_abilities:
-# spell lists printed as prose, and a heading over a list (PFSRD2-Parser-8ayg).
+# spell lists printed as prose (PFSRD2-Parser-8ayg).
 _GRANTED_WITHOUT_A_CATEGORY = {
     ("Divine Warden", "Divine Domain Spells"),
     ("Divine Warden", "Divine Innate Spells"),
-    ("Vampire", "Vampire Weaknesses"),
     ("Vampire, Nosferatu", "Divine Innate Spells"),
     ("Woodblessed", "Primal Innate Spells"),
 }

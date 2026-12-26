@@ -208,14 +208,19 @@ def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
 
 
 @needs_site
-@pytest.mark.parametrize(
-    "printed, edited, error",
-    [
-        ("Read the Cards</b>", "Read the Deck</b>", "list became changes"),
-        ("Harrowkin Abilities</h", "Harrowkin Powers</h", "no abilities in a section named"),
-    ],
-)
-def test_an_edited_harrowkin_page_fails_loudly(printed, edited, error, tmp_path, monkeypatch):
+def test_a_vampires_lists_stay_in_their_abilities(tmp_path, monkeypatch):
+    # PFSRD2-Parser-0vms: the bat's Speed was a change of every vampire
+    changes = _family_page(480, tmp_path, monkeypatch)["monster_family"]["changes"]
+    items = ("Compulsions", "Revulsion", "Stake", "Sunlight", "Bat")
+    assert not [c["text"] for c in changes if any(f"**{i}**" in c["text"] for i in items)]
+    granted = [e["item"] for c in changes for e in c.get("effects", []) if "item" in e]
+    (weak,) = [a for a in granted if a["name"] == "Vampire Vulnerabilities"]
+    assert all(f"**{i}**" in weak["text"] for i in items[:4])
+
+
+@needs_site
+def test_a_renamed_harrowkin_section_fails_loudly(tmp_path, monkeypatch):
+    printed, edited = "Harrowkin Abilities</h", "Harrowkin Powers</h"
     page = _GHOST.with_name(_GHOST.name.replace("ID_418", "ID_339"))
     html = page.read_text(encoding="utf-8")
     assert printed in html
@@ -224,5 +229,5 @@ def test_an_edited_harrowkin_page_fails_loudly(printed, edited, error, tmp_path,
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     get_enrichment_db_connection().close()
     options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
-    with pytest.raises(AssertionError, match=error):
+    with pytest.raises(AssertionError, match="no abilities in a section named"):
         parse_monster_family(str(copy), options)
