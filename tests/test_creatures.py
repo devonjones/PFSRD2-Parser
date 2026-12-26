@@ -949,7 +949,25 @@ def test_a_spell_entry_after_a_br_has_no_subsections_of_the_first():
     assert [len(p["sections"]) for p in get_attacks({"sections": [section]})] == [1, 0]
 
 
-@pytest.mark.parametrize("rank", ["2nd", "(2nd)", "Cantrips (1st)", "Cantrips", "Constant"])
+def test_a_blank_br_in_a_spell_run_makes_no_entry():
+    text = "DC 36; <b>1st</b> <i>grease</i><br/> <br/><b>Rituals</b> <b>6th</b> <i>geas</i><br/>\n"
+    parts = get_attacks({"sections": [{"name": "Innate Spells", "text": text, "sections": []}]})
+    assert [p["name"] for p in parts] == ["Innate Spells", "Rituals"]
+
+
+@pytest.mark.parametrize(
+    "rank",
+    [
+        "2nd",
+        "\n(2nd)",
+        "Cantrips (1st)",
+        "Cantrips 1st",
+        "Cantrips",
+        "Constant",
+        "Hex Cantrips (3rd)",
+        "Hex Cantrip",
+    ],
+)
 def test_a_spell_rank_after_a_br_fails(rank):
     text = f"DC 36; <b>1st</b> <i>grease</i><br/><b>{rank}</b> <i>light</i>"
     with pytest.raises(AssertionError, match="A spell rank after a <br>"):

@@ -2341,8 +2341,8 @@ def process_offensive_action(section, aonid):
     return section
 
 
-# A spell list's rank ("2nd", "(2nd)", "Cantrips (1st)"), which heads no entry
-_RANK_HEADING = re.compile(r"\s*(?:\(?\d+(?:st|nd|rd|th)\b|(?:Cantrips|Constant)\s*(?:\(|$))")
+# A spell list's rank ("2nd", "(2nd)", "Hex Cantrip (1st)"), which heads no entry
+_RANK_HEADING = re.compile(r"\s*(?:\(?\d|(?:Hex )?Cantrip|Constant)")
 
 
 def _split_spell_run(section):

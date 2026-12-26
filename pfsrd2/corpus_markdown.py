@@ -350,8 +350,8 @@ def _count_on_first_spell(m):
 
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
-    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does. A rank
-    # of "Witch Hexes" is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
+    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does. With
+    # a rank, inside "Witch Hexes", it is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
     # "**Hex Cantrip** **(7th)**" (PZO90167)
     ("hex-cantrips-entry", r"^\*\*Hex Cantrips\*\*", "**Witch Hex Cantrips**"),
     (
@@ -446,8 +446,9 @@ def _is_label_line(line):
     return bool(m) and is_ability_label(m[1])
 
 
-# The next line of a spell list: "**2nd**", "**(7th)**", "**Cantrips (1st)**"
+# "**Hex Cantrips (3rd)**", a cantrip rank inside "Witch Hexes"
 _HEX_RANK = re.compile(rf"\*\*Hex Cantrips?{_HEX_RANK_TAIL}")
+# The next line of a spell list: "**2nd**", "**(7th)**", "**Cantrips (1st)**"
 _NEXT_RANK = re.compile(
     rf"\*\*(?:{_RANK}|\({_RANK}\)|(?:Cantrips|Constant)(?: \({_RANK}\))?)\*\*|{_HEX_RANK.pattern}"
 )
