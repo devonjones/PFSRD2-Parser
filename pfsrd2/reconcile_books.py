@@ -266,12 +266,17 @@ def ruling_size(rulings):
 
 def source_names(aon_dir, rows):
     """{book: its AoN source's name}, through each row's aon_source, the
-    AoN layer's sources/<aon_source>.json; a book whose file is missing (a
-    sentinel or a misspelt aon_source) has none."""
-    out = {}
+    AoN layer's sources/<aon_source>.json; a sentinel row has none. Any other
+    aon_source with no such file is a bad input: the run can't tell which
+    AoN-only records are that book's."""
+    out, bad = {}, []
     for code, row in rows.items():
         path = os.path.join(aon_dir, "sources", f"{row['aon_source']}.json")
-        if row["aon_source"] not in NOT_ON_AON and os.path.exists(path):
+        if row["aon_source"] in NOT_ON_AON:
+            continue
+        if not os.path.isfile(path):
+            bad.append(f"{code} {row['aon_source']!r}")
+        else:
             with open(path) as fp:
                 try:
                     out[code] = dig(json.load(fp), "name")
@@ -279,6 +284,8 @@ def source_names(aon_dir, rows):
                     raise BadInput(f"{path}: {exc}") from exc
             if not _is_str(out[code]):
                 raise BadInput(f"{path}: no name")
+    if bad:
+        raise BadInput(f"printings.tsv: aon_source names no AoN source: {', '.join(bad)}")
     return out
 
 
@@ -288,10 +295,10 @@ def printings(book, row, has_pair, source_name, accepted):
     a form outside the closed list."""
     if row is None:
         return _fail(book, "no printings.tsv row")
-    if source_name is None and (has_pair or row["aon_source"] not in NOT_ON_AON):
-        return _fail(book, f"aon_source {row['aon_source']!r} names no AoN source")
     if not has_pair:
         return {}
+    if source_name is None:
+        return _fail(book, f"aon_source {row['aon_source']!r} names no AoN source")
     try:
         accepted(row["pdf_vs_aon_errata"])
     except ValueError as exc:

@@ -52,7 +52,7 @@ def _writable(path, is_dir):
         while is_dir and not os.path.lexists(at):
             at = os.path.dirname(at)
         is_dir = True
-    kind = os.path.isdir(at) if is_dir else os.path.isfile(at)
+    kind = os.path.isdir(at) == is_dir  # a report may be a device, such as /dev/null
     if not (kind and os.access(at, os.W_OK | (os.X_OK if is_dir else 0))):
         raise BadInput(f"{path}: not writable")
 

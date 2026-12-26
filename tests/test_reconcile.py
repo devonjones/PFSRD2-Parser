@@ -1969,20 +1969,14 @@ def test_a_failed_book_is_withheld_and_another_book_is_written(layers, tmp_path)
 
 def test_a_vanished_corpus_twin_withholds_its_aon_record(layers, tmp_path):
     _, corpus, _ = layers
-    printings = _printings(_ERRATA, source="another_book")  # AoN's source isn't the book's
+    printings = _printings(
+        _ERRATA, source="not in pfsrd2-data sources"
+    )  # AoN's source isn't the book's
     _reconcile(layers, tmp_path / "first", printings=printings)
     (corpus / "monsters/one/minion.json").unlink()
     report, files = _reconcile(layers, tmp_path / "out", printings=printings, check_in=False)
     assert any("record set: lost" in why for why in report["failed"]["PZO12015"])
     assert "monsters/one/minion.json" not in files and "monsters/two/minion.json" not in files
-
-
-def test_a_misspelt_aon_source_fails_a_book_with_no_pair(layers, tmp_path):
-    rows = _printings(_ERRATA)
-    rows["PZO11195"] = dict(rows["PZO12015"], code="PZO11195", aon_source="heavy_is_the_crwn")
-    ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="h", book="PZO11195")
-    report, _ = _reconcile(layers, tmp_path / "out", printings=rows, ledger={"entries": [ruling]})
-    assert "aon_source 'heavy_is_the_crwn' names no AoN source" in report["failed"]["PZO11195"]
 
 
 @pytest.mark.parametrize("failing, passing", [("PZO11195", "PZO11196"), ("PZO11196", "PZO11195")])
@@ -2174,6 +2168,14 @@ def _ruling_with(key, value):
     return change
 
 
+def _printings_with(row):
+    def change(before, after, tmp_path):
+        Path(after[1]).write_text(Path(after[1]).read_text() + row)  # a book not reconciled
+        return after
+
+    return change
+
+
 def _printings_not_utf8(before, after, tmp_path):
     Path(after[1]).write_bytes(Path(after[1]).read_bytes() + b"\xff")
     return after
@@ -2206,6 +2208,8 @@ _OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
         (_book_reports_a_file, "books"),
         (_report_in_a_missing_dir, "r.json"),
         (_printings_not_utf8, "utf-8"),
+        (_printings_with("PZO9\theavy_is_the_crwn\tAoN lists no errata\n"), "PZO9 'heavy_is"),
+        (_printings_with("PZO9\t\tAoN lists no errata\n"), "PZO9 ''"),
         (_layer_edit(0, lambda r: r.update(aonid=["1"])), "aonid is not a number"),
         (_write(lambda b, a: b[1] / "monsters/one/nameless.json", "{}"), "not a record"),
         (_layer_edit(1, lambda r: r.update({"game-id": ["g"]})), "game-id is not a name"),
@@ -2269,6 +2273,19 @@ def test_an_output_path_it_can_t_write_exits_2_and_leaves_out_dir_alone(
     assert (tmp_path / "r.json").read_text() == "the last run's"
     assert not out.is_dir() or not os.listdir(out)
     assert out.is_dir() or not out.exists() or out.read_text() == "a file"
+
+
+def test_a_report_path_that_is_a_directory_exits_2(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    (tmp_path / "r.json").mkdir()
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
+    assert "r.json: not writable" in capsys.readouterr().out and not (tmp_path / "out").exists()
+
+
+def test_a_report_to_dev_null_passes(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    after = [os.devnull if a == tmp_path / "r.json" else a for a in after]
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 0
 
 
 def test_a_run_into_an_existing_book_reports_dir_passes(bin_layers, tmp_path, monkeypatch):
@@ -2358,10 +2375,13 @@ def test_b8_fails_the_pair_s_book_through_a_run(layers, tmp_path, monkeypatch):
     assert seen[-1] == ("Phantasmal Minion", ["Phantasmal Minion", "Phantasmal Minion"])
 
 
-def test_b5_fails_a_paired_book_whose_aon_source_names_no_file(layers, tmp_path):
-    printings = _printings(_ERRATA, source="player_core_3")
+def test_b5_fails_a_paired_book_whose_aon_source_is_a_sentinel(layers, tmp_path):
+    printings = _printings(_ERRATA, source="not in pfsrd2-data sources")
     report, files = _reconcile(layers, tmp_path / "out", printings=printings)
-    assert "aon_source 'player_core_3' names no AoN source" in report["failed"]["PZO12015"]
+    assert (
+        "aon_source 'not in pfsrd2-data sources' names no AoN source"
+        in report["failed"]["PZO12015"]
+    )
     assert "monsters/one/minion.json" not in files
 
 

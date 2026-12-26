@@ -160,7 +160,6 @@ def _row(source="Player Core", errata="AoN lists no errata"):
     "row, has_pair, name",
     [
         (None, False, None),
-        (_row(source="player_core_3"), True, None),  # misspelt: no sources file
         (_row(source="not in pfsrd2-data sources", errata=""), True, None),
         (_row(errata="unknown: no PDF date"), True, "Player Core"),
         (_row(errata=""), True, "Player Core"),
@@ -190,9 +189,15 @@ def test_a_sentinel_row_passes_for_a_book_with_no_pair():
 def test_source_names_read_the_aon_layer_s_source_files(tmp_path):
     (tmp_path / "sources").mkdir()
     (tmp_path / "sources" / "player_core.json").write_text('{"name": "Player Core"}')
-    rows = {B: _row(source="player_core"), "PZO2": _row(source="player_core_3")}
-    rows["PZO3"] = _row(source="not in pfsrd2-data sources")
+    rows = {B: _row(source="player_core"), "PZO3": _row(source="not in pfsrd2-data sources")}
     assert books.source_names(str(tmp_path), rows) == {B: "Player Core"}
+
+
+def test_every_aon_source_that_names_no_source_is_a_bad_input_named_at_once(tmp_path):
+    (tmp_path / "sources").mkdir()
+    rows = {"PZO2": _row(source="player_core_3"), "PZO3": _row(source="")}
+    with pytest.raises(books.BadInput, match="PZO2 'player_core_3', PZO3 ''$"):
+        books.source_names(str(tmp_path), rows)
 
 
 @pytest.mark.parametrize(
