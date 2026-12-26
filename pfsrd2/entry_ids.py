@@ -22,6 +22,13 @@ ALIAS_FILE = "game_id_aliases.json"
 # No game-id, and no stable key to give them one (521-Architect, 2026-12-25).
 # blog_images_photos is gitignored, so only a working checkout has it.
 NO_ENTRY_IDS = {"blog_images", "blog_images_photos", "license"}
+# The production index gave the licence an id before the map existed. A row for it
+# needs this one: a minted id would stop the index build (PFSRD2-Parser-c7kw).
+LICENSE_ROW = {
+    "type": "license",
+    "game-id": "license/open_game_license_version_10a.json",
+    "entry-id": "0ce762a0-52d1-4adc-b449-ae5398b662ad",
+}
 # The directory an embedded record's game-obj points to.
 LINK_TYPES = {
     "Actions": "actions",
@@ -129,6 +136,12 @@ def map_problems(rows):
         f"{r['entry-id']} is merged into {r['merged_into']}, which is no row or a merged one"
         for r in rows
         if "merged_into" in r and r["merged_into"] not in ends
+    ]
+    problems += [
+        f"license row {r['game-id']} has entry id {r['entry-id']}. The only one allowed is"
+        f" {LICENSE_ROW}, added by hand; widen this check for a second licence"
+        for r in rows
+        if r["type"] == "license" and not LICENSE_ROW.items() <= r.items()
     ]
     return problems
 
