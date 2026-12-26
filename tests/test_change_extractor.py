@@ -1126,16 +1126,28 @@ class TestMoralAxis:
             "It gains the undead trait and often becomes evil.",
             "It gains the undead trait and always becomes evil.",
             "It gains the undead trait and becomes evil at night.",
+            "It gains the undead and usually vampire traits and becomes evil.",
+            "It gains the undead trait and becomes neutral evil.",
+            "Its Strikes gain the magical trait and it becomes evil.",
             "It gains the undead trait and becomes evil",
             "It gains the undead trait and usually becomes evil. A slain one becomes evil.",
         ],
     )
     def test_a_condition_or_unknown_wording_goes_to_review(self, text):
-        with pytest.raises(change_extractor.UnmodelledChangeError, match="becomes evil"):
+        with pytest.raises(
+            change_extractor.UnmodelledChangeError, match=r"becomes (neutral )?evil"
+        ):
             _build_trait_effects(text)
 
     def test_a_condition_in_another_sentence_changes_nothing(self):
         text = "If slain, it rises. It gains the undead trait and becomes evil. If burned, it dies."
+        assert _build_trait_effects(text)[-1]["operation"] == "set_moral_axis"
+
+    def test_it_follows_a_strike_trait(self):
+        text = (
+            "Its Strikes gain the magical trait. It gains the rare, shadow, undead, and vampire "
+            "traits and becomes evil."
+        )
         assert _build_trait_effects(text)[-1]["operation"] == "set_moral_axis"
 
     def test_it_follows_a_gated_removal(self):

@@ -786,7 +786,7 @@ def _build_trait_effects(text, links=None):
 
     # Strike-subject grants route to attack traits, never the badge row.
     if re.search(r"\bstrikes? gains?\b", t):
-        return _build_strike_trait_effects(text)
+        return _build_strike_trait_effects(text) + _moral_axis_effects(t)
 
     # Use links with game-obj="Traits" when available — these are authoritative
     # and avoid the sentence fragment problem (pfsrd2-bfy)
@@ -945,16 +945,16 @@ def _build_trait_effects(text, links=None):
 
 
 _BECOMES_EVIL = re.compile(
-    r"\s*(?:<li>)?(?:it|a \w+) gains the [\w, ]+ traits?,? and (?:it )?"
-    r"(?P<hedge>usually |almost always )?becomes evil\."
+    r"\s*(?:<li>)?(?:it|a \w+) gains the \w+(?:, \w+)*(?:,? and \w+)? traits?,? and "
+    r"(?:it )?(?P<hedge>usually |almost always )?becomes evil\."
 )
 
 
 def _moral_axis_effects(t):
     """The creature "becomes evil", said outright. "Usually becomes evil" and
-    "almost always becomes evil" set nothing; any other sentence goes to review
+    "almost always becomes evil" set nothing; other wordings go to review
     (PFSRD2-Parser-953g)."""
-    sentences = re.findall(r"[^.]*\bbecomes evil\b[^.]*\.?", t)
+    sentences = re.findall(r"[^.]*\bbecomes (?:\w+ )?evil\b[^.]*\.?", t)
     if not sentences:
         return []
     m = _BECOMES_EVIL.fullmatch(sentences[0])
