@@ -9,7 +9,12 @@ import pfsrd2.monster_family as monster_family
 import universal.spells as spells
 from pfsrd2.monster_family import _extract_section_abilities, _grant_section_change
 from pfsrd2.spell_slot import parse_spell_entries
-from universal.spells import _parse_spell, check_lists_left_text, take_spell_blocks
+from universal.spells import (
+    _parse_spell,
+    check_lists_left_text,
+    parse_spell_block,
+    take_spell_blocks,
+)
 
 SPELL = '<i><a href="Spells.aspx?ID=1" game-obj="Spells" aonid="1">{}</a></i>'
 FIRE, FEAR, GEAS = (SPELL.format(n) for n in ("fireball", "fear", "geas"))
@@ -137,6 +142,11 @@ def test_a_known_page_that_gains_its_ritual_fails():
         _take(f"{LIST}; <b>Rituals</b> DC 44; {GEAS}", no_ritual=True)
 
 
+def test_a_known_page_that_loses_its_lists_fails():
+    with pytest.raises(AssertionError, match="drop the page"):
+        _take("Prose.", no_ritual=True)
+
+
 @pytest.mark.parametrize("word", ["As", "as"])
 def test_a_note_keeps_its_as(word):
     [block], _ = _take(
@@ -160,6 +170,7 @@ def test_only_the_known_section_may_print_a_ritual_dc_with_no_ritual():
     [
         "<b>Divine Spells</b> The creature can cast spells it knows.",
         "<b>Primal Rituals</b> The creature knows rituals.",
+        "<b>Primal Rituals</b> The creature knows rituals, DC 30 to learn.",
         "<b>Divine Spells</b> 1st: fear",
     ],
 )
@@ -484,9 +495,10 @@ def test_a_number_label_in_a_header_note_fails(note):
         _take(f"<b>Divine Spells</b> DC 24, {note}; <b>3rd</b> {FEAR}")
 
 
-def test_a_lost_plus_fails(monkeypatch):
-    html = f"<b>Divine Spells</b> DC 24, plus; <b>3rd</b> {FEAR}"
-    _fails_without(monkeypatch, html, lambda block: block.pop("notes"))
+@pytest.mark.parametrize("note", ["plus", "same as before, plus"])
+def test_a_lost_plus_fails(monkeypatch, note):
+    html = f"<b>Divine Spells</b> DC 24, {note}; <b>3rd</b> {FEAR}"
+    _fails_without(monkeypatch, html, lambda block: block["notes"].remove("plus"))
 
 
 def test_cantrips_with_no_rank_fail():
@@ -497,3 +509,39 @@ def test_cantrips_with_no_rank_fail():
 def test_a_list_ends_at_a_spaced_rituals_heading():
     blocks, left = _take(f"{LIST}; <b>Rituals </b> DC 30; {GEAS}")
     assert [b["name"] for b in blocks] == ["Divine Prepared Spells", "Rituals"] and left == ""
+
+
+@pytest.mark.parametrize("gap", ["<br/>", "<br/> ", "<br/>\n"])
+def test_a_break_between_ranks_is_not_in_the_next_name(gap):
+    bs = BeautifulSoup(
+        f"<b>Divine Innate Spells</b> DC 20; <b>1st</b> <i>bless</i>;{gap}<b>2nd</b> <i>heal</i>",
+        "html.parser",
+    )
+    [block] = take_spell_blocks(bs)
+    assert [s["name"] for r in block["spell_list"] for s in r["spells"]] == ["bless", "heal"]
+
+
+RAISED = "DC 33; {}<b>6th</b> <i>slow</i>; <b>Cantrips (7th)</b>"
+
+
+def test_cantrips_raised_from_another_list_may_print_no_spell():
+    # Magma dragons (PZO90148 p. 80)
+    text = RAISED.format("As young magma dragon, plus ")
+    block = parse_spell_block("Primal Prepared Spells", text)
+    assert block["notes"] == ["As young magma dragon"]
+    slow, cantrips = block["spell_list"]
+    assert cantrips["cantrips"] and cantrips["level"] == 7 and cantrips["spells"] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "DC 20; <b>1st</b>",
+        "DC 20; <b>1st</b> <i>fear</i>; <b>2nd</b>",
+        RAISED.format(""),
+        RAISED.format("As young magma dragon, plus ").replace("Cantrips (7th)", "5th"),
+    ],
+)
+def test_a_creatures_own_block_fails_on_a_rank_with_no_spell(text):
+    with pytest.raises(AssertionError, match="no spell"):
+        parse_spell_block("Divine Innate Spells", text)

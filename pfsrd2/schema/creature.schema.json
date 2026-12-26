@@ -2374,6 +2374,13 @@
         "sources": {
           "$ref": "#/definitions/sources"
         },
+        "spells": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/spells"
+          },
+          "type": "array"
+        },
         "subtype": {
           "enum": [
             "sidebar",

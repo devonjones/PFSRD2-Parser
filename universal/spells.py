@@ -22,6 +22,7 @@ from universal.utils import (
     parens_balanced,
     plain_text,
     split_maintain_parens,
+    starts_a_blank_line,
 )
 
 # Class → tradition mapping for auto-inserting tradition from class name.
@@ -107,7 +108,53 @@ def take_spell_blocks(bs, no_ritual=False):
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
+    names = [b["name"] for b in blocks]
+    assert len(names) == len(set(names)), f"two lists of one name, their owners missed: {names}"
+    bare = any("spell_list" not in b for b in blocks)
+    assert bare or not no_ritual, "every list has a spell: drop the page from _NO_RITUAL"
     return blocks
+
+
+def split_owned_lists(bs):
+    """Split a sidebar's lists by the owner printed over each: [(name, soup)].
+
+    An owner is a bold label with nothing but breaks before its list ("Young
+    Black Dragon"), or one followed by ":" and prose in the list's own paragraph
+    ("Divine: Divine living runes ..."). bs keeps what comes before the first owner.
+    """
+    owners = [b for b in bs.find_all("b", recursive=False) if _owns_a_list(b)]
+    owned = []
+    for owner in reversed(owners):
+        soup = BeautifulSoup("", "html.parser")
+        for node in reversed(list(owner.next_siblings)):
+            soup.insert(0, node.extract())
+        first = soup.contents[0]
+        if isinstance(first, str):
+            first.replace_with(first.lstrip().removeprefix(":"))
+        name = get_text(owner.extract()).strip()
+        assert name and not name.endswith(":"), f"not an owner's name: {name!r}"
+        owned.insert(0, (name, soup))
+    return owned
+
+
+def _owns_a_list(label):
+    """A list follows the label: at once, or after ":" and prose in its paragraph."""
+    if _is_rank_label(label) or is_spell_name(get_text(label).strip()):
+        return False
+    colon = False
+    for node in label.next_siblings:
+        if isinstance(node, str):
+            colon = colon or node.lstrip().startswith(":")
+            if node.strip() and not colon:
+                return False
+        elif node.name == "b":
+            return is_spell_name(get_text(node).strip())
+        elif node.name == "br":
+            if colon and starts_a_blank_line(node):
+                return False
+        elif not colon or node.name in _LINE_ENDERS:
+            return False
+    return False
 
 
 def _is_rank_label(node):
@@ -154,14 +201,16 @@ def _check_block_is_complete(html, block):
     printed, kept = (
         Counter(re.findall(r"\w+", t)) for t in (get_text(bs), " ".join(filter(None, held)))
     )
-    if any(re.match("as ", note, re.I) for note in block.get("notes", [])):
+    if _adds_to_another_list(block):
         kept["plus"] += 1  # "as young brine dragon, plus" is held without its "plus"
     lost = sorted(printed - kept)
     assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
     assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
-    if "spell_list" in block:
-        ranks = block["spell_list"]
-        assert ranks and all(x["spells"] for x in ranks), f"{block['name']}: no spell: {html}"
+
+
+def _adds_to_another_list(block):
+    """Its note reads "As young magma dragon", which the page prints before "plus"."""
+    return any(re.match("as ", note, re.I) for note in block.get("notes", []))
 
 
 def check_lists_left_text(sections, stays=(), above=()):
@@ -221,7 +270,13 @@ def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False
     parts = _merge_unranked(_read_header(section, text))
     assert bool(parts) != no_ritual, section
     if parts:
-        section["spell_list"] = _parse_spell_lists(section, parts)
+        ranks = _parse_spell_lists(section, parts)
+        # "As young magma dragon, plus ... Cantrips (7th)" raises that dragon's
+        # cantrips and prints none (PZO90148 p. 80)
+        raises = _adds_to_another_list(section)
+        empty = [x for x in ranks if not x["spells"] and not (raises and x.get("cantrips"))]
+        assert ranks and not empty, f"{section['name']}: no spell: {text}"
+        section["spell_list"] = ranks
     _check_notes(section)
     return section
 
@@ -241,6 +296,8 @@ def _read_name(section, text):
 
     # Parse tradition and spell type from name
     name_parts = name.split(" ")
+    if name_parts[0] == "Additional":  # Aspect's Agony (Monsters 3748)
+        name_parts.pop(0)
     _handle_traditions(name_parts)
     if name_parts[-1] not in ["Formulas", "Rituals"] and "Monk" not in name_parts:
         if name_parts[0] in _VALID_TRADITIONS:
@@ -557,7 +614,7 @@ def _parse_spell(html):
         _, link = extract_link(a)
         links.append(link)
     spell["links"] = links
-    text = get_text(bsh)
+    text = get_text(bsh).strip()
     name, count_text, rest = text, "", ""
     if "(" in text:
         parts = [t.strip() for t in text.split("(")]
