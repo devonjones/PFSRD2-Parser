@@ -943,6 +943,12 @@ def test_each_spell_entry_after_a_br_is_its_own(first):
     assert [b.get("focus_points") for b in blocks] == [None, 3, None]
 
 
+def test_a_spell_entry_after_a_br_has_no_subsections_of_the_first():
+    text = "DC 36; <b>1st</b> <i>grease</i><br/><b>Rituals</b> DC 33; <b>6th</b> <i>geas</i>"
+    section = {"name": "Arcane Innate Spells", "text": text, "sections": [{"name": "Note"}]}
+    assert [len(p["sections"]) for p in get_attacks({"sections": [section]})] == [1, 0]
+
+
 @pytest.mark.parametrize("rank", ["2nd", "(2nd)", "Cantrips (1st)", "Cantrips", "Constant"])
 def test_a_spell_rank_after_a_br_fails(rank):
     text = f"DC 36; <b>1st</b> <i>grease</i><br/><b>{rank}</b> <i>light</i>"
