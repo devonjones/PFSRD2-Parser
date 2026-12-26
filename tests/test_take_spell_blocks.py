@@ -81,7 +81,18 @@ def test_a_list_cut_short_at_a_misprinted_rank_fails(rank):
         _take(f"{BROKEN}{rank} {FEAR}")
 
 
-@pytest.mark.parametrize("tail", [f",<br/>{FEAR}", f"<br/>{FEAR}", f"<br/>, {FEAR}", ",<br/>fear"])
+@pytest.mark.parametrize(
+    "tail",
+    [
+        f",<br/>{FEAR}",
+        f"<br/>{FEAR}",
+        f"<br/>, {FEAR}",
+        f"<br/>; {FEAR}",
+        ",<br/>fear",
+        "<br/><a>fear</a>",
+        "<br/><u><a>fear</a></u>",
+    ],
+)
 def test_a_list_cut_short_at_a_break_before_a_spell_fails(tail):
     with pytest.raises(AssertionError, match="the list goes on"):
         _take(f"<b>Divine Prepared Spells</b> DC 28; <b>3rd</b> {FIRE}{tail}")
@@ -186,6 +197,7 @@ def test_a_list_under_an_unread_heading_fails(heading):
         f"<b>Divine Rituals DC</b> 29; {GEAS}",
         f"<b>Divine Spells</b> DC varies; <strong>3rd</strong> {FEAR}",
         f"<b>Divine Spells</b> At Will {FEAR}",
+        f"<b>Primal Rituals</b> DC varies; {GEAS}",
         f"<div><b>Divine Spells</b> DC 28; <b>3rd</b> {FEAR}</div>",
     ],
 )
@@ -197,7 +209,7 @@ def test_a_list_with_an_unread_start_fails(html):
 @pytest.mark.parametrize(
     "label", ["3rd", "<strong>3rd</strong>", "<i><b>3rd</b></i>", "<b>Cantrip (3rd)</b>"]
 )
-@pytest.mark.parametrize("header", [" DC 20; ", " ", " — "])
+@pytest.mark.parametrize("header", [" DC 20; ", " ", " — ", " – ", " - ", ", ", "; ", ": "])
 def test_a_list_with_a_misprinted_first_rank_fails(header, label):
     with pytest.raises(AssertionError, match="a spell list with no block"):
         _section(f"<b>Arcane Innate Spells</b>{header}{label} {FEAR}")
@@ -317,6 +329,15 @@ def _fails_without(monkeypatch, html, drop):
         _take(html)
 
 
+def test_a_link_in_the_heading_fails():
+    with pytest.raises(AssertionError, match="a link is not in the block"):
+        _take(f"<b><a>Divine Spells</a></b> DC 28; <b>3rd</b> {FEAR}")
+
+
+def test_a_bold_with_an_attribute_is_a_heading():
+    assert _section(LIST.replace("<b>", '<b class="x">'))["spells"]
+
+
 BOSUN = LIST.replace("DC 28", "DC 24 (DC 18 bosun)")
 
 
@@ -325,7 +346,10 @@ def test_the_bosuns_list_stays_in_the_text_too():
     assert section["text"] == BOSUN and section["spells"]
 
 
-@pytest.mark.parametrize("text, name", [(LIST, "Shipboard Spells"), (BOSUN, "Renamed")])
+@pytest.mark.parametrize(
+    "text, name",
+    [(LIST, "Shipboard Spells"), (BOSUN, "Renamed"), ("No list now.", "Shipboard Spells")],
+)
 def test_the_bosun_exception_fails_once_the_page_changes(text, name):
     with pytest.raises(AssertionError, match="_LIST_STAYS"):
         _section(text, name, 196)
