@@ -267,6 +267,11 @@ def test_a_parsed_aon_page_is_not_missing(tmp_path):
     assert books.missing_pages(str(tmp_path), "monsters", {5064}) == {}
 
 
+def test_b9_reads_hazard_pages(tmp_path):
+    _page(tmp_path, 5, "Pit", kind="Hazards")
+    assert books.missing_pages(str(tmp_path), "hazards", set()) == {"pit": 5}
+
+
 def test_missing_pfsrd2_web_pages_are_a_bad_input(tmp_path):
     with pytest.raises(books.BadInput, match="no pfsrd2-web pages"):
         books.missing_pages(str(tmp_path), "npcs", set())
@@ -638,6 +643,17 @@ def test_an_inherited_index_file_does_not_dirty_a_clean_checkout(repo, tmp_path,
     books.check_checked_in(str(work))
 
 
+def test_git_s_own_local_env_list_is_dropped():
+    found = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True
+    )
+    assert set(found.stdout.split()) <= books._GIT_LOCAL_ENV
+
+
+def test_a_difference_in_key_order_alone_is_no_difference():
+    assert books.ratchet(B, [[{"a": 1, "b": 2}]], [[{"b": 2, "a": 1}]]) == {}
+
+
 def test_differences_are_listed_in_order_and_each_repeat_counts():
     now, then = [["b"], ["a"], ["a"]], [["d"], ["c"], ["c"]]
     assert books.ratchet(B, now, then)[B] == [
@@ -654,6 +670,8 @@ def test_report_tuples_are_sorted():
     keys = ("game-id", "path", "aon", "corpus", "chosen", "class")
     rows = [dict.fromkeys(keys, v) for v in ("b", "a")]
     assert books.report_tuples(rows) == [["a"] * 6, ["b"] * 6]
+    rows = [dict(rows[0], corpus=v) for v in ("x", None)]  # None and a str don't compare
+    assert [t[3] for t in books.report_tuples(rows)] == ["x", None]
 
 
 def test_b8_lists_failing_blocks_by_key_repr_and_states_the_totals():

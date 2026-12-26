@@ -44,16 +44,26 @@ def _inputs(args):
     return printings, _json(args.ledger), _json(os.path.join(args.aon, "game_id_aliases.json"))
 
 
+def _writable(path, is_dir):
+    """path, or else the directory it would be made in, can be written."""
+    at = os.path.abspath(path)
+    if not os.path.lexists(at):  # a directory's missing parents are made too
+        at = os.path.dirname(at)
+        while is_dir and not os.path.lexists(at):
+            at = os.path.dirname(at)
+        is_dir = True
+    kind = os.path.isdir(at) if is_dir else os.path.isfile(at)
+    if not (kind and os.access(at, os.W_OK | (os.X_OK if is_dir else 0))):
+        raise BadInput(f"{path}: not writable")
+
+
 def _outputs(args):
-    """Check the output paths can be written, before anything is."""
+    """Check the output paths can be written, creating none of them."""
     if os.path.exists(args.out) and not (os.path.isdir(args.out) and not os.listdir(args.out)):
         raise BadInput(f"{args.out}: not an empty directory")
-    with open(args.report, "a"):
-        pass
-    for path in (args.book_reports, args.out):  # OUT_DIR last: it is left untouched
-        os.makedirs(path, exist_ok=True)
-        if not os.access(path, os.W_OK | os.X_OK):
-            raise BadInput(f"{path}: not writable")
+    _writable(args.report, False)
+    for path in (args.book_reports, args.out):
+        _writable(path, True)
 
 
 def main():
@@ -84,11 +94,13 @@ def main():
         print(f"BAD INPUT\t{exc}")
         return 2
     try:
+        for path in (args.book_reports, args.out):
+            os.makedirs(path, exist_ok=True)
         report = write_layers(run, args.out, args.book_reports)
         with open(args.report, "w") as fp:
             json.dump(report, fp, indent=1, ensure_ascii=False)
             fp.write("\n")
-    except (OSError, ValueError) as exc:  # ValueError: a name the filesystem refuses
+    except (OSError, ValueError) as exc:  # ValueError: a name the encoder or filesystem refuses
         print(f"WRITE FAILED\t{exc}")
         return 3
     for book, whys in report["failed"].items():

@@ -1427,6 +1427,39 @@ def test_a_pair_that_fails_its_schema_is_a_problem_and_keeps_its_rulings(layers,
     assert "monsters/one/minion.json" not in files and report["rows"] == []
 
 
+def test_a_pair_that_fails_its_schema_keeps_its_earlier_problems(layers, tmp_path):
+    _, corpus, creature = layers
+    [row] = [r for r in _reconcile(layers, tmp_path / "a")[0]["rows"] if "hitpoints" in r["path"]]
+    _edit(corpus, "monsters/one/minion.json", lambda r: _hp(r, "many"))
+    stale = _entry(
+        **{
+            "game-id": creature["game-id"],
+            "path": row["path"],
+            "chosen": "corpus",
+            "class": "real_difference",
+            "aon": row["aon"],
+            "corpus": "old",
+        }
+    )
+    report, _ = _reconcile(layers, tmp_path / "b", ledger={"entries": [stale]})
+    [(rid, stale_why), (_, why)] = _problems(report)
+    assert rid == "r1" and stale_why.startswith("stale") and "fails its schema" in why
+
+
+def test_a_row_left_unknown_fails_its_book(layers, tmp_path):
+    report, _ = _reconcile(layers, tmp_path / "out", classify=False)
+    assert "1 rows left unknown" in report["failed"]["PZO12015"]
+
+
+def test_a_game_id_s_paths_are_sorted_as_paths(tmp_path):
+    for folder in ("a", "a-b"):
+        (tmp_path / "monsters" / folder).mkdir(parents=True)
+        record = {"game-id": "g", "name": "X", "sources": [{"name": "S"}]}
+        (tmp_path / "monsters" / folder / "x.json").write_text(json.dumps(record))
+    rels, _ = reconcile._records(str(tmp_path), "aon")
+    assert rels["g"] == ["monsters/a-b/x.json", "monsters/a/x.json"]
+
+
 def test_a_pair_that_fails_the_degree_check_keeps_its_earlier_problems(
     layers, tmp_path, monkeypatch
 ):
@@ -1882,9 +1915,10 @@ def test_the_bin_script_withholds_a_failed_book_and_names_it(
     assert _bin(monkeypatch, *before, out, *after) == 1
     printed = capsys.readouterr()
     assert "FAILED\tPZO12015\t" in printed.out and "no identity.unmatched entry" in printed.out
-    assert "WITHHELD\tmonsters/one/print_only.json" in printed.out
+    assert "WITHHELD\tmonsters/one/print_only.json" in printed.out.splitlines()
     assert not (out / "monsters" / "one" / "minion.json").exists()
     assert (out / "hazards" / "one" / "cave-in.json").exists()  # another book's record
+    assert printed.err.split(" rows, ")[0].isdigit()
     assert "1 failed books, 3 withheld" in printed.err  # both minion copies, print_only
 
 
@@ -1941,6 +1975,14 @@ def test_a_vanished_corpus_twin_withholds_its_aon_record(layers, tmp_path):
     report, files = _reconcile(layers, tmp_path / "out", printings=printings, check_in=False)
     assert any("record set: lost" in why for why in report["failed"]["PZO12015"])
     assert "monsters/one/minion.json" not in files and "monsters/two/minion.json" not in files
+
+
+def test_a_misspelt_aon_source_fails_a_book_with_no_pair(layers, tmp_path):
+    rows = _printings(_ERRATA)
+    rows["PZO11195"] = dict(rows["PZO12015"], code="PZO11195", aon_source="heavy_is_the_crwn")
+    ruling = dict(next(iter(_ruling("text", "a", "b", "aon").values())), id="h", book="PZO11195")
+    report, _ = _reconcile(layers, tmp_path / "out", printings=rows, ledger={"entries": [ruling]})
+    assert "aon_source 'heavy_is_the_crwn' names no AoN source" in report["failed"]["PZO11195"]
 
 
 @pytest.mark.parametrize("failing, passing", [("PZO11195", "PZO11196"), ("PZO11196", "PZO11195")])
@@ -2132,6 +2174,11 @@ def _ruling_with(key, value):
     return change
 
 
+def _printings_not_utf8(before, after, tmp_path):
+    Path(after[1]).write_bytes(Path(after[1]).read_bytes() + b"\xff")
+    return after
+
+
 _OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
 
 
@@ -2158,6 +2205,8 @@ _OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
         (_untracked_checked_in, "differs from HEAD"),
         (_book_reports_a_file, "books"),
         (_report_in_a_missing_dir, "r.json"),
+        (_printings_not_utf8, "utf-8"),
+        (_layer_edit(0, lambda r: r.update(aonid=["1"])), "aonid is not a number"),
         (_write(lambda b, a: b[1] / "monsters/one/nameless.json", "{}"), "not a record"),
         (_layer_edit(1, lambda r: r.update({"game-id": ["g"]})), "game-id is not a name"),
         (_layer_edit(1, lambda r: r.update(corpus="PZO12015")), "no corpus.book"),
@@ -2197,7 +2246,7 @@ def _read_only(path):
     "out_of, says",
     [
         (_out_a_file, "out"),
-        (lambda t: _read_only(t / "locked") / "out", "Permission denied"),
+        (lambda t: _read_only(t / "locked") / "out", "out: not writable"),
         (lambda t: _read_only(t / "out"), "out: not writable"),
         (lambda t: _read_only(t / "books") and t / "out", "books: not writable"),
         (lambda t: (t / "books").mkdir() or (t / "books").chmod(0o600) or t / "out", "books: not"),
@@ -2590,7 +2639,15 @@ def test_a_corpus_record_in_two_books_files_fails_both_books(layers, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "key, value", [("book", ""), ("book", "../x"), ("game-id", ["g"]), ("path", [])]
+    "key, value",
+    [
+        ("book", ""),
+        ("book", "../x"),
+        ("game-id", ["g"]),
+        ("game-id", ""),
+        ("path", []),
+        ("path", ""),
+    ],
 )
 def test_a_ruling_whose_book_game_id_or_path_is_not_a_name_is_a_bad_input(key, value):
     with pytest.raises(BadInput, match="is not a name"):
@@ -2650,16 +2707,36 @@ def test_a_failed_pair_is_not_listed_renamed(layers, tmp_path):
     assert report["renamed"] == []
 
 
+def _under_a_file(tmp_path):
+    (tmp_path / "f").write_text("")
+    return tmp_path / "out", tmp_path / "f" / "books"
+
+
 @pytest.mark.parametrize(
-    "out_of", [_out_a_file, lambda t: (t / "out").mkdir() or (t / "out" / "x").write_text("")]
+    "paths_of",
+    [
+        lambda t: (_out_a_file(t), t / "books"),
+        lambda t: (
+            (t / "out").mkdir() or (t / "out" / "x").write_text("") or t / "out",
+            t / "books",
+        ),
+        lambda t: (_read_only(t / "locked") / "out", t / "books"),
+        _under_a_file,
+        lambda t: (_under_a_file(t)[1], t / "books"),
+    ],
 )
-def test_an_out_dir_that_is_not_empty_leaves_no_report_or_book_reports(
-    bin_layers, tmp_path, monkeypatch, out_of
+def test_an_output_path_it_can_t_write_leaves_no_report_or_book_reports(
+    bin_layers, tmp_path, monkeypatch, paths_of
 ):
     before, after = bin_layers
-    out_of(tmp_path)
-    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
-    assert not (tmp_path / "r.json").exists() and not (tmp_path / "books").exists()
+    out, book_reports = paths_of(tmp_path)
+    try:
+        assert _bin(monkeypatch, *before, out, *after[:-1], book_reports) == 2
+    finally:
+        if (tmp_path / "locked").is_dir():
+            (tmp_path / "locked").chmod(0o700)
+    assert not (tmp_path / "r.json").exists() and not book_reports.exists()
+    assert not out.is_dir() or out.name != "out" or os.listdir(out) in ([], ["x"])
 
 
 def test_the_bin_script_needs_book_reports(bin_layers, tmp_path, monkeypatch, capsys):

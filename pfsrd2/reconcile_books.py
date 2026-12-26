@@ -165,8 +165,9 @@ def check_ledger(ledger):
 
 def check_layer_record(side, rel, record):
     """A layer record carries only its own side's identity, and what book
-    attribution reads: a corpus record its corpus.book, an AoN record (but
-    an AoN source record) its sources[0].name."""
+    attribution and B9 read: a corpus record its corpus.book and name, an
+    AoN record (but an AoN source record) its sources[0].name, and an AoN
+    aonid, if any, is a number."""
     foreign = {"aon": ("corpus", "entry-id"), "corpus": ("aonid", "entry-id")}[side]
     found = [k for k in foreign if k in record]
     if found:
@@ -180,6 +181,8 @@ def check_layer_record(side, rel, record):
     if side == "aon" and record.get("type") != "source":
         if not _is_str(dig(record, "sources", 0, "name")):
             raise BadInput(f"aon layer {rel}: no sources[0].name")
+    if side == "aon" and not isinstance(record.get("aonid", 0), int):
+        raise BadInput(f"aon layer {rel}: aonid is not a number")
 
 
 def check_checked_in_files(book, report, record_set):
@@ -222,7 +225,9 @@ def pairing(unpaired, unmatched):
 
 
 def _differs(book, what, now, then):
-    now_c, then_c = (collections.Counter(map(json.dumps, x)) for x in (now, then))
+    now_c, then_c = (
+        collections.Counter(json.dumps(v, sort_keys=True) for v in x) for x in (now, then)
+    )
     new, lost = sorted((now_c - then_c).elements()), sorted((then_c - now_c).elements())
     whys = [f"{what}: new {v}" for v in new] + [f"{what}: lost {v}" for v in lost]
     return {book: whys} if whys else {}
@@ -283,10 +288,10 @@ def printings(book, row, has_pair, source_name, accepted):
     a form outside the closed list."""
     if row is None:
         return _fail(book, "no printings.tsv row")
+    if source_name is None and (has_pair or row["aon_source"] not in NOT_ON_AON):
+        return _fail(book, f"aon_source {row['aon_source']!r} names no AoN source")
     if not has_pair:
         return {}
-    if source_name is None:
-        return _fail(book, f"aon_source {row['aon_source']!r} names no AoN source")
     try:
         accepted(row["pdf_vs_aon_errata"])
     except ValueError as exc:
