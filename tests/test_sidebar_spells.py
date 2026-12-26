@@ -6,6 +6,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+import pfsrd2.creatures as creatures
 from pfsrd2.creatures import sidebar_spells_pass
 
 SCHEMA = json.loads((Path(__file__).parents[1] / "pfsrd2/schema/creature.schema.json").read_text())
@@ -13,9 +14,9 @@ LIST = "<b>{} Prepared Spells</b> DC 25, attack +18; <b>3rd</b> <i>slow</i>"
 ARCANE, DIVINE = LIST.format("Arcane"), LIST.format("Divine")
 
 
-def _sidebar(text, sections=()):
-    section = {"type": "section", "name": "Casters", "text": text, "sections": list(sections)}
-    sidebar_spells_pass({"sections": [section]})
+def _sidebar(text, sections=(), name="Casters", aonid=1):
+    section = {"type": "section", "name": name, "text": text, "sections": list(sections)}
+    sidebar_spells_pass({"aonid": aonid, "sections": [section]})
     return section
 
 
@@ -44,6 +45,80 @@ def test_an_owner_with_a_colon_keeps_its_prose():
         ("Divine", "Made by churches."),
         ("Occult", "Made by unknown hands."),
     ]
+
+
+@pytest.mark.parametrize(
+    "owner",
+    [
+        "<b>Young</b> <br/> ",
+        "<b>Young</b><br/><br/>",
+        "<b> Young </b><br/>",
+        "<b>Young</b>: Made by <i>old</i> churches.<br/>",
+    ],
+)
+def test_an_owner_is_found_whatever_is_printed_around_it(owner):
+    section = _sidebar(
+        f"x<br/>{owner}{DIVINE.replace('<b>Divine Prepared Spells', '<b> Divine Prepared Spells ')}"
+    )
+    [young] = section["sections"]
+    assert young["name"] == "Young"
+    assert [b["name"] for b in young["spells"]] == ["Divine Prepared Spells"]
+
+
+@pytest.mark.parametrize("before", ["<b>Slurp</b> <i>x</i><br/>", "<b>Occult Spells</b><br/>"])
+def test_a_label_that_heads_something_else_is_not_an_owner(before):
+    section = _sidebar(before + DIVINE)
+    assert section["sections"] == [] and section["spells"]
+    assert section["text"] == before.removesuffix("<br/>")
+
+
+def test_a_rank_that_ends_a_list_is_not_the_next_lists_owner():
+    # Magma dragons (Monsters 631, PZO90148 p. 80)
+    first = f"{ARCANE.replace('; <b>', '; As young dragon, plus <b>')}; <b>Cantrips (7th)</b>"
+    section = _sidebar(f"{first}<br/><br/>{DIVINE}")
+    assert section["sections"] == []
+    arcane, divine = section["spells"]
+    assert arcane["spell_list"][-1]["level_text"] == "(7th)"
+    assert arcane["spell_list"][-1]["spells"] == []
+    assert divine["name"] == "Divine Prepared Spells"
+
+
+def test_a_list_in_a_subsection_is_taken():
+    inner = {"type": "section", "name": "Inner", "text": DIVINE, "sections": []}
+    section = _sidebar("Prose.", [inner])
+    assert [b["name"] for b in section["sections"][0]["spells"]] == ["Divine Prepared Spells"]
+
+
+def test_a_section_with_no_text_is_fine():
+    section = {"type": "section", "name": "Empty", "sections": []}
+    sidebar_spells_pass({"sections": [section]})
+    assert "text" not in section
+
+
+def test_only_the_sky_archdragon_prints_a_ritual_dc_with_no_ritual():
+    text = f"{DIVINE}; <b>Rituals</b> DC 44"
+    rituals = _sidebar(text, name="Sky Archdragon", aonid=4173)["spells"][-1]
+    assert rituals["saving_throw"]["dc"] == 44 and "spell_list" not in rituals
+    for name, aonid in (("Sky Archdragon", 4174), ("Adult Sky Dragon", 4173)):
+        with pytest.raises(AssertionError):
+            _sidebar(text, name=name, aonid=aonid)
+    with pytest.raises(AssertionError, match="_NO_RITUAL"):
+        _sidebar(DIVINE, name="Sky Archdragon", aonid=4173)
+
+
+def test_the_creature_parser_runs_the_pass(monkeypatch):
+    class Reached(Exception):
+        pass
+
+    def stop(struct):
+        raise Reached
+
+    passes = [name for name in dir(creatures) if name.endswith("_pass")]
+    for name in [*passes, "find_stat_block"]:
+        monkeypatch.setattr(creatures, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(creatures, "sidebar_spells_pass", stop)
+    with pytest.raises(Reached):
+        creatures._finish_creature({}, None)
 
 
 def test_an_ability_before_the_list_is_not_its_owner():

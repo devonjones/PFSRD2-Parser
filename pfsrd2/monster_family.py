@@ -693,11 +693,7 @@ def _take_spells(section, bs, aonid):
     """Take the spell lists out of bs, and out of the section's text."""
     where = (aonid, section.get("name"))
     before = str(bs)
-    no_ritual = where in _NO_RITUAL
-    spells = take_spell_blocks(bs, no_ritual=no_ritual)
-    if no_ritual:
-        bare = [b for b in spells if "spell_list" not in b]
-        assert bare, f"{where}: drop it from _NO_RITUAL"
+    spells = take_spell_blocks(bs, no_ritual=where in _NO_RITUAL)
     if where in _LIST_STAYS:
         assert spells and _LIST_STAYS[where] in before, f"{where}: drop it from _LIST_STAYS"
     elif spells:

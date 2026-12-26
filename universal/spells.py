@@ -107,6 +107,8 @@ def take_spell_blocks(bs, no_ritual=False):
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
+    bare = any("spell_list" not in b for b in blocks)
+    assert bare or not no_ritual, "every list has a spell: drop the page from _NO_RITUAL"
     return blocks
 
 
@@ -124,8 +126,8 @@ def split_owned_lists(bs):
         for node in reversed(list(owner.next_siblings)):
             soup.insert(0, node.extract())
         first = soup.contents[0]
-        if isinstance(first, str) and first.lstrip().startswith(":"):
-            first.replace_with(first.lstrip()[1:].lstrip())
+        if isinstance(first, str):
+            first.replace_with(first.lstrip().removeprefix(":").lstrip())
         owned.insert(0, (get_text(owner.extract()).strip(), soup))
     return owned
 
@@ -138,7 +140,7 @@ def _owns_a_list(label):
     for node in label.next_siblings:
         if not isinstance(node, Tag):
             if node.strip():
-                colon = colon or (breaks == 0 and node.lstrip().startswith(":"))
+                colon = colon or node.lstrip().startswith(":")
                 breaks = 0
                 if not colon:
                     return False
@@ -199,11 +201,16 @@ def _check_block_is_complete(html, block):
     printed, kept = (
         Counter(re.findall(r"\w+", t)) for t in (get_text(bs), " ".join(filter(None, held)))
     )
-    if any(re.match("as ", note, re.I) for note in block.get("notes", [])):
+    if _adds_to_another_list(block):
         kept["plus"] += 1  # "as young brine dragon, plus" is held without its "plus"
     lost = sorted(printed - kept)
     assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
     assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
+
+
+def _adds_to_another_list(block):
+    """Its note reads "As young magma dragon", which the page prints before "plus"."""
+    return any(re.match("as ", note, re.I) for note in block.get("notes", []))
 
 
 def check_lists_left_text(sections, stays=(), above=()):
@@ -264,7 +271,11 @@ def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False
     assert bool(parts) != no_ritual, section
     if parts:
         ranks = _parse_spell_lists(section, parts)
-        assert ranks and all(x["spells"] for x in ranks), f"{section['name']}: no spell: {text}"
+        # "As young magma dragon, plus ... Cantrips (7th)" raises that dragon's
+        # cantrips and prints none (PZO90148 p. 80)
+        raises = _adds_to_another_list(section)
+        empty = [x for x in ranks if not x["spells"] and not (raises and x.get("cantrips"))]
+        assert ranks and not empty, f"{section['name']}: no spell: {text}"
         section["spell_list"] = ranks
     _check_notes(section)
     return section

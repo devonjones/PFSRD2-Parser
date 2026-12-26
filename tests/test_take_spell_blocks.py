@@ -516,7 +516,27 @@ def test_a_break_between_ranks_is_not_in_the_next_name(gap):
     assert [s["name"] for r in block["spell_list"] for s in r["spells"]] == ["bless", "heal"]
 
 
-@pytest.mark.parametrize("text", ["DC 20; <b>1st</b>", "DC 20; <b>1st</b> <i>fear</i>; <b>2nd</b>"])
+RAISED = "DC 33; {}<b>6th</b> <i>slow</i>; <b>Cantrips (7th)</b>"
+
+
+def test_cantrips_raised_from_another_list_may_print_no_spell():
+    # Magma dragons (PZO90148 p. 80)
+    text = RAISED.format("As young magma dragon, plus ")
+    block = parse_spell_block("Primal Prepared Spells", text)
+    assert block["notes"] == ["As young magma dragon"]
+    slow, cantrips = block["spell_list"]
+    assert cantrips["cantrips"] and cantrips["level"] == 7 and cantrips["spells"] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "DC 20; <b>1st</b>",
+        "DC 20; <b>1st</b> <i>fear</i>; <b>2nd</b>",
+        RAISED.format(""),
+        RAISED.format("As young magma dragon, plus ").replace("Cantrips (7th)", "5th"),
+    ],
+)
 def test_a_creatures_own_block_fails_on_a_rank_with_no_spell(text):
     with pytest.raises(AssertionError, match="no spell"):
         parse_spell_block("Divine Innate Spells", text)

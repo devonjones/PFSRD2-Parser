@@ -354,6 +354,11 @@ def _sourced_struct(filename, subtype):
     return struct
 
 
+# Draconic Codex prints "Rituals DC 44" here, with no ritual after it. The four
+# sky dragons' pages share the sidebar.
+_NO_RITUAL = {(aonid, "Sky Archdragon") for aonid in (4170, 4171, 4172, 4173)}
+
+
 def sidebar_spells_pass(struct):
     """Take the spell lists printed in sidebars out of the text (PFSRD2-Parser-dxep.1).
 
@@ -364,11 +369,10 @@ def sidebar_spells_pass(struct):
     def _take(section):
         for sub in section["sections"]:
             _take(sub)
-        if "<b>" not in section.get("text", ""):
-            return
-        bs = BeautifulSoup(section["text"], "html.parser")
+        bs = BeautifulSoup(section.get("text", ""), "html.parser")
         owned = split_owned_lists(bs)
-        spells = take_spell_blocks(bs)
+        where = (struct.get("aonid"), section["name"])
+        spells = take_spell_blocks(bs, no_ritual=where in _NO_RITUAL)
         if not owned and not spells:
             return
         section["text"] = trim_breaks(str(bs))
@@ -386,7 +390,7 @@ def sidebar_spells_pass(struct):
 
 def _owner_section(name, soup):
     spells = take_spell_blocks(soup)
-    assert spells and not soup.find("b"), f"{name}: a label that is no list: {soup}"
+    assert not soup.find("b"), f"{name}: a label that is no list: {soup}"
     return {
         "type": "section",
         "name": name,
