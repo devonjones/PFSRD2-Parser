@@ -2341,6 +2341,29 @@ def process_offensive_action(section, aonid):
     return section
 
 
+# A spell list's rank ("2nd", "(2nd)", "Hex Cantrip (1st)"), which heads no entry
+_RANK_HEADING = re.compile(r"\s*(?:\(?\d|(?:Hex )?Cantrip|Constant)")
+
+
+def _split_spell_run(section):
+    """A run of spell entries split at <br>, one section each."""
+    if not is_spell_name(section["name"]):
+        return [section]
+    first, *rest = re.split(r" *?\<br ?\/\> *?", section["text"])
+    section["text"] = first
+    entries = [section]
+    for part in rest:
+        if part.strip() == "":
+            continue
+        bs = BeautifulSoup(part, "html.parser")
+        name = get_text(bs.b.extract())
+        assert not _RANK_HEADING.match(
+            name
+        ), f"A spell rank after a <br>: {name!r} in {section['name']!r}"
+        entries.append({**section, "sections": [], "name": name, "text": str(bs)})
+    return entries
+
+
 def get_attacks(sb):
     def is_attack(section):
         if "text" not in section:
@@ -2359,28 +2382,7 @@ def get_attacks(sb):
     attacks = []
     for section in sections:
         if is_attack(section):
-            if section["name"].endswith("Spells") or section["name"].endswith("Rituals"):
-                text = section["text"]
-                bs = BeautifulSoup(text.strip(), "html.parser")
-                if bs.br:
-                    parts = re.split(r" *?\<br ?\/\> *?", text)
-                    section["text"] = parts.pop(0)
-                    attacks.append(section)
-                    for part in parts:
-                        if part.strip() != "":
-                            newsection = section.copy()
-                            for k, v in section.items():
-                                newsection[k] = v
-                            bs = BeautifulSoup(part, "html.parser")
-                            name = get_text(bs.b.extract())
-                            newsection["sections"] = []
-                            newsection["name"] = name
-                            newsection["text"] = str(bs)
-                            attacks.append(newsection)
-                else:
-                    attacks.append(section)
-            else:
-                attacks.append(section)
+            attacks.extend(_split_spell_run(section))
         else:
             newsections.append(section)
     sb["sections"] = newsections

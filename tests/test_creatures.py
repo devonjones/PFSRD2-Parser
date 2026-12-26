@@ -913,6 +913,74 @@ def test_a_pfs_note_joins_the_icon(parse_troll, status):
     assert (pfs["availability"], pfs["note"]) == (status or "Not listed", "Ask first.")
 
 
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Arcane Wizard Spells Prepared",
+        "Primal Spells Known",
+        "Divine Innate Spells",
+        "Rituals",
+        "Occult Witch Hexes",
+        "Alchemical Formulas",
+        "Witch Hex Cantrips",
+    ],
+)
+def test_each_spell_entry_after_a_br_is_its_own(first):
+    # Aliriel (Monsters 1962) has a school entry and rituals after "Spells Prepared"
+    text = (
+        "DC 36; <b>1st</b> <i>grease</i><br/>"
+        "<b>Wizard School Spells</b> DC 36, 3 Focus Points; <b>8th</b> <i>dread aura</i><br/>"
+        "<b>Rituals</b> DC 33; <b>6th</b> <i>geas</i><br/>"
+        "<b>Witch Hex Cantrips</b> DC 17; <b>1st</b> <i>stoke the heart</i>"
+    )
+    parts = get_attacks({"sections": [{"name": first, "text": text, "sections": []}]})
+    blocks = [process_offensive_action(p, None)["spells"] for p in parts]
+    assert [b["name"] for b in blocks] == [
+        first,
+        "Wizard School Spells",
+        "Rituals",
+        "Witch Hex Cantrips",
+    ]
+    assert [[s["name"] for x in b["spell_list"] for s in x["spells"]] for b in blocks] == [
+        ["grease"],
+        ["dread aura"],
+        ["geas"],
+        ["stoke the heart"],
+    ]
+    assert [b.get("focus_points") for b in blocks] == [None, 3, None, None]
+
+
+def test_a_spell_entry_after_a_br_has_no_subsections_of_the_first():
+    text = "DC 36; <b>1st</b> <i>grease</i><br/><b>Rituals</b> DC 33; <b>6th</b> <i>geas</i>"
+    section = {"name": "Arcane Innate Spells", "text": text, "sections": [{"name": "Note"}]}
+    assert [len(p["sections"]) for p in get_attacks({"sections": [section]})] == [1, 0]
+
+
+def test_a_blank_br_in_a_spell_run_makes_no_entry():
+    text = "DC 36; <b>1st</b> <i>grease</i><br/> <br/><b>Rituals</b> <b>6th</b> <i>geas</i><br/>\n"
+    parts = get_attacks({"sections": [{"name": "Innate Spells", "text": text, "sections": []}]})
+    assert [p["name"] for p in parts] == ["Innate Spells", "Rituals"]
+
+
+@pytest.mark.parametrize(
+    "rank",
+    [
+        "2nd",
+        "\n(2nd)",
+        "Cantrips (1st)",
+        "Cantrips 1st",
+        "Cantrips",
+        "Constant",
+        "Hex Cantrips (3rd)",
+        "Hex Cantrip",
+    ],
+)
+def test_a_spell_rank_after_a_br_fails(rank):
+    text = f"DC 36; <b>1st</b> <i>grease</i><br/><b>{rank}</b> <i>light</i>"
+    with pytest.raises(AssertionError, match="A spell rank after a <br>"):
+        get_attacks({"sections": [{"name": "Arcane Innate Spells", "text": text, "sections": []}]})
+
+
 _COLD = "<i>Glacier</i> (Pravan; cold) Save.<br/><b>Success</b> A.<br/><b>Failure</b> B."
 _ACID = "<i>Volcano</i> (Usvani; acid) Save.<br/><b>Success</b> C.<br/><b>Failure</b> D."
 
