@@ -164,7 +164,7 @@ def formula_at_level(formula, scaling, level):
 
 
 # Starting levels the bands cover; the first and last bands are open-ended.
-_MIN_LEVEL, _MAX_LEVEL = -1, 25
+MIN_LEVEL, MAX_LEVEL = -1, 25
 # The engine wraps an ability placed here in an offensive_action, so the
 # ability's fields sit under .ability.
 _WRAPPED = {"$.offense.offensive_actions"}
@@ -232,7 +232,7 @@ def _level_gained_after(changes, index):
 def _bands(formula, scaling, delta):
     """[lo, hi, formula] runs of starting level, base-formula runs dropped."""
     bands = []
-    for level in range(_MIN_LEVEL, _MAX_LEVEL + 1):
+    for level in range(MIN_LEVEL, MAX_LEVEL + 1):
         at = formula_at_level(formula, scaling, level + delta)
         if bands and bands[-1][2] == at:
             bands[-1][1] = level
@@ -241,11 +241,11 @@ def _bands(formula, scaling, delta):
     return [band for band in bands if band[2] != formula]
 
 
-def _conditional(lo, hi):
+def level_conditional(lo, hi):
     parts = []
-    if lo > _MIN_LEVEL:
+    if lo > MIN_LEVEL:
         parts.append(f"{_LEVEL} >= {lo}")
-    if hi < _MAX_LEVEL:
+    if hi < MAX_LEVEL:
         parts.append(f"{_LEVEL} <= {hi}")
     return " && ".join(parts)
 
@@ -254,7 +254,12 @@ def _replaces(target, name, formula, scaling, delta):
     path = target + name_filter(name) + (".ability" if target in _WRAPPED else "")
     path += ".damage" + name_filter(formula, "formula") + ".formula"
     return [
-        {"operation": "replace", "target": path, "value": at, "conditional": _conditional(lo, hi)}
+        {
+            "operation": "replace",
+            "target": path,
+            "value": at,
+            "conditional": level_conditional(lo, hi),
+        }
         for lo, hi, at in _bands(formula, scaling, delta)
     ]
 

@@ -413,6 +413,22 @@ def _run_picks(struct):
     return struct["monster_family"]
 
 
+def test_a_pick_with_spells_fails_loudly(monkeypatch):
+    struct = _pick_family(monkeypatch, "Swarm Strider", "Swarm Strider Abilities")
+    struct["sections"][0]["sections"][1]["spells"] = [{"name": "Occult Spells"}]
+    with pytest.raises(AssertionError, match="a pick has no spells"):
+        _run_picks(struct)
+
+
+@pytest.mark.parametrize("bounds", [(-1, 1), (2, 1), (0, 9)])
+def test_a_pick_with_impossible_bounds_fails_loudly(monkeypatch, bounds):
+    key = ("Swarm Strider", "Swarm Strider Abilities")
+    struct = _pick_family(monkeypatch, *key)
+    monkeypatch.setitem(monster_family._SECTION_PICKS, key, (bounds, *_SECTION_PICKS[key][1:]))
+    with pytest.raises(AssertionError, match="takes"):
+        _run_picks(struct)
+
+
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_pick_offers_the_sections_abilities(monkeypatch, family, name):
     struct = _pick_family(monkeypatch, family, name)
@@ -478,6 +494,10 @@ def test_a_protection_that_grows_gets_one_value_for_each_level_span():
         ("resistance 2 to poison, increasing to 5 at 5th level or by 10", "new wording"),
         ("weakness 2 to poison, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 4th level", "out of order"),
+        ("resistance 2 to physical except silver, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to cold or fire, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to cold and one energy type, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to cold, fire, and acid, increasing to 5 at 5th level", "new wording"),
     ],
 )
 def test_a_growing_protection_it_cannot_read_fails_loudly(line, error):
@@ -758,10 +778,11 @@ _BEARS = "All blackfrost dead bear the curse of blackfrost and have some way to 
 
 def _curse(**changed):
     stage = {"name": "Stage 1", "effect": "4d6 cold damage", "duration": "1 minute"}
-    fields = ("type", "subtype", "affliction_type", "level", "sources", "description", "traits")
+    fields = ("type", "subtype", "affliction_type", "level", "sources", "description")
     return {
         **dict.fromkeys(fields, "x"),
         "name": "Blackfrost",
+        "traits": [{"name": "Cold"}],
         "saving_throw": {"dc": 27},
         "stages": [{**stage, "links": ["stage link"]}],
         "links": ["link"],
@@ -769,11 +790,10 @@ def _curse(**changed):
     }
 
 
-def _bearers(monkeypatch, curse, aonid=664, name="Blackfrost Dead", text=_BEARS):
+def _bearers(monkeypatch, curse, aonid=664, name="Blackfrost Dead", text=_BEARS, **page):
     pages = []
-    monkeypatch.setattr(
-        monster_family, "affliction_struct", lambda *a: pages.append(a) or {"affliction": curse}
-    )
+    page["affliction"] = curse
+    monkeypatch.setattr(monster_family, "affliction_struct", lambda *a: pages.append(a) or page)
     section = {**_section("Blackfrost Dead Abilities", []), "text": text}
     struct = {**_family(section), "aonid": aonid}
     subtypes = [{"name": section["name"]}]
@@ -793,8 +813,10 @@ def test_a_borne_curse_is_granted_from_its_own_page(monkeypatch, aonid, page):
     assert (effect["operation"], effect["target"]) == ("add_items", "$.offense.offensive_actions")
     item = effect["item"]
     assert (item["name"], item["ability_type"]) == ("Blackfrost", "affliction")
+    assert (item["ability_category"], item["traits"]) == ("offensive", [{"name": "Cold"}])
     assert item["saving_throw"] == [{"dc": 27}]
-    assert [s["text"] for s in item["stages"]] == ["4d6 cold damage (1 minute)"]
+    stages = [(s["name"], s["text"]) for s in item["stages"]]
+    assert stages == [("Stage 1", "4d6 cold damage (1 minute)")]
     assert item["links"] == ["link", "stage link"]
 
 
@@ -803,6 +825,7 @@ def test_a_borne_curse_is_granted_from_its_own_page(monkeypatch, aonid, page):
     [
         ({"name": "Whitefrost"}, {}, "Curses 96 is 'Whitefrost'"),
         ({"onset": "1 day"}, {}, "onset"),
+        ({}, {"sections": [{"name": "Cure"}]}, "text outside its stat block"),
         ({}, {"aonid": 665}, "does not expect Blackfrost Dead to be family 665"),
         ({}, {"name": "Ghost"}, "does not expect Ghost to be family 664"),
     ],

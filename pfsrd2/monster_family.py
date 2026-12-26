@@ -23,7 +23,12 @@ from pfsrd2.enrichment.change_extractor import (
     name_filter,
     trait_add_effects,
 )
-from pfsrd2.enrichment.level_scaling import level_scaling_effects_pass
+from pfsrd2.enrichment.level_scaling import (
+    MAX_LEVEL,
+    MIN_LEVEL,
+    level_conditional,
+    level_scaling_effects_pass,
+)
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import _prose_changes_for_line
@@ -38,6 +43,7 @@ from universal.monster_ability import monster_ability_db_pass
 from universal.spells import check_lists_left_text, take_spell_blocks
 from universal.universal import (
     aon_pass,
+    build_object,
     entity_pass,
     extract_sources_from_bs,
     filter_name,
@@ -448,6 +454,7 @@ def _consolidate_creation_changes(struct):
             subtype["_grants"] = section.pop("_grants")
         # Text stays in sections (source of truth for display), not duplicated here.
         picked = (mf["name"], section["name"]) in _SECTION_PICKS
+        assert not (picked and section.get("spells")), f"{section['name']}: a pick has no spells"
         if (section.get("abilities") and not picked) or section.get("spells"):
             change = {
                 "type": "stat_block_section",
@@ -562,18 +569,13 @@ _SECTION_PICKS = {
 }
 
 # "All blackfrost dead bear the curse of blackfrost (page 236)": the curse is on
-# another page. Family aonid -> the family, the sentence, and the curse's aonid
-# in the same book and name. AoN links both families to the older book's curse.
-_BORNE_CURSES = {
-    aonid: (
-        "Blackfrost Dead",
-        "All blackfrost dead bear the curse of blackfrost and have some way to inflict it, "
-        "usually using one of their existing Strikes.",
-        curse,
-        "Blackfrost",
-    )
-    for aonid, curse in ((333, 51), (664, 96))
-}
+# another page. Family aonid -> aonid of the curse in the same book; AoN links
+# both families to the older book's curse.
+_BLACKFROST_CURSES = {333: 51, 664: 96}
+_BEARS_BLACKFROST = (
+    "All blackfrost dead bear the curse of blackfrost and have some way to inflict it, "
+    "usually using one of their existing Strikes."
+)
 
 
 def _grant_skip_reason(intro):
@@ -719,23 +721,26 @@ def _drop_pick_colons(struct):
 def _borne_curse_pass(struct, filename):
     """Grant the curse that every member bears, as the curse's own page prints it."""
     mf = struct["monster_family"]
-    named = mf["name"] in {family for family, *_ in _BORNE_CURSES.values()}
-    assert named == (
-        struct["aonid"] in _BORNE_CURSES
-    ), f"_BORNE_CURSES does not expect {mf['name']} to be family {struct['aonid']}"
-    if not named:
+    aonid = _BLACKFROST_CURSES.get(struct["aonid"])
+    assert (mf["name"] == "Blackfrost Dead") == (
+        aonid is not None
+    ), f"_BLACKFROST_CURSES does not expect {mf['name']} to be family {struct['aonid']}"
+    if aonid is None:
         return
-    _, sentence, aonid, name = _BORNE_CURSES[struct["aonid"]]
-    (section,) = [s for s in _walk_sections(struct["sections"]) if sentence in s.get("text", "")]
+    (section,) = [
+        s for s in _walk_sections(struct["sections"]) if _BEARS_BLACKFROST in s.get("text", "")
+    ]
     (subtype,) = [
         s for s in _walk_sections(mf["subtypes"], "subtypes") if s["name"] == section["name"]
     ]
-    curse = affliction_struct(sibling_page(filename, "Curses", aonid), "curse")["affliction"]
-    assert curse["name"] == name, f"Curses {aonid} is {curse['name']!r}, not {name!r}"
+    page = affliction_struct(sibling_page(filename, "Curses", aonid), "curse")
+    assert not page.get("sections"), f"Curses {aonid} has text outside its stat block"
+    curse = page["affliction"]
+    assert curse["name"] == "Blackfrost", f"Curses {aonid} is {curse['name']!r}, not 'Blackfrost'"
     change = {
         "type": "stat_block_section",
         "subtype": "change",
-        "text": sentence,
+        "text": _BEARS_BLACKFROST,
         "change_category": "abilities",
         "effects": [_add_ability(_curse_ability(curse), CATEGORY_TARGETS["offensive"])],
     }
@@ -758,12 +763,12 @@ def _curse_ability(curse):
         "text": curse["description"],
         "saving_throw": [curse["saving_throw"]],
         "stages": [
-            {
-                "type": "stat_block_section",
-                "subtype": "affliction_stage",
-                "name": stage["name"],
-                "text": f"{stage['effect']} ({stage['duration']})",
-            }
+            build_object(
+                "stat_block_section",
+                "affliction_stage",
+                stage["name"],
+                {"text": f"{stage['effect']} ({stage['duration']})"},
+            )
             for stage in curse["stages"]
         ],
         "traits": curse["traits"],
@@ -791,6 +796,7 @@ def _section_picks_pass(struct):
         assert sentence in section["text"], f"{family}: {name} no longer says {sentence!r}"
         found = tuple(a["name"] for a in section["abilities"])
         assert found == offered, f"{family}: {name} offers {found}, not {offered}"
+        assert 0 <= bounds[0] <= bounds[1] <= len(offered), f"{family}: {name} takes {bounds}"
         change = _pick_change(bounds, sentence, section["abilities"])
         subtypes[name].setdefault("changes", []).append(change)
         mf.setdefault("changes", []).append(copy.deepcopy(change))
@@ -1059,6 +1065,8 @@ _BANDED = re.compile(r"(resistance|weakness) (\d+) to ")
 _BANDS = re.compile(
     _BANDED.pattern + r"([a-z' -]+?), increasing to ((?:(?:, )?(?:and )?\d+ at \d+th level)+)\.?"
 )
+# An exception or a choice is not part of a damage type's name
+_NOT_A_NAME = re.compile(r"\b(?:except|but|or|one|any)\b")
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -1092,7 +1100,8 @@ def _grant_change(ability):
 
     A list-form protection line becomes add_item effects carrying the same
     protection objects a creature's stat block has, and so does one that grows
-    at given levels; anything else stays as the change's text alone.
+    at given levels: a line that starts like one but reads differently fails.
+    Anything else stays as the change's text alone.
     """
     label = ability["name"]
     text = ability["text"].strip()
@@ -1131,25 +1140,18 @@ def _banded_effects(text, subtype, category):
     values = [int(match[2]), *(value for value, _ in steps)]
     starts = [level for _, level in steps]
     assert starts == sorted(set(starts)), f"{category}: levels out of order in {text!r}"
-    level = "$.creature_type.level"
-    spans = [
-        f"{level} <= {starts[0] - 1}",
-        *(f"{level} >= {a} && {level} <= {b - 1}" for a, b in itertools.pairwise(starts)),
-        f"{level} >= {starts[-1]}",
-    ]
+    edges = [MIN_LEVEL, *starts, MAX_LEVEL + 1]
+    spans = [level_conditional(low, end - 1) for low, end in itertools.pairwise(edges)]
+    names = match[3].split(" and ")
+    assert not any(_NOT_A_NAME.search(name) for name in names), f"{category}: new wording {text!r}"
     return [
         {
             "target": f"$.defense.hitpoints[*].{category}",
             "operation": "add_item",
             "conditional": span,
-            "item": {
-                "type": "stat_block_section",
-                "subtype": subtype,
-                "name": name,
-                "value": value,
-            },
+            "item": build_object("stat_block_section", subtype, name, {"value": value}),
         }
-        for name in re.split(r", (?:and )?| and ", match[3])
+        for name in names
         for span, value in zip(spans, values, strict=True)
     ]
 
