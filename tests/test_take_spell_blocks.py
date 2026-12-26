@@ -142,6 +142,7 @@ def test_only_the_known_section_may_print_a_ritual_dc_with_no_ritual():
     [
         "<b>Divine Spells</b> The creature can cast spells it knows.",
         "<b>Primal Rituals</b> The creature knows rituals.",
+        "<b>Divine Spells</b> 1st: fear",
     ],
 )
 def test_prose_about_spells_is_not_a_list(html):
@@ -152,6 +153,37 @@ def test_prose_about_spells_is_not_a_list(html):
 def test_rituals_with_a_tradition_are_a_block():
     [block], left = _take(f"<b>Primal Rituals</b> DC 30; {GEAS}")
     assert block["name"] == "Primal Rituals" and left == ""
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "<i><b>Arcane Innate Spells</b></i>",
+        "<strong>Arcane Innate Spells</strong>",
+        "<b>Arcane Innate Spells:</b>",
+        "<b>Primal Rituals</b>",
+        "<b>Alchemist Formulas</b>",
+        "<b>Witch Hexes</b>",
+        "<b>Hex Cantrips</b>",
+    ],
+)
+def test_a_list_under_an_unread_heading_fails(heading):
+    with pytest.raises(AssertionError, match="a spell list with no block"):
+        _section(f"<b>Bite</b> Jaws.<br/>{heading} 3rd {FEAR}")
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        f"<b>Divine Spells DC</b> 29; 3rd {FEAR}",
+        f"<b>Divine Rituals DC</b> 29; {GEAS}",
+        f"<b>Divine Spells</b> DC varies; <strong>3rd</strong> {FEAR}",
+        f"<b>Divine Spells</b> At Will {FEAR}",
+    ],
+)
+def test_a_list_with_an_unread_start_fails(html):
+    with pytest.raises(AssertionError, match="a spell list with no block"):
+        _section(html)
 
 
 @pytest.mark.parametrize(
@@ -168,6 +200,7 @@ def test_a_list_with_a_misprinted_first_rank_fails(header, label):
     [
         f"<b>Arcane Prepared Spells</b> DC 30; <b>3rd</b><br/>{FEAR}",
         f"<b>Arcane Prepared Spells</b> DC 30; <b>3rd</b>; <b>2nd</b> {FEAR}",
+        "<b>Rituals</b> DC 30; as young dragon",
     ],
 )
 def test_a_rank_with_no_spell_fails(html):

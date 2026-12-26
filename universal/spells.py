@@ -46,7 +46,7 @@ _RANK_LABEL = re.compile(rf"\(?{_RANK}|(?:Cantrips|Constant|At Will)\b")
 _LIST_START = re.compile(
     rf"[\s,;:—–-]*(?:DC (?:\d|varies)|\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)"
 )
-_LIST_HEADING = re.compile(r"\b(?:Spells|Rituals|Formulas|Hexes|Hex Cantrips)(?: DC)?$")
+_LIST_HEADING = re.compile(r"\b(?:Spells|Rituals|Formulas|Hexes|Hex Cantrips)$")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
 # A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
@@ -95,16 +95,12 @@ def take_spell_blocks(bs, no_ritual=False):
             name, html.removesuffix(";"), no_ritual=no_ritual and name == "Rituals"
         )
         _check_block_is_complete(f"{heading} {html}", block)
-        rest = _text_after([heading, *line][-1])
+        rest = plain_text("".join(str(n) for n in [heading, *line][-1].next_siblings))
         assert not _LIST_START.match(rest), f"{name}: the list goes on: {rest[:80]!r}"
         blocks.append(block)
         for node in [heading, *line]:
             node.extract()
     return blocks
-
-
-def _text_after(node):
-    return plain_text("".join(str(n) for n in node.next_siblings))
 
 
 def _is_rank_label(node):
@@ -156,8 +152,9 @@ def _check_block_is_complete(html, block):
     lost = sorted(printed - kept)
     assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
     assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
-    empty = [x for x in block.get("spell_list", []) if not x["spells"]]
-    assert not empty, f"{block['name']}: a rank with no spell: {html}"
+    if "spell_list" in block:
+        ranks = block["spell_list"]
+        assert ranks and all(x["spells"] for x in ranks), f"{block['name']}: no spell: {html}"
 
 
 def check_lists_left_text(sections, stays=(), above=()):
@@ -173,8 +170,8 @@ def check_lists_left_text(sections, stays=(), above=()):
         bolds = {get_text(b).strip().removesuffix(" DC") for b in soup.find_all("b")}
         texts = [*above, bolds]
         if section.get("name") not in stays:
-            for b in soup.find_all("b"):
-                _check_starts_no_list(section, b)
+            for label in soup.find_all(["b", "strong"]):
+                _check_starts_no_list(section, label)
             for block in section.get("spells", []):
                 still = any(block["name"] in t for t in texts)
                 assert not still, f"{section.get('name')}: {block['name']} is still in the text"
@@ -182,7 +179,10 @@ def check_lists_left_text(sections, stays=(), above=()):
 
 
 def _check_starts_no_list(section, heading):
-    name, after = get_text(heading).strip(), _text_after(heading)
+    name = get_text(heading).strip().rstrip(" :")
+    after = "".join(s for s in heading.find_all_next(string=True) if heading not in s.parents)
+    if name.endswith(" DC"):
+        name, after = name[:-3], f"DC {after.strip()}"
     unread = _LIST_HEADING.search(name) and _LIST_START.match(after)
     assert not unread, f"{section.get('name')}: a spell list with no block: {name} {after[:80]!r}"
 
