@@ -175,6 +175,18 @@ class TestStrikeTraits:
                 " Damage 4d10+18 force damage"
             )
 
+    def test_a_second_parenthetical_after_the_traits_fails(self):
+        with pytest.raises(AssertionError, match="Strike traits not parsed"):
+            _attack(f"claw +3 ({_trait('agile', 170)}) (fire), Damage 1d6 slashing")
+
+    def test_a_note_after_parsed_traits_is_returned(self):
+        section = {
+            "name": "Melee",
+            "text": f"claw +3 ({_trait('agile', 170)}) (fire), Damage 1d6 slashing",
+        }
+        assert parse_attack_action(section, "melee", note_ok=True) == "(fire)"
+        assert [t["name"] for t in section["attack"]["traits"]] == ["agile"]
+
     @pytest.mark.parametrize(
         "paren",
         [_trait("agile", 170), "fire", "can target any creature"],

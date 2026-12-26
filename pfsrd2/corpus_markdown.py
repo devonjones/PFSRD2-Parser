@@ -407,7 +407,7 @@ _SPELL_FORMS = [
 _PRINTED_LINE_STARTS = [
     (
         "strike-plain-label",
-        r"^(Melee|Ranged) (?=\[(?:one-action|two-actions|three-actions|reaction|free-action)\] )",
+        r"^(Melee|Ranged) (?=\[(?:" + "|".join(_ACTIONS) + r")\] )",
         r"**\1** ",
     ),
 ]
