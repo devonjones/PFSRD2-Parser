@@ -67,6 +67,8 @@ def _outputs(args):
     _writable(args.report, False)
     for path in (args.book_reports, args.out):
         _writable(path, True)
+    if os.path.realpath(args.report) == os.path.realpath(args.book_reports):
+        raise BadInput(f"{args.report}: also --book-reports")
     out = os.path.realpath(args.out)
     for path in (args.report, args.book_reports):  # neither may be published
         if os.path.commonpath([out, os.path.realpath(path)]) == out:

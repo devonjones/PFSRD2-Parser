@@ -908,6 +908,7 @@ def test_the_checked_in_ledger_loads():
         ([dict(_entry(), id=5)], "is not a name"),
         ([{k: v for k, v in _entry().items() if k != "corpus"}], "missing \\['corpus'\\]"),
         ([{k: v for k, v in _entry().items() if k != "book"}], "missing \\['book'\\]"),
+        ([_entry(book="..")], "book, game-id or path is not a name"),
     ],
 )
 def test_rulings_from_refuses_a_malformed_ruling(entries, why):
@@ -2291,6 +2292,8 @@ def test_a_report_path_that_is_a_directory_exits_2(bin_layers, tmp_path, monkeyp
         ("--book-reports", "", "empty"),
         ("--book-reports", "dangling", "not writable"),
         ("--book-reports", "dangling/b", "not writable"),
+        ("--book-reports", "afile/x/y", "not writable"),
+        ("--report", "books", "also --book-reports"),
         ("--report", "out", "inside OUT_DIR"),
         ("--book-reports", "out/books", "inside OUT_DIR"),
     ],
@@ -2301,6 +2304,7 @@ def test_an_output_path_is_checked_as_given(
     before, after = bin_layers
     monkeypatch.chdir(tmp_path)
     (tmp_path / "dangling").symlink_to(tmp_path / "gone")
+    (tmp_path / "afile").write_text("")
     after[after.index(flag) + 1] = value
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
     assert says in capsys.readouterr().out and not (tmp_path / "out").exists()
@@ -2313,6 +2317,17 @@ def test_a_report_linked_into_out_dir_exits_2(bin_layers, tmp_path, monkeypatch,
     after[after.index("--report") + 1] = str(tmp_path / "link/r.json")
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
     assert "inside OUT_DIR" in capsys.readouterr().out and not os.listdir(tmp_path / "out")
+
+
+def test_a_report_in_out_dir_reached_through_a_link_exits_2(
+    bin_layers, tmp_path, monkeypatch, capsys
+):
+    before, after = bin_layers
+    (tmp_path / "real/out").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    after[after.index("--report") + 1] = str(tmp_path / "real/out/r.json")
+    assert _bin(monkeypatch, *before, tmp_path / "link/out", *after) == 2
+    assert "inside OUT_DIR" in capsys.readouterr().out and not os.listdir(tmp_path / "real/out")
 
 
 def test_relative_output_paths_with_missing_parents_pass(bin_layers, tmp_path, monkeypatch):

@@ -434,7 +434,7 @@ _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})
 def rulings_from(ledger):
     """{(game-id, path): ruling} for the ledger entries in the ruling shape;
     the others are evidence (section 2, rule 1). An entry with only some of
-    the ruling keys, a ruling without id, aon or corpus, or a ruling id used
+    the ruling keys, a ruling without id, book, aon or corpus, or a ruling id used
     twice, raises."""
     out, ids = {}, set()
     for entry in ledger["entries"]:
