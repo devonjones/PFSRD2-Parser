@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
-from universal.universal import extract_link, extract_modifiers
+from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
 from universal.utils import get_text, split_maintain_parens
 
 # Class → tradition mapping for auto-inserting tradition from class name
@@ -30,9 +30,8 @@ _CLASS_TRADITIONS = {
 
 _VALID_TRADITIONS = {"Occult", "Arcane", "Divine", "Primal", "Unique"}
 
-# A book title and page as one item of a spell's parens: "Player Core 2 255".
-# The lower-case second letter leaves "DC 25" alone.
-_PAGE_CITE = re.compile(r"(?:^|[;,])\s*[A-Z][a-z][\w’'&#: -]* \d+\s*(?=[;,]|$)")
+# One item of a spell's parens that ends in a number: "Player Core 2 255", "DC 25"
+_NUMBERED_ITEM = re.compile(r"(?:^|[;,])([^;,]*) \d+\s*(?=[;,]|$)")
 
 
 def is_spell_name(name):
@@ -185,21 +184,29 @@ def parse_spell_block(name, text, action_type=None, traits=None):
         if ref_note:
             section.setdefault("notes", []).append(ref_note)
         if p_stripped.strip():
-            spell_list = _parse_spell_list(section, p_stripped)
-            # "Constant (5th) tongues; (2nd) water breathing": a rank in parens
-            # with no label of its own is constant like the one before it. Not
-            # so after Cantrips, where no stat block prints a second rank.
-            if (
-                spell_lists
-                and spell_lists[-1].get("constant")
-                and not spell_list.get("cantrips")
-                and spell_list.get("level_text", "").startswith("(")
-            ):
-                spell_list["constant"] = True
-            spell_lists.append(spell_list)
+            spell_lists.append(_parse_spell_list(section, p_stripped))
+            _carry_constant(spell_lists)
     section["spell_list"] = spell_lists
 
     return section
+
+
+def _carry_constant(spell_lists):
+    """Mark the last list constant if it continues the Constant list before it.
+
+    "Constant (5th) tongues; (2nd) water breathing": a rank in parens with no
+    label of its own is constant too. Cantrips do not carry: no stat block
+    prints a second rank after them.
+    """
+    if len(spell_lists) < 2:
+        return
+    previous, last = spell_lists[-2:]
+    if (
+        previous.get("constant")
+        and not last.get("cantrips")
+        and last.get("level_text", "").startswith("(")
+    ):
+        last["constant"] = True
 
 
 def _strip_reference_prefix(part):
@@ -347,6 +354,20 @@ def _parse_spell_list(section, part):
         raise e
 
 
+def _drop_page_cites(note):
+    """A spell's note without the spell's page in another book.
+
+    "at will; Player Core 372" -> "at will". Only a registered book's title
+    counts, so "DC 25" and "Heightened 5" stay.
+    """
+
+    def drop(m):
+        return "" if find_source_name_for_label(m[1]) else m[0]
+
+    kept = _NUMBERED_ITEM.sub(drop, note)
+    return note if kept == note else kept.strip(";, ")
+
+
 def _parse_spell(html):
     """Parse a single spell entry from HTML."""
     spell = {"type": "stat_block_section", "subtype": "spell"}
@@ -364,10 +385,8 @@ def _parse_spell(html):
         assert len(parts) == 2, f"Failed to parse spell: {html}"
         name = parts[0]
         count_text = parts[1].replace(")", "")
-        # the spell's page in another book is not a use count
-        without_cite = _PAGE_CITE.sub("", count_text)
-        if without_cite != count_text:
-            count_text = without_cite.strip(";, ")
+        assert count_text.strip(), f"Empty parens after a spell: {html}"
+        count_text = _drop_page_cites(count_text)
     spell["name"] = name
     if count_text:
         spell["count_text"] = count_text

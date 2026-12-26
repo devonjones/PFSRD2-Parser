@@ -71,6 +71,7 @@ def _counts(note):
         "Pathfinder Secrets of Magic 138",  # Ivarsa (NPCs 1832)
         "Guns & Gears 40",
         "Bestiary 12",
+        "Pathfinder Adventure Path #153 67",  # Xulgath Deepmouth (PZO90155)
     ],
 )
 def test_a_page_cite_alone_leaves_one_plain_spell(note):
@@ -104,9 +105,18 @@ def test_a_note_beside_a_page_cite_stays(note, expected):
         ("Large only", None),
         ("see Reshape Reality", None),
         ("DC 25", None),
+        ("Spell DC 30", None),
+        ("Heightened 5", None),
+        ("Unregistered Book 40", None),
+        ("at will;", None),
         ("see page 40", None),
-        ("Large 2 times", None),
+        ("Bestiary 2 creatures only", None),
     ],
 )
 def test_other_notes_are_unchanged(note, count):
     assert _counts(note) == (note, count)
+
+
+def test_empty_parens_after_a_spell_fail():
+    with pytest.raises(AssertionError, match="Empty parens"):
+        _parse_spell("<i>web</i> ()")
