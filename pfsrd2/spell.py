@@ -1,5 +1,6 @@
 import os
 import re
+from itertools import groupby
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -8,6 +9,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
+from universal.ability import is_ability_label
 from universal.casting import (
     extract_heightened,
     normalize_title_case,
@@ -21,6 +23,7 @@ from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
     build_object,
+    degree_bolds,
     edition_pass,
     entity_pass,
     extract_field_links,
@@ -30,9 +33,11 @@ from universal.universal import (
     extract_sources_from_bs,
     game_id_pass,
     handle_alternate_link,
+    has_text,
     is_action,
     parse_universal,
     remove_empty_sections_pass,
+    repeats_a_degree,
     restructure_pass,
     source_pass,
 )
@@ -40,6 +45,7 @@ from universal.utils import (
     content_filter,
     dos_filter,
     get_text,
+    nodes_after,
     pfs_icon_filter,
     pfs_pass,
     remove_empty_fields,
@@ -283,6 +289,35 @@ _SPELL_STAT_LABELS = {
     "Cost",
 }
 
+_NOT_AN_OPTION = _SPELL_STAT_LABELS | {"Special"}
+
+
+def _has_named_options(bs):
+    """True when the spell offers options, each a bold name with its own degrees
+    (Mad Monkeys; Tempest of Shades' Arrive and Depart). All of them then stay in
+    the text. A repeat with no name before each set, a label ("Special") in a
+    name's place or an empty degree fails in extract_result_blocks."""
+    if not repeats_a_degree(bs):
+        return False
+    degrees = {id(b) for b in degree_bolds(bs)}
+    if not all(has_text(nodes_after(b)) for b in degree_bolds(bs)):
+        return False
+    name = None
+    # a bold in a table is a column's heading, as in degree_bolds
+    bolds = [b for b in bs.find_all("b") if not b.find_parent("table")]
+    for is_degree, run in groupby(bolds, key=lambda b: id(b) in degrees):
+        labels = [get_text(b).strip() for b in run]
+        if not is_degree:
+            name = labels[-1]
+        elif (
+            name is None
+            or name in _NOT_AN_OPTION
+            or is_ability_label(name)
+            or len(labels) != len(set(labels))
+        ):
+            return False
+    return True
+
 
 def spell_struct_pass(struct):
     """Extract structured fields from the spell stat block text."""
@@ -318,7 +353,8 @@ def spell_struct_pass(struct):
         extract_heightened(spell, post_hr_text)
 
     # Extract result blocks from remaining body
-    extract_result_blocks(spell, bs)
+    if not _has_named_options(bs):
+        extract_result_blocks(spell, bs)
 
     # Extract deity form entries from <ul><li><b><a href="Deities...">
     _extract_deity_forms(spell, bs)

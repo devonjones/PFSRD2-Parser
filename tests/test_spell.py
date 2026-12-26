@@ -21,7 +21,7 @@ from universal.casting import (
     parse_heightened_label,
     split_on_hr,
 )
-from universal.universal import extract_result_blocks, handle_alternate_link
+from universal.universal import DEGREE_FIELDS, extract_result_blocks, handle_alternate_link
 from universal.utils import is_empty, remove_empty_fields
 
 # --- _clean_spell_name ---
@@ -426,6 +426,68 @@ class TestSpellSources:
         spell_struct_pass(struct)
         assert spell["text"] == "The creature falls."
         assert [s["name"] for s in struct["sections"]] == ["X", "Legacy Content"]
+
+    @staticmethod
+    def _body(body):
+        html = f'<b>Source</b> <a href="Sources.aspx?ID=146"><i>X pg. 2</i></a><hr/>{body}'
+        spell = {"type": "stat_block_section", "subtype": "spell", "name": "X", "text": html}
+        spell_struct_pass({"name": "X", "sections": [spell]})
+        return spell
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            # Tempest of Shades: paragraphs
+            "Dead rise.<br/><br/><b>Arrive</b> <i>Vortex</i> Save.<br/><br/><b>Success</b> A.<br/>"
+            "<b>Failure</b> B.<br/><br/><b>Depart</b> <i>Howl</i> Save.<br/><br/>"
+            "<b>Success</b> C.<br/><b>Failure</b> D.",
+            # Mad Monkeys: a list
+            "Pick.<ul><li><b>Theft</b> They steal.</li><li><b>Din</b> Save.<br/><b>Success</b> A."
+            "<br/><b>Failure</b> B.</li><li><b>Leaps</b> Save.<br/><b>Success</b> C.<br/>"
+            "<b>Failure</b> D.</li></ul>",
+            # Pyrotechnics: a list, one set a degree short
+            "Pick.<ul><li><b>Fireworks</b> Save.<br/><b>Critical Success</b> A.<br/>"
+            "<b>Success</b> B.</li><li><b>Smoke</b> Save.<br/><b>Success</b> C.</li></ul>",
+        ],
+    )
+    def test_named_options_keep_their_degrees_in_the_text(self, body):
+        spell = self._body(body)
+        assert spell["text"] == body
+        assert not spell.keys() & {*DEGREE_FIELDS, "degree_effects"}
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "Save.<br/><b>Success</b> A.<br/><b>Success</b> B.",
+            "Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Save.<br/><b>Success</b> B.",
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Save.<br/><b>Success</b> B."
+            "<br/><b>Success</b> C.",
+            # a label is not an option's name
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Special</b> Y.<br/><b>Success</b> B.",
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Amp</b> Y.<br/><b>Success</b> B.",
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Stage 1</b> Y.<br/><b>Success</b> B.",
+            # nor is a table's heading
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><table><tr><td><b>Result</b></td></tr>"
+            "</table><b>Success</b> B.",
+            # nor is the bold above the label nearest the degrees
+            "<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Leaps</b> Y.<br/><b>Special</b> Z.<br/>"
+            "<b>Success</b> B.",
+        ],
+    )
+    def test_a_repeated_degree_without_a_name_before_each_set_fails(self, body):
+        with pytest.raises(AssertionError, match="'Success' is printed twice"):
+            self._body(body)
+
+    def test_an_option_with_an_empty_degree_fails(self):
+        body = (
+            "<b>Din</b> Save.<br/><b>Failure</b><br/><br/><b>Leaps</b> Save.<br/><b>Failure</b> B."
+        )
+        with pytest.raises(AssertionError, match="'Failure' "):
+            self._body(body)
+
+    def test_one_option_with_degrees_is_the_spells(self):
+        spell = self._body("<b>Din</b> Save.<br/><b>Success</b> A.<br/><b>Failure</b> B.")
+        assert (spell["success"], spell["failure"]) == ("A.", "B.")
 
     def test_a_spell_with_no_source_fails(self):
         spell = {"type": "stat_block_section", "subtype": "spell", "name": "X"}
