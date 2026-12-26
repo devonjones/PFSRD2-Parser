@@ -913,6 +913,28 @@ def test_a_pfs_note_joins_the_icon(parse_troll, status):
     assert (pfs["availability"], pfs["note"]) == (status or "Not listed", "Ask first.")
 
 
+@pytest.mark.parametrize(
+    "first",
+    ["Arcane Wizard Spells Prepared", "Primal Spells Known", "Divine Innate Spells", "Rituals"],
+)
+def test_each_spell_entry_after_a_br_is_its_own(first):
+    # Aliriel (Monsters 1962) has a school entry and rituals after "Spells Prepared"
+    text = (
+        "DC 36; <b>1st</b> <i>grease</i><br/>"
+        "<b>Wizard School Spells</b> DC 36, 3 Focus Points; <b>8th</b> <i>dread aura</i><br/>"
+        "<b>Rituals</b> DC 33; <b>6th</b> <i>geas</i>"
+    )
+    parts = get_attacks({"sections": [{"name": first, "text": text, "sections": []}]})
+    blocks = [process_offensive_action(p, None)["spells"] for p in parts]
+    assert [b["name"] for b in blocks] == [first, "Wizard School Spells", "Rituals"]
+    assert [[s["name"] for x in b["spell_list"] for s in x["spells"]] for b in blocks] == [
+        ["grease"],
+        ["dread aura"],
+        ["geas"],
+    ]
+    assert [b.get("focus_points") for b in blocks] == [None, 3, None]
+
+
 _COLD = "<i>Glacier</i> (Pravan; cold) Save.<br/><b>Success</b> A.<br/><b>Failure</b> B."
 _ACID = "<i>Volcano</i> (Usvani; acid) Save.<br/><b>Success</b> C.<br/><b>Failure</b> D."
 

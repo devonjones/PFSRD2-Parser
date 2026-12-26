@@ -2359,7 +2359,7 @@ def get_attacks(sb):
     attacks = []
     for section in sections:
         if is_attack(section):
-            if section["name"].endswith("Spells") or section["name"].endswith("Rituals"):
+            if is_spell_name(section["name"]):
                 text = section["text"]
                 bs = BeautifulSoup(text.strip(), "html.parser")
                 if bs.br:

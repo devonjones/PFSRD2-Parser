@@ -30,6 +30,11 @@ _CLASS_TRADITIONS = {
 
 _VALID_TRADITIONS = {"Occult", "Arcane", "Divine", "Primal", "Unique"}
 
+# What a spell entry's heading holds and no spell's name does: "Rituals DC 33"
+_HEADING_IN_NAME = re.compile(
+    r"(?:Spells|Rituals|Formulas|Hexes|Cantrips|Focus Points?)\b|\bDC\b|\battack \+"
+)
+
 # One item of a spell's parens that ends in a number: "Player Core 2 255", "DC 25"
 _NUMBERED_ITEM = re.compile(r"(?:^|[;,])([^;,]*) \d+\s*(?=[;,]|$)")
 
@@ -407,4 +412,5 @@ def _parse_spell(html):
         spell["count"] = 1
     # a "|" is table markup the corpus extraction made of a spell list
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
+    assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
     return spell

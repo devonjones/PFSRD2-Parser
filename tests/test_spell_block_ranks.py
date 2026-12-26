@@ -120,3 +120,24 @@ def test_other_notes_are_unchanged(note, count):
 def test_empty_parens_after_a_spell_fail():
     with pytest.raises(AssertionError, match="Empty parens"):
         _parse_spell("<i>web</i> ()")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "take its courseRituals DC 33",  # Aliriel (Monsters 1962)
+        "tanglefootSorcerer Bloodline Spells 1 Focus Point",  # Zalavexus (Monsters 3349)
+        "sigilHex Cantrips",  # Kerrdremak (NPCs 2166)
+        "3 Focus Points",
+        "DC 21",
+        "attack +21",
+    ],
+)
+def test_a_heading_run_into_a_spell_name_fails(name):
+    with pytest.raises(AssertionError, match="heading ran into"):
+        _parse_spell(f"<i>{name}</i>")
+
+
+@pytest.mark.parametrize("name", ["Spell Turning", "Ritual Obstruction", "Extend Spell"])
+def test_a_spell_named_after_a_heading_word_passes(name):
+    assert _parse_spell(f"<i>{name}</i>")["name"] == name
