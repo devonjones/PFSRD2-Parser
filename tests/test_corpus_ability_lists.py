@@ -10,7 +10,7 @@ from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
 from pfsrd2.creatures import process_offensive_action
 from universal.universal import href_filter
 
-_TRAITS = {"fire": 1, "arcane": 2, "concentrate": 3, "thrown": 4}
+_TRAITS = {"fire": 1, "arcane": 2, "concentrate": 3, "thrown": 4, "fire aura": 5}
 _SHAPE = "**Change Shape** [one-action] The beast takes a shape."
 
 
@@ -108,6 +108,19 @@ def test_a_list_items_trait_can_carry_a_value():
     assert '(<a href="Traits.aspx?ID=4">thrown 20 feet</a>) It burns.' in html
 
 
+def test_the_longest_trait_name_is_linked():
+    html = _html(_SHAPE, "- **Flame** (fire aura 10 feet) It burns.")
+    assert '(<a href="Traits.aspx?ID=5">fire aura 10 feet</a>) It burns.' in html
+
+
+def test_a_creatures_strike_gets_the_penalty_column_and_a_hazards_does_not():
+    strike = "**Melee** [one-action] jaws +9, **Damage** 1d6 fire"
+    assert (
+        'jaws +9 [<a href="Rules.aspx?ID=322">+4/-1</a>], <b>Damage</b> 1d6 fire</span>'
+    ) in _html(strike)
+    assert "jaws +9, <b>Damage</b> 1d6 fire<br>" in _html(strike, kind="TRAP HAZARD")
+
+
 def test_a_list_items_traits_follow_an_action_range():
     html = _html(_SHAPE, "- **Flame** [one-action] to [three-actions] (fire) It burns.")
     assert '(<a href="Traits.aspx?ID=1">fire</a>) It burns.' in html
@@ -118,10 +131,10 @@ def test_a_list_items_trait_can_be_printed_and_unlinked():
     assert "(<i data-unlinked>oddity</i>) It burns." in html
 
 
-@pytest.mark.parametrize("text", ["(arcane, fier)", "(goat mask, fire)"])
+@pytest.mark.parametrize("text", ["(arcane, fier)", "(goat mask, fire)", "(goat, oddity)"])
 def test_an_unknown_word_among_a_list_items_traits_fails(text):
     with pytest.raises(AssertionError, match="unknown trait"):
-        _html(_SHAPE, f"- **Flame** {text} It burns.")
+        _html(_SHAPE, f"- **Flame** {text} It burns.", unlinked={"oddity": "rule"})
 
 
 def test_a_list_is_part_of_the_abilitys_text():

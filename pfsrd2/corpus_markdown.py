@@ -119,12 +119,11 @@ def _link_skills(line, skill_names, unlinked, counts):
 
 
 def _leading_trait(words, trait_aonid):
-    """The longest leading run of words the trait table knows: (its AoN id, how
-    many words), or (None, 0)."""
+    """The AoN id of the longest leading run of words the trait table knows."""
     for n in range(len(words), 0, -1):
         if aonid := trait_aonid(" ".join(words[:n])):
-            return aonid, n
-    return None, 0
+            return aonid
+    return None
 
 
 def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
@@ -142,7 +141,7 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
             rule, words[0] = trait_names[words[0]]
             counts[rule] += 1
             item = " ".join(words)
-        aonid, _ = _leading_trait(words, trait_aonid)
+        aonid = _leading_trait(words, trait_aonid)
         if aonid:
             return f'<a href="Traits.aspx?ID={aonid}">{item}</a>'
         if item in (unlinked or {}):  # a ledger entry: printed, no PF2 trait
@@ -158,7 +157,7 @@ def _is_trait(item, trait_aonid, trait_names, unlinked):
     words = item.split()
     return bool(
         words
-        and (words[0] in trait_names or _leading_trait(words, trait_aonid)[0])
+        and (words[0] in trait_names or _leading_trait(words, trait_aonid))
         or item in (unlinked or {})
     )
 
