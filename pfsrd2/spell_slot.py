@@ -44,6 +44,9 @@ _BULLET = re.compile(
     re.I | re.M,
 )
 
+# "1s": the "s" of "Cantrips" on a number
+_BAD_RANK = re.compile(r"^\*\s*(?:\*\*)?\d+s\b", re.I | re.M)
+
 # The rank a scroll/wand variant is priced for, from its name:
 #   "Magic Wand (3rd-rank Spell)"   "3rd-rank Scroll"   "(2nd-Level Spell)"
 _VARIANT_RANK = re.compile(r"(\d+)(?:st|nd|rd|th)[- ](?:rank|level)\b", re.I)
@@ -107,6 +110,7 @@ def parse_spell_entries(text, links=None):
     """
     index = _spell_index(links)
     entries = []
+    assert not _BAD_RANK.search(text or ""), f"Not a rank: {text}"
     for rank_token, spell_text in _BULLET.findall(text or ""):
         rank = "cantrip" if rank_token.lower() == "cantrip" else int(rank_token)
         spells = []

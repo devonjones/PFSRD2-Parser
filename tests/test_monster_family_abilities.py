@@ -100,7 +100,7 @@ class TestTheCallSitesAreWired:
     def test_monster_family_passes_the_labels(self):
         from pfsrd2.monster_family import _extract_abilities_from_bs
 
-        abilities, _spells = _extract_abilities_from_bs(BeautifulSoup(BREATH, "html.parser"))
+        abilities = _extract_abilities_from_bs(BeautifulSoup(BREATH, "html.parser"))
         assert [a["name"] for a in abilities] == ["Cloud of Ashes"]
         assert abilities[0]["success"] == "The creature is unaffected."
 

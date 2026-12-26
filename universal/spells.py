@@ -8,14 +8,21 @@ Extracted from pfsrd2/creatures.py to be shared across parsers.
 """
 
 import re
+from collections import Counter
 from pprint import pprint
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
 from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
-from universal.utils import get_text, split_maintain_parens
+from universal.utils import (
+    get_text,
+    is_tag_named,
+    parens_balanced,
+    plain_text,
+    split_maintain_parens,
+)
 
 # Class → tradition mapping for auto-inserting tradition from class name.
 # No witch: her tradition is her patron's.
@@ -37,7 +44,17 @@ _HEADING_IN_NAME = re.compile(rf"{_HEADING_WORDS}|Focus Points?\b|\bDC\b|\battac
 _HEADING_IN_NOTE = re.compile(_HEADING_WORDS)
 
 _RANK = r"\d+(?:st|nd|rd|th)\b"
-_LABEL_IN_NAME = re.compile(rf"{_RANK}|\b(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
+_LABEL_IN_NAME = re.compile(rf"{_RANK}|(?:Constant|At[ -]Will)\b|^\s*(?:[—–-]|\d+$)")
+# A bold label inside a spell list: "3rd", "Cantrips (3rd)", "Constant", "(2nd)"
+_RANK_LABEL = re.compile(rf"\(?{_RANK}|(?:Cantrips|Constant|At Will)\b")
+# What a list prints right after its heading, bold or not. "1st:" (Lorthact's
+# deity spells) and "4th-rank" (prose) are no rank labels.
+_LIST_START = re.compile(
+    rf"[\s,;:—–-]*(?:DC (?:\d|varies)|\(?{_RANK}(?![:-])|(?:Cantrips?|Constant|At Will)\b)"
+)
+# A spell on the line after its list: "*fear*,<br/>*haste*"
+_SPELL_START = re.compile(r"(?:<br/?>|[\s,;])*<[aiu]\b")
+_LIST_HEADING = re.compile(r"\b(?:Spells|Rituals|Formulas|Hexes|Hex Cantrips)$")
 # "29" lost its "DC"; "4th mountain resilience" is a spell list
 _UNREAD_NOTE = re.compile(rf"^\s*(?:\d+$|{_RANK})")
 # A printed comma before a bold rank: "*vapor form*, **3rd** *aqueous orb*"
@@ -66,7 +83,118 @@ def is_spell_name(name):
     )
 
 
-def parse_spell_block(name, text, action_type=None, traits=None):
+def take_spell_blocks(bs, no_ritual=False):
+    """Parse the spell lists at the top level of bs and take them out of it.
+
+    A heading with neither a rank nor a ritual DC after it is prose about
+    spells, and stays. no_ritual: the page prints "Rituals DC 44" and no ritual.
+    """
+    blocks = []
+    for heading in bs.find_all("b", recursive=False):
+        name = get_text(heading).strip()
+        if not is_spell_name(name):
+            continue
+        line = _spell_line(heading)
+        html = "".join(str(n) for n in line).strip()
+        ranked = any(_is_rank_label(n) for n in line)
+        if not ranked and not (name.endswith("Rituals") and re.match(r"DC \d", html)):
+            continue
+        block = parse_spell_block(name, html, no_ritual=no_ritual and name == "Rituals")
+        _check_block_is_complete(f"{heading} {html}", block)
+        rest = "".join(str(n) for n in [heading, *line][-1].next_siblings)
+        goes_on = _LIST_START.match(plain_text(rest)) or _SPELL_START.match(rest)
+        assert not goes_on and not html.endswith(","), f"{name}: the list goes on: {rest[:80]!r}"
+        blocks.append(block)
+        for node in [heading, *line]:
+            node.extract()
+    return blocks
+
+
+def _is_rank_label(node):
+    return is_tag_named(node, ["b"]) and bool(_RANK_LABEL.match(get_text(node).strip()))
+
+
+_LINE_ENDERS = {"hr", "p", "div", "ul", "table", "h2", "h3"}
+
+
+def _spell_line(heading):
+    """The nodes of a spell heading's list."""
+    line = []
+    for node in heading.next_siblings:
+        if isinstance(node, Tag):
+            if node.name == "b" and is_spell_name(get_text(node).strip()):
+                break
+            if node.name == "br" and not _is_rank_label(node.find_next_sibling("b")):
+                break
+            if node.name in _LINE_ENDERS:
+                break
+        line.append(node)
+    return line
+
+
+def _check_block_is_complete(html, block):
+    """Every word, number and link of a printed list is in its block."""
+    bs = BeautifulSoup(html, "html.parser")
+    held = [block["name"], *block.get("notes", [])]
+    held.append(block.get("saving_throw", {}).get("text"))
+    if "spell_attack" in block:
+        held.append(f"attack {block['spell_attack']}")
+    if "spell_attack_text" in block:
+        held.append(f"spell attack {block['spell_attack_text']}")
+    if "focus_points" in block:
+        held.append(f"{block['focus_points']} Focus Points Point")
+    links = 0
+    for spell_list in block.get("spell_list", []):
+        held.append("Constant" if spell_list.get("constant") else None)
+        held.append("Cantrips" if spell_list.get("cantrips") else None)
+        held.append(spell_list.get("level_text"))
+        for spell in spell_list["spells"]:
+            held += [spell["name"], spell.get("count_text")]
+            links += len(spell.get("links", []))
+    printed, kept = (
+        Counter(re.findall(r"\w+", t)) for t in (get_text(bs), " ".join(filter(None, held)))
+    )
+    if any(re.match("as ", note, re.I) for note in block.get("notes", [])):
+        kept["plus"] += 1  # "as young brine dragon, plus" is held without its "plus"
+    lost = sorted(printed - kept)
+    assert not lost, f"{block['name']}: {lost} not in the block: {get_text(bs)!r}"
+    assert links == len(bs.find_all("a")), f"{block['name']}: a link is not in the block: {html}"
+    if "spell_list" in block:
+        ranks = block["spell_list"]
+        assert ranks and all(x["spells"] for x in ranks), f"{block['name']}: no spell: {html}"
+
+
+def check_lists_left_text(sections, stays=(), above=()):
+    """No spell list is left in a section's text, its own block's or a new one's.
+
+    A reader draws text and blocks both, so a block's heading left in the text of
+    its section or a parent shows twice; a heading followed by a DC or a rank, in
+    bold or not, is a list no block was built from. stays: names of sections
+    whose list is meant to be in both.
+    """
+    for section in sections:
+        soup = BeautifulSoup(section.get("text", ""), "html.parser")
+        bolds = {get_text(b).strip().removesuffix(" DC") for b in soup.find_all("b")}
+        texts = [*above, bolds]
+        if section.get("name") not in stays:
+            for label in soup.find_all(["b", "strong"]):
+                _check_starts_no_list(section, label)
+            for block in section.get("spells", []):
+                still = any(block["name"] in t for t in texts)
+                assert not still, f"{section.get('name')}: {block['name']} is still in the text"
+        check_lists_left_text(section.get("sections", []), stays, texts)
+
+
+def _check_starts_no_list(section, heading):
+    name = get_text(heading).strip().rstrip(" :")
+    after = "".join(s for s in heading.find_all_next(string=True) if heading not in s.parents)
+    if name.endswith(" DC"):
+        name, after = name[:-3], f"DC {after.strip()}"
+    unread = _LIST_HEADING.search(name) and _LIST_START.match(after)
+    assert not unread, f"{section.get('name')}: a spell list with no block: {name} {after[:80]!r}"
+
+
+def parse_spell_block(name, text, action_type=None, traits=None, no_ritual=False):
     """Parse a spell block from name + HTML text.
 
     Args:
@@ -74,10 +202,10 @@ def parse_spell_block(name, text, action_type=None, traits=None):
         text: HTML text after the name (DC, attack, spell levels)
         action_type: pre-extracted action_type object (optional)
         traits: pre-extracted traits list (optional)
+        no_ritual: the entry is a ritual DC with no ritual, as printed
 
     Returns:
-        dict with subtype="spells", containing spell_tradition, spell_type,
-        saving_throw, spell_attack, focus_points, spell_list array.
+        dict with subtype="spells"
     """
     section = {
         "type": "stat_block_section",
@@ -89,6 +217,18 @@ def parse_spell_block(name, text, action_type=None, traits=None):
     if traits:
         section["traits"] = traits
 
+    text = _read_name(section, text)
+    parts = _merge_unranked(_read_header(section, text))
+    assert bool(parts) != no_ritual, section
+    if parts:
+        section["spell_list"] = _parse_spell_lists(section, parts)
+    _check_notes(section)
+    return section
+
+
+def _read_name(section, text):
+    """Set the tradition, type and bloodline; return the text after the name."""
+    name = section["name"]
     # Some family HTML bolds the "DC" with the name: "<b>Spells DC</b> 29"
     if name.endswith(" DC"):
         name = name[:-3]
@@ -111,7 +251,11 @@ def parse_spell_block(name, text, action_type=None, traits=None):
         name_parts.pop(0)
     section["spell_type"] = " ".join(name_parts)
     _handle_bloodline(section)
+    return text
 
+
+def _read_header(section, text):
+    """Set DC, attack and focus points; return the parts after the header."""
     # Parse header metadata (DC, attack, focus points) from first semicolon part.
     # Some headers use ";" between DC and attack: "DC 24; attack +16; <b>4th</b>"
     # so also consume subsequent parts that look like header metadata.
@@ -132,55 +276,65 @@ def parse_spell_block(name, text, action_type=None, traits=None):
     remains = []
     for tt in tt_parts:
         tt = tt.strip()
-        if tt == "":
-            continue
-        if tt.startswith("DC"):
-            section["saving_throw"] = universal_handle_save_dc(tt)
-        elif tt.startswith("attack") or tt.startswith("spell attack"):
-            # Strip parenthesized modifiers: "attack +16 (+10 bosun)"
-            att_text, att_mods = extract_modifiers(tt)
-            att_chunks = att_text.split(" ")
-            att_val = att_chunks.pop()
-            if att_val == "varies":
-                section["spell_attack_text"] = "varies"
-            else:
-                section["spell_attack"] = int(att_val)
-            if att_mods:
-                section.setdefault("notes", []).append("spell attack " + tt[tt.index("(") :])
-        elif tt.endswith("Focus Points"):
-            section["focus_points"] = int(tt.replace(" Focus Points", "").strip())
-        elif tt.endswith("Focus Point"):
-            section["focus_points"] = int(tt.replace(" Focus Point", "").strip())
-        else:
+        if tt and not _read_header_item(section, tt):
             remains.append(tt)
 
-    if len(remains) > 0 and remains != tt_parts:
-
-        def _fix_parens(r):
-            if r.startswith("("):
-                r = r[1:]
-            if r.endswith(")") and r.find("(") == -1:
-                r = r[:-1]
-            return r
-
-        remains = [_fix_parens(r) for r in remains]
-        # Strip any HTML tags from notes
-        clean_notes = []
-        for note in remains:
-            if "<" in note:
-                note_bs = BeautifulSoup(note, "html.parser")
-                note = get_text(note_bs).strip()
-            clean_notes.append(note)
-        section.setdefault("notes", []).extend(clean_notes)
-        addons = ["DC", "attack", "Focus"]
-        for addon in addons:
-            for note in clean_notes:
-                assert addon not in note, f"{addon} should not be in spell notes: {note}"
-                assert addon.lower() not in note, f"{addon} should not be in spell notes: {note}"
-        remains = []
-    if len(remains) > 0:
+    if remains and remains != tt_parts:
+        _add_header_notes(section, remains)
+    elif remains:
         parts.insert(0, ", ".join(remains))
+    return parts
 
+
+def _read_header_item(section, tt):
+    """Set the DC, attack or focus points that tt prints; False if it prints none."""
+    if tt.startswith("DC"):
+        section["saving_throw"] = universal_handle_save_dc(tt)
+    elif tt.startswith("attack") or tt.startswith("spell attack"):
+        # Strip parenthesized modifiers: "attack +16 (+10 bosun)"
+        att_text, att_mods = extract_modifiers(tt)
+        att_val = att_text.split(" ").pop()
+        if att_val == "varies":
+            section["spell_attack_text"] = "varies"
+        else:
+            section["spell_attack"] = int(att_val)
+        if att_mods:
+            section.setdefault("notes", []).append("spell attack " + tt[tt.index("(") :])
+    elif tt.endswith("Focus Points"):
+        section["focus_points"] = int(tt.replace(" Focus Points", "").strip())
+    elif tt.endswith("Focus Point"):
+        section["focus_points"] = int(tt.replace(" Focus Point", "").strip())
+    else:
+        return False
+    return True
+
+
+def _add_header_notes(section, remains):
+    """Keep what a header prints besides its numbers as the block's notes."""
+
+    def _fix_parens(r):
+        if r.startswith("("):
+            r = r[1:]
+        if r.endswith(")") and r.find("(") == -1:
+            r = r[:-1]
+        return r
+
+    remains = [_fix_parens(r) for r in remains]
+    # Strip any HTML tags from notes
+    clean_notes = []
+    for note in remains:
+        if "<" in note:
+            note = plain_text(note)
+        clean_notes.append(note)
+    section.setdefault("notes", []).extend(clean_notes)
+    addons = ["DC", "attack", "Focus"]
+    for addon in addons:
+        for note in clean_notes:
+            assert addon not in note, f"{addon} should not be in spell notes: {note}"
+            assert addon.lower() not in note, f"{addon} should not be in spell notes: {note}"
+
+
+def _merge_unranked(parts):
     # Merge parts that have no <b> tag into the previous part.
     # This handles Rituals where "DC 29" and spell names are separated by ";".
     merged_parts = []
@@ -193,23 +347,22 @@ def parse_spell_block(name, text, action_type=None, traits=None):
             merged_parts[-1] += "; " + p_stripped
         else:
             merged_parts.append(p_stripped)
+    return merged_parts
 
+
+def _parse_spell_lists(section, parts):
     # Parse each remaining part as a spell list.
     # Some parts start with "as young X, plus" referencing another subtype —
     # strip that prefix and store it as notes.
     spell_lists = []
-    assert len(merged_parts) > 0, section
-    for p in merged_parts:
+    for p in parts:
         p_stripped, ref_note = _strip_reference_prefix(p)
         if ref_note:
             section.setdefault("notes", []).append(ref_note)
         if p_stripped.strip():
             spell_lists.append(_parse_spell_list(section, p_stripped))
             _carry_constant(spell_lists)
-    section["spell_list"] = spell_lists
-    _check_notes(section)
-
-    return section
+    return spell_lists
 
 
 def _check_notes(section):
@@ -313,7 +466,7 @@ def _parse_spell_list(section, part):
                 bs = BeautifulSoup(bs_str, "html.parser")
             else:
                 raise AssertionError(
-                    f"No <b> tag in spell list part for" f" {section['name']}: {part[:200]}"
+                    f"No <b> tag in spell list part for {section['name']}: {part[:200]}"
                 )
         else:
             level_text = get_text(bs.b.extract()).strip()
@@ -338,9 +491,9 @@ def _parse_spell_list(section, part):
                         # Level outside <b>: "<b>Cantrips</b> (4th) ..."
                         remaining = get_text(bs).strip()
                         m_cantrip = re.match(r"^\((\d+)[snrt][tdh](?:,[^)]+)?\)", remaining)
-                        assert m_cantrip, (
-                            f"Cantrips level not found in remaining" f" text: {remaining[:100]}"
-                        )
+                        assert (
+                            m_cantrip
+                        ), f"Cantrips level not found in remaining text: {remaining[:100]}"
                         level_text = m_cantrip.group(0)
                         # Remove the level text from bs
                         bs_str = str(bs)
@@ -435,6 +588,8 @@ def _parse_spell(html):
     assert spell["name"].strip() and "|" not in text, f"Not a spell name: {html}"
     assert not _HEADING_IN_NAME.search(name), f"A heading ran into a spell's name: {name!r}"
     assert not _LABEL_IN_NAME.search(name), f"A list label ran into a spell's name: {name!r}"
+    assert ")" not in name and parens_balanced(text), f"Stray paren: {html}"
+    assert not re.search(r"\.\s+\S", name), f"Prose ran into a spell's name: {name!r}"
     note = spell.get("count_text", "")
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
     assert not rest.strip(), f"Text after a spell's parens: {html}"
