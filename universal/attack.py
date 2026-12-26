@@ -216,7 +216,11 @@ def parse_attack_action(parent_section, attack_type, note_ok=False):
             "bonuses": attacks,
         }
 
-    damage = attack_data.pop().split(" ")
+    damage = attack_data.pop()
+    # a stray comma ("+35, (agile), Damage") lands the traits here; the first
+    # token is dropped as the label, so it must be one
+    assert re.match(r"(?:<b>\s*)?(?:Damage|Effect)\b", damage), f"Failed to parse: {text}"
+    damage = damage.split(" ")
     _ = damage.pop(0)
     section["damage"] = parse_attack_damage(" ".join(damage).strip())
 

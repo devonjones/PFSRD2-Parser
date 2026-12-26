@@ -175,6 +175,22 @@ class TestStrikeTraits:
                 " Damage 4d10+18 force damage"
             )
 
+    @pytest.mark.parametrize(
+        "paren",
+        [_trait("agile", 170), "fire", "can target any creature"],
+        ids=["linked", "unlinked", "note"],
+    )
+    def test_a_stray_comma_before_the_traits_fails(self, paren):
+        with pytest.raises(AssertionError, match="Failed to parse"):
+            parse_attack_action(
+                {
+                    "name": "Ranged",
+                    "text": f"force bolt +35, ({paren}), <b>Damage</b> 4d10+18 force",
+                },
+                "ranged",
+                note_ok=True,
+            )
+
     def test_an_or_between_two_traits_fails(self):
         with pytest.raises(AssertionError, match="Strike traits not parsed"):
             _attack(
