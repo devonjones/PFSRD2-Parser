@@ -350,8 +350,8 @@ def _count_on_first_spell(m):
 
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
-    # An entry of its own (Kerrdremak, PZO9562) takes its class, as AoN's does. With
-    # a rank, inside "Witch Hexes", it is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
+    # An entry of its own (Kerrdremak, PZO9562) takes its class. With a rank,
+    # inside "Witch Hexes", it is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
     # "**Hex Cantrip** **(7th)**" (PZO90167)
     ("hex-cantrips-entry", r"^\*\*Hex Cantrips\*\*", "**Witch Hex Cantrips**"),
     (

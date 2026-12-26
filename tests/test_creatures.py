@@ -930,17 +930,24 @@ def test_each_spell_entry_after_a_br_is_its_own(first):
     text = (
         "DC 36; <b>1st</b> <i>grease</i><br/>"
         "<b>Wizard School Spells</b> DC 36, 3 Focus Points; <b>8th</b> <i>dread aura</i><br/>"
-        "<b>Rituals</b> DC 33; <b>6th</b> <i>geas</i>"
+        "<b>Rituals</b> DC 33; <b>6th</b> <i>geas</i><br/>"
+        "<b>Witch Hex Cantrips</b> DC 17; <b>1st</b> <i>stoke the heart</i>"
     )
     parts = get_attacks({"sections": [{"name": first, "text": text, "sections": []}]})
     blocks = [process_offensive_action(p, None)["spells"] for p in parts]
-    assert [b["name"] for b in blocks] == [first, "Wizard School Spells", "Rituals"]
+    assert [b["name"] for b in blocks] == [
+        first,
+        "Wizard School Spells",
+        "Rituals",
+        "Witch Hex Cantrips",
+    ]
     assert [[s["name"] for x in b["spell_list"] for s in x["spells"]] for b in blocks] == [
         ["grease"],
         ["dread aura"],
         ["geas"],
+        ["stoke the heart"],
     ]
-    assert [b.get("focus_points") for b in blocks] == [None, 3, None]
+    assert [b.get("focus_points") for b in blocks] == [None, 3, None, None]
 
 
 def test_a_spell_entry_after_a_br_has_no_subsections_of_the_first():
