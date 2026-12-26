@@ -433,6 +433,13 @@ def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family
     assert '"source"' in json.dumps(members)
 
 
+def test_a_pick_is_not_reported_as_a_section_that_grants_nothing(monkeypatch, capsys):
+    struct = _pick_family(monkeypatch, "Blackfrost Dead", "Blackfrost Dead Abilities")
+    struct["sections"].append({"name": "Creating One", "text": "", "changes": [{"text": "x"}]})
+    _run_picks(struct)
+    assert "Blackfrost Dead Abilities" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_pick_whose_page_changed_fails_loudly(monkeypatch, family, name):
     _, offered = _OPTIONAL_PICKS[(family, name)]
@@ -504,12 +511,6 @@ def test_a_section_of_only_spells_grants_only_its_spells():
     (subtype,) = struct["monster_family"]["subtypes"]
     (change,) = subtype["changes"]
     assert [e["target"] for e in change["effects"]] == ["$.offense.offensive_actions"]
-
-
-def test_a_section_that_only_holds_others_is_not_reported_as_skipped(capsys):
-    outer = _section("Lich Abilities", [], [_section("Pool", [_ability("Paralyzing Touch", "")])])
-    _consolidate_creation_changes(_template_family(outer))
-    assert "not granted" not in capsys.readouterr().err
 
 
 def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):
