@@ -2689,7 +2689,9 @@ def test_the_bin_script_names_every_failed_book_in_order(bin_layers, tmp_path, m
     assert sorted(set(failed)) == ["PZO10001", "PZO10002"] and failed == sorted(failed)
 
 
-def test_a_name_the_report_can_t_encode_is_a_failed_write(bin_layers, tmp_path, monkeypatch, capsys):
+def test_a_name_the_report_can_t_encode_is_a_failed_write(
+    bin_layers, tmp_path, monkeypatch, capsys
+):
     before, after = bin_layers
     _edit(before[1], "monsters/one/minion.json", lambda r: r.update(name="Odd\ud800"))  # a row
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 3
