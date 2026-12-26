@@ -462,9 +462,9 @@ def _parse_spell_list(section, part):
                         # Level outside <b>: "<b>Cantrips</b> (4th) ..."
                         remaining = get_text(bs).strip()
                         m_cantrip = re.match(r"^\((\d+)[snrt][tdh](?:,[^)]+)?\)", remaining)
-                        assert m_cantrip, (
-                            f"Cantrips level not found in remaining text: {remaining[:100]}"
-                        )
+                        assert (
+                            m_cantrip
+                        ), f"Cantrips level not found in remaining text: {remaining[:100]}"
                         level_text = m_cantrip.group(0)
                         # Remove the level text from bs
                         bs_str = str(bs)
