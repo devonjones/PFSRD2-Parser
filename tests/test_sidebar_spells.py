@@ -56,6 +56,35 @@ def test_an_ability_before_the_list_is_not_its_owner():
     assert section["text"] == before + after
 
 
+def test_abilities_around_a_list_keep_their_order_and_the_gap():
+    # The Hemoprophet (Monsters 1735)
+    before = (
+        "A witch.<br/><br/><b>Slurp</b> <b>Trigger</b> A creature bleeds; "
+        "<b>Effect</b> She gains Blood Points equal to the damage dealt.<br/><br/> "
+    )
+    after = "<br/><br/> <b>Prophecy in Red</b> She can't Cast a Spell without blood."
+    section = _sidebar(before + DIVINE + after)
+    assert section["text"] == before + after
+    assert [b["name"] for b in section["spells"]] == ["Divine Prepared Spells"]
+    assert section["sections"] == []
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "<b>Slurp</b>: She drinks.<br/><br/>",
+        "<b>Slurp</b>: She drinks.<hr/>",
+        "<b>Slurp</b>: She drinks. <b>Effect</b> More.<br/>",
+        "<b>Slurp</b> She drinks: a lot.<br/>",
+        "<b>Slurp</b><br/>She drinks.<br/>",
+    ],
+)
+def test_a_label_with_no_list_in_its_paragraph_is_not_an_owner(label):
+    section = _sidebar(f"x<br/>{label}{DIVINE}")
+    assert section["sections"] == []
+    assert section["spells"] and "<b>Slurp</b>" in section["text"]
+
+
 def test_owners_come_before_the_subsections_already_there():
     inner = {"type": "section", "name": "Inner", "text": "Prose.", "sections": []}
     section = _sidebar(f"x<br/><b>Young</b><br/>{ARCANE}", [inner])

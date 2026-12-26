@@ -119,8 +119,8 @@ def split_owned_lists(bs):
     """Split a sidebar's lists by the owner printed over each: [(name, soup)].
 
     An owner is a bold label with nothing but breaks before its list ("Young
-    Black Dragon"), or one ending in ":" with its own prose first ("Divine:
-    Divine living runes ..."). bs keeps what comes before the first owner.
+    Black Dragon"), or one followed by ":" and prose in the list's own paragraph
+    ("Divine: Divine living runes ..."). bs keeps what comes before the first owner.
     """
     owners = [b for b in bs.find_all("b", recursive=False) if _owns_a_list(b)]
     owned = []
@@ -136,17 +136,27 @@ def split_owned_lists(bs):
 
 
 def _owns_a_list(label):
+    """A list follows the label: at once, or after ":" and prose in its paragraph."""
     if _is_rank_label(label) or is_spell_name(get_text(label).strip()):
         return False
-    after = [n for n in label.next_siblings if getattr(n, "name", None) == "b"]
-    if not any(is_spell_name(get_text(b).strip()) for b in after):
-        return False
+    colon, breaks = False, 0
     for node in label.next_siblings:
-        if isinstance(node, Tag):
-            if node.name != "br":
-                return node.name == "b" and is_spell_name(get_text(node).strip())
-        elif node.strip():
-            return node.lstrip().startswith(":")
+        if not isinstance(node, Tag):
+            if node.strip():
+                colon = colon or (breaks == 0 and node.lstrip().startswith(":"))
+                breaks = 0
+                if not colon:
+                    return False
+        elif node.name == "b":
+            return is_spell_name(get_text(node).strip())
+        elif node.name == "br":
+            breaks += 1
+            if colon and breaks == 2:
+                return False
+        elif not colon or node.name in _LINE_ENDERS:
+            return False
+        else:
+            breaks = 0
     return False
 
 
