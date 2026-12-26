@@ -26,6 +26,12 @@ UNMATCHED = "unmatched"
 # The ruling value cap (section 4): longer print text goes to the PM first.
 RULING_CAP = 333
 
+# Comparison only, a closed list: curly versus straight quotes; en-dash,
+# minus and hyphen. B8 (through reconcile.normalise) and B9 both fold these.
+NORM = str.maketrans(
+    {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2212": "-"}
+)
+
 # The page types B9 reads in pfsrd2-web, by AoN layer directory.
 WEB_TYPES = {"monsters": "Monsters", "npcs": "NPCs", "hazards": "Hazards"}
 
@@ -42,7 +48,10 @@ class BadInput(ValueError):
 def _git(repo, *args, why):
     """Run git in repo; a non-zero exit or a timeout raises BadInput(why),
     with git's own message."""
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # An inherited GIT_DIR or GIT_WORK_TREE (a hook, an alias) would point
+    # git at another repo than -C names.
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
     try:
         done = subprocess.run(
             ["git", "-C", repo, *args],
@@ -103,6 +112,16 @@ def _is_str(value):
     return isinstance(value, str) and bool(value)
 
 
+def dig(value, *keys):
+    """value[k1][k2]..., or None where a step is missing or the wrong type."""
+    for k in keys:
+        if isinstance(k, int):
+            value = value[k] if isinstance(value, list) and len(value) > k else None
+        else:
+            value = value.get(k) if isinstance(value, dict) else None
+    return value
+
+
 def check_aliases(aliases):
     """{alias: game-id}; a row without both, or an alias listed twice, is a
     bad input."""
@@ -139,20 +158,24 @@ def check_layer_record(side, rel, record):
     found = [k for k in foreign if k in record]
     if found:
         raise BadInput(f"{side} layer {rel}: carries {', '.join(found)}")
-    if side == "corpus" and not _is_str((record.get("corpus") or {}).get("book")):
+    if not _is_str(record.get("game-id")):
+        raise BadInput(f"{side} layer {rel}: game-id is not a name")
+    if side == "corpus" and not _is_str(dig(record, "corpus", "book")):
         raise BadInput(f"corpus layer {rel}: no corpus.book")
     if side == "aon" and record.get("type") != "source":
-        sources = record.get("sources")
-        if not (isinstance(sources, list) and sources and _is_str(sources[0].get("name"))):
+        if not _is_str(dig(record, "sources", 0, "name")):
             raise BadInput(f"aon layer {rel}: no sources[0].name")
 
 
 def check_checked_in_files(book, report, record_set):
-    """A book's checked-in report is a list and its record set an object."""
+    """A book's checked-in report is a list and its record set an object of
+    names."""
     if report is not None and not isinstance(report, list):
         raise BadInput(f"{CHECKED_IN}/{book}/{REPORT}: not a list")
-    if record_set is not None and not isinstance(record_set, dict):
-        raise BadInput(f"{CHECKED_IN}/{book}/{RECORD_SET}: not an object")
+    if record_set is not None and not (
+        isinstance(record_set, dict) and all(map(_is_str, record_set.values()))
+    ):
+        raise BadInput(f"{CHECKED_IN}/{book}/{RECORD_SET}: not an object of names")
 
 
 # --- book checks ---
@@ -183,8 +206,8 @@ def pairing(unpaired, unmatched):
     )
 
 
-def _differs(book, what, now, then, key=json.dumps):
-    now_c, then_c = collections.Counter(map(key, now)), collections.Counter(map(key, then))
+def _differs(book, what, now, then):
+    now_c, then_c = (collections.Counter(map(json.dumps, x)) for x in (now, then))
     new, lost = sorted((now_c - then_c).elements()), sorted((then_c - now_c).elements())
     whys = [f"{what}: new {v}" for v in new] + [f"{what}: lost {v}" for v in lost]
     return {book: whys} if whys else {}
@@ -230,7 +253,9 @@ def source_names(aon_dir, rows):
         path = os.path.join(aon_dir, "sources", f"{row['aon_source']}.json")
         if row["aon_source"] not in NOT_ON_AON and os.path.exists(path):
             with open(path) as fp:
-                out[code] = json.load(fp)["name"]
+                out[code] = dig(json.load(fp), "name")
+            if not _is_str(out[code]):
+                raise BadInput(f"{path}: no name")
     return out
 
 
@@ -289,7 +314,7 @@ def extra_spells(book, gid, record, sides, block_key):
     return {book: whys} if whys else {}
 
 
-_TITLE = re.compile(r"<title>\s*(.*?) - ", re.S)
+_TITLE = re.compile(r"<title>\s*([^<]*?) - ")
 
 
 def missing_pages(web_dir, layer_type, aonids):
@@ -313,7 +338,7 @@ def missing_pages(web_dir, layer_type, aonids):
 
 
 def _page_key(name):
-    return name.replace("\u2019", "'").strip().lower()
+    return name.translate(NORM).strip().lower()
 
 
 def not_on_aon(book, entries, pages):

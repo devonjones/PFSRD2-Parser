@@ -170,6 +170,18 @@ def test_a_bad_printings_row_fails_its_book(row, has_pair, name):
     assert list(books.printings(B, row, has_pair, name, aon_newer)) == [B]
 
 
+def test_a_source_file_without_a_name_is_a_bad_input(tmp_path):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "player_core.json").write_text('{"title": "Player Core"}')
+    with pytest.raises(books.BadInput, match="player_core.json: no name"):
+        books.source_names(str(tmp_path), {B: _row(source="player_core")})
+
+
+def test_a_printings_row_with_an_empty_errata_cell_is_read():
+    row = dict(_TSV_ROW, pdf_vs_aon_errata="")
+    assert books.check_printings([row]) == {"PZO1": row}
+
+
 def test_a_sentinel_row_passes_for_a_book_with_no_pair():
     row = _row(source="not in pfsrd2-data sources", errata="")
     assert books.printings(B, row, False, None, aon_newer) == {}
@@ -333,7 +345,7 @@ def test_a_printings_code_listed_twice_is_a_bad_input():
 
 
 @pytest.mark.parametrize(
-    "aliases", [{"alias": "a"}, [{"alias": "a"}], [{"game-id": "g"}], ["a"], [{"alias": ""}]]
+    "aliases", [{}, {"alias": "a"}, [{"alias": "a"}], [{"game-id": "g"}], ["a"], [{"alias": ""}]]
 )
 def test_an_alias_file_not_of_alias_rows_is_a_bad_input(aliases):
     with pytest.raises(books.BadInput, match="not an alias row"):
@@ -354,14 +366,14 @@ def test_an_unmatched_entry_short_of_a_key_is_a_bad_input(key):
         books.check_ledger({"entries": [entry]})
 
 
-@pytest.mark.parametrize("corpus", [None, {}, {"book": ""}, {"book": 1}])
+@pytest.mark.parametrize("corpus", [None, {}, {"book": ""}, {"book": 1}, "PZO12015", ["x"]])
 def test_a_corpus_record_without_its_book_is_a_bad_input(corpus):
     record = {"game-id": "g"} if corpus is None else {"game-id": "g", "corpus": corpus}
     with pytest.raises(books.BadInput, match="no corpus.book"):
         books.check_layer_record("corpus", "monsters/x.json", record)
 
 
-@pytest.mark.parametrize("sources", [None, [], [{}], [{"name": None}]])
+@pytest.mark.parametrize("sources", [None, [], [{}], [{"name": None}], ["Player Core"], "x", {}])
 def test_an_aon_record_without_its_source_is_a_bad_input(sources):
     record = {"game-id": "g", "type": "creature"}
     if sources is not None:
@@ -370,11 +382,26 @@ def test_an_aon_record_without_its_source_is_a_bad_input(sources):
         books.check_layer_record("aon", "monsters/x.json", record)
 
 
+@pytest.mark.parametrize("side", ["aon", "corpus"])
+@pytest.mark.parametrize("gid", [None, "", ["g"]])
+def test_a_layer_record_whose_game_id_is_not_a_name_is_a_bad_input(side, gid):
+    record = {
+        "type": "source",
+        "game-id": gid,
+        **({"corpus": {"book": B}} if side == "corpus" else {}),
+    }
+    with pytest.raises(books.BadInput, match="game-id is not a name"):
+        books.check_layer_record(side, "sources/x.json", record)
+
+
 def test_an_aon_source_record_needs_no_sources():
     books.check_layer_record("aon", "sources/x.json", {"game-id": "g", "type": "source"})
 
 
-@pytest.mark.parametrize("report, record_set", [({}, None), (None, []), ([], [])])
+@pytest.mark.parametrize(
+    "report, record_set",
+    [({}, None), (None, []), ([], []), (None, {"c": ["g"]}), (None, {"c": ""})],
+)
 def test_checked_in_files_of_the_wrong_shape_are_a_bad_input(report, record_set):
     with pytest.raises(books.BadInput, match="not a"):
         books.check_checked_in_files(B, report, record_set)
@@ -472,3 +499,70 @@ def test_a_page_with_a_stray_byte_is_still_read(tmp_path):
     root.mkdir()
     (root / "Monsters.aspx.ID_7.html").write_bytes(b"<title>Lone \xff - Monsters</title>")
     assert books.missing_pages(str(tmp_path), "monsters", set()) == {"lone \ufffd": 7}
+
+
+# --- round 2 ---
+
+
+def test_a_title_without_a_dash_is_a_bad_input_though_the_body_has_one(tmp_path):
+    root = tmp_path / "Monsters"
+    root.mkdir()
+    (root / "Monsters.aspx.ID_7.html").write_text("<title>Foo</title>\n<body>AC 1 - 2</body>")
+    with pytest.raises(books.BadInput, match="no '<title>Name - '"):
+        books.missing_pages(str(tmp_path), "monsters", set())
+
+
+@pytest.mark.parametrize("quote", ["\u2018", "\u2019"])
+def test_a_not_on_aon_entry_matches_its_page_whatever_its_quotes(tmp_path, quote):
+    _page(tmp_path, 7, "Ja'far")
+    pages = books.missing_pages(str(tmp_path), "monsters", set())
+    entry = _unmatched("not_on_aon", name=f"Ja{quote}far")
+    assert list(books.not_on_aon(B, [entry], pages)) == [B]
+
+
+def test_b8_lists_failing_blocks_in_key_order():
+    record = {"name": "H", "spell_list": [{"k": k, "spells": [{"name": k}]} for k in "ba"]}
+    whys = books.extra_spells(B, "g", record, ({}, {}), lambda h, b: (h["name"], b["k"]))[B]
+    assert [w.split()[2] for w in whys[:2]] == ["('a',)", "('b',)"]
+
+
+@pytest.mark.parametrize("form", ["link", "relative", "slash"])
+def test_a_layer_named_through_a_link_a_relative_path_or_a_slash_passes(
+    repo, tmp_path, monkeypatch, form
+):
+    work, _ = repo
+    (tmp_path / "link").symlink_to(work)
+    monkeypatch.chdir(tmp_path)
+    books.check_checkout({"link": "link", "relative": "work", "slash": f"{work}/"}[form])
+
+
+def test_an_inherited_git_dir_does_not_point_git_at_another_repo(repo, tmp_path, monkeypatch):
+    work, _ = repo
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.setenv("GIT_DIR", str(work / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(plain))
+    with pytest.raises(books.BadInput, match="not a git checkout"):
+        books.check_checkout(str(plain))
+
+
+def test_a_fetch_runs_with_no_prompt(repo, tmp_path):
+    work, _ = repo
+    seen, ssh = tmp_path / "seen", tmp_path / "ssh"
+    ssh.write_text(f'#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT" > {seen}\nexit 1\n')
+    ssh.chmod(0o755)
+    _git(work, "config", "core.sshCommand", str(ssh))
+    _git(work, "remote", "set-url", "origin", "ssh://nowhere.invalid/x")
+    with pytest.raises(books.BadInput, match="git fetch failed"):
+        books.check_checkout(str(work))
+    assert seen.read_text() == "prompt=0\n"
+
+
+def test_git_reads_no_stdin_and_keeps_the_caller_s_environment(repo, monkeypatch):
+    # git hands ssh its own pipe, so git's stdin can't be seen from a remote
+    calls, run = [], subprocess.run
+    monkeypatch.setattr(books.subprocess, "run", lambda *a, **kw: calls.append(kw) or run(*a, **kw))
+    monkeypatch.setenv("PFSRD2_PROBE", "kept")
+    books.check_checkout(str(repo[0]))
+    assert all(kw["stdin"] is subprocess.DEVNULL for kw in calls)
+    assert all(kw["env"]["PFSRD2_PROBE"] == "kept" for kw in calls)

@@ -2092,6 +2092,37 @@ def _report_in_a_missing_dir(before, after, tmp_path):
     return [tmp_path / "gone" / "r.json" if a == after[3] else a for a in after]
 
 
+def _layer_edit(side, change_record):
+    def change(before, after, tmp_path):
+        _edit(before[side], "monsters/one/minion.json", change_record)
+        return after
+
+    return change
+
+
+def _checked_in_as(text):
+    def change(before, after, tmp_path):
+        (before[1] / "reconcile/PZO12015/records.json").write_text(text)
+        _git(before[1], "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "edit")
+        return after
+
+    return change
+
+
+def _ruling_with(key, value):
+    def change(before, after, tmp_path):
+        ledger = json.loads(Path(after[5]).read_text())
+        [ruling] = [e for e in ledger["entries"] if "path" in e]
+        ruling[key] = value
+        Path(after[5]).write_text(json.dumps(ledger))
+        return after
+
+    return change
+
+
+_OUTPUT_CASES = (_book_reports_a_file, _report_in_a_missing_dir)
+
+
 @pytest.mark.parametrize(
     "change, says",
     [
@@ -2106,6 +2137,15 @@ def _report_in_a_missing_dir(before, after, tmp_path):
         (_untracked_checked_in, "differs from HEAD"),
         (_book_reports_a_file, "books"),
         (_report_in_a_missing_dir, "r.json"),
+        (_write(lambda b, a: b[1] / "monsters/one/nameless.json", "{}"), "not a record"),
+        (_layer_edit(1, lambda r: r.update({"game-id": ["g"]})), "game-id is not a name"),
+        (_layer_edit(1, lambda r: r.update(corpus="PZO12015")), "no corpus.book"),
+        (_layer_edit(0, lambda r: r.update(sources=["Player Core"])), "no sources[0].name"),
+        (_checked_in_as("{"), "reconcile/PZO12015"),
+        (_checked_in_as("[]"), "not an object of names"),
+        (_checked_in_as('{"a": ["x"]}'), "not an object of names"),
+        (_ruling_with("book", None), "is not a name"),
+        (_ruling_with("path", ["a"]), "is not a name"),
     ],
 )
 def test_a_bad_input_or_output_path_writes_nothing_and_exits_2(
@@ -2117,13 +2157,96 @@ def test_a_bad_input_or_output_path_writes_nothing_and_exits_2(
     assert _bin(monkeypatch, *before, out, *after) == 2
     printed = capsys.readouterr().out
     assert printed.startswith("BAD INPUT\t") and says in printed and not out.exists()
+    if change not in _OUTPUT_CASES:  # the output paths are only made once the inputs pass
+        assert not (tmp_path / "r.json").exists() and not (tmp_path / "books").exists()
+
+
+def _out_a_file(tmp_path):
+    (tmp_path / "out").write_text("a file")
+    return tmp_path / "out"
+
+
+def _read_only(path):
+    path.mkdir(parents=True)
+    path.chmod(0o500)
+    return path
+
+
+@pytest.mark.parametrize(
+    "out_of, says",
+    [
+        (_out_a_file, "out"),
+        (lambda t: _read_only(t / "locked") / "out", "Permission denied"),
+        (lambda t: _read_only(t / "out"), "out: not writable"),
+        (lambda t: _read_only(t / "books") and t / "out", "books: not writable"),
+    ],
+)
+def test_an_output_path_it_can_t_write_exits_2_and_leaves_out_dir_alone(
+    bin_layers, tmp_path, monkeypatch, capsys, out_of, says
+):
+    before, after = bin_layers
+    (tmp_path / "r.json").write_text("the last run's")
+    out = out_of(tmp_path)
+    try:
+        assert _bin(monkeypatch, *before, out, *after) == 2
+    finally:
+        for locked in (tmp_path / "locked", tmp_path / "out", tmp_path / "books"):
+            if locked.is_dir():
+                locked.chmod(0o700)
+    printed = capsys.readouterr().out
+    assert printed.startswith("BAD INPUT\t") and says in printed
+    assert (tmp_path / "r.json").read_text() == "the last run's"
+    assert not out.is_dir() or not os.listdir(out)
+    assert out.is_dir() or not out.exists() or out.read_text() == "a file"
+
+
+def test_a_run_into_an_existing_book_reports_dir_passes(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    (tmp_path / "books").mkdir()
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 0
 
 
 def test_a_write_that_fails_part_way_exits_3(bin_layers, tmp_path, monkeypatch, capsys):
+    import pfsrd2.reconcile as reconcile
+
+    def fails(run, out_dir, book_dir):
+        Path(out_dir, "half.json").write_text("{")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(reconcile, "write_layers", fails)
     before, after = bin_layers
-    (tmp_path / "a file").write_text("")
-    assert _bin(monkeypatch, *before, tmp_path / "a file" / "out", *after) == 3
-    assert capsys.readouterr().out.startswith("WRITE FAILED\t")
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 3
+    assert capsys.readouterr().out == "WRITE FAILED\tdisk full\n"
+
+
+def test_a_failed_book_with_nothing_to_withhold_exits_1(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    ledger = json.loads(Path(after[5]).read_text())
+    ledger["entries"].append(_spare("PZO12016"))
+    Path(after[5]).write_text(json.dumps(ledger))
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 1
+    assert "FAILED\tPZO12016\tspare: unused ruling" in capsys.readouterr().out
+    assert json.loads((tmp_path / "r.json").read_text())["withheld"] == []
+
+
+def test_the_bin_script_passes_web_to_b9(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    ledger = json.loads(Path(after[5]).read_text())
+    ledger["entries"][0] = dict(ledger["entries"][0], reason="not_on_aon")
+    Path(after[5]).write_text(json.dumps(ledger))
+    web = tmp_path / "web" / "Monsters"
+    web.mkdir(parents=True)
+    (web.parent / "NPCs").mkdir()
+    (web / "Monsters.aspx.ID_9999.html").write_text("<title>Print Only - Monsters</title>")
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after, "--web", web.parent) == 1
+    assert "AoN page 9999 exists" in capsys.readouterr().out
+
+
+def test_the_report_keeps_non_ascii_text(bin_layers, tmp_path, monkeypatch):
+    before, after = bin_layers
+    _corpus_only(before[1], "monsters/two/ze.json", "e" * 32, "PZO12015", "Z\u00e9")
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 1
+    assert "'Z\u00e9'" in (tmp_path / "r.json").read_text(encoding="utf-8")
 
 
 def test_the_bin_script_prints_every_reason_and_each_renamed_pair(
@@ -2347,3 +2470,99 @@ def test_the_report_and_book_files_are_in_a_fixed_order(layers, tmp_path):
     assert record_set == json.dumps(json.loads(record_set), indent=1, ensure_ascii=False)
     tuples = json.loads((books_dir / "PZO12015" / "report.json").read_text())
     assert tuples == sorted(tuples, key=json.dumps)
+
+
+# --- round 2: output order ---
+
+
+def test_a_written_record_set_is_in_corpus_id_order(layers, tmp_path):
+    import pfsrd2.reconcile as reconcile
+
+    aon, corpus, _ = layers
+    _reconcile(layers, tmp_path / "first")
+    kw = {"printings": _printings(_ERRATA), "ledger": {"entries": [_PRINT_ONLY]}, "aliases": []}
+    run = reconcile.plan_layers(str(aon), str(corpus), **kw)
+    [(book, rs)] = run.record_sets.items()
+    run.record_sets[book] = dict(sorted(rs.items(), reverse=True))
+    assert len(rs) > 1
+    reconcile.write_layers(run, str(tmp_path / "out"), str(tmp_path / "b"))
+    written = json.loads((tmp_path / "b" / book / "records.json").read_text())
+    assert list(written) == sorted(rs)
+
+
+class _BackwardsSet(set):
+    def __iter__(self):
+        return iter(sorted(set.__iter__(self), reverse=True))
+
+
+def test_rulings_applied_to_another_book_s_record_fail_in_id_order(layers, tmp_path, monkeypatch):
+    import pfsrd2.reconcile as reconcile
+
+    def one(gid, *args):
+        return None, [], _BackwardsSet({"r1", "r2"}), [], [], ({}, {})
+
+    monkeypatch.setattr(reconcile, "_reconcile_one", one)
+    ledger = {"entries": [_spare("PZO12016", "r1"), dict(_spare("PZO12016", "r2"), path="p2")]}
+    report, _ = _reconcile(
+        layers, tmp_path / "out", ledger=ledger, check_in=False, printings=_two_books()
+    )
+    applied = [w.split()[1] for w in report["failed"]["PZO12015"] if "applied to" in w]
+    assert applied == ["r1", "r2"]
+
+
+@pytest.mark.parametrize(
+    "rels",
+    [
+        ("monsters/one/aa.json", "monsters/one/bb.json"),
+        ("monsters/aa/x.json", "monsters/bb/x.json"),
+    ],
+)
+def test_a_game_id_in_two_files_is_summarised_from_the_first_in_path_order(
+    layers, tmp_path, monkeypatch, rels
+):
+    import pfsrd2.reconcile as reconcile
+
+    _, corpus, _ = layers
+    for rel, name in zip(rels, ("Aa", "Bb"), strict=True):
+        _corpus_only(corpus, rel, "e" * 32, "PZO12015", name)
+    walk = os.walk
+
+    def backwards(root, **kw):
+        for dirpath, dirs, files in walk(root, **kw):
+            dirs.reverse()
+            files.reverse()
+            yield dirpath, dirs, files
+
+    monkeypatch.setattr(reconcile.os, "walk", backwards)
+    report, _ = _reconcile(layers, tmp_path / "out", check_in=False)
+    twin = [w for w in report["failed"]["PZO12015"] if "no AoN twin" in w]
+    assert twin == [f"{'e' * 32} 'Aa': no AoN twin and no identity.unmatched entry"]
+
+
+def test_b9_reads_only_the_page_types_of_the_book_s_own_records(monkeypatch):
+    import types
+
+    import pfsrd2.reconcile as reconcile
+
+    read = []
+    monkeypatch.setattr(books, "missing_pages", lambda web, kind, ids: read.append(kind) or {})
+    run = types.SimpleNamespace(
+        unmatched=[{"book": b, "reason": "not_on_aon", "creature": "X"} for b in "HM"],
+        corpus_meta={"h": {"type": "hazards", "book": "H"}, "m": {"type": "monsters", "book": "M"}},
+        aon_meta={},
+    )
+    for book in "HM":
+        reconcile._Run.pages(run, book, "web")
+    assert read == ["hazards", "monsters", "npcs"]
+
+
+def test_a_corpus_record_in_two_books_files_fails_both_books(layers, tmp_path):
+    _, corpus, _ = layers
+    _corpus_only(corpus, "monsters/two/aa.json", "e" * 32, "PZO12015", "Aa")
+    _corpus_only(corpus, "monsters/two/bb.json", "e" * 32, "PZO12016", "Bb")
+    report, files = _reconcile(layers, tmp_path / "out", check_in=False, printings=_two_books())
+    two = f"{'e' * 32}: corpus record in two files"
+    assert all(
+        any(w.startswith(two) for w in report["failed"][b]) for b in ("PZO12015", "PZO12016")
+    )
+    assert "monsters/two/bb.json" not in files

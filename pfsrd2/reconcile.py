@@ -61,12 +61,6 @@ SCHEMA_OF = {"creature": "creature", "npc": "creature", "hazard": "hazard"}
 CLASSES = ("converter_bug", "aon_error", "real_difference", "unknown")
 _CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
 
-# Comparison only, a closed list: curly versus straight quotes; en-dash,
-# minus and hyphen.
-_NORM = str.maketrans(
-    {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2212": "-"}
-)
-
 # Rule 4's closed list of expansions: print abbreviates, AoN writes it out.
 _EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
 
@@ -100,7 +94,7 @@ def aon_newer(errata):
 
 def normalise(value):
     if isinstance(value, str):
-        return value.translate(_NORM)
+        return value.translate(books.NORM)
     if isinstance(value, list):
         return [normalise(v) for v in value]
     if isinstance(value, dict):
@@ -448,35 +442,38 @@ def rulings_from(ledger):
         if not has:
             continue
         if has != _RULING_KEYS:
-            raise ValueError(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
+            raise books.BadInput(f"ruling {entry.get('id')}: missing {sorted(_RULING_KEYS - has)}")
         lack = sorted({"id", "book", "aon", "corpus"} - entry.keys())
         if lack:
-            raise ValueError(f"ruling {entry.get('id')}: missing {lack}")
+            raise books.BadInput(f"ruling {entry.get('id')}: missing {lack}")
         if not isinstance(entry["id"], str) or not entry["id"]:
-            raise ValueError(f"ruling id {entry['id']!r} is not a name")
+            raise books.BadInput(f"ruling id {entry['id']!r} is not a name")
+        if not all(isinstance(entry[k], str) and entry[k] for k in ("book", "game-id", "path")):
+            raise books.BadInput(f"ruling {entry['id']}: book, game-id or path is not a name")
         if entry["id"] in ids:
-            raise ValueError(f"ruling id {entry['id']} used twice")
+            raise books.BadInput(f"ruling id {entry['id']} used twice")
         ids.add(entry["id"])
         key = (entry["game-id"], entry["path"])
         if key in out:
-            raise ValueError(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
+            raise books.BadInput(f"two rulings for {key}: {out[key]['id']}, {entry['id']}")
         if entry["chosen"] not in ("aon", "corpus") or entry["class"] not in CLASSES:
-            raise ValueError(f"ruling {entry['id']}: bad chosen or class")
+            raise books.BadInput(f"ruling {entry['id']}: bad chosen or class")
         out[key] = entry
     return out
 
 
 def _records(root, side):
-    """({game-id: [relative path, ...]}, {game-id: its first record's summary}) for a
-    layer's record files. The layer's top-level files (README,
-    game_id_aliases.json) and the checked-in reconcile/ files are not records."""
+    """({game-id: [relative path, ...]}, {game-id: its first record's summary,
+    with "books": every file's corpus book}) for a layer's record files. The
+    layer's top-level files (README, game_id_aliases.json) and the checked-in
+    reconcile/ files are not records."""
     out, first = {}, {}
 
     def unreadable(exc):
         raise books.BadInput(f"{root}: unreadable: {exc}") from exc
 
     if not os.path.isdir(root):
-        raise ValueError(f"{root}: not a layer directory")
+        raise books.BadInput(f"{root}: not a layer directory")
     for dirpath, dirs, files in os.walk(root, onerror=unreadable):
         dirs[:] = sorted(
             d for d in dirs if d != ".git" and (dirpath, d) != (root, books.CHECKED_IN)
@@ -490,7 +487,8 @@ def _records(root, side):
             record = _record(os.path.join(root, rel))
             books.check_layer_record(side, rel, record)
             out.setdefault(record["game-id"], []).append(rel)
-            first.setdefault(record["game-id"], _summary(rel, record))
+            summary = first.setdefault(record["game-id"], _summary(rel, record))
+            summary.setdefault("books", set()).add(books.dig(record, "corpus", "book"))
     return {gid: sorted(rels) for gid, rels in out.items()}, first
 
 
@@ -498,12 +496,11 @@ def _summary(rel, record):
     """What book attribution and B9 read: the layer directory, name, the
     corpus book, AoN's first source (none for an AoN source record) and the
     aonid. check_layer_record has made sure the ones a side needs are there."""
-    corpus = record.get("corpus")
     return {
         "type": rel.split(os.sep, 1)[0],
         "name": record.get("name"),
-        "book": corpus["book"] if corpus else None,
-        "source": record["sources"][0]["name"] if "sources" in record else None,
+        "book": books.dig(record, "corpus", "book"),
+        "source": books.dig(record, "sources", 0, "name"),
         "aonid": record.get("aonid"),
     }
 
@@ -627,7 +624,7 @@ class _Run:
             for cid in cids_of[gid]:
                 book = self.corpus_meta[cid]["book"]
                 self.record_sets[book][cid] = gid if gid in self.aon else books.UNMATCHED
-                self.gid_books[gid].add(book)
+                self.gid_books[gid] |= self.corpus_meta[cid]["books"]  # each file's book
             if len(paired.get(gid, ())) > 1:  # game-ids are unique, paired or not
                 pair_problems.append((gid, f"two corpus records pair with it: {paired[gid]}"))
             self._route(gid, paired, cids_of[gid])

@@ -42,9 +42,14 @@ def _inputs(args):
 
 def _outputs(args):
     """Check the output paths can be written, before anything is."""
-    os.makedirs(args.book_reports, exist_ok=True)
     with open(args.report, "a"):
         pass
+    for path in (args.book_reports, args.out):  # OUT_DIR last: it is left untouched
+        os.makedirs(path, exist_ok=True)
+        if not os.access(path, os.W_OK | os.X_OK):
+            raise BadInput(f"{path}: not writable")
+    if os.listdir(args.out):
+        raise BadInput(f"{args.out} is not empty")
 
 
 def main():
@@ -60,8 +65,6 @@ def main():
         "--ledger", default=os.path.join(HERE, "..", "overrides", "corpus_divergences.json")
     )
     args = parser.parse_args()
-    if os.path.exists(args.out) and os.listdir(args.out):
-        parser.error(f"{args.out} is not empty")
     try:
         printings, ledger, aliases = _inputs(args)
         run = plan_layers(
