@@ -5,13 +5,14 @@ format as an ability. Left as an ability, applying the family would hand the
 creature a fake automatic ability named "Immunities".
 """
 
+import copy
 import json
 import re
 from contextlib import nullcontext
 
 import pytest
 
-from pfsrd2 import monster_family
+from pfsrd2 import ability_enrichment, monster_family
 from pfsrd2.monster_family import (
     _OPTIONAL_PICKS,
     _attach_grant_changes,
@@ -22,6 +23,7 @@ from pfsrd2.monster_family import (
     _extract_creation_changes,
     _grant_change,
     _grant_skip_reason,
+    _inline_grants_pass,
     _lift_stat_line_grants,
     _optional_picks_pass,
 )
@@ -595,3 +597,114 @@ def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):
 def test_a_new_sanctification_wording_fails_loudly():
     with pytest.raises(AssertionError, match="new wording"):
         _grant_change(_ability("Sanctification", "Wardens gain the holy trait."))
+
+
+def _granting(source, *sections, family="Ghost"):
+    effect = {"operation": "add_items", "target": "$.defense.automatic_abilities", "source": source}
+    first, last = {"operation": "add_item", "item": "a"}, {"operation": "add_item", "item": "b"}
+    changes = [{"text": "No effects."}, {"effects": [first, effect, last]}]
+    return {"sections": list(sections), "monster_family": {"name": family, "changes": changes}}
+
+
+def _in_category(name, category):
+    return {"name": name, "ability_category": category}
+
+
+def test_each_granted_ability_goes_to_the_list_of_its_category():
+    abilities = [
+        _in_category("Darkvision", "special_sense"),
+        _in_category("Draining Touch", "offensive"),
+        _in_category("Rejuvenation", "hp_automatic"),
+        _in_category("Scatter", "reactive"),
+        _in_category("Site Bound", "interaction"),
+        _in_category("Void Healing", "automatic"),
+    ]
+    inner = _section("Ghost's Abilities", abilities)
+    other = _section("Other Abilities", [_in_category("Not Granted", "automatic")])
+    source = "$.sections[?(@.name=='Ghost\\'s Abilities')].abilities"
+    struct = _granting(source, _section("Ghosts", [], [other, inner]))
+    before = copy.deepcopy(struct)
+    _inline_grants_pass(struct)
+    plain, change = struct["monster_family"]["changes"]
+    assert plain == {"text": "No effects."}
+    first, *granted, last = change["effects"]
+    assert [first["item"], last["item"]] == ["a", "b"]
+    assert [e["target"] for e in granted] == [
+        "$.senses.special_senses",
+        "$.offense.offensive_actions",
+        "$.defense.hitpoints[*].automatic_abilities",
+        "$.defense.reactive_abilities",
+        "$.interaction_abilities",
+        "$.defense.automatic_abilities",
+    ]
+    assert [e["item"] for e in granted] == abilities
+    assert {e["operation"] for e in granted} == {"add_items"}
+    # copies: a later change to one must not reach the section
+    assert not [e for e, a in zip(granted, abilities, strict=True) if e["item"] is a]
+    assert struct["sections"] == before["sections"]
+
+
+@pytest.mark.parametrize(
+    "family, name, enriching, fails",
+    [
+        ("Ghost", "Stench", True, True),
+        ("Ghost", "Stench", False, False),  # a rebuild's first pass has no categories
+        ("Divine Warden", "Divine Domain Spells", True, False),
+        ("Divine Warden", "Divine Domain Spells", False, False),
+        ("Ghost", "Divine Domain Spells", True, True),
+    ],
+)
+def test_a_granted_ability_needs_a_category(monkeypatch, capsys, family, name, enriching, fails):
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", enriching)
+    source = "$.sections[?(@.name=='X')].abilities"
+    struct = _granting(source, _section("X", [{"name": name}]), family=family)
+    with pytest.raises(AssertionError, match="has no category") if fails else nullcontext():
+        _inline_grants_pass(struct)
+        effect = struct["monster_family"]["changes"][1]["effects"][1]
+        assert effect["target"] == "$.defense.automatic_abilities"
+    # let through, but never silently
+    printed = f"{family}: granted ability {name!r} has no category\n"
+    assert capsys.readouterr().err == (printed if name == "Stench" and not enriching else "")
+
+
+def test_one_name_twice_in_a_granted_section_fails():
+    twice = [_in_category("Claws", "offensive"), _in_category("Claws", "automatic")]
+    struct = _granting("$.sections[?(@.name=='X')].abilities", _section("X", twice))
+    with pytest.raises(AssertionError, match="one name twice"):
+        _inline_grants_pass(struct)
+
+
+@pytest.mark.parametrize("names", [[], ["X", "X"]])
+def test_a_grant_must_name_one_section(names):
+    sections = [_section(n, [_in_category("Claws", "offensive")]) for n in names]
+    with pytest.raises(ValueError):
+        _inline_grants_pass(_granting("$.sections[?(@.name=='X')].abilities", *sections))
+
+
+def test_only_the_familys_section_grants_are_inlined():
+    struct = _granting(
+        "$.sections[?(@.name=='X')].abilities", _section("X", [_in_category("Claws", "offensive")])
+    )
+    mf = struct["monster_family"]
+    # Military (543) grants from its own change
+    own = {
+        "operation": "add_items",
+        "target": "$.offense.offensive_actions",
+        "source": "$.changes[*].abilities",
+    }
+    mf["changes"].append({"effects": [own]})
+    mf["subtypes"] = [{"changes": copy.deepcopy(mf["changes"])}]
+    before = copy.deepcopy(mf)
+    _inline_grants_pass(struct)
+    assert mf["changes"][1] != before["changes"][1]
+    assert mf["changes"][2] == before["changes"][2]
+    # the engine never applies a subtype
+    assert mf["subtypes"] == before["subtypes"]
+
+
+def test_a_section_source_must_add_items():
+    source = "$.sections[?(@.name=='X')].abilities"
+    struct = _granting(source, _section("X", [_in_category("Claws", "offensive")]))
+    struct["monster_family"]["changes"][1]["effects"][1]["operation"] = "remove"
+    with pytest.raises(AssertionError, match="Ghost: remove from"):
+        _inline_grants_pass(struct)
