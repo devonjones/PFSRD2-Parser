@@ -2290,6 +2290,7 @@ def test_a_report_path_that_is_a_directory_exits_2(bin_layers, tmp_path, monkeyp
         ("--report", "newdir/", "not writable"),
         ("--book-reports", "", "empty"),
         ("--book-reports", "dangling", "not writable"),
+        ("--book-reports", "dangling/b", "not writable"),
         ("--report", "out", "inside OUT_DIR"),
         ("--book-reports", "out/books", "inside OUT_DIR"),
     ],
@@ -2303,6 +2304,15 @@ def test_an_output_path_is_checked_as_given(
     after[after.index(flag) + 1] = value
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
     assert says in capsys.readouterr().out and not (tmp_path / "out").exists()
+
+
+def test_a_report_linked_into_out_dir_exits_2(bin_layers, tmp_path, monkeypatch, capsys):
+    before, after = bin_layers
+    (tmp_path / "out").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "out")
+    after[after.index("--report") + 1] = str(tmp_path / "link/r.json")
+    assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 2
+    assert "inside OUT_DIR" in capsys.readouterr().out and not os.listdir(tmp_path / "out")
 
 
 def test_relative_output_paths_with_missing_parents_pass(bin_layers, tmp_path, monkeypatch):
