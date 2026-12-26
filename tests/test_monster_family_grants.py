@@ -387,7 +387,8 @@ def _pick_family(monkeypatch, family, name, abilities=None, text=None):
     sentence, offered = _OPTIONAL_PICKS[(family, name)]
     abilities = abilities or [_ability(n, f"About {n}.") for n in offered]
     section = {**_section(name, abilities), "text": text or f"Intro. {sentence} <b>X</b>"}
-    struct = _family({"name": "Lore", "text": "", "sections": [section]})
+    members = _section("Members", [_ability("Lurk", "...")])
+    struct = _family({"name": "Lore", "text": "", "sections": [members, section]})
     struct["monster_family"]["name"] = family
     return struct
 
@@ -416,7 +417,7 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert "default" not in str(selection)
     assert [o["name"] for o in selection["options"]] == list(offered)
     # each option adds exactly the section's own ability, where that one belongs
-    in_section = struct["sections"][0]["sections"][0]["abilities"]
+    in_section = struct["sections"][0]["sections"][-1]["abilities"]
     effects = [e for o in selection["options"] for e in o["effects"]]
     assert [e["item"] for e in effects] == in_section
     assert {e["operation"] for e in effects} == {"add_items"}
@@ -426,9 +427,10 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_picks_abilities_are_granted_only_through_the_pick(monkeypatch, family, name):
     mf = _run_picks(_pick_family(monkeypatch, family, name))
-    (subtype,) = mf["subtypes"]
+    members, subtype = mf["subtypes"]
     assert subtype["changes"] == mf["changes"]
-    assert '"source"' not in json.dumps(mf)
+    assert '"source"' not in json.dumps([subtype, mf["changes"]])
+    assert '"source"' in json.dumps(members)
 
 
 @pytest.mark.parametrize("family, name", _PICKS)
@@ -440,7 +442,7 @@ def test_a_pick_whose_page_changed_fails_loudly(monkeypatch, family, name):
     with pytest.raises(AssertionError, match="no longer says"):
         _run_picks(_pick_family(monkeypatch, family, name, text="All have these. <b>X</b>"))
     renamed_section = _pick_family(monkeypatch, family, name)
-    renamed_section["sections"][0]["sections"][0]["name"] = "Other"
+    renamed_section["sections"][0]["sections"][-1]["name"] = "Other"
     with pytest.raises(AssertionError, match="only there"):
         _run_picks(renamed_section)
     renamed_family = _pick_family(monkeypatch, family, name)
@@ -466,6 +468,7 @@ _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
         ("Change its statistics as follows.", True),
         ("<b>Read the Cards</b> Roll 1d6. <b>Effect</b> It gains the suit's effects.", False),
         ("<b>Read the Cards</b> Roll 1d6.<br/>Change its statistics as follows.", True),
+        ("Then <a>use</a> <b> Read the Cards </b> as printed.", False),
         # until PFSRD2-Parser-0vms
         ("<b>Vampire Weaknesses</b> All vampires have these.", True),
     ],
@@ -483,6 +486,30 @@ def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
     _extract_changes_from_section(section)
     assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
     assert _LIST in section["text"]
+
+
+def test_a_familys_second_list_stays_display_text():
+    second = "<ul><li>Increase its AC by 2.</li></ul>"
+    text = f"As follows. <ul><li>Reduce HP.</li></ul><br/>Or: {second}"
+    section = {"name": "Harrowkin Abilities", "text": text}
+    _extract_changes_from_section(section)
+    assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
+    assert second in section["text"]
+
+
+def test_a_section_of_only_spells_grants_only_its_spells():
+    section = {"name": "Hexes", "text": "", "sections": [], "spells": [{"name": "Hex"}]}
+    struct = _family(section)
+    _consolidate_creation_changes(struct)
+    (subtype,) = struct["monster_family"]["subtypes"]
+    (change,) = subtype["changes"]
+    assert [e["target"] for e in change["effects"]] == ["$.offense.offensive_actions"]
+
+
+def test_a_section_that_only_holds_others_is_not_reported_as_skipped(capsys):
+    outer = _section("Lich Abilities", [], [_section("Pool", [_ability("Paralyzing Touch", "")])])
+    _consolidate_creation_changes(_template_family(outer))
+    assert "not granted" not in capsys.readouterr().err
 
 
 def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):

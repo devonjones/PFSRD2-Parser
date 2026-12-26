@@ -355,7 +355,7 @@ def _extract_changes_from_section(section, all_sections=None):
     for node in list(bs.children):
         is_ul = isinstance(node, Tag) and node.name == "ul"
         if is_ul and _owning_ability(line_nodes) in _KEEPS_ITS_LIST:
-            line_nodes.append(node)
+            continue
         elif is_ul and not ul_found:
             ul_found = True
             _flush_line()
