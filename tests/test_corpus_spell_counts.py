@@ -179,7 +179,8 @@ def test_a_class_dc_is_not_a_page_cite():
     [
         "(3 slots) <i>fear</i>",
         " <i> </i>",
-        "| <i>mirror image</i>",  # Worm That Walks Cultist, PZO2104
+        "| <i>mirror image</i>",
+        "<i>fear</i> (at will) | <i>slow</i>",
     ],
 )
 def test_a_spell_without_a_real_name_fails(html):

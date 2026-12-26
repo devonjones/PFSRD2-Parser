@@ -353,7 +353,7 @@ _SPELL_FORMS = [
     ("spell-page-cite", rf" \({_BOOK_CITE}\)", ""),
     ("spell-page-cite", rf"\(([^()]*?)[;,] {_BOOK_CITE}(?=[;,)])", r"(\1"),
     ("spell-page-cite", rf"\({_BOOK_CITE}[;,] ", "("),
-    # "(4 slots*) charm*": the italics open early (Kobold Cavern Mage, PZO12003)
+    # "(4 slots*) charm*": the italics open early (Gnome Bard, PZO12003)
     ("spell-count-italics", rf"\(({_SPELL_COUNT})\*\) ", r"(\1) *"),
     # "**7th** (3 slots) *fear* (self only), *slow*" -> "**7th** *fear* (3 slots; self
     # only), *slow*": AoN sets the rank's count on its first spell (Grigori)

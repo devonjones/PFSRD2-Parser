@@ -93,6 +93,8 @@ def test_an_ability_whose_name_only_starts_like_a_label_stays_its_own(name):
         "**Kereek’s Arcane Spontaneous Spells** DC 22; **1st** *fear*",
         "**Kereek's Arcane Spontaneous Spells** DC 22; **1st** *fear*",
         "**Rituals** DC 17; **1st** *fear*",
+        "**Witch Hexes** DC 17; **1st** *fear*",
+        "**Occult Spells Known** DC 17; **1st** *fear*",
         "[UNCOMMON]",
         "---",
     ],
@@ -126,7 +128,16 @@ def test_a_spell_list_wraps_onto_its_next_rank(name):
         "**Constant (10th)** *fly*",
     ],
 )
-@pytest.mark.parametrize("label", ["Occult Innate Spells", "Rituals", "Champion Focus Spell"])
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Occult Innate Spells",
+        "Rituals",
+        "Champion Focus Spell",
+        "Witch Hexes",
+        "Occult Spells Known",
+    ],
+)
 def test_each_form_of_a_next_rank_joins_its_spell_list(label, line):
     above = f"**{label}** DC 16; **3rd** *fear*;"
     assert _joined(above, line, "**Bite** It bites.") == [f"{above} {line}", "**Bite** It bites."]
