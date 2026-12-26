@@ -259,8 +259,8 @@ def _replaces(target, name, formula, scaling, delta):
     ]
 
 
-def _scaled_damage(change):
-    for ability in change.get("abilities", []):
+def _scaled_damage(abilities):
+    for ability in abilities:
         for dmg in ability.get("damage", []):
             if "level_scaling" in dmg:
                 yield ability["name"], dmg
@@ -276,10 +276,25 @@ def level_scaling_effects(changes):
     for index, change in enumerate(changes):
         placed = _placements(change)
         delta = _level_gained_after(changes, index)
-        for name, dmg in _scaled_damage(change):
+        for name, dmg in _scaled_damage(change.get("abilities", [])):
             assert name in placed, f"scaled ability {name!r} has no add_items placement"
             target, sink = placed[name]
             sink(_replaces(target, name, dmg["formula"], dmg["level_scaling"], delta))
+        _scale_inline_items(change)
+
+
+def _scale_inline_items(change):
+    """Scale the abilities that select options carry inline (a family's pick).
+
+    Selections apply after every change, so the level is already the final one.
+    """
+    for effect in change.get("effects", []):
+        for option in effect.get("selection", {}).get("options", []):
+            for add in [e for e in option.get("effects", []) if "item" in e]:
+                for name, dmg in _scaled_damage([add["item"]]):
+                    option["effects"] += _replaces(
+                        add["target"], name, dmg["formula"], dmg["level_scaling"], 0
+                    )
 
 
 def level_scaling_effects_pass(obj):

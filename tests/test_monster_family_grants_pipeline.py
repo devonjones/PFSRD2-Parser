@@ -122,10 +122,33 @@ def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_p
         if s["operation"] == "select"
         for o in s["selection"]["options"]
         for e in o["effects"]
+        if e["operation"] == "add_items"
     ]
     # after every pass, the option's ability is still the section's
     assert inline == dict(_abilities_by_section(struct["sections"])).get(picked, [])
     assert not [a["name"] for a in inline if a["name"].endswith(":")]
+
+
+@needs_site
+@pytest.mark.parametrize("aonid", [333, 664])
+def test_a_picked_abilitys_damage_grows_with_the_creature(aonid, tmp_path, monkeypatch):
+    # only inline enrichment finds the damage; its regexes do, so stub the model
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", True)
+    no_answer = {
+        llm_type: (lambda *_: None, field)
+        for llm_type, field in ability_enrichment.LLM_TYPE_FIELDS.items()
+    }
+    monkeypatch.setattr(ability_enrichment, "llm_extractors", lambda: no_answer)
+    mf = _family_page(aonid, tmp_path, monkeypatch)["monster_family"]
+    for changes in (mf["changes"], mf["subtypes"][0]["changes"]):
+        (select,) = [e for c in changes for e in c.get("effects", []) if "selection" in e]
+        at_level_9 = {
+            o["name"]: e["value"]
+            for o in select["selection"]["options"]
+            for e in o["effects"]
+            if e.get("conditional") == "$.creature_type.level >= 9 && $.creature_type.level <= 9"
+        }
+        assert at_level_9 == {"Mindburning Gaze": "9d4", "Shattering Death": "9d8"}
 
 
 @needs_site

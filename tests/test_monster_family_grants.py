@@ -6,6 +6,7 @@ creature a fake automatic ability named "Immunities".
 """
 
 import json
+import re
 from contextlib import nullcontext
 
 import pytest
@@ -418,6 +419,7 @@ def test_a_pick_offers_none_or_one_of_the_sections_abilities(monkeypatch, family
     assert select["operation"] == "select"
     assert select["target"] == "$.defense.automatic_abilities"
     selection = select["selection"]
+    assert selection["description"] == sentence
     assert (selection["min"], selection["max"]) == (0, 1)
     assert "default" not in str(selection)
     assert [o["name"] for o in selection["options"]] == list(offered)
@@ -561,6 +563,7 @@ def test_sanctification_is_a_pick_of_holy_or_unholy_not_an_ability(monkeypatch):
     (select,) = change["effects"]
     assert select["target"] == "$.creature_type.traits"
     selection = select["selection"]
+    assert selection["description"] == re.sub("</?a>", "", text)
     assert (selection["min"], selection["max"]) == (0, 1)
     assert "default" not in str(selection)
     assert selection["options"] == [

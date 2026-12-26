@@ -428,6 +428,38 @@ def test_select_options_count_as_placements():
     assert [e["value"] for e in replaces] == ["2d6", "3d6"]
 
 
+def test_inline_abilities_in_options_scale_from_the_final_level():
+    def add(ability):
+        return {"operation": "add_items", "target": "$.offense.offensive_actions", "item": ability}
+
+    def path(name, formula):
+        return f"$.offense.offensive_actions[?(@.name=='{name}')].ability.damage[?(@.formula=='{formula}')].formula"
+
+    late = {"steps": [{"min_level": 9, "formula": "2d8"}]}
+    both = _scaled("X", "1d6", POWER)
+    both["damage"] += _scaled("X", "1d8", late)["damage"]
+    plain = {"name": "Y", "damage": [_damage("1d6")]}
+    options = [{"effects": [add(both), add(_scaled("Z", "1d8", late))]}, {"effects": [add(plain)]}]
+    select = {"operation": "select", "target": "t", "selection": {"options": options}}
+    # selections apply after the level change, so its +1 must not shift the bands
+    effects = [{"operation": "no_op"}, select]
+    level_scaling_effects([_change(effects=effects), _level_change(1)])
+    assert _replaces(options[0]) == [
+        (path("X", "1d6"), "2d6", "$.creature_type.level >= 9 && $.creature_type.level <= 14"),
+        (path("X", "1d6"), "3d6", "$.creature_type.level >= 15"),
+        (path("X", "1d8"), "2d8", "$.creature_type.level >= 9"),
+        (path("Z", "1d8"), "2d8", "$.creature_type.level >= 9"),
+    ]
+    assert options[1] == {"effects": [add(plain)]}
+
+
+def test_every_scaled_ability_of_a_change_scales():
+    adds = [_add_items(name, "$.interaction_abilities") for name in "XY"]
+    change = _change(_scaled("X", "1d6", POWER), _scaled("Y", "1d6", POWER), effects=adds)
+    level_scaling_effects([change])
+    assert ["'X'" in path for path, _, _ in _replaces(change)] == [True, True, False, False]
+
+
 def test_an_option_without_scaling_is_left_unbundled():
     options = [
         _add_items("X", "$.interaction_abilities"),
