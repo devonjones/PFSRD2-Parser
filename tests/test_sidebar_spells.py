@@ -124,14 +124,14 @@ def test_an_ability_before_the_list_is_not_its_owner():
     assert section["text"] == before + after
 
 
-def test_abilities_around_a_list_keep_their_order_and_the_gap():
+def test_abilities_around_a_list_keep_their_order_and_one_gap():
     # The Hemoprophet (Monsters 1735)
     before = (
         "A witch.<br/><br/><b>Slurp</b> <b>Trigger</b> A creature bleeds; "
-        "<b>Effect</b> She gains Blood Points equal to the damage dealt.<br/><br/> "
+        "<b>Effect</b> She gains Blood Points equal to the damage dealt."
     )
-    after = "<br/><br/> <b>Prophecy in Red</b> She can't Cast a Spell without blood."
-    section = _sidebar(before + DIVINE + after)
+    after = "<br/><br/><b>Prophecy in Red</b> She can't Cast a Spell without blood."
+    section = _sidebar(f"{before}<br/><br/> {DIVINE}{after}")
     assert section["text"] == before + after
     assert [b["name"] for b in section["spells"]] == ["Divine Prepared Spells"]
     assert section["sections"] == []

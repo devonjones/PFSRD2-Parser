@@ -94,6 +94,7 @@ from universal.universal import (
 )
 from universal.utils import (
     clear_garbage,
+    collapse_breaks,
     dos_filter,
     extract_modifier,
     extract_pfs_availability,
@@ -370,7 +371,7 @@ def sidebar_spells_pass(struct):
         spells = take_spell_blocks(bs)
         if not owned and not spells:
             return
-        section["text"] = trim_breaks(str(bs))
+        section["text"] = collapse_breaks(trim_breaks(str(bs)))
         if spells:
             section["spells"] = spells
         if owned:
