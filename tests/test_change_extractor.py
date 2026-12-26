@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -1063,6 +1064,110 @@ class TestStrikeRenameOrdering:
         assert effects[0]["target"].endswith(".attack")
 
 
+class TestMoralAxis:
+    """PFSRD2-Parser-953g."""
+
+    @pytest.mark.parametrize(
+        ("text", "links"),
+        [
+            ("A lich gains the undead trait and becomes evil.", ()),
+            ("A siabrae gains the earth and undead traits and becomes evil.", ()),
+            # Nosferatu
+            (
+                "<li>It gains the undead and vampire traits, and it becomes evil.</li>",
+                ("undead", "vampire"),
+            ),
+            # Vrykolakas
+            (
+                "<li>It gains the undead and vampire traits, and it becomes evil. </li>",
+                ("undead", "vampire"),
+            ),
+        ],
+    )
+    def test_becomes_evil_is_the_last_effect(self, text, links):
+        *others, last = _build_trait_effects(text, _links(*links))
+        assert last == {
+            "operation": "set_moral_axis",
+            "target": "$.creature_type.alignment",
+            "value": "Evil",
+            "item": change_extractor._trait_item("Evil"),
+        }
+        assert "Undead" in {e["name"] for e in _type_adds(others)}
+        assert all(e["operation"] == "add_item" for e in others)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Vampire, Jiang-Shi and Vetalarana
+            "<li>It gains the undead and vampire traits, and usually becomes evil.</li>",
+            # Ghoul
+            "A ghoul gains the undead and ghoul traits, and it usually becomes evil.",
+            # Strigoi
+            "<li>It gains the shadow, undead, and vampire traits, and almost always becomes evil.</li>",
+            # Ghost
+            "A ghost gains the incorporeal, spirit, and undead traits. Many become evil.",
+            # Worm That Walks, Graveknight
+            "<li>It gains the aberration and swarm traits and usually remains evil. </li>",
+            "A graveknight gains the undead and graveknight traits, and its alignment is "
+            "usually adjusted to evil.",
+        ],
+    )
+    def test_a_hedged_alignment_sets_nothing(self, text):
+        effects = _build_trait_effects(text)
+        assert effects
+        assert "set_moral_axis" not in {e["operation"] for e in effects}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "It gains the undead trait. If it was neutral, it becomes evil.",
+            "If slain, it gains the undead trait and becomes evil.",
+            "It gains the undead trait, and usually it becomes evil.",
+            "It gains the undead trait and often becomes evil.",
+            "It gains the undead trait and always becomes evil.",
+            "It gains the undead trait and becomes evil at night.",
+            "It gains the undead and usually vampire traits and becomes evil.",
+            "It gains the undead trait and becomes neutral evil.",
+            "Its Strikes gain the magical trait and it becomes evil.",
+            "It gains the undead trait and becomes evil",
+            "It gains the undead trait and usually becomes evil. A slain one becomes evil.",
+        ],
+    )
+    def test_a_condition_or_unknown_wording_goes_to_review(self, text):
+        with pytest.raises(
+            change_extractor.UnmodelledChangeError, match=r"becomes (neutral )?evil"
+        ):
+            _build_trait_effects(text)
+
+    def test_a_condition_in_another_sentence_changes_nothing(self):
+        text = "If slain, it rises. It gains the undead trait and becomes evil. If burned, it dies."
+        assert _build_trait_effects(text)[-1]["operation"] == "set_moral_axis"
+
+    def test_it_follows_a_strike_trait(self):
+        text = (
+            "Its Strikes gain the magical trait. It gains the rare, shadow, undead, and vampire "
+            "traits and becomes evil."
+        )
+        *others, last = _build_trait_effects(text)
+        assert others and others == change_extractor._build_strike_trait_effects(text)
+        assert last["operation"] == "set_moral_axis"
+
+    def test_it_follows_a_gated_removal(self):
+        text = (
+            "If the creature was an animal, it loses the animal trait and gains the beast "
+            "trait. It gains the undead trait and becomes evil."
+        )
+        *_, gated, last = _build_trait_effects(text, _links("animal", "beast", "undead"))
+        assert gated["operation"] == "remove_item" and gated["conditional"]
+        assert last["operation"] == "set_moral_axis"
+
+    @pytest.mark.parametrize("kind", ["monster_family", "monster_template"])
+    def test_the_schemas_know_the_operation(self, kind):
+        path = Path(__file__).parents[1] / f"pfsrd2/schema/{kind}.schema.json"
+        effect = json.loads(path.read_text())["definitions"]["effect"]
+        assert "set_moral_axis" in effect["properties"]["operation"]["enum"]
+
+
 # Bound at import time, before the autouse stub_trait_items fixture patches
 # the module attribute — these tests exercise the real lookup.
 _REAL_TRAIT_ITEM = change_extractor._trait_item
@@ -1109,6 +1214,20 @@ class TestTraitItem:
         # cached second call takes the no-DB path and returns a fresh copy
         item2 = _REAL_TRAIT_ITEM("Uncommon")
         assert item2 == item and item2 is not item
+
+    @pytest.mark.parametrize(
+        ("name", "classes"),
+        [(n, ["alignment"]) for n in ("Good", "Evil", "Lawful", "Chaotic")] + [("Undead", [])],
+    )
+    def test_an_alignment_trait_gets_its_class(self, monkeypatch, name, classes):
+        trait = {"name": name, "schema_version": 1.1, "type": "trait"}
+        row = {"trait": json.dumps(trait), "classes": "[]"}
+        monkeypatch.setattr(change_extractor, "_TRAIT_ITEM_CACHE", {})
+        monkeypatch.setattr(
+            change_extractor, "fetch_trait_by_name_preferring_edition", lambda c, n: row
+        )
+        monkeypatch.setattr(change_extractor, "get_db_connection", lambda p: _FakeConn())
+        assert _REAL_TRAIT_ITEM(name)["classes"] == classes
 
 
 class _FakeConn:

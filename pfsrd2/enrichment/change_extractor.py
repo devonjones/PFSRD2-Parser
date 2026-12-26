@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 34
+ENRICHMENT_VERSION = 35
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -103,9 +103,7 @@ class TraitLookupError(ChangeReviewError):
 
 
 class UnmodelledChangeError(ChangeReviewError):
-    """A recognised form the effect model cannot express: a condition that is
-    not one trait ("is a growing plant", "is not an animal"), or a
-    conditional rarity add."""
+    """A recognised form the effect model cannot express."""
 
     kind = "unmodelled"
 
@@ -131,6 +129,7 @@ _BADGE_TRAIT_KEYS = frozenset(
 )
 
 _RARITY_TRAITS = frozenset({"common", "uncommon", "rare", "unique"})
+_ALIGNMENT_TRAITS = frozenset({"good", "evil", "lawful", "chaotic"})
 
 
 def _trait_item(name):
@@ -163,9 +162,12 @@ def _trait_item(name):
     classes = db_trait.get("classes") or json.loads(data["classes"] or "[]")
     if not classes:
         # Parse-time badges get classes from HTML span styling, which the
-        # traits table doesn't carry; rarity is the one group enrichment
-        # adds today and its styling class is derivable.
-        classes = ["rarity"] if key in _RARITY_TRAITS else []
+        # traits table doesn't carry; rarity and alignment are the groups
+        # enrichment adds today and their styling class is derivable.
+        if key in _RARITY_TRAITS:
+            classes = ["rarity"]
+        elif key in _ALIGNMENT_TRAITS:
+            classes = ["alignment"]
     db_trait["classes"] = classes
     _TRAIT_ITEM_CACHE[key] = json.dumps(db_trait)
     return json.loads(_TRAIT_ITEM_CACHE[key])
@@ -782,7 +784,7 @@ def _build_trait_effects(text, links=None):
 
     # Strike-subject grants route to attack traits, never the badge row.
     if re.search(r"\bstrikes? gains?\b", t):
-        return _build_strike_trait_effects(text)
+        return _build_strike_trait_effects(text) + _moral_axis_effects(t)
 
     # Use links with game-obj="Traits" when available — these are authoritative
     # and avoid the sentence fragment problem (pfsrd2-bfy)
@@ -937,7 +939,36 @@ def _build_trait_effects(text, links=None):
         # order, and the Uncommon->Rare swap must run before any badge add
         # group, or a Common creature steps twice
         effects = _raise_rarity() + effects
-    return _gated_removals_last(effects)
+    return _gated_removals_last(effects) + _moral_axis_effects(t)
+
+
+_BECOMES_EVIL = re.compile(
+    r"\s*(?:<li>)?(?:it|a \w+) gains the \w+(?:, \w+)*(?:,? and \w+)? traits?,? and "
+    r"(?:it )?(?P<hedge>usually |almost always )?becomes evil\."
+)
+
+
+def _moral_axis_effects(t):
+    """The creature "becomes evil", said outright. "Usually becomes evil" and
+    "almost always becomes evil" set nothing; other wordings go to review
+    (PFSRD2-Parser-953g)."""
+    sentences = re.findall(r"[^.]*\bbecomes (?:\w+ )?evil\b[^.]*\.?", t)
+    if not sentences:
+        return []
+    m = _BECOMES_EVIL.fullmatch(sentences[0])
+    if not m or len(sentences) > 1:
+        raise UnmodelledChangeError(f"alignment change: {' '.join(sentences)}")
+    if m["hedge"]:
+        return []
+    evil = _trait_item("Evil")
+    return [
+        {
+            "operation": "set_moral_axis",
+            "target": "$.creature_type.alignment",
+            "value": evil["name"],
+            "item": evil,
+        }
+    ]
 
 
 _RARITY_ORDER = ("Uncommon", "Rare", "Unique")
