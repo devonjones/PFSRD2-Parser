@@ -1043,6 +1043,12 @@ def test_a_text_ruled_converter_bug_classes_its_parts():
     assert rows["ability.effect"]["class"] == "converter_bug"
 
 
+def test_a_but_shorthand_text_classes_its_parts():
+    but = "As spriggan bully, but 15 HP."
+    _, rows, _, _ = _devour({}, {"text": but}, _text_ruling(corpus=but))
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
 def test_a_citation_text_classes_its_parts():
     cite = "See *Monster Core* 246."
     _, rows, _, _ = _devour({}, {"text": cite}, _text_ruling(corpus=cite))
@@ -1065,7 +1071,16 @@ def test_a_text_that_writes_the_ability_out_classes_no_part():
 
 @pytest.mark.parametrize(
     "written",
-    ["As long as it hides, it bites.", "As the bogey moves, it bites.", "Assess. As bogey."],
+    [
+        "As long as it hides, it bites.",
+        "As the bogey moves, it bites.",
+        "Assess. As bogey.",
+        "As long as it hides.",
+        "As a result.",
+        "As bogey moves, it bites.",
+        "As night’s chill falls, it bites.",
+        "See also the bogey.",
+    ],
 )
 def test_a_written_out_as_text_classes_no_part(written):
     ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
@@ -3088,6 +3103,12 @@ def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text(corpus):
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey but DC 29."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, DC 29."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As the bogey moves."},
+        {
+            "path": "ability.text",
+            "aon": "The dragon breathes.",
+            "corpus": "As young forest dragon except 40 temporary Hit Points.",
+        },
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey with DC 29."},
         {"path": "ability.text", "aon": None, "corpus": "As bogey."},
         {"path": "ability.text", "aon": "  ", "corpus": "As bogey."},
         {"path": "ability.effect", "aon": "The bogey springs.", "corpus": "As bogey."},

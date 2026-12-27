@@ -2839,7 +2839,8 @@
       "corpus": null,
       "chosen": "aon",
       "class": "real_difference",
-      "evidence": "Print's Soulscent is 'As sluagh reaper.' with no trait printed (page 151); AoN gives the reaper's occult trait (PM option B, 2026-12-27)."
+      "evidence": "Print's Soulscent is 'As sluagh reaper.' with no trait printed (page 151); AoN gives the reaper's occult trait (PM option B, 2026-12-27).",
+      "encoding": "AoN's traits stand; print states none for this ability."
     }
   ]
 }

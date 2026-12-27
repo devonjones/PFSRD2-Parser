@@ -66,12 +66,13 @@ _EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
 # Words that open a written-out "As ..." sentence, where no creature is named.
 _NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well|much|far|with) )"
 # Print pointing elsewhere instead of writing the ability out: "As bogey. ...",
-# "As spriggan bully, but ...", "As summer hora’s ...", "See *Monster Core* 246."
-_ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but |’s )|See \*[^*]+\* \d+\.")
+# "As spriggan bully, but ...", "See *Monster Core* 246."
+_ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but )|See \*[^*]+\* \d+\.")
 # Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
 _STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
-# "As bogey." and nothing else: not "As long as ..." or "As bogey but ...".
-_AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but) )[^.,;]+\.")
+# "As bogey." and nothing else: not "As long as ...", "As bogey but ..." or
+# "As young forest dragon except 40 temporary Hit Points." (print changes a number).
+_AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but|except|with) )[^.,;]+\.")
 
 # pdf_vs_aon_errata forms (printings.tsv): does AoN carry errata our PDF lacks?
 _DATE = r"\d{4}-\d\d-\d\d"
