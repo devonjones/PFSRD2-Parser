@@ -400,6 +400,7 @@ def test_the_picks_and_the_dcs_come_after_the_passes_they_need():
         "_life_traits_pass",
         "_uncited_hp_column_pass",
         "_animal_senses_pass",
+        "_tradition_trait_pass",
         "level_scaling_effects_pass",
         "ability_dcs_pass",
         "remove_empty_fields",

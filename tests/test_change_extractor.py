@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from pfsrd2 import ability_placement
+from pfsrd2.constants import MAIN_BREATHS, SECOND_BREATHS
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.change_extractor import (
     GRANTS_ABILITIES,
@@ -810,6 +811,56 @@ class TestBuildDamageEffects:
         assert len(magical) == 1
         # The canonical trait object, not a name-only stub (Data #19 regen)
         assert magical[0]["item"]["game-obj"] == "Traits"
+
+    @pytest.mark.parametrize(
+        ("breath", "persistent", "names"),
+        [
+            ("Breath Weapon deals an additional 4d6 persistent void damage", True, MAIN_BREATHS),
+            (
+                "breath abilities deal an additional 4d6 void damage",
+                None,
+                MAIN_BREATHS + SECOND_BREATHS,
+            ),
+        ],
+    )
+    def test_ravener_melee_and_breath_damage(self, breath, persistent, names):
+        text = (
+            "- The ravener's melee strikes deal an additional 2d6 void damage, "
+            f"and their damaging {breath}."
+        )
+        melee, *breaths = _build_damage_effects(text, "Ravener")
+        assert "[?(@.attack.attack_type=='melee')].attack.damage" in melee["target"]
+        assert melee["item"]["formula"] == "2d6" and "persistent" not in melee["item"]
+        for name, effect in zip(names, breaths, strict=True):
+            escaped = name.replace("'", "\\'")
+            assert effect["target"] == (
+                f"$.offense.offensive_actions[?(@.name=='{escaped}')].ability.damage"
+            )
+            assert effect["conditional"] == f"{effect['target']} != null"
+            assert (effect["item"]["formula"], effect["item"]["damage_type"]) == ("4d6", "void")
+            assert effect["item"].get("persistent") is persistent
+
+    def test_new_extra_damage_wording_fails(self):
+        with pytest.raises(AssertionError, match="new wording"):
+            _build_damage_effects("Its claws deal an additional 1d6 fire damage.", "Test")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "- They gain the undead trait and the Necril language.",
+            "- They gain the undead and unholy traits, as well as the Necril language.",
+        ],
+    )
+    def test_language_gained_with_traits(self, text):
+        effects = _build_effects(text, "traits", "Ravener")
+        assert [e["item"] for e in effects if "languages" in e["target"]] == [
+            {"type": "stat_block_section", "subtype": "language", "name": "Necril"}
+        ]
+        assert any(e.get("name") == "Undead" for e in effects)
+
+    def test_no_language_when_none_is_printed(self):
+        effects = _build_effects("- They gain the undead trait.", "traits", "Test")
+        assert effects and not any("languages" in e["target"] for e in effects)
 
     def test_no_magical_without_keyword(self):
         text = "The damage of physical Strikes changes to negative damage."
