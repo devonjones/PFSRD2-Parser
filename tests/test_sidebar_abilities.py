@@ -24,7 +24,10 @@ def _sidebar(text, subtype="sidebar"):
         "text": text,
         "sections": [],
     }
-    sidebar_abilities_pass({"sections": [section]})
+    # A creature's sidebars sit under its stat block section, never at the top.
+    sidebar_abilities_pass(
+        {"sections": [{"type": "section", "name": "Jack", "sections": [section]}]}
+    )
     return section
 
 
@@ -122,3 +125,11 @@ def test_a_textless_bold_needs_an_ability_field():
     ):
         [ability] = extract_abilities_from_bs(BeautifulSoup(html, "html.parser"))
         assert _is_ability_block(ability), html
+
+
+def test_a_sidebar_with_no_text_is_left_alone():
+    section = {"type": "section", "subtype": "sidebar", "name": "Art", "sections": []}
+    sidebar_abilities_pass(
+        {"sections": [{"type": "section", "name": "Jack", "sections": [section]}]}
+    )
+    assert "abilities" not in section
