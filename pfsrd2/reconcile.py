@@ -63,10 +63,13 @@ _CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
 
 # Rule 4's closed list of expansions: print abbreviates, AoN writes it out.
 _EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
-# Print pointing elsewhere instead of writing the ability out.
-_ABBREVIATION = re.compile(r"(As|See) ")
-# "As bogey.": not "As long as ..." or "As bogey but ...".
-_AS_CREATURE = re.compile(r"As (?!.* (?:as|but) )[^.,;]+\.")
+# Words that open a written-out "As ..." sentence, where no creature is named.
+_NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well|much|far|with) )"
+# Print pointing elsewhere instead of writing the ability out: "As bogey. ...",
+# "As spriggan bully, but ...", "As summer hora’s ...", "See *Monster Core* 246."
+_ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but |’s )|See \*[^*]+\* \d+\.")
+# "As bogey." and nothing else: not "As long as ..." or "As bogey but ...".
+_AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but) )[^.,;]+\.")
 
 # pdf_vs_aon_errata forms (printings.tsv): does AoN carry errata our PDF lacks?
 _DATE = r"\d{4}-\d\d-\d\d"

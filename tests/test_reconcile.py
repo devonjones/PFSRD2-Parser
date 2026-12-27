@@ -946,7 +946,7 @@ def test_rulings_from_keys_rulings_and_skips_evidence():
 
 def test_the_checked_in_ledger_loads():
     path = Path(__file__).parent / ".." / "overrides" / "corpus_divergences.json"
-    rulings_from(json.loads(path.read_text()))
+    assert books.ruling_size(rulings_from(json.loads(path.read_text()))) == {}
 
 
 @pytest.mark.parametrize(
@@ -1057,6 +1057,17 @@ def test_a_text_ruled_to_keep_print_classes_no_part():
 
 def test_a_text_that_writes_the_ability_out_classes_no_part():
     written = "The bugaboo devours the soul of a creature it killed."
+    ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
+    _, rows, problems, _ = _devour({"text": "AoN's wording."}, {"text": written}, ruling)
+    assert problems == [] and rows["ability.text"]["class"] == "real_difference"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["As long as it hides, it bites.", "As the bogey moves, it bites.", "Assess. As bogey."],
+)
+def test_a_written_out_as_text_classes_no_part(written):
     ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
     _, rows, problems, _ = _devour({"text": "AoN's wording."}, {"text": written}, ruling)
     assert problems == [] and rows["ability.text"]["class"] == "real_difference"
@@ -3052,8 +3063,9 @@ def test_a_name_the_report_can_t_encode_is_a_failed_write(
 # --- the Feybound patterns: "As X.", AoN-only links, knowledge, family, sections ---
 
 
-def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text():
-    row = {"path": "ability.text", "aon": "The bogey springs out.", "corpus": "As bogey."}
+@pytest.mark.parametrize("corpus", ["As bogey.", "As asterid.", "As summer hora queen."])
+def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text(corpus):
+    row = {"path": "ability.text", "aon": "The bogey springs out.", "corpus": corpus}
     assert as_creature_text(row) == "real_difference"
 
 
@@ -3065,6 +3077,8 @@ def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text():
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "It acts as bogey."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As long as it hides."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey but DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As the bogey moves."},
         {"path": "ability.text", "aon": None, "corpus": "As bogey."},
         {"path": "ability.text", "aon": "  ", "corpus": "As bogey."},
         {"path": "ability.effect", "aon": "The bogey springs.", "corpus": "As bogey."},
