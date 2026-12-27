@@ -15,6 +15,8 @@ forgotten.
 import copy
 import re
 
+from pfsrd2.enrichment.regex_extractor import extract_damage
+
 OA = "$.offense.offensive_actions"
 AUTO = "$.defense.automatic_abilities"
 REACT = "$.defense.reactive_abilities"
@@ -62,6 +64,11 @@ def remove(name, target):
 
 def replace(target, value):
     return ("replace", target, value)
+
+
+def reword(name, target, old, new):
+    """Swap one printed phrase in an ability's text: an option's wording, not print's."""
+    return ("reword", name, target, old, new)
 
 
 def add_item(target, item):
@@ -265,6 +272,13 @@ TABLE = {
                     "Manipulate Puppets",
                     ["Fiend Puppet", "Poisoner Puppet", "Undead Puppet"],
                 ),
+                # Print doesn't name the new set in Puppets; the phrase is ours.
+                reword(
+                    "Puppets",
+                    IA,
+                    "a smart puppet, a strong puppet, and a swift puppet",
+                    "a fiend puppet, a poisoner puppet, and an undead puppet",
+                ),
             ),
         )
     ],
@@ -447,6 +461,16 @@ class _Builder:
             parent = target.rsplit(".", 1)[0]
             assert resolve(self.sb, parent), f"add_item target {target}: {parent} finds nothing"
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+        if kind == "reword":
+            _, name, target, old, new = spec
+            found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
+            assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
+            assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
+            return {
+                "operation": "replace",
+                "target": f"{target}[?(@.name=={name!r})].text",
+                "value": found[0]["text"].replace(old, new),
+            }
         if kind == "puppets":
             return self._puppets(*spec[1:])
         if kind == "select":
@@ -478,7 +502,7 @@ class _Builder:
         The base text's intro is kept, and each alternate puppet becomes a
         bullet as the base ones are, with the +15 sentence each base bullet
         carries. The base's damage list describes the base puppets, so it is
-        dropped: the text holds the alternate damage.
+        rebuilt from the new text.
         """
         base = [i for i in self.sb["offense"]["offensive_actions"] if i.get("name") == name]
         assert len(base) == 1, f"{name!r}: {len(base)} on the creature"
@@ -494,6 +518,10 @@ class _Builder:
             k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text", "links")
         }
         item["text"] = "\n".join([intro] + bullets)
+        # The regex extractor gives the base list exactly; no model call.
+        damage = extract_damage(item["text"])
+        if damage:
+            item["damage"] = damage
         if links:
             item["links"] = links
         item["ability_category"] = "offensive"

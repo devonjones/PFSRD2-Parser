@@ -238,17 +238,26 @@ def test_the_lead_in_stops_at_the_first_bold():
     assert _build(struct, co.add("A", co.AUTO))["text"] == "Pick one."
 
 
-def test_puppets_keep_the_intro_and_drop_the_base_damage():
+def test_puppets_keep_the_intro_and_rebuild_the_damage():
     base = _oa("Manipulate Puppets")
     base["ability"].update(
         text="Intro.\n* **Old** gone.", damage=[{"formula": "2d6"}], ability_type="offensive"
     )
-    struct = _struct([_sidebar("Box", [_ability("New", text="Hits.", links=[{"name": "x"}])])])
+    struct = _struct(
+        [
+            _sidebar(
+                "Box", [_ability("New", text="Hits for 1d10 spirit damage.", links=[{"name": "x"}])]
+            )
+        ]
+    )
     struct["stat_block"]["offense"]["offensive_actions"].append(base)
     effect = _build(struct, ("puppets", "Manipulate Puppets", ["New"]))["changes"][0]["effects"][0]
     item = effect["item"]
-    assert item["text"] == "Intro.\n* **New** Hits. It Strikes with a +15 attack modifier."
-    assert "damage" not in item and item["links"] == [{"name": "x"}] and effect["target"] == co.OA
+    assert item["text"] == (
+        "Intro.\n* **New** Hits for 1d10 spirit damage. It Strikes with a +15 attack modifier."
+    )
+    assert [(d["formula"], d["damage_type"]) for d in item["damage"]] == [("1d10", "spirit")]
+    assert item["links"] == [{"name": "x"}] and effect["target"] == co.OA
 
 
 # options_pass: undecided pages fail
@@ -387,3 +396,39 @@ def test_the_same_ability_twice_with_the_same_text_combines():
             {"id": "two", "name": "Two", "changes": [co.change("p", co.add("A", co.AUTO))]},
         ],
     )
+
+
+def test_reword_swaps_one_printed_phrase():
+    struct = _struct([_sidebar("One")])
+    struct["stat_block"]["interaction_abilities"] = [
+        {"name": "Puppets", "text": "It has a smart puppet. AC 23."}
+    ]
+    (option,) = co.build_options(
+        struct,
+        [
+            {
+                "id": "one",
+                "name": "One",
+                "changes": [
+                    co.change("p", co.reword("Puppets", co.IA, "a smart puppet", "a fiend puppet"))
+                ],
+            }
+        ],
+    )
+    (effect,) = option["changes"][0]["effects"]
+    assert effect == {
+        "operation": "replace",
+        "target": "$.interaction_abilities[?(@.name=='Puppets')].text",
+        "value": "It has a fiend puppet. AC 23.",
+    }
+    with pytest.raises(AssertionError, match="not printed once"):
+        co.build_options(
+            struct,
+            [
+                {
+                    "id": "one",
+                    "name": "One",
+                    "changes": [co.change("p", co.reword("Puppets", co.IA, "a swift puppet", "x"))],
+                }
+            ],
+        )
