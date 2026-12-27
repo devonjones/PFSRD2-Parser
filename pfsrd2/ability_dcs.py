@@ -43,12 +43,15 @@ _NO_LISTED_DCS = re.compile(
 # Family -> whether an ability needs that sentence: the floodslain's use its save DCs
 _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 # A counteract level (nymph queen) is not the creature's
-_MAY_BE_RULE = re.compile(r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b")
+_MAY_BE_RULE = re.compile(
+    r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
+)
 # "Fortitude or Will save" names both
 _SAVE = re.compile(
     r"\b(basic )?(Fortitude|Reflex|Will)"
     r"(?=(?:,? (?:(?:or|and) )?(?:Fortitude|Reflex|Will))*,?(?: sav(?:e|ing)| DC is))"
 )
+_SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
 _SAVE_TYPES = {"Fortitude": "Fort", "Reflex": "Ref", "Will": "Will"}
 # The dominate spell's save, which the ability's text does not repeat
 _SPELL_SAVES = {"Dominate": "Will"}
@@ -194,6 +197,9 @@ def _supply_save(ability, family_rule):
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
     printed = _printed_saves(ability, sentences)
     if not rules and not (family_rule and (saves or printed)):
+        universal = ability.get("universal_monster_ability", {}).get("text", "")
+        named = [s for s in (*sentences, universal) if _SAVE_NAME.search(s)]
+        assert not (family_rule and named), f"{name}: a save this pass cannot read: {named}"
         return None
     assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
     sentence = rules[0] if rules else family_rule

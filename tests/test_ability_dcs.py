@@ -285,6 +285,8 @@ def test_a_subtype_gets_its_own_fill():
     [
         ("Attempt a Will save (use a DC based on the monster's level).", "cannot read"),
         ("Attempt a Will save. Its DCs are those of its level.", "cannot read"),
+        ("A Will save for its level using the DCs by Level table.", "cannot read"),
+        ("Attempt a Will save against a level-based DC.", "cannot read"),
         ("A Will save or a Reflex save with a hard DC for its level.", "which save"),
         ("A Fortitude or Will save with a hard DC for its level.", "which save"),
         ("A Fortitude, Reflex, or Will save, hard DC for its level.", "which save"),
@@ -346,6 +348,16 @@ def test_the_family_sentence_covers_a_save_only_the_universal_rule_prints():
     ability = _ability("Stench", "", universal_monster_ability=rule)
     _run(_family(_grant(ability), section=FAMILY_RULE))
     assert ability["saving_throw"] == [_save("Fort", FAMILY_RULE)]
+
+
+@pytest.mark.parametrize("universal", [False, True])
+@pytest.mark.parametrize("text", ["Attempt a Fortitude check.", "Will negates.", "Roll Reflex."])
+def test_a_save_in_words_the_pass_cannot_read_fails_under_the_family_sentence(text, universal):
+    fields = {"universal_monster_ability": {"text": text}} if universal else {}
+    ability = _ability("Howl", "It howls." if universal else text, **fields)
+    assert len(_run(_family(_grant(copy.deepcopy(ability))))) == 1
+    with pytest.raises(AssertionError, match="a save this pass cannot read"):
+        _run(_family(_grant(ability), section=FAMILY_RULE))
 
 
 def test_a_family_with_both_kinds_of_sentence_fails():
