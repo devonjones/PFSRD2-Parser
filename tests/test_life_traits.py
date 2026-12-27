@@ -43,6 +43,8 @@ def _removed(change, target=_TRAIT_LISTS[0]):
         "Remove any traits that represent its life, such as animal or humanoid.",
         "If the base creature has any abilities or traits that come from it being a living, "
         "corporeal creature, it loses them.",
+        "You can turn an existing living creature into a phantom by trading their usual traits for "
+        "the ethereal, incorporeal, and spirit traits.",
     ],
 )
 def test_each_printed_wording_removes_every_life_trait_from_both_lists(text):
@@ -74,7 +76,6 @@ def test_a_family_that_gives_humanoid_keeps_it():
 def test_types_ancestries_and_kinds_go_and_states_stay():
     (change,) = _family((VAMPIRE, []))["changes"]
     gone = _removed(change)
-    # A creature with two ancestries or types loses both.
     assert {"Human", "Elf", "Humanoid", "Dragon", "Construct", "Troll", "Demon"} <= gone
     states = {"Undead", "Amphibious", "Fire", "Unholy", "Dream", "Werecreature", "Spirit"}
     assert not gone & states
@@ -123,11 +124,27 @@ def test_each_family_that_gives_a_life_trait_keeps_it(gives, given, loses):
         assert _removed(mf["changes"][1], target) == lt.life_traits() - set(given)
 
 
+def _remove(name, target=_TRAIT_LISTS[0]):
+    return {"target": target, "operation": "remove_item", "name": name}
+
+
 def test_the_stores_two_removals_are_replaced_and_its_other_effects_kept():
-    old = {"target": _TRAIT_LISTS[0], "operation": "remove_item", "name": "Human"}
-    (change,) = _family((VAMPIRE, [old, _add("Rare"), old]))["changes"]
-    assert change["effects"][0] == _add("Rare")
+    old, ability = _remove("Human"), _remove("Slow", "$.defense.automatic_abilities")
+    (change,) = _family((VAMPIRE, [old, _add("Rare"), ability, old]))["changes"]
+    assert change["effects"][:2] == [_add("Rare"), ability]
     assert _removed(change) == lt.life_traits()
+
+
+def test_a_stored_removal_of_another_trait_fails():
+    with pytest.raises(AssertionError, match="also removes 'Mindless'"):
+        _family((VAMPIRE + " It also loses the mindless trait.", [_remove("Mindless")]))
+
+
+def test_a_change_with_markup_a_category_and_no_effects():
+    change = {"text": VAMPIRE.replace("traits", "<i>traits</i>"), "change_category": "combat_stats"}
+    _life_traits_pass({"name": "Test", "changes": [change]})
+    assert _removed(change) == lt.life_traits()
+    assert change["change_category"] == "combat_stats"
 
 
 def test_sporeborn_loses_its_languages_too():
@@ -152,9 +169,17 @@ def test_a_family_that_names_no_trait_removes_none():
     assert change["effects"] == [_add("Undead")]
 
 
-def test_new_wording_about_life_traits_fails_loudly():
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It loses the traits it had in life.",
+        "It loses all living creature traits, such as human and humanoid.",
+        VAMPIRE + " It forgets all languages and telepathy.",
+    ],
+)
+def test_new_wording_about_life_traits_fails_loudly(text):
     with pytest.raises(AssertionError, match="new wording"):
-        _family(("It loses the traits it had in life.", []))
+        _family((text, []))
 
 
 def _creature(*traits):
@@ -165,7 +190,7 @@ def _creature(*traits):
 
 @pytest.mark.parametrize("trait_class", ["creature_type", "trait"])
 def test_a_creatures_new_trait_stops_the_parse(trait_class):
-    with pytest.raises(AssertionError, match="New trait 'Snailfolk'.*life_traits.json"):
+    with pytest.raises(AssertionError, match="New traits .'Snailfolk'.*life_traits.json"):
         trait_pass(_creature(("Humanoid", "creature_type"), ("Snailfolk", trait_class)))
 
 

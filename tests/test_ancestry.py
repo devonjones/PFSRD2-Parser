@@ -10,7 +10,7 @@ from jsonschema import Draft7Validator
 
 from pfsrd2 import ancestry as ancestry_module
 from pfsrd2 import lore as lore_module
-from pfsrd2.life_traits import assert_sorted_trait
+from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.schema import get_schema
 
 _INTRODUCTION = (
@@ -73,7 +73,7 @@ def _page(introduction, lore, mechanics, title, banner):
 
 @pytest.fixture
 def run(tmp_path, stub_database, monkeypatch):
-    monkeypatch.setattr(ancestry_module, "assert_sorted_trait", lambda name: None)
+    monkeypatch.setattr(ancestry_module, "assert_sorted_traits", lambda names: None)
     licensed = stub_database(lore_module)
 
     def _run(
@@ -162,8 +162,8 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
 
 
 def test_an_ancestry_missing_from_life_traits_fails(run, monkeypatch):
-    monkeypatch.setattr(ancestry_module, "assert_sorted_trait", assert_sorted_trait)
-    with pytest.raises(AssertionError, match="New trait 'Imp'"):
+    monkeypatch.setattr(ancestry_module, "assert_sorted_traits", assert_sorted_traits)
+    with pytest.raises(AssertionError, match="New traits .'Imp'"):
         run()
 
 

@@ -3,7 +3,7 @@ import sys
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.life_traits import assert_sorted_trait
+from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
 from universal.ability import parse_ability_from_html
 from universal.action_block import extract_called_actions, take_called_ability
@@ -97,7 +97,7 @@ def _ancestry_struct(filename, options):
     pfs_pass(struct, ancestry, pfs_found)
     bs = BeautifulSoup(ancestry.pop("text"), "html.parser")
     struct["name"] = ancestry["name"] = extract_title_link(bs, "Ancestries")
-    assert_sorted_trait(ancestry["name"])
+    assert_sorted_traits([ancestry["name"]])
     read_introduction(struct, ancestry, bs, "Ancestries")
     read_lore(ancestry, lore["sections"])
     _read_mechanics(ancestry, mechanics)

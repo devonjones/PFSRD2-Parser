@@ -875,8 +875,11 @@ _TRAIT_LISTS = ("$.creature_type.creature_types", "$.creature_type.traits")
 _LOSES_LIFE_TRAITS = re.compile(
     r"\btraits that (?:represent(?:s|ed)? (?:its|their)(?: former)? life\b"
     r"|come from it being a living, corporeal creature, it loses them)"
+    r"|\bliving creature into a phantom by trading their usual traits for\b"
 )
-_MAY_LOSE_LIFE_TRAITS = re.compile(r"\btraits\b[^.]*\b(?:life|living)\b")
+_MAY_LOSE_LIFE_TRAITS = re.compile(
+    r"\btraits\b[^.]*\b(?:life|living)\b|\b(?:life|living)\b[^.]*\btraits\b"
+)
 _LOSES_LANGUAGES = "as well as all languages, including telepathy"
 
 
@@ -892,9 +895,13 @@ def _life_traits_pass(mf):
         if not _LOSES_LIFE_TRAITS.search(text):
             assert not _MAY_LOSE_LIFE_TRAITS.search(text), f"{mf['name']}: new wording {text!r}"
             continue
-        effects = [e for e in change.get("effects", []) if not _removes_trait(e)]
+        old = change.get("effects", [])
+        for effect in filter(_removes_trait, old):
+            assert effect["name"] in life_traits(), f"{mf['name']}: also removes {effect['name']!r}"
+        effects = [e for e in old if not _removes_trait(e)]
         effects += _remove_traits(life_traits() - _given_traits(mf))
-        if _LOSES_LANGUAGES in text:
+        if "language" in text:
+            assert _LOSES_LANGUAGES in text, f"{mf['name']}: new wording {text!r}"
             effects.append(_remove_languages())
         change["effects"] = effects
         change.setdefault("change_category", "traits")
