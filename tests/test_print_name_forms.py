@@ -84,21 +84,31 @@ def test_a_source_marker_after_a_plain_item_name_is_dropped():
 def test_bold_inside_an_item_is_no_label():
     # PFSRD2-Parser-eorb
     counts = collections.Counter()
-    line = "**Items** steel shield (**Hardness** 5, **HP** 20, **BT** 10), key (area **A2**), **C10** map"
+    line = "**Items** steel shield (**Hardness** 5, **HP** 20, **BT** 10), key (area **A2**), map at **C10**"
     out = _printed_to_aon(line, counts)
-    assert out == "**Items** steel shield (Hardness 5, HP 20, BT 10), key (area A2), C10 map"
+    assert out == "**Items** steel shield (Hardness 5, HP 20, BT 10), key (area A2), map at C10"
     assert counts["item-shield-stat"] == 3 and counts["item-map-area"] == 2
 
 
-def test_other_bold_on_a_line_with_items_stays():
-    counts = collections.Counter()
-    for line in (
-        "**Items** steel shield, **HP** 20",  # a joined line: the parser must fail on it
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**Items** steel shield, **HP** 20",  # two printed lines joined
         "**Items** steel shield, **HP** 20 (30 with rage)",
-        "**Items** club, **AC** 15 (17 with shield)",
-        "**HP** 20 (**Hardness** 5)",
-        "**A10** The hall",
-    ):
+        "**Items** club (**AC** 15)",
+        "**Items** club **A10** The Hall",
+        "**Items** key to area **A10b**",
+        "**Items** club, **Greased Palms** Money talks.",
+    ],
+)
+def test_any_other_bold_on_an_items_line_fails(line):
+    with pytest.raises(AssertionError, match="bold inside Items"):
+        _printed_to_aon(line, collections.Counter())
+
+
+def test_shield_stats_and_map_areas_stay_bold_off_an_items_line():
+    counts = collections.Counter()
+    for line in ("**HP** 20 (**Hardness** 5)", "**Lair** The hall at area **A10**"):
         assert _printed_to_aon(line, counts) == line
     assert counts["item-shield-stat"] == counts["item-map-area"] == 0
 

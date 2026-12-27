@@ -579,11 +579,11 @@ def _rewrite(line, forms, counts):
 # printed 161; PZO12007 Leaping Thief's claw blade).
 # Bold inside an item isn't a stat block label: a shield's stats in its brackets
 # (PZOPFS0106 Skeletal Champion), or a map area ("key to strongbox in area
-# **A10**", PZO90156), which became an ability named A10.
+# **A10**", PZO90156; "at **A10**", PZO90146).
 _ITEM_FORMS = [
     ("item-source-marker", rf"(?<=\w) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
     ("item-shield-stat", r"\*\*(Hardness|HP|BT)\*\*(?=[^()]*\))", r"\1"),
-    ("item-map-area", r"\*\*([A-Z]\d+)\*\*", r"\1"),
+    ("item-map-area", r"(\b(?:area|at) )\*\*([A-Z]\d+)\*\*", r"\1\2"),
 ]
 
 
@@ -592,7 +592,10 @@ def _printed_to_aon(line, counts):
     if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
         forms = forms + _SPELL_FORMS
     if line.startswith("**Items**"):
-        forms = forms + _ITEM_FORMS
+        line = _rewrite(line, forms + _ITEM_FORMS, counts)
+        # the parser would make an ability of any other label here
+        assert "**" not in line.removeprefix("**Items**"), f"bold inside Items: {line[:200]!r}"
+        return line
     return _rewrite(line, forms, counts)
 
 
