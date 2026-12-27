@@ -265,6 +265,15 @@ def test_a_page_that_is_not_listed_gets_no_picks(sections):
     assert "changes" not in struct["monster_family"]
 
 
+@pytest.mark.parametrize("lose", [lambda s: s.pop("_swaps"), lambda s: s["_swaps"].clear()])
+def test_a_swap_page_that_lost_its_swaps_fails(lose):
+    struct = _dragon()
+    struct["sections"].append({"name": "Omen Dragon Spellcasters", "text": "They cast these."})
+    lose(struct["sections"][0])
+    with pytest.raises(AssertionError, match="Alternate Abilities has no swaps"):
+        _dragon_options_pass(struct)
+
+
 def test_a_listed_page_whose_section_was_renamed_fails():
     with pytest.raises(KeyError, match="Alternate Abilities"):
         _dragon_options_pass(_dragon(name="Other Abilities"))
@@ -311,6 +320,15 @@ def test_an_age_that_prints_no_cantrips_keeps_the_younger_ones():
     ranks = _full_spell_lists([_young(), adult])["Adult Omen Dragon"]["spell_list"]
     assert ranks[-1] == _young()["spells"][0]["spell_list"][-1]
     assert [r["level"] for r in ranks] == [5, 3, 3]
+
+
+def test_no_cantrips_at_either_age_fails():
+    young, adult = _young(), _adult()
+    for age in (young, adult):
+        ranks = age["spells"][0]["spell_list"]
+        ranks[:] = [r for r in ranks if not r.get("cantrips")]
+    with pytest.raises(ValueError, match="not enough values"):
+        _full_spell_lists([young, adult])
 
 
 def test_two_abilities_of_one_name_fail():

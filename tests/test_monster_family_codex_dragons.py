@@ -35,7 +35,7 @@ def _age(i, rituals=None):
     ]
     block = {"name": "Divine Prepared Spells", "saving_throw": {"dc": 20 + i}, "spell_list": ranks}
     if i:
-        block["notes"] = [f"as {_AGES[i - 1].lower()}"]  # Stormcrown prints "as", the rest "As"
+        block["notes"] = [f"as {_AGES[i - 1].lower()}"]
     return {"name": _AGES[i], "spells": [block] + ([rituals] if rituals else [])}
 
 
@@ -131,7 +131,7 @@ def test_a_page_that_is_not_listed_offers_nothing(aonid):
 
 
 def test_a_sidebar_headed_with_another_dragons_name_fails():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not enough values"):
         _dragon_options_pass(_page(634, heading="Oath Dragon Spellcasters"))
 
 

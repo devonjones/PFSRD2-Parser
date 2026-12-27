@@ -841,17 +841,20 @@ _SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
 def _dragon_options_pass(struct):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
-    One select for each replaced ability: two options that give up the same
-    ability can't both be taken.
+    A page with swaps has one select for each replaced ability: two options that
+    give up the same ability can't both be taken.
     """
     aonid = struct["aonid"]
     if aonid not in _SWAP_SECTIONS and aonid not in _NO_SWAP_DRAGONS:
         return
     sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
-    section = sections[_SWAP_SECTIONS[aonid]] if aonid in _SWAP_SECTIONS else {}
-    swaps = {}
-    for swap in section.pop("_swaps", []):
+    swaps, printed = {}, []
+    if aonid in _SWAP_SECTIONS:
+        section = sections[_SWAP_SECTIONS[aonid]]
+        printed = section.pop("_swaps", None)
+        assert printed, f"{mf['name']}: {section['name']} has no swaps"
+    for swap in printed:
         (ability,) = [a for a in section["abilities"] if a["name"] == swap["ability"]]
         added = _add_ability(ability, _grant_target(mf["name"], ability))
         replaced = swap["replaced"]
@@ -862,7 +865,7 @@ def _dragon_options_pass(struct):
         )
     rules = plain_text(sections["Draconic Spellcasters"]["text"])
     spellcasters = aonid not in _NO_SPELL_LISTS
-    own = [_add_spellcasters(rules, struct, swaps)] if spellcasters else []
+    own = _add_spellcasters(rules, struct, swaps) if spellcasters else []
     shape = sections["Shape-Changing Dragons"]
     assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
     mf.setdefault("changes", []).extend(
@@ -871,7 +874,7 @@ def _dragon_options_pass(struct):
                 _select_change("\n\n".join(texts), options, f"In place of {replaced}")
                 for replaced, (texts, options) in swaps.items()
             ),
-            *filter(None, own),
+            *own,
             _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"]),
             *([_spellcaster_attributes_change(rules)] if spellcasters else []),
         ]
@@ -1133,7 +1136,7 @@ def _add_spellcasters(rules, struct, swaps):
     """A spellcaster of each age gives up two abilities.
 
     On a page with swaps it joins the swap for one of the two. On any other page
-    it is a change of its own, which is returned.
+    it is a change of its own. Returns the changes to add.
     """
     match = _SPELLCASTER.search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
@@ -1148,7 +1151,7 @@ def _add_spellcasters(rules, struct, swaps):
         texts, swap_options = swaps[shared[0]]
         texts.append(match[0])
         swap_options.extend(options)
-        return None
+        return []
     (intro,) = [
         plain_text(s["text"])
         for s in walk_sections(struct["sections"])
@@ -1161,7 +1164,7 @@ def _add_spellcasters(rules, struct, swaps):
         )
     else:
         description = f"Make it a spellcaster, in place of {' and '.join(given_up)}"
-    return _select_change(f"{match[0]}\n\n{intro}", options, description)
+    return [_select_change(f"{match[0]}\n\n{intro}", options, description)]
 
 
 def _spellcaster_options(struct, kind, given_up):
@@ -1216,15 +1219,15 @@ def _full_rituals(sections):
             if printed["name"] != "Rituals":
                 continue
             # Named again at an older age, a ritual keeps its first entry: that one has the link
-            for ranks in printed.get("spell_list", []):
-                rituals = {**{r["name"]: r for r in ranks["spells"]}, **rituals}
+            own = {r["name"]: r for ranks in printed.get("spell_list", []) for r in ranks["spells"]}
+            rituals = {**own, **rituals}
             assert rituals, f"{section['name']}: a ritual DC and no ritual"
-            ranks = {"type": "stat_block_section", "subtype": "spell_list"}
+            spell_list = {"type": "stat_block_section", "subtype": "spell_list"}
             # Sea dragons have "Rituals" already, and the engine adds no second item of one name
             last = {
                 **printed,
                 "name": "Spellcaster Rituals",
-                "spell_list": [{**ranks, "spells": list(rituals.values())}],
+                "spell_list": [{**spell_list, "spells": list(rituals.values())}],
             }
         if "spells" in section:
             full[section["name"]] = copy.deepcopy(last)
