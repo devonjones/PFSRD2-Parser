@@ -271,6 +271,13 @@ class TestStaffListPass:
         with pytest.raises(AssertionError, match="has no spell list"):
             staff_list_pass(struct)
 
+    @pytest.mark.parametrize("unread", [0, 1, 2])
+    def test_a_grade_with_no_list_fails(self, unread):
+        variants = [{"name": "Grade", "text": _ul("1st fear")} for _ in range(3)]
+        variants[unread]["text"] = "3rd haste<br>"
+        with pytest.raises(AssertionError, match="a grade has no spell list"):
+            staff_list_pass(_staff("Odd", variants=variants))
+
     def test_one_name_linked_to_two_spells_on_a_page_fails(self):
         links = [_link("bane", 18), _link("Bane", 1447)]
         with pytest.raises(AssertionError, match="more than one spell"):
@@ -290,7 +297,9 @@ class TestStaffListPass:
         with pytest.raises(AssertionError, match="not read"):
             staff_list_pass(struct)
 
-    @pytest.mark.parametrize("item", ["1st fear", "1s fear", "3 rd haste", "Cantrip light"])
+    @pytest.mark.parametrize(
+        "item", ["1st fear", "1s fear", "2nd fear", "3 rd haste", "4th fear", "Cantrip light"]
+    )
     def test_a_list_on_an_item_that_is_no_staff_fails(self, item):
         struct = _staff("Rope", text=_ul("Hemp"), abilities=[_activation(_ul("Rope", item))])
         struct["stat_block"]["item_category"] = "Adventuring Gear"

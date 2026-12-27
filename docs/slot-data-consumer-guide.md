@@ -258,6 +258,7 @@ spell_slots.constraint_text   specialty wands (10) — PROSE, deliberately unstr
 spell_slots.entries[]         staves: {rank, spells[{name, aonid, note}]}
                               Horn of Rust: only the spells it has now, not those it
                               gains if Xar-Azmak is resurrected (they are in the text)
+spell_slots.cantrips_free     staves: always true
 variant.spell_rank            the rank a scroll/wand variant is priced for
 ```
 
@@ -271,9 +272,9 @@ variant.spell_rank            the rank a scroll/wand variant is priced for
   ("casting time of ◆ or ◆◆, no duration, an area of burst, cone or line") —
   it ranges over spell fields not modelled here. Surface it to a human rather
   than guessing a filter.
-- Charge economy is **not** in the data because it is identical for every
-  staff: charges = preparer's highest spell rank, cost = the spell's rank,
-  cantrips free.
+- The rest of the charge economy is **not** in the data because it is identical
+  for every staff: charges = preparer's highest spell rank, cost = the spell's
+  rank.
 
 ---
 

@@ -16,9 +16,9 @@ fills it, and its level, Price, rarity and traits all derive from the spell it
 ends up holding (GM Core 262, 282). So the interesting constraint here is on
 the SPELL, not on the host item.
 
-Charge economy is NOT stored per item: a staff gains charges equal to the
-preparer's highest spell rank, casting costs charges equal to the spell's
-rank, and cantrips cost nothing (GM Core 278). Those are universal constants,
+Charge economy is NOT stored per item, except cantrips_free: a staff gains
+charges equal to the preparer's highest spell rank, and casting costs charges
+equal to the spell's rank (GM Core 278). Those are universal constants,
 identical for every staff, so they are documented here rather than copied onto
 each item.
 """
@@ -213,7 +213,8 @@ def staff_list_pass(struct):
     # The list is in the text of each grade, in the Cast a Spell activation, or
     # in the item's own text.
     graded = 0
-    for variant in stat_block.get("variants", []):
+    variants = stat_block.get("variants", [])
+    for variant in variants:
         entries = parse_spell_entries(variant.get("text", ""), links)
         if entries:
             graded += 1
@@ -226,6 +227,8 @@ def staff_list_pass(struct):
                 "cumulative": True,
                 "entries": entries,
             }
+
+    assert graded in (0, len(variants)), f"{struct['name']}: a grade has no spell list"
 
     texts = [ability.get("effect", "") for ability in _abilities(stat_block)]
     texts.append(stat_block.get("text", ""))
