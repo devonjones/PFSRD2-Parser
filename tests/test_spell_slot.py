@@ -127,7 +127,9 @@ class TestParseSpellEntries:
         assert _entries("This staff is made of hawthorn.") == []
         assert _entries("") == []
 
-    @pytest.mark.parametrize("label", ["1s", "3 rd", "<b>2 nd</b>", "Cantripss", "1", "lst"])
+    @pytest.mark.parametrize(
+        "label", ["1s", "3 rd", "<b>2 nd</b>", "Cantripss", "1", "lst", "bane, 1st"]
+    )
     def test_a_mistyped_rank_fails(self, label):
         for html in (_ul(f"{label} fear"), _ul(f"{label} fear", "4th bane")):
             with pytest.raises(AssertionError, match="Not a rank"):
@@ -145,8 +147,15 @@ class TestParseSpellEntries:
     @pytest.mark.parametrize("stray", ["<b>2nd</b> haste<br>", "2nd haste", "Cantrip light"])
     def test_a_rank_outside_the_items_fails(self, stray):
         for html in (stray, _ul("1st fear") + stray, f"A staff.<br>{stray}" + _ul("1st fear")):
-            with pytest.raises(AssertionError, match="A rank outside"):
+            with pytest.raises(AssertionError, match="Outside the items"):
                 _entries(html)
+
+    @pytest.mark.parametrize("tag", ["ul", "ol"])
+    def test_a_spell_between_the_items_fails(self, tag):
+        # A misplaced </li>
+        html = f"<{tag}><li>1st fear</li>, <i>bane</i><li>2nd haste</li></{tag}>"
+        with pytest.raises(AssertionError, match="Outside the items"):
+            _entries(html)
 
     def test_a_rank_in_the_prose_around_a_list_is_ignored(self):
         [entry] = _entries("It holds 1st-rank spells." + _ul("1st fear"))

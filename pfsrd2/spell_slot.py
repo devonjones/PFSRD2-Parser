@@ -159,21 +159,24 @@ def _list_items(html):
     ]
 
 
-def _assert_no_rank_outside_items(html):
+def _assert_nothing_outside_items(html):
+    # A spell after the whole list can't be told from prose, which names some.
     soup = BeautifulSoup(html, "html.parser")
     for li in soup.find_all("li"):
         li.extract()
     stray = [text for text in soup.stripped_strings if _RANK_LIKE.match(text)]
-    assert not stray, f"A rank outside the items of a spell list: {stray}"
+    stray += [text for ul in soup.find_all(["ul", "ol"]) for text in ul.stripped_strings]
+    assert not stray, f"Outside the items of a spell list: {stray}"
 
 
 def parse_spell_entries(html, links):
     """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
 
     Returns [] when html has no list. On a staff every list is a spell list, so
-    any other item in one fails, and so does a rank outside the items.
+    any other item in one fails, and so does a rank, or any
+    text of the list itself, outside the items.
     """
-    _assert_no_rank_outside_items(html)
+    _assert_nothing_outside_items(html)
     entries = []
     for item in _list_items(html):
         label = _RANK.match(item)
