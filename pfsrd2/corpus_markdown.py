@@ -795,7 +795,7 @@ def join_wrapped(lines):
         # a line wraps before a map area ("in area" / "**A1** ends.", PZOPFQ0009)
         map_area = re.match(_MAP_AREA, line)
         assert not map_area or (
-            out and re.search(rf"{_MAP_AREA_LEAD}$|\*\*,? (?:and|or)$", out[-1])
+            out and re.search(rf"{_MAP_AREA_LEAD}$|\*\*(?:,|,? (?:and|or))$", out[-1])
         ), f"a line opens on a map area that no area names: {line[:60]!r}"
         if map_area:
             out[-1] += " " + line

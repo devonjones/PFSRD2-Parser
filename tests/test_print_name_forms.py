@@ -127,6 +127,8 @@ def test_shield_stats_stay_bold_off_an_items_line():
         ("**Trap** areas **A11**, **A12a**, and **B1**", "**Trap** areas A11, A12a, and B1"),
         ("**Trap** areas **A12**–**A15**", "**Trap** areas A12–A15"),
         ("**Trap** met at **C2** or **C4**", "**Trap** met at C2 or C4"),
+        ("**Trap** areas **A1**, **A2**, or **A3**", "**Trap** areas A1, A2, or A3"),
+        ("**Trap** areas **A1**-**A3**", "**Trap** areas A1-A3"),
         (
             "**Trap** a door leading to **C7**; **Effect** x",
             "**Trap** a door leading to C7; **Effect** x",
@@ -153,6 +155,12 @@ def test_a_map_area_that_no_area_names_fails(line):
     [
         ("**Quench** [reaction] fire damage in area", "**A1** ends."),
         ("**Rejuvenation** (see areas **D12** and", "**D34**), or not"),
+        ("**Rejuvenation** (see areas **D12** or", "**D34**), or not"),
+        ("**Trap** areas **A1**, **A2**, and", "**A3** x"),
+        ("**Trap** areas **A1**,", "**A2**, and **A3** x"),
+        ("**Trap** the doors of areas", "**A1** and **A2** close"),
+        ("**Trap** met at", "**C2**; **Effect** x"),
+        ("**Trap** a door leading to", "**C7**; **Effect** x"),
         ("**Items** club, key (see area", "**G10**), rope"),
     ],
 )
