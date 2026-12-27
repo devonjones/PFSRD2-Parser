@@ -833,6 +833,7 @@ class TestBuildDamageEffects:
         [
             ("Elite", "Increase", 2, 4, "damage +2 at will or +4 limited use (Elite)"),
             ("Weak", "Decrease", 2, 4, "damage -2 at will or -4 limited use (Weak)"),
+            ("", "Increase", 2, 4, "damage +2 at will or +4 limited use"),
         ],
     )
     def test_limited_use_spell_note(self, name, verb, base, limited, expected):
