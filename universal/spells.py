@@ -15,7 +15,13 @@ from bs4 import BeautifulSoup, Tag
 
 import pfsrd2.constants as constants
 from universal.creatures import universal_handle_save_dc
-from universal.universal import extract_link, extract_modifiers, find_source_name_for_label
+from universal.universal import (
+    extract_link,
+    extract_modifiers,
+    find_source_name_for_label,
+    test_key_is_value,
+    walk,
+)
 from universal.utils import (
     get_text,
     is_tag_named,
@@ -651,3 +657,34 @@ def _parse_spell(html):
     assert not _HEADING_IN_NOTE.search(note), f"A heading ran into a spell's note: {text!r}"
     assert not rest.strip(), f"Text after a spell's parens: {html}"
     return spell
+
+
+def normalize_name(name):
+    """Fold case and the apostrophe: AoN writes both "warrior\u2019s regret" and "warrior's"."""
+    return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
+
+
+def page_links(stat_block):
+    """Map folded link text -> {(game-obj, aonid)}, over the whole stat block.
+
+    AoN links a spell where a page first names it, so a later grade's spell
+    has its link in an earlier grade. A link to another site has neither
+    value, and gives (None, None).
+    """
+    index = {}
+
+    def add(link, _parent):
+        target = (link.get("game-obj"), link.get("aonid"))
+        index.setdefault(normalize_name(link["name"]), set()).add(target)
+
+    walk(stat_block, test_key_is_value("type", "link"), add)
+    return index
+
+
+def spell_aonid(name, links):
+    """The spell a listed name links to, or None if the page never links it."""
+    targets = links.get(normalize_name(name), set())
+    spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
+    assert len(spells) <= 1, f"{name!r} links to more than one spell: {sorted(spells)}"
+    assert spells or not targets, f"{name!r} in a spell list links to {targets}"
+    return spells.pop() if spells else None

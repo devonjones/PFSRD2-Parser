@@ -11,6 +11,7 @@ from pfsrd2 import ability_enrichment
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.affliction import affliction_struct
+from pfsrd2.ancestry import ATTRIBUTES
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
     collect_ability_nodes,
@@ -40,7 +41,7 @@ from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_no
 from universal.files import char_replace, makedirs, sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
-from universal.spells import check_lists_left_text, take_spell_blocks
+from universal.spells import check_lists_left_text, page_links, spell_aonid, take_spell_blocks
 from universal.universal import (
     aon_pass,
     build_object,
@@ -127,6 +128,7 @@ def _parse_monster_family(filename, options):
     _inline_grants_pass(struct)
     _borne_curse_pass(struct, filename)
     _section_picks_pass(struct)
+    _dragon_options_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -811,13 +813,177 @@ def _pick_change(bounds, sentence, abilities):
         }
         for ability in abilities
     ]
+    return _select_change(
+        sentence, options, sentence, target=CATEGORY_TARGETS["automatic"], bounds=bounds
+    )
+
+
+_SPELLCASTER = re.compile(
+    r"To make a dragon spellcaster, remove the dragon's (.+?) and (.+?) abilities, "
+    r"and give them the spells outlined in their sidebar\. You can swap out any number of these "
+    r"with other spells, provided you keep the same number of spells for each rank\."
+)
+_SPELLCASTER_ATTRIBUTES = re.compile(
+    r"You might also want to increase the dragon's (\w+), (\w+), or (\w+) modifier "
+    r"by (\d) or (\d) to reflect their mastery of magic\."
+)
+_AGES = ("Young {} Dragon", "Adult {} Dragon", "Ancient {} Dragon", "{} Archdragon")
+_SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
+
+
+def _dragon_options_pass(struct):
+    """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
+
+    One select for each replaced ability: two options that give up the same
+    ability can't both be taken. This runs after every pass that changes
+    abilities, as _section_picks_pass does.
+    """
+    if struct["aonid"] not in _SWAP_SECTIONS:
+        return
+    sections = {s["name"]: s for s in _walk_sections(struct["sections"]) if "name" in s}
+    mf = struct["monster_family"]
+    section = sections[_SWAP_SECTIONS[struct["aonid"]]]
+    swaps = {}
+    for swap in section.pop("_swaps"):
+        (ability,) = [a for a in section["abilities"] if a["name"] == swap["ability"]]
+        added = _add_ability(ability, _grant_target(mf["name"], ability))
+        replaced = swap["replaced"]
+        assert replaced not in swaps, f"{mf['name']}: two swaps for {replaced}"
+        swaps[replaced] = (
+            [swap["text"]],
+            [{"name": ability["name"], "effects": [_remove_action(replaced), added]}],
+        )
+    rules = plain_text(sections["Draconic Spellcasters"]["text"])
+    _add_spellcasters(rules, struct, swaps)
+    shape = sections["Shape-Changing Dragons"]
+    assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
+    mf.setdefault("changes", []).extend(
+        [
+            *(
+                _select_change("\n\n".join(texts), options, f"In place of {replaced}")
+                for replaced, (texts, options) in swaps.items()
+            ),
+            _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"]),
+            _spellcaster_attributes_change(rules),
+        ]
+    )
+
+
+def _remove_action(name):
+    return {"target": CATEGORY_TARGETS["offensive"], "operation": "remove_item", "name": name}
+
+
+def _select_change(
+    text,
+    options,
+    description,
+    *,
+    target=CATEGORY_TARGETS["offensive"],
+    category="abilities",
+    bounds=(0, 1),
+):
     return {
         "type": "stat_block_section",
         "subtype": "change",
-        "text": sentence,
-        "change_category": "abilities",
-        "effects": [_select(CATEGORY_TARGETS["automatic"], options, sentence, bounds)],
+        "text": text,
+        "change_category": category,
+        "effects": [_select(target, options, description, bounds)],
     }
+
+
+def _add_spellcasters(rules, struct, swaps):
+    """A spellcaster of each age gives up two abilities; add it to the swap for one."""
+    match = _SPELLCASTER.search(rules)
+    assert match, f"new spellcaster wording: {rules!r}"
+    given_up = match.groups()
+    shared = [name for name in given_up if name in swaps]
+    assert len(shared) == 1, f"{shared} have swaps, of a spellcaster's {given_up}"
+    texts, options = swaps[shared[0]]
+    texts.append(match[0])
+    full = _full_spell_lists(struct["sections"])
+    kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
+    ages = [age.format(kind) for age in _AGES]
+    assert list(full) == ages, f"spell lists for {list(full)}, not {ages}"
+    links = page_links(struct)
+    for age, block in full.items():
+        _link_spells(block, links)
+        effects = [_remove_action(name) for name in given_up]
+        # As a creature holds it: the engine makes a bare spell block an ability
+        action = build_object(
+            "stat_block_section",
+            "offensive_action",
+            block["name"],
+            {"offensive_action_type": "spells", "spells": block},
+        )
+        effects.append(_add_ability(action, CATEGORY_TARGETS["offensive"]))
+        options.append({"name": f"Spellcaster: {age}", "effects": effects})
+
+
+def _full_spell_lists(sections):
+    """Age -> spell block, where "As young omen dragon, plus" is that age's list too."""
+    full = {}
+    for section in _walk_sections(sections):
+        if "spells" not in section:
+            continue
+        (printed,) = section["spells"]
+        block = copy.deepcopy(printed)
+        notes = block.pop("notes", [])
+        assert len(notes) == bool(full), f"{section['name']}: {notes} after {list(full)}"
+        for note in notes:
+            younger = [name for name in full if note == f"As {name.lower()}"]
+            assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
+            block["spell_list"] = _merge_spells(full[younger[0]]["spell_list"], block["spell_list"])
+        full[section["name"]] = block
+    return full
+
+
+def _link_spells(block, links):
+    """Link each spell as the page does where it first names it."""
+    for rank in block["spell_list"]:
+        for spell in rank["spells"]:
+            aonid = None if spell["links"] else spell_aonid(spell["name"], links)
+            if aonid is not None:
+                link = {"type": "link", "name": spell["name"], "alt": spell["name"]}
+                spell["links"] = [{**link, "game-obj": "Spells", "aonid": aonid}]
+
+
+def _merge_spells(younger, own):
+    """Both lists' spells rank by rank. Cantrips are printed in full at every age."""
+    (cantrips,) = [rank for rank in own if rank.get("cantrips")]
+    ranks = {}
+    for rank in copy.deepcopy([r for r in younger + own if not r.get("cantrips")]):
+        have = ranks.setdefault(rank["level"], rank)
+        if have is not rank:
+            assert {**have, "spells": 0} == {**rank, "spells": 0}, f"can't merge {have} and {rank}"
+            have["spells"] += rank["spells"]
+    for level, rank in ranks.items():
+        names = [spell["name"] for spell in rank["spells"]]
+        assert len(set(names)) == len(names), f"rank {level} lists a spell twice: {names}"
+    return [ranks[level] for level in sorted(ranks, reverse=True)] + [cantrips]
+
+
+def _spellcaster_attributes_change(rules):
+    match = _SPELLCASTER_ATTRIBUTES.search(rules)
+    assert match, f"new spellcaster attribute wording: {rules!r}"
+    *attributes, low, high = match.groups()
+    assert set(attributes) <= ATTRIBUTES, f"not attributes: {attributes}"
+    options = [
+        {
+            "name": f"{attribute} +{value}",
+            "effects": [
+                {
+                    "target": f"$.statistics.{attribute[:3].lower()}",
+                    "operation": "adjustment",
+                    "value": int(value),
+                }
+            ],
+        }
+        for attribute in attributes
+        for value in (low, high)
+    ]
+    return _select_change(
+        match[0], options, "For a spellcaster", target="$.statistics", category="attributes"
+    )
 
 
 def _select(target, options, description, bounds=(0, 1)):
@@ -1030,12 +1196,70 @@ def _extract_from_text(section, aonid):
     if not bs.find("b") or (bs.find("table") and not bs.find("b", recursive=False)):
         return
     spells = _take_spells(section, bs, aonid)
-    abilities = _extract_abilities_from_bs(bs)
+    if aonid in _SWAP_SECTIONS and section.get("name") == _SWAP_SECTIONS[aonid]:
+        section["_swaps"], abilities = _take_swaps(bs)
+    else:
+        abilities = _extract_abilities_from_bs(bs)
     if abilities:
         _name_sidebar_afflictions(abilities, section)
         section.setdefault("abilities", []).extend(abilities)
     if spells:
         section.setdefault("spells", []).extend(spells)
+
+
+# Page aonid -> its section of abilities that each replace one of the creature's own.
+# PFSRD2-Parser-d6lx has the other dragons.
+_SWAP_SECTIONS = {403: "Alternate Abilities"}
+_SWAP = re.compile(
+    r"\breplace (?:the dragon['\u2019]s )?([A-Z]\w+(?: [A-Z]\w+)*) with the following\.$"
+)
+
+
+def _take_swaps(bs):
+    """The swaps a section prints, and all the abilities they give.
+
+    Each ability follows a paragraph that says what it replaces. That paragraph
+    is not part of the ability before it. Any other paragraph fails, unless it
+    opens the section.
+    """
+    swaps, abilities = [], []
+    for lead, nodes in _swap_paragraphs(bs):
+        text = plain_text(lead)
+        match = _SWAP.search(text)
+        assert match, f"a swap that does not say what it replaces: {text!r}"
+        found = _extract_abilities_from_bs(BeautifulSoup("".join(nodes), "html.parser"))
+        assert len(found) == 1, f"{[a['name'] for a in found]} for one swap: {text!r}"
+        swaps.append({"text": text, "replaced": match[1], "ability": found[0]["name"]})
+        abilities += found
+    return swaps, abilities
+
+
+def _swap_paragraphs(bs):
+    """[lead-in, nodes of what follows it] for each lead-in in bs."""
+    swaps, prose, line = [], "", []
+    for node in [*bs.contents, None]:
+        ends = node is None or has_name(node, "br") or has_name(node, "ul")
+        if not ends:
+            line.append(node)
+            continue
+        html = "".join(str(n) for n in line)
+        is_ability = any(has_name(n, "b") for n in line)
+        if is_ability and prose:
+            swaps.append([prose, []])
+            prose = ""
+        if is_ability:
+            assert swaps, f"an ability with no lead-in: {html!r}"
+            swaps[-1][1].append(html)
+        elif html.strip():
+            assert not prose or not (swaps or "replac" in prose), f"not a swap: {prose!r}"
+            prose = html
+        line = []
+        if node is not None and swaps and not prose:
+            swaps[-1][1].append(str(node))
+        else:
+            assert not has_name(node, "ul"), f"a list outside an ability: {node}"
+    assert swaps and not prose, f"no ability after {prose!r}"
+    return swaps
 
 
 # A family's ability section prints what it grants as bold stat lines in the

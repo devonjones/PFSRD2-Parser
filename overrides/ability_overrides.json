@@ -727,9 +727,9 @@
     },
     {
       "name": "Forewarned and Forearmed",
-      "text": "At the start of the day, a dragon can perform a 10-minute ritual to prepare themself for any fights they might have in the day ahead. The dragon chooses one of the following effects, which last for 24 hours. \n* **Assured Fate** (fortune) When the omen dragon rolls initiative, instead of rolling, they can choose to have a result equal to 13 + their initiative modifier.\n* **Instinctive Challenge** During an encounter, the fortune dragon gains an additional reaction at the start of their turn that can be used only for Challenge Fate.\nSome omen dragons can partially manipulate the destinies of other creatures, linking them together. To make an omen dragon with this ability, replace Draconic Frenzy with the following.",
+      "text": "At the start of the day, a dragon can perform a 10-minute ritual to prepare themself for any fights they might have in the day ahead. The dragon chooses one of the following effects, which last for 24 hours. \n* **Assured Fate** (fortune) When the omen dragon rolls initiative, instead of rolling, they can choose to have a result equal to 13 + their initiative modifier.\n* **Instinctive Challenge** During an encounter, the fortune dragon gains an additional reaction at the start of their turn that can be used only for Challenge Fate.",
       "ability_category": "interaction",
-      "note": "10-minute daily prep ritual with its two effects; the last sentence introduces Link Fates (checked against MonsterFamilies 403; PFSRD2-Parser-0vms)"
+      "note": "10-minute daily prep ritual with its two effects (checked against MonsterFamilies 403; PFSRD2-Parser-0vms)"
     },
     {
       "name": "Immunities",
