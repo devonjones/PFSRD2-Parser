@@ -31,12 +31,6 @@ The contract is `equipment.schema.1.0.json`, shipped with the data.
 both legacy and remastered form, as separate documents with different `aonid`s
 and different rules text.
 
-```
-runes:         121 remastered + 34 legacy
-materials:      23 remastered +  7 legacy
-spell holders: 125 remastered + 29 legacy
-```
-
 The indexer already solves this. Don't re-solve it:
 
 - `entries.edition` is `legacy` or `remastered` — filter on it.
@@ -277,8 +271,8 @@ variant.spell_rank            the rank a scroll/wand variant is priced for
   ("casting time of ◆ or ◆◆, no duration, an area of burst, cone or line") —
   it ranges over spell fields not modelled here. Surface it to a human rather
   than guessing a filter.
-- Charge economy is **not** in the data because it is identical for all 90
-  staves: charges = preparer's highest spell rank, cost = the spell's rank,
+- Charge economy is **not** in the data because it is identical for every
+  staff: charges = preparer's highest spell rank, cost = the spell's rank,
   cantrips free.
 
 ---

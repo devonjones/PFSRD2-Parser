@@ -147,19 +147,21 @@ def _parse_spell(raw, links):
     return spell
 
 
-def parse_spell_entries(html, links):
-    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
-
-    Returns [] when html has no such list.
-    """
-    items = [
+def _list_items(html):
+    return [
         re.sub(r"\s+", " ", li.get_text()).strip()
         for li in BeautifulSoup(html, "html.parser").find_all("li")
     ]
-    if not any(_RANK_LIKE.match(item) for item in items):
-        return []
+
+
+def parse_spell_entries(html, links):
+    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
+
+    Returns [] when html has no list. On a staff every list is a spell list, so
+    any other item in one fails.
+    """
     entries = []
-    for item in items:
+    for item in _list_items(html):
         label = _RANK.match(item)
         assert label, f"Not a rank in a spell list: {item!r}"
         spells = [_parse_spell(raw, links) for raw in _split_spells(item[label.end() :])]
@@ -198,9 +200,9 @@ def staff_list_pass(struct):
         lambda value: isinstance(value, str) and "<li" in value,
         lambda html, _parent: lists.append(html),
     )
-    lists = [html for html in lists if parse_spell_entries(html, links)]
     if stat_block.get("item_category") != STAVES_CATEGORY and aonid not in _CAST_LIKE_STAVES:
-        assert not lists, f"{struct['name']} is not a staff, but has a spell list"
+        ranked = [item for html in lists for item in _list_items(html) if _RANK_LIKE.match(item)]
+        assert not ranked, f"{struct['name']} is not a staff, but has a spell list: {ranked}"
         return
 
     # The list is in the text of each grade, in the Cast a Spell activation, or
@@ -223,13 +225,14 @@ def staff_list_pass(struct):
     texts = [ability.get("effect", "") for ability in _abilities(stat_block)]
     texts.append(stat_block.get("text", ""))
     condition = _CONDITIONAL_LISTS.get(aonid)
-    conditional = [html for html in texts if condition and condition in html]
+    conditional = [html for html in texts if condition and condition in html and "<li" in html]
     assert len(conditional) == bool(condition), f"{struct['name']}: {condition!r} is not there once"
     found = [parse_spell_entries(html, links) for html in texts if html not in conditional]
     found = [entries for entries in found if entries]
     assert len(found) + bool(graded) <= 1, f"{struct['name']} has more than one spell list"
     unread = len(lists) - graded - len(found) - len(conditional)
     assert not unread, f"{struct['name']}: {unread} spell list(s) in a field that is not read"
+    assert found or aonid not in _CAST_LIKE_STAVES, f"{struct['name']} has no spell list"
 
     slots = {
         "type": "stat_block_section",

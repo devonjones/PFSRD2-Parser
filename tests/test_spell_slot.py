@@ -108,6 +108,8 @@ class TestParseSpellEntries:
         [entry] = _entries(_ul("4th warrior\u2019s regret"), ("warrior's regret", 1030))
         assert entry["spells"][0]["aonid"] == 1030
         assert _names(entry) == ["warrior\u2019s regret"]
+        [entry] = _entries(_ul("4th warrior\u02bcs regret"), ("warrior's regret", 1030))
+        assert entry["spells"][0]["aonid"] == 1030
 
     def test_trailing_qualifier_becomes_a_note(self):
         [entry] = _entries(_ul("6th summon dragon (6th)"), ("summon dragon", 319))
@@ -121,12 +123,11 @@ class TestParseSpellEntries:
         assert _names(entry) == ["summon plant or fungus", "wall of thorns"]
         assert entry["spells"][0]["note"] == "fungus only, not a tree"
 
-    def test_a_list_of_something_else_is_not_a_spell_list(self):
+    def test_text_with_no_list_has_no_entries(self):
         assert _entries("This staff is made of hawthorn.") == []
-        assert _entries(_ul("Bludgeoning", "Piercing")) == []
         assert _entries("") == []
 
-    @pytest.mark.parametrize("label", ["1s", "3 rd", "<b>2 nd</b>", "Cantripss"])
+    @pytest.mark.parametrize("label", ["1s", "3 rd", "<b>2 nd</b>", "Cantripss", "1", "lst"])
     def test_a_mistyped_rank_fails(self, label):
         for html in (_ul(f"{label} fear"), _ul(f"{label} fear", "4th bane")):
             with pytest.raises(AssertionError, match="Not a rank"):
@@ -247,14 +248,25 @@ class TestStaffListPass:
         assert slots["holder"] == "staff"
         assert "entries" not in slots
 
-    def test_two_lists_fail(self):
-        struct = _staff(
-            "Both",
-            variants=[{"name": "Base", "text": _ul("1st fear")}],
-            abilities=[_activation(_ul("9th meteor swarm"))],
-        )
+    @pytest.mark.parametrize(
+        "other",
+        [
+            {"variants": [{"name": "Base", "text": _ul("1st fear")}]},
+            {"text": _ul("1st fear")},
+        ],
+    )
+    def test_two_lists_fail(self, other):
+        struct = _staff("Both", abilities=[_activation(_ul("9th meteor swarm"))], **other)
         with pytest.raises(AssertionError, match="more than one spell list"):
             staff_list_pass(struct)
+
+    def test_a_list_of_something_else_fails_on_a_staff_only(self):
+        struct = _staff("Odd", text=_ul("Bludgeoning", "Piercing"))
+        with pytest.raises(AssertionError, match="Not a rank"):
+            staff_list_pass(struct)
+        struct["stat_block"]["item_category"] = "Adventuring Gear"
+        staff_list_pass(struct)
+        assert "spell_slots" not in struct["stat_block"]
 
     def test_a_list_in_a_field_that_is_not_read_fails(self):
         struct = _staff("Odd", text="A staff.")
@@ -263,10 +275,11 @@ class TestStaffListPass:
             staff_list_pass(struct)
 
     def test_a_list_on_an_item_that_is_no_staff_fails(self):
-        struct = _staff("Rope", text=_ul("1st fear"))
-        struct["stat_block"]["item_category"] = "Adventuring Gear"
-        with pytest.raises(AssertionError, match="not a staff"):
-            staff_list_pass(struct)
+        for items in (["1st fear"], ["Rope", "1s fear"]):
+            struct = _staff("Rope", text=_ul(*items))
+            struct["stat_block"]["item_category"] = "Adventuring Gear"
+            with pytest.raises(AssertionError, match="not a staff"):
+                staff_list_pass(struct)
 
     def test_an_item_with_no_list_is_untouched(self):
         struct = {"name": "Rope", "stat_block": {"item_category": "Adventuring Gear"}}
@@ -291,6 +304,9 @@ class TestStaffListPass:
         slots = struct["stat_block"]["spell_slots"]
         assert slots["holder"] == "staff"
         assert [e["rank"] for e in slots["entries"]] == ["cantrip", 2]
+        struct["stat_block"]["statistics"]["abilities"] = []
+        with pytest.raises(AssertionError, match="has no spell list"):
+            staff_list_pass(struct)
 
 
 class TestHornOfRust:
@@ -309,13 +325,19 @@ class TestHornOfRust:
         assert [e["rank"] for e in struct["stat_block"]["spell_slots"]["entries"]] == ["cantrip", 2]
         assert struct["stat_block"]["text"] == text
 
-    def test_a_page_without_the_condition_just_once_fails(self):
-        once = "<b>Xar-Azmak Resurrected</b> You can cast more."
-        for struct in (self._horn("A horn."), self._horn(once)):
-            if once in struct["stat_block"]["text"]:
-                struct["stat_block"]["statistics"]["abilities"].append(_activation(once))
+    def test_a_page_without_the_conditional_list_just_once_fails(self):
+        heading = "<b>Xar-Azmak Resurrected</b> You can cast more."
+        twice = self._horn(heading + LIGHT)
+        twice["stat_block"]["statistics"]["abilities"].append(_activation(heading + LIGHT))
+        for struct in (self._horn("A horn."), self._horn(heading), twice):
             with pytest.raises(AssertionError, match="is not there once"):
                 staff_list_pass(struct)
+
+    def test_both_lists_in_one_field_fail(self):
+        struct = self._horn(LIGHT + "<b>Xar-Azmak Resurrected</b>" + _ul("10th cataclysm"))
+        struct["stat_block"]["statistics"]["abilities"] = []
+        with pytest.raises(AssertionError, match="has no spell list"):
+            staff_list_pass(struct)
 
 
 class TestTemplatePass:
