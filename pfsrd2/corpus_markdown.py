@@ -53,8 +53,9 @@ _SKILLS = {
 HEAD = re.compile(r"(.+?) (CREATURE|HAZARD) ([–-]?\d+)$")
 
 
-# A minus: an en dash before a digit, not after a word ("1–4" is a range)
-_MINUS = re.compile(r"(?<!\w)–(?=\d)")
+# A minus: an en dash, or U+2212 ("**Cha** −1", Grave Robber, PZO12007), before a
+# digit, not after a word ("1–4" is a range)
+_MINUS = re.compile(r"(?<!\w)[–\u2212](?=\d)")
 
 
 def _inline(text, prose=False):
@@ -88,6 +89,25 @@ def _trait(word):
     return f'<span class="{cls}"{mark}>{html.escape(label)}</span>'
 
 
+# A bonus to every skill, printed after the list: "...Religion +34; +2 circumstance
+# to skill checks for rituals" (Enchanting Ritualist, PZO12007)
+_ALL_SKILLS_BONUS = re.compile(r"; ([+-]\d+ \w+ to skill checks [^;,()]+)$")
+# A Lore qualified before its bonus: "Cult Lore (for the cultist’s own cult) +8",
+# "Lore about a magical creature type (such as Demon Lore or Kaiju Lore) +16" (PZO12007)
+_QUALIFIED_LORE = re.compile(r"([A-Z][\w' -]* Lore) \(([^)]*)\)")
+_LORE_ABOUT = re.compile(r"Lore (about [^()]+) \(([^)]*)\)")
+
+
+def _split_lore(name):
+    """(skill, its qualifier or None): AoN prints the qualifier after the bonus
+    ("Cult Lore +19 (applies to the leader's own cult)")."""
+    if m := _LORE_ABOUT.fullmatch(name):
+        return "Lore", f"{m[1]}, {m[2]}"
+    if m := _QUALIFIED_LORE.fullmatch(name):
+        return m[1], m[2]
+    return name, None
+
+
 def _link_skills(line, skill_names, unlinked, counts):
     """Link each skill name on a **Skills** line to its AoN page.
 
@@ -98,8 +118,8 @@ def _link_skills(line, skill_names, unlinked, counts):
     """
 
     def link(m):
-        name = m[2]
-        lore = name.endswith(" Lore") or name.startswith("Lore (")
+        name, qualifier = _split_lore(m[2])
+        lore = name == "Lore" or name.endswith(" Lore") or name.startswith("Lore (")
         if name in skill_names:
             rule, aon_name = skill_names[name]
             counts[rule] += 1
@@ -111,16 +131,27 @@ def _link_skills(line, skill_names, unlinked, counts):
             counts[unlinked[name]] += 1
             return f"{m[1]}<i data-unlinked>{name}</i> {m[3]}"
         assert aonid, f"unknown skill: {name!r}"
-        return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}'
+        note = f" ({qualifier})" if qualifier else ""
+        return f'{m[1]}<a href="Skills.aspx?ID={aonid}">{name}</a> {m[3]}{note}'
 
+    bonus = _ALL_SKILLS_BONUS.search(line)
+    if bonus:
+        line = line[: bonus.start()]
+        assert "(" not in line, f"a bonus to every skill beside a qualified one: {line!r}"
     # The 2019 books sometimes drop the comma ("Diplomacy +26 Nature +23");
     # AoN restores it, and the parser splits on it.
     line = re.sub(r"(\d|\)) (?=[A-Z][\w' -]*? [+-]\d)", r"\1, ", line)
     # A name may carry a parenthetical ("Lore (any one subcategory) +14"), or
     # start lower case ("any one Lore +18", Great Cyclops); AoN links both to Lore.
-    return re.sub(
-        r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?|[a-z][\w' -]*? Lore) ([+-]\d)", link, line
+    line = re.sub(
+        r"(</b> |, )([A-Z][\w' -]*?(?: \([^)]*\))?|[a-z][\w' -]*? Lore) ([+-]\d+)", link, line
     )
+    if bonus:  # the schema has no note for the list, so each skill carries it
+        counts["skills-bonus-to-each"] += 1
+        skills = line.count(", ") + 1
+        line, noted = re.subn(r"([+-]\d+)(?=,|$)", lambda m: f"{m[1]} ({bonus[1]})", line)
+        assert noted == skills, f"a bonus to every skill reaches {noted} of {skills}: {line!r}"
+    return line
 
 
 def _leading_trait(words, trait_aonid):
@@ -129,6 +160,10 @@ def _leading_trait(words, trait_aonid):
         if aonid := trait_aonid(" ".join(words[:n])):
             return aonid
     return None
+
+
+# "modular B, P, or S" is one trait (Arms Dealer, PZO12007)
+_TRAIT_ITEM = re.compile(r"(?:\bmodular [BPS], [BPS],? or [BPS]\b|[^,])+")
 
 
 def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
@@ -141,6 +176,8 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
     """
 
     def link_one(item):
+        # a trait's value would swallow the traits after it
+        assert ";" not in item, f"traits separated by semicolons: {item!r}"
         words = item.split()
         if words and words[0] in trait_names:
             rule, words[0] = trait_names[words[0]]
@@ -154,7 +191,8 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
             return f"<i data-unlinked>{item}</i>"
         raise AssertionError(f"unknown trait: {item!r}")
 
-    return ", ".join(link_one(i.strip()) for i in traits.split(","))
+    assert not re.search(r"(?:^|,)\s*(?:,|$)", traits), f"empty trait: {traits!r}"
+    return ", ".join(link_one(i.strip()) for i in _TRAIT_ITEM.findall(traits))
 
 
 def _is_trait(item, trait_aonid, trait_names, unlinked):
@@ -274,6 +312,54 @@ _PRINTED_FORMS = [
 # Printed shapes that are not separators: a label word, a reordering. Held
 # apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
+    # "**Melee**[one-action] fist +7" (Acolyte of Iomedae and Drunkard, PZO12007
+    # printed 29 and 41): no space between a Strike's label and its icon
+    ("strike-label-space", r"^(\*\*(?:Melee|Ranged)\*\*)(?=\[)", r"\1 "),
+    # "**Perception** +24 plus vigilance; low-light vision" -> "+24; vigilance,
+    # low-light vision" (Elven Court Guard, PZO12007): AoN lists it as a sense
+    ("perception-plus", r"^(\*\*Perception\*\* [+-]\d+) plus ([a-z ]+); ", r"\1; \2, "),
+    # "**Speed** 25 feet, swift sneak" -> "25 feet; swift sneak" (Assassin,
+    # PZO12007): an ability after the last speed is not a movement. Named, because
+    # "25 feet, ice climb" is a movement that lost its distance, and must fail.
+    (
+        "speed-ability-comma",
+        r"^(\*\*Speed\*\* [^;*]* feet), "
+        r"(earth glide|float|jungle stride|swift sneak|troop movement)$",
+        r"\1; \2",
+    ),
+    # "**Damage** 3d8+12 and see integrated weapon" -> "3d8+12 varies (and see
+    # integrated weapon)", as AoN has it (Juggernaut and Dynamo, PZO12007)
+    (
+        "damage-see-ability",
+        r"(\*\*Damage\*\* \d+d\d+(?:[+–-]\d+)?) and see ([^,;()]+)$",
+        r"\1 varies (and see \2)",
+    ),
+    # "(modular B, P, or S; range increment 30 feet; reload 1)" (Arms Dealer,
+    # PZO12007): after a modular list the book separates the traits with semicolons
+    (
+        "modular-semicolons",
+        r"\bmodular [BPS], [BPS],? or [BPS];[^()]*(?=\))",
+        lambda m: m[0].replace(";", ","),
+    ),
+    # "**Rituals (8th)** DC 37; *resurrect*" -> "DC 37; **8th** *resurrect*": the
+    # list's rank, printed in its label (Peerless Healer, PZO12007)
+    (
+        "rituals-rank",
+        r"^\*\*Rituals \((\d+(?:st|nd|rd|th))\)\*\* (DC \d+; )(?=\*\w)",
+        r"**Rituals** \2**\1** ",
+    ),
+    # "modular prosthesis +20 (see below), **Damage**" (Dynamo): a pointer where
+    # the traits go, which AoN drops
+    ("strike-see-below", r" \(see below\)(?=, \*\*Damage\*\*)", ""),
+    # "2d6 acid, cold, or fire plus 2 persistent damage and 2 splash damage of the
+    # same type" (Reckless Scientist and Hobgoblin Vanguard, PZO12007): AoN repeats
+    # the type on the persistent damage and leaves the splash "varies"
+    (
+        "damage-of-the-same-type",
+        r"(\*\*Damage\*\* \d+d\d+(?:[+–-]\d+)? )((?:(?! plus ).)+) plus (\d+) persistent damage"
+        r" and (\d+) splash damage of the same type$",
+        r"\1\2 plus \3 persistent \2 and \4 splash varies (of the same type)",
+    ),
     # "*remove fear* (at will) **2nd** *invisibility*" -> "(at will); **2nd**": the
     # book sometimes drops the semicolon between ranks (PZO12003 Phistophilus
     # pdf 91 / printed 90, PZO12009 Hesperid pdf 238 / printed 237)
@@ -360,9 +446,10 @@ _PRINTED_SHAPES = [
     # PZO12003: Catfolk Pouncer pdf 53 / printed 52, Satyr pdf 297 / printed 296.
     ("dice-space-modifier", r"(\d+d\d+) ([+\-\u2013]\d)", r"\1\2"),
     # "*drop dead* PC2" -> "*drop dead*": print names the source book after an
-    # italic name (PZO12015 Booted Tom, printed 96); only after a closing italic, not a
+    # italic name (PZO12015 Booted Tom, printed 96), sometimes with no space
+    # ("*heartbond*PC2", Enchanting Ritualist, PZO12007); only after a closing italic, not a
     # bold label, so a name that ends in those letters is untouched
-    ("source-marker", rf"(?<=[^\s*]\*) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
+    ("source-marker", rf"(?<=[^\s*]\*) ?(?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
     # "(see **Table 5: Nature of the Haunt** below)" (Scrabbling Hands), "(see the
     # table **Ritual Flaws and Solutions** below)" (Deeply Flawed Ritual, PZOPFS0101):
     # bold here would read as the name of a new ability
@@ -411,8 +498,26 @@ def _count_on_first_spell(m):
     return f"{rank} *{name}* ({count}{note})" + (", *" if tail == ", " else "")
 
 
+# A spell entry's printed label -> the one whose spell type the schema has: the
+# class is inferred where the label leaves no doubt (Devon 2026-12-22, pfsrd2-1aic).
+# A label with no entry here still fails the schema; never guess an ambiguous one.
+_SPELL_LABELS = {
+    "Bloodline Spells": "Sorcerer Bloodline Spells",
+    "Witch Hex Spells": "Witch Hexes",
+}
+
+
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
+    (
+        "spell-label-alias",
+        rf"^\*\*({'|'.join(_SPELL_LABELS)})\*\*",
+        lambda m: f"**{_SPELL_LABELS[m[1]]}**",
+    ),
+    # "2 Focus Points; DC 22; **4th**" (Champion of Shelyn, PZO12007)
+    ("spell-dc-semicolon", r"(\d+ Focus Points?); (?=DC \d)", r"\1, "),
+    # "DC 38, attack +34, (3 Focus Points);" (Grandmaster, PZO12007)
+    ("spell-focus-points-parens", r", \((\d+ Focus Points?)\)(?=;)", r", \1"),
     # An entry of its own (Kerrdremak, PZO9562) takes its class. With a rank,
     # inside "Witch Hexes", it is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
     # "**Hex Cantrip** **(7th)**" (PZO90167)
@@ -509,6 +614,54 @@ def _languages_first(lines, counts):
             lines[s], lines[g] = lines[g], lines[s]
             counts["languages-before-skills"] += 1
     return lines
+
+
+def _abilities_after_attributes(lines, counts):
+    """An ability printed between Skills and the attributes (Unsanctioned
+    Sheriff's Greased Palms, PZO12007) goes after them and the items, where AoN
+    and the parser want it."""
+    keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
+    if "Skills" in keys and "Str" in keys:
+        s, a = keys.index("Skills") + 1, keys.index("Str")
+        if s < a:
+            end = a + 1 + (keys[a + 1 : a + 2] == ["Items"])
+            lines[s:end] = lines[a:end] + lines[s:a]
+            counts["ability-before-attributes"] += 1
+    return lines
+
+
+_DEFENSES_AFTER_SAVES = re.compile(
+    r"(\*\*AC\*\* .*?)((?:; \*\*(?:Immunities|Weaknesses|Resistances)\*\* [^;*]+)+)$"
+)
+
+
+def _defenses_after_hp(lines, counts):
+    """Immunities, weaknesses and resistances printed after the saves (Siegebreaker,
+    PZO12007) belong to the HP line below. A line that holds the HP too (a book
+    with one defense line) is left alone, and so is any other text there."""
+    for k, line in enumerate(lines):
+        m = _DEFENSES_AFTER_SAVES.match(line)
+        if m and "**HP**" not in line:
+            hp = lines[k + 1] if k + 1 < len(lines) else ""
+            assert hp.startswith("**HP**"), f"no HP line under: {line!r}"
+            lines[k : k + 2] = [m[1], hp.removesuffix(";") + m[2]]
+            counts["defenses-after-saves"] += 1
+    return lines
+
+
+def _numbered_options(lines, counts):
+    """An ability's numbered options ("**1** **Spongy Flesh** ...", Fleshwarper,
+    PZO12007) are its list, as AoN sets them: the order keeps the numbers."""
+    out, last = [], 0
+    for line in lines:
+        m = re.match(r"\*\*(\d+)\*\* (?=\*\*)", line)
+        if m:
+            assert int(m[1]) == last + 1, f"option {m[1]} after {last}: {line[:60]!r}"
+            line = "- " + line[m.end() :]
+            counts["numbered-option"] += 1
+        last = int(m[1]) if m else 0
+        out.append(line)
+    return out
 
 
 # The book prints creature names in capitals, so their casing is ours to
@@ -663,6 +816,9 @@ def _hanging_entry(line, hazard, link_traits):
                 lambda m: m[0] if m[0].startswith("(") else _MINUS.sub("-", m[0]),
                 body,
             )
+        # Cantrips a ledger ruling says the book prints with no rank (Mirror Seer,
+        # PZO12007): the parser fails any others that have none.
+        body = body.replace("<b>Cantrips (unranked)</b>", "<b data-unranked>Cantrips</b>")
         body = _link_ability_traits(body, link_traits)
     # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
     return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'
@@ -724,6 +880,9 @@ def statblock_html(
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
+    rest = _abilities_after_attributes(rest, counts)
+    rest = _defenses_after_hp(rest, counts)
+    rest = _numbered_options(rest, counts)
     rest = _section_rules(rest, counts)
     _assert_degrees_once(rest)
     for line in rest:

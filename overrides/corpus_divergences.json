@@ -24,6 +24,16 @@
       "encoding": "The AoN trait name is written, because the trait object comes from the trait DB by name; the trait's value (d8) is kept. The creatures covered are computed by each run."
     },
     {
+      "id": "pzo12007-trait-names",
+      "book": "PZO12007",
+      "field": "traits[].name",
+      "printed_to_aon": {
+        "two-handed": "two-hand"
+      },
+      "evidence": "PZO12007 prints 'staff +7 (two-handed d8)' (Natural Scientist, Therapeutic Healer, Peerless Healer). The trait is Two-Hand, as AoN prints it.",
+      "encoding": "The AoN trait name is written, because the trait object comes from the trait DB by name; the trait's value (d8) is kept."
+    },
+    {
       "id": "pzo2102-unprinted-ranks",
       "book": "PZO2102",
       "field": "spells[].spell_list[].level",
@@ -2841,6 +2851,216 @@
       "class": "real_difference",
       "evidence": "Print's Soulscent is 'As sluagh reaper.' with no trait printed (page 151); AoN gives the reaper's occult trait (PM option B, 2026-12-27).",
       "encoding": "AoN's traits stand; print states none for this ability."
+    },
+    {
+      "id": "pzo12007-veteran-war-horse-cha",
+      "book": "PZO12007",
+      "creature": "Veteran War Horse",
+      "field": "statblock.line",
+      "printed": "**Str** +6, **Dex** +3, **Con** +4, **Int** –4, **Wis** +2, **Cha** —2",
+      "read_as": "**Str** +6, **Dex** +3, **Con** +4, **Int** –4, **Wis** +2, **Cha** –2",
+      "evidence": "PZO12007 printed 218: an em dash for the minus sign; Int beside it has an en dash. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-standard-bearer-shortsword",
+      "book": "PZO12007",
+      "creature": "Standard Bearer",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] shortsword+12 (agile, versatile S), **Damage** 1d6+8 piercing",
+      "read_as": "**Melee** [one-action] shortsword +12 (agile, versatile S), **Damage** 1d6+8 piercing",
+      "evidence": "PZO12007 printed 90: no space before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-captain-of-the-guard-athletics",
+      "book": "PZO12007",
+      "creature": "Captain Of The Guard",
+      "field": "statblock.line",
+      "printed": "**Skills** Athletics+15, ",
+      "read_as": "**Skills** Athletics +15, ",
+      "evidence": "PZO12007 printed 115: no space before the skill bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-sniper-dagger",
+      "book": "PZO12007",
+      "creature": "Sniper",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] dagger (agile, finesse, versatile S) +15, **Damage** 1d4+8 piercing",
+      "read_as": "**Melee** [one-action] dagger +15 (agile, finesse, versatile S), **Damage** 1d4+8 piercing",
+      "evidence": "PZO12007 printed 90: the traits are printed before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-flamboyant-thief-dagger",
+      "book": "PZO12007",
+      "creature": "Flamboyant Thief",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] *dagger* +29 (agile, finesse, magical, versatile S) **Damage** 2d4+11 piercing plus spectacular attack",
+      "read_as": "**Melee** [one-action] *dagger* +29 (agile, finesse, magical, versatile S), **Damage** 2d4+11 piercing plus spectacular attack",
+      "evidence": "PZO12007 printed 25: no comma before Damage. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-deific-vessel-of-urgathoa-grave-pulse",
+      "book": "PZO12007",
+      "creature": "Deific Vessel Of Urgathoa",
+      "field": "statblock.line",
+      "printed": "**Ranged** [one-action] grave pulse +27 (cold, death, ranged 120 feet, unholy, void) **Damage** 3d6 cold plus 2d8 void",
+      "read_as": "**Ranged** [one-action] grave pulse +27 (cold, death, range 120 feet, unholy, void), **Damage** 3d6 cold plus 2d8 void",
+      "evidence": "PZO12007 printed 37: 'ranged' for the range trait, and no comma before Damage. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-propagandist-no-hard-feelings",
+      "book": "PZO12007",
+      "creature": "Propagandist",
+      "field": "statblock.line",
+      "printed": "**No Hard Feelings** [two-actions] (auditory, concentrate, emotional, linguistic, mental) ",
+      "read_as": "**No Hard Feelings** [two-actions] (auditory, concentrate, emotion, linguistic, mental) ",
+      "evidence": "PZO12007 printed 155: 'emotional' for the emotion trait. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-eldritch-emeritus-intimidate",
+      "book": "PZO12007",
+      "creature": "Eldritch Emeritus",
+      "field": "statblock.line",
+      "printed": "**Skills** Academia Lore +30, Arcana +36, Intimidate +30, ",
+      "read_as": "**Skills** Academia Lore +30, Arcana +36, Intimidation +30, ",
+      "evidence": "PZO12007 printed 143: Intimidate is the action; the skill is Intimidation. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-hobgoblin-spellbreaker-intimidate",
+      "book": "PZO12007",
+      "creature": "Hobgoblin Spellbreaker",
+      "field": "statblock.line",
+      "printed": "**Skills** Acrobatics +9, Arcana +10, Athletics +10, Intimidate +9, ",
+      "read_as": "**Skills** Acrobatics +9, Arcana +10, Athletics +10, Intimidation +9, ",
+      "evidence": "PZO12007 printed 194: Intimidate is the action; the skill is Intimidation. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-penitent-of-calistria-athletics",
+      "book": "PZO12007",
+      "creature": "Penitent Of Calistria",
+      "field": "statblock.line",
+      "printed": "**Skills** Athletics, +6, ",
+      "read_as": "**Skills** Athletics +6, ",
+      "evidence": "PZO12007 printed 28: a comma between the skill and its bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-mixed-martial-artist-fist",
+      "book": "PZO12007",
+      "creature": "Mixed Martial Artist",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] *fist* +16 (agile, magical, nonlethal, unarmed) **Damage** 1d8+6 bludgeoning",
+      "read_as": "**Melee** [one-action] *fist* +16 (agile, magical, nonlethal, unarmed), **Damage** 1d8+6 bludgeoning",
+      "evidence": "PZO12007 printed 73: no comma before Damage. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-druid-initiate-spells",
+      "book": "PZO12007",
+      "creature": "Druid Initiate",
+      "field": "statblock.line",
+      "printed": "**Spells Primal Spellcasting** DC 17; ",
+      "read_as": "**Primal Druid Prepared Spells** DC 17; ",
+      "evidence": "PZO12007 printed 132: a label that names no class. The creature is a druid; its other entry is 'Druid Order Spells'. AoN: Primal Druid Prepared Spells. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-phalanx-formation-thresholds",
+      "book": "PZO12007",
+      "creature": "Phalanx Formation",
+      "field": "statblock.line",
+      "printed": "**HP** 99 (4 segments); **Thresholds** 66 (3 segments); 33 (2 segments); ",
+      "read_as": "**HP** 99 (4 segments); **Thresholds** 66 (3 segments), 33 (2 segments); ",
+      "evidence": "PZO12007 printed 91: a semicolon between the two thresholds. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-goblin-scavenger-big-boom-gun",
+      "book": "PZO12007",
+      "creature": "Goblin Scavenger",
+      "field": "statblock.line",
+      "printed": "**Ranged** [one-action] big boom gun +14 (cobbled; fatal d12; modular B, P, or S; range 20 feet; reload 1), **Damage** 2d6+2 modular",
+      "read_as": "**Ranged** [one-action] big boom gun +14 (cobbled, fatal d12, modular B, P, or S, range 20 feet, reload 1), **Damage** 2d6+2 modular",
+      "evidence": "PZO12007 printed 187: semicolons between the traits. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-dwarf-general-opening-orders",
+      "book": "PZO12007",
+      "creature": "Dwarf General",
+      "field": "statblock.line",
+      "printed": "**Opening Orders** (auditory, linguistic) [free-action] ",
+      "read_as": "**Opening Orders** [free-action] (auditory, linguistic) ",
+      "evidence": "PZO12007 printed 176: the free-action icon is printed after the traits. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-standard-bearer-fist",
+      "book": "PZO12007",
+      "creature": "Standard Bearer",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] fist+12 (agile, nonlethal, unarmed), **Damage** 1d4+8 bludgeoning",
+      "read_as": "**Melee** [one-action] fist +12 (agile, nonlethal, unarmed), **Damage** 1d4+8 bludgeoning",
+      "evidence": "PZO12007 printed 90: no space before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-sniper-fist",
+      "book": "PZO12007",
+      "creature": "Sniper",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] fist (agile, finesse, nonlethal, unarmed) +15, **Damage** 1d4+8 bludgeoning",
+      "read_as": "**Melee** [one-action] fist +15 (agile, finesse, nonlethal, unarmed), **Damage** 1d4+8 bludgeoning",
+      "evidence": "PZO12007 printed 90: the traits are printed before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-sniper-ranged-dagger",
+      "book": "PZO12007",
+      "creature": "Sniper",
+      "field": "statblock.line",
+      "printed": "**Ranged** [one-action] dagger (agile, thrown 10 feet, versatile S) +15, **Damage** 1d4+8 piercing",
+      "read_as": "**Ranged** [one-action] dagger +15 (agile, thrown 10 feet, versatile S), **Damage** 1d4+8 piercing",
+      "evidence": "PZO12007 printed 90: the traits are printed before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-lucky-courser-claw",
+      "book": "PZO12007",
+      "creature": "Lucky Courser",
+      "field": "statblock.line",
+      "printed": "**Melee** [one-action] claw+19 (agile, finesse, unarmed), **Damage** 1d4+12 slashing",
+      "read_as": "**Melee** [one-action] claw +19 (agile, finesse, unarmed), **Damage** 1d4+12 slashing",
+      "evidence": "PZO12007 printed 173: no space before the attack bonus. A misprint; AoN agrees with the corrected line.",
+      "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-mirror-seer-cantrips-unranked",
+      "book": "PZO12007",
+      "creature": "Mirror Seer",
+      "field": "statblock.line",
+      "printed": "**Occult Spontaneous Spells** DC 29, attack +21; **7th** (2 slots) *illusory disguise* (self only), *scrying*; **5th** (2 slots) *illusory scene*, *shadow blast*; **4th** (3 slots) *clairvoyance*, *detect scrying*, *peaceful bubble*; **3rd** (3 slots) *clairaudience*, *hypnotize*, *locate*; **2nd** (3 slots) *invisibility*, *revealing light*, *status*; **1st** (3 slots) *alarm*, *fear*, *item facade*; **Cantrips** *",
+      "read_as": "**Occult Spontaneous Spells** DC 29, attack +21; **7th** (2 slots) *illusory disguise* (self only), *scrying*; **5th** (2 slots) *illusory scene*, *shadow blast*; **4th** (3 slots) *clairvoyance*, *detect scrying*, *peaceful bubble*; **3rd** (3 slots) *clairaudience*, *hypnotize*, *locate*; **2nd** (3 slots) *invisibility*, *revealing light*, *status*; **1st** (3 slots) *alarm*, *fear*, *item facade*; **Cantrips (unranked)** *",
+      "evidence": "PZO12007 printed 102: the cantrips have no rank, checked in the PDF. AoN has 5th.",
+      "encoding": "As printed: the level is left unset, for this creature and line only (PM ruling 2026-12-27, PFSRD2-Parser-3znp); the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzopfb0003-teflar-cantrips-unranked",
+      "book": "PZOPFB0003",
+      "creature": "Teflar",
+      "field": "statblock.line",
+      "printed": "**Divine Prepared Spells** DC 18, attack +10; **1st** *command*, *harm* (×5), *phantom pain*, *ray of enfeeblement*; **Cantrips** *",
+      "read_as": "**Divine Prepared Spells** DC 18, attack +10; **1st** *command*, *harm* (×5), *phantom pain*, *ray of enfeeblement*; **Cantrips (unranked)** *",
+      "evidence": "PZOPFB0003 printed 7: the cantrips have no rank, checked in the PDF. AoN has no record of this creature.",
+      "encoding": "As printed: the level is left unset, for this creature and line only (PM ruling 2026-12-27, PFSRD2-Parser-3znp); the md stays as printed, and the block fails if the line is gone."
     }
   ]
 }

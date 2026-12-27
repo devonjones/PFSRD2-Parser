@@ -193,6 +193,30 @@ def ledger_creature_skill_names(ledger, code):
     return names
 
 
+def ledger_misprints(ledger, code):
+    """Creature -> [(entry id, printed line, line to read)]: a misprint, or cantrips
+    with no rank, ruled on for that one creature and line and accepted nowhere else."""
+    lines = collections.defaultdict(list)
+    for e in ledger["entries"]:
+        if e["book"] == code and e["field"] == "statblock.line":
+            # else a line the book has fixed would still match, and be corrected twice
+            assert not e["read_as"].startswith(e["printed"]), e["id"]
+            lines[e["creature"]].append((e["id"], e["printed"], e["read_as"]))
+    return lines
+
+
+def _correct_misprints(body, misprints, counts):
+    """The block with each ruled line corrected. `printed` is the line's opening,
+    up to the misprint at least; one that is no longer there fails the block."""
+    lines = body.split("\n")
+    for entry, printed, read_as in misprints:
+        found = [k for k, line in enumerate(lines) if line.startswith(printed)]
+        assert len(found) == 1, f"{entry}: {len(found)} lines open {printed!r}"
+        lines[found[0]] = read_as + lines[found[0]][len(printed) :]
+        counts[entry] += 1
+    return "\n".join(lines)
+
+
 def ledger_unlinked_traits(ledger, code):
     """Printed trait with no PF2 trait -> ledger entry id (per-entry, as printed)."""
     return {
@@ -761,6 +785,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     unlinked = ledger_unlinked_skills(ledger, code)
     creature_skills = ledger_creature_skill_names(ledger, code)
     unlinked_traits = ledger_unlinked_traits(ledger, code)
+    misprints = ledger_misprints(ledger, code) if kind == "CREATURE" else {}
+    printed_names = set()
     aliases = ledger_identity_aliases(ledger, code)
     names = ledger_corpus_names(ledger, code)
     spec = KINDS[kind]
@@ -815,6 +841,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # from the header alone: an AoN record wins, so outside layer
             # mode its corpus copy is not parsed (field differences are pfsrd2-5wt's)
             probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
+            printed_names.add(probe["name"])
             key = _page_key(
                 meta["source"], int(page), identity_name(probe["name"], collections.Counter())
             )
@@ -836,6 +863,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # aon_pass wants AoN's file name; the ID is a placeholder it drops.
             html = os.path.join(tmp, f"{spec.page}.aspx.ID_{k}.html")
             try:
+                body = _correct_misprints(body, misprints.get(probe["name"], []), counts)
+                lines = [line for line in body.split("\n") if line.strip()]
                 body, base = _without_base(lines, body, _COUNT.sub("", titlecase(name)))
                 with open(html, "w") as fp:
                     fp.write(
@@ -904,6 +933,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 fp.write(dump(struct))
+    failures += [
+        (name, f"{entries[0][0]}: a ledger misprint of a creature this book does not print")
+        for name, entries in misprints.items()
+        if name not in printed_names
+    ]
     both = Index([*index.all, *book_recs], [], [])
     review += [
         full_with_base_row(code, page, struct, base, meta["source"], both)
