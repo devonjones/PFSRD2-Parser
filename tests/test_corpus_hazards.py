@@ -18,10 +18,10 @@ from pfsrd2.corpus_creatures import (
     _RESTATED_STEALTH,
     _stealth_mismatch,
     _without_own_output,
+    block_labels,
     convert_book,
     corpus_game_ids,
     review_kind,
-    subtier_folds,
 )
 from pfsrd2.corpus_markdown import statblock_html, statblocks
 from pfsrd2.sql import get_db_path
@@ -30,6 +30,7 @@ from pfsrd2.templated_references import Index
 from tests.aon_data import aon_data
 
 _DATA = aon_data()
+_NO_LEDGER = {"standing_rules": [], "entries": []}
 
 _needs_data = pytest.mark.skipif(
     not (
@@ -502,10 +503,13 @@ def test_only_blocks_of_the_kind_being_converted_decide_a_subtier_fold():
         + "\n"
     )
     blocks = statblocks(md)
-    assert subtier_folds(md, blocks, "CREATURE", {}) == {}
+    assert block_labels(md, blocks, "CREATURE", _NO_LEDGER, "X") == {}
     md += "### Subtier 5–6\n" + _ref("GUARDIAN CREATURE 5", creature) + "\n"
     blocks = statblocks(md)
-    assert subtier_folds(md, blocks, "CREATURE", {}) == {0: "Subtier 1–2", 2: "Subtier 5–6"}
+    assert block_labels(md, blocks, "CREATURE", _NO_LEDGER, "X") == {
+        0: "Subtier 1–2",
+        2: "Subtier 5–6",
+    }
 
 
 def test_a_name_printed_with_different_counts_per_subtier_is_one_name_to_fold():
@@ -517,7 +521,10 @@ def test_a_name_printed_with_different_counts_per_subtier_is_one_name_to_fold():
         + _ref("BANDIT DISCIPLES (3) CREATURE 2", creature)
         + "\n"
     )
-    assert subtier_folds(md, statblocks(md), "CREATURE", {}) == {0: "Subtier 1–2", 1: "Subtier 3–4"}
+    assert block_labels(md, statblocks(md), "CREATURE", _NO_LEDGER, "X") == {
+        0: "Subtier 1–2",
+        1: "Subtier 3–4",
+    }
 
 
 @_needs_data

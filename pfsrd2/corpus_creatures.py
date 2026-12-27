@@ -240,10 +240,10 @@ def ledger_identity_aliases(ledger, code):
 # Standing identity rules: AoN's names use the straight apostrophe (36 of 37
 # names) and drop a block title's parenthetical ("Yamah (Spelldrinker
 # Azata)" -> "Yamah", every parenthetical title in wave 0), except the
-# subtier convert_book folds in. One-offs are ledger aliases instead.
+# subtier or encounter convert_book folds in. One-offs are ledger aliases instead.
 _IDENTITY_RULES = [
     ("identity-straight-apostrophe", "’", "'"),
-    ("identity-drop-parenthetical", r"\s*\((?!Subtier )[^)]*\)", ""),
+    ("identity-drop-parenthetical", r"\s*\((?!Subtier |Encounter )[^)]*\)", ""),
 ]
 
 
@@ -291,7 +291,8 @@ def block_probe(name, page, label, source, *, names, aliases):
 
 def corpus_game_ids(code, corpus_dir, data_dir, ledger):
     """[(name, page, level, game-id)] per creature block convert_book would id:
-    not a reference block, nor a subtier block with no label.
+    not a reference block, a subtier block with no label, nor a printing the
+    ledger passes over.
 
     Header-only: no parse, so it is cheap enough to rerun as a gate.
     """
@@ -301,14 +302,15 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     blocks = statblocks(md)
-    folds = subtier_folds(md, blocks, "CREATURE", names)
+    folds = block_labels(md, blocks, "CREATURE", ledger, code)
+    others = other_printings(ledger, code)
     out = []
     for k, _, head, ref in kind_blocks(blocks, "CREATURE"):
         if ref:
             continue
         page = blocks[k][1]
         label = folds.get(k, "")
-        if label is None:
+        if label is None or (corpus_name(titlecase(head[1].strip()), names), page) in others:
             continue
         probe = block_probe(head[1].strip(), page, label, source, names=names, aliases=aliases)
         out.append((probe["name"], page, parse_number(head[3]), probe["game-id"]))
@@ -337,6 +339,32 @@ def ledger_corpus_names(ledger, code):
         e["printed"]: e["name"]
         for e in ledger["entries"]
         if e["book"] == code and e["field"] == "corpus.name"
+    }
+
+
+def ledger_printings(ledger, code):
+    """Name -> its corpus.printing entry: the book prints the creature twice,
+    the blocks differ by a misprint, and `page` is the printing to use."""
+    return {
+        e["creature"]: e
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "corpus.printing"
+    }
+
+
+def other_printings(ledger, code):
+    """{(name, page)} of the printings the ledger passes over."""
+    printings = ledger_printings(ledger, code)
+    return {(name, page) for name, e in printings.items() for page in e["other_pages"]}
+
+
+def ledger_encounters(ledger, code):
+    """(name, page) -> the encounter that tells one creature from another the
+    book prints under the same name, level and subtier (PZOPFQ0009 Prefect)."""
+    return {
+        (e["creature"], e["page"]): e["encounter"]
+        for e in ledger["entries"]
+        if e["book"] == code and e["field"] == "corpus.encounter"
     }
 
 
@@ -683,7 +711,7 @@ KINDS = {
 
 def kind_blocks(blocks, kind):
     """(index, non-blank lines, header match, is a reference) per block headed
-    `kind`: the one walk convert_book, subtier_folds and corpus_game_ids share,
+    `kind`: the one walk convert_book, block_labels and corpus_game_ids share,
     so the blocks they id cannot drift apart (3gjz)."""
     for k, (body, _) in enumerate(blocks):
         lines = [line for line in body.split("\n") if line.strip()]
@@ -692,21 +720,67 @@ def kind_blocks(blocks, kind):
             yield k, lines, head, KINDS[kind].is_reference(lines)
 
 
-def subtier_folds(md, blocks, kind, names):
-    """Block index -> its printed "Subtier X–Y" (None if no heading prints one),
-    for each block whose name the book prints at more than one level.
+def _own_text(lines):
+    """A block's text less its header and base line, which cite pages and counts."""
+    cite = base_line(lines)
+    return "\n".join(line for k, line in enumerate(lines) if k not in (0, cite))
+
+
+def _game_numbers(lines):
+    return re.findall(r"[+–-]?\d+", _own_text(lines))
+
+
+def block_labels(md, blocks, kind, ledger, code):
+    """Block index -> the label its name takes: its printed "Subtier X–Y" (None
+    if no heading prints one), after its encounter if the ledger names one.
 
     A PFS scenario prints a hazard or creature once per subtier under one name
-    and page, so without the subtier its levels would share a game-id.
+    and page, so without the subtier its levels would share a game-id. At one
+    level, a version with other numbers than the first subtier's takes its
+    subtier (PZOPFS0104 Ankle Trap), and the first keeps the plain name. A
+    ledger printing settles a name whose numbers differ only by a misprint.
     """
-    labels = subtiers(md)
-    names_at, levels = {}, collections.defaultdict(set)
-    for k, _, head, ref in kind_blocks(blocks, kind):
+    subtier = subtiers(md)
+    names, settled = ledger_corpus_names(ledger, code), ledger_printings(ledger, code)
+    names_at, levels, first, labels = {}, collections.defaultdict(set), {}, {}
+    for k, lines, head, ref in kind_blocks(blocks, kind):
         if ref:
             continue
-        names_at[k] = corpus_name(titlecase(head[1].strip()), names)
-        levels[names_at[k]].add(head[3])
-    return {k: labels[k] for k, name in names_at.items() if len(levels[name]) > 1}
+        name = names_at[k] = corpus_name(titlecase(head[1].strip()), names)
+        levels[name].add(head[3])
+        if subtier[k] and name not in settled:
+            numbers = _game_numbers(lines)
+            first_subtier, first_numbers = first.setdefault(name, (subtier[k], numbers))
+            if subtier[k] != first_subtier and numbers != first_numbers:
+                labels[k] = subtier[k]
+    labels |= {k: subtier[k] for k, name in names_at.items() if len(levels[name]) > 1}
+    encounters = ledger_encounters(ledger, code)
+    for k, name in names_at.items():
+        if encounter := encounters.get((name, blocks[k][1])):
+            labels[k] = ", ".join(filter(None, [encounter, labels.get(k)]))
+    return labels
+
+
+def stale_rulings(blocks, kind, ledger, code):
+    """[(name, error)] per ledger printing or encounter the book no longer bears
+    out: a page without its block, or two printings that now agree."""
+    names = ledger_corpus_names(ledger, code)
+    texts = collections.defaultdict(list)
+    for k, lines, head, ref in kind_blocks(blocks, kind):
+        if not ref:
+            name = corpus_name(titlecase(head[1].strip()), names)
+            texts[name, blocks[k][1]].append(_own_text(lines))
+    failures = []
+    for name, entry in ledger_printings(ledger, code).items():
+        used, *others = (texts.get((name, page)) for page in (entry["page"], *entry["other_pages"]))
+        if any(found is None or len(found) != 1 for found in (used, *others)):
+            failures.append((name, f"{entry['id']}: not one block on each of its pages"))
+        elif not others or used in others:
+            failures.append((name, f"{entry['id']}: its printings no longer differ"))
+    for name, page in ledger_encounters(ledger, code):
+        if len(texts.get((name, page), [])) != 1:
+            failures.append((name, f"page {page}: not one block for its ledger encounter"))
+    return failures
 
 
 def _record_repeat(first_printing, stats, struct_name, name, page, failures, book_recs):
@@ -822,7 +896,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     )
     refs, based = [], []
     blocks = statblocks(md)
-    folds = subtier_folds(md, blocks, kind, names)
+    folds = block_labels(md, blocks, kind, ledger, code)
+    others = other_printings(ledger, code)
+    if kind == "CREATURE":
+        failures += stale_rulings(blocks, kind, ledger, code)
     with db, tempfile.TemporaryDirectory() as tmp:
         for k, lines, head, ref in kind_blocks(blocks, kind):
             body, page = blocks[k]
@@ -830,6 +907,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 refs.append((page, lines))  # resolved after this book's own blocks
                 continue
             name = head[1].strip()
+            if (corpus_name(titlecase(name), names), page) in others:
+                continue
             label = folds.get(k, "")
             if label is None:
                 reason = f"subtier unlabelled: {name!r} is printed at more than one level"
@@ -893,8 +972,9 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 continue
             slug = _slug(struct["name"])
             # the same block may be printed again on another page (an
-            # encounter and an appendix): one record, if the blocks agree
-            stats = {key: v for key, v in struct[spec.stat].items() if key != "sources"}
+            # encounter and an appendix): one record, if the blocks agree. The
+            # printed name counts the encounter's creatures ("SKELETON GUARDS (2)")
+            stats = {k: v for k, v in struct[spec.stat].items() if k not in ("name", "sources")}
             seen, ident = (twins, twin["game-id"]) if twinned else (written, slug)
             if ident in seen:
                 _record_repeat(
