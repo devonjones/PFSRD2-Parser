@@ -374,6 +374,7 @@ Effects reference the creature schema. Common targets:
 | `$.defense.saves.fort.value` | Fortitude save |
 | `$.defense.saves.ref.value` | Reflex save |
 | `$.defense.saves.will.value` | Will save |
+| `$.defense.saves.modifiers` | Bonuses to all saves |
 | `$.defense.hitpoints[*].hp` | Hit Points |
 | `$.defense.hitpoints[*].immunities` | Immunities array |
 | `$.defense.hitpoints[*].weaknesses` | Weaknesses array |

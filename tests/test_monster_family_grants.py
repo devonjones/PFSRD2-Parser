@@ -70,8 +70,14 @@ def test_list_resistances_carry_value_and_modifier():
     assert {t for t, _, _ in _effects(change)} == {"$.defense.hitpoints[*].resistances"}
 
 
-def test_a_sentence_in_a_subtype_stays_text_only():
-    text = "The vampire resists all physical damage except magical silver."
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The vampire resists all physical damage except magical silver.",
+        "cold 5, plus the damage type of its weapon",
+    ],
+)
+def test_a_sentence_or_a_choice_stays_text_only(text):
     change = _grant_change(_ability("Resistances", text))
     assert "effects" not in change
     assert change["text"] == f"<b>Resistances</b> {text}"
@@ -123,6 +129,29 @@ def test_every_entry_of_failed_prophets_list_grows():
         ("physical", 10, low, ["except magical bludgeoning"]),
         ("physical", 15, high, ["except magical bludgeoning"]),
     ]
+
+
+def test_weaknesses_in_a_list_grow_too():
+    text = "fire 5, and cold 10; these weaknesses increase to 15 at 15th level"
+    change = _grant_change(_ability("Weaknesses", text))
+    assert [row[:2] for row in _by_level(change)] == [
+        ("fire", 5),
+        ("fire", 15),
+        ("cold", 10),
+        ("cold", 15),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cold 5, fire 10; this resistance increases to 15 at 15th level",
+        "cold 5; these resistances increase to 15 at 15th level",
+    ],
+)
+def test_a_growth_that_does_not_say_which_entries_grow_fails_loudly(text):
+    with pytest.raises(AssertionError, match="which grow"):
+        _grant_change(_ability("Resistances", text))
 
 
 def test_a_list_may_grow_more_than_twice():
@@ -227,9 +256,11 @@ def test_a_bonus_to_all_saves_is_added_as_the_saves_modifier():
             "cold 10; this resistance increases to 15 at 15th level, or 20 in the dark",
         ),
         ("Immunities", "poison, plus one energy type (same type as its weapon)."),
+        ("Immunities", "poison, plus one energy type (same type as ruinous weapons). cold"),
         ("Resistances", "cold 5, plus one energy type (same type as ruinous weapons)."),
         ("Immunities", "All worms that walk have immunity to disease and poison."),
         ("Immunities", f"All worms have immunity to disease and poison. {_SWARM_MIND}"),
+        ("Immunities", f"All worms have immunity to disease. {_SWARM_MIND} They also fly."),
         ("Resistances", f"All worms have immunity to disease. {_SWARM_MIND}"),
         ("Saving Throws", "+1 status bonus to Will saves vs. vitality"),
         ("Saving Throws", "+1 status bonus to all saves vs. vitality, or +2 in the dark"),

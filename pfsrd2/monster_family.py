@@ -1282,8 +1282,8 @@ _PROTECTIONS = {
     "Weakness": "weakness",
 }
 # The printed list form, as in a creature's stat block: no sentences, no "plus
-# one energy type" choice, no level scaling.
-_PROSE = re.compile(r"\.|\bplus\b|\bincreas")
+# one energy type" choice.
+_PROSE = re.compile(r"\.|\bplus\b")
 # "resistance 2 to physical and poison, increasing to 5 at 5th level, 10 at 10th
 # level, and 15 at 15th level": the sentence form, which is parsed too
 _BANDED = re.compile(r"(resistance|weakness) (\d+) to ")
@@ -1292,11 +1292,11 @@ _BANDS = re.compile(_BANDED.pattern + r"([a-z' -]+?), increasing to " + _STEPS)
 # "cold 10, and physical 10 (except silver); these resistances increase to 15 at
 # 15th level": a printed list whose every value grows
 _GROWING_LIST = re.compile(
-    r"(.+?)(?:; th(?:is|ese)|\. This) (resistance|weakness)(?:e?s)? increases? to " + _STEPS
+    r"(.+?)[;.] ([Tt]his|[Tt]hese) (resistance|weakness)(?:e?s)? increases? to " + _STEPS
 )
 # The energy type is picked with the weapon's, in one choice (PFSRD2-Parser-d6lx)
 _WEAPON_ENERGY = re.compile(
-    r", plus one energy type "
+    r"(.+), plus one energy type "
     r"\((?:same type as ruinous weapons|the same chosen for ruinous weapons below)\)\."
 )
 _SWARM_IMMUNITIES = re.compile(
@@ -1307,7 +1307,6 @@ _SWARM_IMMUNITIES = re.compile(
 _SAVE_BONUS = re.compile(r"\+\d+ status bonus to all saves vs\. [a-z]+")
 # An exception, a choice or a second type is not part of a damage type's name
 _NOT_A_NAME = re.compile(r"\b(?:except|but|or|and|one|any)\b")
-_LAST_AND = re.compile(r", and (?![^(]*\))")  # not one inside an exception
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -1342,9 +1341,10 @@ def _grant_change(ability):
     A list-form protection line becomes add_item effects carrying the same
     protection objects a creature's stat block has. So does one that grows at
     given levels, one with a choice of energy (without the choice), one that
-    names the swarm mind ability, and a bonus to all saves: a line that starts
-    like one of these but reads differently fails. Anything else stays as the
-    change's text alone.
+    names the swarm mind ability, and a bonus to all saves. Sanctification
+    becomes a pick of holy, unholy or neither. A line that starts like one of
+    these but reads differently fails. Anything else stays as the change's text
+    alone.
     """
     label = ability["name"]
     text = ability["text"].strip()
@@ -1382,8 +1382,9 @@ def _protection_effects(text, subtype, category):
         assert match and subtype == "immunity", f"{category}: new wording {plain!r}"
         text = f"{match[1]}, {match[2]}"
     elif "energy type" in plain:
-        text, found = _WEAPON_ENERGY.subn("", plain)
-        assert found and subtype == "immunity", f"{category}: new wording {plain!r}"
+        match = _WEAPON_ENERGY.fullmatch(plain)
+        assert match and subtype == "immunity", f"{category}: new wording {plain!r}"
+        text = match[1]
     elif _PROSE.search(text):
         return None
     return [_add_protection(e, category) for e in _protection_entries(text, subtype)]
@@ -1391,7 +1392,9 @@ def _protection_effects(text, subtype, category):
 
 def _protection_entries(text, subtype):
     """The protection objects of a printed list, which may end in ", and"."""
-    entries = parse_defense_line(_LAST_AND.sub(", ", text), subtype)
+    entries = parse_defense_line(text, subtype)
+    for entry in entries[1:]:
+        entry["name"] = entry["name"].removeprefix("and ")
     for entry in entries:
         assert _ENTRY_NAME.match(entry["name"]), f"{subtype}: unexpected entry {entry}"
         assert not _NOT_A_NAME.search(entry["name"]), f"{subtype}: unexpected entry {entry}"
@@ -1428,11 +1431,13 @@ def _banded_effects(text, subtype, category):
 def _growing_list_effects(text, subtype, category):
     """As _banded_effects, for a printed list followed by what its values become."""
     match = _GROWING_LIST.fullmatch(text)
-    assert match and match[2] == subtype, f"{category}: new wording {text!r}"
+    assert match and match[3] == subtype, f"{category}: new wording {text!r}"
+    entries = _protection_entries(match[1], subtype)
+    assert (match[2].lower() == "this") == (len(entries) == 1), f"{category}: which grow? {text!r}"
     return [
         _add_protection({**copy.deepcopy(entry), "value": value}, category, span)
-        for entry in _protection_entries(match[1], subtype)
-        for span, value in _level_values(entry["value"], match[3], text)
+        for entry in entries
+        for span, value in _level_values(entry["value"], match[4], text)
     ]
 
 
