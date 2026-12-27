@@ -839,6 +839,11 @@ def test_a_picked_ability_carries_every_breath_fill():
         ("A Will saving throw against the lich's class DC.", "cannot read"),
         ("Will Save against the lich's class DC.", "cannot read"),
         ("A Will save with a DC of 10 plus its Will modifier.", "cannot read"),
+        ("A Will save using the lich's highest class or DC.", "cannot read"),
+        ("A Will save against the worm that walks' DC.", "cannot read"),
+        ("A Will save against the lich's spell-like DC.", "cannot read"),
+        ("Will saves against the lich's class DC.", "cannot read"),
+        ("A Will save. Such saves have DCs equal to the lich's.", "cannot read"),
         ("A Will save with the same DC as its aura.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Pyre Breath.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Perception DC.", "cannot read"),
@@ -941,3 +946,20 @@ def test_a_breath_with_no_dc_may_not_leave_it_to_a_second_breath(first, second, 
         return breath_dc_pass(dragon)
     with pytest.raises(AssertionError, match="a second breath has"):
         breath_dc_pass(dragon)
+
+
+def test_a_breath_outside_the_offensive_actions_fails():
+    """The fill reads only the offensive actions."""
+    dragon = _dragon("Pyre Breath", (44,))
+    breath = {**_ability("Breath Weapon", ""), "subtype": "ability"}
+    dragon["stat_block"]["defense"] = {"reactive_abilities": [breath]}
+    with pytest.raises(AssertionError, match="Breath Weapon is reactive"):
+        breath_dc_pass(dragon)
+
+
+@pytest.mark.parametrize("basic", [{}, {"basic": True}])
+def test_a_save_that_is_not_named_fails(basic):
+    save = {"type": "stat_block_section", "subtype": "save_dc", "text": "", **basic}
+    ability = _ability("Test", "It uses a hard DC for its level.", saving_throw=[save])
+    with pytest.raises(AssertionError, match="a save that is not named"):
+        _run(_family(_grant(ability)))

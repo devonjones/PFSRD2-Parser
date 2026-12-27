@@ -155,8 +155,9 @@ def ability_dcs_pass(struct, key):
 def breath_dc_pass(struct):
     """Fail if the highest DC of a creature's breath, which the ravener copies, is not the breath's own."""
     breaths = {}
-    for _category, ability in _walk_abilities(struct):
+    for category, ability in _walk_abilities(struct):
         if ability["name"] in BREATHS:
+            assert category == "offensive", f"{struct['name']}: {ability['name']} is {category}"
             dcs = [s.get("dc") for s in ability.get("saving_throw", [])]
             breaths.setdefault(ability["name"], []).extend(dcs)
     # The first name in the list sets the DC, so it may not leave that to a second breath
@@ -342,7 +343,7 @@ def _supply_save(ability, family_rule):
     if name in _NO_SAVE_NAMED:
         printed.add((None, False))
     else:
-        assert (None, False) not in printed, f"{name}: a save that is not named"
+        assert all(t for t, _basic in printed), f"{name}: a save that is not named"
     assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed, key=str)}"
     sentence = rules[0] if rules else family_rule
     if not saves:
