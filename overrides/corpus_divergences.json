@@ -2825,6 +2825,21 @@
       "class": "real_difference",
       "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'; Intimidate is the action, the skill is Intimidation, as AoN has it. A book misprint (pzo12015-sangoi-intimidate; PM 2026-12-27: single rulings, no skill keying through the ledger).",
       "encoding": "AoN's 'Intimidation' stands; print's 'Intimidate' is dropped. The two rows are one skill."
+    },
+    {
+      "id": "pzo12015-queen-sluagh-soulscent-traits",
+      "book": "PZO12015",
+      "creature": "Queen Sluagh",
+      "field": "interaction_abilities[].traits",
+      "game-id": "28cb61b00f42cb2605a342631293a079",
+      "path": "stat_block.interaction_abilities[Soulscent].traits",
+      "aon": {
+        "sha256": "86533553026274218f305ae8a32367c8fefcac389060e430cf09e945d7370628"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's Soulscent is 'As sluagh reaper.' with no trait printed (page 151); AoN gives the reaper's occult trait (PM option B, 2026-12-27)."
     }
   ]
 }

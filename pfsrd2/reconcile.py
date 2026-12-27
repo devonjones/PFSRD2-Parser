@@ -68,6 +68,8 @@ _NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well
 # Print pointing elsewhere instead of writing the ability out: "As bogey. ...",
 # "As spriggan bully, but ...", "As summer hora’s ...", "See *Monster Core* 246."
 _ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but |’s )|See \*[^*]+\* \d+\.")
+# Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
+_STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
 # "As bogey." and nothing else: not "As long as ..." or "As bogey but ...".
 _AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but) )[^.,;]+\.")
 
@@ -306,7 +308,9 @@ class _Pair:
         text is print's shorthand or citation ("As bogey. ...", "See ...") and
         took AoN: print wrote no parts, and the class is decided on the text.
         A text that writes the ability out classes no part, since a part print
-        lacks there may be a converter drop."""
+        lacks there may be a converter drop. Nor do traits or an action: print
+        states those beside its shorthand, so AoN alone having them may be a
+        drop. Known limit: range is sometimes stated there too, and follows."""
         prefix = f"{path}." if path else ""
         text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
         if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
@@ -318,6 +322,8 @@ class _Pair:
         for row in self.rows[start:]:
             part = row["path"][len(prefix) :]
             if row is text or not row["path"].startswith(prefix) or "." in part or "[" in part:
+                continue
+            if part in _STATED_BESIDE_SHORTHAND:
                 continue
             if row["rule"] == 3 and row["corpus"] is None and row["class"] == "unknown":
                 row["class"] = text["class"]

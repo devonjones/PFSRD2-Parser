@@ -1074,6 +1074,15 @@ def test_a_written_out_as_text_classes_no_part(written):
     assert rows["ability.effect"]["class"] == "unknown"
 
 
+def test_aon_only_traits_and_action_under_shorthand_stay_unknown():
+    traits = [{"name": "Occult", "type": "trait"}]
+    action = {"name": "Reaction", "type": "action_type"}
+    _, rows, _, _ = _devour({"traits": traits, "action_type": action}, {}, _text_ruling())
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.traits"]["class"] == "unknown"
+    assert rows["ability.action_type"]["class"] == "unknown"
+
+
 def test_a_print_only_part_and_an_aon_only_element_stay_unknown():
     _, rows, _, _ = _devour(
         {"saves": [{"name": "x", "text": "y"}]},
