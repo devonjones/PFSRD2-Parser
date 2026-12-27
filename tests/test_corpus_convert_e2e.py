@@ -738,6 +738,12 @@ def test_a_misprint_of_a_creature_not_in_the_book_fails(tmp_path, monkeypatch):
     assert name == "Bog Lurker" and "made-up-misprint" in error
 
 
+def test_a_misprint_of_a_creature_aon_has_is_not_missing(tmp_path, monkeypatch):
+    # Bestiary's Wolf (page 334) is AoN's, so its block is not parsed here
+    failures, counts, _ = _convert_with_misprint(tmp_path, monkeypatch, _wolf(334), "Wolf")
+    assert failures == [] and counts["full-present"] == 1
+
+
 def test_a_hazard_run_leaves_a_creatures_misprint_alone(tmp_path, monkeypatch):
     failures, counts, _ = _convert_with_misprint(
         tmp_path, monkeypatch, _MISPRINTED, "Mire Lurker", kind="HAZARD"

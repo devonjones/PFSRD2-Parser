@@ -76,6 +76,7 @@ def _spells(line):
             "**Melee** [one-action] fist +7, **Damage** 3d8+12 and see integrated weapon",
             "**Melee** [one-action] fist +7, **Damage** 3d8+12 varies (and see integrated weapon)",
         ),
+        ("**Damage** 1d8 and see grab", "**Damage** 1d8 varies (and see grab)"),
         ("arm +20 (see below), **Damage** 1d6 fire", "arm +20, **Damage** 1d6 fire"),
         ("It burns (see below).", "It burns (see below)."),
         # semicolons after a modular list, and only there
@@ -83,6 +84,7 @@ def _spells(line):
             "(modular B, P, or S; range 20 feet; reload 1)",
             "(modular B, P, or S, range 20 feet, reload 1)",
         ),
+        ("(modular B, P or S; reload 1)", "(modular B, P or S, reload 1)"),
         ("(agile; range 20 feet)", "(agile; range 20 feet)"),
         # a source marker set against its spell
         ("**Rituals** DC 44; *heartbond*PC2, *geas*", "**Rituals** DC 44; *heartbond*, *geas*"),
@@ -177,6 +179,13 @@ def test_a_modular_list_is_one_trait():
     )
 
 
+def test_a_modular_list_without_its_last_comma_is_one_trait():
+    links = _link_trait_list("modular B, P or S, agile", _TRAITS.get, {}, collections.Counter())
+    assert links == (
+        '<a href="Traits.aspx?ID=2">modular B, P or S</a>, <a href="Traits.aspx?ID=1">agile</a>'
+    )
+
+
 def test_a_semicolon_between_traits_fails():
     # "agile; unarmed" would be Agile with the value "unarmed"
     with pytest.raises(AssertionError, match="separated by semicolons"):
@@ -262,7 +271,7 @@ _AC = "**AC** 24; **Fort** +15, **Ref** +12, **Will** +18"
 
 
 def test_defenses_after_the_saves_go_to_the_hp_line():
-    tail = "; **Immunities** cold; **Resistances** mental 10"
+    tail = "; **Immunities** cold; **Weaknesses** fire 5; **Resistances** mental 10"
     assert _defenses_after_hp([_AC + tail, "**HP** 110;"], collections.Counter()) == [
         _AC,
         "**HP** 110" + tail,
@@ -306,6 +315,10 @@ def test_a_gap_in_numbered_options_fails():
         _numbered_options(["**1** **A** a", "**3** **C** c"], collections.Counter())
     with pytest.raises(AssertionError, match="option 2 after 0"):
         _numbered_options(["**2** **B** b"], collections.Counter())
+
+
+def test_a_bold_number_with_no_bold_name_is_not_an_option():
+    assert _numbered_options(["**1** round later"], collections.Counter()) == ["**1** round later"]
 
 
 def test_a_second_list_of_options_starts_again_at_one():
