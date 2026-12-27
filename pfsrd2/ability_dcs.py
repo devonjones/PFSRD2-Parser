@@ -24,16 +24,16 @@ _OPERATORS = {
     None: "dc_for_level",
 }
 _OF_LEVEL = r"DC (?:for|of) (?:an? creature of )?(?:the|its|their)\b(?: [\w'’]+){0,3} level\b"
-# "level – 1" is read; any other step from the level's DC is not
-_NO_STEP = r"(?!\s*(?:[-–−+]|minus\b|plus\b)\s*\d)"
+# What print puts after the rule. Anything else, such as "(–2)", may change the DC
+_END = r"(?=[.;)]|$| \(GM Core|,? and | (?:for|from|on|or) )"
 _RULE = re.compile(
     rf"(?<!very )(?<!ly )\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}"
-    rf"(?P<less> [-–] 1\b)?{_NO_STEP}"
+    rf"(?P<less> [-–] 1\b)?{_END}"
 )
 # One sentence for every ability of the family (both ghouls)
 _FAMILY_RULE = re.compile(
     rf"The save DC for all abilities uses the (?:(high|moderate|standard|hard) spell )?{_OF_LEVEL}"
-    rf"{_NO_STEP}"
+    rf"{_END}"
 )
 _MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every|these)\b[^.;]*\babilit(?:y|ies)\b", re.I)
 # Printed with the +1 to DCs, about the creature before it got the family
@@ -59,14 +59,31 @@ _OFFENSE = "$.offense.offensive_actions"
 
 
 def ability_dcs_pass(struct, key):
-    """Add the fill effects to a family or template and to each of its subtypes."""
+    """Add the fill effects, and the saves they fill, to a family or template and its subtypes."""
     rules = struct[key]
     found = [r for r in (_family_rule(struct), _no_listed_dcs_rule(rules)) if r]
     assert len(found) <= 1, f"{struct['name']}: {len(found)} DC rules for all abilities"
     family_rule = found[0] if found else None
     printed = _section_abilities(struct)
-    for part in [rules, *rules.get("subtypes", [])]:
+    # A section named here would be a grant this pass does not see. A subtype
+    # may name one: the engine never applies subtypes.
+    walk(rules.get("changes", []), _grants_a_section, _refuse)
+    for part in _parts(rules):
         _fill_changes(part, family_rule, printed)
+
+
+def _parts(rules):
+    yield rules
+    for subtype in rules.get("subtypes", []):
+        yield from _parts(subtype)
+
+
+def _grants_a_section(o):
+    return isinstance(o, dict) and str(o.get("source", "")).startswith("$.sections")
+
+
+def _refuse(effect, _parent):
+    raise AssertionError(f"{effect['source']}: a grant this pass cannot read")
 
 
 def _section_abilities(struct):
@@ -105,10 +122,10 @@ def _family_rule(struct):
 
 def _no_listed_dcs_rule(rules):
     name = rules["name"]
-    found = [m[0] for c in rules.get("changes", []) for m in _NO_LISTED_DCS.finditer(c["text"])]
+    texts = [c["text"] for part in _parts(rules) for c in part.get("changes", [])]
+    found = [m[0] for t in texts for m in _NO_LISTED_DCS.finditer(t)]
     expected = 1 if name in _NO_LISTED_DCS_FAMILIES else 0
     assert len(found) == expected, f"{name}: {len(found)} sentences on a creature without DCs"
-    texts = [c["text"] for c in rules.get("changes", [])]
     unread = [s for t in texts for s in _by_level(t) if not _NO_LISTED_DCS.search(s)]
     assert not unread, f"{name}: a DC by level in a change this pass cannot read: {unread}"
     return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
@@ -119,7 +136,7 @@ def _fill_changes(rules, family_rule, printed):
     last = {}
     for add, pick, ability in list(_grants(rules)):
         # The section's copy of the ability stays equal to the granted one
-        copies = [a for a in printed if a is not ability and a == ability]
+        copies = [a for a in printed if a == ability]
         sentence = _supply_save(ability, family_rule)
         if not sentence:
             continue
@@ -156,8 +173,7 @@ def _granted(add, pool, abilities):
         return [add["item"]]
     if "names" in add:
         return [pool[name] for name in add["names"]]
-    # Only a subtype still names a section, and the engine never applies subtypes
-    if not add["source"].startswith("$.sections"):
+    if not _grants_a_section(add):
         lost = [s for t in _texts([*pool.values(), *abilities]) for s in _by_level(t)]
         assert not lost, f"{add['source']}: a DC by level this pass cannot place: {lost}"
     return []
@@ -199,7 +215,7 @@ def _texts(o):
             yield from _texts(x)
     elif isinstance(o, dict):
         for key, x in o.items():
-            # A save's modifiers repeat its text
+            # Links and a save's modifiers repeat text; _printed_saves reads the universal rule
             if key not in ("links", "modifiers", "universal_monster_ability"):
                 yield from _texts(x)
 

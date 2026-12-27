@@ -242,6 +242,21 @@ def test_a_picked_ability_carries_its_dc_in_the_option(bundled, place):
     assert grant["item"]["saving_throw"][0]["basic"] is True
 
 
+@pytest.mark.parametrize("first", [{"operation": "remove_item", "target": OFFENSE}, None])
+def test_every_ability_a_picked_option_grants_gets_its_dc(first):
+    text = "A Will save with a hard DC for its level."
+    first = first or _grant(_ability("Moan", text))
+    howl = _grant(_ability("Howl", text))
+    option = {"effects": [first, howl]}
+    select = {"operation": "select", "target": OFFENSE, "selection": {"options": [option]}}
+    _run(_family(select))
+    granted = [e["item"] for e in (first, howl) if "item" in e]
+    assert all(a["saving_throw"][0]["save_type"] == "Will" for a in granted)
+    fills = [e["target"] for e in option["effects"] if e["operation"] == "fill"]
+    assert len(fills) == len(granted)
+    assert all(a["name"] in target for a, target in zip(granted, fills, strict=True))
+
+
 def test_the_sections_copy_gets_the_save_too():
     ability = _ability("Howl", "A Will save. The DC is the high DC for the creature's level.")
     struct = _family(_grant(ability))
@@ -267,12 +282,17 @@ def test_a_subtype_gets_its_own_fill():
         ("A Will save or a Reflex save with a hard DC for its level.", "which save"),
         ("A Fortitude or Will save with a hard DC for its level.", "which save"),
         ("A Fortitude, Reflex, or Will save, hard DC for its level.", "which save"),
+        ("Fortitude and Will saves with a hard DC for its level.", "which save"),
         ("It uses a hard DC for its level.", "which save"),
         ("A Will save, standard DC for its level – 2.", "cannot read"),
         ("A Will save, standard DC for its level - 10.", "cannot read"),
         ("A Will save, standard DC for its level + 2.", "cannot read"),
         ("A Will save, standard DC for its level minus 1.", "cannot read"),
         ("A Will save, standard DC for its level plus 1.", "cannot read"),
+        ("A Will save, standard DC for its level (-2).", "cannot read"),
+        ("A Will save, standard DC for its level, minus 2.", "cannot read"),
+        ("A Will save, standard DC for its level reduced by 2.", "cannot read"),
+        ("A Will save, standard DC for its level - 1 (-2).", "cannot read"),
         ("A Will save, standard DC for its level − 1.", "cannot read"),
         ("A Will save, very hard DC for its level.", "cannot read"),
         ("A Will save, incredibly hard DC for its level.", "cannot read"),
@@ -340,6 +360,32 @@ def test_saving_throw_is_a_save_too():
     assert ability["saving_throw"] == [_save("Ref", text)]
 
 
+@pytest.mark.parametrize(
+    "end",
+    [
+        "",
+        ";",
+        ")",
+        " (GM Core 121).",
+        " and fall.",
+        ", and fall.",
+        " for it.",
+        " on the table.",
+        " from the table.",
+        " or fall.",
+    ],
+)
+def test_what_print_puts_after_a_rule_is_read(end):
+    assert (
+        len(_run(_family(_grant(_ability("A", f"A Will save, hard DC for its level{end}"))))) == 2
+    )
+
+
+def test_all_and_abilities_in_two_clauses_are_no_family_rule():
+    section = "All ghouls are hungry; one of the abilities has a high DC for its level."
+    assert len(_run(_family(section=section))) == 1
+
+
 def test_a_section_about_all_abilities_without_a_dc_is_no_rule():
     assert len(_run(_family(section="All of its abilities are magical."))) == 1
 
@@ -357,9 +403,13 @@ def test_a_dc_only_the_universal_rule_gives_is_not_the_abilitys():
     assert len(_run(_family(_grant(ability)))) == 1
 
 
-def test_a_dc_by_level_in_a_change_fails():
+@pytest.mark.parametrize("depth", [0, 1, 2])
+def test_a_dc_by_level_in_a_change_fails(depth):
     struct = _family()
-    struct["monster_family"]["changes"][0]["text"] = "With no DCs, use the high DC for its level."
+    part = {"changes": [{"text": "With no DCs, use the high DC for its level."}]}
+    for _ in range(depth):
+        part = {"subtypes": [part]}
+    struct["monster_family"].update(part)
     with pytest.raises(AssertionError, match="in a change this pass cannot read"):
         _run(struct)
 
@@ -378,10 +428,40 @@ def test_a_grant_that_names_no_ability_must_not_lose_a_dc(text, fails):
         _run(struct)
 
 
+def test_a_grant_that_names_no_ability_must_not_lose_the_dc_of_a_changes_ability():
+    add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.changes[*].abilities"}
+    struct = _family(add)
+    bully = _ability("Bully", "A Will save, hard DC for its level.")
+    struct["monster_family"]["changes"][0]["abilities"] = [bully]
+    with pytest.raises(AssertionError, match="cannot place"):
+        _run(struct)
+
+
+def test_the_abilitys_own_save_wins_over_the_universal_rules():
+    rule = {"text": "Attempt a Fortitude save."}
+    text = "A Will save with a hard DC for its level."
+    ability = _ability("Howl", text, universal_monster_ability=rule)
+    _run(_family(_grant(ability)))
+    assert [s["save_type"] for s in ability["saving_throw"]] == ["Will"]
+
+
+def test_a_links_text_is_not_a_second_sentence():
+    link = {"name": "hard DC for its level"}
+    ability = _ability("Howl", "A Will save with a hard DC for its level.", links=[link])
+    assert len(_run(_family(_grant(ability)))) == 2
+
+
+def test_only_a_subtype_may_grant_a_section():
+    source = "$.sections[?(@.name=='S')].abilities"
+    with pytest.raises(AssertionError, match="cannot read"):
+        _run(_family({"operation": "add_items", "target": AUTOMATIC, "source": source}))
+
+
 def test_a_subtype_that_grants_a_section_is_left_alone():
     source = "$.sections[?(@.name=='S')].abilities"
     add = {"operation": "add_items", "target": AUTOMATIC, "source": source}
-    subtype = {"changes": [{"text": "x", "effects": [add]}]}
+    ability = _ability("Howl", "A Will save, hard DC for its level.")
+    subtype = {"changes": [{"text": "x", "effects": [add], "abilities": [ability]}]}
     before = copy.deepcopy(subtype)
     _run(_family(subtypes=[subtype]))
     assert subtype == before
@@ -425,8 +505,10 @@ def test_a_hyphen_is_a_minus_too():
     assert changes[1]["effects"][0]["value_from"].endswith("| dc_for_level - 1")
 
 
-def test_a_numeric_index_in_the_target_fails():
-    grant = _grant(_ability("Bane", "A Will save, hard DC for its level."), "$.offense.x[0].y")
+@pytest.mark.parametrize("index", [0, -1])
+def test_a_numeric_index_in_the_target_fails(index):
+    ability = _ability("Bane", "A Will save, hard DC for its level.")
+    grant = _grant(ability, f"$.offense.x[{index}].y")
     with pytest.raises(AssertionError, match="numeric index"):
         _run(_family(grant))
 
