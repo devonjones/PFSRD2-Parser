@@ -87,10 +87,8 @@ def _family_rule(struct):
         found.update(m[0] for m in _FAMILY_RULE.finditer(text))
         unread = [
             s
-            for s in split_sentences(text)
-            if _MAY_BE_FAMILY_RULE.search(s)
-            and _MAY_BE_RULE.search(s)
-            and not _FAMILY_RULE.search(s)
+            for s in _by_level(text)
+            if _MAY_BE_FAMILY_RULE.search(s) and not _FAMILY_RULE.search(s)
         ]
         assert (
             not unread
@@ -110,13 +108,16 @@ def _no_listed_dcs_rule(rules):
     found = [m[0] for c in rules.get("changes", []) for m in _NO_LISTED_DCS.finditer(c["text"])]
     expected = 1 if name in _NO_LISTED_DCS_FAMILIES else 0
     assert len(found) == expected, f"{name}: {len(found)} sentences on a creature without DCs"
+    texts = [c["text"] for c in rules.get("changes", [])]
+    unread = [s for t in texts for s in _by_level(t) if not _NO_LISTED_DCS.search(s)]
+    assert not unread, f"{name}: a DC by level in a change this pass cannot read: {unread}"
     return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
 
 
 def _fill_changes(rules, family_rule, printed):
     changes = rules.get("changes", [])
     last = {}
-    for add, pick, ability in list(_grants(changes)):
+    for add, pick, ability in list(_grants(rules)):
         # The section's copy of the ability stays equal to the granted one
         copies = [a for a in printed if a is not ability and a == ability]
         sentence = _supply_save(ability, family_rule)
@@ -138,21 +139,32 @@ def _fill_changes(rules, family_rule, printed):
         changes.append(change)
 
 
-def _grants(changes):
+def _grants(rules):
     """(add_items effect, what adds effects to its option if it is a pick, ability)"""
+    changes = rules.get("changes", [])
     pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
     for change in changes:
         for effect in change.get("effects", []):
             for add, sink in add_items_with_sinks(effect, change["effects"]):
                 pick = sink if effect["operation"] == "select" else None
-                for ability in _granted(add, pool):
+                for ability in _granted(add, pool, rules.get("abilities", [])):
                     yield add, pick, ability
 
 
-def _granted(add, pool):
+def _granted(add, pool, abilities):
     if "item" in add:
         return [add["item"]]
-    return [pool[name] for name in add.get("names", [])]
+    if "names" in add:
+        return [pool[name] for name in add["names"]]
+    # Only a subtype still names a section, and the engine never applies subtypes
+    if not add["source"].startswith("$.sections"):
+        lost = [s for t in _texts([*pool.values(), *abilities]) for s in _by_level(t)]
+        assert not lost, f"{add['source']}: a DC by level this pass cannot place: {lost}"
+    return []
+
+
+def _by_level(text):
+    return [s for s in split_sentences(text) if _MAY_BE_RULE.search(s)]
 
 
 def _supply_save(ability, family_rule):

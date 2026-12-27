@@ -223,21 +223,22 @@ def test_the_template_parser_fills_after_the_passes_that_place_abilities():
     assert [c for c in calls if c in order] == order
 
 
+@pytest.mark.parametrize("place", [0, 1])
 @pytest.mark.parametrize("bundled", [False, True])
-def test_a_picked_ability_carries_its_dc_in_the_option(bundled):
+def test_a_picked_ability_carries_its_dc_in_the_option(bundled, place):
     """The engine applies a pick after every change, so a later change finds nothing."""
     text = "A basic Reflex save. The save DC is the high spell DC for the swarm strider's level."
     grant = _grant(_ability("Squirming Embrace", text))
     other = _grant(_ability("Fly", "It flies."))
     option = {"effects": [grant]} if bundled else grant
-    options = [option, other]
+    options = [option, other] if place == 0 else [other, option]
     select = {"operation": "select", "target": OFFENSE, "selection": {"options": options}}
     changes = _run(_family(select))
     assert len(changes) == 1
-    added, fill = options[0]["effects"]
+    added, fill = options[place]["effects"]
     assert added is grant
     assert fill["operation"] == "fill"
-    assert options[1] is other
+    assert options[1 - place] is other
     assert grant["item"]["saving_throw"][0]["basic"] is True
 
 
@@ -271,6 +272,8 @@ def test_a_subtype_gets_its_own_fill():
         ("A Will save, standard DC for its level - 10.", "cannot read"),
         ("A Will save, standard DC for its level + 2.", "cannot read"),
         ("A Will save, standard DC for its level minus 1.", "cannot read"),
+        ("A Will save, standard DC for its level plus 1.", "cannot read"),
+        ("A Will save, standard DC for its level − 1.", "cannot read"),
         ("A Will save, very hard DC for its level.", "cannot read"),
         ("A Will save, incredibly hard DC for its level.", "cannot read"),
         ("A Will save, high DC for its level – 1.", "high DC for its level – 1"),
@@ -335,6 +338,53 @@ def test_saving_throw_is_a_save_too():
     ability = _ability("Howl", text)
     _run(_family(_grant(ability)))
     assert ability["saving_throw"] == [_save("Ref", text)]
+
+
+def test_a_section_about_all_abilities_without_a_dc_is_no_rule():
+    assert len(_run(_family(section="All of its abilities are magical."))) == 1
+
+
+@pytest.mark.parametrize("which", ["any", "each", "every"])
+def test_a_family_sentence_can_start_with_other_words(which):
+    section = f"For {which} ability it uses a high DC for the ghoul's level."
+    with pytest.raises(AssertionError, match="cannot read"):
+        _run(_family(section=section))
+
+
+def test_a_dc_only_the_universal_rule_gives_is_not_the_abilitys():
+    rule = {"text": "Attempt a Will save with a hard DC for its level."}
+    ability = _ability("Howl", "A shriek.", universal_monster_ability=rule)
+    assert len(_run(_family(_grant(ability)))) == 1
+
+
+def test_a_dc_by_level_in_a_change_fails():
+    struct = _family()
+    struct["monster_family"]["changes"][0]["text"] = "With no DCs, use the high DC for its level."
+    with pytest.raises(AssertionError, match="in a change this pass cannot read"):
+        _run(struct)
+
+
+@pytest.mark.parametrize(
+    "text, fails", [("A Will save, hard DC for its level.", True), ("x", False)]
+)
+def test_a_grant_that_names_no_ability_must_not_lose_a_dc(text, fails):
+    add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.abilities[0]"}
+    struct = _family(add)
+    struct["monster_family"]["abilities"] = [_ability("Bully", text)]
+    if not fails:
+        assert len(_run(struct)) == 1
+        return
+    with pytest.raises(AssertionError, match="cannot place"):
+        _run(struct)
+
+
+def test_a_subtype_that_grants_a_section_is_left_alone():
+    source = "$.sections[?(@.name=='S')].abilities"
+    add = {"operation": "add_items", "target": AUTOMATIC, "source": source}
+    subtype = {"changes": [{"text": "x", "effects": [add]}]}
+    before = copy.deepcopy(subtype)
+    _run(_family(subtypes=[subtype]))
+    assert subtype == before
 
 
 def test_the_family_sentence_covers_subtypes():
