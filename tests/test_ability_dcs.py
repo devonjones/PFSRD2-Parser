@@ -184,7 +184,7 @@ def test_a_template_names_its_abilities_in_the_change():
     ability = _ability("Stench", text)
     add = {"operation": "add_items", "target": AUTOMATIC, "names": ["Stench"], "source": "$.x"}
     change = {"text": "gains", "abilities": [ability], "effects": [add]}
-    struct = {"name": "Test", "monster_template": {"changes": [change]}}
+    struct = {"name": "Test", "monster_template": {"name": "Test", "changes": [change]}}
     ability_dcs_pass(struct, "monster_template")
     assert ability["saving_throw"] == [_save("Fort", text)]
     assert len(struct["monster_template"]["changes"]) == 2
@@ -248,6 +248,47 @@ def test_a_rule_dc_that_is_not_a_saves_is_left_alone():
     changes = _run(_family(_grant(spells), _grant(flaw), _grant(queen)))
     assert [spells, flaw, queen] == before
     assert len(changes) == 1
+
+
+NO_DCS = (
+    "didn't have any listed DCs, use the moderate DC for a creature of its level "
+    "for any new abilities that require a DC."
+)
+
+
+def _raised(name, start):
+    burst = _ability("Divine Destruction", "Each creature must attempt a Will save.")
+    struct = _family(_grant(burst, AUTOMATIC), _grant(_ability("Faith Bound", "It can't attack.")))
+    struct["monster_family"]["name"] = name
+    raise_dcs = {"text": f"- Increase DCs by 1. {start} {NO_DCS}", "effects": []}
+    struct["monster_family"]["changes"].insert(0, raise_dcs)
+    return struct, burst
+
+
+def test_a_divine_warden_gets_a_dc_only_if_the_creature_had_none():
+    struct, burst = _raised("Divine Warden", "If the creature")
+    changes = _run(struct)
+    assert burst["saving_throw"] == [_save("Will", f"If the creature {NO_DCS}")]
+    assert changes[2]["effects"] == [
+        {
+            "operation": "fill",
+            "target": f"{AUTOMATIC}[?(@.name=='Divine Destruction')].saving_throw[*].dc",
+            "value_from": "$.creature_type.level | moderate_spell_dc_for_level",
+            "conditional": "base_has_no_dc",
+        }
+    ]
+
+
+def test_a_floodslain_ability_does_not_need_the_sentence():
+    struct, burst = _raised("Floodslain Creature", "If the base creature")
+    assert len(_run(struct)) == 2
+    assert "saving_throw" not in burst
+
+
+def test_the_sentence_in_an_unknown_family_fails():
+    struct, _ = _raised("Test", "If the creature")
+    with pytest.raises(AssertionError, match="1 sentences on a creature without DCs"):
+        _run(struct)
 
 
 # ---- the order: the DC is the new level's, and the family's own +1 is not added to it

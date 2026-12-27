@@ -26,6 +26,13 @@ _RULE = re.compile(rf"\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}(?P<
 _FAMILY_RULE = re.compile(
     rf"The save DC for all abilities uses the (?:(high|moderate|standard|hard) spell )?{_OF_LEVEL}"
 )
+# Printed with the +1 to DCs, about the creature before it got the family
+_NO_LISTED_DCS = re.compile(
+    r"If the (?:base )?creature didn't have any listed DCs, use the moderate DC for a creature"
+    r" of its level for any new abilities that require a DC\."
+)
+# Family -> whether an ability needs that sentence: the floodslain's use its save DCs
+_NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 # A counteract level (nymph queen) is not the creature's
 _MAY_BE_RULE = re.compile(r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b")
 _SAVE = re.compile(r"\b(basic )?(Fortitude|Reflex|Will)(?= save| DC is)")
@@ -40,7 +47,7 @@ _OFFENSE = "$.offense.offensive_actions"
 def ability_dcs_pass(struct, key):
     """Add the fill effects to a family or template and to each of its subtypes."""
     rules = struct[key]
-    family_rule = _family_rule(struct)
+    family_rule = _family_rule(struct) or _no_listed_dcs_rule(rules)
     for part in [rules, *rules.get("subtypes", [])]:
         _fill_changes(part, family_rule)
 
@@ -58,6 +65,14 @@ def _family_rule(struct):
     )
     assert len(found) <= 1, f"{struct['name']}: {len(found)} DC sentences for all abilities"
     return found.pop() + "." if found else None
+
+
+def _no_listed_dcs_rule(rules):
+    name = rules["name"]
+    found = [m[0] for c in rules.get("changes", []) for m in _NO_LISTED_DCS.finditer(c["text"])]
+    expected = 1 if name in _NO_LISTED_DCS_FAMILIES else 0
+    assert len(found) == expected, f"{name}: {len(found)} sentences on a creature without DCs"
+    return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
 
 
 def _fill_changes(rules, family_rule):
@@ -164,8 +179,11 @@ def _fill(target, name, sentence):
         assert operator == "dc_for_level", f"{name}: {sentence!r}"
         operator += " - 1"
     wrapped = ".ability" if target == _OFFENSE else ""
-    return {
+    fill = {
         "operation": "fill",
         "target": f"{target}{name_filter(name)}{wrapped}.saving_throw[*].dc",
         "value_from": f"{_LEVEL} | {operator}",
     }
+    if _NO_LISTED_DCS.search(sentence):
+        fill["conditional"] = "base_has_no_dc"
+    return fill
