@@ -384,7 +384,8 @@ def _is_label(ability):
     return ability["name"].endswith(":") or ability.get("text", "").startswith(":")
 
 
-_BLOCK_FIELDS = ("action_type", "traits", "saving_throw", "stages", "trigger", "frequency")
+# What the extractor gives a bare bold; any other key is a field the block prints.
+_BARE_BOLD_KEYS = {"type", "subtype", "name", "ability_type", "text", "link"}
 
 
 def _is_ability_block(ability):
@@ -396,7 +397,7 @@ def _is_ability_block(ability):
     text = ability.get("text", "")
     if text:
         return text[0].isupper()
-    return any(ability.get(field) for field in _BLOCK_FIELDS)
+    return bool(ability.keys() - _BARE_BOLD_KEYS)
 
 
 _is_sidebar = test_key_is_value("subtype", "sidebar")

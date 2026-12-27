@@ -1,4 +1,4 @@
-"""Shared change extraction utilities for template/family parsers.
+"""Shared change extraction utilities for template, family and creature parsers.
 
 Extracts raw change data from HTML — the <li> elements, inline abilities,
 and adjustment tables. Does NOT categorize or build effects; that's the

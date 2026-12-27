@@ -1,5 +1,8 @@
 """Ability blocks printed in creature sidebars become the sidebar's abilities (PFSRD2-Parser-h3yf)."""
 
+from bs4 import BeautifulSoup
+
+from pfsrd2.change_extraction import extract_abilities_from_bs
 from pfsrd2.creatures import _is_ability_block, markdown_valid_set, sidebar_abilities_pass
 
 GLYPH = '<span class="action" title="Single Action">[one-action]</span>'
@@ -105,6 +108,17 @@ def test_a_sidebar_with_no_bold_keeps_only_its_text():
 
 
 def test_a_textless_bold_needs_an_ability_field():
-    assert not _is_ability_block({"name": "Ward"})
-    for field in ("action_type", "traits", "saving_throw", "stages", "trigger", "frequency"):
-        assert _is_ability_block({"name": "Ward", field: ["x"]}), field
+    [bare] = extract_abilities_from_bs(
+        BeautifulSoup('<b><a href="/Rules.aspx?ID=1">Ward</a></b>', "html.parser")
+    )
+    assert not _is_ability_block(bare)
+    for html in (
+        "<b>Ward</b> <b>Effect</b> It gains a ward.",
+        "<b>Ward</b> <b>Requirements</b> It is warded.",
+        "<b>Ward</b> <b>Success</b> It is warded.",
+        "<b>Ward</b> <b>Frequency</b> once per day",
+        f"<b>Ward</b> {GLYPH}",
+        '<b>Ward</b> (<a game-obj="Traits" aonid="561">concentrate</a>)',
+    ):
+        [ability] = extract_abilities_from_bs(BeautifulSoup(html, "html.parser"))
+        assert _is_ability_block(ability), html

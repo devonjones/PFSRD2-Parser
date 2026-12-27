@@ -93,7 +93,7 @@ class TestTheCallSitesAreWired:
     """The label set is only useful if the parsers actually pass it.
 
     Testing parse_abilities_from_nodes directly proves the set works; it does
-    not prove monster_family.py and monster_template.py hand it over. Dropping
+    not prove change_extraction.py and monster_template.py hand it over. Dropping
     `addon_labels=` at either call site leaves every test above passing.
     """
 
