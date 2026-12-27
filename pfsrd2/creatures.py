@@ -97,6 +97,7 @@ from universal.universal import (
     string_with_modifiers_from_string_list,
     test_key_is_value,
     walk,
+    walk_sections,
 )
 from universal.utils import (
     clear_garbage,
@@ -111,11 +112,13 @@ from universal.utils import (
     is_one_paren_group,
     is_tag_named,
     log_element,
+    next_content_sibling,
     normalize_pfs_to_object,
     parens_balanced,
     parse_defense_line,
     parse_section_modifiers,
     parse_section_value,
+    previous_content_sibling,
     rebuilt_split_modifiers,
     split_maintain_parens,
     split_on_tag,
@@ -178,14 +181,12 @@ def _drop_spoiler_warnings(main):
     for b in main.find_all("b"):
         if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
             continue
-        heading = b.find_previous_sibling(True)
-        assert (
-            heading is not None
-            and heading.name == "h3"
-            and heading.find("img", alt=re.compile("^Sidebar"))
+        heading = previous_content_sibling(b)
+        assert getattr(heading, "name", None) == "h3" and heading.find(
+            "img", alt=re.compile("^Sidebar")
         ), f"Spoiler warning not right after a sidebar heading: {b}"
-        nxt = b.find_next_sibling(True)
-        if nxt is not None and nxt.name == "br":
+        nxt = next_content_sibling(b)
+        if getattr(nxt, "name", None) == "br":
             nxt.decompose()
         b.decompose()
 
@@ -1318,15 +1319,14 @@ def empty_sidebar_pass(struct):
     """Fail on a sidebar with no text and no child sections (PFSRD2-Parser-8n3f).
 
     Print has no empty sidebar, so an empty one lost its text. It runs after
-    monster_family_db_pass: the page's copy of its family is dropped there, and
-    the family parser checks the copy that ships.
+    monster_family_db_pass, which drops the page's copy of its family.
     """
-    for section in struct.get("sections", []):
+    for section in walk_sections(struct.get("sections", [])):
         if section.get("subtype") == "sidebar":
-            assert (section.get("text") or "").strip() or section.get(
+            text = get_text(BeautifulSoup(section.get("text") or "", "html.parser"))
+            assert text.strip() or section.get(
                 "sections"
             ), f"Sidebar {section['name']!r} has no text"
-        empty_sidebar_pass(section)
 
 
 def _knowledge_skill(name, link):

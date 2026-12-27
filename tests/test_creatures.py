@@ -62,6 +62,20 @@ def test_an_empty_sidebar_fails_the_parse():
         empty_sidebar_pass(struct)
 
 
+def test_a_nested_empty_sidebar_fails_the_parse():
+    sidebar = {"name": "Lairs", "subtype": "sidebar", "sections": [], "text": ""}
+    with pytest.raises(AssertionError, match="'Lairs' has no text"):
+        empty_sidebar_pass(
+            {"name": "Troll", "sections": [{"name": "Troll", "sections": [sidebar]}]}
+        )
+
+
+def test_a_sidebar_of_markup_only_fails_the_parse():
+    sidebar = {"name": "Lairs", "subtype": "sidebar", "sections": [], "text": "<br/><b> </b>"}
+    with pytest.raises(AssertionError, match="'Lairs' has no text"):
+        empty_sidebar_pass({"name": "Troll", "sections": [sidebar]})
+
+
 def test_a_sidebar_with_only_child_sections_passes():
     child = {"name": "Den", "sections": [], "text": "Deep caves"}
     sidebar = {"name": "Lairs", "subtype": "sidebar", "sections": [child], "text": ""}
@@ -83,6 +97,36 @@ def test_the_spoiler_warning_after_a_sidebar_heading_is_dropped():
     main = str(soup.find(id="main"))
     assert "Warning" not in main and "<br/>" not in main
     assert "Though the stat block <b>Keep</b>" in main
+
+
+def test_the_content_filter_drops_the_spoiler_warning():
+    soup = BeautifulSoup(
+        f'<div id="main"><span>nav</span><hr/>{_SIDEBAR_HEAD}<b>Warning - this sidebar contains'
+        " spoilers for the Kingmaker adventure path.</b><br/>Text</div>",
+        "html.parser",
+    )
+    _content_filter(soup)
+    assert "Warning" not in str(soup) and "Text" in str(soup)
+
+
+def test_a_break_after_text_is_kept():
+    soup = BeautifulSoup(
+        f'<div id="main">{_SIDEBAR_HEAD}<b>Warning - this sidebar contains spoilers for the'
+        " Kingmaker adventure path.</b> First<br/>Second</div>",
+        "html.parser",
+    )
+    creatures._drop_spoiler_warnings(soup.find(id="main"))
+    assert "First<br/>Second" in str(soup)
+
+
+def test_a_spoiler_warning_after_body_text_fails():
+    soup = BeautifulSoup(
+        f'<div id="main">{_SIDEBAR_HEAD} Body. <b>Warning - this sidebar contains spoilers'
+        " for the Kingmaker adventure path.</b> text</div>",
+        "html.parser",
+    )
+    with pytest.raises(AssertionError, match="not right after a sidebar heading"):
+        creatures._drop_spoiler_warnings(soup.find(id="main"))
 
 
 def test_a_spoiler_warning_anywhere_else_fails():
@@ -692,9 +736,8 @@ class TestStubBodyPass:
         assert "trigger" not in linked and "trigger" not in listed
 
     def test_interaction_and_reactive_stubs_are_filled(self):
-        interaction, reactive = (
-            _stub("Shadow Escape", "interaction"),
-            _stub("Shadow Escape", "reactive"),
+        interaction, reactive = _stub("Shadow Escape", "interaction"), _stub(
+            "Shadow Escape", "reactive"
         )
         for sb in (
             {"interaction_abilities": [interaction]},
