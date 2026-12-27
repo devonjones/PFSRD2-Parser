@@ -20,7 +20,7 @@ from pfsrd2.sql.traits import (
 )
 from universal.utils import normalize_dashes
 
-ENRICHMENT_VERSION = 35
+ENRICHMENT_VERSION = 36
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -1480,6 +1480,65 @@ def _most_appropriate_attack_select(text):
     ]
 
 
+# Every spell block but rituals, which are not offensive abilities
+_SPELL_NOTES_TARGET = (
+    "$.offense.offensive_actions[?(@.spells.spell_type != 'Rituals')].spells.notes"
+)
+
+
+def _build_damage_amount_effects(base, limited, text, source_name):
+    """Effects for "increase damage by N", and by M instead for abilities of limited use."""
+    effects = []
+    direction = 1 if base.group(1) == "increase" else -1
+    base_val = int(base.group(2)) * direction
+    base_item = _damage_adjustment_item(base_val, notes=source_name or None)
+    effects.append(
+        {
+            "conditional": "default",
+            "target": "$.offense.offensive_actions[*].attack.damage",
+            "operation": "add_item",
+            "item": base_item,
+        }
+    )
+    effects.append(
+        {
+            "conditional": "$.offense.offensive_actions[*].ability.damage != null && $.offense.offensive_actions[*].ability.frequency == null",
+            "target": "$.offense.offensive_actions[*].ability.damage",
+            "operation": "add_item",
+            "item": base_item,
+        }
+    )
+    assert limited or not re.search(
+        r"\binstead\b", text, re.I
+    ), f"{source_name}: new wording {text!r}"
+    if limited:
+        limited_val = int(limited.group(1)) * direction
+        limited_notes = f"{source_name}, limited use" if source_name else "limited use"
+        limited_item = _damage_adjustment_item(limited_val, notes=limited_notes)
+        effects.append(
+            {
+                "conditional": "$.offense.offensive_actions[*].ability.damage != null && $.offense.offensive_actions[*].ability.frequency != null",
+                "target": "$.offense.offensive_actions[*].ability.damage",
+                "operation": "add_item",
+                "item": limited_item,
+            }
+        )
+        # One note for the whole block, cantrips and slots alike. pfsrd2-display
+        # puts it in a comma-separated line, so the amounts are joined by "or", and
+        # sums a leading number when a template is applied twice, so "damage" is first.
+        spell_note = f"damage {base_val:+d} at will or {limited_val:+d} limited use"
+        if source_name:
+            spell_note += f" ({source_name})"
+        effects.append(
+            {
+                "target": _SPELL_NOTES_TARGET,
+                "operation": "add_item",
+                "item": spell_note,
+            }
+        )
+    return effects
+
+
 def _build_damage_effects(text, source_name=""):
     t = text.lower()
     effects = []
@@ -1487,50 +1546,16 @@ def _build_damage_effects(text, source_name=""):
     # "Increase/Decrease damage of Strikes by N"
     # clause-bounded: Herexen's "increase the damage die by one step; ...
     # decrease the herexen's attack bonus ... by 2" paired across clauses
-    m = re.search(r"(increase|decrease) (?:the |its )?damage[^.;]*?by (\d+)", t)
-    if m:
-        direction = 1 if m.group(1) == "increase" else -1
-        base_val = int(m.group(2)) * direction
-        base_item = _damage_adjustment_item(base_val, notes=source_name or None)
-        effects.append(
-            {
-                "conditional": "default",
-                "target": "$.offense.offensive_actions[*].attack.damage",
-                "operation": "add_item",
-                "item": base_item,
-            }
-        )
-        effects.append(
-            {
-                "conditional": "$.offense.offensive_actions[*].ability.damage != null && $.offense.offensive_actions[*].ability.frequency == null",
-                "target": "$.offense.offensive_actions[*].ability.damage",
-                "operation": "add_item",
-                "item": base_item,
-            }
-        )
-        m2 = re.search(r"(?:increase|decrease) the damage by (\d+) instead", t)
-        if m2:
-            limited_val = int(m2.group(1)) * direction
-            limited_notes = f"{source_name}, limited use" if source_name else "limited use"
-            limited_item = _damage_adjustment_item(limited_val, notes=limited_notes)
-            effects.append(
-                {
-                    "conditional": "$.offense.offensive_actions[*].ability.damage != null && $.offense.offensive_actions[*].ability.frequency != null",
-                    "target": "$.offense.offensive_actions[*].ability.damage",
-                    "operation": "add_item",
-                    "item": limited_item,
-                }
-            )
-            sign = "+" if limited_val >= 0 else ""
-            spell_note = f"{sign}{limited_val} damage ({limited_notes})"
-            effects.append(
-                {
-                    "target": "$.offense.offensive_actions[*].spells.notes",
-                    "operation": "add_item",
-                    "item": spell_note,
-                }
-            )
-        return effects
+    base = re.search(
+        r"(increase|decrease) (?:the creature['’]s |the |its )?damage[^.;]*?by (\d+)\b(?! instead)",
+        t,
+    )
+    limited = re.search(
+        r"(?:increase|decrease) (?:the|that ability['’]s) damage by (\d+) instead", t
+    )
+    assert base or not limited, f"{source_name}: new wording {text!r}"
+    if base:
+        return _build_damage_amount_effects(base, limited, text, source_name)
 
     if "any number" in t and "strikes" in t:
         return [

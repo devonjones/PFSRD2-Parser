@@ -814,39 +814,122 @@ class TestBuildDamageEffects:
         magical = [e for e in effects if e.get("operation") == "add_item"]
         assert len(magical) == 0
 
-    def test_limited_use_emits_spell_notes_annotation(self):
-        """pfsrd2-97fv: 'increase damage by N instead' (limited use) annotates spells.notes.
+    LIMITED = (
+        "{verb} the damage of its Strikes and other offensive abilities by {base}. "
+        "If the creature has limits on how many times or how often it can use an ability "
+        "(such as a spellcaster's spells or a dragon's Breath Weapon), "
+        "{lower} the damage by {limited} instead."
+    )
 
-        Spells have no integer damage field — individual spells may or may not deal
-        damage — so the +N instead bump is communicated as a string note.
-        """
-        text = (
-            "Increase the damage of its Strikes and other offensive abilities by 2. "
-            "If the creature has limits on how many times or how often it can use an ability "
-            "(such as a spellcaster's spells or a dragon's Breath Weapon), "
-            "increase the damage by 4 instead."
-        )
-        effects = _build_damage_effects(text, "Elite")
-        notes_effects = [
-            e for e in effects if e.get("target") == "$.offense.offensive_actions[*].spells.notes"
-        ]
-        assert len(notes_effects) == 1
-        assert notes_effects[0]["operation"] == "add_item"
-        assert notes_effects[0]["item"] == "+4 damage (Elite, limited use)"
+    @staticmethod
+    def _formulas(effects):
+        """(Strikes, abilities at will, abilities of limited use, the spell note)."""
+        damage = [e["item"]["formula"] for e in effects if e["target"].endswith(".damage")]
+        notes = [e["item"] for e in effects if e["target"].endswith(".spells.notes")]
+        return (*damage, *notes)
 
-    def test_limited_use_negative_spell_notes(self):
-        """Weak template: -2 base, -4 limited use → notes string uses bare '-4'."""
-        text = (
-            "Decrease the damage of its Strikes and other offensive abilities by 2. "
-            "If the creature has limits on how many times or how often it can use an ability, "
-            "decrease the damage by 4 instead."
-        )
-        effects = _build_damage_effects(text, "Weak")
-        notes_effects = [
-            e for e in effects if e.get("target") == "$.offense.offensive_actions[*].spells.notes"
+    @pytest.mark.parametrize(
+        "name,verb,base,limited,expected",
+        [
+            ("Elite", "Increase", 2, 4, "damage +2 at will or +4 limited use (Elite)"),
+            ("Weak", "Decrease", 2, 4, "damage -2 at will or -4 limited use (Weak)"),
+            ("", "Increase", 2, 4, "damage +2 at will or +4 limited use"),
+        ],
+    )
+    def test_limited_use_spell_note(self, name, verb, base, limited, expected):
+        """Spells have no damage field to change, so one note gives both amounts."""
+        text = self.LIMITED.format(verb=verb, lower=verb.lower(), base=base, limited=limited)
+        effects = _build_damage_effects(text, name)
+        sign = "+" if verb == "Increase" else "-"
+        assert self._formulas(effects) == (f"{sign}{base}",) * 2 + (f"{sign}{limited}", expected)
+
+    def test_who_gets_which_amount(self):
+        """Strikes and abilities at will get the first amount, abilities of limited use the other."""
+        text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
+        ability = "$.offense.offensive_actions[*].ability"
+        assert [
+            (e["conditional"], e["target"], e["item"]["formula"], e["item"]["notes"])
+            for e in _build_damage_effects(text, "Elite")
+            if e["target"].endswith(".damage")
+        ] == [
+            ("default", "$.offense.offensive_actions[*].attack.damage", "+2", "Elite"),
+            (
+                f"{ability}.damage != null && {ability}.frequency == null",
+                f"{ability}.damage",
+                "+2",
+                "Elite",
+            ),
+            (
+                f"{ability}.damage != null && {ability}.frequency != null",
+                f"{ability}.damage",
+                "+4",
+                "Elite, limited use",
+            ),
         ]
-        assert len(notes_effects) == 1
-        assert notes_effects[0]["item"] == "-4 damage (Weak, limited use)"
+
+    def test_damage_notes_without_a_source_name(self):
+        text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
+        items = [e["item"] for e in _build_damage_effects(text) if e["target"].endswith(".damage")]
+        assert [i.get("notes") for i in items] == [None, None, "limited use"]
+        assert "notes" not in items[0]
+
+    @pytest.mark.parametrize("stop", [";", "."])
+    def test_amount_stays_in_its_clause(self, stop):
+        """Herexen's 2 is for its attack bonus."""
+        text = (
+            f"If the weapon is simple, increase the damage die by one step{stop} if it's "
+            "two-handed, decrease the herexen's attack bonus with that weapon by 2."
+        )
+        assert _build_damage_effects(text, "Herexen") == []
+
+    def test_spell_note_skips_rituals(self):
+        text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
+        [note] = [e for e in _build_damage_effects(text, "Elite") if "spells" in e["target"]]
+        assert note["operation"] == "add_item"
+        assert note["target"] == (
+            "$.offense.offensive_actions[?(@.spells.spell_type != 'Rituals')].spells.notes"
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Jiang-Shi (286)
+            "Increase the creature's damage with Strikes and other offensive abilities by 1. If an "
+            "ability can be used only a small number of times (such as a dragon's breath weapon), "
+            "increase the damage by 2 instead.",
+            # Ghoul, Monster Core (419)
+            "Increase its damage with Strikes and other offensive abilities by 1. If the creature is "
+            "limited in how often it can use an ability (such as dragon breath), increase that "
+            "ability's damage by 2 instead.",
+        ],
+    )
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    def test_family_wordings(self, text, apostrophe):
+        effects = _build_damage_effects(text.replace("'", apostrophe), "Family")
+        assert self._formulas(effects) == (
+            "+1",
+            "+1",
+            "+2",
+            "damage +1 at will or +2 limited use (Family)",
+        )
+
+    def test_no_limited_amount_no_spell_note(self):
+        text = "Increase the damage of its Strikes and other offensive abilities by 2."
+        assert self._formulas(_build_damage_effects(text, "Elite")) == ("+2", "+2")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Increase its damage by 1. If it is limited, double that increase instead.",
+            "Increase its damage by 1. Instead, double that increase if it is limited.",
+            # The limited amount is not the base amount
+            "Increase the ghoul's damage by 1. If it is limited, increase the damage by 12 instead.",
+            "Increase the ghoul's damage by 1. If limited, increase that ability's damage by 2 instead.",
+        ],
+    )
+    def test_unread_amount_fails(self, text):
+        with pytest.raises(AssertionError, match="new wording"):
+            _build_damage_effects(text, "Family")
 
 
 class TestBuildAbilityEffects:
