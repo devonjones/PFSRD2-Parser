@@ -63,7 +63,6 @@ def _spells(line):
         ("**Speed** 25 feet, swift sneak", "**Speed** 25 feet; swift sneak"),
         ("**Speed** 25 feet, troop movement (page 231)", "**Speed** 25 feet; troop movement"),
         ("**Speed** 25 feet, fly 30 feet", "**Speed** 25 feet, fly 30 feet"),
-        ("**Speed** 25 feet, fly", "**Speed** 25 feet, fly"),
         ("**Speed** 25 feet, *air walk*", "**Speed** 25 feet, *air walk*"),
         # damage that names no type
         (
@@ -99,6 +98,11 @@ def _spells(line):
 )
 def test_a_printed_shape_takes_aons_form(printed, aon):
     assert _aon(printed) == aon
+
+
+@pytest.mark.parametrize("movement", ["burrow", "climb", "fly", "swim"])
+def test_a_movement_that_lost_its_distance_is_not_an_ability(movement):
+    assert _aon(f"**Speed** 25 feet, {movement}") == f"**Speed** 25 feet, {movement}"
 
 
 @pytest.mark.parametrize("minus", ["-", "–", "\u2212"])
