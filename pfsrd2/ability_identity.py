@@ -3,6 +3,8 @@ import json
 import re
 import unicodedata
 
+from universal.utils import split_sentences
+
 
 def normalize_text(text):
     """Normalize text for stable identity hashing.
@@ -299,7 +301,6 @@ _LINGER = re.compile(
     r"|fumes|ice)\b.*\b(?:persists?|lingers?|remains?)\b|becomes slippery|is covered in"
 )
 _RECHARGE = re.compile(r"can.t use .* again|^\|")
-_SENTENCE = re.compile(r"(?<=[.;])\s+")
 # Two or more named options (bold-labelled lines: modes, heads, colours, a d4 table).
 _MODE = re.compile(
     r"^[ \t]*(?:[*-][ \t]+)?\*\*(?!critical|success|failure|stage)[^*\n]+\*\*", re.M | re.I
@@ -312,7 +313,7 @@ def parameter_view(prose):
     area counts as a rider only once the text has dealt damage; it runs until the
     recharge sentence."""
     kept, lingering = [], False
-    for s in _SENTENCE.split(prose):
+    for s in split_sentences(prose):
         low = s.strip().lower()
         if _RECHARGE.search(low):
             lingering = False

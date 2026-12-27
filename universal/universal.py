@@ -1284,6 +1284,13 @@ def walk(struct, test, function, parent=None):
             walk(i, test, function, struct)
 
 
+def walk_sections(sections, key="sections"):
+    """Each section and everything nested in it under `key`, depth first."""
+    for section in sections:
+        yield section
+        yield from walk_sections(section.get(key, []), key)
+
+
 def test_key_is_value(k, v):
     def test(struct):
         return bool(isinstance(struct, dict) and "type" in struct and struct.get(k) == v)

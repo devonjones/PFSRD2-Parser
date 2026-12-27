@@ -381,7 +381,7 @@ def test_a_spell_name_with_no_single_target_fails(links, error):
         _link_spells(_young()["spells"][0], page_links({"links": links}))
 
 
-def test_the_picks_come_after_the_passes_that_change_abilities():
+def test_the_picks_and_the_dcs_come_after_the_passes_they_need():
     # a full parse needs the enrichment DBs, which CI lacks; pin the wiring
     (fn,) = ast.parse(inspect.getsource(_parse_monster_family)).body
     calls = [
@@ -401,6 +401,7 @@ def test_the_picks_come_after_the_passes_that_change_abilities():
         "_uncited_hp_column_pass",
         "_animal_senses_pass",
         "level_scaling_effects_pass",
+        "ability_dcs_pass",
         "remove_empty_fields",
     ]
     assert [c for c in calls if c in order] == order

@@ -1,0 +1,716 @@
+"""Saves whose DC print gives as a rule (PFSRD2-Parser-i48u.7)."""
+
+import ast
+import copy
+import inspect
+
+import pytest
+
+from pfsrd2.ability_dcs import ability_dcs_pass
+from pfsrd2.monster_template import _parse_monster_template
+
+OFFENSE = "$.offense.offensive_actions"
+AUTOMATIC = "$.defense.automatic_abilities"
+FAMILY_RULE = "The save DC for all abilities uses the DC of the ghoul's level."
+
+
+def _ability(name, text, **fields):
+    return {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": name,
+        "text": text,
+        **fields,
+    }
+
+
+def _grant(ability, target=OFFENSE):
+    return {"operation": "add_items", "target": target, "item": ability}
+
+
+def _family(*effects, section="", subtypes=()):
+    change = {"text": "gains", "change_category": "abilities", "effects": list(effects)}
+    return {
+        "name": "Test",
+        "sections": [{"text": "x", "sections": [{"text": section}]}],
+        "monster_family": {"name": "Test", "changes": [change], "subtypes": list(subtypes)},
+    }
+
+
+def _run(struct):
+    ability_dcs_pass(struct, "monster_family")
+    return struct["monster_family"]["changes"]
+
+
+def _save(save_type, text, **fields):
+    save = {"type": "stat_block_section", "subtype": "save_dc", "save_type": save_type}
+    return {**save, "text": text, **fields}
+
+
+@pytest.mark.parametrize(
+    "text, save_type, basic, operator",
+    [
+        (
+            "It must succeed at a Fortitude save. This save uses the moderate DC for the wight creature's level.",
+            "Fort",
+            False,
+            "moderate_spell_dc_for_level",
+        ),
+        (
+            "A Will save (use a high DC for the vrykolakas's level from the Spell DC and Spell Attack Roll table).",
+            "Will",
+            False,
+            "high_spell_dc_for_level",
+        ),
+        (
+            "Each takes damage with a basic Reflex save based on a high DC of the graveknight's level.",
+            "Ref",
+            True,
+            "high_spell_dc_for_level",
+        ),
+        (
+            "Each attempts a Will save. The DC is the high DC for a creature of the rumored cryptid's level.",
+            "Will",
+            False,
+            "high_spell_dc_for_level",
+        ),
+        (
+            "Each must attempt a Will save. Use the moderate spell DC for the failed prophet’s level (GM Core 121).",
+            "Will",
+            False,
+            "moderate_spell_dc_for_level",
+        ),
+        (
+            "It explodes, with a basic Reflex save against a standard DC of the creature's level.",
+            "Ref",
+            True,
+            "dc_for_level",
+        ),
+        (
+            "It must attempt a Will save with a hard DC for its level.",
+            "Will",
+            False,
+            "dc_for_level + 2",
+        ),
+        (
+            "Saving Throw Fortitude DC is the standard DC for the werecreature's new level – 1. "
+            "The creature must succeed at another Fortitude save each full moon.",
+            "Fort",
+            False,
+            "dc_for_level - 1",
+        ),
+    ],
+)
+def test_a_printed_rule_gives_the_save_and_its_dc(text, save_type, basic, operator):
+    ability = _ability("Howl", text)
+    changes = _run(_family(_grant(ability)))
+    (save,) = ability["saving_throw"]
+    assert ability["text"] == text
+    assert (save["save_type"], save.get("basic", False)) == (save_type, basic)
+    assert save["text"] in text
+    assert "dc" not in save
+    assert changes[-1] == {
+        "type": "stat_block_section",
+        "subtype": "change",
+        "text": save["text"],
+        "change_category": "abilities",
+        "effects": [
+            {
+                "operation": "fill",
+                "target": f"{OFFENSE}[?(@.name=='Howl')].ability.saving_throw[*].dc",
+                "value_from": f"$.creature_type.level | {operator}",
+            }
+        ],
+    }
+
+
+def test_a_save_the_ability_has_is_kept():
+    rule = "using the high spell DC for the ghoul's level"
+    save = _save("Will", f"Will ({rule})", modifiers=[{"name": rule}])
+    ability = _ability("Forbidden Cravings", "A curse.", saving_throw=[copy.deepcopy(save)])
+    changes = _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [save]
+    assert changes[-1]["effects"][0]["value_from"].endswith("| high_spell_dc_for_level")
+
+
+@pytest.mark.parametrize(
+    "text, section",
+    [("A Will save with a hard DC for its level.", ""), ("A Will save.", FAMILY_RULE)],
+)
+@pytest.mark.parametrize("others", [["Fort"], ["Will", "Fort"], ["Will", "Flat Check"], ["basic"]])
+def test_a_save_that_is_not_the_printed_one_fails(others, text, section):
+    ability = _ability("Howl", text, saving_throw=[_save("Will", "Will")])
+    _run(_family(_grant(copy.deepcopy(ability)), section=section))
+    ability["saving_throw"] = [
+        _save("Will", o, basic=True) if o == "basic" else _save(o, o) for o in others
+    ]
+    with pytest.raises(AssertionError, match="which save"):
+        _run(_family(_grant(ability), section=section))
+
+
+def test_a_flat_check_is_not_the_save():
+    flat = _save("Flat Check", "DC 5 flat check", dc=5)
+    text = "Attempt a Will save with a hard DC for its level."
+    ability = _ability("Bane", text, saving_throw=[flat])
+    changes = _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [flat, _save("Will", text)]
+    assert len(changes) == 2
+
+
+@pytest.mark.parametrize(
+    "rule, operator",
+    [
+        ("The save DC for all abilities uses the DC of the ghoul's level.", "dc_for_level"),
+        (
+            "The save DC for all abilities uses the high spell DC of the ghoul's level.",
+            "high_spell_dc_for_level",
+        ),
+        (
+            "The save DC for all abilities uses the moderate spell DC of the ghoul's level.",
+            "moderate_spell_dc_for_level",
+        ),
+    ],
+)
+def test_the_family_sentence_covers_saves_without_their_own_rule(rule, operator):
+    paralysis = _ability("Paralysis", "It must succeed at a Fortitude save or become paralyzed.")
+    stench = _ability(
+        "Stench",
+        "Use the moderate spell DC for the ghoul's level.",
+        universal_monster_ability={"text": "It must succeed at a Fortitude save."},
+    )
+    claws = _ability("Claws", "The ghoul gains a claw Strike.")
+    changes = _run(
+        _family(
+            _grant(paralysis), _grant(stench, AUTOMATIC), _grant(claws), section=f"All. {rule} End."
+        )
+    )
+    assert "saving_throw" not in claws
+    assert [(c["text"], c["effects"][0]["value_from"]) for c in changes[1:]] == [
+        (rule, f"$.creature_type.level | {operator}"),
+        (stench["text"], "$.creature_type.level | moderate_spell_dc_for_level"),
+    ]
+    assert changes[2]["effects"][0]["target"] == (
+        f"{AUTOMATIC}[?(@.name=='Stench')].saving_throw[*].dc"
+    )
+    assert stench["saving_throw"][0]["save_type"] == "Fort"
+
+
+def test_dominate_has_the_spells_save():
+    ability = _ability(
+        "Dominate", "The save DC uses a high DC for the nosferatu's level, and so on."
+    )
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"][0]["save_type"] == "Will"
+
+
+def test_a_printed_save_wins_over_the_spells():
+    ability = _ability("Dominate", "A Fortitude save, high DC for its level.")
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"][0]["save_type"] == "Fort"
+
+
+def test_a_template_names_its_abilities_in_the_change():
+    text = "It must succeed at a Fortitude save against the standard DC for the creature's level."
+    ability, other = _ability("Stench", text), _ability("Reek", text)
+    names = ["Stench", "Reek"]
+    add = {"operation": "add_items", "target": AUTOMATIC, "names": names, "source": "$.x"}
+    change = {"text": "gains", "abilities": [ability, other], "effects": [add]}
+    struct = {"name": "Test", "monster_template": {"name": "Test", "changes": [change]}}
+    ability_dcs_pass(struct, "monster_template")
+    assert ability["saving_throw"] == other["saving_throw"] == [_save("Fort", text)]
+    _, fills = struct["monster_template"]["changes"]
+    assert len(fills["effects"]) == 2
+
+
+@pytest.mark.parametrize("column, fails", [("hard", False), ("high", True)])
+def test_abilities_of_one_name_in_two_changes_need_the_same_dc(column, fails):
+    def change(ability):
+        add = {"operation": "add_items", "target": AUTOMATIC, "names": ["Stench"], "source": "$.x"}
+        return {"text": "gains", "abilities": [ability], "effects": [add]}
+
+    fort = _ability("Stench", "A Fortitude save with a hard DC for its level.")
+    will = _ability("Stench", f"A Will save with a {column} DC for its level.")
+    struct = _family()
+    struct["monster_family"]["changes"] = [change(fort), change(will)]
+    if fails:
+        with pytest.raises(AssertionError, match="two DCs for one name"):
+            _run(struct)
+        return
+    _run(struct)
+    assert [a["saving_throw"][0]["save_type"] for a in (fort, will)] == ["Fort", "Will"]
+
+
+def test_two_abilities_of_one_name_in_a_change_fail():
+    struct = _family()
+    struct["monster_family"]["changes"][0]["abilities"] = [_ability("X", "x"), _ability("X", "y")]
+    with pytest.raises(AssertionError, match="two abilities of one name"):
+        _run(struct)
+
+
+def test_the_template_parser_fills_after_the_passes_that_place_abilities():
+    # a full parse needs the enrichment DBs, which CI lacks; pin the wiring
+    (fn,) = ast.parse(inspect.getsource(_parse_monster_template)).body
+    calls = [
+        n.value.func.id
+        for n in fn.body
+        if isinstance(n, ast.Expr)
+        and isinstance(n.value, ast.Call)
+        and isinstance(n.value.func, ast.Name)
+    ]
+    order = [
+        "change_enrichment_pass",
+        "reorder_changes_pass",
+        "template_ability_enrichment_pass",
+        "level_scaling_effects_pass",
+        "ability_dcs_pass",
+        "remove_empty_fields",
+    ]
+    assert [c for c in calls if c in order] == order
+
+
+@pytest.mark.parametrize("place", [0, 1])
+@pytest.mark.parametrize("bundled", [False, True])
+def test_a_picked_ability_carries_its_dc_in_the_option(bundled, place):
+    """The engine applies a pick after every change, so a later change finds nothing."""
+    text = "A basic Reflex save. The save DC is the high spell DC for the swarm strider's level."
+    grant = _grant(_ability("Squirming Embrace", text))
+    other = _grant(_ability("Fly", "It flies."))
+    option = {"effects": [grant]} if bundled else grant
+    options = [option, other] if place == 0 else [other, option]
+    select = {"operation": "select", "target": OFFENSE, "selection": {"options": options}}
+    changes = _run(_family(select))
+    assert len(changes) == 1
+    added, fill = options[place]["effects"]
+    assert added is grant
+    assert fill["operation"] == "fill"
+    assert options[1 - place] is other
+    assert grant["item"]["saving_throw"][0]["basic"] is True
+
+
+@pytest.mark.parametrize("operation", ["add_items", "remove_item"])
+def test_every_ability_a_picked_option_grants_gets_its_dc(operation):
+    text = "A Will save with a hard DC for its level."
+    first = {**_grant(_ability("Moan", text)), "operation": operation}
+    howl = _grant(_ability("Howl", text))
+    option = {"effects": [first, howl]}
+    select = {"operation": "select", "target": OFFENSE, "selection": {"options": [option]}}
+    _run(_family(select))
+    granted = [e["item"] for e in (first, howl) if e["operation"] == "add_items"]
+    assert ("saving_throw" in first["item"]) == (operation == "add_items")
+    assert all(a["saving_throw"][0]["save_type"] == "Will" for a in granted)
+    fills = [e["target"] for e in option["effects"] if e["operation"] == "fill"]
+    assert len(fills) == len(granted)
+    assert all(a["name"] in target for a, target in zip(granted, fills, strict=True))
+
+
+def test_the_sections_copy_gets_the_save_too():
+    ability = _ability("Howl", "A Will save. The DC is the high DC for the creature's level.")
+    struct = _family(_grant(ability))
+    other = {**ability, "text": "A different Howl."}
+    copies = [copy.deepcopy(a) for a in (ability, other, ability)]
+    struct["sections"][0]["abilities"] = copies
+    _run(struct)
+    assert ability["saving_throw"][0]["save_type"] == "Will"
+    assert copies == [ability, other, ability]
+
+
+@pytest.mark.parametrize("depth", [1, 2])
+def test_a_subtype_gets_its_own_fill(depth):
+    text = "Attempt a Will save with a hard DC for its level."
+    subtype = {"changes": [{"text": "x", "effects": [_grant(_ability("Bane", text))]}]}
+    top = subtype if depth == 1 else {"subtypes": [subtype]}
+    changes = _run(_family(subtypes=[top]))
+    assert len(changes) == 1
+    assert subtype["changes"][-1]["effects"][0]["operation"] == "fill"
+
+
+@pytest.mark.parametrize(
+    "text, error",
+    [
+        ("Attempt a Will save (use a DC based on the monster's level).", "cannot read"),
+        ("Attempt a Will save. Its DCs are those of its level.", "cannot read"),
+        ("A Will save for its level using the DCs by Level table.", "cannot read"),
+        ("Attempt a Will save against a level-based DC.", "cannot read"),
+        ("A Will save or a Reflex save with a hard DC for its level.", "which save"),
+        ("A Fortitude or Will save with a hard DC for its level.", "which save"),
+        ("A Fortitude, Reflex, or Will save, hard DC for its level.", "which save"),
+        ("Fortitude and Will saves with a hard DC for its level.", "which save"),
+        ("It uses a hard DC for its level.", "which save"),
+        ("A Will save, high DC for its level or hard DC for its level.", "cannot read"),
+        ("A Will save, high DC for its level or a DC 2 above its level.", "cannot read"),
+        ("A Will save, a DC 2 above its level or high DC for its level.", "cannot read"),
+        ("A Will save, standard DC for its level – 2.", "cannot read"),
+        ("A Will save, standard DC for its level - 10.", "cannot read"),
+        ("A Will save, standard DC for its level + 2.", "cannot read"),
+        ("A Will save, standard DC for its level minus 1.", "cannot read"),
+        ("A Will save, standard DC for its level plus 1.", "cannot read"),
+        ("A Will save, standard DC for its level (-2).", "cannot read"),
+        ("A Will save, standard DC for its level, minus 2.", "cannot read"),
+        ("A Will save, standard DC for its level reduced by 2.", "cannot read"),
+        ("A Will save, standard DC for its level - 1 (-2).", "cannot read"),
+        ("A Will save, standard DC for its level − 1.", "cannot read"),
+        ("A Will save, very hard DC for its level.", "cannot read"),
+        ("A Will save, incredibly hard DC for its level.", "cannot read"),
+        ("A Will save, high DC for its level – 1.", "high DC for its level – 1"),
+        ("A Will save, hard DC for its level. Or a standard DC for its level.", "2 DC sentences"),
+    ],
+)
+def test_wording_the_pass_cannot_read_fails(text, error):
+    with pytest.raises(AssertionError, match=error):
+        _run(_family(_grant(_ability("Howl", text))))
+
+
+@pytest.mark.parametrize(
+    "section, error",
+    [
+        (f"{FAMILY_RULE} {FAMILY_RULE.replace('the DC', 'the high spell DC')}", "2 DC sentences"),
+        ("All of its abilities use a high DC for the ghoul's level.", "cannot read"),
+        ("These abilities use a high DC for the ghoul's level.", "cannot read"),
+        (FAMILY_RULE.replace("level.", "level – 2."), "cannot read"),
+        (FAMILY_RULE.replace("the DC", "the hard spell DC"), "cannot read"),
+        (FAMILY_RULE.replace("level.", "level or a hard DC for its level."), "cannot read"),
+    ],
+)
+def test_a_family_sentence_the_pass_cannot_read_fails(section, error):
+    with pytest.raises(AssertionError, match=error):
+        _run(_family(section=section))
+
+
+def test_the_family_sentence_gives_a_dc_to_a_save_with_no_wording_of_its_own():
+    save = _save("Fort", "Fortitude")
+    ability = _ability("Paralysis", "The target can't move.", saving_throw=[copy.deepcopy(save)])
+    changes = _run(_family(_grant(ability), section=FAMILY_RULE))
+    assert ability["saving_throw"] == [save]
+    assert [c["text"] for c in changes[1:]] == [FAMILY_RULE]
+
+
+@pytest.mark.parametrize("field", ["text", "effect", "failure"])
+def test_the_family_sentence_covers_a_save_only_the_universal_rule_prints(field):
+    rule = {field: "It must succeed at a Fortitude save."}
+    ability = _ability("Stench", "", universal_monster_ability=rule)
+    _run(_family(_grant(ability), section=FAMILY_RULE))
+    assert ability["saving_throw"] == [_save("Fort", FAMILY_RULE)]
+
+
+@pytest.mark.parametrize("universal", [None, "text", "effect"])
+@pytest.mark.parametrize("text", ["Attempt a Fortitude check.", "Will negates.", "Roll Reflex."])
+def test_a_save_in_words_the_pass_cannot_read_fails_under_the_family_sentence(text, universal):
+    fields = {"universal_monster_ability": {universal: text}} if universal else {}
+    ability = _ability("Howl", "It howls." if universal else text, **fields)
+    assert len(_run(_family(_grant(copy.deepcopy(ability))))) == 1
+    with pytest.raises(AssertionError, match="a save this pass cannot read"):
+        _run(_family(_grant(ability), section=FAMILY_RULE))
+
+
+def test_a_family_with_both_kinds_of_sentence_fails():
+    struct, _ = _raised("Divine Warden", "If the creature")
+    struct["sections"][0]["text"] = FAMILY_RULE
+    with pytest.raises(AssertionError, match="2 DC rules for all abilities"):
+        _run(struct)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_rule_under_failure_or_in_a_stage_counts(nested):
+    text = "It tries a Will save with a high DC for its level."
+    fields = {"stages": [{"name": "Stage 1", "text": text}]} if nested else {"failure": text}
+    ability = _ability("Howl", "", **fields)
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [_save("Will", text)]
+
+
+def test_saving_throw_is_a_save_too():
+    text = "A Reflex saving throw with a high DC for its level."
+    ability = _ability("Howl", text)
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [_save("Ref", text)]
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        "",
+        ";",
+        ")",
+        " (GM Core 121).",
+        " and fall.",
+        ", and fall.",
+        " for it.",
+        " on the table.",
+        " from the table.",
+        " or fall.",
+    ],
+)
+def test_what_print_puts_after_a_rule_is_read(end):
+    assert (
+        len(_run(_family(_grant(_ability("A", f"A Will save, hard DC for its level{end}"))))) == 2
+    )
+
+
+def test_a_level_after_the_rule_that_is_not_a_dcs_is_no_second_rule():
+    """Failed Prophet"""
+    text = (
+        "Each attempts a Reflex save. The save DC uses the high spell DC for the prophet's level"
+        " and the unlimited use area damage for the prophet's level."
+    )
+    assert len(_run(_family(_grant(_ability("Doom", text))))) == 2
+
+
+def test_all_and_abilities_in_two_clauses_are_no_family_rule():
+    section = "All ghouls are hungry; one of the abilities has a high DC for its level."
+    assert len(_run(_family(section=section))) == 1
+
+
+def test_a_section_about_all_abilities_without_a_dc_is_no_rule():
+    assert len(_run(_family(section="All of its abilities are magical."))) == 1
+
+
+@pytest.mark.parametrize("which", ["any", "each", "every"])
+def test_a_family_sentence_can_start_with_other_words(which):
+    section = f"For {which} ability it uses a high DC for the ghoul's level."
+    with pytest.raises(AssertionError, match="cannot read"):
+        _run(_family(section=section))
+
+
+def test_a_dc_only_the_universal_rule_gives_is_not_the_abilitys():
+    rule = {"text": "Attempt a Will save with a hard DC for its level."}
+    ability = _ability("Howl", "A shriek.", universal_monster_ability=rule)
+    assert len(_run(_family(_grant(ability)))) == 1
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2])
+def test_a_dc_by_level_in_a_change_fails(depth):
+    struct = _family()
+    part = {"changes": [{"text": "With no DCs, use the high DC for its level."}]}
+    for _ in range(depth):
+        part = {"subtypes": [part]}
+    struct["monster_family"].update(part)
+    with pytest.raises(AssertionError, match="in a change this pass cannot read"):
+        _run(struct)
+
+
+@pytest.mark.parametrize(
+    "text, universal, section, fails",
+    [
+        ("A Will save, hard DC for its level.", "", "", True),
+        ("A Will save.", "", FAMILY_RULE, True),
+        ("x", "A Will save.", FAMILY_RULE, True),
+        ("A Will save.", "", "", False),
+        ("x", "", FAMILY_RULE, False),
+    ],
+)
+@pytest.mark.parametrize("grant", ["source", "add_item", "picked add_item", "subtype add_item"])
+def test_a_grant_the_pass_gives_no_dc_must_not_need_one(grant, text, universal, section, fails):
+    bully = _ability("Bully", text, universal_monster_ability={"text": universal})
+    add = {"operation": "add_item", "target": AUTOMATIC, "item": bully}
+    if grant == "source":
+        add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.abilities[0]"}
+    if grant == "picked add_item":
+        add = {"operation": "select", "target": AUTOMATIC, "selection": {"options": [add]}}
+    struct = _family(add, section=section)
+    if grant == "source":
+        struct["monster_family"]["abilities"] = [bully]
+    if grant == "subtype add_item":
+        change = struct["monster_family"]["changes"][0]
+        struct["monster_family"]["subtypes"] = [{"changes": [{**change, "effects": [add]}]}]
+        change["effects"] = []
+    if not fails:
+        assert len(_run(struct)) == 1
+        return
+    with pytest.raises(AssertionError, match="cannot place"):
+        _run(struct)
+
+
+def test_a_grant_that_names_no_ability_must_not_lose_the_dc_of_a_changes_ability():
+    add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.changes[*].abilities"}
+    struct = _family(add)
+    bully = _ability("Bully", "A Will save, hard DC for its level.")
+    struct["monster_family"]["changes"][0]["abilities"] = [bully]
+    with pytest.raises(AssertionError, match="cannot place"):
+        _run(struct)
+
+
+def test_the_abilitys_own_save_wins_over_the_universal_rules():
+    rule = {"text": "Attempt a Fortitude save."}
+    text = "A Will save with a hard DC for its level."
+    ability = _ability("Howl", text, universal_monster_ability=rule)
+    _run(_family(_grant(ability)))
+    assert [s["save_type"] for s in ability["saving_throw"]] == ["Will"]
+
+
+def test_a_links_text_is_not_a_second_sentence():
+    link = {"name": "hard DC for its level"}
+    ability = _ability("Howl", "A Will save with a hard DC for its level.", links=[link])
+    assert len(_run(_family(_grant(ability)))) == 2
+
+
+def test_only_a_subtype_may_grant_a_section():
+    source = "$.sections[?(@.name=='S')].abilities"
+    with pytest.raises(AssertionError, match="cannot read"):
+        _run(_family({"operation": "add_items", "target": AUTOMATIC, "source": source}))
+
+
+def test_a_subtype_that_grants_a_section_is_left_alone():
+    source = "$.sections[?(@.name=='S')].abilities"
+    add = {"operation": "add_items", "target": AUTOMATIC, "source": source}
+    ability = _ability("Howl", "A Will save, hard DC for its level.")
+    subtype = {"changes": [{"text": "x", "effects": [add], "abilities": [ability]}]}
+    before = copy.deepcopy(subtype)
+    _run(_family(subtypes=[subtype]))
+    assert subtype == before
+
+
+def test_the_family_sentence_covers_subtypes():
+    paralysis = _ability("Paralysis", "It must succeed at a Fortitude save.")
+    subtype = {"changes": [{"text": "x", "effects": [_grant(paralysis)]}]}
+    _run(_family(section=FAMILY_RULE, subtypes=[subtype]))
+    assert subtype["changes"][-1]["text"] == FAMILY_RULE
+
+
+def test_abilities_with_the_same_sentence_share_a_change():
+    rule = "Use the high DC for its level."
+    howl, bane = (_ability(n, f"Attempt a Will save. {rule}") for n in ("Howl", "Bane"))
+    changes = _run(_family(_grant(howl), _grant(bane)))
+    assert [c["text"] for c in changes[1:]] == [rule]
+    assert [e["target"] for e in changes[1]["effects"]] == [
+        f"{OFFENSE}[?(@.name=='{n}')].ability.saving_throw[*].dc" for n in ("Howl", "Bane")
+    ]
+
+
+@pytest.mark.parametrize("section", ["", FAMILY_RULE])
+def test_an_ability_granted_twice_gets_one_save_and_a_fill_in_each_place(section):
+    text = "A Fortitude save." if section else "A Fortitude save, hard DC for its level."
+    ability = _ability("Stench", text)
+    changes = _run(_family(_grant(ability), _grant(ability, AUTOMATIC), section=section))
+    assert len(ability["saving_throw"]) == 1
+    assert len(changes[1]["effects"]) == 2
+
+
+def test_the_rule_can_be_in_the_effect_field_after_a_semicolon():
+    ability = _ability("Howl", "", effect="Each attempts a Will save; use a high DC for its level.")
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [_save("Will", "use a high DC for its level.")]
+
+
+def test_a_hyphen_is_a_minus_too():
+    ability = _ability("Curse", "A Will save, standard DC for its level - 1.")
+    changes = _run(_family(_grant(ability)))
+    assert changes[1]["effects"][0]["value_from"].endswith("| dc_for_level - 1")
+
+
+@pytest.mark.parametrize("index", [0, -1])
+def test_a_numeric_index_in_the_target_fails(index):
+    ability = _ability("Bane", "A Will save, hard DC for its level.")
+    grant = _grant(ability, f"$.offense.x[{index}].y")
+    with pytest.raises(AssertionError, match="numeric index"):
+        _run(_family(grant))
+
+
+def test_a_number_where_print_gives_a_rule_fails():
+    ability = _ability(
+        "Howl", "Use a high DC for its level.", saving_throw=[_save("Will", "DC 44", dc=44)]
+    )
+    with pytest.raises(AssertionError, match="a rule, the save a number"):
+        _run(_family(_grant(ability)))
+
+
+def test_a_rule_dc_that_is_not_a_saves_is_left_alone():
+    spells = _ability("Divine Innate Spells", "They use a high DC for their level.")
+    flaw = _ability("Operational Flaw", "A Perception check against the hard DC of its level.")
+    queen = _ability(
+        "Tied to the Land",
+        "Using her Spell DC with a counteract level equal to the highest-level spell.",
+    )
+    before = copy.deepcopy([spells, flaw, queen])
+    changes = _run(_family(_grant(spells), _grant(flaw), _grant(queen)))
+    assert [spells, flaw, queen] == before
+    assert len(changes) == 1
+
+
+NO_DCS = (
+    "didn't have any listed DCs, use the moderate DC for a creature of its level "
+    "for any new abilities that require a DC."
+)
+
+
+def _raised(name, start):
+    burst = _ability("Divine Destruction", "Each creature must attempt a Will save.")
+    struct = _family(_grant(burst, AUTOMATIC), _grant(_ability("Faith Bound", "It can't attack.")))
+    struct["monster_family"]["name"] = name
+    raise_dcs = {"text": f"- Increase DCs by 1. {start} {NO_DCS}", "effects": []}
+    struct["monster_family"]["changes"].insert(0, raise_dcs)
+    return struct, burst
+
+
+def test_a_divine_warden_gets_a_dc_only_if_the_creature_had_none():
+    struct, burst = _raised("Divine Warden", "If the creature")
+    changes = _run(struct)
+    assert burst["saving_throw"] == [_save("Will", f"If the creature {NO_DCS}")]
+    assert changes[2]["effects"] == [
+        {
+            "operation": "fill",
+            "target": f"{AUTOMATIC}[?(@.name=='Divine Destruction')].saving_throw[*].dc",
+            "value_from": "$.creature_type.level | moderate_spell_dc_for_level",
+            "conditional": "base_has_no_dc",
+        }
+    ]
+
+
+def test_a_floodslain_ability_does_not_need_the_sentence():
+    struct, burst = _raised("Floodslain Creature", "If the base creature")
+    assert len(_run(struct)) == 2
+    assert "saving_throw" not in burst
+
+
+def test_a_divine_warden_without_the_sentence_fails():
+    struct, _ = _raised("Divine Warden", "If the creature")
+    del struct["monster_family"]["changes"][0]
+    with pytest.raises(AssertionError, match="0 sentences on a creature without DCs"):
+        _run(struct)
+
+
+def test_a_dc_that_was_no_save_and_has_one_now_fails():
+    flaw = _ability("Operational Flaw", "A flaw.", saving_throw=[_save("Will", "Will")])
+    with pytest.raises(AssertionError, match="has a save now"):
+        _run(_family(_grant(flaw)))
+
+
+def test_the_sentence_in_an_unknown_family_fails():
+    struct, _ = _raised("Test", "If the creature")
+    with pytest.raises(AssertionError, match="1 sentences on a creature without DCs"):
+        _run(struct)
+
+
+# ---- the order: the DC is the new level's, and the family's own +1 is not added to it
+
+_MODERATE = {4: 18, 5: 19, 6: 21}  # spell DC table
+
+
+def _apply(changes, level):
+    """The three operations that decide the number, in the order of the changes."""
+    dc = None
+    for effect in (e for c in changes for e in c["effects"]):
+        if effect["operation"] == "fill":
+            dc = _MODERATE[level] if dc is None else dc
+        elif effect["target"] == "$.creature_type.level":
+            level += effect["value"]
+        elif effect["target"].endswith("saving_throw[*].dc") and dc is not None:
+            dc += effect["value"]
+    return level, dc
+
+
+def _adjust(target, category):
+    effect = {"operation": "adjustment", "target": target, "value": 1}
+    return {"text": "+1", "change_category": category, "effects": [effect]}
+
+
+@pytest.mark.parametrize("level_first", [True, False], ids=["ghoul", "werecreature"])
+def test_the_dc_is_the_tables_for_the_new_level(level_first):
+    text = "Fortitude DC is the moderate spell DC for the werecreature's new level."
+    struct = _family(_grant(_ability("Curse", text)))
+    level = _adjust("$.creature_type.level", "level")
+    dcs = _adjust(f"{OFFENSE}[*].ability.saving_throw[*].dc", "combat_stats")
+    gains = struct["monster_family"]["changes"]
+    gains[:] = [level, dcs, *gains] if level_first else [dcs, *gains, level]
+    changes = _run(struct)
+    assert changes[-1]["effects"][0]["operation"] == "fill"
+    assert _apply(changes, 4) == (5, 19)

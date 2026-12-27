@@ -1,0 +1,292 @@
+"""Give a granted ability the save DC that print states as a rule.
+
+"Use the moderate spell DC for the ghoul's level" has no number. The number is
+known only on the creature, so each such save gets a `fill` effect: the engine
+looks the DC up by the creature's level and writes it where the save has none.
+"""
+
+import copy
+import re
+
+from pfsrd2.enrichment.change_extractor import name_filter
+from pfsrd2.enrichment.level_scaling import add_items_with_sinks
+from universal.creatures import SAVE_TYPES
+from universal.universal import build_object, test_key_is_value, walk, walk_sections
+from universal.utils import split_sentences
+
+_LEVEL = "$.creature_type.level"
+# The printed column -> the engine's operator. "High" and "moderate" are columns
+# of the spell DC table; "standard" and "hard" are DCs by level.
+_OPERATORS = {
+    "high": "high_spell_dc_for_level",
+    "moderate": "moderate_spell_dc_for_level",
+    "standard": "dc_for_level",
+    "hard": "dc_for_level + 2",
+    None: "dc_for_level",
+}
+_OF_LEVEL = r"DC (?:for|of) (?:an? creature of )?(?:the|its|their)\b(?: [\w'’]+){0,3} level\b"
+# What print puts after the rule. Anything else, such as "(–2)", may change the DC
+_END = r"(?=[.;)]|$| \(GM Core|,? and | (?:for|from|on|or) )"
+_RULE = re.compile(
+    rf"(?<!very )(?<!ly )\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}"
+    rf"(?P<less> [-–] 1\b)?{_END}"
+)
+# One sentence for every ability of the family (both ghouls)
+_FAMILY_RULE = re.compile(
+    rf"The save DC for all abilities uses the (?:(high|moderate) spell )?{_OF_LEVEL}" rf"{_END}"
+)
+_MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every|these)\b[^.;]*\babilit(?:y|ies)\b", re.I)
+# Printed with the +1 to DCs, about the creature before it got the family
+_NO_LISTED_DCS = re.compile(
+    r"If the (?:base )?creature didn't have any listed DCs, use the moderate DC for a creature"
+    r" of its level for any new abilities that require a DC\."
+)
+# Family -> whether an ability needs that sentence: the floodslain's use its save DCs
+_NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
+# A counteract level (nymph queen) is not the creature's
+_MAY_BE_RULE = re.compile(
+    r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
+)
+# "Fortitude or Will save" names both
+_SAVE = re.compile(
+    r"\b(basic )?(Fortitude|Reflex|Will)"
+    r"(?=(?:,? (?:(?:or|and) )?(?:Fortitude|Reflex|Will))*,?(?: sav(?:e|ing)| DC is))"
+)
+_SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
+# The dominate spell's save, which the ability's text does not repeat
+_SPELL_SAVES = {"Dominate": "Will"}
+# A rule DC that is no save's: a spell list printed as text, and a Perception check
+_NOT_A_SAVE = {"Divine Innate Spells", "Operational Flaw"}
+_OFFENSE = "$.offense.offensive_actions"
+
+
+def ability_dcs_pass(struct, key):
+    """Add the fill effects, and the saves they fill, to a family or template and its subtypes."""
+    rules = struct[key]
+    found = [r for r in (_family_rule(struct), _no_listed_dcs_rule(rules)) if r]
+    assert len(found) <= 1, f"{struct['name']}: {len(found)} DC rules for all abilities"
+    family_rule = found[0] if found else None
+    printed = _section_abilities(struct)
+    # A section named here would be a grant this pass does not see. A subtype
+    # may name one: the engine never applies subtypes.
+    walk(rules.get("changes", []), _grants_a_section, _refuse)
+    walk(
+        rules,
+        lambda o: isinstance(o, dict) and o.get("operation") == "add_item",
+        lambda add, _parent: _assert_no_dc(add["target"], add.get("item"), family_rule),
+    )
+    for part in walk_sections([rules], "subtypes"):
+        _fill_changes(part, family_rule, printed)
+
+
+def _grants_a_section(o):
+    return isinstance(o, dict) and str(o.get("source", "")).startswith("$.sections")
+
+
+def _refuse(effect, _parent):
+    raise AssertionError(f"{effect['source']}: a grant this pass cannot read")
+
+
+def _section_abilities(struct):
+    found = []
+    walk(
+        struct.get("sections", []),
+        test_key_is_value("subtype", "ability"),
+        lambda ability, _parent: found.append(ability),
+    )
+    return found
+
+
+def _family_rule(struct):
+    found = set()
+
+    def _read(section, _parent):
+        text = section["text"]
+        found.update(m[0] for m in _FAMILY_RULE.finditer(text))
+        unread = [s for s in _by_level(text, _FAMILY_RULE) if _MAY_BE_FAMILY_RULE.search(s)]
+        assert (
+            not unread
+        ), f"{struct['name']}: a DC for all abilities this pass cannot read: {unread}"
+
+    walk(
+        struct.get("sections", []),
+        lambda o: isinstance(o, dict) and isinstance(o.get("text"), str),
+        _read,
+    )
+    assert len(found) <= 1, f"{struct['name']}: {len(found)} DC sentences for all abilities"
+    return found.pop() + "." if found else None
+
+
+def _no_listed_dcs_rule(rules):
+    name = rules["name"]
+    texts = [
+        c["text"] for part in walk_sections([rules], "subtypes") for c in part.get("changes", [])
+    ]
+    found = [m[0] for t in texts for m in _NO_LISTED_DCS.finditer(t)]
+    expected = 1 if name in _NO_LISTED_DCS_FAMILIES else 0
+    assert len(found) == expected, f"{name}: {len(found)} sentences on a creature without DCs"
+    unread = [s for t in texts for s in _by_level(t, _NO_LISTED_DCS)]
+    assert not unread, f"{name}: a DC by level in a change this pass cannot read: {unread}"
+    return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
+
+
+def _fill_changes(rules, family_rule, printed):
+    changes = rules.get("changes", [])
+    last = {}
+    dcs = {}
+    for add, pick, ability in list(_grants(rules, family_rule)):
+        # The section's copy of the ability stays equal to the granted one
+        copies = [a for a in printed if a == ability]
+        sentence = _supply_save(ability, family_rule)
+        if not sentence:
+            continue
+        for a in copies:
+            a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
+        fill = _fill(add["target"], ability["name"], sentence)
+        # The target is a name, so a fill reaches every ability of that name
+        dc = dcs.setdefault(fill["target"], fill["value_from"])
+        assert dc == fill["value_from"], f"{ability['name']}: two DCs for one name"
+        # The engine applies a pick after every change. Any other fill must
+        # follow the level change and the family's own +1 to DCs.
+        if pick:
+            pick([fill])
+        else:
+            last.setdefault(sentence, []).append(fill)
+    for sentence, fills in last.items():
+        change = build_object("stat_block_section", "change", "", {"text": sentence})
+        del change["name"]
+        change.update(change_category="abilities", effects=fills)
+        changes.append(change)
+
+
+def _grants(rules, family_rule):
+    """(add_items effect, what adds effects to its option if it is a pick, ability)"""
+    changes = rules.get("changes", [])
+    every = [a for part in (rules, *changes) for a in part.get("abilities", [])]
+    for change in changes:
+        own = change.get("abilities", [])
+        pool = {a["name"]: a for a in own}
+        assert len(pool) == len(own), f"two abilities of one name in {change['text']!r}"
+        for effect in change.get("effects", []):
+            for add, sink in add_items_with_sinks(effect, change["effects"]):
+                pick = sink if effect["operation"] == "select" else None
+                for ability in _granted(add, pool, every, family_rule):
+                    yield add, pick, ability
+
+
+def _granted(add, pool, every, family_rule):
+    if "item" in add:
+        return [add["item"]]
+    if "names" in add:
+        return [pool[name] for name in add["names"]]
+    if not _grants_a_section(add):
+        _assert_no_dc(add["source"], every, family_rule)
+    return []
+
+
+def _assert_no_dc(where, granted, family_rule):
+    """Fail if a grant that gets no save here prints a DC by level, or a save the family's rule covers."""
+    lost = [s for t in _texts(granted) for s in _by_level(t)]
+    if family_rule:
+        walk(
+            granted,
+            lambda o: isinstance(o, str) and _SAVE_NAME.search(o),
+            lambda text, _parent: lost.append(text),
+        )
+    assert not lost, f"{where}: a DC this pass cannot place: {lost}"
+
+
+def _by_level(text, read=None):
+    """The sentences with a DC by level, not counting one that `read` matches."""
+    return [
+        s
+        for s in split_sentences(text)
+        if _MAY_BE_RULE.search(read.sub(".", s, count=1) if read else s)
+    ]
+
+
+def _supply_save(ability, family_rule):
+    """The printed DC sentence of the ability's save, which is added if missing."""
+    name = ability["name"]
+    saves = [s for s in ability.get("saving_throw", []) if s.get("save_type") != "Flat Check"]
+    # An ability granted twice already has its sentence in the save it was given
+    sentences = [s for t in _texts(ability) for s in split_sentences(t) if s != family_rule]
+    rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
+    unread = [s for s in sentences if _by_level(s, _RULE)]
+    assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
+    if name in _NOT_A_SAVE:
+        assert not saves, f"{name}: has a save now"
+        return None
+    assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
+    universal = list(_texts(ability.get("universal_monster_ability", {})))
+    printed = _printed_saves(name, sentences, universal)
+    if not rules and not (family_rule and (saves or printed)):
+        named = [s for s in (*sentences, *universal) if _SAVE_NAME.search(s)]
+        assert not (family_rule and named), f"{name}: a save this pass cannot read: {named}"
+        return None
+    assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
+    # The fill reaches every save without a DC, so all of them must be the one print names
+    printed |= {
+        (s["save_type"], s.get("basic", False))
+        for s in ability.get("saving_throw", [])
+        if "dc" not in s
+    }
+    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed)}"
+    sentence = rules[0] if rules else family_rule
+    if not saves:
+        ability.setdefault("saving_throw", []).append(_save(*printed.pop(), sentence))
+    return sentence
+
+
+def _texts(o):
+    """Every string printed in an ability: a rule under "failure" or in a stage counts too."""
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o:
+            yield from _texts(x)
+    elif isinstance(o, dict):
+        for key, x in o.items():
+            # Links and a save's modifiers repeat text; _printed_saves reads the universal rule
+            if key not in ("links", "modifiers", "universal_monster_ability"):
+                yield from _texts(x)
+
+
+def _printed_saves(name, sentences, universal):
+    """{(save, whether it is basic)}, from the ability, else its universal rule or its spell."""
+    for texts in (sentences, universal):
+        printed = {(SAVE_TYPES[m[2]], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
+        if printed:
+            return printed
+    return {(_SPELL_SAVES[name], False)} if name in _SPELL_SAVES else set()
+
+
+def _save(save_type, basic, sentence):
+    save = {
+        "type": "stat_block_section",
+        "subtype": "save_dc",
+        "save_type": save_type,
+        "text": sentence,
+    }
+    if basic:
+        save["basic"] = True
+    return save
+
+
+def _fill(target, name, sentence):
+    rule = _RULE.search(sentence) or _FAMILY_RULE.search(sentence)
+    operator = _OPERATORS[rule[1]]
+    if rule.groupdict().get("less"):
+        assert operator == "dc_for_level", f"{name}: {sentence!r}"
+        operator += " - 1"
+    # The JS engine resolves an index and the Go engine does not
+    assert not re.search(r"\[-?\d+\]", target), f"{name}: numeric index in {target!r}"
+    wrapped = ".ability" if target == _OFFENSE else ""
+    fill = {
+        "operation": "fill",
+        "target": f"{target}{name_filter(name)}{wrapped}.saving_throw[*].dc",
+        "value_from": f"{_LEVEL} | {operator}",
+    }
+    if _NO_LISTED_DCS.search(sentence):
+        fill["conditional"] = "base_has_no_dc"
+    return fill
