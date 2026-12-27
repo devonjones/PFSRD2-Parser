@@ -178,6 +178,8 @@ def _fill(target, name, sentence):
     if rule.groupdict().get("less"):
         assert operator == "dc_for_level", f"{name}: {sentence!r}"
         operator += " - 1"
+    # The JS engine resolves an index and the Go engine does not
+    assert not re.search(r"\[-?\d+\]", target), f"{name}: numeric index in {target!r}"
     wrapped = ".ability" if target == _OFFENSE else ""
     fill = {
         "operation": "fill",

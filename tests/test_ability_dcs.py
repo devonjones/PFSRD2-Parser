@@ -229,6 +229,12 @@ def test_wording_the_pass_cannot_read_fails(text, error):
         _run(_family(_grant(_ability("Howl", text))))
 
 
+def test_a_numeric_index_in_the_target_fails():
+    grant = _grant(_ability("Bane", "A Will save, hard DC for its level."), "$.offense.x[0].y")
+    with pytest.raises(AssertionError, match="numeric index"):
+        _run(_family(grant))
+
+
 def test_a_number_where_print_gives_a_rule_fails():
     ability = _ability(
         "Howl", "Use a high DC for its level.", saving_throw=[_save("Will", "DC 44", dc=44)]
