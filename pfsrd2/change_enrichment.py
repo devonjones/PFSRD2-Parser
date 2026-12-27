@@ -17,6 +17,7 @@ import json
 
 from pfsrd2.change_extraction import CITES_TABLE
 from pfsrd2.change_identity import change_to_raw_json, compute_change_hash
+from pfsrd2.enrichment.change_extractor import immunity_to_effects
 from pfsrd2.sql.enrichment import (
     fetch_change_by_hash,
     get_enrichment_db_connection,
@@ -75,6 +76,7 @@ def _process_changes(curs, changes, source_name, source_type, adjustments=None):
         text = change.get("text", "")
         if not text.strip():
             continue
+        immunity_to_effects(text)  # new wording fails the parse
 
         identity_hash = compute_change_hash(source_name, source_type, text)
         # Include adjustments context in raw_json so enrichment can use them

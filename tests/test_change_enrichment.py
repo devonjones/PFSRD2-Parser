@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from pfsrd2.change_enrichment import _merge_enrichment, change_enrichment_pass
+from pfsrd2.enrichment.change_extractor import UnmodelledChangeError
 from pfsrd2.sql.enrichment import (
     fetch_changes_for_source,
     get_enrichment_db_connection,
@@ -114,6 +115,14 @@ class TestChangeEnrichmentPass:
         rows = fetch_changes_for_source(curs, "Vampire", "monster_template")
         assert len(rows) == 1
         assert rows[0]["source_name"] == "Vampire"
+
+    @pytest.mark.parametrize("source_type", ["monster_family", "monster_template"])
+    def test_new_immunity_wording_fails(self, mock_db, source_type):
+        struct = _make_struct(
+            source_type, "Ghost", [_make_change("Add immunity to fire and cold.")]
+        )
+        with pytest.raises(UnmodelledChangeError, match="immunity to"):
+            change_enrichment_pass(struct, source_type)
 
     def test_merges_enriched_data_on_second_run(self, mock_db):
         changes = [_make_change("Add the undead trait.")]

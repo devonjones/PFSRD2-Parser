@@ -98,7 +98,7 @@ Each effect is a single instruction for the patch generator:
 | `source` | no | JSONPath to items to copy (for `add_items`) |
 | `modifier` | no | Modifier object to append (for `add_modifier`) |
 | `selection` | no | Selection descriptor (for `select`) |
-| `minimum` | no | Floor value when `value_from` uses division |
+| `minimum` | no | Lowest value the result can have |
 
 **Operations:**
 
