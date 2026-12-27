@@ -100,6 +100,7 @@ from universal.universal import (
     walk_sections,
 )
 from universal.utils import (
+    assert_not_defense_line,
     clear_garbage,
     clear_tags,
     collapse_breaks,
@@ -2073,25 +2074,6 @@ def process_ac(section):
     if len(modifiers) > 0:
         ac["modifiers"] = link_modifiers(build_objects("stat_block_section", "modifier", modifiers))
     return ac
-
-
-DEFENSE_LABELS = ("Immunities", "Resistances", "Weaknesses")
-DEFENSE_LINE = re.compile(rf"(?:^|[;,(])\s*(?:{'|'.join(DEFENSE_LABELS)})\b")
-
-
-def assert_not_defense_line(name, where):
-    """Fail on a name that holds a defense label at its start or after a ; , or (.
-
-    AoN sometimes prints Immunities, Resistances or Weaknesses without <b>, or
-    inside the HP parentheses, and the parser then stores the line as a saves
-    modifier or an ability ("Resistances slashing 5", "negative healing;
-    Immunities death effects"), where no reader of the hitpoints entries sees
-    it (PFSRD2-Parser-ia1k). The fix is the HTML: bold the label on the HP
-    line. A real name only contains the word ("Strigoi Weaknesses").
-    """
-    assert not DEFENSE_LINE.search(
-        name
-    ), f"{where} {name!r} is a defense line: bold its label on the HP line"
 
 
 def process_saves(fort, ref, will):

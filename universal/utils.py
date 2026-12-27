@@ -486,6 +486,26 @@ def split_list(text, splits):
     return newelements
 
 
+DEFENSE_LABELS = ("Immunities", "Resistances", "Weaknesses")
+DEFENSE_LINE = re.compile(rf"(?:^|[;,(])\s*(?:{'|'.join(DEFENSE_LABELS)})\b")
+
+
+def assert_not_defense_line(name, where):
+    """Fail on a name that holds a defense label at its start or after a ; , or (.
+
+    AoN sometimes prints Immunities, Resistances or Weaknesses without <b>, or
+    inside the HP parentheses, and the parser then stores the line as a saves
+    modifier or an ability ("Resistances slashing 5", "negative healing;
+    Immunities death effects"), in a hazard's note, or as an entry of the
+    defense before it, where no reader of that defense sees it
+    (PFSRD2-Parser-ia1k, -yt9b). The fix is the HTML: bold the label on the HP
+    line. A real name only contains the word ("Strigoi Weaknesses").
+    """
+    assert not DEFENSE_LINE.search(
+        name
+    ), f"{where} {name!r} is a defense line: bold its label on the HP line"
+
+
 def parse_defense_line(text, subtype):
     """Split an Immunities/Weaknesses/Resistances line into protection objects.
 
@@ -504,6 +524,7 @@ def parse_defense_line(text, subtype):
             f"Empty entry in {subtype} line {text!r} — two separators with nothing "
             "between them, which means the line is malformed"
         )
+        assert_not_defense_line(part.strip(), f"{subtype} entry")
         entry = {"type": "stat_block_section", "subtype": subtype, "name": part.strip()}
         parse_section_modifiers(entry, "name")
         parse_section_value(entry, "name")
