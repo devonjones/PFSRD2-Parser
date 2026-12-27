@@ -826,9 +826,9 @@ def _pick_change(bounds, sentence, abilities):
 
 
 _SPELLCASTER = re.compile(
-    r"To make a dragon spellcaster, remove the dragon's (.+?) and (.+?) abilities, "
-    r"and give them the spells outlined in their sidebar\. You can swap out any number of these "
-    r"with other spells, provided you keep the same number of spells for each rank\."
+    r"To make a dragon spellcaster, remove the dragon's (Draconic Frenzy) and (Draconic Momentum) "
+    r"abilities, and give them the spells outlined in their sidebar\. You can swap out any number "
+    r"of these with other spells, provided you keep the same number of spells for each rank\."
 )
 _SPELLCASTER_ATTRIBUTES = re.compile(
     r"You might also want to increase the dragon's (\w+), (\w+), or (\w+) modifier "
@@ -865,6 +865,8 @@ def _dragon_options_pass(struct):
         )
     rules = plain_text(sections["Draconic Spellcasters"]["text"])
     spellcasters = aonid not in _NO_SPELL_LISTS
+    lists = [s["name"] for s in walk_sections(struct["sections"]) if "spells" in s]
+    assert spellcasters or not lists, f"{mf['name']} now prints spell lists: {lists}"
     own = _add_spellcasters(rules, struct, swaps) if spellcasters else []
     shape = sections["Shape-Changing Dragons"]
     assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
@@ -1222,6 +1224,7 @@ def _full_rituals(sections):
             own = {r["name"]: r for ranks in printed.get("spell_list", []) for r in ranks["spells"]}
             rituals = {**own, **rituals}
             assert rituals, f"{section['name']}: a ritual DC and no ritual"
+            assert "saving_throw" in printed, f"{section['name']}: rituals and no DC"
             spell_list = {"type": "stat_block_section", "subtype": "spell_list"}
             # Sea dragons have "Rituals" already, and the engine adds no second item of one name
             last = {

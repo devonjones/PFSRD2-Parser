@@ -123,6 +123,22 @@ def test_a_page_that_prints_no_spell_list_offers_change_shape_only(aonid):
     assert [o["name"] for o in selection["options"]] == ["Change Shape"]
 
 
+def test_a_spell_list_on_a_page_listed_as_having_none_fails():
+    with pytest.raises(AssertionError, match="now prints spell lists: .'Young Sky Dragon'"):
+        _dragon_options_pass(_page(640, ages=[_age(0)]))
+
+
+@pytest.mark.parametrize(
+    "names", ["Draconic Frenzzy and Draconic Momentum", "Draconic Momentum and Draconic Frenzy"]
+)
+def test_a_rule_that_names_other_abilities_fails(names):
+    page = _page(650)
+    rules = page["sections"][-1]
+    rules["text"] = rules["text"].replace("Draconic Frenzy and Draconic Momentum", names)
+    with pytest.raises(AssertionError, match="new spellcaster wording"):
+        _dragon_options_pass(page)
+
+
 @pytest.mark.parametrize("aonid", [633, 646, 651, 654, 663])
 def test_a_page_that_is_not_listed_offers_nothing(aonid):
     page = _page(aonid)
@@ -190,3 +206,10 @@ def test_a_ritual_named_again_is_listed_once_with_its_link():
 def test_a_ritual_dc_with_no_ritual_yet_fails():
     with pytest.raises(AssertionError, match="a ritual DC and no ritual"):
         _full_rituals([_age(0, _ritual(28))])
+
+
+def test_rituals_with_no_dc_fail():
+    block = _ritual(28, "consecrate")
+    del block["saving_throw"]
+    with pytest.raises(AssertionError, match="rituals and no DC"):
+        _full_rituals([_age(0, _ritual(28, "atone")), _age(1, block)])
