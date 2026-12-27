@@ -1918,10 +1918,10 @@ def _build_hit_points_effects(text, adjustments=None):
     if not adjustments:
         return []
     sign = -1 if "decrease" in t or "reduce" in t else 1
-    return _hp_effects_from_adjustments(adjustments, sign)
+    return hp_effects_from_adjustments(adjustments, sign)
 
 
-def _hp_effects_from_adjustments(adjustments, sign):
+def hp_effects_from_adjustments(adjustments, sign):
     """Convert adjustments table rows into HP effects with conditionals."""
     effects = []
     for adj in adjustments:
@@ -1960,6 +1960,18 @@ _TABLE_HP_LEAD = re.compile(
 )
 # "...and more HP (see below)" (ravener) — an HP change riding on a defense one.
 _TABLE_HP_CLAUSE = re.compile(r"\bmore hp\b|(?:increase|reduce|decrease)\w* (?:its |their )?hp\b")
+
+
+def applies_table_hp(text):
+    """Whether a printed step changes HP by the table ("Reduce HP by the amount listed").
+
+    "These abilities are the reason the vampire has fewer HP" explains a step;
+    it is not one.
+    """
+    t = text.lower()
+    return bool(CITES_TABLE.search(t) and (_TABLE_HP_LEAD.match(t) or _TABLE_HP_CLAUSE.search(t)))
+
+
 _RESISTANCE_CLAUSE = re.compile(
     r"resistance to (all )?(\w+) damage"
     r"(?:\s*\(except ([^)]+)\)|\s+except (?:from )?([^,.(]+?)(?=\s*\(|,|\.|$))?"
@@ -2002,7 +2014,7 @@ def _build_table_defense_effects(text, adjustments):
             )
     if _TABLE_HP_CLAUSE.search(t):
         sign = -1 if "reduce" in t or "decrease" in t else 1
-        effects.extend(_hp_effects_from_adjustments(adjustments, sign))
+        effects.extend(hp_effects_from_adjustments(adjustments, sign))
     assert effects, f"table-citing change produced no effects: {text!r}"
     return effects
 

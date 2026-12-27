@@ -21,7 +21,9 @@ from pfsrd2.change_extraction import (
 )
 from pfsrd2.enrichment.change_extractor import (
     GRANTS_ABILITIES,
+    applies_table_hp,
     choice_bounds,
+    hp_effects_from_adjustments,
     name_filter,
     trait_add_effects,
 )
@@ -133,6 +135,7 @@ def _parse_monster_family(filename, options):
     _dragon_options_pass(struct)
     _life_traits_pass(struct["monster_family"])
     _nymph_queen_pass(struct)
+    _uncited_hp_column_pass(struct["monster_family"])
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -959,6 +962,29 @@ def _nymph_queen_pass(struct):
             "effects": [_add_ability(ability, CATEGORY_TARGETS["offensive"])],
         }
     )
+
+
+_FEWER_HP = "These abilities are the reason the strigoi has fewer HP."
+
+
+def _uncited_hp_column_pass(mf):
+    """Apply the strigoi's HP Decrease column, which no printed step cites.
+
+    Devon's ruling: print means the decrease to apply. In any other family an
+    HP column without a step fails, so a lost step is not applied by guess.
+    """
+    rows = mf.get("adjustments", [])
+    has_column = any(re.search(r"hp|hit_points", key) for row in rows for key in row)
+    changes = mf.get("changes", [])
+    uncited = has_column and not any(applies_table_hp(c["text"]) for c in changes)
+    strigoi = mf["name"] == "Vampire, Strigoi"
+    assert uncited == strigoi, f"{mf['name']}: HP column without a step: {uncited}"
+    if not strigoi:
+        return
+    assert all("hp_decrease" in row for row in rows), f"{mf['name']}: no HP Decrease column"
+    reasons = [c for c in changes if _FEWER_HP in c["text"]]
+    assert len(reasons) == 1, f"{mf['name']}: {len(reasons)} sentences give the reason for fewer HP"
+    reasons[0].setdefault("effects", []).extend(hp_effects_from_adjustments(rows, -1))
 
 
 def _prints_life_trait_loss(o):
