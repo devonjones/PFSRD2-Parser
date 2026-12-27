@@ -148,7 +148,9 @@ def _link_skills(line, skill_names, unlinked, counts):
     )
     if bonus:  # the schema has no note for the list, so each skill carries it
         counts["skills-bonus-to-each"] += 1
-        line = re.sub(r"([+-]\d+)(?=,|$)", lambda m: f"{m[1]} ({bonus[1]})", line)
+        skills = line.count(", ") + 1
+        line, noted = re.subn(r"([+-]\d+)(?=,|$)", lambda m: f"{m[1]} ({bonus[1]})", line)
+        assert noted == skills, f"a bonus to every skill reaches {noted} of {skills}: {line!r}"
     return line
 
 

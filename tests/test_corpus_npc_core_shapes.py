@@ -217,9 +217,11 @@ def test_only_a_bonus_that_ends_the_line_is_to_every_skill():
     assert not _ALL_SKILLS_BONUS.search(f"**Skills** Arcana +34{bonus}, Religion +4")
 
 
-def test_a_bonus_to_every_skill_is_not_put_inside_other_text():
-    line = "**Skills** Stealth +6 in forests; +2 circumstance to skill checks for rituals"
-    assert "+6 in forests" in _link_skills(line, {}, {}, collections.Counter())
+@pytest.mark.parametrize("skill", ["Stealth +6 in forests", "Stealth +6 "])
+def test_a_bonus_to_every_skill_that_misses_one_fails(skill):
+    line = f"**Skills** Arcana +34, {skill}; +2 circumstance to skill checks for rituals"
+    with pytest.raises(AssertionError, match="reaches 1 of 2"):
+        _link_skills(line, {}, {}, collections.Counter())
 
 
 def test_a_bonus_to_every_skill_is_on_each():
@@ -336,8 +338,9 @@ def test_an_ability_among_the_statistics_goes_after_them():
     ]
 
 
-def test_statistics_in_order_stay_put():
-    lines = ["**Skills** Society +3", _STATS, "**Items** sap", "**Greased Palms** Money talks."]
+@pytest.mark.parametrize("skills", [["**Skills** Society +3"], []])
+def test_statistics_in_order_stay_put(skills):
+    lines = [*skills, _STATS, "**Items** sap", "**Greased Palms** Money talks."]
     assert _abilities_after_attributes(list(lines), collections.Counter()) == lines
 
 
@@ -420,6 +423,11 @@ def test_a_ruled_misprint_is_corrected_and_counted():
 def test_a_ruled_misprint_no_longer_printed_fails():
     with pytest.raises(AssertionError, match="rule-1: 0 lines"):
         _correct_misprints("**Skills** Athletics +15, Society +10", [_FIX], collections.Counter())
+
+
+def test_a_ruled_misprint_printed_inside_a_line_fails():
+    with pytest.raises(AssertionError, match="0 lines"):
+        _correct_misprints(f"See {_FIX[1]}", [_FIX], collections.Counter())
 
 
 def test_a_ruled_misprint_that_opens_two_lines_fails():
