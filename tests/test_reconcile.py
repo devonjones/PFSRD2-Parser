@@ -1263,6 +1263,22 @@ def test_a_ruling_that_gave_a_parsed_field_to_aon_keeps_its_class_and_is_not_rep
     assert rows["ability.as_creature"]["class"] == "converter_bug"
 
 
+def test_a_pattern_that_gave_a_parsed_field_to_aon_keeps_its_class():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+
+    def pattern(r):
+        return "converter_bug" if r["path"] == "ability.as_creature" else None
+
+    _, rows, problems, _ = _run(
+        *_pair(ability=(aon, corpus)),
+        rulings=_ruling("ability.text", aon["text"], _QUEEN, "aon"),
+        patterns=[pattern],
+    )
+    assert problems == []
+    assert rows["ability.as_creature"]["class"] == "converter_bug"
+
+
 def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
     traits = [{"name": "Primal", "type": "trait"}]
     _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())

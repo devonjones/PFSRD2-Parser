@@ -336,7 +336,7 @@ class _Pair:
     def _take_parsed_fields(self, prefix, start, text, aon, out):
         """uma_usage's fields restate the text they were parsed from ("As summer
         hora queen." gives as_creature), so they are AoN's, or absent, as AoN's
-        record has them, and take the text's class. A ruling or pattern that
+        record has them. A ruling or pattern that
         kept print's value for one of them is reported, not overridden."""
         rows = [
             r
