@@ -89,7 +89,7 @@ def choice(name, *effects, id_=None):
     The id defaults to slug(name). If a printed name is corrected later, pass
     the old id as id_ so the published id stays the same.
     """
-    return (id_ or slug(name), name, list(effects))
+    return (slug(name) if id_ is None else id_, name, list(effects))
 
 
 def change(text, *effects, category="abilities"):

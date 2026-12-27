@@ -954,83 +954,125 @@ def test_printed_names_reads_inside_a_selects_choices(monkeypatch):
 
 
 # Every published id, per page, as "option", "option/select" and
-# "option/select/choice". These ids are permanent: the Lab saves them.
+# "option/select/choice", with the name it stands for (None for a select).
+# These ids are permanent: the Lab saves them.
 PINNED_IDS = {
-    5064: ["greater-jacks"],
-    1739: [
-        "greater-jacks",
-        "greater-jacks/greater-jack-abilities",
-        "greater-jacks/greater-jack-abilities/change-shape",
-        "greater-jacks/greater-jack-abilities/resonant-terror",
-        "greater-jacks/greater-jack-abilities/vanishing-leap",
-        "greater-jack-ability",
-        "greater-jack-ability/greater-jack-ability",
-        "greater-jack-ability/greater-jack-ability/change-shape",
-        "greater-jack-ability/greater-jack-ability/resonant-terror",
-        "greater-jack-ability/greater-jack-ability/vanishing-leap",
-    ],
-    815: [
-        "spiral-centurion-glitches",
-        "spiral-centurion-glitches/glitch",
-        "spiral-centurion-glitches/glitch/dulled-blades",
-        "spiral-centurion-glitches/glitch/misaligned-gears",
-        "spiral-centurion-glitches/glitch/stuck-in-a-rut",
-    ],
-    4563: [
-        "spiral-centurion-glitches",
-        "spiral-centurion-glitches/glitch",
-        "spiral-centurion-glitches/glitch/dulled-blades",
-        "spiral-centurion-glitches/glitch/misaligned-gears",
-        "spiral-centurion-glitches/glitch/stuck-in-a-rut",
-    ],
-    3093: ["scorpion-tails"],
-    3133: ["dragon-bones"],
-    533: ["saponaceous-tallow-ooze"],
-    3397: ["tempest-cavalry"],
-    3516: [
-        "how-to-hunt-a-monster",
-        "how-to-hunt-a-monster/sudden-charge-replacement",
-        "how-to-hunt-a-monster/sudden-charge-replacement/mighty-swing",
-        "how-to-hunt-a-monster/sudden-charge-replacement/far-swing",
-        "how-to-hunt-a-monster/sudden-charge-replacement/brutish-maneuvers",
-        "how-to-hunt-a-monster/sudden-charge-replacement/big-game-hunter",
-    ],
-    3293: [
-        "skymetal-metamorphosis",
-        "skymetal-metamorphosis/metamorphosis",
-        "skymetal-metamorphosis/metamorphosis/adamantine",
-        "skymetal-metamorphosis/metamorphosis/abysium",
-        "skymetal-metamorphosis/metamorphosis/djezet",
-        "skymetal-metamorphosis/metamorphosis/inubrix",
-        "skymetal-metamorphosis/metamorphosis/noqual",
-        "skymetal-metamorphosis/metamorphosis/orichalcum",
-        "skymetal-metamorphosis/metamorphosis/siccatite",
-    ],
-    3577: ["alternative-puppets"],
+    5064: {
+        "greater-jacks": "Greater Jacks",
+    },
+    1739: {
+        "greater-jacks": "Greater Jacks",
+        "greater-jacks/greater-jack-abilities": None,
+        "greater-jacks/greater-jack-abilities/change-shape": "Change Shape",
+        "greater-jacks/greater-jack-abilities/resonant-terror": "Resonant Terror",
+        "greater-jacks/greater-jack-abilities/vanishing-leap": "Vanishing Leap",
+        "greater-jack-ability": "Greater Jack ability (no elite adjustment)",
+        "greater-jack-ability/greater-jack-ability": None,
+        "greater-jack-ability/greater-jack-ability/change-shape": "Change Shape",
+        "greater-jack-ability/greater-jack-ability/resonant-terror": "Resonant Terror",
+        "greater-jack-ability/greater-jack-ability/vanishing-leap": "Vanishing Leap",
+    },
+    815: {
+        "spiral-centurion-glitches": "Spiral Centurion Glitches",
+        "spiral-centurion-glitches/glitch": None,
+        "spiral-centurion-glitches/glitch/dulled-blades": "Dulled Blades",
+        "spiral-centurion-glitches/glitch/misaligned-gears": "Misaligned Gears",
+        "spiral-centurion-glitches/glitch/stuck-in-a-rut": "Stuck in a Rut",
+    },
+    4563: {
+        "spiral-centurion-glitches": "Spiral Centurion Glitches",
+        "spiral-centurion-glitches/glitch": None,
+        "spiral-centurion-glitches/glitch/dulled-blades": "Dulled Blades",
+        "spiral-centurion-glitches/glitch/misaligned-gears": "Misaligned Gears",
+        "spiral-centurion-glitches/glitch/stuck-in-a-rut": "Stuck in a Rut",
+    },
+    3093: {
+        "scorpion-tails": "Scorpion Tails",
+    },
+    3133: {
+        "dragon-bones": "Dragon Bones",
+    },
+    533: {
+        "saponaceous-tallow-ooze": "Saponaceous Tallow Ooze",
+    },
+    3397: {
+        "tempest-cavalry": "Tempest Cavalry",
+    },
+    3516: {
+        "how-to-hunt-a-monster": "How To Hunt A Monster",
+        "how-to-hunt-a-monster/sudden-charge-replacement": None,
+        "how-to-hunt-a-monster/sudden-charge-replacement/mighty-swing": "Mighty Swing",
+        "how-to-hunt-a-monster/sudden-charge-replacement/far-swing": "Far Swing",
+        "how-to-hunt-a-monster/sudden-charge-replacement/brutish-maneuvers": "Brutish Maneuvers",
+        "how-to-hunt-a-monster/sudden-charge-replacement/big-game-hunter": "Big Game Hunter",
+    },
+    3293: {
+        "skymetal-metamorphosis": "Skymetal Metamorphosis",
+        "skymetal-metamorphosis/metamorphosis": None,
+        "skymetal-metamorphosis/metamorphosis/adamantine": "Adamantine",
+        "skymetal-metamorphosis/metamorphosis/abysium": "Abysium",
+        "skymetal-metamorphosis/metamorphosis/djezet": "Djezet",
+        "skymetal-metamorphosis/metamorphosis/inubrix": "Inubrix",
+        "skymetal-metamorphosis/metamorphosis/noqual": "Noqual",
+        "skymetal-metamorphosis/metamorphosis/orichalcum": "Orichalcum",
+        "skymetal-metamorphosis/metamorphosis/siccatite": "Siccatite",
+    },
+    3577: {
+        "alternative-puppets": "Alternative Puppets",
+    },
 }
 
 
 def _id_paths(table):
+    def _walk(effects, prefix):
+        for e in effects:
+            if e[0] == "select":
+                path = f"{prefix}/{e[1]}"
+                yield path, None
+                for cid, name, inner in e[4]:
+                    yield f"{path}/{cid}", name
+                    yield from _walk(inner, f"{path}/{cid}")
+
     for o in table:
-        yield o["id"]
+        yield o["id"], o["name"]
         for c in o["changes"]:
-            for e in c["effects"]:
-                if e[0] == "select":
-                    yield f"{o['id']}/{e[1]}"
-                    yield from (f"{o['id']}/{e[1]}/{ch[0]}" for ch in e[4])
+            yield from _walk(c["effects"], o["id"])
 
 
 def test_published_ids_are_permanent():
     for aonid, pinned in PINNED_IDS.items():
-        now = set(_id_paths(co.TABLE.get(aonid, [])))
+        now = dict(_id_paths(co.TABLE.get(aonid, [])))
         lost = [i for i in pinned if i not in now]
         assert not lost, (
             f"{aonid}: published ids {lost} changed or went away. Ids are permanent (the Lab"
             " saves them): keep the id, e.g. choice(new_name, ..., id_='old-id')"
         )
+        moved = {i: (pinned[i], now[i]) for i in pinned if now[i] != pinned[i]}
+        assert not moved, (
+            f"{aonid}: ids {moved} now stand for something else. An id keeps its meaning;"
+            " if a printed name was only corrected, update its name here"
+        )
     for aonid, table in co.TABLE.items():
-        new = [i for i in _id_paths(table) if i not in PINNED_IDS.get(aonid, [])]
+        new = [i for i, _ in _id_paths(table) if i not in PINNED_IDS.get(aonid, {})]
         assert not new, f"{aonid}: new ids {new}: add them to PINNED_IDS; once published they stay"
+
+
+def test_the_pin_walks_selects_nested_in_a_choice():
+    inner = co.select("inner", 1, 1, [co.choice("B", co.add("B", co.AUTO))])
+    table = [
+        {
+            "id": "o",
+            "name": "O",
+            "changes": [co.change("p", co.select("outer", 1, 1, [co.choice("A", inner)]))],
+        }
+    ]
+    assert dict(_id_paths(table)) == {
+        "o": "O",
+        "o/outer": None,
+        "o/outer/a": "A",
+        "o/outer/a/inner": None,
+        "o/outer/a/inner/b": "B",
+    }
 
 
 def test_a_choice_keeps_an_explicit_id_when_its_name_changes():
@@ -1049,3 +1091,25 @@ def test_a_reword_and_a_replace_of_its_text_fail_in_either_order():
     for effects in ([rw, rp], [rp, rw]):
         with pytest.raises(AssertionError, match="twice"):
             _build(struct, *effects)
+
+
+def test_an_empty_explicit_choice_id_fails_the_slug_check():
+    assert co.choice("Dulled Blades", id_="")[0] == ""
+    with pytest.raises(AssertionError, match="bad id"):
+        co._assert_ids(
+            [
+                {
+                    "id": "o",
+                    "changes": [
+                        {
+                            "effects": [
+                                {
+                                    "operation": "select",
+                                    "selection": {"id": "s", "options": [{"id": ""}]},
+                                }
+                            ]
+                        }
+                    ],
+                }
+            ]
+        )
