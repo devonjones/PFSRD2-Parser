@@ -9,6 +9,7 @@ from pprint import pprint
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
+from pfsrd2.ability_dcs import breath_dc_pass
 from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, prune_usages
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
@@ -298,6 +299,7 @@ def _finish_creature(struct, options):
 
     universal_monster_ability_db_pass(struct, fxn_handle_trait_template=_handle_trait_template)
     ability_enrichment_pass(struct)
+    breath_dc_pass(struct)
     license_pass(
         struct,
         fallback=getattr(options, "license_sections", None),
