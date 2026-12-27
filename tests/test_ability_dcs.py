@@ -124,7 +124,8 @@ def test_a_printed_rule_gives_the_save_and_its_dc(text, save_type, basic, operat
 
 
 def test_a_save_the_ability_has_is_kept():
-    save = _save("Will", "Will, using the high spell DC for the ghoul's level")
+    rule = "using the high spell DC for the ghoul's level"
+    save = _save("Will", f"Will ({rule})", modifiers=[{"name": rule}])
     ability = _ability("Forbidden Cravings", "A curse.", saving_throw=[copy.deepcopy(save)])
     changes = _run(_family(_grant(ability)))
     assert ability["saving_throw"] == [save]
@@ -320,9 +321,11 @@ def test_a_family_with_both_kinds_of_sentence_fails():
         _run(struct)
 
 
-def test_a_rule_under_failure_counts():
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_rule_under_failure_or_in_a_stage_counts(nested):
     text = "It tries a Will save with a high DC for its level."
-    ability = _ability("Howl", "", failure=text)
+    fields = {"stages": [{"name": "Stage 1", "text": text}]} if nested else {"failure": text}
+    ability = _ability("Howl", "", **fields)
     _run(_family(_grant(ability)))
     assert ability["saving_throw"] == [_save("Will", text)]
 

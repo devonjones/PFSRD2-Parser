@@ -159,10 +159,8 @@ def _supply_save(ability, family_rule):
     """The printed DC sentence of the ability's save, which is added if missing."""
     name = ability["name"]
     saves = [s for s in ability.get("saving_throw", []) if s.get("save_type") != "Flat Check"]
-    # Every printed field: a rule under "failure" counts too
-    texts = [v for v in ability.values() if isinstance(v, str)] + [s["text"] for s in saves]
     # An ability granted twice already has its sentence in the save it was given
-    sentences = [s for t in texts for s in split_sentences(t) if s != family_rule]
+    sentences = [s for t in _texts(ability) for s in split_sentences(t) if s != family_rule]
     rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
     unread = [s for s in sentences if _MAY_BE_RULE.search(s) and s not in rules]
     assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
@@ -178,6 +176,20 @@ def _supply_save(ability, family_rule):
     if not saves:
         ability.setdefault("saving_throw", []).append(_save(name, printed, sentence))
     return sentence
+
+
+def _texts(o):
+    """Every string printed in an ability: a rule under "failure" or in a stage counts too."""
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o:
+            yield from _texts(x)
+    elif isinstance(o, dict):
+        for key, x in o.items():
+            # A save's modifiers repeat its text
+            if key not in ("links", "modifiers", "universal_monster_ability"):
+                yield from _texts(x)
 
 
 def _printed_saves(ability, sentences):
