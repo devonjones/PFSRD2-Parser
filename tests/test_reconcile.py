@@ -1181,6 +1181,61 @@ def test_fields_parsed_from_text_take_aon_s_values_when_aon_s_text_is_short_too(
         assert rows[part]["chosen"] == "aon" and rows[part]["class"] == "real_difference"
 
 
+def test_every_field_parsed_from_the_text_follows_a_text_that_took_aon_s():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {
+        "name": "Change Shape",
+        "text": _QUEEN,
+        "as_creature": "summer hora queen",
+        "forms": [{"form": "human", "details": "fist +2"}],
+        "unparsed_prefix": "x",
+        "unparsed_suffix": ".",
+    }
+    ruling = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    for field in ("as_creature", "forms", "unparsed_prefix", "unparsed_suffix"):
+        assert field not in record["ability"]
+    assert rows["ability.forms"]["chosen"] == "aon"
+
+
+def test_fields_parsed_from_a_written_out_text_follow_it_too():
+    # not shorthand: "As X; ..." takes AoN's text by ruling, and its fields with it
+    text = "As wererat; human with fist +24."
+    aon = {"name": "Change Shape", "text": "A wererat can transform."}
+    corpus = {
+        "name": "Change Shape",
+        "text": text,
+        "as_creature": "wererat",
+        "unparsed_prefix": "x",
+    }
+    ruling = _ruling("ability.text", aon["text"], text, "aon")
+    record, _, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    assert "as_creature" not in record["ability"] and "unparsed_prefix" not in record["ability"]
+
+
+def test_fields_parsed_from_the_text_stay_with_a_stale_text_ruling():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    ruling = _ruling("ability.text", "An older AoN text.", _QUEEN, "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert any("stale" in why for _, why in problems)
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
+def test_a_ruling_that_kept_print_s_parsed_field_is_reported_not_overridden():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    rulings = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    rulings |= _ruling("ability.as_creature", None, "summer hora queen", "corpus", rid="r2")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+    assert [rid for rid, _ in problems] == ["r2"]
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
 def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
     traits = [{"name": "Primal", "type": "trait"}]
     _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())

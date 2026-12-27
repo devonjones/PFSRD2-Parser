@@ -196,3 +196,13 @@ def test_a_parenthesis_on_a_stealth_line_is_prose_and_keeps_the_en_dash():
         "**Stealth** +12 (trained) (or –10 and no minimum proficiency if the surface is disturbed)"
     )
     assert "<b>Stealth</b> +12 (trained) (or –10 and no minimum proficiency" in html
+
+
+def test_a_strike_s_modifier_takes_a_hyphen():
+    html = _html("**Melee** [one-action] claw –1 (agile), **Damage** 1d4 slashing")
+    assert "claw -1" in html and "–1" not in html
+
+
+def test_a_nested_parenthesis_on_a_stealth_line_stops_the_conversion():
+    with pytest.raises(AssertionError, match="nested or open parenthesis"):
+        _hazard("**Stealth** +12 (trained) (or –10 (if disturbed) and no minimum proficiency)")

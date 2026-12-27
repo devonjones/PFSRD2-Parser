@@ -70,8 +70,8 @@ _NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well
 _ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but )|See \*[^*]+\* \d+\.")
 # Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
 _STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
-# Fields uma_usage parses out of the text itself (render_usage rebuilds the text
-# from them), so they cannot outlive a text that took AoN's.
+# uma_usage's borrowed-creature and unparsed-text fields ("As X." gives
+# as_creature): they follow a text that took AoN's.
 _PARSED_FROM_TEXT = frozenset({"as_creature", "forms", "unparsed_prefix", "unparsed_suffix"})
 # "As bogey." and nothing else: not "As long as ...", "As bogey but ..." or
 # "As young forest dragon except 40 temporary Hit Points." (print changes a number).
@@ -314,9 +314,7 @@ class _Pair:
         A text that writes the ability out classes no part, since a part print
         lacks there may be a converter drop. Nor do traits or an action: print
         states those beside its shorthand, so AoN alone having them may be a
-        drop. Known limit: range is sometimes stated there too, and follows.
-        Whatever the text, the fields parsed out of a text that took AoN's are
-        AoN's too (_take_parsed_fields)."""
+        drop. Known limit: range is sometimes stated there too, and follows."""
         prefix = f"{path}." if path else ""
         text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
         if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
@@ -338,11 +336,22 @@ class _Pair:
     def _take_parsed_fields(self, prefix, start, text, aon, out):
         """uma_usage's fields restate the text they were parsed from ("As summer
         hora queen." gives as_creature), so they are AoN's, or absent, as AoN's
-        record has them, and take the text's class."""
-        for row in self.rows[start:]:
-            field = re.match(r"[^.\[]+", row["path"][len(prefix) :])[0]
-            if row["path"].startswith(prefix) and field in _PARSED_FROM_TEXT:
-                row.update(chosen="aon", **{"class": text["class"]})
+        record has them, and take the text's class. A ruling or pattern that
+        kept print's value for one of them is reported, not overridden."""
+        rows = [
+            r
+            for r in self.rows[start:]
+            if r["path"].startswith(prefix)
+            and re.match(r"[^.\[]*", r["path"][len(prefix) :])[0] in _PARSED_FROM_TEXT
+        ]
+        kept = [r for r in rows if r["rule"] in (1, 2) and r["chosen"] != "aon"]
+        if kept:
+            for r in kept:
+                why = "its text took AoN's, so this field must too"
+                self.problems.append((r["ruling"] or r["path"], f"{r['path']}: {why}"))
+            return
+        for row in rows:
+            row.update(chosen="aon", **{"class": text["class"]})
         for field in _PARSED_FROM_TEXT:
             if field in aon:
                 out[field] = aon[field]

@@ -83,7 +83,13 @@ def test_a_source_marker_after_a_plain_item_name_is_dropped():
 
 def test_a_plain_name_s_marker_stays_off_an_items_line():
     counts = collections.Counter()
-    for line in ("**Melee** fist DA", "**Languages** Common, PC2", "**Items** IMplement, TVs"):
+    for line in (
+        "**Melee** fist DA",
+        "**Languages** Common, PC2",
+        "**Items** IMplement, TVs",
+        "**Items** fine IMplement",  # a marker's letters starting a word: \b
+        "**Items** rope, DA",  # a marker after no name: (?<=\w)
+    ):
         assert _printed_to_aon(line, counts) == line
     assert counts["item-source-marker"] == 0
 

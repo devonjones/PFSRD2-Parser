@@ -60,8 +60,7 @@ _MINUS = re.compile(r"(?<!\w)–(?=\d)")
 def _inline(text, prose=False):
     text = html.escape(text, quote=False)
     # The book prints minus as an en dash. AoN prints a hyphen in a stat but
-    # keeps the en dash in an ability's prose ("take a –1 status penalty"). A
-    # range's dash (1–4) follows a digit and stays.
+    # keeps the en dash in an ability's prose ("take a –1 status penalty").
     if not prose:
         text = _MINUS.sub("-", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
@@ -656,6 +655,9 @@ def _hanging_entry(line, hazard, link_traits):
             # A hazard's Stealth is a stat: AoN prints "Stealth -10" (Town Hall
             # Fire). A parenthesis is prose and keeps the en dash, as print and
             # AoN both do (Quicksand's "(or –10 and no minimum proficiency...)").
+            assert re.fullmatch(
+                r"[^()]*(\([^()]*\)[^()]*)*", body
+            ), f"nested or open parenthesis: {line!r}"
             body = re.sub(
                 r"\([^)]*\)|[^(]+",
                 lambda m: m[0] if m[0].startswith("(") else _MINUS.sub("-", m[0]),
