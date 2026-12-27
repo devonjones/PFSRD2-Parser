@@ -844,6 +844,7 @@ def test_a_picked_ability_carries_every_breath_fill():
         ("A Will save with a DC equal to the dragon's Perception DC.", "cannot read"),
         ("A Will save against the lich's spell DC or a hard DC for its level.", "a second DC"),
         ("A Will save against the lich's spell DC or the DC by its aura.", "a second DC"),
+        ("A Will save against the lich's spell DC or 30.", "cannot read"),
         ("A Will save against the lich's spell DC or the lich's class DC.", "cannot read"),
         ("A save against the lich's spell DC.", "which save"),
         ("A Fortitude or Will save against the lich's spell DC.", "which save"),
@@ -925,4 +926,18 @@ def test_a_breath_whose_highest_dc_is_not_its_own_fails(name, abilities, fails):
     if not fails:
         return breath_dc_pass(dragon)
     with pytest.raises(AssertionError, match=name):
+        breath_dc_pass(dragon)
+
+
+@pytest.mark.parametrize(
+    "first, second, fails",
+    [((), (44,), True), ((None,), (44,), True), ((42,), (44,), False), ((), (), False)],
+)
+def test_a_breath_with_no_dc_may_not_leave_it_to_a_second_breath(first, second, fails):
+    dragon = _dragon("Pyre Breath", second)
+    actions = dragon["stat_block"]["offense"]["offensive_actions"]
+    actions += _dragon("Breath Weapon", first)["stat_block"]["offense"]["offensive_actions"]
+    if not fails:
+        return breath_dc_pass(dragon)
+    with pytest.raises(AssertionError, match="a second breath has"):
         breath_dc_pass(dragon)

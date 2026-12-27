@@ -113,7 +113,7 @@ _RELATIVE = re.compile(
     r"(?:\bsave against|\bDC of|\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
     rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
     rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(BREATHS)}) DC)"
-    r"(?=[.;)]|$| or )"
+    r"(?=[.;)]|$| or (?!\d))"
 )
 _MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
 _SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
@@ -159,6 +159,11 @@ def breath_dc_pass(struct):
         if ability["name"] in BREATHS:
             dcs = [s.get("dc") for s in ability.get("saving_throw", [])]
             breaths.setdefault(ability["name"], []).extend(dcs)
+    # The first name in the list sets the DC, so it may not leave that to a second breath
+    ranked = [breaths[n] for n in BREATHS if n in breaths]
+    assert (
+        not ranked or any(ranked[0]) or not any(map(any, ranked))
+    ), f"{struct['name']}: its breath has no DC and a second breath has: {breaths}"
     for name, dcs in breaths.items():
         # The breath's own save comes first, then the one against its fumes
         highest = max((dc for dc in dcs if dc is not None), default=None)
