@@ -273,7 +273,8 @@ TABLE = {
 # Sections that print abilities but offer nothing to pick, with the reason.
 NOT_AN_OPTION = {
     1926: "Beer and Ale is lore about what the tanks may hold, not a change to the brewer",
-    987: "Prove Peace is an activity for the PCs, who disperse the shard with it",
+    987: "Prove Peace is an activity for the PCs, who disperse the shard with it;"
+    " Unique Siege Shards names no concrete change",
     1730: "Harvest Heartsliver and Craft Disharmonic Instrument are the PCs' path to destroying Kothogaz",
     2358: "Forgive Foe is an action for the PCs, from the House at the Edge of Time",
     2371: "Forgive Foe is an action for the PCs, from the House at the Edge of Time",
