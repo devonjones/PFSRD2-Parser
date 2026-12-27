@@ -951,3 +951,101 @@ def test_printed_names_reads_inside_a_selects_choices(monkeypatch):
     option = {"id": "o", "name": "O", "changes": [co.change("p", pick)]}
     monkeypatch.setitem(co.TABLE, -1, [option])
     assert co.printed_names(-1) == {"Pick", "Inner"}
+
+
+# Every published id, per page, as "option", "option/select" and
+# "option/select/choice". These ids are permanent: the Lab saves them.
+PINNED_IDS = {
+    5064: ["greater-jacks"],
+    1739: [
+        "greater-jacks",
+        "greater-jacks/greater-jack-abilities",
+        "greater-jacks/greater-jack-abilities/change-shape",
+        "greater-jacks/greater-jack-abilities/resonant-terror",
+        "greater-jacks/greater-jack-abilities/vanishing-leap",
+        "greater-jack-ability",
+        "greater-jack-ability/greater-jack-ability",
+        "greater-jack-ability/greater-jack-ability/change-shape",
+        "greater-jack-ability/greater-jack-ability/resonant-terror",
+        "greater-jack-ability/greater-jack-ability/vanishing-leap",
+    ],
+    815: [
+        "spiral-centurion-glitches",
+        "spiral-centurion-glitches/glitch",
+        "spiral-centurion-glitches/glitch/dulled-blades",
+        "spiral-centurion-glitches/glitch/misaligned-gears",
+        "spiral-centurion-glitches/glitch/stuck-in-a-rut",
+    ],
+    4563: [
+        "spiral-centurion-glitches",
+        "spiral-centurion-glitches/glitch",
+        "spiral-centurion-glitches/glitch/dulled-blades",
+        "spiral-centurion-glitches/glitch/misaligned-gears",
+        "spiral-centurion-glitches/glitch/stuck-in-a-rut",
+    ],
+    3093: ["scorpion-tails"],
+    3133: ["dragon-bones"],
+    533: ["saponaceous-tallow-ooze"],
+    3397: ["tempest-cavalry"],
+    3516: [
+        "how-to-hunt-a-monster",
+        "how-to-hunt-a-monster/sudden-charge-replacement",
+        "how-to-hunt-a-monster/sudden-charge-replacement/mighty-swing",
+        "how-to-hunt-a-monster/sudden-charge-replacement/far-swing",
+        "how-to-hunt-a-monster/sudden-charge-replacement/brutish-maneuvers",
+        "how-to-hunt-a-monster/sudden-charge-replacement/big-game-hunter",
+    ],
+    3293: [
+        "skymetal-metamorphosis",
+        "skymetal-metamorphosis/metamorphosis",
+        "skymetal-metamorphosis/metamorphosis/adamantine",
+        "skymetal-metamorphosis/metamorphosis/abysium",
+        "skymetal-metamorphosis/metamorphosis/djezet",
+        "skymetal-metamorphosis/metamorphosis/inubrix",
+        "skymetal-metamorphosis/metamorphosis/noqual",
+        "skymetal-metamorphosis/metamorphosis/orichalcum",
+        "skymetal-metamorphosis/metamorphosis/siccatite",
+    ],
+    3577: ["alternative-puppets"],
+}
+
+
+def _id_paths(table):
+    for o in table:
+        yield o["id"]
+        for c in o["changes"]:
+            for e in c["effects"]:
+                if e[0] == "select":
+                    yield f"{o['id']}/{e[1]}"
+                    yield from (f"{o['id']}/{e[1]}/{ch[0]}" for ch in e[4])
+
+
+def test_published_ids_are_permanent():
+    for aonid, pinned in PINNED_IDS.items():
+        now = set(_id_paths(co.TABLE.get(aonid, [])))
+        lost = [i for i in pinned if i not in now]
+        assert not lost, (
+            f"{aonid}: published ids {lost} changed or went away. Ids are permanent (the Lab"
+            " saves them): keep the id, e.g. choice(new_name, ..., id_='old-id')"
+        )
+    for aonid, table in co.TABLE.items():
+        new = [i for i in _id_paths(table) if i not in PINNED_IDS.get(aonid, [])]
+        assert not new, f"{aonid}: new ids {new}: add them to PINNED_IDS; once published they stay"
+
+
+def test_a_choice_keeps_an_explicit_id_when_its_name_changes():
+    assert co.choice("Dulled Blades")[0] == "dulled-blades"
+    assert co.choice("Blunted Blades", id_="dulled-blades")[:2] == (
+        "dulled-blades",
+        "Blunted Blades",
+    )
+
+
+def test_a_reword_and_a_replace_of_its_text_fail_in_either_order():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["interaction_abilities"] = [{"name": "P", "text": "smart"}]
+    rw = co.reword("P", co.IA, "smart", "x")
+    rp = co.replace("$.interaction_abilities[?(@.name=='P')].text", "z")
+    for effects in ([rw, rp], [rp, rw]):
+        with pytest.raises(AssertionError, match="twice"):
+            _build(struct, *effects)
