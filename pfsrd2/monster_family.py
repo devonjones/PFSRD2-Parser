@@ -136,6 +136,7 @@ def _parse_monster_family(filename, options):
     _life_traits_pass(struct["monster_family"])
     _nymph_queen_pass(struct)
     _uncited_hp_column_pass(struct["monster_family"])
+    _animal_senses_pass(struct["monster_family"])
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -985,6 +986,29 @@ def _uncited_hp_column_pass(mf):
     reasons = [c for c in changes if _FEWER_HP in c["text"]]
     assert len(reasons) == 1, f"{mf['name']}: {len(reasons)} sentences give the reason for fewer HP"
     reasons[0].setdefault("effects", []).extend(hp_effects_from_adjustments(rows, -1))
+
+
+_ANIMAL_SENSES = "The werecreature gains all the senses of the animal."
+
+
+def _animal_senses_pass(mf):
+    """A werecreature gets the printed sentence as a sense: the page names no animal."""
+    senses = [c for c in mf.get("changes", []) if _ANIMAL_SENSES in c["text"]]
+    expected = 1 if mf["name"] == "Werecreature" else 0
+    assert len(senses) == expected, f"{mf['name']}: {len(senses)} animal senses sentences"
+    for change in senses:
+        assert not change.get("effects"), f"{mf['name']}: the senses sentence already has effects"
+        ability = build_object(
+            "stat_block_section",
+            "ability",
+            "Senses",
+            {
+                "ability_type": "ability",
+                "ability_category": "special_sense",
+                "text": _ANIMAL_SENSES,
+            },
+        )
+        change["effects"] = [_add_ability(ability, CATEGORY_TARGETS["special_sense"])]
 
 
 def _prints_life_trait_loss(o):
