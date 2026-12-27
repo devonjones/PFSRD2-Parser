@@ -445,7 +445,7 @@ class _Builder:
         self.sb = struct["stat_block"]
         self.abilities, self.strikes = _pool(struct, option)
         self.removed = set()
-        self.added = set()
+        self.claimed = set()
         self.used = set()
 
     def effect(self, spec):
@@ -469,19 +469,20 @@ class _Builder:
                 if (i.get("name"), target) not in self.removed
             ]
             assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
-            self._claim_added(("strike", weapon))
+            self._claim(("strike", weapon))
             self.used.add(("strike", weapon))
             return {"operation": "add_item", "target": target, "item": item}
         if kind == "remove":
             _, name, target = spec
             assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
             assert (name, target) not in self.removed, f"remove_item {name!r} twice"
-            assert ("removed", name, target) not in self.added, f"remove_item {name!r} twice"
+            assert ("changed", name, target) not in self.claimed, f"remove_item {name!r}: changed"
             self.removed.add((name, target))
             return {"operation": "remove_item", "target": target, "name": name}
         if kind == "replace":
             _, target, value = spec
             assert resolve(self.sb, target), f"replace target {target} finds nothing"
+            self._claim(("replace", target))
             return {"operation": "replace", "target": target, "value": copy.deepcopy(value)}
         if kind == "add_item":
             _, target, item = spec
@@ -491,13 +492,12 @@ class _Builder:
             name = item.get("name")
             present = name in _names(self.sb, target) and (name, target) not in self.removed
             assert not present, f"add_item {name!r} is already in {target}"
-            self._claim_added(("item", target, name))
+            self._claim(("item", target, name))
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
         if kind == "reword":
             _, name, target, old, new = spec
             assert (name, target) not in self.removed, f"reword {name!r}: removed"
-            assert ("removed", name, target) not in self.added, f"reword {name!r}: removed"
-            self._claim_added(("reword", name, target))
+            self._claim(("changed", name, target))
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
             assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
@@ -516,30 +516,30 @@ class _Builder:
         for lst in _CATEGORY:
             present = name in _names(self.sb, lst) and (name, lst) not in self.removed
             assert not present, f"{name!r} is already in {lst}"
-        self._claim_added(("ability", name))
+        self._claim(("ability", name))
 
-    def _claim_added(self, key):
-        assert key not in self.added, f"option adds {key[1:]} twice"
-        self.added.add(key)
+    def _claim(self, key):
+        assert key not in self.claimed, f"option changes {key[1:]} twice"
+        self.claimed.add(key)
 
     def _select(self, id_, min_, max_, choices):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options, claims = [], []
-        removed, added = self.removed, self.added
+        removed, claimed = self.removed, self.claimed
         for cid, name, effects in choices:
             assert effects, f"select {id_!r}: choice {name!r} changes nothing"
             # A choice named for a printed ability may carry it out as a rewrite (815's Dulled Blades).
             if name in self.abilities and any(e[0] == "replace" for e in effects):
                 self.used.add(("ability", name))
-            self.removed, self.added = set(removed), set(added)
+            self.removed, self.claimed = set(removed), set(claimed)
             options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
-            gone = {("removed",) + k for k in self.removed - removed}
-            claims.append((self.added - added) | gone)
+            gone = {("changed",) + k for k in self.removed - removed}
+            claims.append((self.claimed - claimed) | gone)
         # An unpicked choice's removal must not free a name, so only the claims carry on.
         self.removed = removed
         both = [k for i, a in enumerate(claims) for k in a if any(k in b for b in claims[i + 1 :])]
         assert max_ < 2 or not both, f"select {id_!r}: two choices claim {both}"
-        self.added = added.union(*claims)
+        self.claimed = claimed.union(*claims)
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
         return {
             "operation": "select",

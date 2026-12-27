@@ -78,7 +78,6 @@ def _build(struct, *effects, **kw):
     return co.build_options(struct, [_option(*effects, **kw)])[0]
 
 
-# find_source: monster-lab.md section 1
 def test_a_sidebar_beats_a_plain_section_of_the_same_name():
     plain = {"name": "Box", "type": "section", "text": "plain"}
     side = _sidebar("Box")
@@ -101,7 +100,6 @@ def test_names_are_stripped_before_matching():
     assert co.find_source([side], "Box") is side
 
 
-# resolve
 def test_resolve_follows_a_filter_and_a_wildcard():
     sb = _struct([])["stat_block"]
     assert co.resolve(sb, "$.offense.offensive_actions[?(@.attack.weapon=='spike')].name") == [
@@ -116,7 +114,6 @@ def test_resolve_refuses_a_path_it_does_not_read():
         co.resolve({}, "$.a[0]")
 
 
-# The builder's checks against the creature
 def test_add_copies_the_printed_ability_with_its_category():
     printed = _ability("Venom", text="t")
     opt = _build(_struct([_sidebar("Box", [printed])]), co.add("Venom", co.OA))
@@ -267,7 +264,6 @@ def test_puppets_keep_the_intro_and_rebuild_the_damage():
     assert item["links"] == [{"name": "x"}] and effect["target"] == co.OA
 
 
-# options_pass: undecided pages fail
 def test_a_page_with_abilities_the_table_does_not_decide_fails():
     with pytest.raises(AssertionError, match="doesn't decide them"):
         co.options_pass(_struct([_sidebar("Box", [_ability("A")])]))
@@ -321,7 +317,6 @@ def test_option_sections_cover_a_plain_source_and_its_children():
     assert list(co.option_sections(struct).values()) == [jacks, child]
 
 
-# Extraction from a table page's sections
 def test_a_colon_label_is_an_ability_only_when_the_table_names_it():
     text = (
         "Pick one.<br/><b>Gentleman's Guise</b>: Some can disguise.<br/>"
@@ -895,7 +890,7 @@ def test_a_select_keeps_its_choices_apart():
             co.add("Frightful Presence", co.AUTO),
         )
     for later in (fp, co.reword("Frightful Presence", co.AUTO, "x", "y")):
-        with pytest.raises(AssertionError, match="twice|removed"):
+        with pytest.raises(AssertionError, match="twice|changed"):
             _build(struct, co.select("s", 1, 1, [co.choice("Drop", fp), z]), later)
 
 
@@ -919,3 +914,40 @@ def test_an_unused_ability_in_the_first_of_two_options_fails():
                 {"id": "two", "name": "Two", "changes": [co.change("p", co.add("B", co.AUTO))]},
             ],
         )
+
+
+def test_sidebar_abilities_pass_skips_a_pages_prose_label():
+    jacks = {
+        "name": "Greater Jacks",
+        "type": "section",
+        "text": "<b>Gentleman's Guise</b>: He passes for a gentleman.<br/>"
+        "<b>Change Shape</b> He takes another form.",
+    }
+    struct = {
+        "aonid": 5064,
+        "name": "Spring-Heeled Jack",
+        "sections": [{"name": "Spring-Heeled Jack", "sections": [jacks]}],
+    }
+    sidebar_abilities_pass(struct)
+    assert [a["name"] for a in jacks["abilities"]] == ["Change Shape"]
+
+
+def test_a_replace_and_a_select_after_a_removal():
+    struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
+    struct["stat_block"]["defense"]["automatic_abilities"][0]["text"] = "x"
+    fp = co.remove("Frightful Presence", co.AUTO)
+    x, y = (co.choice(n, co.add(n, co.AUTO)) for n in "AB")
+    _build(struct, fp, co.select("two", 1, 2, [x, y]))
+    with pytest.raises(AssertionError, match="twice"):
+        jaws = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
+        _build(struct, co.replace(jaws, []), co.replace(jaws, []))
+    reword = co.reword("Frightful Presence", co.AUTO, "x", "y")
+    with pytest.raises(AssertionError, match="two choices claim"):
+        _build(struct, co.select("two", 1, 2, [co.choice("Drop", fp), co.choice("Say", reword)]))
+
+
+def test_printed_names_reads_inside_a_selects_choices(monkeypatch):
+    pick = co.select("s", 1, 1, [co.choice("Pick", co.add("Inner", co.AUTO))])
+    option = {"id": "o", "name": "O", "changes": [co.change("p", pick)]}
+    monkeypatch.setitem(co.TABLE, -1, [option])
+    assert co.printed_names(-1) == {"Pick", "Inner"}
