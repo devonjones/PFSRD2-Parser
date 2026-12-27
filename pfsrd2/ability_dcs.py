@@ -10,7 +10,7 @@ import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import add_items_with_sinks
-from universal.universal import build_object, test_key_is_value, walk
+from universal.universal import build_object, test_key_is_value, walk, walk_sections
 from universal.utils import split_sentences
 
 _LEVEL = "$.creature_type.level"
@@ -32,8 +32,7 @@ _RULE = re.compile(
 )
 # One sentence for every ability of the family (both ghouls)
 _FAMILY_RULE = re.compile(
-    rf"The save DC for all abilities uses the (?:(high|moderate|standard|hard) spell )?{_OF_LEVEL}"
-    rf"{_END}"
+    rf"The save DC for all abilities uses the (?:(high|moderate) spell )?{_OF_LEVEL}" rf"{_END}"
 )
 _MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every|these)\b[^.;]*\babilit(?:y|ies)\b", re.I)
 # Printed with the +1 to DCs, about the creature before it got the family
@@ -68,14 +67,8 @@ def ability_dcs_pass(struct, key):
     # A section named here would be a grant this pass does not see. A subtype
     # may name one: the engine never applies subtypes.
     walk(rules.get("changes", []), _grants_a_section, _refuse)
-    for part in _parts(rules):
+    for part in walk_sections([rules], "subtypes"):
         _fill_changes(part, family_rule, printed)
-
-
-def _parts(rules):
-    yield rules
-    for subtype in rules.get("subtypes", []):
-        yield from _parts(subtype)
 
 
 def _grants_a_section(o):
@@ -102,11 +95,7 @@ def _family_rule(struct):
     def _read(section, _parent):
         text = section["text"]
         found.update(m[0] for m in _FAMILY_RULE.finditer(text))
-        unread = [
-            s
-            for s in _by_level(text)
-            if _MAY_BE_FAMILY_RULE.search(s) and not _FAMILY_RULE.search(s)
-        ]
+        unread = [s for s in _by_level(text, _FAMILY_RULE) if _MAY_BE_FAMILY_RULE.search(s)]
         assert (
             not unread
         ), f"{struct['name']}: a DC for all abilities this pass cannot read: {unread}"
@@ -122,11 +111,13 @@ def _family_rule(struct):
 
 def _no_listed_dcs_rule(rules):
     name = rules["name"]
-    texts = [c["text"] for part in _parts(rules) for c in part.get("changes", [])]
+    texts = [
+        c["text"] for part in walk_sections([rules], "subtypes") for c in part.get("changes", [])
+    ]
     found = [m[0] for t in texts for m in _NO_LISTED_DCS.finditer(t)]
     expected = 1 if name in _NO_LISTED_DCS_FAMILIES else 0
     assert len(found) == expected, f"{name}: {len(found)} sentences on a creature without DCs"
-    unread = [s for t in texts for s in _by_level(t) if not _NO_LISTED_DCS.search(s)]
+    unread = [s for t in texts for s in _by_level(t, _NO_LISTED_DCS)]
     assert not unread, f"{name}: a DC by level in a change this pass cannot read: {unread}"
     return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
 
@@ -179,8 +170,13 @@ def _granted(add, pool, abilities):
     return []
 
 
-def _by_level(text):
-    return [s for s in split_sentences(text) if _MAY_BE_RULE.search(s)]
+def _by_level(text, read=None):
+    """The sentences with a DC by level, not counting one that `read` matches."""
+    return [
+        s
+        for s in split_sentences(text)
+        if _MAY_BE_RULE.search(read.sub(".", s, count=1) if read else s)
+    ]
 
 
 def _supply_save(ability, family_rule):
@@ -190,7 +186,7 @@ def _supply_save(ability, family_rule):
     # An ability granted twice already has its sentence in the save it was given
     sentences = [s for t in _texts(ability) for s in split_sentences(t) if s != family_rule]
     rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
-    unread = [s for s in sentences if _MAY_BE_RULE.search(s) and s not in rules]
+    unread = [s for s in sentences if _by_level(s, _RULE)]
     assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
     if name in _NOT_A_SAVE:
         assert not saves, f"{name}: has a save now"

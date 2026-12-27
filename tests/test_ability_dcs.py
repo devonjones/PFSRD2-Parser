@@ -149,6 +149,10 @@ def test_a_flat_check_is_not_the_save():
             "The save DC for all abilities uses the high spell DC of the ghoul's level.",
             "high_spell_dc_for_level",
         ),
+        (
+            "The save DC for all abilities uses the moderate spell DC of the ghoul's level.",
+            "moderate_spell_dc_for_level",
+        ),
     ],
 )
 def test_the_family_sentence_covers_saves_without_their_own_rule(rule, operator):
@@ -261,10 +265,11 @@ def test_the_sections_copy_gets_the_save_too():
     ability = _ability("Howl", "A Will save. The DC is the high DC for the creature's level.")
     struct = _family(_grant(ability))
     other = {**ability, "text": "A different Howl."}
-    struct["sections"][0]["abilities"] = [copy.deepcopy(ability), copy.deepcopy(other)]
+    copies = [copy.deepcopy(a) for a in (ability, other, ability)]
+    struct["sections"][0]["abilities"] = copies
     _run(struct)
     assert ability["saving_throw"][0]["save_type"] == "Will"
-    assert struct["sections"][0]["abilities"] == [ability, other]
+    assert copies == [ability, other, ability]
 
 
 def test_a_subtype_gets_its_own_fill():
@@ -279,11 +284,15 @@ def test_a_subtype_gets_its_own_fill():
     "text, error",
     [
         ("Attempt a Will save (use a DC based on the monster's level).", "cannot read"),
+        ("Attempt a Will save. Its DCs are those of its level.", "cannot read"),
         ("A Will save or a Reflex save with a hard DC for its level.", "which save"),
         ("A Fortitude or Will save with a hard DC for its level.", "which save"),
         ("A Fortitude, Reflex, or Will save, hard DC for its level.", "which save"),
         ("Fortitude and Will saves with a hard DC for its level.", "which save"),
         ("It uses a hard DC for its level.", "which save"),
+        ("A Will save, high DC for its level or hard DC for its level.", "cannot read"),
+        ("A Will save, high DC for its level or a DC 2 above its level.", "cannot read"),
+        ("A Will save, a DC 2 above its level or high DC for its level.", "cannot read"),
         ("A Will save, standard DC for its level – 2.", "cannot read"),
         ("A Will save, standard DC for its level - 10.", "cannot read"),
         ("A Will save, standard DC for its level + 2.", "cannot read"),
@@ -315,6 +324,8 @@ FAMILY_RULE = "The save DC for all abilities uses the DC of the ghoul's level."
         ("All of its abilities use a high DC for the ghoul's level.", "cannot read"),
         ("These abilities use a high DC for the ghoul's level.", "cannot read"),
         (FAMILY_RULE.replace("level.", "level – 2."), "cannot read"),
+        (FAMILY_RULE.replace("the DC", "the hard spell DC"), "cannot read"),
+        (FAMILY_RULE.replace("level.", "level or a hard DC for its level."), "cannot read"),
     ],
 )
 def test_a_family_sentence_the_pass_cannot_read_fails(section, error):
@@ -379,6 +390,15 @@ def test_what_print_puts_after_a_rule_is_read(end):
     assert (
         len(_run(_family(_grant(_ability("A", f"A Will save, hard DC for its level{end}"))))) == 2
     )
+
+
+def test_a_level_after_the_rule_that_is_not_a_dcs_is_no_second_rule():
+    """Failed Prophet"""
+    text = (
+        "Each attempts a Reflex save. The save DC uses the high spell DC for the prophet's level"
+        " and the unlimited use area damage for the prophet's level."
+    )
+    assert len(_run(_family(_grant(_ability("Doom", text))))) == 2
 
 
 def test_all_and_abilities_in_two_clauses_are_no_family_rule():
