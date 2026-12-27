@@ -130,8 +130,10 @@ def _remove(name, target=_TRAIT_LISTS[0]):
 
 def test_the_stores_two_removals_are_replaced_and_its_other_effects_kept():
     old, ability = _remove("Human"), _remove("Slow", "$.defense.automatic_abilities")
-    (change,) = _family((VAMPIRE, [old, _add("Rare"), ability, old]))["changes"]
-    assert change["effects"][:2] == [_add("Rare"), ability]
+    # an ability that shares a life trait's name does not keep the trait
+    dragon = _add("Dragon", "$.defense.automatic_abilities")
+    (change,) = _family((VAMPIRE, [old, _add("Rare"), ability, dragon, old]))["changes"]
+    assert change["effects"][:3] == [_add("Rare"), ability, dragon]
     assert _removed(change) == lt.life_traits()
 
 
@@ -164,6 +166,25 @@ def test_sporeborn_loses_its_languages_too():
     assert not any("languages" in e["target"] for e in plain["effects"])
 
 
+def test_becoming_a_phantom_does_not_remove_phantom():
+    change = {"text": VAMPIRE, "effects": []}
+    _life_traits_pass({"name": "Phantom", "changes": [change]})
+    for target in _TRAIT_LISTS:
+        assert _removed(change, target) == lt.life_traits() - {"Phantom"}
+
+
+@pytest.mark.parametrize("place", ["sections", "subtypes"])
+def test_the_sentence_outside_the_changes_fails(place):
+    inner = {"text": VAMPIRE}
+    mf = {"name": "Test", "changes": [], place: [{"name": "Ghost", "changes": [inner]}]}
+    with pytest.raises(AssertionError, match="outside its changes"):
+        _life_traits_pass(mf)
+
+
+def test_a_family_without_changes_passes():
+    _life_traits_pass({"name": "Test"})
+
+
 def test_a_family_that_names_no_trait_removes_none():
     (change,) = _family(("The ravener gains the undead trait.", [_add("Undead")]))["changes"]
     assert change["effects"] == [_add("Undead")]
@@ -174,6 +195,8 @@ def test_a_family_that_names_no_trait_removes_none():
     [
         "It loses the traits it had in life.",
         "It loses all living creature traits, such as human and humanoid.",
+        "Traits that represented its life are lost.",
+        "It loses any trait representing its life.",
         VAMPIRE + " It forgets all languages and telepathy.",
     ],
 )

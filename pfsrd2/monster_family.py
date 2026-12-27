@@ -878,7 +878,7 @@ _LOSES_LIFE_TRAITS = re.compile(
     r"|\bliving creature into a phantom by trading their usual traits for\b"
 )
 _MAY_LOSE_LIFE_TRAITS = re.compile(
-    r"\btraits\b[^.]*\b(?:life|living)\b|\b(?:life|living)\b[^.]*\btraits\b"
+    r"\btraits?\b[^.]*\b(?:life|living)\b|\b(?:life|living)\b[^.]*\btraits?\b", re.IGNORECASE
 )
 _LOSES_LANGUAGES = "as well as all languages, including telepathy"
 
@@ -888,8 +888,11 @@ def _life_traits_pass(mf):
 
     Print says "any traits ..., such as human and humanoid". The change store
     reads only the two examples; its removals are replaced here. A trait the
-    family itself gives stays, whichever change gives it.
+    family itself gives stays, whichever change gives it, and so does the
+    family's own name: becoming a phantom does not take Phantom away.
     """
+    lost = life_traits() - _given_traits(mf) - {mf["name"]}
+    applied = 0
     for change in mf.get("changes", []):
         text = plain_text(change["text"])
         if not _LOSES_LIFE_TRAITS.search(text):
@@ -899,12 +902,21 @@ def _life_traits_pass(mf):
         for effect in filter(_removes_trait, old):
             assert effect["name"] in life_traits(), f"{mf['name']}: also removes {effect['name']!r}"
         effects = [e for e in old if not _removes_trait(e)]
-        effects += _remove_traits(life_traits() - _given_traits(mf))
+        effects += _remove_traits(lost)
         if "language" in text:
             assert _LOSES_LANGUAGES in text, f"{mf['name']}: new wording {text!r}"
             effects.append(_remove_languages())
         change["effects"] = effects
         change.setdefault("change_category", "traits")
+        applied += 1
+    printed = []
+    walk(mf, _prints_life_trait_loss, lambda o, _parent: printed.append(o))
+    assert len(printed) == applied, f"{mf['name']}: loses life traits outside its changes"
+
+
+def _prints_life_trait_loss(o):
+    text = o.get("text") if isinstance(o, dict) else None
+    return isinstance(text, str) and bool(_LOSES_LIFE_TRAITS.search(plain_text(text)))
 
 
 def _removes_trait(effect):
@@ -919,7 +931,7 @@ def _given_traits(mf):
         given.add(effect["name"] if "name" in effect else effect["item"]["name"])
 
     walk(
-        mf["changes"],
+        mf.get("changes", []),
         lambda e: isinstance(e, dict)
         and e.get("operation") == "add_item"
         and e.get("target") in _TRAIT_LISTS,
