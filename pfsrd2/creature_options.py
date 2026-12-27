@@ -319,6 +319,26 @@ def source_names(aonid):
     }
 
 
+def printed_names(aonid):
+    """Every ability or choice name the table's options for this page use."""
+    names = set()
+
+    def _walk(effects):
+        for e in effects:
+            if e[0] in ("add", "puppets"):
+                names.add(e[1])
+                names.update(e[2] if e[0] == "puppets" else [])
+            elif e[0] == "select":
+                for _id, name, inner in e[4]:
+                    names.add(name)
+                    _walk(inner)
+
+    for option in TABLE.get(aonid, []):
+        for c in option["changes"]:
+            _walk(c["effects"])
+    return names
+
+
 def find_source(sections, name):
     """A sidebar with this exact name at any depth; only if none, a plain section.
 

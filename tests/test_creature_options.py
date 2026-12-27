@@ -304,15 +304,22 @@ def test_option_sections_cover_a_plain_source_and_its_children():
 
 
 # Extraction from a table page's sections
-def test_a_colon_after_the_name_is_printed_not_a_label():
-    section = {
-        "name": "Glitches",
-        "text": "Pick one.<br/><b>Dulled Blades</b>: Its blade Strike deals less damage.",
-    }
-    _take_option_source(section)
+def test_a_colon_label_is_an_ability_only_when_the_table_names_it():
+    text = (
+        "Pick one.<br/><b>Gentleman's Guise</b>: Some can disguise.<br/>"
+        "<b>Dulled Blades</b>: Its blade Strike deals less damage."
+    )
+    section = {"name": "Glitches", "text": text}
+    _take_option_source(section, {"Dulled Blades"})
     assert [(a["name"], a["text"]) for a in section["abilities"]] == [
         ("Dulled Blades", "Its blade Strike deals less damage.")
     ]
+
+
+def test_printed_names_cover_added_abilities_choices_and_puppets():
+    assert {"Dulled Blades", "Misaligned Gears", "Stuck in a Rut"} <= co.printed_names(815)
+    assert {"Fiend Puppet", "Manipulate Puppets"} <= co.printed_names(3577)
+    assert "Gentleman's Guise" not in co.printed_names(5064)
 
 
 @pytest.mark.parametrize("traits, maps", [("reach 10 feet", [17, 12, 7]), ("agile", [17, 13, 9])])
@@ -323,7 +330,7 @@ def test_a_printed_strike_gains_the_multiple_attack_penalty(traits, maps):
         '<b>Venom</b> (<a aonid="669" game-obj="Traits">poison</a>) <b>Saving Throw</b> DC 22 Fortitude'
     )
     section = {"name": "Tails", "text": text}
-    _take_option_source(section)
+    _take_option_source(section, set())
     (stinger,) = section["option_strikes"]
     assert stinger["attack"]["weapon"] == "stinger"
     assert stinger["attack"]["bonus"]["bonuses"] == maps

@@ -383,8 +383,9 @@ def sidebar_abilities_pass(struct):
 
     sources = option_sections(struct)
     walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
+    printed = creature_options.printed_names(struct.get("aonid"))
     for section in sources.values():
-        _take_option_source(section)
+        _take_option_source(section, printed)
 
 
 def option_sections(struct):
@@ -402,12 +403,13 @@ def _descendant_sections(section):
         yield from _descendant_sections(s)
 
 
-def _take_option_source(section):
+def _take_option_source(section, printed):
     """Parse a section the option table names: its Strikes, then its abilities.
 
     The table decides the page, so h3yf's guards for sidebars of unknown shape
-    don't apply. A colon after the name is printed ("**Dulled Blades:**" in
-    Bestiary 2; AoN puts it after the bold) and is not a label here.
+    don't apply. A colon label ("**Gentleman's Guise**:" on 5064) heads prose,
+    unless the table names it (`printed`): Bestiary 2 prints its glitches as
+    "**Dulled Blades:**", and AoN puts that colon after the bold.
     """
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
     strikes = [
@@ -415,11 +417,15 @@ def _take_option_source(section):
     ]
     if strikes:
         section["option_strikes"] = strikes
-    blocks = extract_abilities_from_bs(bs) or []
-    for block in blocks:
-        block["name"] = block["name"].rstrip(":").strip()
-        if block.get("text", "").startswith(":"):
-            block["text"] = block["text"][1:].strip()
+    blocks = []
+    for block in extract_abilities_from_bs(bs) or []:
+        if _is_label(block):
+            block["name"] = block["name"].rstrip(":").strip()
+            if block["name"] not in printed:
+                continue
+            if block.get("text", "").startswith(":"):
+                block["text"] = block["text"][1:].strip()
+        blocks.append(block)
     assert all(map(_is_ability_block, blocks)), f"{section['name']}: {blocks}"
     if blocks:
         name_sidebar_afflictions(blocks, section)
