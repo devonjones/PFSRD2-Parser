@@ -516,7 +516,54 @@ def build_options(struct, table):
         ]
         options.append(option)
     _assert_ids(options)
+    _assert_options_combine(options)
     return options
+
+
+# Effects that change a number on the stat block
+_NUMERIC = {
+    "adjustment",
+    "add_modifier",
+    "raise_to",
+    "replace",
+    "replace_highest_with",
+    "replace_one_die",
+    "set_reach",
+    "size_increment",
+}
+
+
+def _effects(effects):
+    for e in effects:
+        yield e
+        if e["operation"] == "select":
+            for c in e["selection"]["options"]:
+                yield from _effects(c["effects"])
+
+
+def _assert_options_combine(options):
+    """A GM can take two options on one creature, in either order (521-Architect, 4xjv).
+
+    Only the first copy of an ability with one name is added, so two options
+    that add it must print the same text. Two options that change the same
+    number (or apply the same template) would count it twice.
+    """
+    texts, numbers, templates = {}, {}, {}
+    for o in options:
+        effects = list(_effects(e for c in o["changes"] for e in c["effects"]))
+        for e in effects:
+            if e["operation"] == "add_items":
+                name, text = e["item"]["name"], e["item"].get("text")
+                first = texts.setdefault(name, (o["id"], text))
+                assert (
+                    first[1] == text
+                ), f"{name!r}: options {first[0]!r} and {o['id']!r} print different text"
+        for target in {e["target"] for e in effects if e["operation"] in _NUMERIC}:
+            first = numbers.setdefault(target, o["id"])
+            assert first == o["id"], f"options {first!r} and {o['id']!r} both change {target}"
+        for t in o.get("templates", []):
+            first = templates.setdefault((t["game-obj"], t["aonid"]), o["id"])
+            assert first == o["id"], f"options {first!r} and {o['id']!r} both apply {t['name']}"
 
 
 def _assert_ids(options):

@@ -330,3 +330,53 @@ def test_a_printed_strike_gains_the_multiple_attack_penalty(traits, maps):
     assert stinger["attack"]["bonus"]["link"]["aonid"] == 322
     assert [a["name"] for a in section["abilities"]] == ["Venom"]
     assert section["text"] == text
+
+
+# Two options on one creature must combine (521-Architect)
+def _two(first, second):
+    struct = _struct(
+        [_sidebar("One", [_ability("A", text="x")]), _sidebar("Two", [_ability("A", text="y")])]
+    )
+    return co.build_options(
+        struct,
+        [
+            {"id": "one", "name": "One", "changes": [co.change("p", *first)]},
+            {"id": "two", "name": "Two", "changes": [co.change("p", *second)]},
+        ],
+    )
+
+
+def test_one_ability_name_in_two_options_needs_one_text():
+    with pytest.raises(AssertionError, match="print different text"):
+        _two(
+            [co.add("A", co.AUTO)],
+            [co.select("s", 1, 1, [co.choice("Pick", co.add("A", co.AUTO))])],
+        )
+
+
+def test_two_options_may_not_change_one_number():
+    target = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
+    with pytest.raises(AssertionError, match="both change"):
+        _two([co.replace(target, [])], [co.replace(target, [])])
+    with pytest.raises(AssertionError, match="both apply Elite"):
+        struct = _struct([_sidebar("One"), _sidebar("Two")])
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [], "templates": [co.ELITE_LEGACY]},
+                {"id": "two", "name": "Two", "changes": [], "templates": [co.ELITE_LEGACY]},
+            ],
+        )
+
+
+def test_the_same_ability_twice_with_the_same_text_combines():
+    struct = _struct(
+        [_sidebar("One", [_ability("A", text="x")]), _sidebar("Two", [_ability("A", text="x")])]
+    )
+    co.build_options(
+        struct,
+        [
+            {"id": "one", "name": "One", "changes": [co.change("p", co.add("A", co.AUTO))]},
+            {"id": "two", "name": "Two", "changes": [co.change("p", co.add("A", co.AUTO))]},
+        ],
+    )
