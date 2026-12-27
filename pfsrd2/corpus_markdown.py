@@ -274,7 +274,7 @@ def _add_map(line):
     step = 4 if re.search(r"\(([^)]*\b)?agile\b", line) else 5
     bonus = int(m[2])
     maps = "/".join(f"{bonus - step * k:+d}" for k in (1, 2))
-    return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end() :]}'
+    return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end():]}'
 
 
 # The book's printed punctuation, mapped onto the form AoN prints for the same
@@ -883,7 +883,7 @@ def statblock_html(
     name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")
     hazard = kind == "Hazard"
     out = [
-        f'<h1 class="title">{html.escape(titlecase(name))}<span>{kind} {level}</span></h1>',
+        f'<h1 class="title">{html.escape(titlecase(name))}' f"<span>{kind} {level}</span></h1>",
     ]
     if edition == "legacy":
         out.append('<h3 class="title">Legacy Content</h3>')
