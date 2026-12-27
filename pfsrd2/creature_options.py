@@ -19,6 +19,7 @@ import re
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.pool_coverage import _effects
 from pfsrd2.enrichment.regex_extractor import extract_damage
+from universal.universal import walk_sections
 
 OA = "$.offense.offensive_actions"
 AUTO = "$.defense.automatic_abilities"
@@ -369,12 +370,6 @@ def find_source(sections, name):
     return matches[0]
 
 
-def walk_sections(sections):
-    for s in sections:
-        yield s
-        yield from walk_sections(s.get("sections", []))
-
-
 def _sources(option):
     return option.get("sidebars", [option["name"]])
 
@@ -436,6 +431,9 @@ def _names(sb, target):
     return [i.get("name") for lst in resolve(sb, target) for i in lst]
 
 
+_PUPPET_KEYS = {"type", "subtype", "name", "ability_type", "text", "links"}
+
+
 class _Builder:
     """Turns one option's specs into effects, checking each against the creature."""
 
@@ -444,6 +442,7 @@ class _Builder:
         self.abilities, self.strikes = _pool(struct, option)
         self.removed = set()
         self.added = set()
+        self.used = set()
 
     def effect(self, spec):
         kind = spec[0]
@@ -453,6 +452,7 @@ class _Builder:
             item = copy.deepcopy(self.abilities[name])
             item["ability_category"] = _CATEGORY[target]
             self._assert_new(name)
+            self.used.add(("ability", name))
             return {"operation": "add_items", "target": target, "item": item}
         if kind == "strike":
             _, weapon, target = spec
@@ -466,6 +466,7 @@ class _Builder:
             ]
             assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
             self._claim_added(("strike", weapon))
+            self.used.add(("strike", weapon))
             return {"operation": "add_item", "target": target, "item": item}
         if kind == "remove":
             _, name, target = spec
@@ -490,6 +491,7 @@ class _Builder:
         if kind == "reword":
             _, name, target, old, new = spec
             assert (name, target) not in self.removed, f"reword {name!r}: removed"
+            self._claim_added(("reword", name, target))
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
             assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
@@ -516,12 +518,19 @@ class _Builder:
 
     def _select(self, id_, min_, max_, choices):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
-        options = []
+        options, adds = [], []
+        removed, added = self.removed, self.added
         for cid, name, effects in choices:
-            outer = self.removed, self.added
-            self.removed, self.added = set(outer[0]), set(outer[1])
+            # A choice named for a printed ability carries it out (815's Dulled Blades is a replace).
+            if name in self.abilities:
+                self.used.add(("ability", name))
+            self.removed, self.added = set(removed), set(added)
             options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
-            self.removed, self.added = outer
+            adds.append(self.added - added)
+        self.removed = removed
+        both = [k for i, a in enumerate(adds) for k in a if any(k in b for b in adds[i + 1 :])]
+        assert max_ < 2 or not both, f"select {id_!r}: two choices add {both}"
+        self.added = added.union(*adds)
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
         return {
             "operation": "select",
@@ -550,6 +559,8 @@ class _Builder:
         for p in puppets:
             assert p in self.abilities, f"puppet {p!r} not printed"
             printed = self.abilities[p]
+            assert set(printed) <= _PUPPET_KEYS, f"puppet {p!r} fields would be dropped: {printed}"
+            self.used.add(("ability", p))
             bullets.append(f"* **{p}** {printed['text']} It Strikes with a +15 attack modifier.")
             links.extend(l for l in printed.get("links", []) if l not in links)
         item = {k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text")}
@@ -580,7 +591,7 @@ def _lead_in(struct, option):
 
 
 def build_options(struct, table):
-    options = []
+    options, printed, used = [], set(), set()
     for spec in table:
         builder = _Builder(struct, spec)
         option = {
@@ -605,6 +616,10 @@ def build_options(struct, table):
             for c in spec["changes"]
         ]
         options.append(option)
+        printed |= {("ability", n) for n in builder.abilities}
+        printed |= {("strike", w) for w in builder.strikes}
+        used |= builder.used
+    assert printed <= used, f"printed, but no option uses: {sorted(printed - used)}"
     _assert_ids(options)
     _assert_options_combine(options)
     return options

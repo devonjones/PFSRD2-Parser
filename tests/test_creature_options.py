@@ -280,8 +280,10 @@ def test_not_an_option_and_deferred_pages_pass(aonid):
     assert "options" not in struct
 
 
-def test_a_table_page_gets_options_and_loses_its_strike_stash():
+@pytest.mark.parametrize("game_obj", ["Monsters", "NPCs"])
+def test_a_table_page_gets_options_and_loses_its_strike_stash(game_obj):
     struct = _struct([_sidebar("Greater Jacks", [_ability("Change Shape")])], aonid=5064)
+    struct["game-obj"] = game_obj
     struct["sections"][0]["option_strikes"] = []
     co.options_pass(struct)
     assert [o["id"] for o in struct["options"]] == ["greater-jacks"]
@@ -382,7 +384,13 @@ def test_one_ability_name_in_two_options_needs_one_text():
 def test_two_options_may_not_change_one_number():
     target = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
     with pytest.raises(AssertionError, match="both change"):
-        _two([co.replace(target, [])], [co.replace(target, [])])
+        co.build_options(
+            _struct([_sidebar("One"), _sidebar("Two")]),
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.replace(target, []))]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.replace(target, []))]},
+            ],
+        )
     with pytest.raises(AssertionError, match="both apply Elite"):
         struct = _struct([_sidebar("One"), _sidebar("Two")])
         co.build_options(
@@ -477,8 +485,8 @@ def test_puppets_share_links_once_and_carry_their_category():
 )
 def test_puppets_fail_unless_the_new_set_replaces_the_bullets_one_for_one(text, problem):
     struct = _puppet_struct(text, [_ability("X", text="1d4 spirit damage.")])
-    with pytest.raises(AssertionError):
-        _build(struct, ("puppets", "Manipulate Puppets", ["X"]))
+    with pytest.raises(AssertionError, match="Intro"):
+        _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X"]))
 
 
 def test_puppets_fail_when_the_base_had_damage_and_the_new_set_has_none():
@@ -638,7 +646,6 @@ def test_built_options_match_the_schema():
         jsonschema.validate([option], options_schema)
 
 
-# The parser's wiring (creatures.py)
 def test_a_non_ability_bold_in_an_option_source_fails():
     section = {
         "name": "Box",
@@ -820,3 +827,53 @@ def test_two_options_adding_different_things_to_one_list_combine():
             },
         ],
     )
+
+
+def test_a_printed_ability_or_strike_no_option_uses_fails():
+    sidebar = _sidebar("Box", [_ability("A"), _ability("New")], option_strikes=[_oa("M", "claw")])
+    with pytest.raises(AssertionError, match=r"\('ability', 'New'\), \('strike', 'claw'\)"):
+        _build(_struct([sidebar]), co.add("A", co.AUTO))
+
+
+def test_a_select_remembers_what_its_choices_add():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    pick = co.select(
+        "pick", 1, 1, [co.choice("X", co.add("A", co.AUTO)), co.choice("Y", co.add("A", co.AUTO))]
+    )
+    _build(struct, pick)
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, pick, co.add("A", co.AUTO))
+    both = co.select(
+        "both", 1, 2, [co.choice("X", co.add("A", co.AUTO)), co.choice("Y", co.add("A", co.AUTO))]
+    )
+    with pytest.raises(AssertionError, match="two choices add"):
+        _build(struct, both)
+
+
+def test_one_ability_is_reworded_once_per_option():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["interaction_abilities"] = [{"name": "P", "text": "smart and swift"}]
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, co.reword("P", co.IA, "smart", "x"), co.reword("P", co.IA, "swift", "y"))
+
+
+def test_a_puppet_with_fields_the_rebuild_drops_fails():
+    struct = _puppet_struct("Intro.\n* **A** a.", [_ability("X", text="1d4 void.", traits=[])])
+    with pytest.raises(AssertionError, match="fields would be dropped"):
+        _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X"]))
+
+
+def test_puppets_count_repeated_dice(monkeypatch):
+    struct = _puppet_struct(
+        "Intro.\n* **A** a.\n* **B** b.",
+        [_ability("X", text="Deals 1d4 void."), _ability("Y", text="Deals 1d4 fire.")],
+    )
+    monkeypatch.setattr(co, "extract_damage", lambda text: [{"formula": "1d4"}])
+    with pytest.raises(AssertionError, match="1d4"):
+        _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X", "Y"]))
+
+
+def test_a_choice_named_for_a_printed_ability_uses_it():
+    target = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
+    struct = _struct([_sidebar("Box", [_ability("Dulled Jaws")])])
+    _build(struct, co.select("pick", 1, 1, [co.choice("Dulled Jaws", co.replace(target, []))]))

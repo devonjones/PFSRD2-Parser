@@ -371,7 +371,8 @@ def sidebar_abilities_pass(struct):
     The text keeps them: the apps show a sidebar's text, not its abilities.
     A sidebar with any bold, other than a colon label, that is not an ability
     block (a spell rank, a vehicle's Crew, a deity's Edicts) is a list, and
-    keeps only its text.
+    keeps only its text. Sections the option table names go to
+    _take_option_source instead.
     """
 
     def _take(section, _parent):
