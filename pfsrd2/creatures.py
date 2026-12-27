@@ -1959,6 +1959,25 @@ def process_ac(section):
     return ac
 
 
+DEFENSE_LABELS = ("Immunities", "Resistances", "Weaknesses")
+
+
+def assert_not_defense_line(name, where):
+    """Fail on a name that opens with a defense label.
+
+    AoN sometimes prints Immunities, Resistances or Weaknesses without <b>, or
+    inside the HP parentheses, and the parser then stores the whole line as a
+    saves modifier or an ability ("Resistances slashing 5"), where no reader of
+    the hitpoints entries sees it (PFSRD2-Parser-ia1k). The fix is the HTML:
+    bold the label on the HP line. A real name only contains the word
+    ("Strigoi Weaknesses", "Immunity to Magic").
+    """
+    first = name.strip().split(" ", 1)[0]
+    assert (
+        first not in DEFENSE_LABELS
+    ), f"{where} {name!r} is a defense line: bold its label on the HP line"
+
+
 def process_saves(fort, ref, will):
     saves = {"type": "stat_block_section", "subtype": "saves"}
 
@@ -1976,6 +1995,8 @@ def process_saves(fort, ref, will):
                 bonuses = [b.strip() for b in bonus.split(", ")]
             else:
                 bonuses = [bonus.strip()]
+            for b in bonuses:
+                assert_not_defense_line(b, "saves modifier")
             saves["modifiers"] = link_modifiers(
                 build_objects("stat_block_section", "modifier", bonuses)
             )
@@ -1988,6 +2009,8 @@ def process_saves(fort, ref, will):
         }
         if modifier:
             modifiers = [m.strip() for m in modifier.split(",")]
+            for m in modifiers:
+                assert_not_defense_line(m, f"{section[0]} modifier")
             save["modifiers"] = link_modifiers(
                 build_objects("stat_block_section", "modifier", modifiers)
             )
@@ -2061,6 +2084,8 @@ def process_hp(section, subtype):
     hp = {"type": "stat_block_section", "subtype": subtype, name.lower(): value}
     _handle_squares()
     _handle_component()
+    for special in specials:
+        assert_not_defense_line(special, f"{name} ability")
     if len(specials) > 0:
         special_sections = build_objects(
             "stat_block_section", "ability", specials, {"ability_type": "automatic"}
@@ -2117,7 +2142,7 @@ def process_defense(hp, section, ret=False):
 
 
 def process_defensive_ability(section, sections, sb):
-    assert section[0].strip() not in ["Immunities", "Resistances", "Weaknesses"], section[0]
+    assert_not_defense_line(section[0], "defensive ability")
     description = section[1]
     link = section[2]
     title_action = section[3]
