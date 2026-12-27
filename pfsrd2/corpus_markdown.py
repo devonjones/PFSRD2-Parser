@@ -53,11 +53,13 @@ _SKILLS = {
 HEAD = re.compile(r"(.+?) (CREATURE|HAZARD) ([–-]?\d+)$")
 
 
-def _inline(text):
+def _inline(text, prose=False):
     text = html.escape(text, quote=False)
-    # The book prints minus as an en dash; AoN prints a hyphen. A range's dash
-    # (1–4) follows a digit and stays.
-    text = re.sub(r"(?<!\w)–(?=\d)", "-", text)
+    # The book prints minus as an en dash. AoN prints a hyphen in a stat but
+    # keeps the en dash in an ability's prose ("take a –1 status penalty"). A
+    # range's dash (1–4) follows a digit and stays.
+    if not prose:
+        text = re.sub(r"(?<!\w)–(?=\d)", "-", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
     return re.sub(
@@ -464,10 +466,20 @@ def _rewrite(line, forms, counts):
     return line
 
 
+# "cytillesh oil PC2 (2)", "tethered PC2 harpoon": on an Items line print
+# names an item's source book after a plain name too (PZO12015 Veredram,
+# printed 161; PZO12007 Leaping Thief's claw blade).
+_ITEM_FORMS = [
+    ("item-source-marker", rf"(?<=\w) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
+]
+
+
 def _printed_to_aon(line, counts):
     forms = _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES
     if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
         forms = forms + _SPELL_FORMS
+    if line.startswith("**Items**"):
+        forms = forms + _ITEM_FORMS
     return _rewrite(line, forms, counts)
 
 
@@ -630,12 +642,12 @@ def _add_list_item(out, item):
 
 
 def _hanging_entry(line, hazard, link_traits):
-    body = _inline(line)
     if re.match(r"\*\*(Melee|Ranged)\*\*", line):
+        body = _inline(line)
         # AoN prints no multiple attack penalty on a hazard's Strike
         body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
     else:
-        body = _link_ability_traits(body, link_traits)
+        body = _link_ability_traits(_inline(line, prose=True), link_traits)
     # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
     return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'
 
@@ -700,7 +712,8 @@ def statblock_html(
     _assert_degrees_once(rest)
     for line in rest:
         if line.startswith("- ") and out[-1].startswith('<span class="hanging-indent">'):
-            _add_list_item(out, _link_item_traits(_inline(line[2:]), is_trait, link_traits))
+            item = _inline(line[2:], prose=True)
+            _add_list_item(out, _link_item_traits(item, is_trait, link_traits))
         elif line == "---":
             if out[-1].endswith("<br>"):
                 out[-1] = out[-1][: -len("<br>")]

@@ -163,3 +163,15 @@ def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():
     assert counts["x-sangoi-intimidate"] == 1
     with pytest.raises(AssertionError, match="unknown skill: 'Intimidate'"):
         _html("**Skills** Intimidate +13")
+
+
+def test_an_ability_s_prose_keeps_print_s_en_dash_and_a_stat_takes_a_hyphen():
+    # Orphne's Hollow Grace (PZO12015 printed 138): AoN prints "–1" in prose
+    html = _html(
+        "**Str** +1, **Dex** +4, **Con** +2, **Int** –4, **Wis** +3, **Cha** –1\n"
+        "**Hollow Grace** (emotion) 30 feet. Living creatures take a –1 status penalty.\n"
+        "- **Trick** The target takes a –2 penalty."
+    )
+    assert "<b>Int</b> -4" in html and "<b>Cha</b> -1" in html
+    assert "take a –1 status penalty" in html
+    assert "takes a –2 penalty" in html

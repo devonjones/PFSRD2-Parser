@@ -70,6 +70,9 @@ _NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well
 _ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but )|See \*[^*]+\* \d+\.")
 # Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
 _STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
+# Fields uma_usage parses out of the text itself (render_usage rebuilds the text
+# from them), so they cannot outlive a text that took AoN's.
+_PARSED_FROM_TEXT = frozenset({"as_creature", "forms", "unparsed_prefix", "unparsed_suffix"})
 # "As bogey." and nothing else: not "As long as ...", "As bogey but ..." or
 # "As young forest dragon except 40 temporary Hit Points." (print changes a number).
 _AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but|except|with) )[^.,;]+\.")
@@ -290,7 +293,7 @@ class _Pair:
             )
             if v is not _MISSING:
                 out[key] = v
-        self._parts_follow_text(path, start)
+        self._parts_follow_text(path, start, out)
         if "links" in aon or "links" in corpus:
             fields = {
                 f"{path}.{k}" if path else k
@@ -303,7 +306,7 @@ class _Pair:
                 out["links"] = links
         return out
 
-    def _parts_follow_text(self, path, start):
+    def _parts_follow_text(self, path, start, out):
         """A part AoN alone writes out (an effect, a requirement: corpus null,
         so rule 3 took AoN) takes the class of its holder's text row when that
         text is print's shorthand or citation ("As bogey. ...", "See ...") and
@@ -311,7 +314,9 @@ class _Pair:
         A text that writes the ability out classes no part, since a part print
         lacks there may be a converter drop. Nor do traits or an action: print
         states those beside its shorthand, so AoN alone having them may be a
-        drop. Known limit: range is sometimes stated there too, and follows."""
+        drop. Known limit: range is sometimes stated there too, and follows.
+        A part the corpus parsed out of that shorthand ("As summer hora queen."
+        gives as_creature) goes with it: it would describe a text not published."""
         prefix = f"{path}." if path else ""
         text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
         if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
@@ -328,6 +333,9 @@ class _Pair:
                 continue
             if row["rule"] == 3 and row["corpus"] is None and row["class"] == "unknown":
                 row["class"] = text["class"]
+            elif row["rule"] == 3 and row["aon"] is None and part in _PARSED_FROM_TEXT:
+                row.update(chosen="aon", **{"class": text["class"]})
+                out.pop(part, None)
 
     def _stale(self, row):
         rul = self.rulings.get((self.game_id, row["path"]))

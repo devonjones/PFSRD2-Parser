@@ -1109,6 +1109,51 @@ def test_a_print_only_part_and_an_aon_only_element_stay_unknown():
     assert rows["ability.saves[x]"]["class"] == "unknown"
 
 
+_QUEEN = "As summer hora queen."
+
+
+def _change_shape(chosen):
+    """Oceanid Queen's Change Shape: print's "As X." parsed by uma_usage."""
+    aon = {
+        "name": "Change Shape",
+        "text": "A queen can transform.",
+        "links": [_link("Change Shape", 55)],
+    }
+    corpus = {
+        "name": "Change Shape",
+        "text": _QUEEN,
+        "as_creature": "summer hora queen",
+        "unparsed_suffix": ".",
+        "links": [],
+    }
+    ruling = _ruling("ability.text", aon["text"], _QUEEN, chosen)
+    return _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+
+
+def test_fields_parsed_from_shorthand_go_with_a_text_that_took_aon_s():
+    record, rows, problems, _ = _change_shape("aon")
+    assert problems == []
+    assert record["ability"]["text"] == "A queen can transform."
+    assert "as_creature" not in record["ability"] and "unparsed_suffix" not in record["ability"]
+    for part in ("ability.as_creature", "ability.unparsed_suffix", "ability.links"):
+        assert rows[part]["chosen"] == "aon" and rows[part]["class"] == "real_difference"
+    assert record["ability"]["links"] == [_link("Change Shape", 55)]
+
+
+def test_fields_parsed_from_shorthand_stay_with_a_text_that_kept_print_s():
+    record, rows, _, _ = _change_shape("corpus")
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert record["ability"]["unparsed_suffix"] == "."
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
+def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
+    traits = [{"name": "Primal", "type": "trait"}]
+    _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())
+    assert rows["ability.traits"]["chosen"] == "corpus"
+    assert rows["ability.traits"]["class"] == "unknown"
+
+
 def test_a_part_in_a_nested_holder_takes_only_its_own_holder_s_text():
     aon = {"name": "Devour Soul", "effect": "AoN effect.", "inner": {"effect": "x"}}
     corpus = {"name": "Devour Soul", "text": _SHORTHAND, "inner": {"text": "y"}}
