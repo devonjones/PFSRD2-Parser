@@ -11,6 +11,7 @@ from pfsrd2.monster_template import _parse_monster_template
 
 OFFENSE = "$.offense.offensive_actions"
 AUTOMATIC = "$.defense.automatic_abilities"
+FAMILY_RULE = "The save DC for all abilities uses the DC of the ghoul's level."
 
 
 def _ability(name, text, **fields):
@@ -130,6 +131,21 @@ def test_a_save_the_ability_has_is_kept():
     changes = _run(_family(_grant(ability)))
     assert ability["saving_throw"] == [save]
     assert changes[-1]["effects"][0]["value_from"].endswith("| high_spell_dc_for_level")
+
+
+@pytest.mark.parametrize(
+    "text, section",
+    [("A Will save with a hard DC for its level.", ""), ("A Will save.", FAMILY_RULE)],
+)
+@pytest.mark.parametrize("others", [["Fort"], ["Will", "Fort"], ["Will", "Flat Check"], ["basic"]])
+def test_a_save_that_is_not_the_printed_one_fails(others, text, section):
+    ability = _ability("Howl", text, saving_throw=[_save("Will", "Will")])
+    _run(_family(_grant(copy.deepcopy(ability)), section=section))
+    ability["saving_throw"] = [
+        _save("Will", o, basic=True) if o == "basic" else _save(o, o) for o in others
+    ]
+    with pytest.raises(AssertionError, match="which save"):
+        _run(_family(_grant(ability), section=section))
 
 
 def test_a_flat_check_is_not_the_save():
@@ -317,9 +333,6 @@ def test_a_subtype_gets_its_own_fill(depth):
 def test_wording_the_pass_cannot_read_fails(text, error):
     with pytest.raises(AssertionError, match=error):
         _run(_family(_grant(_ability("Howl", text))))
-
-
-FAMILY_RULE = "The save DC for all abilities uses the DC of the ghoul's level."
 
 
 @pytest.mark.parametrize(

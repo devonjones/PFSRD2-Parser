@@ -218,9 +218,16 @@ def _supply_save(ability, family_rule):
         assert not (family_rule and named), f"{name}: a save this pass cannot read: {named}"
         return None
     assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
+    # The fill reaches every save without a DC, so all of them must be the one print names
+    printed |= {
+        (s["save_type"], s.get("basic", False))
+        for s in ability.get("saving_throw", [])
+        if "dc" not in s
+    }
+    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed)}"
     sentence = rules[0] if rules else family_rule
     if not saves:
-        ability.setdefault("saving_throw", []).append(_save(name, printed, sentence))
+        ability.setdefault("saving_throw", []).append(_save(*printed.pop(), sentence))
     return sentence
 
 
@@ -241,19 +248,17 @@ def _texts(o):
 def _printed_saves(name, sentences, universal):
     """{(save, whether it is basic)}, from the ability, else its universal rule or its spell."""
     for texts in (sentences, universal):
-        printed = {(m[2], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
+        printed = {(_SAVE_TYPES[m[2]], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
         if printed:
             return printed
     return {(_SPELL_SAVES[name], False)} if name in _SPELL_SAVES else set()
 
 
-def _save(name, printed, sentence):
-    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed)}"
-    ((save_type, basic),) = printed
+def _save(save_type, basic, sentence):
     save = {
         "type": "stat_block_section",
         "subtype": "save_dc",
-        "save_type": _SAVE_TYPES[save_type],
+        "save_type": save_type,
         "text": sentence,
     }
     if basic:
