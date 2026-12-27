@@ -401,6 +401,7 @@ def test_the_picks_come_after_the_passes_that_change_abilities():
         "_uncited_hp_column_pass",
         "_animal_senses_pass",
         "level_scaling_effects_pass",
+        "ability_dcs_pass",
         "remove_empty_fields",
     ]
     assert [c for c in calls if c in order] == order

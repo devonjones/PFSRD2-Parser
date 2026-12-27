@@ -8,6 +8,7 @@ import sys
 from bs4 import BeautifulSoup, Tag
 
 from pfsrd2 import ability_enrichment
+from pfsrd2.ability_dcs import ability_dcs_pass
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.affliction import affliction_struct
@@ -138,6 +139,7 @@ def _parse_monster_family(filename, options):
     _uncited_hp_column_pass(struct["monster_family"])
     _animal_senses_pass(struct["monster_family"])
     level_scaling_effects_pass(struct["monster_family"])
+    ability_dcs_pass(struct, "monster_family")
     remove_empty_fields(struct)
     _strip_image_links(struct)
     image_clearance_pass(struct, "monster_family")

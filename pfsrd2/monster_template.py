@@ -5,6 +5,7 @@ import sys
 
 from bs4 import BeautifulSoup, NavigableString
 
+from pfsrd2.ability_dcs import ability_dcs_pass
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
@@ -90,6 +91,7 @@ def _parse_monster_template(filename, options):
     reorder_changes_pass(struct)
     template_ability_enrichment_pass(struct)
     level_scaling_effects_pass(struct["monster_template"])
+    ability_dcs_pass(struct, "monster_template")
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
