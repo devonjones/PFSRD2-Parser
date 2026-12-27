@@ -2606,7 +2606,7 @@
     },
     "selection": {
       "additionalProperties": false,
-      "description": "A select effect's choices. Each selection and each choice has a hand-written id that never changes and is never reused (PFSRD2-Parser-4xjv).",
+      "description": "A select effect's choices. Each selection and each choice has an id (PFSRD2-Parser-4xjv).",
       "properties": {
         "description": {
           "type": "string"

@@ -1,9 +1,17 @@
 """Printed creature options (PFSRD2-Parser-4xjv)."""
 
+import types
+
+import jsonschema
 import pytest
 
+import pfsrd2.creatures as creatures
 from pfsrd2 import creature_options as co
-from pfsrd2.creatures import _take_option_source
+from pfsrd2.creatures import _take_option_source, sidebar_abilities_pass
+from pfsrd2.schema import get_schema
+
+PUPPETS = ("puppets", "Manipulate Puppets")
+REMOVE_PUPPETS = co.remove("Manipulate Puppets", co.OA)
 
 
 def _ability(name, **kw):
@@ -250,7 +258,7 @@ def test_puppets_keep_the_intro_and_rebuild_the_damage():
         ]
     )
     struct["stat_block"]["offense"]["offensive_actions"].append(base)
-    effect = _build(struct, ("puppets", "Manipulate Puppets", ["New"]))["changes"][0]["effects"][0]
+    effect = _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["New"]))["changes"][0]["effects"][1]
     item = effect["item"]
     assert item["text"] == (
         "Intro.\n* **New** Hits for 1d10 spirit damage. It Strikes with a +15 attack modifier."
@@ -315,12 +323,14 @@ def test_option_sections_cover_a_plain_source_and_its_children():
 def test_a_colon_label_is_an_ability_only_when_the_table_names_it():
     text = (
         "Pick one.<br/><b>Gentleman's Guise</b>: Some can disguise.<br/>"
-        "<b>Dulled Blades</b>: Its blade Strike deals less damage."
+        "<b>Dulled Blades</b>: Its blade Strike deals less damage.<br/>"
+        "<b>Stuck in a Rut:</b> It repeats itself."
     )
     section = {"name": "Glitches", "text": text}
-    _take_option_source(section, {"Dulled Blades"})
+    _take_option_source(section, {"Dulled Blades", "Stuck in a Rut"})
     assert [(a["name"], a["text"]) for a in section["abilities"]] == [
-        ("Dulled Blades", "Its blade Strike deals less damage.")
+        ("Dulled Blades", "Its blade Strike deals less damage."),
+        ("Stuck in a Rut", "It repeats itself."),
     ]
 
 
@@ -433,12 +443,10 @@ def test_reword_swaps_one_printed_phrase():
         )
 
 
-# Round 1 review (PR #387): the remaining parse-time checks
-def _puppet_struct(base_text, puppets, base_damage=True):
+def _puppet_struct(base_text, puppets):
     base = _oa("Manipulate Puppets")
     base["ability"]["text"] = base_text
-    if base_damage:
-        base["ability"]["damage"] = [{"formula": "2d6"}]
+    base["ability"]["damage"] = [{"formula": "2d6"}]
     struct = _struct([_sidebar("Box", puppets)])
     struct["stat_block"]["offense"]["offensive_actions"].append(base)
     return struct
@@ -453,9 +461,9 @@ def test_puppets_share_links_once_and_carry_their_category():
             _ability("Y", text="1d6 void damage.", links=[link]),
         ],
     )
-    item = _build(struct, ("puppets", "Manipulate Puppets", ["X", "Y"]))["changes"][0]["effects"][
-        0
-    ]["item"]
+    item = _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X", "Y"]))["changes"][0]["effects"][1][
+        "item"
+    ]
     assert item["ability_category"] == "offensive" and item["links"] == [link]
 
 
@@ -608,31 +616,26 @@ def test_only_monsters_and_npcs_get_options():
     assert "options" not in struct
 
 
-def test_a_built_option_matches_the_schema():
-    import json
-
-    import jsonschema
-
-    from pfsrd2.schema import get_schema
-
+def test_built_options_match_the_schema():
     schema = get_schema("creature.schema.json")
-    if isinstance(schema, str):
-        schema = json.loads(schema)
+    options_schema = {**schema["properties"]["options"], "definitions": schema["definitions"]}
     struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
     option = _build(
         struct,
         co.select(
             "pick", 1, 1, [co.choice("A", co.add("A", co.AUTO)), co.choice("B", co.add("B", co.OA))]
         ),
+        sidebars=["Box"],
+        templates=[co.ELITE_LEGACY],
     )
-    jsonschema.validate(
-        option, {"$ref": "#/definitions/creature_option", "definitions": schema["definitions"]}
-    )
+    jsonschema.validate([option], options_schema)
+    for drop in ("sidebars", "templates"):
+        bad = {**option, drop: [{"not": "a name"}]}
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate([bad], options_schema)
     option["changes"][0]["effects"][0]["selection"]["id"] = "Not A Slug"
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(
-            option, {"$ref": "#/definitions/creature_option", "definitions": schema["definitions"]}
-        )
+        jsonschema.validate([option], options_schema)
 
 
 # The parser's wiring (creatures.py)
@@ -658,8 +661,6 @@ def test_a_headless_affliction_in_an_option_source_takes_the_section_name():
 
 
 def test_sidebar_abilities_pass_parses_a_tables_plain_source():
-    from pfsrd2.creatures import sidebar_abilities_pass
-
     glitches = {
         "name": "Spiral Centurion Glitches",
         "type": "section",
@@ -676,10 +677,6 @@ def test_sidebar_abilities_pass_parses_a_tables_plain_source():
 
 
 def test_finish_creature_builds_options_after_the_passes_and_before_validation(monkeypatch):
-    import types
-
-    import pfsrd2.creatures as creatures
-
     calls = []
     for name in creatures._finish_creature.__code__.co_names:
         fn = getattr(creatures, name, None)
@@ -712,3 +709,114 @@ def test_each_change_carries_its_category():
         ],
     )
     assert [c["change_category"] for c in option["changes"]] == ["abilities", "strikes"]
+
+
+def test_a_replace_publishes_its_value():
+    target = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
+    dulled = [{"formula": "1d6", "damage_type": "slashing"}]
+    (effect,) = _build(_struct([_sidebar("Box")]), co.replace(target, dulled))["changes"][0][
+        "effects"
+    ]
+    assert effect == {"operation": "replace", "target": target, "value": dulled}
+
+
+def test_a_strike_link_add_map_leaves_unrewritten_fails(monkeypatch):
+    monkeypatch.setattr(creatures, "add_map", lambda line: line + '<a href="Rules.aspx?ID=9">x</a>')
+    section = {"name": "Tails", "text": "Pick.<br/><b>Melee</b> stinger +17, <b>Damage</b> 1d8"}
+    with pytest.raises(AssertionError, match="was not rewritten"):
+        _take_option_source(section, set())
+
+
+def test_puppets_fail_when_a_damage_entry_is_lost():
+    struct = _puppet_struct(
+        "Intro.\n* **A** a.\n* **B** b.",
+        [_ability("X", text="Deals 1d4 spirit damage."), _ability("Y", text="It takes 2d6 void.")],
+    )
+    with pytest.raises(AssertionError, match="2d6"):
+        _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X", "Y"]))
+
+
+def test_puppets_fail_when_the_base_is_still_on_the_creature_or_has_links():
+    struct = _puppet_struct("Intro.\n* **A** a.", [_ability("X", text="1d4 spirit damage.")])
+    with pytest.raises(AssertionError, match="already in"):
+        _build(struct, (*PUPPETS, ["X"]))
+    struct["stat_block"]["offense"]["offensive_actions"][-1]["ability"]["links"] = [{"name": "y"}]
+    with pytest.raises(AssertionError, match="base links"):
+        _build(struct, REMOVE_PUPPETS, (*PUPPETS, ["X"]))
+
+
+@pytest.mark.parametrize(
+    "effects",
+    [
+        [co.add("A", co.AUTO), co.add("A", co.AUTO)],
+        [co.add("A", co.AUTO), co.add("A", co.OA)],
+        [co.strike("claw"), co.strike("claw")],
+        [co.add_item(co.RES, {"name": "fire"}), co.add_item(co.RES, {"name": "fire"})],
+    ],
+)
+def test_one_option_may_not_add_a_thing_twice(effects):
+    struct = _struct([_sidebar("Box", [_ability("A")], option_strikes=[_oa("Melee", "claw")])])
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, *effects)
+
+
+def test_add_item_of_a_name_the_creature_has_fails_unless_removed():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["defense"]["hitpoints"][0]["resistances"] = [{"name": "physical"}]
+    with pytest.raises(AssertionError, match="already in"):
+        _build(struct, co.add_item(co.RES, {"name": "physical", "value": 10}))
+    _build(struct, co.remove("physical", co.RES), co.add_item(co.RES, {"name": "physical"}))
+
+
+@pytest.mark.parametrize(
+    "effects, match",
+    [
+        ([co.remove("Spike Volley", co.OA), co.remove("Spike Volley", co.OA)], "twice"),
+        ([co.remove("Puppets", co.IA), co.reword("Puppets", co.IA, "smart", "x")], "removed"),
+        ([co.reword("Twin", co.IA, "a", "b")], "2 in"),
+        ([co.reword("Puppets", co.IA, "puppet", "x")], "not printed once"),
+    ],
+)
+def test_remove_and_reword_mistakes_fail(effects, match):
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["interaction_abilities"] = [
+        {"name": "Puppets", "text": "A smart puppet and a swift puppet."},
+        {"name": "Twin", "text": "a"},
+        {"name": "Twin", "text": "a"},
+    ]
+    with pytest.raises(AssertionError, match=match):
+        _build(struct, *effects)
+
+
+def test_a_repeated_select_id_fails():
+    struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
+    picks = [
+        co.select("pick", 1, 1, [co.choice("A", co.add("A", co.AUTO))]),
+        co.select("pick", 1, 1, [co.choice("B", co.add("B", co.AUTO))]),
+    ]
+    with pytest.raises(AssertionError, match="repeated id"):
+        _build(struct, *picks)
+
+
+def test_two_options_adding_different_things_to_one_list_combine():
+    struct = _struct(
+        [
+            _sidebar("One", option_strikes=[_oa("Melee", "claw")]),
+            _sidebar("Two", option_strikes=[_oa("Melee", "tail")]),
+        ]
+    )
+    co.build_options(
+        struct,
+        [
+            {
+                "id": "one",
+                "name": "One",
+                "changes": [co.change("p", co.strike("claw"), co.add_item(co.RES, {"name": "a"}))],
+            },
+            {
+                "id": "two",
+                "name": "Two",
+                "changes": [co.change("p", co.strike("tail"), co.add_item(co.RES, {"name": "b"}))],
+            },
+        ],
+    )

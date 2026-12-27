@@ -443,6 +443,7 @@ class _Builder:
         self.sb = struct["stat_block"]
         self.abilities, self.strikes = _pool(struct, option)
         self.removed = set()
+        self.added = set()
 
     def effect(self, spec):
         kind = spec[0]
@@ -451,7 +452,7 @@ class _Builder:
             assert name in self.abilities, f"option ability {name!r} not printed"
             item = copy.deepcopy(self.abilities[name])
             item["ability_category"] = _CATEGORY[target]
-            self._assert_new(name, target)
+            self._assert_new(name)
             return {"operation": "add_items", "target": target, "item": item}
         if kind == "strike":
             _, weapon, target = spec
@@ -464,10 +465,12 @@ class _Builder:
                 if (i.get("name"), target) not in self.removed
             ]
             assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
+            self._claim_added(("strike", weapon))
             return {"operation": "add_item", "target": target, "item": item}
         if kind == "remove":
             _, name, target = spec
             assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
+            assert (name, target) not in self.removed, f"remove_item {name!r} twice"
             self.removed.add((name, target))
             return {"operation": "remove_item", "target": target, "name": name}
         if kind == "replace":
@@ -479,9 +482,14 @@ class _Builder:
             # The engines create a missing list; the path up to it must exist.
             parent = target.rsplit(".", 1)[0]
             assert resolve(self.sb, parent), f"add_item target {target}: {parent} finds nothing"
+            name = item.get("name")
+            present = name in _names(self.sb, target) and (name, target) not in self.removed
+            assert not present, f"add_item {name!r} is already in {target}"
+            self._claim_added(("item", target, name))
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
         if kind == "reword":
             _, name, target, old, new = spec
+            assert (name, target) not in self.removed, f"reword {name!r}: removed"
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
             assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
@@ -496,21 +504,25 @@ class _Builder:
             return self._select(*spec[1:])
         raise AssertionError(f"unknown option effect {spec!r}")
 
-    def _assert_new(self, name, target):
+    def _assert_new(self, name):
         for lst in _CATEGORY:
             present = name in _names(self.sb, lst) and (name, lst) not in self.removed
             assert not present, f"{name!r} is already in {lst}"
+        self._claim_added(("ability", name))
+
+    def _claim_added(self, key):
+        assert key not in self.added, f"option adds {key[1:]} twice"
+        self.added.add(key)
 
     def _select(self, id_, min_, max_, choices):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options = []
         for cid, name, effects in choices:
-            outer = self.removed
-            self.removed = set(outer)
+            outer = self.removed, self.added
+            self.removed, self.added = set(outer[0]), set(outer[1])
             options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
-            self.removed = outer
+            self.removed, self.added = outer
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
-        # As the families' selects: the target of the first choice's first effect.
         return {
             "operation": "select",
             "target": options[0]["effects"][0]["target"],
@@ -528,6 +540,8 @@ class _Builder:
         base = [i for i in self.sb["offense"]["offensive_actions"] if i.get("name") == name]
         assert len(base) == 1, f"{name!r}: {len(base)} on the creature"
         ability = base[0]["ability"]
+        # Links are rebuilt from the new puppets, which only holds if the base has none.
+        assert not ability.get("links"), f"{name!r}: base links would be dropped"
         intro, *old = ability["text"].split("\n* ")
         # Every line after the intro is a base puppet, and the new set replaces them one for one.
         assert len(old) == len(puppets) and not any("\n" in b for b in old), ability["text"]
@@ -538,18 +552,19 @@ class _Builder:
             printed = self.abilities[p]
             bullets.append(f"* **{p}** {printed['text']} It Strikes with a +15 attack modifier.")
             links.extend(l for l in printed.get("links", []) if l not in links)
-        item = {
-            k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text", "links")
-        }
+        item = {k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text")}
         item["text"] = "\n".join([intro] + bullets)
         # The regex extractor gives the base list exactly; no model call.
         damage = extract_damage(item["text"])
         assert damage or not ability.get("damage"), f"{name!r}: no damage in the new puppets"
+        dice = sorted(re.findall(r"\d+d\d+(?:[+-]\d+)?", item["text"]))
+        assert dice == sorted(d["formula"] for d in damage), f"{name!r}: {dice} vs {damage}"
         if damage:
             item["damage"] = damage
         if links:
             item["links"] = links
         item["ability_category"] = "offensive"
+        self._assert_new(name)
         return {"operation": "add_items", "target": OA, "item": item}
 
 
