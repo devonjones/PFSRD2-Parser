@@ -93,7 +93,7 @@ Each effect is a single instruction for the patch generator:
 | `operation` | yes | What to do (see operations table) |
 | `value` | no | Literal value for the operation |
 | `value_from` | no | JSONPath expression to compute the value |
-| `conditional` | no | JSONPath predicate — skip if false. `base_has_no_dc`: skip unless the creature had no DCs before the template or family |
+| `conditional` | no | JSONPath predicate — skip if false, or a keyword (see Conditionals) |
 | `item` | no | Object to add (for `add_item`/`add_strike`) |
 | `source` | no | JSONPath to items to copy (for `add_items`) |
 | `modifier` | no | Modifier object to append (for `add_modifier`) |
@@ -109,7 +109,7 @@ Each effect is a single instruction for the patch generator:
 | `add_items` | Append multiple items (from `source` path) |
 | `add_modifier` | Append `modifier` to the target's modifiers array |
 | `add_strike` | Derive a natural Strike from the creature's lowest melee Strike (see below) |
-| `fill` | Set the target from `value_from` where it has no value; every match without one is set, and existing values stay |
+| `fill` | Set every match that has no value to `value_from` |
 | `no_op` | Explicitly no mechanical effect (flavor-only change) |
 | `replace` | Replace the target's value with `value` |
 | `replace_one_die` | Change one damage die's type to `value` |
@@ -147,6 +147,8 @@ Conditionals are JSONPath predicates evaluated against the creature being modifi
 ```
 
 `"default"` means "apply this effect if no other conditional in the same chain matched."
+
+`"base_has_no_dc"` means "apply this effect only if the creature had no DCs before the template or family."
 
 Conditional effects in the same change form a first-match chain **only when
 they share both a target and an operation** (e.g. the rarity pair: Common→
@@ -187,6 +189,8 @@ The `value_from` field is a JSONPath expression with optional operators (`/ 2`, 
 | `$.offense.speed.movement[?(@.movement_type=='land')].value / 2` | Half land speed |
 | `$.offense.speed.movement[*].value \| max / 2` | Half the fastest speed |
 | `$.skills \| high_for_level` | High skill value from the building rules table |
+| `$.creature_type.level \| dc_for_level` | Standard DC for the level; ` + 2` is the hard DC, ` - 1` is one less |
+| `$.creature_type.level \| high_spell_dc_for_level` | High spell DC for the level; also `moderate_spell_dc_for_level` |
 
 Speed divisions round down to the nearest 5-foot increment, per the halved-Speed
 convention in the building rules.

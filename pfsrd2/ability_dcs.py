@@ -35,7 +35,7 @@ _FAMILY_RULE = re.compile(
     rf"The save DC for all abilities uses the (?:(high|moderate|standard|hard) spell )?{_OF_LEVEL}"
     rf"{_NO_STEP}"
 )
-_MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every)\b[^.;]*\babilit(?:y|ies)\b", re.I)
+_MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every|these)\b[^.;]*\babilit(?:y|ies)\b", re.I)
 # Printed with the +1 to DCs, about the creature before it got the family
 _NO_LISTED_DCS = re.compile(
     r"If the (?:base )?creature didn't have any listed DCs, use the moderate DC for a creature"
@@ -45,7 +45,11 @@ _NO_LISTED_DCS = re.compile(
 _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 # A counteract level (nymph queen) is not the creature's
 _MAY_BE_RULE = re.compile(r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b")
-_SAVE = re.compile(r"\b(basic )?(Fortitude|Reflex|Will)(?= save| DC is)")
+# "Fortitude or Will save" names both
+_SAVE = re.compile(
+    r"\b(basic )?(Fortitude|Reflex|Will)"
+    r"(?=(?:,? (?:(?:or|and) )?(?:Fortitude|Reflex|Will))*,?(?: sav(?:e|ing)| DC is))"
+)
 _SAVE_TYPES = {"Fortitude": "Fort", "Reflex": "Ref", "Will": "Will"}
 # The dominate spell's save, which the ability's text does not repeat
 _SPELL_SAVES = {"Dominate": "Will"}
@@ -57,7 +61,9 @@ _OFFENSE = "$.offense.offensive_actions"
 def ability_dcs_pass(struct, key):
     """Add the fill effects to a family or template and to each of its subtypes."""
     rules = struct[key]
-    family_rule = _family_rule(struct) or _no_listed_dcs_rule(rules)
+    found = [r for r in (_family_rule(struct), _no_listed_dcs_rule(rules)) if r]
+    assert len(found) <= 1, f"{struct['name']}: {len(found)} DC rules for all abilities"
+    family_rule = found[0] if found else None
     printed = _section_abilities(struct)
     for part in [rules, *rules.get("subtypes", [])]:
         _fill_changes(part, family_rule, printed)
@@ -85,7 +91,6 @@ def _family_rule(struct):
             if _MAY_BE_FAMILY_RULE.search(s)
             and _MAY_BE_RULE.search(s)
             and not _FAMILY_RULE.search(s)
-            and not _NO_LISTED_DCS.search(s)
         ]
         assert (
             not unread
@@ -154,7 +159,8 @@ def _supply_save(ability, family_rule):
     """The printed DC sentence of the ability's save, which is added if missing."""
     name = ability["name"]
     saves = [s for s in ability.get("saving_throw", []) if s.get("save_type") != "Flat Check"]
-    texts = [ability.get("text", ""), ability.get("effect", ""), *(s["text"] for s in saves)]
+    # Every printed field: a rule under "failure" counts too
+    texts = [v for v in ability.values() if isinstance(v, str)] + [s["text"] for s in saves]
     # An ability granted twice already has its sentence in the save it was given
     sentences = [s for t in texts for s in split_sentences(t) if s != family_rule]
     rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
@@ -164,27 +170,29 @@ def _supply_save(ability, family_rule):
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
-    if not rules and not (family_rule and (saves or _printed_saves(sentences))):
+    printed = _printed_saves(ability, sentences)
+    if not rules and not (family_rule and (saves or printed)):
         return None
     assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
     sentence = rules[0] if rules else family_rule
     if not saves:
-        ability.setdefault("saving_throw", []).append(_save(ability, sentences, sentence))
+        ability.setdefault("saving_throw", []).append(_save(name, printed, sentence))
     return sentence
 
 
-def _printed_saves(sentences):
-    return {(m[2], bool(m[1])) for s in sentences for m in _SAVE.finditer(s)}
+def _printed_saves(ability, sentences):
+    """{(save, whether it is basic)}, from the ability, else its universal rule or its spell."""
+    rule = ability.get("universal_monster_ability", {}).get("text", "")
+    for texts in (sentences, [rule]):
+        printed = {(m[2], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
+        if printed:
+            return printed
+    name = ability["name"]
+    return {(_SPELL_SAVES[name], False)} if name in _SPELL_SAVES else set()
 
 
-def _save(ability, sentences, sentence):
-    printed = _printed_saves(sentences)
-    if not printed:
-        rule = ability.get("universal_monster_ability", {})
-        printed = _printed_saves(split_sentences(rule.get("text", "")))
-    if not printed and ability["name"] in _SPELL_SAVES:
-        printed = {(_SPELL_SAVES[ability["name"]], False)}
-    assert len(printed) == 1, f"{ability['name']}: which save has the DC? {sorted(printed)}"
+def _save(name, printed, sentence):
+    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed)}"
     ((save_type, basic),) = printed
     save = {
         "type": "stat_block_section",

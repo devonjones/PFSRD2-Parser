@@ -182,6 +182,12 @@ def test_dominate_has_the_spells_save():
     assert ability["saving_throw"][0]["save_type"] == "Will"
 
 
+def test_a_printed_save_wins_over_the_spells():
+    ability = _ability("Dominate", "A Fortitude save, high DC for its level.")
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"][0]["save_type"] == "Fort"
+
+
 def test_a_template_names_its_abilities_in_the_change():
     text = "It must succeed at a Fortitude save against the standard DC for the creature's level."
     ability, other = _ability("Stench", text), _ability("Reek", text)
@@ -257,6 +263,8 @@ def test_a_subtype_gets_its_own_fill():
     [
         ("Attempt a Will save (use a DC based on the monster's level).", "cannot read"),
         ("A Will save or a Reflex save with a hard DC for its level.", "which save"),
+        ("A Fortitude or Will save with a hard DC for its level.", "which save"),
+        ("A Fortitude, Reflex, or Will save, hard DC for its level.", "which save"),
         ("It uses a hard DC for its level.", "which save"),
         ("A Will save, standard DC for its level – 2.", "cannot read"),
         ("A Will save, standard DC for its level - 10.", "cannot read"),
@@ -281,6 +289,7 @@ FAMILY_RULE = "The save DC for all abilities uses the DC of the ghoul's level."
     [
         (f"{FAMILY_RULE} {FAMILY_RULE.replace('the DC', 'the high spell DC')}", "2 DC sentences"),
         ("All of its abilities use a high DC for the ghoul's level.", "cannot read"),
+        ("These abilities use a high DC for the ghoul's level.", "cannot read"),
         (FAMILY_RULE.replace("level.", "level – 2."), "cannot read"),
     ],
 )
@@ -295,6 +304,34 @@ def test_the_family_sentence_gives_a_dc_to_a_save_with_no_wording_of_its_own():
     changes = _run(_family(_grant(ability), section=FAMILY_RULE))
     assert ability["saving_throw"] == [save]
     assert [c["text"] for c in changes[1:]] == [FAMILY_RULE]
+
+
+def test_the_family_sentence_covers_a_save_only_the_universal_rule_prints():
+    rule = {"text": "It must succeed at a Fortitude save."}
+    ability = _ability("Stench", "", universal_monster_ability=rule)
+    _run(_family(_grant(ability), section=FAMILY_RULE))
+    assert ability["saving_throw"] == [_save("Fort", FAMILY_RULE)]
+
+
+def test_a_family_with_both_kinds_of_sentence_fails():
+    struct, _ = _raised("Divine Warden", "If the creature")
+    struct["sections"][0]["text"] = FAMILY_RULE
+    with pytest.raises(AssertionError, match="2 DC rules for all abilities"):
+        _run(struct)
+
+
+def test_a_rule_under_failure_counts():
+    text = "It tries a Will save with a high DC for its level."
+    ability = _ability("Howl", "", failure=text)
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [_save("Will", text)]
+
+
+def test_saving_throw_is_a_save_too():
+    text = "A Reflex saving throw with a high DC for its level."
+    ability = _ability("Howl", text)
+    _run(_family(_grant(ability)))
+    assert ability["saving_throw"] == [_save("Ref", text)]
 
 
 def test_the_family_sentence_covers_subtypes():
