@@ -591,9 +591,9 @@ _ITEM_FORMS = [
 # areas **D12** and **D34**)"). The creature parser would make an ability of it.
 _MAP_AREA = r"\*\*[A-Z]\d+[a-z]?\*\*"
 _MAP_AREA_LEAD = r"\b(?:areas?|at|to)"
-# the forms no book prints ("**area A1**", "**A1–A3**", "**A1.**"): never
-# unbolded, so they fail the block too
-_ANY_MAP_AREA = r"\*\*(?:[Aa]reas? )?[A-Z]\d+[a-z]?(?:[–-][A-Z]?\d+[a-z]?)?[.,:;]?\*\*"
+# any bold that opens on a map area ("**A1–A3**", "**area A1**", "**A1.**"): only
+# the plain form is unbolded, so the others fail the block
+_ANY_MAP_AREA = r"\*\*(?:[Aa]reas? )?[A-Z]\d[^*]*\*\*"
 _AREA_FORMS = [
     (
         "map-area",

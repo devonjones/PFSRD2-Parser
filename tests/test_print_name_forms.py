@@ -148,11 +148,10 @@ def test_a_map_area_in_running_text_loses_its_bold(line, out):
         "**Trap** a hat **A10**",
         "**A1a** x",
         "**Trap** in areas **A1–A3** x",
-        "**Trap** in areas **A1-3** x",
+        "**Trap** in areas **A1, A2** x",
         "**Trap** in **area A1** x",
         "**Trap** in **Areas A1a** x",
         "**Trap** in area **A1.**",
-        "**Trap** in area **A1,** x",
     ],
 )
 def test_a_map_area_that_no_area_names_fails(line):
