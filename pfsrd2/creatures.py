@@ -166,6 +166,30 @@ def _current_markup_filter(soup, main):
             bold.replace_with("regeneration")
 
 
+_SPOILER_WARNING = re.compile(r"Warning - this sidebar contains spoilers for the .+\.")
+
+
+def _drop_spoiler_warnings(main):
+    """Drop AoN's spoiler line after a sidebar heading (PFSRD2-Parser-8n3f).
+
+    It is AoN's, not print's, and as a bold line it split the sidebar's text
+    off into an offensive action, leaving the sidebar empty.
+    """
+    for b in main.find_all("b"):
+        if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
+            continue
+        heading = b.find_previous_sibling(True)
+        assert (
+            heading is not None
+            and heading.name == "h3"
+            and heading.find("img", alt=re.compile("^Sidebar"))
+        ), f"Spoiler warning not right after a sidebar heading: {b}"
+        nxt = b.find_next_sibling(True)
+        if nxt is not None and nxt.name == "br":
+            nxt.decompose()
+        b.decompose()
+
+
 def _content_filter(soup):
     """Remove navigation elements before <hr> and unwrap the content span."""
     main = soup.find(id="main")
@@ -180,6 +204,7 @@ def _content_filter(soup):
     for hr in main.find_all("hr", recursive=False):
         hr.extract()
     _current_markup_filter(soup, main)
+    _drop_spoiler_warnings(main)
     for span in main.find_all("span", recursive=False):
         if span.find("h1"):
             span.unwrap()
@@ -1286,6 +1311,10 @@ def sidebar_pass(struct):
             struct.update(sidebar_fields(c))
             struct["text"] = "".join([str(c) for c in children])
             _handle_fixing_name(struct)
+            # Print has no empty sidebar: an empty one lost its text (PFSRD2-Parser-8n3f).
+            assert struct["text"].strip() or struct.get(
+                "sections"
+            ), f"Sidebar {struct['name']!r} has no text"
 
 
 def _knowledge_skill(name, link):

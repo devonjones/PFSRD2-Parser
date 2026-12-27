@@ -53,6 +53,40 @@ def test_sidebar_pass_reads_the_icon():
     }
 
 
+def test_sidebar_pass_fails_on_an_empty_sidebar():
+    icon = '<img alt="Sidebar - Additional Lore" src="Images\\Icons\\Lore.png"/>'
+    sidebar = {"name": "Lairs", "sections": [], "text": icon + " "}
+    with pytest.raises(AssertionError, match="'Lairs' has no text"):
+        sidebar_pass({"name": "Troll", "sections": [sidebar]})
+
+
+_SIDEBAR_HEAD = (
+    '<h3 class="title"><img alt="Sidebar - Advice and Rules" src="x.png"/> Rotbomber Variants</h3>'
+)
+
+
+def test_the_spoiler_warning_after_a_sidebar_heading_is_dropped():
+    soup = BeautifulSoup(
+        f'<div id="main">{_SIDEBAR_HEAD} <b> Warning - this sidebar contains spoilers for the'
+        " Blood Lords adventure path.</b> <br/> Though the stat block <b>Keep</b></div>",
+        "html.parser",
+    )
+    creatures._drop_spoiler_warnings(soup.find(id="main"))
+    main = str(soup.find(id="main"))
+    assert "Warning" not in main and "<br/>" not in main
+    assert "Though the stat block <b>Keep</b>" in main
+
+
+def test_a_spoiler_warning_anywhere_else_fails():
+    soup = BeautifulSoup(
+        '<div id="main"><h3 class="title">Lore</h3><b>Warning - this sidebar contains spoilers'
+        " for the Kingmaker adventure path.</b> text</div>",
+        "html.parser",
+    )
+    with pytest.raises(AssertionError, match="not right after a sidebar heading"):
+        creatures._drop_spoiler_warnings(soup.find(id="main"))
+
+
 class TestSplitStatBlockLine:
     """Tests for split_stat_block_line with split_maintain_parens."""
 
@@ -650,8 +684,9 @@ class TestStubBodyPass:
         assert "trigger" not in linked and "trigger" not in listed
 
     def test_interaction_and_reactive_stubs_are_filled(self):
-        interaction, reactive = _stub("Shadow Escape", "interaction"), _stub(
-            "Shadow Escape", "reactive"
+        interaction, reactive = (
+            _stub("Shadow Escape", "interaction"),
+            _stub("Shadow Escape", "reactive"),
         )
         for sb in (
             {"interaction_abilities": [interaction]},
