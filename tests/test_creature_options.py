@@ -329,11 +329,14 @@ def test_a_colon_label_is_an_ability_only_when_the_table_names_it():
         "<b>Stuck in a Rut:</b> It repeats itself."
     )
     section = {"name": "Glitches", "text": text}
-    _take_option_source(section, {"Dulled Blades", "Stuck in a Rut"})
+    _take_option_source(section, {"Dulled Blades", "Stuck in a Rut"}, {"Gentleman's Guise"})
     assert [(a["name"], a["text"]) for a in section["abilities"]] == [
         ("Dulled Blades", "Its blade Strike deals less damage."),
         ("Stuck in a Rut", "It repeats itself."),
     ]
+    section = {"name": "Glitches", "text": text}
+    with pytest.raises(AssertionError, match="Gentleman's Guise"):
+        _take_option_source(section, {"Dulled Blades", "Stuck in a Rut"})
 
 
 def test_printed_names_cover_added_abilities_choices_and_puppets():
@@ -359,7 +362,6 @@ def test_a_printed_strike_gains_the_multiple_attack_penalty(traits, maps):
     assert section["text"] == text
 
 
-# Two options on one creature must combine (521-Architect)
 def _two(first, second):
     struct = _struct(
         [_sidebar("One", [_ability("A", text="x")]), _sidebar("Two", [_ability("A", text="y")])]
@@ -571,7 +573,6 @@ def test_two_options_adding_the_same_item_fail():
         )
 
 
-# Nested sections (1739's Greater Jacks shape)
 def _nested(child_abilities, parent_abilities=()):
     child = {"name": "Child", "type": "section", "text": "x", "abilities": list(child_abilities)}
     return _struct([_sidebar("Box", parent_abilities, sections=[child])])
@@ -846,7 +847,7 @@ def test_a_select_remembers_what_its_choices_add():
     both = co.select(
         "both", 1, 2, [co.choice("X", co.add("A", co.AUTO)), co.choice("Y", co.add("A", co.AUTO))]
     )
-    with pytest.raises(AssertionError, match="two choices add"):
+    with pytest.raises(AssertionError, match="two choices claim"):
         _build(struct, both)
 
 
@@ -877,3 +878,44 @@ def test_a_choice_named_for_a_printed_ability_uses_it():
     target = f"{co.OA}[?(@.attack.weapon=='jaws')].attack"
     struct = _struct([_sidebar("Box", [_ability("Dulled Jaws")])])
     _build(struct, co.select("pick", 1, 1, [co.choice("Dulled Jaws", co.replace(target, []))]))
+
+
+def test_a_select_keeps_its_choices_apart():
+    struct = _struct([_sidebar("Box", [_ability("A"), _ability("B"), _ability("C")])])
+    x, y, z = (co.choice(n, co.add(n, co.AUTO)) for n in "ABC")
+    _build(struct, co.add("C", co.AUTO), co.select("two", 1, 2, [x, y]))
+    with pytest.raises(AssertionError, match="two choices claim"):
+        _build(struct, co.select("two", 1, 2, [x, y, co.choice("A again", co.add("A", co.AUTO))]))
+    struct = _struct([_sidebar("Box", [_ability("Frightful Presence"), _ability("C")])])
+    fp = co.remove("Frightful Presence", co.AUTO)
+    with pytest.raises(AssertionError, match="already in"):
+        _build(
+            struct,
+            co.select("s", 1, 1, [co.choice("Drop", fp)]),
+            co.add("Frightful Presence", co.AUTO),
+        )
+    for later in (fp, co.reword("Frightful Presence", co.AUTO, "x", "y")):
+        with pytest.raises(AssertionError, match="twice|removed"):
+            _build(struct, co.select("s", 1, 1, [co.choice("Drop", fp), z]), later)
+
+
+def test_a_choice_must_change_something_and_its_name_alone_uses_nothing():
+    struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
+    with pytest.raises(AssertionError, match="changes nothing"):
+        _build(struct, co.select("s", 1, 1, [co.choice("A")]), co.add("B", co.AUTO))
+    with pytest.raises(AssertionError, match="no option uses"):
+        _build(struct, co.select("s", 1, 1, [co.choice("A", co.add("B", co.AUTO))]))
+
+
+def test_an_unused_ability_in_the_first_of_two_options_fails():
+    struct = _struct(
+        [_sidebar("One", [_ability("A"), _ability("X")]), _sidebar("Two", [_ability("B")])]
+    )
+    with pytest.raises(AssertionError, match="'X'"):
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.add("A", co.AUTO))]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.add("B", co.AUTO))]},
+            ],
+        )

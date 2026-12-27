@@ -385,16 +385,18 @@ def sidebar_abilities_pass(struct):
     sources = creature_options.option_sections(struct)
     walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
     printed = creature_options.printed_names(struct.get("aonid"))
+    prose = creature_options.PROSE_LABELS.get(struct.get("aonid"), set())
     for section in sources.values():
-        _take_option_source(section, printed)
+        _take_option_source(section, printed, prose)
 
 
-def _take_option_source(section, printed):
+def _take_option_source(section, printed, prose=frozenset()):
     """Parse a section the option table names: its Strikes, then its abilities.
 
     The table decides the page, so h3yf's guards for sidebars of unknown shape
-    don't apply. A colon label ("**Gentleman's Guise**:" on 5064) heads prose,
-    unless the table names it (`printed`): Bestiary 2 prints its glitches as
+    don't apply. A colon label ("**Gentleman's Guise**:" on 5064) heads prose
+    if `prose` lists it, an ability if the table names it (`printed`), and
+    fails the parse otherwise: Bestiary 2 prints its glitches as
     "**Dulled Blades:**", and AoN puts that colon after the bold.
     """
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
@@ -408,6 +410,9 @@ def _take_option_source(section, printed):
         if _is_label(block):
             block["name"] = block["name"].rstrip(":").strip()
             if block["name"] not in printed:
+                assert block["name"] in prose, (
+                    f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
+                )
                 continue
             if block.get("text", "").startswith(":"):
                 block["text"] = block["text"][1:].strip()

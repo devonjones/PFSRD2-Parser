@@ -337,6 +337,10 @@ def source_names(aonid):
     return {name for option in TABLE.get(aonid, []) for name in _sources(option)}
 
 
+# Colon labels a table source prints as prose, not as an option's ability.
+PROSE_LABELS = {5064: {"Gentleman's Guise"}}
+
+
 def printed_names(aonid):
     names = set()
 
@@ -472,6 +476,7 @@ class _Builder:
             _, name, target = spec
             assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
             assert (name, target) not in self.removed, f"remove_item {name!r} twice"
+            assert ("removed", name, target) not in self.added, f"remove_item {name!r} twice"
             self.removed.add((name, target))
             return {"operation": "remove_item", "target": target, "name": name}
         if kind == "replace":
@@ -491,6 +496,7 @@ class _Builder:
         if kind == "reword":
             _, name, target, old, new = spec
             assert (name, target) not in self.removed, f"reword {name!r}: removed"
+            assert ("removed", name, target) not in self.added, f"reword {name!r}: removed"
             self._claim_added(("reword", name, target))
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
@@ -518,19 +524,22 @@ class _Builder:
 
     def _select(self, id_, min_, max_, choices):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
-        options, adds = [], []
+        options, claims = [], []
         removed, added = self.removed, self.added
         for cid, name, effects in choices:
-            # A choice named for a printed ability carries it out (815's Dulled Blades is a replace).
-            if name in self.abilities:
+            assert effects, f"select {id_!r}: choice {name!r} changes nothing"
+            # A choice named for a printed ability may carry it out as a rewrite (815's Dulled Blades).
+            if name in self.abilities and any(e[0] == "replace" for e in effects):
                 self.used.add(("ability", name))
             self.removed, self.added = set(removed), set(added)
             options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
-            adds.append(self.added - added)
+            gone = {("removed",) + k for k in self.removed - removed}
+            claims.append((self.added - added) | gone)
+        # An unpicked choice's removal must not free a name, so only the claims carry on.
         self.removed = removed
-        both = [k for i, a in enumerate(adds) for k in a if any(k in b for b in adds[i + 1 :])]
-        assert max_ < 2 or not both, f"select {id_!r}: two choices add {both}"
-        self.added = added.union(*adds)
+        both = [k for i, a in enumerate(claims) for k in a if any(k in b for b in claims[i + 1 :])]
+        assert max_ < 2 or not both, f"select {id_!r}: two choices claim {both}"
+        self.added = added.union(*claims)
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
         return {
             "operation": "select",
