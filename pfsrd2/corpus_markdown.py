@@ -577,8 +577,13 @@ def _rewrite(line, forms, counts):
 # "cytillesh oil PC2 (2)", "tethered PC2 harpoon": on an Items line print
 # names an item's source book after a plain name too (PZO12015 Veredram,
 # printed 161; PZO12007 Leaping Thief's claw blade).
+# Bold inside an item isn't a stat block label: a shield's stats in its brackets
+# (PZOPFS0106 Skeletal Champion), or a map area ("key to strongbox in area
+# **A10**", PZO90156), which became an ability named A10.
 _ITEM_FORMS = [
     ("item-source-marker", rf"(?<=\w) (?:{'|'.join(PRINT_SOURCE_MARKERS)})\b", ""),
+    ("item-shield-stat", r"\*\*(Hardness|HP|BT)\*\*(?=[^()]*\))", r"\1"),
+    ("item-map-area", r"\*\*([A-Z]\d+)\*\*", r"\1"),
 ]
 
 
