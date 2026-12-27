@@ -2,6 +2,7 @@
 
 import pytest
 
+from pfsrd2.enrichment import change_extractor
 from pfsrd2.monster_family import _GAINS_TRADITION, _tradition_trait_pass
 
 
@@ -25,13 +26,14 @@ def test_two_abilities_gain_the_dragons_tradition():
     _tradition_trait_pass(struct)
     change = struct["monster_family"]["changes"][-1]
     assert (change["text"], change["change_category"]) == (_GAINS_TRADITION, "abilities")
-    assert {e["operation"] for e in change["effects"]} == {"add_item"}
-    assert [(e["conditional"], e["target"], e["item"]["name"]) for e in change["effects"]] == [
-        (
-            f"$.creature_type.traits[?(@.name=='{tradition}')] != null",
-            f"$.defense.reactive_abilities[?(@.name=='{ability}')].traits",
-            tradition,
-        )
+    assert change["effects"] == [
+        {
+            "conditional": f"$.creature_type.traits[?(@.name=='{tradition}')] != null",
+            "target": f"$.defense.reactive_abilities[?(@.name=='{ability}')].traits",
+            "operation": "add_item",
+            # The canonical trait object, not a name-only stub
+            "item": change_extractor._trait_item(tradition),
+        }
         for ability in ("Consume Soul", "Discorporate")
         for tradition in ("Arcane", "Divine", "Occult", "Primal")
     ]

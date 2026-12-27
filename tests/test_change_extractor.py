@@ -818,7 +818,7 @@ class TestBuildDamageEffects:
             ("Breath Weapon deals an additional 4d6 persistent void damage", True, MAIN_BREATHS),
             (
                 "breath abilities deal an additional 4d6 void damage",
-                None,
+                False,
                 MAIN_BREATHS + SECOND_BREATHS,
             ),
         ],
@@ -836,26 +836,30 @@ class TestBuildDamageEffects:
             _build_damage_effects(text, "Ravener")
         )
         melee, *breaths = _build_damage_effects(text, "Ravener")
-        assert "[?(@.attack.attack_type=='melee')].attack.damage" in melee["target"]
-        assert melee["item"] == {
+        item = {
             "type": "stat_block_section",
             "subtype": "attack_damage",
             "formula": "2d6",
             "damage_type": "void",
             "notes": "Ravener",
         }
-        assert {e["operation"] for e in (melee, *breaths)} == {"add_item"}
-        assert {e["item"]["notes"] for e in (melee, *breaths)} == {"Ravener"}
+        assert melee == {
+            "target": "$.offense.offensive_actions[?(@.attack.attack_type=='melee')].attack.damage",
+            "operation": "add_item",
+            "item": item,
+        }
+        breath_item = item | {"formula": "4d6"} | ({"persistent": True} if persistent else {})
         # Each effect has its own item, so changing one leaves the others alone
         assert len({id(e["item"]) for e in breaths}) == len(breaths)
         for name, effect in zip(names, breaths, strict=True):
             escaped = name.replace("'", "\\'")
-            assert effect["target"] == (
-                f"$.offense.offensive_actions[?(@.name=='{escaped}')].ability.damage"
-            )
-            assert effect["conditional"] == f"{effect['target']} != null"
-            assert (effect["item"]["formula"], effect["item"]["damage_type"]) == ("4d6", "void")
-            assert effect["item"].get("persistent") is persistent
+            target = f"$.offense.offensive_actions[?(@.name=='{escaped}')].ability.damage"
+            assert effect == {
+                "conditional": f"{target} != null",
+                "target": target,
+                "operation": "add_item",
+                "item": breath_item,
+            }
 
     def test_extra_damage_without_a_source_has_no_notes(self):
         (effect,) = _build_damage_effects(
@@ -880,6 +884,10 @@ class TestBuildDamageEffects:
             "The ravener's melee strikes deal an additional 2d6 void damage and 1d6 cold damage.",
             "The ravener's ranged and melee strikes deal an additional 2d6 void damage.",
             "The ravener's melee strikes deal an additional 1d6 persistent damage.",
+            "The young ravener's melee strikes deal an additional 2d6 void damage.",
+            "Its melee strikes deal an additional 2d6 void damage.",
+            "The ravener's melee strikes deal an additional 2d6 void damage, and sometimes damaging "
+            "breath abilities deal an additional 4d6 void damage.",
             "It deals 1d6 cold damage. The ravener's melee strikes deal an additional 2d6 void damage.",
             "The ravener's melee strikes deal an additional 2d6 void damage, and their claws deal 1d6 "
             "cold damage.",
@@ -910,6 +918,8 @@ class TestBuildDamageEffects:
         [
             "- They gain the undead trait and the Necril and Draconic languages.",
             "- They gain the Necril language and the undead trait.",
+            "- They gain the undead or evil trait and the Necril language.",
+            "- They gain the undead and evil and unholy traits and the Necril language.",
             "- Gain the undead trait and the Necril language.",
             "- It gains the undead trait and the Necril language.",
             "- They gain the ability to fly and the undead trait and the Necril language.",
@@ -936,8 +946,15 @@ class TestBuildDamageEffects:
     )
     def test_added_languages(self, text, names, conditional):
         effects = _build_effects(text, "languages", "Test")
-        assert [e["item"]["name"] for e in effects] == names
-        assert {e.get("conditional") for e in effects} == {conditional}
+        assert effects == [
+            {
+                "target": "$.statistics.languages.languages",
+                "operation": "add_item",
+                "item": {"type": "stat_block_section", "subtype": "language", "name": name},
+            }
+            | ({"conditional": conditional} if conditional else {})
+            for name in names
+        ]
 
     @pytest.mark.parametrize(
         "text",
