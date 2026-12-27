@@ -246,7 +246,7 @@ def test_a_picked_ability_carries_its_dc_in_the_option(bundled, place):
     assert grant["item"]["saving_throw"][0]["basic"] is True
 
 
-@pytest.mark.parametrize("operation", ["add_items", "add_item", "remove_item"])
+@pytest.mark.parametrize("operation", ["add_items", "remove_item"])
 def test_every_ability_a_picked_option_grants_gets_its_dc(operation):
     text = "A Will save with a hard DC for its level."
     first = {**_grant(_ability("Moan", text)), "operation": operation}
@@ -273,10 +273,12 @@ def test_the_sections_copy_gets_the_save_too():
     assert copies == [ability, other, ability]
 
 
-def test_a_subtype_gets_its_own_fill():
+@pytest.mark.parametrize("depth", [1, 2])
+def test_a_subtype_gets_its_own_fill(depth):
     text = "Attempt a Will save with a hard DC for its level."
     subtype = {"changes": [{"text": "x", "effects": [_grant(_ability("Bane", text))]}]}
-    changes = _run(_family(subtypes=[subtype]))
+    top = subtype if depth == 1 else {"subtypes": [subtype]}
+    changes = _run(_family(subtypes=[top]))
     assert len(changes) == 1
     assert subtype["changes"][-1]["effects"][0]["operation"] == "fill"
 
@@ -449,12 +451,30 @@ def test_a_dc_by_level_in_a_change_fails(depth):
 
 
 @pytest.mark.parametrize(
-    "text, fails", [("A Will save, hard DC for its level.", True), ("x", False)]
+    "text, universal, section, fails",
+    [
+        ("A Will save, hard DC for its level.", "", "", True),
+        ("A Will save.", "", FAMILY_RULE, True),
+        ("x", "A Will save.", FAMILY_RULE, True),
+        ("A Will save.", "", "", False),
+        ("x", "", FAMILY_RULE, False),
+    ],
 )
-def test_a_grant_that_names_no_ability_must_not_lose_a_dc(text, fails):
-    add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.abilities[0]"}
-    struct = _family(add)
-    struct["monster_family"]["abilities"] = [_ability("Bully", text)]
+@pytest.mark.parametrize("grant", ["source", "add_item", "picked add_item", "subtype add_item"])
+def test_a_grant_the_pass_gives_no_dc_must_not_need_one(grant, text, universal, section, fails):
+    bully = _ability("Bully", text, universal_monster_ability={"text": universal})
+    add = {"operation": "add_item", "target": AUTOMATIC, "item": bully}
+    if grant == "source":
+        add = {"operation": "add_items", "target": AUTOMATIC, "source": "$.abilities[0]"}
+    if grant == "picked add_item":
+        add = {"operation": "select", "target": AUTOMATIC, "selection": {"options": [add]}}
+    struct = _family(add, section=section)
+    if grant == "source":
+        struct["monster_family"]["abilities"] = [bully]
+    if grant == "subtype add_item":
+        change = struct["monster_family"]["changes"][0]
+        struct["monster_family"]["subtypes"] = [{"changes": [{**change, "effects": [add]}]}]
+        change["effects"] = []
     if not fails:
         assert len(_run(struct)) == 1
         return

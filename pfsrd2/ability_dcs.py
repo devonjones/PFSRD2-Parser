@@ -70,6 +70,11 @@ def ability_dcs_pass(struct, key):
     # A section named here would be a grant this pass does not see. A subtype
     # may name one: the engine never applies subtypes.
     walk(rules.get("changes", []), _grants_a_section, _refuse)
+    walk(
+        rules,
+        lambda o: isinstance(o, dict) and o.get("operation") == "add_item",
+        lambda add, _parent: _assert_no_dc(add["target"], add.get("item"), family_rule),
+    )
     for part in walk_sections([rules], "subtypes"):
         _fill_changes(part, family_rule, printed)
 
@@ -128,7 +133,7 @@ def _no_listed_dcs_rule(rules):
 def _fill_changes(rules, family_rule, printed):
     changes = rules.get("changes", [])
     last = {}
-    for add, pick, ability in list(_grants(rules)):
+    for add, pick, ability in list(_grants(rules, family_rule)):
         # The section's copy of the ability stays equal to the granted one
         copies = [a for a in printed if a == ability]
         sentence = _supply_save(ability, family_rule)
@@ -150,7 +155,7 @@ def _fill_changes(rules, family_rule, printed):
         changes.append(change)
 
 
-def _grants(rules):
+def _grants(rules, family_rule):
     """(add_items effect, what adds effects to its option if it is a pick, ability)"""
     changes = rules.get("changes", [])
     pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
@@ -158,19 +163,30 @@ def _grants(rules):
         for effect in change.get("effects", []):
             for add, sink in add_items_with_sinks(effect, change["effects"]):
                 pick = sink if effect["operation"] == "select" else None
-                for ability in _granted(add, pool, rules.get("abilities", [])):
+                for ability in _granted(add, pool, rules.get("abilities", []), family_rule):
                     yield add, pick, ability
 
 
-def _granted(add, pool, abilities):
+def _granted(add, pool, abilities, family_rule):
     if "item" in add:
         return [add["item"]]
     if "names" in add:
         return [pool[name] for name in add["names"]]
     if not _grants_a_section(add):
-        lost = [s for t in _texts([*pool.values(), *abilities]) for s in _by_level(t)]
-        assert not lost, f"{add['source']}: a DC by level this pass cannot place: {lost}"
+        _assert_no_dc(add["source"], [*pool.values(), *abilities], family_rule)
     return []
+
+
+def _assert_no_dc(where, granted, family_rule):
+    """Fail if a grant that gets no save here prints a DC by level, or a save the family's rule covers."""
+    lost = [s for t in _texts(granted) for s in _by_level(t)]
+    if family_rule:
+        walk(
+            granted,
+            lambda o: isinstance(o, str) and _SAVE_NAME.search(o),
+            lambda text, _parent: lost.append(text),
+        )
+    assert not lost, f"{where}: a DC this pass cannot place: {lost}"
 
 
 def _by_level(text, read=None):
