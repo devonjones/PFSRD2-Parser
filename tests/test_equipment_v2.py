@@ -468,11 +468,11 @@ def parse_page(tmp_path, monkeypatch):
     for name in stubbed + ("equipment_group_pass",):
         monkeypatch.setattr(equipment, name, lambda *args, **kwargs: None)
 
-    def parse(content, equipment_type="equipment"):
+    def parse(content, equipment_type="equipment", category="Adventuring Gear"):
         page = tmp_path / "Equipment.aspx.ID_1.html"
         page.write_text(
             '<html><body><div id="main"><h1><a href="Equipment.aspx?Category=1">'
-            f"<u>Adventuring Gear</u></a></h1><hr>{content}</div></body></html>"
+            f"<u>{category}</u></a></h1><hr>{content}</div></body></html>"
         )
         options = SimpleNamespace(equipment_type=equipment_type, skip_schema=True)
         return equipment._equipment_struct(str(page), options)
@@ -485,6 +485,16 @@ def _heading(tag, icon, name, level):
 
 
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Player Core pg. 1</i></a><br>'
+
+
+def test_a_staff_page_gets_its_spell_list(parse_page):
+    # The list is read from the HTML, so before the text becomes markdown
+    body = '<ul><li><b>1st</b> <i><a href="Spells.aspx?ID=110">fear</a></i></li></ul>'
+    page = _heading("h1", "", "Staff of Fear", "Item 4") + "<hr>A staff." + body
+    stat_block = parse_page(page, category="Staves")["stat_block"]
+    [entry] = stat_block["spell_slots"]["entries"]
+    assert (entry["rank"], entry["spells"][0]["aonid"]) == (1, 110)
+    assert "* **1st** *fear*" in stat_block["text"]
 
 
 @pytest.mark.parametrize("note", ["", _NOTE])

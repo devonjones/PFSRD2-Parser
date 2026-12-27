@@ -20,12 +20,14 @@ Charge economy is NOT stored per item: a staff gains charges equal to the
 preparer's highest spell rank, casting costs charges equal to the spell's
 rank, and cantrips cost nothing (GM Core 278). Those are universal constants,
 identical for every staff, so they are documented here rather than copied onto
-90 items.
+each item.
 """
 
 import re
 
 from bs4 import BeautifulSoup
+
+from universal.universal import test_key_is_value, walk
 
 STAVES_CATEGORY = "Staves"
 WANDS_CATEGORY = "Wands"
@@ -48,6 +50,9 @@ _CONDITIONAL_LISTS = {2698: "Xar-Azmak Resurrected"}
 
 # The start of a list item in a staff's list: "Cantrip light", "1st fear"
 _RANK = re.compile(r"(?:(cantrip)s?|(\d+)(?:st|nd|rd|th))\s+", re.I)
+
+# A rank, or a mistyped one: "1s fear", "3 rd haste"
+_RANK_LIKE = re.compile(r"cantrip|\d+\s*(?:s|st|nd|rd|th)\b", re.I)
 
 # The rank a scroll/wand variant is priced for, from its name:
 #   "Magic Wand (3rd-rank Spell)"   "3rd-rank Scroll"   "(2nd-Level Spell)"
@@ -95,49 +100,31 @@ def _split_spells(text):
     return [p for p in parts if p.strip()]
 
 
-def _spell_index(links):
-    """Map lowercased spell name -> aonid, from a links list."""
-    index = {}
-    for link in links or []:
-        if link.get("game-obj") == "Spells" and link.get("name"):
-            index.setdefault(link["name"].lower(), link.get("aonid"))
-    return index
-
-
-def _fold(name):
-    """AoN writes one spell with either apostrophe: "warrior\u2019s regret"."""
-    return name.lower().replace("\u2019", "'")
-
-
-def _values(obj):
-    """Every dict and string at or below obj."""
-    if isinstance(obj, dict):
-        yield obj
-    children = obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()
-    for child in children:
-        yield from _values(child)
-    if isinstance(obj, str):
-        yield obj
+def normalize_name(name):
+    """Fold case and the apostrophe: AoN writes both "warrior\u2019s regret" and "warrior's"."""
+    return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
 
 
 def _page_links(stat_block):
-    """Map folded link text -> {(game-obj, aonid)}, over the whole item.
-
-    A link to another site has neither, and gives (None, None).
+    """Map folded link text -> {(game-obj, aonid)}, over the whole stat block.
 
     AoN links a spell where a page first names it, so a later grade's spell
-    has its link in an earlier grade.
+    has its link in an earlier grade. A link to another site has neither
+    value, and gives (None, None).
     """
     index = {}
-    for obj in _values(stat_block):
-        if isinstance(obj, dict) and obj.get("type") == "link":
-            index.setdefault(_fold(obj["name"]), set()).add((obj.get("game-obj"), obj.get("aonid")))
+
+    def add(link, _parent):
+        target = (link.get("game-obj"), link.get("aonid"))
+        index.setdefault(normalize_name(link["name"]), set()).add(target)
+
+    walk(stat_block, test_key_is_value("type", "link"), add)
     return index
 
 
 def _spell_aonid(name, links):
     """The spell a listed name links to, or None if the page never links it."""
-    targets = links.get(_fold(name), set())
+    targets = links.get(normalize_name(name), set())
     spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
     assert len(spells) <= 1, f"{name!r} links to more than one spell: {sorted(spells)}"
     assert spells or not targets, f"{name!r} in a spell list links to {targets}"
@@ -161,7 +148,7 @@ def _parse_spell(raw, links):
 
 
 def parse_spell_entries(html, links):
-    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, aonid?}]}].
+    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
 
     Returns [] when html has no such list.
     """
@@ -169,18 +156,20 @@ def parse_spell_entries(html, links):
         re.sub(r"\s+", " ", li.get_text()).strip()
         for li in BeautifulSoup(html, "html.parser").find_all("li")
     ]
-    if not any(_RANK.match(item) for item in items):
+    if not any(_RANK_LIKE.match(item) for item in items):
         return []
     entries = []
     for item in items:
         label = _RANK.match(item)
         assert label, f"Not a rank in a spell list: {item!r}"
+        spells = [_parse_spell(raw, links) for raw in _split_spells(item[label.end() :])]
+        assert spells, f"No spells at a rank: {item!r}"
         entries.append(
             {
                 "type": "stat_block_section",
                 "subtype": "spell_slot_entry",
                 "rank": "cantrip" if label[1] else int(label[2]),
-                "spells": [_parse_spell(raw, links) for raw in _split_spells(item[label.end() :])],
+                "spells": spells,
             }
         )
     ranks = [entry["rank"] for entry in entries]
@@ -200,10 +189,15 @@ def _abilities(stat_block):
 
 def staff_list_pass(struct):
     """Give a staff its spell_slots, from the HTML: run this before markdown_pass."""
-    stat_block = struct.get("stat_block") or {}
+    stat_block = struct["stat_block"]
     aonid = struct.get("aonid")
     links = _page_links(stat_block)
-    lists = [v for v in _values(stat_block) if isinstance(v, str) and "<li" in v]
+    lists = []
+    walk(
+        stat_block,
+        lambda value: isinstance(value, str) and "<li" in value,
+        lambda html, _parent: lists.append(html),
+    )
     lists = [html for html in lists if parse_spell_entries(html, links)]
     if stat_block.get("item_category") != STAVES_CATEGORY and aonid not in _CAST_LIKE_STAVES:
         assert not lists, f"{struct['name']} is not a staff, but has a spell list"
@@ -268,7 +262,7 @@ def _template_pass(struct, stat_block, holder):
         # The wand always holds this spell; only the rank varies.
         name = _clean(fixed.group(1))
         spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
-        aonid = _spell_index(stat_block.get("links")).get(name.lower())
+        aonid = _spell_aonid(name, _page_links(stat_block))
         if aonid is not None:
             spell["aonid"] = aonid
         slots["spell"] = spell

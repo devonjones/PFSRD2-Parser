@@ -31,7 +31,7 @@ def _staff(name, text=None, variants=None, abilities=None, links=None):
     return {"name": name, "stat_block": stat_block}
 
 
-def _template(name, category, variants, craft=None, links=None, subcategory=None):
+def _template(name, category, variants, craft=None, subcategory=None):
     stat_block = {
         "type": "stat_block",
         "subtype": "equipment",
@@ -42,13 +42,11 @@ def _template(name, category, variants, craft=None, links=None, subcategory=None
         stat_block["item_subcategory"] = subcategory
     if craft:
         stat_block["craft_requirements"] = craft
-    if links:
-        stat_block["links"] = links
     return {"name": name, "stat_block": stat_block}
 
 
-def _link(name, aonid, game_obj="Spells"):
-    return {"type": "link", "game-obj": game_obj, "name": name, "alt": name, "aonid": aonid}
+def _link(name, aonid):
+    return {"type": "link", "game-obj": "Spells", "name": name, "alt": name, "aonid": aonid}
 
 
 def _ul(*items):
@@ -128,6 +126,25 @@ class TestParseSpellEntries:
         assert _entries(_ul("Bludgeoning", "Piercing")) == []
         assert _entries("") == []
 
+    @pytest.mark.parametrize("label", ["1s", "3 rd", "<b>2 nd</b>", "Cantripss"])
+    def test_a_mistyped_rank_fails(self, label):
+        for html in (_ul(f"{label} fear"), _ul(f"{label} fear", "4th bane")):
+            with pytest.raises(AssertionError, match="Not a rank"):
+                _entries(html)
+
+    def test_a_rank_with_no_spells_fails(self):
+        with pytest.raises(AssertionError, match="No spells at a rank"):
+            _entries(_ul("1st ,"))
+
+    def test_a_qualifier_with_no_name_fails(self):
+        with pytest.raises(AssertionError, match="No spell name"):
+            _entries(_ul("1st fear, (6th)"))
+
+    def test_a_link_to_a_spell_wins_over_another_kind(self):
+        links = {"light": {("Traits", 9), ("Spells", 171)}}
+        [entry] = parse_spell_entries(_ul("Cantrip light"), links)
+        assert entry["spells"][0]["aonid"] == 171
+
     def test_a_rank_twice_fails(self):
         with pytest.raises(AssertionError, match="A rank twice"):
             _entries(_ul("1st fear", "1st bane"))
@@ -168,7 +185,7 @@ class TestStaffListPass:
     def test_list_in_an_activation_ability(self):
         struct = _staff(
             "Staff of Illumination",
-            abilities=[_activation("Interact; light the gem."), _activation(LIGHT, LINKS)],
+            abilities=[_activation(LIGHT, LINKS), _activation("Interact; light the gem.")],
         )
         staff_list_pass(struct)
         slots = struct["stat_block"]["spell_slots"]
@@ -209,6 +226,13 @@ class TestStaffListPass:
         staff_list_pass(struct)
         [entry] = struct["stat_block"]["variants"][1]["spell_slots"]["entries"]
         assert entry["spells"][0]["aonid"] == 1612
+
+    def test_the_text_of_a_link_is_folded(self):
+        text = _ul("4th warrior's regret")
+        struct = _staff("Accursed", text=text, links=[_link("Warrior\u2019s Regret", 1030)])
+        staff_list_pass(struct)
+        [entry] = struct["stat_block"]["spell_slots"]["entries"]
+        assert entry["spells"][0]["aonid"] == 1030
 
     def test_list_in_item_text(self):
         struct = _staff("Musket Staff", text="A firearm and staff." + _ul("1st gust of wind"))
@@ -285,9 +309,13 @@ class TestHornOfRust:
         assert [e["rank"] for e in struct["stat_block"]["spell_slots"]["entries"]] == ["cantrip", 2]
         assert struct["stat_block"]["text"] == text
 
-    def test_a_page_that_no_longer_has_the_condition_fails(self):
-        with pytest.raises(AssertionError, match="is not there once"):
-            staff_list_pass(self._horn("A horn."))
+    def test_a_page_without_the_condition_just_once_fails(self):
+        once = "<b>Xar-Azmak Resurrected</b> You can cast more."
+        for struct in (self._horn("A horn."), self._horn(once)):
+            if once in struct["stat_block"]["text"]:
+                struct["stat_block"]["statistics"]["abilities"].append(_activation(once))
+            with pytest.raises(AssertionError, match="is not there once"):
+                staff_list_pass(struct)
 
 
 class TestTemplatePass:
@@ -325,8 +353,10 @@ class TestTemplatePass:
             "Wands",
             ["Wand of Shardstorm (1st-rank Spell)"],
             craft="Supply a casting of *force barrage* of the appropriate rank.",
-            links=[{"game-obj": "Spells", "name": "force barrage", "aonid": 999}],
         )
+        # AoN links the spell in the activation, not in the craft requirements
+        ability = _activation("You cast <i>force barrage</i>.", [_link("force barrage", 999)])
+        struct["stat_block"]["statistics"] = {"abilities": [ability]}
         spell_slot_pass(struct)
         spell = struct["stat_block"]["spell_slots"]["spell"]
         assert spell["name"] == "force barrage"

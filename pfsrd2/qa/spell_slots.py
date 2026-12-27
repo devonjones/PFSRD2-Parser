@@ -12,16 +12,7 @@ wand slot admits a spell type the rules forbid.
 """
 
 from pfsrd2.qa import load_equipment, load_json_dir
-from pfsrd2.spell_slot import SCROLL_MAX_RANK, WAND_MAX_RANK
-
-
-def normalize(name):
-    """Fold the typographic apostrophe AoN uses in spell names.
-
-    Item pages write "mariner's curse" with U+2019 while the spell corpus uses
-    the ASCII form, so a literal comparison misses every possessive spell."""
-    return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
-
+from pfsrd2.spell_slot import SCROLL_MAX_RANK, WAND_MAX_RANK, normalize_name
 
 MAX_RANK = {"scroll": SCROLL_MAX_RANK, "wand": WAND_MAX_RANK, "staff": 10}
 
@@ -45,7 +36,7 @@ def load_spell_index():
     """name -> aonid and aonid -> name, over every parsed spell."""
     by_name, by_aonid = {}, {}
     for spell in load_json_dir("spells"):
-        name = normalize(spell.get("name"))
+        name = normalize_name(spell.get("name"))
         if name:
             by_name.setdefault(name, spell.get("aonid"))
         if spell.get("aonid") is not None:
@@ -74,7 +65,7 @@ def check_spells_resolve(holders, by_name, by_aonid):
             for spell in spells:
                 checked += 1
                 where = f"{doc['name']}{f' / {variant}' if variant else ''}"
-                name = normalize(spell["name"])
+                name = normalize_name(spell["name"])
                 if name not in by_name:
                     if name not in KNOWN_DANGLING:
                         problems.append(f"{where}: no parsed spell named {spell['name']!r}")
