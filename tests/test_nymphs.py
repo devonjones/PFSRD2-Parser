@@ -1,9 +1,37 @@
 """A nymph queen loses her ward's ability and gains a druid's spells (PFSRD2-Parser-i48u.10)."""
 
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
-from pfsrd2.monster_family import _DRUID_SPELLS, _LOSES_WARD, _nymph_queen_pass
+from pfsrd2 import ability_enrichment, nymphs
+from pfsrd2.creatures import parse_creature
+from pfsrd2.enrichment import llm_cache
+from pfsrd2.monster_family import (
+    _DRUID_SPELLS,
+    _LOSES_WARD,
+    _nymph_queen_pass,
+    parse_monster_family,
+)
 from pfsrd2.nymphs import check_ward_abilities
+from pfsrd2.sql import get_db_path
+from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
+
+_SITE = next(
+    (
+        p / "pfsrd2-web" / "2e.aonprd.com"
+        for p in Path(__file__).resolve().parents
+        if (p / "pfsrd2-web").is_dir()
+    ),
+    Path("/nonexistent"),
+)
+needs_site = pytest.mark.skipif(
+    not _SITE.exists() or not os.path.exists(get_db_path("pfsrd2.db")),
+    reason="needs pfsrd2-web beside the parser and the pfsrd2.db trait DB",
+)
 
 
 def _struct(name="Nymph", ward=_LOSES_WARD, spells=_DRUID_SPELLS):
@@ -17,7 +45,9 @@ def _struct(name="Nymph", ward=_LOSES_WARD, spells=_DRUID_SPELLS):
 def test_queen_loses_each_ward_ability_by_its_own_name():
     struct = _struct()
     _nymph_queen_pass(struct)
-    effects = struct["monster_family"]["changes"][0]["effects"]
+    change = struct["monster_family"]["changes"][0]
+    effects = change["effects"]
+    assert change["change_category"] == "abilities"
     assert {e["operation"] for e in effects} == {"remove_item"}
     assert [(e["name"], e["target"]) for e in effects] == [
         ("Tree Dependent", "$.defense.automatic_abilities"),
@@ -36,8 +66,10 @@ def test_queen_gains_the_printed_druid_spells_as_an_ability():
     change = struct["monster_family"]["changes"][-1]
     (effect,) = change["effects"]
     assert change["text"] == _DRUID_SPELLS
+    assert change["change_category"] == "abilities"
     assert effect["target"] == "$.offense.offensive_actions"
     assert effect["item"]["name"] == "Primal Prepared Spells"
+    assert effect["item"]["ability_category"] == "offensive"
     assert effect["item"]["text"] == "She gains primal prepared spells as a druid of her level."
 
 
@@ -54,6 +86,13 @@ def test_other_wording_or_another_family_fails(struct):
         _nymph_queen_pass(struct)
 
 
+def test_a_ward_sentence_with_effects_already_fails():
+    struct = _struct()
+    struct["monster_family"]["changes"][0]["effects"] = [{}]
+    with pytest.raises(AssertionError, match="already has effects"):
+        _nymph_queen_pass(struct)
+
+
 def test_another_family_is_left_alone():
     struct = _struct(name="Ghoul", ward="eat", spells="")
     before = repr(struct)
@@ -62,13 +101,16 @@ def test_another_family_is_left_alone():
 
 
 def _creature(name, category="automatic", types=("Fey", "Nymph")):
-    lists = {"automatic": [], "interaction": []}
+    lists = {"automatic": [], "reactive": [], "interaction": [], "offensive": []}
     lists[category] = [{"name": name}, {"name": "Tied to the Land"}, {}]
     return {
         "name": "Test",
         "creature_type": {"creature_types": list(types)},
-        "defense": {"automatic_abilities": lists["automatic"]},
-        "offense": {},
+        "defense": {
+            "automatic_abilities": lists["automatic"],
+            "reactive_abilities": lists["reactive"],
+        },
+        "offense": {"offensive_actions": lists["offensive"]},
         "interaction_abilities": lists["interaction"],
     }
 
@@ -92,8 +134,42 @@ def test_known_wards_and_other_creatures_pass(creature):
         _creature("Glacier Dependency"),
         _creature("Glacier Dependence"),
         _creature("Tree Dependent", "interaction"),
+        _creature("Glacier Dependent", "reactive"),
+        _creature("Glacier Dependent", "offensive"),
     ],
 )
 def test_a_nymph_with_an_unlisted_ward_fails(creature):
     with pytest.raises(AssertionError, match="WARD_ABILITIES"):
         check_ward_abilities(creature)
+
+
+@pytest.fixture
+def options(tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    monkeypatch.setenv(llm_cache.DB_PATH_ENV_VAR, str(tmp_path / "llm_cache.db"))
+    monkeypatch.setattr(ability_enrichment, "_inline_enrich", False)  # never call a model
+    get_enrichment_db_connection().close()
+    return SimpleNamespace(
+        stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path), subtype="creature"
+    )
+
+
+@needs_site
+@pytest.mark.parametrize("page", [77, 449])
+def test_the_family_page_gets_both_changes(page, options, tmp_path):
+    path = _SITE / "MonsterFamilies" / f"MonsterFamilies.aspx.ID_{page}.html"
+    parse_monster_family(str(path), options)
+    (written,) = (tmp_path / "monster_families").rglob("nymph.json")
+    family = json.loads(written.read_text())["monster_family"]
+    effects = [e for c in family["changes"] for e in c.get("effects", [])]
+    removed = [e["name"] for e in effects if e["operation"] == "remove_item"]
+    added = [e["item"]["name"] for e in effects if e["operation"] == "add_items"]
+    assert set(nymphs.WARD_ABILITIES) <= set(removed)
+    assert "Primal Prepared Spells" in added
+
+
+@needs_site
+def test_a_creature_page_is_checked(options, monkeypatch):
+    monkeypatch.delitem(nymphs.WARD_ABILITIES, "Tree Dependent")
+    with pytest.raises(AssertionError, match="add 'Tree Dependent'"):
+        parse_creature(str(_SITE / "Monsters" / "Monsters.aspx.ID_3112.html"), options)
