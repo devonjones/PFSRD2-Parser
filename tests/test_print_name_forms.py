@@ -98,6 +98,9 @@ def test_bold_inside_an_item_is_no_label():
         "**Items** club (**AC** 15)",
         "**Items** club **A10** The Hall",
         "**Items** key to area **A10b**",
+        "**Items** key to area **A**",
+        "**Items** key to area **AC15**",
+        "**Items** hat **A10**",
         "**Items** club, **Greased Palms** Money talks.",
     ],
 )
