@@ -286,7 +286,7 @@ variant.spell_rank            the rank a scroll/wand variant is priced for
 | `rune.grants_property_slots` | not a potency rune; grants no capacity |
 | `material_grade.max_rune_level` | high grade — unbounded, not unknown |
 | `material.grades` | not `precious`; never graded, imposes no rune cap |
-| `spell_slots.entries` on a staff | only Whispering Staff, which delegates to *major staff of the unblinking eye* |
+| `spell_slots.entries` on a staff | a graded staff keeps its entries on each variant. Whispering Staff has none: it delegates to *major staff of the unblinking eye* |
 | `damage.dice_count` | flat damage (`"1"`), no dice to scale |
 
 ---

@@ -138,6 +138,8 @@ def _parse_spell(raw, links):
         note = _clean(qualifier.group(1))
         name = _clean(name[: qualifier.start()])
     assert name, f"No spell name in {raw!r}"
+    # An unclosed <li> runs the next rank into this one: "fear 2nd haste"
+    assert not re.search(r"\d|cantrip", name, re.I), f"A rank in a spell name: {name!r}"
     spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
     if note:
         spell["note"] = note

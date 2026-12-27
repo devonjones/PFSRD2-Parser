@@ -137,6 +137,11 @@ class TestParseSpellEntries:
         with pytest.raises(AssertionError, match="No spells at a rank"):
             _entries(_ul("1st ,"))
 
+    @pytest.mark.parametrize("second", ["2nd haste", "Cantrip light", "2 haste"])
+    def test_two_ranks_in_one_item_fail(self, second):
+        with pytest.raises(AssertionError, match="A rank in a spell name"):
+            _entries(_ul(f"1st fear {second}"))
+
     def test_a_qualifier_with_no_name_fails(self):
         with pytest.raises(AssertionError, match="No spell name"):
             _entries(_ul("1st fear, (6th)"))
@@ -274,12 +279,12 @@ class TestStaffListPass:
         with pytest.raises(AssertionError, match="not read"):
             staff_list_pass(struct)
 
-    def test_a_list_on_an_item_that_is_no_staff_fails(self):
-        for items in (["1st fear"], ["Rope", "1s fear"]):
-            struct = _staff("Rope", text=_ul(*items))
-            struct["stat_block"]["item_category"] = "Adventuring Gear"
-            with pytest.raises(AssertionError, match="not a staff"):
-                staff_list_pass(struct)
+    @pytest.mark.parametrize("item", ["1st fear", "1s fear", "3 rd haste", "Cantrip light"])
+    def test_a_list_on_an_item_that_is_no_staff_fails(self, item):
+        struct = _staff("Rope", text=_ul("Rope", item))
+        struct["stat_block"]["item_category"] = "Adventuring Gear"
+        with pytest.raises(AssertionError, match="not a staff"):
+            staff_list_pass(struct)
 
     def test_an_item_with_no_list_is_untouched(self):
         struct = {"name": "Rope", "stat_block": {"item_category": "Adventuring Gear"}}
