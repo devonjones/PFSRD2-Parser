@@ -1802,7 +1802,7 @@
       "field": "statistics.skills[].name",
       "printed": "Intimidate",
       "aon": "Intimidation",
-      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint; Sangoi is not on AoN to compare.",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint. AoN now has Sangoi (Monsters 5051), which prints Intimidation; reconcile publishes 'Intimidation' (rulings pzo12015-sangoi-intimidation, -intimidate-row; PM 2026-12-27).",
       "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling, pfsrd2-dlyf): no book-wide alias, so the misprint is not accepted elsewhere."
     },
     {
@@ -2745,6 +2745,86 @@
       "aon": "Jack-o'-Lantern",
       "evidence": "PZO12015 p124 titles the block 'JACK-O’-LANTERN', which titlecases to 'Jack-O’-Lantern'; AoN (Monsters 5031, Feybound pg. 124) names the creature 'Jack-o'-Lantern'. Only the o's case differs once the straight-apostrophe rule applies, so the two are one creature (PM, 2026-12-27).",
       "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity. Which file name to publish is Devon's decision (PM asks when the book is ready)."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-spit-summons-citation",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "offense.offensive_actions[].ability.effect",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "stat_block.offense.offensive_actions[Spit Summons].ability.effect",
+      "aon": "The jack-o’-lantern sips from their flask and spits on the ground. The liquor ignites and animates as it leaves their mouth, summoning a living wildfire that also has the fey trait.",
+      "corpus": "The jack-o’-lantern sips from their flask and spits on the ground. The liquor ignites and animates as it leaves their mouth, summoning a living wildfire (*Monster Core* 144) that also has the fey trait.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core* 144)'; the text is otherwise the same (PM E.e, 2026-12-27).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "name",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "name",
+      "aon": "Jack-o'-Lantern",
+      "corpus": "Jack-O’-Lantern",
+      "chosen": "aon",
+      "class": "converter_bug",
+      "evidence": "PZO12015 p124's entry heading and running text say 'Jack-o’-Lantern'; 'Jack-O’-Lantern' comes from title-casing the all-caps stat block title (PFSRD2-Parser-ngq8). AoN (Monsters 5031) has 'Jack-o'-Lantern' (PM, 2026-12-27).",
+      "encoding": "AoN's name stands until the converter follows the heading's casing."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-stat-block-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "stat_block.name",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "stat_block.name",
+      "aon": "Jack-o'-Lantern",
+      "corpus": "Jack-O’-Lantern",
+      "chosen": "aon",
+      "class": "converter_bug",
+      "evidence": "PZO12015 p124's entry heading and running text say 'Jack-o’-Lantern'; 'Jack-O’-Lantern' comes from title-casing the all-caps stat block title (PFSRD2-Parser-ngq8). AoN (Monsters 5031) has 'Jack-o'-Lantern' (PM, 2026-12-27).",
+      "encoding": "AoN's name stands until the converter follows the heading's casing."
+    },
+    {
+      "id": "pzo12015-sangoi-intimidation",
+      "book": "PZO12015",
+      "creature": "Sangoi",
+      "field": "statistics.skills[]",
+      "game-id": "0534518a63310217a203203cdabb02cd",
+      "path": "stat_block.statistics.skills[Intimidation]",
+      "aon": {
+        "name": "Intimidation",
+        "subtype": "skill",
+        "type": "stat_block_section",
+        "value": 13
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'; Intimidate is the action, the skill is Intimidation, as AoN has it. A book misprint (pzo12015-sangoi-intimidate; PM 2026-12-27: single rulings, no skill keying through the ledger).",
+      "encoding": "AoN's 'Intimidation' stands; print's 'Intimidate' is dropped. The two rows are one skill."
+    },
+    {
+      "id": "pzo12015-sangoi-intimidate-row",
+      "book": "PZO12015",
+      "creature": "Sangoi",
+      "field": "statistics.skills[]",
+      "game-id": "0534518a63310217a203203cdabb02cd",
+      "path": "stat_block.statistics.skills[Intimidate]",
+      "aon": null,
+      "corpus": {
+        "name": "Intimidate",
+        "subtype": "skill",
+        "type": "stat_block_section",
+        "value": 13
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'; Intimidate is the action, the skill is Intimidation, as AoN has it. A book misprint (pzo12015-sangoi-intimidate; PM 2026-12-27: single rulings, no skill keying through the ledger).",
+      "encoding": "AoN's 'Intimidation' stands; print's 'Intimidate' is dropped. The two rows are one skill."
     }
   ]
 }
