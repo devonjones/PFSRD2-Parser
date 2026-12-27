@@ -118,6 +118,19 @@ def test_a_hazard_renders_as_aon_prints_one():
     assert '<b>Routine</b> (1 action; <a href="Traits.aspx?ID=1">auditory</a>)' in html
 
 
+@_needs_data
+def test_a_hazard_reads_the_same_wherever_its_rules_are_printed(tmp_path, monkeypatch):
+    # _section_rules moves a hazard's rules too; the hazard parser skips every rule
+    two_lines = _GRINDER.replace("**Hardness** 10; **HP** 40", "**Hardness** 10\n**HP** 40")
+    records = []
+    for n, md in enumerate((two_lines, two_lines.replace("\n**HP**", "\n---\n**HP**"))):
+        assert md.count("---") == 2 + n
+        page = "<!-- page pdf=11 printed=10 -->\n"
+        out = _convert(tmp_path / str(n), monkeypatch, page + md)[2]
+        records.append([p.read_text() for p in out.rglob("*.json")])
+    assert records[0] == records[1] and len(records[0]) == 1
+
+
 def test_a_routine_with_only_an_action_count_has_no_traits():
     block = "TICKER HAZARD 1\n**Routine** (2 actions) It ticks."
     html = statblock_html(block, "Bestiary", 4, 10, "legacy", _trait)
