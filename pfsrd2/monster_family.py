@@ -11,6 +11,7 @@ from pfsrd2 import ability_enrichment
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.affliction import affliction_struct
+from pfsrd2.ancestry import ATTRIBUTES
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
     collect_ability_nodes,
@@ -33,6 +34,7 @@ from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.spell_slot import page_links, spell_aonid
 from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
@@ -812,23 +814,19 @@ def _pick_change(bounds, sentence, abilities):
         }
         for ability in abilities
     ]
-    return {
-        "type": "stat_block_section",
-        "subtype": "change",
-        "text": sentence,
-        "change_category": "abilities",
-        "effects": [_select(CATEGORY_TARGETS["automatic"], options, sentence, bounds)],
-    }
+    return _select_change(sentence, options, sentence, CATEGORY_TARGETS["automatic"], bounds=bounds)
 
 
 _SPELLCASTER = re.compile(
     r"To make a dragon spellcaster, remove the dragon's (.+?) and (.+?) abilities, "
-    r"and give them the spells outlined in their sidebar\."
+    r"and give them the spells outlined in their sidebar\. You can swap out any number of these "
+    r"with other spells, provided you keep the same number of spells for each rank\."
 )
 _SPELLCASTER_ATTRIBUTES = re.compile(
     r"You might also want to increase the dragon's (\w+), (\w+), or (\w+) modifier "
     r"by (\d) or (\d) to reflect their mastery of magic\."
 )
+_AGES = ("Young {} Dragon", "Adult {} Dragon", "Ancient {} Dragon", "{} Archdragon")
 _SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
 
 
@@ -855,7 +853,7 @@ def _dragon_options_pass(struct):
             [{"name": ability["name"], "effects": [_remove_action(replaced), added]}],
         )
     rules = plain_text(sections["Draconic Spellcasters"]["text"])
-    _add_spellcasters(rules, struct["sections"], swaps)
+    _add_spellcasters(rules, struct, swaps)
     shape = sections["Shape-Changing Dragons"]
     assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
     mf.setdefault("changes", []).extend(
@@ -874,17 +872,24 @@ def _remove_action(name):
     return {"target": CATEGORY_TARGETS["offensive"], "operation": "remove_item", "name": name}
 
 
-def _select_change(text, options, description, category="abilities", target=None):
+def _select_change(
+    text,
+    options,
+    description,
+    target=CATEGORY_TARGETS["offensive"],
+    category="abilities",
+    bounds=(0, 1),
+):
     return {
         "type": "stat_block_section",
         "subtype": "change",
         "text": text,
         "change_category": category,
-        "effects": [_select(target or CATEGORY_TARGETS["offensive"], options, description)],
+        "effects": [_select(target, options, description, bounds)],
     }
 
 
-def _add_spellcasters(rules, sections, swaps):
+def _add_spellcasters(rules, struct, swaps):
     """A spellcaster of each age gives up two abilities; add it to the swap for one."""
     match = _SPELLCASTER.search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
@@ -893,7 +898,13 @@ def _add_spellcasters(rules, sections, swaps):
     assert len(shared) == 1, f"{shared} have swaps, of a spellcaster's {given_up}"
     texts, options = swaps[shared[0]]
     texts.append(match[0])
-    for age, block in _full_spell_lists(sections):
+    full = _full_spell_lists(struct["sections"])
+    kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
+    ages = [age.format(kind) for age in _AGES]
+    assert list(full) == ages, f"spell lists for {list(full)}, not {ages}"
+    links = page_links(struct)
+    for age, block in full.items():
+        _link_spells(block, links)
         effects = [_remove_action(name) for name in given_up]
         # As a creature holds it: the engine makes a bare spell block an ability
         action = build_object(
@@ -907,7 +918,7 @@ def _add_spellcasters(rules, sections, swaps):
 
 
 def _full_spell_lists(sections):
-    """(age, spell block), where "As young omen dragon, plus" is that age's list too."""
+    """Age -> spell block, where "As young omen dragon, plus" is that age's list too."""
     full = {}
     for section in _walk_sections(sections):
         if "spells" not in section:
@@ -921,7 +932,17 @@ def _full_spell_lists(sections):
             assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
             block["spell_list"] = _merge_spells(full[younger[0]]["spell_list"], block["spell_list"])
         full[section["name"]] = block
-    return list(full.items())
+    return full
+
+
+def _link_spells(block, links):
+    """Link each spell as the page does where it first names it."""
+    for rank in block["spell_list"]:
+        for spell in rank["spells"]:
+            aonid = None if spell["links"] else spell_aonid(spell["name"], links)
+            if aonid is not None:
+                link = {"type": "link", "name": spell["name"], "alt": spell["name"]}
+                spell["links"] = [{**link, "game-obj": "Spells", "aonid": aonid}]
 
 
 def _merge_spells(younger, own):
@@ -929,10 +950,10 @@ def _merge_spells(younger, own):
     (cantrips,) = [rank for rank in own if rank.get("cantrips")]
     ranks = {}
     for rank in copy.deepcopy([r for r in younger + own if not r.get("cantrips")]):
-        if rank["level"] in ranks:
-            ranks[rank["level"]]["spells"] += rank["spells"]
-        else:
-            ranks[rank["level"]] = rank
+        have = ranks.setdefault(rank["level"], rank)
+        if have is not rank:
+            assert {**have, "spells": 0} == {**rank, "spells": 0}, f"can't merge {have} and {rank}"
+            have["spells"] += rank["spells"]
     for level, rank in ranks.items():
         names = [spell["name"] for spell in rank["spells"]]
         assert len(set(names)) == len(names), f"rank {level} lists a spell twice: {names}"
@@ -943,6 +964,7 @@ def _spellcaster_attributes_change(rules):
     match = _SPELLCASTER_ATTRIBUTES.search(rules)
     assert match, f"new spellcaster attribute wording: {rules!r}"
     *attributes, low, high = match.groups()
+    assert set(attributes) <= ATTRIBUTES, f"not attributes: {attributes}"
     options = [
         {
             "name": f"{attribute} +{value}",
@@ -957,7 +979,7 @@ def _spellcaster_attributes_change(rules):
         for attribute in attributes
         for value in (low, high)
     ]
-    return _select_change(match[0], options, "For a spellcaster", "attributes", "$.statistics")
+    return _select_change(match[0], options, "For a spellcaster", "$.statistics", "attributes")
 
 
 def _select(target, options, description, bounds=(0, 1)):
@@ -1209,7 +1231,7 @@ def _take_swaps(bs):
 
 
 def _swap_paragraphs(bs):
-    """[lead-in, nodes of the ability after it] for each ability in bs."""
+    """[lead-in, nodes of what follows it] for each lead-in in bs."""
     swaps, prose, line = [], "", []
     for node in [*bs.contents, None]:
         ends = node is None or has_name(node, "br") or has_name(node, "ul")
@@ -1217,11 +1239,12 @@ def _swap_paragraphs(bs):
             line.append(node)
             continue
         html = "".join(str(n) for n in line)
-        if any(has_name(n, "b") for n in line):
-            if prose:
-                swaps.append([prose, []])
-            assert swaps, f"an ability with no lead-in: {html!r}"
+        is_ability = any(has_name(n, "b") for n in line)
+        if is_ability and prose:
+            swaps.append([prose, []])
             prose = ""
+        if is_ability:
+            assert swaps, f"an ability with no lead-in: {html!r}"
             swaps[-1][1].append(html)
         elif html.strip():
             assert not prose or not (swaps or "replac" in prose), f"not a swap: {prose!r}"

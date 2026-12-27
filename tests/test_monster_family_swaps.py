@@ -5,6 +5,8 @@ lists for spellcasters, and Change Shape. Each is the GM's choice, so each is a
 select with no default.
 """
 
+import ast
+import inspect
 import json
 import re
 
@@ -17,8 +19,11 @@ from pfsrd2.monster_family import (
     _dragon_options_pass,
     _extract_section_abilities,
     _full_spell_lists,
+    _link_spells,
+    _parse_monster_family,
     _take_swaps,
 )
+from pfsrd2.spell_slot import page_links
 
 _OFFENSE = "$.offense.offensive_actions"
 _INTRO = "Visions change a dragon. You can apply the following adjustments.<br><br>"
@@ -36,7 +41,8 @@ _SECTION = f"{_INTRO}{_WINGS}<br><br>{_FOREARMED}{_FRENZY}<br><br>{_LINK}"
 _RULES = (
     "Each dragon has a sidebar. To make a dragon spellcaster, remove the dragon's Draconic "
     "Frenzy and Draconic Momentum abilities, and give them the spells outlined in their "
-    "sidebar. You might also want to increase the dragon's Intelligence, Wisdom, or Charisma "
+    "sidebar. You can swap out any number of these with other spells, provided you keep the same "
+    "number of spells for each rank. You might also want to increase the dragon's Intelligence, Wisdom, or Charisma "
     "modifier by 1 or 2 to reflect their mastery of magic."
 )
 _SHAPE = "Though it's uncommon, some dragons can take humanoid forms. They gain this:"
@@ -47,7 +53,7 @@ def _swaps(html):
 
 
 def _rank(level, *names, cantrips=False):
-    rank = {"level": level, "spells": [{"name": n} for n in names]}
+    rank = {"level": level, "spells": [{"name": n, "links": []} for n in names]}
     return {**rank, "cantrips": True} if cantrips else rank
 
 
@@ -67,15 +73,26 @@ def _adult(note="As young omen dragon"):
     return _age("Adult Omen Dragon", 30, *ranks, notes=[note])
 
 
-def _dragon(aonid=403, text=_SECTION, rules=_RULES, shape=_SHAPE, name="Alternate Abilities"):
+def _older(name, dc, level, spell, younger):
+    ranks = [_rank(level, spell), _rank(level, "daze", cantrips=True)]
+    return _age(name, dc, *ranks, notes=[f"As {younger} omen dragon"])
+
+
+def _ages():
+    ancient = _older("Ancient Omen Dragon", 39, 7, "warp", "adult")
+    return [_young(), _adult(), ancient, _older("Omen Archdragon", 44, 9, "foresight", "ancient")]
+
+
+def _dragon(
+    aonid=403, text=_SECTION, rules=_RULES, shape=_SHAPE, name="Alternate Abilities", ages=None
+):
     change_shape = {"name": "Change Shape", "action_type": {"name": "One Action"}}
     shapes = {"name": "Shape-Changing Dragons", "text": shape, "abilities": [change_shape]}
     struct = {
         "aonid": aonid,
         "sections": [
             {"name": name, "text": text},
-            _young(),
-            _adult(),
+            *(_ages() if ages is None else ages),
             {"name": "Draconic Spellcasters", "text": rules, "sections": [shapes]},
         ],
         "monster_family": {"name": "Dragon, Omen"},
@@ -165,6 +182,8 @@ def test_each_printed_option_is_a_pick_of_none_or_one():
                 "Link Fates",
                 "Spellcaster: Young Omen Dragon",
                 "Spellcaster: Adult Omen Dragon",
+                "Spellcaster: Ancient Omen Dragon",
+                "Spellcaster: Omen Archdragon",
             ],
         ),
         ("Though it's uncommon, some dragons can take humanoid forms.", ["Change Shape"]),
@@ -183,7 +202,7 @@ def test_each_change_has_its_category():
 def test_each_change_prints_only_its_own_lead_in():
     wings, frenzy, shape, attributes = [c["text"] for c in _changes(_dragon())]
     assert wings == _WINGS.strip()
-    caster = re.search(r"To make a dragon spellcaster.*?sidebar\.", _RULES)[0]
+    caster = re.search(r"To make a dragon spellcaster.*?for each rank\.", _RULES)[0]
     assert frenzy == f"{_FRENZY}\n\n{caster}"
     assert attributes == _RULES[_RULES.index("You might also") :]
     assert shape == "Though it's uncommon, some dragons can take humanoid forms."
@@ -213,7 +232,7 @@ def test_an_option_takes_what_it_replaces_and_gives_the_whole_ability():
         assert action["subtype"] == "offensive_action"
         assert action["offensive_action_type"] == "spells"
     dcs = [c["effects"][2]["item"]["spells"]["saving_throw"]["dc"] for c in frenzy[1:]]
-    assert dcs == [25, 30]
+    assert dcs == [25, 30, 39, 44]
     assert [_shape(e) for e in shape[0]["effects"]] == [("add_items", _OFFENSE, "Change Shape")]
     assert [o["effects"] for o in attributes] == [
         [{"target": f"$.statistics.{a}", "operation": "adjustment", "value": n}]
@@ -254,7 +273,7 @@ def test_a_listed_page_whose_section_was_renamed_fails():
 def test_an_age_has_the_younger_ages_spells_too():
     sections = [_young(), _adult()]
     printed = json.dumps(sections)
-    (_, young), (_, adult) = _full_spell_lists(sections)
+    young, adult = _full_spell_lists(sections).values()
     assert [(r["level"], [s["name"] for s in r["spells"]]) for r in adult["spell_list"]] == [
         (5, ["wave"]),
         (3, ["dream", "locate"]),
@@ -274,7 +293,7 @@ def test_an_age_builds_on_the_age_it_names():
         _rank(7, "daze", cantrips=True),
         notes=["As adult omen dragon"],
     )
-    full = dict(_full_spell_lists([_young(), _adult(), third]))
+    full = _full_spell_lists([_young(), _adult(), third])
     ranks = full["Ancient Omen Dragon"]["spell_list"]
     assert [r["level"] for r in ranks] == [7, 5, 3, 7]
     assert [s["name"] for s in ranks[2]["spells"]] == ["dream", "locate"]
@@ -296,15 +315,84 @@ def test_a_spell_list_it_cannot_complete_fails_loudly(sections, error):
 
 def test_a_spell_listed_twice_at_one_rank_fails():
     adult = _adult()
-    adult["spells"][0]["spell_list"][1]["spells"] = [{"name": "dream"}]
+    adult["spells"][0]["spell_list"][1]["spells"] = [{"name": "dream", "links": []}]
     with pytest.raises(AssertionError, match="lists a spell twice"):
         _full_spell_lists([_young(), adult])
+
+
+@pytest.mark.parametrize("extra", [{"constant": True}, {"slots": 2}])
+def test_ranks_that_differ_in_more_than_spells_fail(extra):
+    adult = _adult()
+    adult["spells"][0]["spell_list"][1].update(extra)
+    with pytest.raises(AssertionError, match="can't merge"):
+        _full_spell_lists([_young(), adult])
+
+
+def _link(name, aonid, game_obj="Spells"):
+    return {"type": "link", "name": name, "alt": name, "game-obj": game_obj, "aonid": aonid}
+
+
+def test_a_spell_has_the_link_the_page_gives_it_elsewhere():
+    ages = _ages()
+    ages[0]["spells"][0]["spell_list"][1]["spells"][0]["links"] = [_link("daze", 1482)]
+    # The page links two spells of this name: each keeps its own
+    ages[2]["spells"][0]["spell_list"][0]["spells"][0]["links"] = [_link("warp", 1)]
+    ages[3]["spells"][0]["spell_list"][0]["spells"] = [
+        {"name": "warp", "links": [_link("warp", 2)]}
+    ]
+    options = _selection(_changes(_dragon(ages=ages))[1])["options"][1:]
+    lists = [o["effects"][2]["item"]["spells"]["spell_list"] for o in options]
+    assert [x[-1]["spells"] for x in lists] == [
+        [{"name": "daze", "links": [_link("daze", 1482)]}]
+    ] * 4
+    warps = [s["links"][0]["aonid"] for r in lists[3] for s in r["spells"] if s["name"] == "warp"]
+    assert warps == [2, 1]
+    assert lists[0][0]["spells"][0]["links"] == [], "dream has no link on the page"
+
+
+@pytest.mark.parametrize(
+    "links, error",
+    [
+        ([_link("daze", 1), _link("daze", 2)], "more than one spell"),
+        ([_link("daze", 1, "Feats")], "links to"),
+    ],
+)
+def test_a_spell_name_with_no_single_target_fails(links, error):
+    with pytest.raises(AssertionError, match=error):
+        _link_spells(_young()["spells"][0], page_links({"links": links}))
+
+
+def test_the_picks_come_after_the_passes_that_change_abilities():
+    # a full parse needs the enrichment DBs, which CI lacks; pin the wiring
+    (fn,) = ast.parse(inspect.getsource(_parse_monster_family)).body
+    calls = [
+        s.value.func.id
+        for s in fn.body
+        if isinstance(s, ast.Expr)
+        and isinstance(s.value, ast.Call)
+        and isinstance(s.value.func, ast.Name)
+    ]
+    order = [
+        "_extract_section_abilities",
+        "link_pass",
+        "template_ability_enrichment_pass",
+        "_section_picks_pass",
+        "_dragon_options_pass",
+        "level_scaling_effects_pass",
+        "remove_empty_fields",
+    ]
+    assert [c for c in calls if c in order] == order
 
 
 @pytest.mark.parametrize(
     "page, error",
     [
         ({"rules": _RULES.replace("remove the", "drop the")}, "new spellcaster wording"),
+        ({"rules": _RULES.replace("each rank", "each day")}, "new spellcaster wording"),
+        ({"rules": _RULES.replace("Wisdom", "Perception")}, "not attributes"),
+        # an age whose sidebar is missing or unread
+        ({"ages": []}, "spell lists for"),
+        ({"ages": _ages()[:3]}, "spell lists for"),
         ({"rules": _RULES.replace("1 or 2", "up to 2")}, "new spellcaster attribute wording"),
         ({"shape": "Some dragons can take other forms."}, "Dragon, Omen"),
         # Spellcasters give up both, so neither select could hold them

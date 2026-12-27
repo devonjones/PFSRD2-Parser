@@ -111,7 +111,7 @@ def normalize_name(name):
     return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
 
 
-def _page_links(stat_block):
+def page_links(stat_block):
     """Map folded link text -> {(game-obj, aonid)}, over the whole stat block.
 
     AoN links a spell where a page first names it, so a later grade's spell
@@ -128,7 +128,7 @@ def _page_links(stat_block):
     return index
 
 
-def _spell_aonid(name, links):
+def spell_aonid(name, links):
     """The spell a listed name links to, or None if the page never links it."""
     targets = links.get(normalize_name(name), set())
     spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
@@ -150,7 +150,7 @@ def _parse_spell(raw, links):
     spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
     if note:
         spell["note"] = note
-    aonid = _spell_aonid(name, links)
+    aonid = spell_aonid(name, links)
     if aonid is not None:
         spell["aonid"] = aonid
     return spell
@@ -214,7 +214,7 @@ def staff_list_pass(struct):
     """Give a staff its spell_slots, from the HTML: run this before markdown_pass."""
     stat_block = struct["stat_block"]
     aonid = struct.get("aonid")
-    links = _page_links(stat_block)
+    links = page_links(stat_block)
     lists = []
     walk(
         stat_block,
@@ -289,7 +289,7 @@ def _template_pass(struct, stat_block, holder):
         # The wand always holds this spell; only the rank varies.
         name = _clean(fixed.group(1))
         spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
-        aonid = _spell_aonid(name, _page_links(stat_block))
+        aonid = spell_aonid(name, page_links(stat_block))
         if aonid is not None:
             spell["aonid"] = aonid
         slots["spell"] = spell
