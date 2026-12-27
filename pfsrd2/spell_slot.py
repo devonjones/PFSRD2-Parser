@@ -76,6 +76,9 @@ _EMPHASIS = re.compile(r"[*_]+")
 # is not part of the spell's name, so it is split off rather than dropped.
 _QUALIFIER = re.compile(r"\s*\(([^()]*)\)\s*$")
 
+# Letters, spaces, apostrophes and hyphens: all that a spell name on a staff has
+_SPELL_NAME = re.compile(r"(?:[^\W\d]|[ '\u2019\u02bc-])+")
+
 
 def _clean(name):
     return _EMPHASIS.sub("", name).strip().strip(",").strip()
@@ -142,7 +145,8 @@ def _parse_spell(raw, links):
         name = _clean(name[: qualifier.start()])
     assert name, f"No spell name in {raw!r}"
     # An unclosed <li> runs the next rank into this one: "fear 2nd haste"
-    assert not re.search(r"\d|cantrip|;", name, re.I), f"Not one spell name: {name!r}"
+    good = _SPELL_NAME.fullmatch(name) and "cantrip" not in name.lower()
+    assert good, f"Not one spell name: {name!r}"
     spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
     if note:
         spell["note"] = note
@@ -173,8 +177,8 @@ def parse_spell_entries(html, links):
     """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
 
     Returns [] when html has no list. On a staff every list is a spell list, so
-    any other item in one fails, and so does a rank, or any
-    text of the list itself, outside the items.
+    any other item in one fails. So does text between the items, or a text
+    outside the list that starts with a rank.
     """
     _assert_nothing_outside_items(html)
     entries = []

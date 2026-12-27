@@ -144,6 +144,17 @@ class TestParseSpellEntries:
         with pytest.raises(AssertionError, match="Not one spell name"):
             _entries(_ul(f"1st fear {second}"))
 
+    @pytest.mark.parametrize(
+        "spells", ["fear (heightened, bane", "fear)", "fear (6th) bane", "fear: bane"]
+    )
+    def test_a_name_with_anything_but_a_name_in_it_fails(self, spells):
+        with pytest.raises(AssertionError, match="Not one spell name"):
+            _entries(_ul(f"1st {spells}"))
+
+    def test_accents_and_hyphens_are_in_names(self):
+        [entry] = _entries(_ul("2nd d\u00e9j\u00e0 vu, life-draining roots"))
+        assert _names(entry) == ["d\u00e9j\u00e0 vu", "life-draining roots"]
+
     @pytest.mark.parametrize("stray", ["<b>2nd</b> haste<br>", "2nd haste", "Cantrip light"])
     def test_a_rank_outside_the_items_fails(self, stray):
         for html in (stray, _ul("1st fear") + stray, f"A staff.<br>{stray}" + _ul("1st fear")):
