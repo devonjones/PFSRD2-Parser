@@ -222,6 +222,31 @@ def test_a_template_names_its_abilities_in_the_change():
     assert len(fills["effects"]) == 2
 
 
+@pytest.mark.parametrize("column, fails", [("hard", False), ("high", True)])
+def test_abilities_of_one_name_in_two_changes_need_the_same_dc(column, fails):
+    def change(ability):
+        add = {"operation": "add_items", "target": AUTOMATIC, "names": ["Stench"], "source": "$.x"}
+        return {"text": "gains", "abilities": [ability], "effects": [add]}
+
+    fort = _ability("Stench", "A Fortitude save with a hard DC for its level.")
+    will = _ability("Stench", f"A Will save with a {column} DC for its level.")
+    struct = _family()
+    struct["monster_family"]["changes"] = [change(fort), change(will)]
+    if fails:
+        with pytest.raises(AssertionError, match="two DCs for one name"):
+            _run(struct)
+        return
+    _run(struct)
+    assert [a["saving_throw"][0]["save_type"] for a in (fort, will)] == ["Fort", "Will"]
+
+
+def test_two_abilities_of_one_name_in_a_change_fail():
+    struct = _family()
+    struct["monster_family"]["changes"][0]["abilities"] = [_ability("X", "x"), _ability("X", "y")]
+    with pytest.raises(AssertionError, match="two abilities of one name"):
+        _run(struct)
+
+
 def test_the_template_parser_fills_after_the_passes_that_place_abilities():
     # a full parse needs the enrichment DBs, which CI lacks; pin the wiring
     (fn,) = ast.parse(inspect.getsource(_parse_monster_template)).body

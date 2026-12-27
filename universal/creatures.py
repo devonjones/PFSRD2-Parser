@@ -231,7 +231,7 @@ _NUMERIC_DC = re.compile(r"\bDC\s*\d+")
 
 # Both the full names and the abbreviations AoN prints. Reading only the full
 # names gives the same text two different answers depending on content type.
-_SAVE_TYPES = {
+SAVE_TYPES = {
     "Fortitude": "Fort",
     "Fort": "Fort",
     "Reflex": "Ref",
@@ -266,7 +266,7 @@ def parse_save_dc(text):
             if _NUMERIC_DC.search(text):
                 raise
     save_dc = {"type": "stat_block_section", "subtype": "save_dc", "text": text}
-    for name, abbrev in _SAVE_TYPES.items():
+    for name, abbrev in SAVE_TYPES.items():
         if name in text:
             save_dc["save_type"] = abbrev
             break

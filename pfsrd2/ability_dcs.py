@@ -10,6 +10,7 @@ import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import add_items_with_sinks
+from universal.creatures import SAVE_TYPES
 from universal.universal import build_object, test_key_is_value, walk, walk_sections
 from universal.utils import split_sentences
 
@@ -52,7 +53,6 @@ _SAVE = re.compile(
     r"(?=(?:,? (?:(?:or|and) )?(?:Fortitude|Reflex|Will))*,?(?: sav(?:e|ing)| DC is))"
 )
 _SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
-_SAVE_TYPES = {"Fortitude": "Fort", "Reflex": "Ref", "Will": "Will"}
 # The dominate spell's save, which the ability's text does not repeat
 _SPELL_SAVES = {"Dominate": "Will"}
 # A rule DC that is no save's: a spell list printed as text, and a Perception check
@@ -133,6 +133,7 @@ def _no_listed_dcs_rule(rules):
 def _fill_changes(rules, family_rule, printed):
     changes = rules.get("changes", [])
     last = {}
+    dcs = {}
     for add, pick, ability in list(_grants(rules, family_rule)):
         # The section's copy of the ability stays equal to the granted one
         copies = [a for a in printed if a == ability]
@@ -142,6 +143,9 @@ def _fill_changes(rules, family_rule, printed):
         for a in copies:
             a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
         fill = _fill(add["target"], ability["name"], sentence)
+        # The target is a name, so a fill reaches every ability of that name
+        dc = dcs.setdefault(fill["target"], fill["value_from"])
+        assert dc == fill["value_from"], f"{ability['name']}: two DCs for one name"
         # The engine applies a pick after every change. Any other fill must
         # follow the level change and the family's own +1 to DCs.
         if pick:
@@ -158,22 +162,25 @@ def _fill_changes(rules, family_rule, printed):
 def _grants(rules, family_rule):
     """(add_items effect, what adds effects to its option if it is a pick, ability)"""
     changes = rules.get("changes", [])
-    pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
+    every = [a for part in (rules, *changes) for a in part.get("abilities", [])]
     for change in changes:
+        own = change.get("abilities", [])
+        pool = {a["name"]: a for a in own}
+        assert len(pool) == len(own), f"two abilities of one name in {change['text']!r}"
         for effect in change.get("effects", []):
             for add, sink in add_items_with_sinks(effect, change["effects"]):
                 pick = sink if effect["operation"] == "select" else None
-                for ability in _granted(add, pool, rules.get("abilities", []), family_rule):
+                for ability in _granted(add, pool, every, family_rule):
                     yield add, pick, ability
 
 
-def _granted(add, pool, abilities, family_rule):
+def _granted(add, pool, every, family_rule):
     if "item" in add:
         return [add["item"]]
     if "names" in add:
         return [pool[name] for name in add["names"]]
     if not _grants_a_section(add):
-        _assert_no_dc(add["source"], [*pool.values(), *abilities], family_rule)
+        _assert_no_dc(add["source"], every, family_rule)
     return []
 
 
@@ -248,7 +255,7 @@ def _texts(o):
 def _printed_saves(name, sentences, universal):
     """{(save, whether it is basic)}, from the ability, else its universal rule or its spell."""
     for texts in (sentences, universal):
-        printed = {(_SAVE_TYPES[m[2]], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
+        printed = {(SAVE_TYPES[m[2]], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
         if printed:
             return printed
     return {(_SPELL_SAVES[name], False)} if name in _SPELL_SAVES else set()
