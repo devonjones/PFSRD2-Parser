@@ -900,6 +900,9 @@ class TestBuildDamageEffects:
             "Increase the creature's damage with Strikes and other offensive abilities by 1. If an "
             "ability can be used only a small number of times (such as a dragon's breath weapon), "
             "increase the damage by 2 instead.",
+            # Strigoi: no article
+            "Increase damage with Strikes and other offensive abilities by 1. If an ability can be "
+            "used only a small number of times, increase the damage by 2 instead.",
             # Ghoul, Monster Core (419)
             "Increase its damage with Strikes and other offensive abilities by 1. If the creature is "
             "limited in how often it can use an ability (such as dragon breath), increase that "
