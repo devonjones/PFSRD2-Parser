@@ -12,6 +12,7 @@ import pfsrd2.constants as constants
 from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, prune_usages
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
+from pfsrd2.change_extraction import extract_abilities_from_bs, name_sidebar_afflictions
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.monster_family import _extract_section_abilities
@@ -289,6 +290,7 @@ def _finish_creature(struct, options):
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
     sidebar_spells_pass(struct)
+    sidebar_abilities_pass(struct)
     section_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
 
@@ -356,6 +358,48 @@ def _sourced_struct(filename, subtype):
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)
     return struct
+
+
+def sidebar_abilities_pass(struct):
+    """Parse the ability blocks a sidebar prints into its abilities (PFSRD2-Parser-h3yf).
+
+    The text keeps them: the apps show a sidebar's text, not its abilities.
+    A sidebar with any bold that is not an ability block (a spell rank, a
+    vehicle's Crew, a deity's Edicts) is a list, and keeps only its text.
+    """
+
+    def _take(section, _parent):
+        bs = BeautifulSoup(section.get("text", ""), "html.parser")
+        blocks = [a for a in extract_abilities_from_bs(bs) or [] if not _is_label(a)]
+        if blocks and all(map(_is_ability_block, blocks)):
+            name_sidebar_afflictions(blocks, section)
+            section["abilities"] = blocks
+
+    walk(struct["sections"], _is_sidebar, _take)
+
+
+def _is_label(ability):
+    """ "<b>Gentleman's Guise</b>: ..." labels the prose after it."""
+    return ability["name"].endswith(":") or ability.get("text", "").startswith(":")
+
+
+_BLOCK_FIELDS = ("action_type", "traits", "saving_throw", "stages", "trigger", "frequency")
+
+
+def _is_ability_block(ability):
+    """A printed ability's text starts a sentence, or it has no text but its fields.
+
+    "<b>Spring horai</b> have ...", "<b>5th</b> <i>fireball</i>" and
+    "<b>Space</b> 100 feet long" are not abilities.
+    """
+    text = ability.get("text", "")
+    if text:
+        return text[0].isupper()
+    return any(ability.get(field) for field in _BLOCK_FIELDS)
+
+
+def _is_sidebar(obj):
+    return isinstance(obj, dict) and obj.get("subtype") == "sidebar"
 
 
 def sidebar_spells_pass(struct):
@@ -575,6 +619,9 @@ def markdown_valid_set(struct, name, path, validset):
     # Errors where an action is skipped
     spans_allowed = constants.CREATURE_SPANS_ALLOWED
     if name in spans_allowed:
+        validset.add("span")
+    # A sidebar's text keeps the abilities parsed out of it, glyphs and all (h3yf)
+    if _is_sidebar(struct) and struct.get("abilities"):
         validset.add("span")
     # Mythic creatures with ul/li sub-abilities in Mythic Power
     ul_allowed = constants.CREATURE_UL_ALLOWED

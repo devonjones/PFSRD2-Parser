@@ -43,6 +43,23 @@ def collect_ability_nodes(bs):
     return nodes
 
 
+def extract_abilities_from_bs(bs):
+    """Extract abilities from a BS object, or None if it has none."""
+    nodes = collect_ability_nodes(bs)
+    if not nodes:
+        return None
+    return parse_abilities_from_nodes(nodes, addon_labels=ADDON_LABELS_WITH_RESULTS)
+
+
+def name_sidebar_afflictions(abilities, section):
+    """A sidebar affliction prints only its fields; its name is the section's (fbqx)."""
+    for ability in abilities:
+        if ability["name"] == "Saving Throw":
+            assert ability["ability_type"] == "affliction", ability
+            assert section.get("name"), f"unnamed section holds a headless affliction: {ability}"
+            ability["name"] = section["name"]
+
+
 def parse_change(li):
     """Parse a single <li> into a change object, extracting abilities if present."""
     change = build_object("stat_block_section", "change", "")
