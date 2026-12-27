@@ -34,6 +34,7 @@ from pfsrd2.enrichment.level_scaling import (
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
+from pfsrd2.nymphs import ward_removals
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
@@ -131,6 +132,7 @@ def _parse_monster_family(filename, options):
     _section_picks_pass(struct)
     _dragon_options_pass(struct)
     _life_traits_pass(struct["monster_family"])
+    _nymph_queen_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -912,6 +914,51 @@ def _life_traits_pass(mf):
     printed = []
     walk(mf, _prints_life_trait_loss, lambda o, _parent: printed.append(o))
     assert len(printed) == applied, f"{mf['name']}: loses life traits outside its changes"
+
+
+_LOSES_WARD = "are not dependent on their wards and lose the corresponding ability"
+_DRUID_SPELLS = "Finally, she gains primal prepared spells as a druid of her level."
+
+
+def _nymph_queen_pass(struct):
+    """A nymph queen loses her ward's ability and gains a druid's spells.
+
+    The spells are the GM's choice and print gives no DC, so the queen gets
+    the printed sentence.
+    """
+    mf = struct["monster_family"]
+    changes = mf.get("changes", [])
+    wards = [c for c in changes if _LOSES_WARD in c["text"]]
+    sections = _walk_sections(struct.get("sections", []))
+    spells = [s for s in sections if _DRUID_SPELLS in s.get("text", "")]
+    expected = 1 if mf["name"] == "Nymph" else 0
+    assert (
+        len(wards) == len(spells) == expected
+    ), f"{mf['name']}: {len(wards)} ward and {len(spells)} druid spell sentences"
+    if not expected:
+        return
+    (ward,) = wards
+    assert "effects" not in ward, f"{mf['name']}: the ward sentence already has effects"
+    ward.update(change_category="abilities", effects=ward_removals())
+    ability = build_object(
+        "stat_block_section",
+        "ability",
+        "Primal Prepared Spells",
+        {
+            "ability_type": "ability",
+            "ability_category": "offensive",
+            "text": _DRUID_SPELLS.removeprefix("Finally, ").capitalize(),
+        },
+    )
+    changes.append(
+        {
+            "type": "stat_block_section",
+            "subtype": "change",
+            "text": _DRUID_SPELLS,
+            "change_category": "abilities",
+            "effects": [_add_ability(ability, CATEGORY_TARGETS["offensive"])],
+        }
+    )
 
 
 def _prints_life_trait_loss(o):

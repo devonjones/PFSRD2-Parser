@@ -16,6 +16,7 @@ from pfsrd2.change_extraction import extract_abilities_from_bs, name_sidebar_aff
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.monster_family import _extract_section_abilities
+from pfsrd2.nymphs import ward_abilities_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
@@ -286,6 +287,7 @@ def _finish_creature(struct, options):
     recall_knowledge_pass(struct)
     trait_pass(struct)
     creature_type_db_pass(struct)
+    ward_abilities_pass(struct)
     stub_body_pass(struct)
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
