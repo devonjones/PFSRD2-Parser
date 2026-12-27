@@ -1,0 +1,181 @@
+"""A family that loses "any traits that represented its life" loses all of them."""
+
+import pytest
+
+from pfsrd2 import life_traits as lt
+from pfsrd2.creatures import trait_pass
+from pfsrd2.monster_family import _TRAIT_LISTS, _life_traits_pass
+
+VAMPIRE = (
+    "It also loses any traits that represented its life as a living creature, such as human "
+    "and humanoid."
+)
+
+
+def _add(name, target=_TRAIT_LISTS[0]):
+    return {"target": target, "operation": "add_item", "name": name}
+
+
+def _family(*changes):
+    mf = {"name": "Test", "changes": [{"text": t, "effects": e} for t, e in changes]}
+    _life_traits_pass(mf)
+    return mf
+
+
+def _removed(change, target=_TRAIT_LISTS[0]):
+    removals = [
+        e for e in change["effects"] if e["operation"] == "remove_item" and e["target"] == target
+    ]
+    assert all(("name" in e) != ("names" in e) for e in removals)
+    names = [n for e in removals for n in e.get("names", [e.get("name")])]
+    assert len(names) == len(set(names))
+    return set(names)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        VAMPIRE,
+        "They lose any abilities that come from being a living creature and any traits that "
+        "represent their life, such as human and humanoid.",
+        "They lose any traits that represent their former life, such as human and humanoid.",
+        "It also loses any traits that represented its life prior to the transformation.",
+        "Remove any traits that represent its life, such as animal or humanoid.",
+        "If the base creature has any abilities or traits that come from it being a living, "
+        "corporeal creature, it loses them.",
+    ],
+)
+def test_each_printed_wording_removes_every_life_trait_from_both_lists(text):
+    (change,) = _family((text, []))["changes"]
+    for target in _TRAIT_LISTS:
+        assert _removed(change, target) == lt.life_traits()
+    assert change["change_category"] == "traits"
+
+
+def test_human_and_humanoid_are_single_removals_for_engines_without_names():
+    (change,) = _family((VAMPIRE, []))["changes"]
+    effects = change["effects"]
+    types, badges = _TRAIT_LISTS
+    assert [(e["target"], e["name"]) for e in effects if "name" in e] == [
+        (types, "Human"),
+        (badges, "Human"),
+        (types, "Humanoid"),
+        (badges, "Humanoid"),
+    ]
+    lists = [e["names"] for e in effects if "names" in e]
+    assert lists == [sorted(lt.life_traits() - {"Human", "Humanoid"})] * 2
+
+
+def test_a_family_that_gives_humanoid_keeps_it():
+    mf = _family(("They become humanoid.", [_add("Humanoid")]), (VAMPIRE, []))
+    assert _removed(mf["changes"][1]) == lt.life_traits() - {"Humanoid"}
+
+
+def test_types_ancestries_and_kinds_go_and_states_stay():
+    (change,) = _family((VAMPIRE, []))["changes"]
+    gone = _removed(change)
+    # A creature with two ancestries or types loses both.
+    assert {"Human", "Elf", "Humanoid", "Dragon", "Construct", "Troll", "Demon"} <= gone
+    states = {"Undead", "Amphibious", "Fire", "Unholy", "Dream", "Werecreature", "Spirit"}
+    assert not gone & states
+
+
+def test_a_trait_the_family_gives_stays_whichever_change_gives_it():
+    option = {"name": "Plant", "effects": [_add("Plant")]}
+    pick = {
+        "target": _TRAIT_LISTS[0],
+        "operation": "select",
+        "selection": {"type": "select", "options": [option]},
+    }
+    badge = {"target": _TRAIT_LISTS[1], "operation": "add_item", "item": {"name": "Construct"}}
+    mf = _family(("It gains traits.", [_add("Aberration")]), (VAMPIRE, []), ("", [pick, badge]))
+    kept = {"Aberration", "Plant", "Construct"}
+    assert _removed(mf["changes"][1]) == lt.life_traits() - kept
+
+
+@pytest.mark.parametrize(
+    "gives, given, loses",
+    [
+        (
+            "It gains the aberration and swarm traits and usually remains evil.",
+            ["Aberration", "Swarm"],
+            "A worm that walks loses any abilities that came from its previous physical form and "
+            "any traits that represent its life, such as human and humanoid.",
+        ),
+        (
+            "They gain the construct trait.",
+            ["Construct"],
+            "It also loses any traits that represented its life prior to the transformation, such "
+            "as human or humanoid.",
+        ),
+        (
+            "A swarm strider gains the aberration and swarm traits.",
+            ["Aberration", "Swarm"],
+            "They lose any traits that represent their former life, such as human and humanoid, "
+            "though they usually remain the same size, keep the same items, and use the same "
+            "weapons as they did before their rebirth.",
+        ),
+    ],
+)
+def test_each_family_that_gives_a_life_trait_keeps_it(gives, given, loses):
+    mf = _family((gives, [_add(n, t) for n in given for t in _TRAIT_LISTS]), (loses, []))
+    for target in _TRAIT_LISTS:
+        assert _removed(mf["changes"][1], target) == lt.life_traits() - set(given)
+
+
+def test_the_stores_two_removals_are_replaced_and_its_other_effects_kept():
+    old = {"target": _TRAIT_LISTS[0], "operation": "remove_item", "name": "Human"}
+    (change,) = _family((VAMPIRE, [old, _add("Rare"), old]))["changes"]
+    assert change["effects"][0] == _add("Rare")
+    assert _removed(change) == lt.life_traits()
+
+
+def test_sporeborn_loses_its_languages_too():
+    text = (
+        "Remove any traits that represent its life, such as animal or humanoid, as well as all "
+        "languages, including telepathy."
+    )
+    (change,) = _family((text, [_add("Fungus", t) for t in _TRAIT_LISTS]))["changes"]
+    assert _removed(change) == lt.life_traits() - {"Fungus"}
+    assert change["effects"][-1] == {
+        "target": "$.statistics.languages",
+        "operation": "replace",
+        "value": {"type": "stat_block_section", "subtype": "languages"},
+        "conditional": "$.statistics.languages != null",
+    }
+    (plain,) = _family((VAMPIRE, []))["changes"]
+    assert not any("languages" in e["target"] for e in plain["effects"])
+
+
+def test_a_family_that_names_no_trait_removes_none():
+    (change,) = _family(("The ravener gains the undead trait.", [_add("Undead")]))["changes"]
+    assert change["effects"] == [_add("Undead")]
+
+
+def test_new_wording_about_life_traits_fails_loudly():
+    with pytest.raises(AssertionError, match="new wording"):
+        _family(("It loses the traits it had in life.", []))
+
+
+def _creature(*traits):
+    size = {"name": "Medium", "classes": ["size"]}
+    rows = [size, *({"name": n, "classes": [c]} for n, c in traits)]
+    return {"stat_block": {"creature_type": {"traits": rows}}}
+
+
+@pytest.mark.parametrize("trait_class", ["creature_type", "trait"])
+def test_a_creatures_new_trait_stops_the_parse(trait_class):
+    with pytest.raises(AssertionError, match="New trait 'Snailfolk'.*life_traits.json"):
+        trait_pass(_creature(("Humanoid", "creature_type"), ("Snailfolk", trait_class)))
+
+
+def test_a_creatures_known_traits_pass():
+    struct = _creature(("Humanoid", "creature_type"), ("Elf", "trait"), ("Fire", "trait"))
+    trait_pass(struct)
+    assert struct["stat_block"]["creature_type"]["creature_types"] == ["Humanoid", "Elf", "Fire"]
+
+
+def test_a_trait_in_both_lists_fails(monkeypatch):
+    monkeypatch.setattr(lt, "get_data", lambda _: {"life": ["Elf"], "keep": ["Elf", "Fire"]})
+    with pytest.raises(AssertionError, match="both lists.*Elf"):
+        lt._lists.__wrapped__()

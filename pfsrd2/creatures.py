@@ -13,6 +13,7 @@ from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, 
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.life_traits import assert_sorted_trait
 from pfsrd2.monster_family import _extract_section_abilities
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -974,6 +975,8 @@ def trait_pass(struct):
         if "size" in trait["classes"]:
             sb["creature_type"]["size"] = trait["name"]
             consumed = True
+        if "creature_type" in trait["classes"] or "trait" in trait["classes"]:
+            assert_sorted_trait(trait["name"])
         if "creature_type" in trait["classes"]:
             ctlist = sb["creature_type"].setdefault("creature_types", [])
             ctlist.append(trait["name"])

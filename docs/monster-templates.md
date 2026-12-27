@@ -113,7 +113,7 @@ Each effect is a single instruction for the patch generator:
 | `replace` | Replace the target's value with `value` |
 | `replace_one_die` | Change one damage die's type to `value` |
 | `replace_highest_with` | Replace the highest speed with a new movement type |
-| `remove_item` | Remove item matching `name` from the target array |
+| `remove_item` | Remove the item matching `name`, or every item in `names`, from the target array; an effect has one or the other |
 | `remove_all_except` | Remove every item except those in `names` |
 | `set_moral_axis` | Set the good/evil half of the alignment to `value` ("Evil"), keeping the lawful/chaotic half; `item` is the full alignment trait. Emitted only when the text says outright that the creature becomes evil, never for "usually becomes evil" |
 | `set_reach` | Lower Strike reach (adjusts Reach trait values; never raises). Numeric `value` lowers existing Reach traits; `value: {"baseline": B, "notable": N}` additionally gives baseline melee strikes (no Reach trait) a copy of `item` — the canonical Reach trait — at B feet, while trait-bearing strikes drop to N |
