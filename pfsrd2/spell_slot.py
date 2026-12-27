@@ -44,6 +44,9 @@ WAND_EXCLUDED_SPELL_TYPES = ("cantrip", "focus", "ritual")
 # Artifacts that hold spells as a staff does: Horn of Rust, Fiendbreaker
 _CAST_LIKE_STAVES = {2698, 3751}
 
+# Whispering Staff works as a major staff of the unblinking eye, and lists nothing
+_WITHOUT_A_LIST = {2146}
+
 # Horn of Rust's text gives it more spells once Xar-Azmak is resurrected. They
 # are not in the horn as it stands, so that list stays in the text.
 _CONDITIONAL_LISTS = {2698: "Xar-Azmak Resurrected"}
@@ -234,7 +237,7 @@ def staff_list_pass(struct):
     assert len(found) + bool(graded) <= 1, f"{struct['name']} has more than one spell list"
     unread = len(lists) - graded - len(found) - len(conditional)
     assert not unread, f"{struct['name']}: {unread} spell list(s) in a field that is not read"
-    assert found or aonid not in _CAST_LIKE_STAVES, f"{struct['name']} has no spell list"
+    assert found or graded or aonid in _WITHOUT_A_LIST, f"{struct['name']} has no spell list"
 
     slots = {
         "type": "stat_block_section",

@@ -248,6 +248,7 @@ class TestStaffListPass:
     def test_staff_with_no_list_still_gets_the_holder_block(self):
         # Whispering Staff functions as another staff and lists nothing.
         struct = _staff("Whispering Staff", text="It functions as a major staff.")
+        struct["aonid"] = 2146
         staff_list_pass(struct)
         slots = struct["stat_block"]["spell_slots"]
         assert slots["holder"] == "staff"
@@ -265,8 +266,18 @@ class TestStaffListPass:
         with pytest.raises(AssertionError, match="more than one spell list"):
             staff_list_pass(struct)
 
+    def test_a_list_with_no_list_markup_fails(self):
+        struct = _staff("Odd", text="1st fear<br>2nd haste")
+        with pytest.raises(AssertionError, match="has no spell list"):
+            staff_list_pass(struct)
+
+    def test_one_name_linked_to_two_spells_on_a_page_fails(self):
+        links = [_link("bane", 18), _link("Bane", 1447)]
+        with pytest.raises(AssertionError, match="more than one spell"):
+            staff_list_pass(_staff("Composer Staff", text=_ul("1st bane"), links=links))
+
     def test_a_list_of_something_else_fails_on_a_staff_only(self):
-        struct = _staff("Odd", text=_ul("Bludgeoning", "Piercing"))
+        struct = _staff("Odd", text=_ul("Bludgeoning", "Resist a 3rd-rank spell"))
         with pytest.raises(AssertionError, match="Not a rank"):
             staff_list_pass(struct)
         struct["stat_block"]["item_category"] = "Adventuring Gear"
@@ -281,7 +292,7 @@ class TestStaffListPass:
 
     @pytest.mark.parametrize("item", ["1st fear", "1s fear", "3 rd haste", "Cantrip light"])
     def test_a_list_on_an_item_that_is_no_staff_fails(self, item):
-        struct = _staff("Rope", text=_ul("Rope", item))
+        struct = _staff("Rope", text=_ul("Hemp"), abilities=[_activation(_ul("Rope", item))])
         struct["stat_block"]["item_category"] = "Adventuring Gear"
         with pytest.raises(AssertionError, match="not a staff"):
             staff_list_pass(struct)
