@@ -1236,6 +1236,33 @@ def test_a_ruling_that_kept_print_s_parsed_field_is_reported_not_overridden():
     assert rows["ability.as_creature"]["chosen"] == "corpus"
 
 
+def test_a_pattern_that_kept_print_s_parsed_field_is_reported_under_the_game_id():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    pattern = lambda r: "aon_error" if r["path"] == "ability.as_creature" else None  # noqa: E731
+    record, rows, problems, _ = _run(
+        *_pair(ability=(aon, corpus)),
+        rulings=_ruling("ability.text", aon["text"], _QUEEN, "aon"),
+        patterns=[pattern],
+    )
+    assert [what for what, _ in problems] == ["g1"]
+    assert record["ability"]["as_creature"] == "summer hora queen"
+
+
+def test_a_ruling_that_gave_a_parsed_field_to_aon_keeps_its_class_and_is_not_reported():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    rulings = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    rulings |= _ruling(
+        "ability.as_creature", None, "summer hora queen", "aon", cls="converter_bug", rid="r2"
+    )
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+    assert problems == []
+    assert "as_creature" not in record["ability"]
+    assert rows["ability.as_creature"]["ruling"] == "r2"
+    assert rows["ability.as_creature"]["class"] == "converter_bug"
+
+
 def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
     traits = [{"name": "Primal", "type": "trait"}]
     _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())

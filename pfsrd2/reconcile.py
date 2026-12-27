@@ -348,10 +348,11 @@ class _Pair:
         if kept:
             for r in kept:
                 why = "its text took AoN's, so this field must too"
-                self.problems.append((r["ruling"] or r["path"], f"{r['path']}: {why}"))
+                self.problems.append((r["ruling"] or self.game_id, f"{r['path']}: {why}"))
             return
         for row in rows:
-            row.update(chosen="aon", **{"class": text["class"]})
+            if row["rule"] not in (1, 2):
+                row.update(chosen="aon", **{"class": text["class"]})
         for field in _PARSED_FROM_TEXT:
             if field in aon:
                 out[field] = aon[field]

@@ -206,3 +206,9 @@ def test_a_strike_s_modifier_takes_a_hyphen():
 def test_a_nested_parenthesis_on_a_stealth_line_stops_the_conversion():
     with pytest.raises(AssertionError, match="nested or open parenthesis"):
         _hazard("**Stealth** +12 (trained) (or –10 (if disturbed) and no minimum proficiency)")
+
+
+@pytest.mark.parametrize("stealth", ["**Stealth** +12 (trained", "**Stealth** +12 trained) –10"])
+def test_an_unclosed_or_stray_parenthesis_on_a_stealth_line_stops_the_conversion(stealth):
+    with pytest.raises(AssertionError, match="nested or open parenthesis"):
+        _hazard(stealth)
