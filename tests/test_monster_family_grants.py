@@ -70,27 +70,179 @@ def test_list_resistances_carry_value_and_modifier():
     assert {t for t, _, _ in _effects(change)} == {"$.defense.hitpoints[*].resistances"}
 
 
+def test_a_sentence_in_a_subtype_stays_text_only():
+    text = "The vampire resists all physical damage except magical silver."
+    change = _grant_change(_ability("Resistances", text))
+    assert "effects" not in change
+    assert change["text"] == f"<b>Resistances</b> {text}"
+
+
+def _by_level(change):
+    return [
+        (i["name"], i["value"], e.get("conditional"), [m["name"] for m in i.get("modifiers", [])])
+        for e in change["effects"]
+        for i in [e["item"]]
+    ]
+
+
+def test_ghosts_resistance_grows_and_keeps_its_exceptions():
+    change = _grant_change(
+        _ability(
+            "Resistances",
+            "all damage 5 (except force, <i>ghost touch</i>, spirit, or vitality; double resistance "
+            "to non-magical). This resistance increases to 10 at 9th level and 15 at 16th level.",
+        )
+    )
+    exceptions = [
+        "except force, ghost touch, spirit, or vitality; double resistance to non-magical"
+    ]
+    level = "$.creature_type.level"
+    assert _by_level(change) == [
+        ("all damage", 5, f"{level} <= 8", exceptions),
+        ("all damage", 10, f"{level} >= 9 && {level} <= 15", exceptions),
+        ("all damage", 15, f"{level} >= 16", exceptions),
+    ]
+    assert {e["target"] for e in change["effects"]} == {"$.defense.hitpoints[*].resistances"}
+    assert {e["item"]["subtype"] for e in change["effects"]} == {"resistance"}
+
+
+def test_every_entry_of_failed_prophets_list_grows():
+    change = _grant_change(
+        _ability(
+            "Resistances",
+            "cold 10, electricity 10, and physical 10 (except magical bludgeoning); "
+            "these resistances increase to 15 at 15th level",
+        )
+    )
+    low, high = "$.creature_type.level <= 14", "$.creature_type.level >= 15"
+    assert _by_level(change) == [
+        ("cold", 10, low, []),
+        ("cold", 15, high, []),
+        ("electricity", 10, low, []),
+        ("electricity", 15, high, []),
+        ("physical", 10, low, ["except magical bludgeoning"]),
+        ("physical", 15, high, ["except magical bludgeoning"]),
+    ]
+
+
+def test_a_list_may_grow_more_than_twice():
+    text = (
+        "<i>cold</i> 5 (except silver); this resistance increases to 10 at 5th level, 15 at 10th "
+        "level, and 20 at 15th level."
+    )
+    change = _grant_change(_ability("Resistances", text))
+    assert [row[:2] for row in _by_level(change)] == [
+        ("cold", 5),
+        ("cold", 10),
+        ("cold", 15),
+        ("cold", 20),
+    ]
+    # Later passes edit an item in place, so no two may share a modifier.
+    assert len({id(e["item"]["modifiers"][0]) for e in change["effects"]}) == 4
+
+
+def test_an_exceptions_own_and_is_kept():
+    change = _grant_change(
+        _ability("Resistances", "cold 5, and physical 10 (except silver, adamantine, and wood)")
+    )
+    cold, physical = [i for _, _, i in _effects(change)]
+    assert (cold["name"], physical["name"]) == ("cold", "physical")
+    assert physical["modifiers"][0]["name"] == "except silver, adamantine, and wood"
+
+
 @pytest.mark.parametrize(
     "label, text",
     [
-        ("Resistances", "The vampire resists all physical damage except magical silver."),
+        ("Weakness", "spirit 10; this weakness increases to 10 at 15th level."),
         (
-            "Resistances",
-            "all damage 5 (except force). This resistance increases to 10 at 9th level",
+            "Weakness",
+            "spirit 10; this weakness increases to 15 at 15th level and 20 at 12th level.",
         ),
-        ("Immunities", "bleed, poison, plus one energy type (same type as its weapon)"),
-        ("Immunities", "All worms that walk have immunity to disease and poison."),
+        ("Weakness", "spirit 10; this weakness increases to 15 at 26th level."),
     ],
 )
-def test_prose_lines_stay_text_only(label, text):
-    change = _grant_change(_ability(label, text))
-    assert "effects" not in change
-    assert change["text"] == f"<b>{label}</b> {text}"
+def test_steps_that_do_not_climb_fail_loudly(label, text):
+    with pytest.raises(AssertionError, match="do not increase|out of order"):
+        _grant_change(_ability(label, text))
+
+
+@pytest.mark.parametrize(
+    "choice", ["same type as ruinous weapons", "the same chosen for ruinous weapons below"]
+)
+def test_graveknight_gets_the_fixed_immunities(choice):
+    text = f"death effects, poison, unconscious, plus one energy type ({choice})."
+    change = _grant_change(_ability("Immunities", text))
+    assert [i["name"] for _, _, i in _effects(change)] == ["death effects", "poison", "unconscious"]
+    assert change["text"] == f"<b>Immunities</b> {text}"
+
+
+_SWARM_MIND = (
+    "They also have the swarm mind ability, which makes them immune to mental effects that target "
+    "a specific number of creatures, though they are still subject to mental effects that affect "
+    "all creatures in an area."
+)
+
+
+def test_worm_that_walks_gets_its_immunities_and_swarm_mind():
+    text = (
+        f"All worms that walk have immunity to disease, precision, and unconscious. {_SWARM_MIND}"
+    )
+    change = _grant_change(_ability("Immunities", text))
+    assert _effects(change) == [
+        (
+            "$.defense.hitpoints[*].immunities",
+            "add_item",
+            {"type": "stat_block_section", "subtype": "immunity", "name": name},
+        )
+        for name in ("disease", "precision", "unconscious", "swarm mind")
+    ]
+
+
+def test_a_bonus_to_all_saves_is_added_as_the_saves_modifier():
+    change = _grant_change(
+        _ability("Saving Throws", "+1 status bonus to all saves vs. <i>vitality</i>")
+    )
+    assert _effects(change) == [
+        (
+            "$.defense.saves.modifiers",
+            "add_item",
+            {
+                "type": "stat_block_section",
+                "subtype": "modifier",
+                "name": "+1 status bonus to all saves vs. vitality",
+            },
+        )
+    ]
+    assert change["change_category"] == "combat_stats"
+
+
+@pytest.mark.parametrize(
+    "label, text",
+    [
+        ("Weakness", "spirit 10; this weakness increases to 15"),
+        ("Weakness", "spirit 10; this resistance increases to 15 at 15th level"),
+        ("Resistances", "cold 10; this resistance increases by 5 at 15th level"),
+        (
+            "Resistances",
+            "cold 10; this resistance increases to 15 at 15th level, or 20 in the dark",
+        ),
+        ("Immunities", "poison, plus one energy type (same type as its weapon)."),
+        ("Resistances", "cold 5, plus one energy type (same type as ruinous weapons)."),
+        ("Immunities", "All worms that walk have immunity to disease and poison."),
+        ("Immunities", f"All worms have immunity to disease and poison. {_SWARM_MIND}"),
+        ("Resistances", f"All worms have immunity to disease. {_SWARM_MIND}"),
+        ("Saving Throws", "+1 status bonus to Will saves vs. vitality"),
+        ("Saving Throws", "+1 status bonus to all saves vs. vitality, or +2 in the dark"),
+    ],
+)
+def test_a_line_of_a_known_kind_with_new_wording_fails_loudly(label, text):
+    with pytest.raises(AssertionError, match="new wording|unexpected entry"):
+        _grant_change(_ability(label, text))
 
 
 @pytest.mark.parametrize(
     "label, category",
-    [("Saving Throws", "combat_stats"), ("Senses", "senses"), ("Speed", "speed")],
+    [("Senses", "senses"), ("Speed", "speed")],
 )
 def test_non_protection_grants_are_text_only_with_their_category(label, category):
     # No period, so only the protection check keeps it off the list parser.
@@ -149,9 +301,10 @@ def test_grants_in_a_subsection_reach_that_subsections_subtype():
 
 
 def test_failed_prophets_singular_weakness_label_is_a_grant_too():
-    change = _grant_change(_ability("Weakness", "spirit 10; this weakness increases to 15"))
+    text = "spirit 10; this weakness increases to 15 at 15th level."
+    change = _grant_change(_ability("Weakness", text))
     assert change["change_category"] == "weaknesses"
-    assert "effects" not in change
+    assert [row[:2] for row in _by_level(change)] == [("spirit", 10), ("spirit", 15)]
 
 
 def test_an_empty_grant_line_fails_loudly():

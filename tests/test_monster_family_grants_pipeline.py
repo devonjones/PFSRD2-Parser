@@ -61,7 +61,7 @@ def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, mon
     ]
     assert [c["change_category"] for c in grants] == ["immunities", "resistances"]
     assert len(grants[0]["effects"]) == 7
-    assert "effects" not in grants[1]
+    assert [e["item"]["value"] for e in grants[1]["effects"]] == [5, 10, 15]
 
     conn = sqlite3.connect(store)
     texts = [r[0] for r in conn.execute("SELECT raw_json FROM change_records")]
