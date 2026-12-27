@@ -437,6 +437,7 @@ def _option_strike(b):
         n.extract()
     # The page's links are already game-obj links; add_map writes an href one.
     line = add_map(line).replace('<a href="Rules.aspx?ID=322">', '<a aonid="322" game-obj="Rules">')
+    assert "href=" not in line, f"add_map's link was not rewritten: {line}"
     soup = BeautifulSoup(line, "html.parser")
     name = get_text(soup.b).strip()
     soup.b.extract()
