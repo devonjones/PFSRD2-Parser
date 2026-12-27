@@ -600,8 +600,8 @@ _MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP", "Melee")}
 def _section_rules(lines, counts):
     """AoN rules off defense (from **AC**) and offense (from **Speed**). Some books
     print no rule there (PZO9555 Mangy Wolves, Orc Alchemists), so add it, and drop
-    the one they print in its place. A rule anywhere else stays, for the parser to
-    fail on."""
+    the one they print in its place. A rule anywhere else stays, for the creature
+    parser to fail on (the hazard parser skips every rule)."""
     keys = [line.split("**")[1] if line.startswith("**") else line for line in lines] + [None]
     unruled = {
         k for i, k in enumerate(keys) if k in _MISPLACED_RULES and i and keys[i - 1] != "---"

@@ -9,8 +9,10 @@ import os
 
 import pytest
 
+from pfsrd2.corpus_creatures import convert_book
 from pfsrd2.entry_ids import dump
 from pfsrd2.sql import get_db_path
+from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
 from tests.aon_data import aon_data
 
 _DATA = aon_data()
@@ -93,9 +95,6 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
 
 
 def _convert_md(tmp_path, monkeypatch, name, md):
-    from pfsrd2.corpus_creatures import convert_book
-    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
     book = tmp_path / name / "PZO99999"
     book.mkdir(parents=True)

@@ -24,6 +24,7 @@ from pfsrd2.corpus_markdown import (
     _link_ability_traits,
     _link_trait_list,
     _section_rules,
+    statblock_html,
     titlecase,
 )
 from pfsrd2.creatures import _creature_trait_pre_process
@@ -195,7 +196,7 @@ def test_a_rule_printed_in_place_of_a_sections_is_dropped(printed):
 @pytest.mark.parametrize(
     "printed, stays",
     [
-        # the section's own rule is printed, so these two are one too many
+        # the section's own rule is printed, so the other is one too many
         ("**Str** +1|---|**AC** 15|---|**HP** 8|---|**Speed** 35 feet", "---|**HP**"),
         ("---|**Str** +1|---|**AC** 15|**HP** 8|**Speed** 35 feet", "---|**Str**"),
         ("**AC** 15|**HP** 8|---|**Speed** 35 feet|---|**Melee** jaws", "---|**Melee**"),
@@ -215,6 +216,29 @@ def test_a_rule_that_stands_for_no_missing_section_stays(printed, stays):
     ruled = "|".join(_section_rules(printed.split("|"), counts))
     assert stays in ruled and not ruled.startswith("---|**AC**")
     assert counts["section-rule-dropped"] == 0
+
+
+@pytest.mark.parametrize(
+    "usual, printed",
+    [
+        # a rule above Str, which would go below the attributes as an ability
+        (
+            "**Str** +1|**Coven** x|---|**AC** 15|**HP** 8",
+            "---|**Str** +1|**Coven** x|**AC** 15|**HP** 8",
+        ),
+        # immunities after the saves, which go to the HP line
+        (
+            "**Str** +1|---|**AC** 15; **Will** +5; **Immunities** fire|**HP** 8",
+            "**Str** +1|**AC** 15; **Will** +5; **Immunities** fire|---|**HP** 8",
+        ),
+    ],
+)
+def test_misplaced_rules_go_before_lines_are_moved(usual, printed):
+    def convert(lines):
+        block = f"MIRE LURKER CREATURE 3\n**Skills** Stealth +8|{lines}|---|**Speed** 25 feet"
+        return statblock_html(block.replace("|", "\n"), "Book", 9, 10, "remastered", {}.get)
+
+    assert convert(printed) == convert(usual)
 
 
 def test_the_review_file_is_a_tsv_with_a_header(tmp_path):
