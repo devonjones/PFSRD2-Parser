@@ -163,3 +163,52 @@ def test_a_creature_scoped_skill_misprint_maps_for_that_creature_only():
     assert counts["x-sangoi-intimidate"] == 1
     with pytest.raises(AssertionError, match="unknown skill: 'Intimidate'"):
         _html("**Skills** Intimidate +13")
+
+
+def test_an_ability_s_prose_keeps_print_s_en_dash_and_a_stat_takes_a_hyphen():
+    # Orphne's Hollow Grace (PZO12015 printed 138): AoN prints "–1" in prose
+    html = _html(
+        "**Str** +1, **Dex** +4, **Con** +2, **Int** –4, **Wis** +3, **Cha** –1\n"
+        "**Hollow Grace** (emotion) 30 feet. Living creatures take a –1 status penalty.\n"
+        "- **Trick** The target takes a –2 penalty."
+    )
+    assert "<b>Int</b> -4" in html and "<b>Cha</b> -1" in html
+    assert "take a –1 status penalty" in html
+    assert "takes a –2 penalty" in html
+
+
+def _hazard(body):
+    return statblock_html(f"TEST HAZARD 1\n{body}", "Feybound", 9, 10, "remastered", _TRAITS.get)
+
+
+def test_a_hazard_s_stealth_is_a_stat_and_takes_a_hyphen():
+    # Town Hall Fire (PZO90145): AoN prints "Stealth -10"; the hazard parser needs it
+    html = _hazard(
+        "**Stealth** –10; initiative modifier is +5\n**Burn** The creature takes a –2 penalty."
+    )
+    assert "<b>Stealth</b> -10;" in html
+    assert "takes a –2 penalty" in html
+
+
+def test_a_parenthesis_on_a_stealth_line_is_prose_and_keeps_the_en_dash():
+    # Quicksand (PZO12002, PZO2101): print and AoN both print "(or –10 ...)"
+    html = _hazard(
+        "**Stealth** +12 (trained) (or –10 and no minimum proficiency if the surface is disturbed)"
+    )
+    assert "<b>Stealth</b> +12 (trained) (or –10 and no minimum proficiency" in html
+
+
+def test_a_strike_s_modifier_takes_a_hyphen():
+    html = _html("**Melee** [one-action] claw –1 (agile), **Damage** 1d4 slashing")
+    assert "claw -1" in html and "–1" not in html
+
+
+def test_a_nested_parenthesis_on_a_stealth_line_stops_the_conversion():
+    with pytest.raises(AssertionError, match="nested or open parenthesis"):
+        _hazard("**Stealth** +12 (trained) (or –10 (if disturbed) and no minimum proficiency)")
+
+
+@pytest.mark.parametrize("stealth", ["**Stealth** +12 (trained", "**Stealth** +12 trained) –10"])
+def test_an_unclosed_or_stray_parenthesis_on_a_stealth_line_stops_the_conversion(stealth):
+    with pytest.raises(AssertionError, match="nested or open parenthesis"):
+        _hazard(stealth)

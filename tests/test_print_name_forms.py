@@ -73,6 +73,27 @@ def test_a_source_marker_after_an_italic_name_is_dropped():
     assert counts["source-marker"] == 2
 
 
+def test_a_source_marker_after_a_plain_item_name_is_dropped():
+    counts = collections.Counter()
+    line = "**Items** cytillesh oil PC2 (2), lethargy poison PC2 (2), tethered PC2 harpoon"
+    out = _printed_to_aon(line, counts)
+    assert out == "**Items** cytillesh oil (2), lethargy poison (2), tethered harpoon"
+    assert counts["item-source-marker"] == 3
+
+
+def test_a_plain_name_s_marker_stays_off_an_items_line():
+    counts = collections.Counter()
+    for line in (
+        "**Melee** fist DA",
+        "**Languages** Common, PC2",
+        "**Items** IMplement, TVs",
+        "**Items** fine IMplement",  # a marker's letters starting a word: \b
+        "**Items** rope, DA",  # a marker after no name: (?<=\w)
+    ):
+        assert _printed_to_aon(line, counts) == line
+    assert counts["item-source-marker"] == 0
+
+
 def test_a_name_ending_in_marker_letters_is_untouched():
     counts = collections.Counter()
     for line in (

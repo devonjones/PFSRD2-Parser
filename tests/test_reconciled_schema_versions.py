@@ -69,9 +69,8 @@ def _copy_schemas(tmp_path, names, unpublished=None):
     (tmp_path / "bin").mkdir()
     script = (ROOT / "bin" / "copy_schema.sh").read_text()
     if unpublished is not None:
-        script = script.replace(
-            'UNPUBLISHED=" creature:1.5 hazard:1.1 "', f'UNPUBLISHED="{unpublished}"'
-        )
+        assert 'UNPUBLISHED=" "' in script
+        script = script.replace('UNPUBLISHED=" "', f'UNPUBLISHED="{unpublished}"')
     (tmp_path / "bin" / "copy_schema.sh").write_text(script)
     data = tmp_path / "data"
     data.mkdir()
@@ -85,9 +84,19 @@ def _copy_schemas(tmp_path, names, unpublished=None):
     return data
 
 
-def test_copy_schema_holds_back_the_unreleased_versions(tmp_path):
+def test_copy_schema_publishes_every_version(tmp_path):
     data = _copy_schemas(tmp_path, ["creature", "hazard"])
-    assert sorted(os.listdir(data)) == ["creature.schema.1.4.json", "hazard.schema.1.0.json"]
+    assert sorted(os.listdir(data)) == [
+        "creature.schema.1.4.json",
+        "creature.schema.1.5.json",
+        "hazard.schema.1.0.json",
+        "hazard.schema.1.1.json",
+    ]
+
+
+def test_copy_schema_holds_back_a_listed_version(tmp_path):
+    data = _copy_schemas(tmp_path, ["creature"], unpublished=" creature:1.5 ")
+    assert os.listdir(data) == ["creature.schema.1.4.json"]
 
 
 def test_copy_schema_copies_a_one_version_schema_as_it_is(tmp_path):

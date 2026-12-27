@@ -70,6 +70,9 @@ _NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well
 _ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but )|See \*[^*]+\* \d+\.")
 # Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
 _STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
+# uma_usage's borrowed-creature and unparsed-text fields ("As X." gives
+# as_creature): they follow a text that took AoN's.
+_PARSED_FROM_TEXT = frozenset({"as_creature", "forms", "unparsed_prefix", "unparsed_suffix"})
 # "As bogey." and nothing else: not "As long as ...", "As bogey but ..." or
 # "As young forest dragon except 40 temporary Hit Points." (print changes a number).
 _AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but|except|with) )[^.,;]+\.")
@@ -290,7 +293,7 @@ class _Pair:
             )
             if v is not _MISSING:
                 out[key] = v
-        self._parts_follow_text(path, start)
+        self._parts_follow_text(path, start, aon, out)
         if "links" in aon or "links" in corpus:
             fields = {
                 f"{path}.{k}" if path else k
@@ -303,7 +306,7 @@ class _Pair:
                 out["links"] = links
         return out
 
-    def _parts_follow_text(self, path, start):
+    def _parts_follow_text(self, path, start, aon, out):
         """A part AoN alone writes out (an effect, a requirement: corpus null,
         so rule 3 took AoN) takes the class of its holder's text row when that
         text is print's shorthand or citation ("As bogey. ...", "See ...") and
@@ -316,9 +319,10 @@ class _Pair:
         text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
         if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
             return
-        if not isinstance(text["corpus"], str) or not _ABBREVIATION.match(text["corpus"]):
-            return
         if self._stale(text):
+            return
+        self._take_parsed_fields(prefix, start, text, aon, out)
+        if not isinstance(text["corpus"], str) or not _ABBREVIATION.match(text["corpus"]):
             return
         for row in self.rows[start:]:
             part = row["path"][len(prefix) :]
@@ -328,6 +332,32 @@ class _Pair:
                 continue
             if row["rule"] == 3 and row["corpus"] is None and row["class"] == "unknown":
                 row["class"] = text["class"]
+
+    def _take_parsed_fields(self, prefix, start, text, aon, out):
+        """uma_usage's fields restate the text they were parsed from ("As summer
+        hora queen." gives as_creature), so they are AoN's, or absent, as AoN's
+        record has them. A ruling or pattern that
+        kept print's value for one of them is reported, not overridden."""
+        rows = [
+            r
+            for r in self.rows[start:]
+            if r["path"].startswith(prefix)
+            and re.match(r"[^.\[]*", r["path"][len(prefix) :])[0] in _PARSED_FROM_TEXT
+        ]
+        kept = [r for r in rows if r["rule"] in (1, 2) and r["chosen"] != "aon"]
+        if kept:
+            for r in kept:
+                why = "its text took AoN's, so this field must too"
+                self.problems.append((r["ruling"] or self.game_id, f"{r['path']}: {why}"))
+            return
+        for row in rows:
+            if row["rule"] not in (1, 2):
+                row.update(chosen="aon", **{"class": text["class"]})
+        for field in _PARSED_FROM_TEXT:
+            if field in aon:
+                out[field] = aon[field]
+            else:
+                out.pop(field, None)
 
     def _stale(self, row):
         rul = self.rulings.get((self.game_id, row["path"]))

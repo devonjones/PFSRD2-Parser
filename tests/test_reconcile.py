@@ -1109,6 +1109,183 @@ def test_a_print_only_part_and_an_aon_only_element_stay_unknown():
     assert rows["ability.saves[x]"]["class"] == "unknown"
 
 
+_QUEEN = "As summer hora queen."
+
+
+def _change_shape(chosen):
+    """Oceanid Queen's Change Shape: print's "As X." parsed by uma_usage."""
+    aon = {
+        "name": "Change Shape",
+        "text": "A queen can transform.",
+        "links": [_link("Change Shape", 55)],
+    }
+    corpus = {
+        "name": "Change Shape",
+        "text": _QUEEN,
+        "as_creature": "summer hora queen",
+        "unparsed_suffix": ".",
+        "links": [],
+    }
+    ruling = _ruling("ability.text", aon["text"], _QUEEN, chosen)
+    return _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+
+
+def test_fields_parsed_from_shorthand_go_with_a_text_that_took_aon_s():
+    record, rows, problems, _ = _change_shape("aon")
+    assert problems == []
+    assert record["ability"]["text"] == "A queen can transform."
+    assert "as_creature" not in record["ability"] and "unparsed_suffix" not in record["ability"]
+    for part in ("ability.as_creature", "ability.unparsed_suffix", "ability.links"):
+        assert rows[part]["chosen"] == "aon" and rows[part]["class"] == "real_difference"
+    assert record["ability"]["links"] == [_link("Change Shape", 55)]
+
+
+def test_fields_parsed_from_shorthand_stay_with_a_text_that_kept_print_s():
+    record, rows, _, _ = _change_shape("corpus")
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert record["ability"]["unparsed_suffix"] == "."
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
+def test_fields_parsed_from_shorthand_stay_with_an_unknown_text():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    record, rows, _, _ = _run(*_pair(ability=(aon, corpus)))
+    assert rows["ability.text"]["class"] == "unknown"
+    assert record["ability"]["as_creature"] == "summer hora queen"
+
+
+def test_fields_parsed_from_text_take_aon_s_values_when_aon_s_text_is_short_too():
+    # Gaetane (Kingmaker): AoN prints the short form itself
+    aon_text = "as wererat; human with fist +24 for 1d4+10 bludgeoning."
+    aon = {
+        "name": "Change Shape",
+        "text": aon_text,
+        "as_creature": "wererat",
+        "forms": [{"form": "human", "details": "fist +24 for 1d4+10 bludgeoning"}],
+        "unparsed_suffix": ".",
+    }
+    corpus = {
+        "name": "Change Shape",
+        "text": "As werebat.",
+        "as_creature": "werebat",
+        "unparsed_suffix": ".",
+    }
+    ruling = _ruling("ability.text", aon_text, "As werebat.", "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    assert record["ability"]["as_creature"] == "wererat"
+    assert record["ability"]["forms"] == aon["forms"]
+    assert record["ability"]["unparsed_suffix"] == "."
+    for part in ("ability.as_creature", "ability.forms"):
+        assert rows[part]["chosen"] == "aon" and rows[part]["class"] == "real_difference"
+
+
+def test_every_field_parsed_from_the_text_follows_a_text_that_took_aon_s():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {
+        "name": "Change Shape",
+        "text": _QUEEN,
+        "as_creature": "summer hora queen",
+        "forms": [{"form": "human", "details": "fist +2"}],
+        "unparsed_prefix": "x",
+        "unparsed_suffix": ".",
+    }
+    ruling = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    for field in ("as_creature", "forms", "unparsed_prefix", "unparsed_suffix"):
+        assert field not in record["ability"]
+    assert rows["ability.forms"]["chosen"] == "aon"
+
+
+def test_fields_parsed_from_a_written_out_text_follow_it_too():
+    # not shorthand: "As X; ..." takes AoN's text by ruling, and its fields with it
+    text = "As wererat; human with fist +24."
+    aon = {"name": "Change Shape", "text": "A wererat can transform."}
+    corpus = {
+        "name": "Change Shape",
+        "text": text,
+        "as_creature": "wererat",
+        "unparsed_prefix": "x",
+    }
+    ruling = _ruling("ability.text", aon["text"], text, "aon")
+    record, _, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    assert "as_creature" not in record["ability"] and "unparsed_prefix" not in record["ability"]
+
+
+def test_fields_parsed_from_the_text_stay_with_a_stale_text_ruling():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    ruling = _ruling("ability.text", "An older AoN text.", _QUEEN, "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert any("stale" in why for _, why in problems)
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
+def test_a_ruling_that_kept_print_s_parsed_field_is_reported_not_overridden():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    rulings = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    rulings |= _ruling("ability.as_creature", None, "summer hora queen", "corpus", rid="r2")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+    assert [rid for rid, _ in problems] == ["r2"]
+    assert record["ability"]["as_creature"] == "summer hora queen"
+    assert rows["ability.as_creature"]["chosen"] == "corpus"
+
+
+def test_a_pattern_that_kept_print_s_parsed_field_is_reported_under_the_game_id():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    pattern = lambda r: "aon_error" if r["path"] == "ability.as_creature" else None  # noqa: E731
+    record, rows, problems, _ = _run(
+        *_pair(ability=(aon, corpus)),
+        rulings=_ruling("ability.text", aon["text"], _QUEEN, "aon"),
+        patterns=[pattern],
+    )
+    assert [what for what, _ in problems] == ["g1"]
+    assert record["ability"]["as_creature"] == "summer hora queen"
+
+
+def test_a_ruling_that_gave_a_parsed_field_to_aon_keeps_its_class_and_is_not_reported():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    rulings = _ruling("ability.text", aon["text"], _QUEEN, "aon")
+    rulings |= _ruling(
+        "ability.as_creature", None, "summer hora queen", "aon", cls="converter_bug", rid="r2"
+    )
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+    assert problems == []
+    assert "as_creature" not in record["ability"]
+    assert rows["ability.as_creature"]["ruling"] == "r2"
+    assert rows["ability.as_creature"]["class"] == "converter_bug"
+
+
+def test_a_pattern_that_gave_a_parsed_field_to_aon_keeps_its_class():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+
+    def pattern(r):
+        return "converter_bug" if r["path"] == "ability.as_creature" else None
+
+    _, rows, problems, _ = _run(
+        *_pair(ability=(aon, corpus)),
+        rulings=_ruling("ability.text", aon["text"], _QUEEN, "aon"),
+        patterns=[pattern],
+    )
+    assert problems == []
+    assert rows["ability.as_creature"]["class"] == "converter_bug"
+
+
+def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
+    traits = [{"name": "Primal", "type": "trait"}]
+    _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())
+    assert rows["ability.traits"]["chosen"] == "corpus"
+    assert rows["ability.traits"]["class"] == "unknown"
+
+
 def test_a_part_in_a_nested_holder_takes_only_its_own_holder_s_text():
     aon = {"name": "Devour Soul", "effect": "AoN effect.", "inner": {"effect": "x"}}
     corpus = {"name": "Devour Soul", "text": _SHORTHAND, "inner": {"text": "y"}}

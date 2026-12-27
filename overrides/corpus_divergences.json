@@ -2526,11 +2526,11 @@
         "sha256": "4067720b2c43f1b7c58fd14e6286e0444bab8d0fc02b67f84e8512a1f7af91a6"
       },
       "corpus": {
-        "sha256": "fb74631e26a5fd40e1e70d5c86368d7d23051fa3d4e76bfedda3ed653c8e85e3"
+        "sha256": "a7e7808e0dc19bae614d666482c6ed40a27cfd3c36f99cc2860b8b67e976c8a4"
       },
       "chosen": "aon",
       "class": "real_difference",
-      "evidence": "Print adds the citation '(*Monster Core 2* 194)'; otherwise only its two en dashes are hyphens (PM E.e).",
+      "evidence": "Print adds the citation '(*Monster Core 2* 194)'; the text is otherwise the same (PM E.e).",
       "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
     },
     {
