@@ -2667,6 +2667,84 @@
       "class": "real_difference",
       "evidence": "The shorthand in .effect ('As asterid, but 9d6 fire and DC 40.') is not parsed into damage; AoN gives 9d6 fire, the same number. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
       "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-tied-to-the-land-citation",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "interaction_abilities[].text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.interaction_abilities[Tied to the Land].text",
+      "aon": "An asterid queen is intrinsically tied to a vast, remote location with a clear view of the night sky, such as an isolated island or island chain, a mountain range, or an open plain far from the light pollution of civilization.",
+      "corpus": "An asterid queen is intrinsically tied to a vast, remote location with a clear view of the night sky, such as an isolated island or island chain, a mountain range, or an open plain far from the light pollution of civilization (*Monster Core* 245).",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core* 245)'; the text is otherwise the same (PM E.e, 2026-12-27, after Web #111).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-crown-of-stars-starshine",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "interaction_abilities[].text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.interaction_abilities[Crown of Stars].text",
+      "aon": {
+        "sha256": "a7dc094c25290c98eefa4e1b29315f1364954b148167aca711bcda6936af8870"
+      },
+      "corpus": {
+        "sha256": "032180b0ab54cc3e3c7c37f421614d005f5ef3eda6815ffecec558a2957d1c8b"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print reads 'reducing the effect to that of starshine (as asterid)'; AoN drops '(as asterid)' and writes out the asterid's Starshine, word for word (PM checked, 2026-12-27, after Web #111).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-sorrow-stitcher-shortsword",
+      "book": "PZO12015",
+      "creature": "Sorrow Stitcher",
+      "field": "gear[].modifiers[]",
+      "game-id": "2d4267a107070d47dea728c0915379c8",
+      "path": "stat_block.gear[shadow scissors].modifiers[as +1 striking shortsword]",
+      "aon": {
+        "name": "as +1 striking shortsword",
+        "subtype": "modifier",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print has 'as +1 striking short sword'; the weapon is the shortsword, as AoN names it (PM, 2026-12-27).",
+      "encoding": "AoN's 'shortsword' stands; print's 'short sword' is dropped. The two rows are one modifier."
+    },
+    {
+      "id": "pzo12015-sorrow-stitcher-short-sword",
+      "book": "PZO12015",
+      "creature": "Sorrow Stitcher",
+      "field": "gear[].modifiers[]",
+      "game-id": "2d4267a107070d47dea728c0915379c8",
+      "path": "stat_block.gear[shadow scissors].modifiers[as +1 striking short sword]",
+      "aon": null,
+      "corpus": {
+        "name": "as +1 striking short sword",
+        "subtype": "modifier",
+        "type": "stat_block_section"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print has 'as +1 striking short sword'; the weapon is the shortsword, as AoN names it (PM, 2026-12-27).",
+      "encoding": "AoN's 'shortsword' stands; print's 'short sword' is dropped. The two rows are one modifier."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-identity-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "identity.name",
+      "printed": "Jack-O’-Lantern",
+      "aon": "Jack-o'-Lantern",
+      "evidence": "PZO12015 p124 titles the block 'JACK-O’-LANTERN', which titlecases to 'Jack-O’-Lantern'; AoN (Monsters 5031, Feybound pg. 124) names the creature 'Jack-o'-Lantern'. Only the o's case differs once the straight-apostrophe rule applies, so the two are one creature (PM, 2026-12-27).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity. Which file name to publish is Devon's decision (PM asks when the book is ready)."
     }
   ]
 }

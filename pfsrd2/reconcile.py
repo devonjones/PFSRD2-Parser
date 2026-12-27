@@ -456,8 +456,61 @@ def npc_type(row):
     return None
 
 
+def as_creature_text(row):
+    """Print's whole text is "As <creature>." and AoN writes the ability out
+    (rule 4 takes AoN's): print abbreviates. "As X, but ..." is not this."""
+    a, c = row["aon"], row["corpus"]
+    if row["path"] == "text" or row["path"].endswith(".text"):
+        if isinstance(a, str) and a.strip() and isinstance(c, str):
+            if _EXPANSIONS[0].fullmatch(c):
+                return "real_difference"
+    return None
+
+
+def aon_only_links(row):
+    """AoN links a holder the corpus links nothing in (print has no links).
+    Only asked when the holder's text fields agree: a links row with a text
+    row takes that row's class instead (Pair.links)."""
+    if row["path"] == "links" or row["path"].endswith(".links"):
+        if is_empty(row["corpus"]) and not is_empty(row["aon"]):
+            return "real_difference"
+    return None
+
+
+def _aon_only(row, path, cls):
+    if row["path"] == path and is_empty(row["corpus"]) and not is_empty(row["aon"]):
+        return cls
+    return None
+
+
+def recall_knowledge(row):
+    """AoN's Recall Knowledge DCs: its own numbers, not printed in the stat block."""
+    return _aon_only(row, "stat_block.creature_type.knowledge", "real_difference")
+
+
+def family_unconverted(row):
+    """The family print heads its pages with, which the converter doesn't
+    carry yet (PFSRD2-Parser-qykb)."""
+    return _aon_only(row, "stat_block.creature_type.family", "converter_bug")
+
+
+def sections_unconverted(row):
+    """Lore sections and sidebars, which the corpus layer has none of yet
+    (PFSRD2-Parser-heq9)."""
+    return _aon_only(row, "sections", "converter_bug")
+
+
 # The closed list of known patterns, tried in order.
-PATTERNS = (split_element, source_marker, npc_type)
+PATTERNS = (
+    split_element,
+    source_marker,
+    npc_type,
+    as_creature_text,
+    aon_only_links,
+    recall_knowledge,
+    family_unconverted,
+    sections_unconverted,
+)
 
 
 _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})

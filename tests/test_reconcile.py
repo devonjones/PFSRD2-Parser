@@ -20,11 +20,16 @@ from pfsrd2.reconcile import (
     NOISE,
     PATTERNS,
     aon_newer,
+    aon_only_links,
+    as_creature_text,
+    family_unconverted,
     normalise,
     npc_type,
+    recall_knowledge,
     reconcile_layers,
     reconcile_pair,
     rulings_from,
+    sections_unconverted,
     source_marker,
     split_element,
 )
@@ -2997,3 +3002,127 @@ def test_a_name_the_report_can_t_encode_is_a_failed_write(
     _edit(before[1], "monsters/one/minion.json", lambda r: r.update(name="Odd\ud800"))  # a row
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 3
     assert capsys.readouterr().out.startswith("WRITE FAILED\t")
+
+
+# --- the Feybound patterns: "As X.", AoN-only links, knowledge, family, sections ---
+
+
+def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text():
+    row = {"path": "ability.text", "aon": "The bogey springs out.", "corpus": "As bogey."}
+    assert as_creature_text(row) == "real_difference"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, but DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey. It bites."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "It acts as bogey."},
+        {"path": "ability.text", "aon": None, "corpus": "As bogey."},
+        {"path": "ability.text", "aon": "  ", "corpus": "As bogey."},
+        {"path": "ability.effect", "aon": "The bogey springs.", "corpus": "As bogey."},
+        {"path": "ability.context", "aon": "The bogey springs.", "corpus": "As bogey."},
+    ],
+)
+def test_as_creature_text_leaves_other_rows_alone(row):
+    assert as_creature_text(row) is None
+
+
+def test_an_as_x_text_takes_aon_and_its_aon_only_parts_follow():
+    aon = {"name": "Surprise Attack", "text": "The bogey springs out.", "effect": "Off-guard."}
+    corpus = {"name": "Surprise Attack", "text": "As bogey."}
+    _, rows, _, _ = _run(*_pair(ability=(aon, corpus)), patterns=PATTERNS)
+    text = rows["ability.text"]
+    assert (text["class"], text["chosen"], text["rule"]) == ("real_difference", "aon", 4)
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
+def test_an_as_x_text_where_aon_has_no_text_stays_unknown():
+    _, rows, _, _ = _run(
+        *_pair(ability=({"name": "D", "effect": "E."}, {"name": "D", "text": "As bogey."})),
+        patterns=PATTERNS,
+    )
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+@pytest.mark.parametrize("corpus", [None, []])
+def test_aon_only_links_classes_links_the_corpus_lacks(corpus):
+    row = {"path": "ability.links", "aon": [["slowed", ["Conditions", 92]]], "corpus": corpus}
+    assert aon_only_links(row) == "real_difference"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"path": "ability.links", "aon": [["a", ["C", 1]]], "corpus": [["b", ["C", 2]]]},
+        {"path": "ability.links", "aon": [], "corpus": None},
+        {"path": "ability.links", "aon": None, "corpus": [["b", ["C", 2]]]},
+        {"path": "ability.linked", "aon": [["a", ["C", 1]]], "corpus": None},
+        {"path": "ability.text", "aon": "a", "corpus": None},
+    ],
+)
+def test_aon_only_links_leaves_other_rows_alone(row):
+    assert aon_only_links(row) is None
+
+
+def test_aon_only_links_with_an_agreeing_text_take_the_pattern():
+    links, rows, _, _ = _links_run(
+        _gaze("slowed", [_link("slowed", 92)]), _gaze("slowed", []), patterns=PATTERNS
+    )
+    assert rows["ability.links"]["class"] == "real_difference"
+    assert rows["ability.links"]["chosen"] == "aon" and links == [_link("slowed", 92)]
+
+
+def test_aon_only_links_with_a_text_row_follow_the_text_not_the_pattern():
+    _, rows, _, _ = _links_run(
+        _gaze("It is slowed.", [_link("slowed", 92)]), _gaze("It is stuck.", []), patterns=PATTERNS
+    )
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.links"]["class"] == "unknown"
+
+
+def test_links_on_both_sides_that_differ_stay_unknown():
+    _, rows, _, _ = _links_run(
+        _gaze("slowed", [_link("slowed", 92)]),
+        _gaze("slowed", [_link("slowed", 93)]),
+        patterns=PATTERNS,
+    )
+    assert rows["ability.links"]["class"] == "unknown"
+
+
+_KNOW = [{"dc": 16, "name": "Fey", "subtype": "knowledge", "type": "stat_block_section"}]
+_FAM = {"name": "Sprite", "subtype": "creature_type", "type": "stat_block_section"}
+_SEC = [{"name": "Kaztili", "text": "Lore.", "type": "section"}]
+
+
+@pytest.mark.parametrize(
+    "pattern, path, aon, cls",
+    [
+        (recall_knowledge, "stat_block.creature_type.knowledge", _KNOW, "real_difference"),
+        (family_unconverted, "stat_block.creature_type.family", _FAM, "converter_bug"),
+        (sections_unconverted, "sections", _SEC, "converter_bug"),
+    ],
+)
+@pytest.mark.parametrize("corpus", [None, []])
+def test_aon_only_knowledge_family_and_sections_are_classed(pattern, path, aon, cls, corpus):
+    assert pattern({"path": path, "aon": aon, "corpus": corpus}) == cls
+    # not where the corpus has a value, AoN has none, or the field is elsewhere
+    assert pattern({"path": path, "aon": aon, "corpus": aon}) is None
+    assert pattern({"path": path, "aon": None, "corpus": corpus}) is None
+    assert pattern({"path": "x." + path, "aon": aon, "corpus": corpus}) is None
+    assert pattern({"path": path + "s", "aon": aon, "corpus": corpus}) is None
+
+
+def test_an_unconverted_family_keeps_aon_s_by_rule_2():
+    aon, corpus = _pair(stat_block=({"creature_type": {"family": _FAM}}, {"creature_type": {}}))
+    record, rows, _, _ = _run(aon, corpus, patterns=PATTERNS)
+    row = rows["stat_block.creature_type.family"]
+    assert (row["class"], row["chosen"], row["rule"]) == ("converter_bug", "aon", 2)
+    assert record["stat_block"]["creature_type"]["family"] == _FAM
+
+
+def test_sections_the_corpus_has_some_of_pair_element_by_element():
+    aon, corpus = _pair(sections=(_SEC + [{"name": "B", "text": "x", "type": "section"}], _SEC))
+    _, rows, _, _ = _run(aon, corpus, patterns=PATTERNS)
+    assert "sections" not in rows and rows["sections[B]"]["class"] == "unknown"
