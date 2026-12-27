@@ -1,7 +1,8 @@
-"""Nymph wards: the ability a nymph queen loses, and what every queen gains."""
+"""Nymph wards: the ability a nymph queen loses."""
 
 import re
 
+from pfsrd2.ability_enrichment import _walk_abilities
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 
 # The ability that binds each printed nymph to her ward, and the list it is in
@@ -28,16 +29,10 @@ def ward_removals():
 def ward_abilities_pass(struct):
     """A new nymph's ward ability must be in WARD_ABILITIES, or her queen keeps it."""
     stat_block = struct["stat_block"]
-    if "Nymph" not in stat_block["creature_type"].get("creature_types", []):
+    if "Nymph" not in stat_block["creature_type"]["creature_types"]:
         return
-    lists = {
-        "automatic": stat_block["defense"].get("automatic_abilities", []),
-        "reactive": stat_block["defense"].get("reactive_abilities", []),
-        "interaction": stat_block.get("interaction_abilities", []),
-        "offensive": stat_block["offense"].get("offensive_actions", []),
-    }
-    for category, abilities in lists.items():
-        for name in (a.get("name") or "" for a in abilities):
-            assert (
-                not _WARD_NAME.search(name) or WARD_ABILITIES.get(name) == category
-            ), f"{stat_block['name']}: add {name!r} ({category}) to WARD_ABILITIES"
+    for category, ability in _walk_abilities(struct):
+        name = ability["name"]
+        assert (
+            not _WARD_NAME.search(name) or WARD_ABILITIES.get(name) == category
+        ), f"{stat_block['name']}: add {name!r} ({category}) to WARD_ABILITIES"

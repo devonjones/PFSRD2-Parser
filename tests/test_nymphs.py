@@ -2,12 +2,13 @@
 
 import json
 import os
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from pfsrd2 import ability_enrichment, nymphs
+from pfsrd2 import ability_enrichment, creatures, monster_family, nymphs
 from pfsrd2.creatures import parse_creature
 from pfsrd2.enrichment import llm_cache
 from pfsrd2.monster_family import (
@@ -102,18 +103,23 @@ def test_another_family_is_left_alone():
 
 
 def _creature(name, category="automatic", types=("Fey", "Nymph")):
-    lists = {"automatic": [], "reactive": [], "interaction": [], "offensive": []}
-    lists[category] = [{"name": name}, {"name": "Tied to the Land"}, {}]
-    return {
+    lists = defaultdict(list)
+    lists[category] = [{"subtype": "ability", "name": n} for n in ("Tied to the Land", name)]
+    offensive = [{"offensive_action_type": "ability", "ability": a} for a in lists["offensive"]]
+    stat_block = {
         "name": "Test",
         "creature_type": {"creature_types": list(types)},
         "defense": {
             "automatic_abilities": lists["automatic"],
             "reactive_abilities": lists["reactive"],
+            "hitpoints": [{"automatic_abilities": lists["hp"]}],
         },
-        "offense": {"offensive_actions": lists["offensive"]},
+        "offense": {"offensive_actions": [{"offensive_action_type": "attack"}, *offensive]},
         "interaction_abilities": lists["interaction"],
+        "statistics": {"languages": {"communication_abilities": lists["communication"]}},
+        "senses": {"special_senses": lists["sense"]},
     }
+    return {"stat_block": stat_block}
 
 
 @pytest.mark.parametrize(
@@ -125,7 +131,7 @@ def _creature(name, category="automatic", types=("Fey", "Nymph")):
     ],
 )
 def test_known_wards_and_other_creatures_pass(creature):
-    ward_abilities_pass({"stat_block": creature})
+    ward_abilities_pass(creature)
 
 
 @pytest.mark.parametrize(
@@ -137,11 +143,52 @@ def test_known_wards_and_other_creatures_pass(creature):
         _creature("Tree Dependent", "interaction"),
         _creature("Glacier Dependent", "reactive"),
         _creature("Glacier Dependent", "offensive"),
+        _creature("Glacier Dependent", "hp"),
+        _creature("Glacier Dependent", "communication"),
+        _creature("Glacier Dependent", "sense"),
     ],
 )
 def test_a_nymph_with_an_unlisted_ward_fails(creature):
     with pytest.raises(AssertionError, match="WARD_ABILITIES"):
-        ward_abilities_pass({"stat_block": creature})
+        ward_abilities_pass(creature)
+
+
+def test_a_creature_without_types_or_an_ability_without_a_name_fails():
+    creature = _creature("Tree Dependent")
+    del creature["stat_block"]["defense"]["automatic_abilities"][0]["name"]
+    with pytest.raises(KeyError, match="name"):
+        ward_abilities_pass(creature)
+    creature["stat_block"]["creature_type"] = {}
+    with pytest.raises(KeyError, match="creature_types"):
+        ward_abilities_pass(creature)
+
+
+def _steps_run(monkeypatch, module, function, *args):
+    """The module's own functions that the function calls, each replaced by a stub."""
+    calls = []
+    for name in function.__code__.co_names:
+        if callable(vars(module).get(name)):
+            stub = lambda *a, _name=name, **k: calls.append(_name) or _STUB  # noqa: E731
+            monkeypatch.setattr(module, name, stub)
+    function(*args)
+    return calls
+
+
+_STUB = {"name": "Test", "monster_family": {}, "stat_block": {}}
+
+
+def test_the_family_parse_runs_the_queen_pass(monkeypatch):
+    options = SimpleNamespace(stdout=False, dryrun=True, skip_schema=True)
+    calls = _steps_run(
+        monkeypatch, monster_family, monster_family._parse_monster_family, "77", options
+    )
+    assert "_nymph_queen_pass" in calls
+
+
+def test_the_creature_parse_runs_the_ward_check(monkeypatch):
+    options = SimpleNamespace(skip_schema=True)
+    calls = _steps_run(monkeypatch, creatures, creatures._finish_creature, dict(_STUB), options)
+    assert "ward_abilities_pass" in calls
 
 
 @pytest.fixture
