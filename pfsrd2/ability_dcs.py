@@ -51,16 +51,6 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
 )
-# A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
-# is a check, not a save
-_RELATIVE = re.compile(
-    r"(?:\bsave against|\bDC of|\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
-    r"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
-    r"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>[A-Z][\w ]+?) DC)"
-    r"(?=[.;)]|$| or )"
-)
-_MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
-_SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
 # What published dragons of a ravener's level (13 or more) call their breath. Each
 # gets a fill, and the first that finds its ability sets the DC, so "Breath
 # Weapon" wins over a dragon's second breath. Left out: a second breath of a
@@ -111,6 +101,16 @@ BREATHS = (
     "Thundercloud Breath",
     "Timeshift Breath",
 )
+# A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
+# is a check, not a save
+_RELATIVE = re.compile(
+    r"(?:\bsave against|\bDC of|\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
+    rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
+    rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(BREATHS)}) DC)"
+    r"(?=[.;)]|$| or )"
+)
+_MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
+_SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
 # "Fortitude or Will save" names both
 _SAVE = re.compile(
     r"\b(basic )?(Fortitude|Reflex|Will)"
@@ -151,12 +151,13 @@ def breath_dc_pass(struct):
     breaths = {}
     for _category, ability in _walk_abilities(struct):
         if ability["name"] in BREATHS:
-            dcs = [s["dc"] for s in ability.get("saving_throw", []) if "dc" in s]
+            dcs = [s.get("dc") for s in ability.get("saving_throw", [])]
             breaths.setdefault(ability["name"], []).extend(dcs)
     for name, dcs in breaths.items():
         # The breath's own save comes first, then the one against its fumes
-        assert not dcs or dcs[0] == max(
-            dcs
+        highest = max((dc for dc in dcs if dc is not None), default=None)
+        assert (
+            not dcs or dcs[0] == highest
         ), f"{struct['name']}: {name} has DCs {dcs}, and the ravener would copy the highest"
 
 
@@ -311,6 +312,8 @@ def _supply_save(ability, family_rule):
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
+    two = [s for s in rules if _RULE.search(s) and _RELATIVE.search(s)]
+    assert not two, f"{name}: a DC by level and a DC from another DC: {two}"
     universal = list(_texts(ability.get("universal_monster_ability", {})))
     printed = _printed_saves(name, sentences, universal)
     if not rules and not (family_rule and (saves or printed)):
@@ -326,6 +329,8 @@ def _supply_save(ability, family_rule):
     }
     if name in _NO_SAVE_NAMED:
         printed.add((None, False))
+    else:
+        assert (None, False) not in printed, f"{name}: a save that is not named"
     assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed, key=str)}"
     sentence = rules[0] if rules else family_rule
     if not saves:

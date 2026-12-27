@@ -7,6 +7,7 @@ import inspect
 import pytest
 
 from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass
+from pfsrd2.creatures import _finish_creature
 from pfsrd2.monster_template import _parse_monster_template
 
 OFFENSE = "$.offense.offensive_actions"
@@ -249,14 +250,6 @@ def test_two_abilities_of_one_name_in_a_change_fail():
 
 def test_the_template_parser_fills_after_the_passes_that_place_abilities():
     # a full parse needs the enrichment DBs, which CI lacks; pin the wiring
-    (fn,) = ast.parse(inspect.getsource(_parse_monster_template)).body
-    calls = [
-        n.value.func.id
-        for n in fn.body
-        if isinstance(n, ast.Expr)
-        and isinstance(n.value, ast.Call)
-        and isinstance(n.value.func, ast.Name)
-    ]
     order = [
         "change_enrichment_pass",
         "reorder_changes_pass",
@@ -265,7 +258,18 @@ def test_the_template_parser_fills_after_the_passes_that_place_abilities():
         "ability_dcs_pass",
         "remove_empty_fields",
     ]
-    assert [c for c in calls if c in order] == order
+    assert [c for c in _calls(_parse_monster_template) if c in order] == order
+
+
+def _calls(function):
+    (fn,) = ast.parse(inspect.getsource(function)).body
+    return [
+        n.value.func.id
+        for n in fn.body
+        if isinstance(n, ast.Expr)
+        and isinstance(n.value, ast.Call)
+        and isinstance(n.value.func, ast.Name)
+    ]
 
 
 @pytest.mark.parametrize("place", [0, 1])
@@ -736,6 +740,14 @@ _SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
             f"{_SPELL_DC} - 2",
         ),
         ("A basic Reflex save against the woodblessed's spell DC.", "Ref", True, _SPELL_DC),
+        ("A Will save against the lich's spell DC;", "Will", False, _SPELL_DC),
+        ("A Will save against the lich's spell DC", "Will", False, _SPELL_DC),
+        (
+            "A Fortitude save against the lich's Reflex DC.",
+            "Fort",
+            False,
+            "$.defense.saves.ref.value | max + 10",
+        ),
         (
             "A Fortitude save against the floodslain's Will DC.",
             "Fort",
@@ -808,6 +820,9 @@ def test_the_breath_is_looked_for_by_every_name_and_breath_weapon_first(breath):
         ("A Will save against the lich's class DC.", "cannot read"),
         ("A Will save with the same DC as its aura.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Pyre Breath.", "cannot read"),
+        ("A Will save with a DC equal to the dragon's Perception DC.", "cannot read"),
+        ("A Will save against the lich's spell DC or a hard DC for its level.", "and a DC from"),
+        ("A Will save against the lich's spell DC or the lich's class DC.", "cannot read"),
         ("A save against the lich's spell DC.", "which save"),
         ("A Fortitude or Will save against the lich's spell DC.", "which save"),
         ("A Will save against the lich's spell DC. Or a hard DC for its level.", "2 DC sentences"),
@@ -841,11 +856,28 @@ def test_a_check_against_a_dc_is_not_a_save(text):
     assert "saving_throw" not in ability
 
 
+def test_the_creature_parser_checks_the_breath_after_the_pass_that_finds_its_saves():
+    order = ["ability_enrichment_pass", "breath_dc_pass"]
+    assert [c for c in _calls(_finish_creature) if c in order] == order
+
+
+def test_a_save_with_no_type_fails():
+    save = _save("", "")
+    del save["save_type"]
+    ability = _ability("Test", "Uses a hard DC for its level.", saving_throw=[save])
+    with pytest.raises(AssertionError, match="not named"):
+        _run(_family(_grant(ability)))
+
+
 def _dragon(name, *abilities):
     actions = [
         {
             "offensive_action_type": "ability",
-            "ability": _ability(name, "", saving_throw=[_save("Ref", "", dc=dc) for dc in dcs]),
+            "ability": _ability(
+                name,
+                "",
+                saving_throw=[_save("Ref", "", **({"dc": dc} if dc else {})) for dc in dcs],
+            ),
         }
         for dcs in abilities
     ]
@@ -860,6 +892,9 @@ def _dragon(name, *abilities):
         ("Breath Weapon", [(42,), (44,)], True),
         ("Pyre Breath", [(42, 44)], True),
         ("Breath Weapon", [()], False),
+        ("Breath Weapon", [(None,)], False),
+        ("Breath Weapon", [(44, None)], False),
+        ("Breath Weapon", [(None, 44)], True),
         ("Tail Lash", [(42, 44)], False),
     ],
 )
