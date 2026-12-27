@@ -364,8 +364,9 @@ def sidebar_abilities_pass(struct):
     """Parse the ability blocks a sidebar prints into its abilities (PFSRD2-Parser-h3yf).
 
     The text keeps them: the apps show a sidebar's text, not its abilities.
-    A sidebar with any bold that is not an ability block (a spell rank, a
-    vehicle's Crew, a deity's Edicts) is a list, and keeps only its text.
+    A sidebar with any bold, other than a colon label, that is not an ability
+    block (a spell rank, a vehicle's Crew, a deity's Edicts) is a list, and
+    keeps only its text.
     """
 
     def _take(section, _parent):
@@ -398,8 +399,7 @@ def _is_ability_block(ability):
     return any(ability.get(field) for field in _BLOCK_FIELDS)
 
 
-def _is_sidebar(obj):
-    return isinstance(obj, dict) and obj.get("subtype") == "sidebar"
+_is_sidebar = test_key_is_value("subtype", "sidebar")
 
 
 def sidebar_spells_pass(struct):

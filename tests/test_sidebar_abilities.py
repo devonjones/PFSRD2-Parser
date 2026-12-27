@@ -1,6 +1,6 @@
 """Ability blocks printed in creature sidebars become the sidebar's abilities (PFSRD2-Parser-h3yf)."""
 
-from pfsrd2.creatures import markdown_valid_set, sidebar_abilities_pass
+from pfsrd2.creatures import _is_ability_block, markdown_valid_set, sidebar_abilities_pass
 
 GLYPH = '<span class="action" title="Single Action">[one-action]</span>'
 # Spring-heeled Jack (Monsters 5064), trimmed
@@ -83,7 +83,7 @@ def test_a_sidebar_with_any_bold_that_is_no_ability_keeps_only_its_text():
     )
 
 
-def test_a_headless_affliction_is_an_ability_block():
+def test_a_textless_affliction_is_an_ability_block():
     # Manticore (Monsters 3093)
     section = _sidebar(
         '<b>Manticore Venom</b> (<a game-obj="Traits" aonid="126">poison</a>) '
@@ -98,3 +98,13 @@ def test_a_headless_affliction_takes_the_sidebar_name():
     section = _sidebar("<b>Saving Throw</b> DC 22 Fortitude; <b>Stage 1</b> 1d10 poison damage")
     (ability,) = section["abilities"]
     assert ability["name"] == "Greater Jacks"
+
+
+def test_a_sidebar_with_no_bold_keeps_only_its_text():
+    assert "abilities" not in _sidebar("Plain prose with no bold at all.")
+
+
+def test_a_textless_bold_needs_an_ability_field():
+    assert not _is_ability_block({"name": "Ward"})
+    for field in ("action_type", "traits", "saving_throw", "stages", "trigger", "frequency"):
+        assert _is_ability_block({"name": "Ward", field: ["x"]}), field
