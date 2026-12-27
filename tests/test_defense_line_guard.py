@@ -69,6 +69,7 @@ def test_real_names_containing_the_word_pass(name):
         " Weaknesses fire 2",
         "negative healing; Immunities death effects",
         "+1 status vs. magic, Immunities cold",
+        "fast healing 2 (Weaknesses fire 2)",
     ],
 )
 def test_label_shapes_fail(name):
@@ -94,7 +95,6 @@ def test_per_save_label_in_a_later_modifier_fails():
 
 
 def test_hp_label_after_a_semicolon_fails():
-    # Mummy Shamblers: "HP 20 (negative healing; Immunities death effects)"
     with pytest.raises(AssertionError, match="defense line"):
         process_hp(
             ("HP", " 20 (negative healing; Immunities death effects)", None, None), "hitpoints"
@@ -108,7 +108,7 @@ def test_hp_label_in_a_later_ability_fails():
 
 def test_ac_modifier_with_a_label_fails():
     with pytest.raises(AssertionError, match="defense line"):
-        process_ac(("AC", " 22; +1 vs. fire, Resistances fire 5;", None, None))
+        process_ac(("AC", " 22; +1 vs. fire; Resistances fire 5;", None, None))
 
 
 @pytest.mark.parametrize(
@@ -122,3 +122,8 @@ def test_ac_modifier_with_a_label_fails():
 def test_hp_reviewer_shapes_fail(text):
     with pytest.raises(AssertionError, match="defense line"):
         process_hp(("HP", text, None, None), "hitpoints")
+
+
+def test_hp_label_in_a_nested_paren_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_hp(("HP", " 20, fast healing 2 (Weaknesses fire 2)", None, None), "hitpoints")
