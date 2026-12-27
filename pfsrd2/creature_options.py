@@ -83,8 +83,13 @@ def select(id_, min_, max_, choices):
     return ("select", id_, min_, max_, choices)
 
 
-def choice(name, *effects):
-    return (slug(name), name, list(effects))
+def choice(name, *effects, id_=None):
+    """A select's choice. Its id is published and permanent (the Lab saves it).
+
+    The id defaults to slug(name). If a printed name is corrected later, pass
+    the old id as id_ so the published id stays the same.
+    """
+    return (slug(name) if id_ is None else id_, name, list(effects))
 
 
 def change(text, *effects, category="abilities"):
@@ -170,7 +175,9 @@ def _option(id_, name, *changes, templates=None, sidebars=None):
 
 
 # aonid -> options. `name` is the sidebar's, unless `sidebars` names the
-# sections the option comes from.
+# sections the option comes from. Option, select and choice ids are published
+# and permanent: the Lab saves them, so never change or reuse one
+# (test_creature_options.PINNED_IDS holds them).
 TABLE = {
     5064: [
         _option(
@@ -498,12 +505,15 @@ class _Builder:
             _, name, target, old, new = spec
             assert (name, target) not in self.removed, f"reword {name!r}: removed"
             self._claim(("changed", name, target))
+            # The same path as an explicit replace, so the two can't both write it.
+            path = f"{target}[?(@.name=={name!r})].text"
+            self._claim(("replace", path))
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
             assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
             return {
                 "operation": "replace",
-                "target": f"{target}[?(@.name=={name!r})].text",
+                "target": path,
                 "value": found[0]["text"].replace(old, new),
             }
         if kind == "puppets":
