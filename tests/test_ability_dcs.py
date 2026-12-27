@@ -207,6 +207,16 @@ def test_a_picked_ability_carries_its_dc_in_the_option(bundled):
     assert grant["item"]["saving_throw"][0]["basic"] is True
 
 
+def test_the_sections_copy_gets_the_save_too():
+    ability = _ability("Howl", "A Will save. The DC is the high DC for the creature's level.")
+    struct = _family(_grant(ability))
+    other = {**ability, "text": "A different Howl."}
+    struct["sections"][0]["abilities"] = [copy.deepcopy(ability), copy.deepcopy(other)]
+    _run(struct)
+    assert ability["saving_throw"][0]["save_type"] == "Will"
+    assert struct["sections"][0]["abilities"] == [ability, other]
+
+
 def test_a_subtype_gets_its_own_fill():
     text = "Attempt a Will save with a hard DC for its level."
     subtype = {"changes": [{"text": "x", "effects": [_grant(_ability("Bane", text))]}]}

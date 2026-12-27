@@ -255,7 +255,12 @@ def test_a_granted_abilitys_damage_grows_with_the_creature(tmp_path, monkeypatch
     # the empty test store has classified nothing
     monkeypatch.setattr(monster_family, "_grant_target", lambda *_: "$.defense.automatic_abilities")
     changes = _family_page(581, tmp_path, monkeypatch)["monster_family"]["changes"]
-    (grant,) = [c for c in changes if c.get("change_category") == "abilities"]
+    (grant,) = [
+        c
+        for c in changes
+        if c.get("change_category") == "abilities"
+        and any(e["operation"] != "fill" for e in c["effects"])
+    ]
     # the empty store gives the family's level increase no effect, so nothing shifts
     at_level_3 = [
         e["value"]

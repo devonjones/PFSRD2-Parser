@@ -5,6 +5,7 @@ known only on the creature, so each such save gets a `fill` effect: the engine
 looks the DC up by the creature's level and writes it where the save has none.
 """
 
+import copy
 import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
@@ -48,8 +49,19 @@ def ability_dcs_pass(struct, key):
     """Add the fill effects to a family or template and to each of its subtypes."""
     rules = struct[key]
     family_rule = _family_rule(struct) or _no_listed_dcs_rule(rules)
+    printed = _section_abilities(struct)
     for part in [rules, *rules.get("subtypes", [])]:
-        _fill_changes(part, family_rule)
+        _fill_changes(part, family_rule, printed)
+
+
+def _section_abilities(struct):
+    found = []
+    walk(
+        struct.get("sections", []),
+        lambda o: isinstance(o, dict) and o.get("subtype") == "ability",
+        lambda ability, _parent: found.append(ability),
+    )
+    return found
 
 
 def _family_rule(struct):
@@ -75,7 +87,7 @@ def _no_listed_dcs_rule(rules):
     return found[0] if _NO_LISTED_DCS_FAMILIES.get(name) else None
 
 
-def _fill_changes(rules, family_rule):
+def _fill_changes(rules, family_rule, printed):
     changes = rules.get("changes", [])
     pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
     last = {}
@@ -83,9 +95,13 @@ def _fill_changes(rules, family_rule):
         for effect in change.get("effects", []):
             for add, picked in _grants(effect):
                 for ability in _granted(add, pool):
+                    # The section's copy of the ability stays equal to the granted one
+                    copies = [a for a in printed if a is not ability and a == ability]
                     sentence = _supply_save(ability, family_rule)
                     if not sentence:
                         continue
+                    for a in copies:
+                        a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
                     fill = _fill(add["target"], ability["name"], sentence)
                     # The engine applies a pick after every change. Any other fill
                     # must follow the level change and the family's own +1 to DCs.
