@@ -427,10 +427,10 @@ def test_constantine_is_a_name():
 
 
 def test_a_number_with_the_s_of_cantrips_fails():
-    assert parse_spell_entries("* **1st** fear")
-    for bad in ("* **1s** fear", "* 1s fear"):
+    assert parse_spell_entries("<li><b>1st</b> fear</li>", {})
+    for bad in ("<li><b>1s</b> fear</li>", "<li>1s fear</li>"):
         with pytest.raises(AssertionError, match="Not a rank"):
-            parse_spell_entries(f"* **1st** fear\n{bad}")
+            parse_spell_entries(f"<li><b>1st</b> bane</li>{bad}", {})
 
 
 def test_a_rituals_heading_keeps_its_tradition_out_of_the_type():

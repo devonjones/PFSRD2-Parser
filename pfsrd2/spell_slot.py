@@ -16,14 +16,18 @@ fills it, and its level, Price, rarity and traits all derive from the spell it
 ends up holding (GM Core 262, 282). So the interesting constraint here is on
 the SPELL, not on the host item.
 
-Charge economy is NOT stored per item: a staff gains charges equal to the
-preparer's highest spell rank, casting costs charges equal to the spell's
-rank, and cantrips cost nothing (GM Core 278). Those are universal constants,
+Charge economy is NOT stored per item, except cantrips_free: a staff gains
+charges equal to the preparer's highest spell rank, and casting costs charges
+equal to the spell's rank (GM Core 278). Those are universal constants,
 identical for every staff, so they are documented here rather than copied onto
-90 items.
+each item.
 """
 
 import re
+
+from bs4 import BeautifulSoup
+
+from universal.universal import test_key_is_value, walk
 
 STAVES_CATEGORY = "Staves"
 WANDS_CATEGORY = "Wands"
@@ -37,15 +41,21 @@ SCROLL_MAX_RANK = 10
 WAND_MAX_RANK = 9
 WAND_EXCLUDED_SPELL_TYPES = ("cantrip", "focus", "ritual")
 
-# A bullet line naming a rank and the spells at it:
-#   "* **Cantrip** *light*"      "* 1st fear, phantom pain"
-_BULLET = re.compile(
-    r"^\*\s*(?:\*\*)?(Cantrip|\d+)(?:s|st|nd|rd|th)?(?:\*\*)?\s+(.+?)\s*$",
-    re.I | re.M,
-)
+# Artifacts that hold spells as a staff does: Horn of Rust, Fiendbreaker
+_CAST_LIKE_STAVES = {2698, 3751}
 
-# "1s": the "s" of "Cantrips" on a number
-_BAD_RANK = re.compile(r"^\*\s*(?:\*\*)?\d+s\b", re.I | re.M)
+# Whispering Staff works as a major staff of the unblinking eye, and lists nothing
+_WITHOUT_A_LIST = {2146}
+
+# Horn of Rust's text gives it more spells once Xar-Azmak is resurrected. They
+# are not in the horn as it stands, so that list stays in the text.
+_CONDITIONAL_LISTS = {2698: "Xar-Azmak Resurrected"}
+
+# The start of a list item in a staff's list: "Cantrip light", "1st fear"
+_RANK = re.compile(r"(?:(cantrip)s?|(\d+)(?:st|nd|rd|th))\s+", re.I)
+
+# A rank, or a mistyped one: "1s fear", "3 rd haste"
+_RANK_LIKE = re.compile(r"cantrip|\d+\s*(?:s|st|nd|rd|th)\b", re.I)
 
 # The rank a scroll/wand variant is priced for, from its name:
 #   "Magic Wand (3rd-rank Spell)"   "3rd-rank Scroll"   "(2nd-Level Spell)"
@@ -65,6 +75,9 @@ _EMPHASIS = re.compile(r"[*_]+")
 # "illusory creature (dragons only)". It restricts or heightens the entry and
 # is not part of the spell's name, so it is split off rather than dropped.
 _QUALIFIER = re.compile(r"\s*\(([^()]*)\)\s*$")
+
+# Letters, spaces, apostrophes and hyphens: all that a spell name on a staff has
+_SPELL_NAME = re.compile(r"(?:[^\W\d]|[ '\u2019\u02bc-])+")
 
 
 def _clean(name):
@@ -93,52 +106,97 @@ def _split_spells(text):
     return [p for p in parts if p.strip()]
 
 
-def _spell_index(links):
-    """Map lowercased spell name -> aonid, from a links list."""
+def normalize_name(name):
+    """Fold case and the apostrophe: AoN writes both "warrior\u2019s regret" and "warrior's"."""
+    return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
+
+
+def _page_links(stat_block):
+    """Map folded link text -> {(game-obj, aonid)}, over the whole stat block.
+
+    AoN links a spell where a page first names it, so a later grade's spell
+    has its link in an earlier grade. A link to another site has neither
+    value, and gives (None, None).
+    """
     index = {}
-    for link in links or []:
-        if link.get("game-obj") == "Spells" and link.get("name"):
-            index.setdefault(link["name"].lower(), link.get("aonid"))
+
+    def add(link, _parent):
+        target = (link.get("game-obj"), link.get("aonid"))
+        index.setdefault(normalize_name(link["name"]), set()).add(target)
+
+    walk(stat_block, test_key_is_value("type", "link"), add)
     return index
 
 
-def parse_spell_entries(text, links=None):
-    """Parse a staff's rank bullets into [{rank, spells: [{name, aonid?}]}].
+def _spell_aonid(name, links):
+    """The spell a listed name links to, or None if the page never links it."""
+    targets = links.get(normalize_name(name), set())
+    spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
+    assert len(spells) <= 1, f"{name!r} links to more than one spell: {sorted(spells)}"
+    assert spells or not targets, f"{name!r} in a spell list links to {targets}"
+    return spells.pop() if spells else None
 
-    Every published staff list is a markdown bullet per rank, sometimes after
-    a prose preamble. Returns [] when the text carries no such bullets.
+
+def _parse_spell(raw, links):
+    name, note = _clean(raw), None
+    qualifier = _QUALIFIER.search(name)
+    if qualifier:
+        note = _clean(qualifier.group(1))
+        name = _clean(name[: qualifier.start()])
+    assert name, f"No spell name in {raw!r}"
+    # An unclosed <li> runs the next rank into this one: "fear 2nd haste"
+    good = _SPELL_NAME.fullmatch(name) and "cantrip" not in name.lower()
+    assert good, f"Not one spell name: {name!r}"
+    spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
+    if note:
+        spell["note"] = note
+    aonid = _spell_aonid(name, links)
+    if aonid is not None:
+        spell["aonid"] = aonid
+    return spell
+
+
+def _list_items(html):
+    return [
+        re.sub(r"\s+", " ", li.get_text()).strip()
+        for li in BeautifulSoup(html, "html.parser").find_all("li")
+    ]
+
+
+def _assert_nothing_outside_items(html):
+    # A spell after the whole list can't be told from prose, which names some.
+    soup = BeautifulSoup(html, "html.parser")
+    for li in soup.find_all("li"):
+        li.extract()
+    stray = [text for text in soup.stripped_strings if _RANK_LIKE.match(text)]
+    stray += [text for ul in soup.find_all(["ul", "ol"]) for text in ul.stripped_strings]
+    assert not stray, f"Outside the items of a spell list: {stray}"
+
+
+def parse_spell_entries(html, links):
+    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
+
+    Returns [] when html has no list. On a staff every list is a spell list, so
+    any other item in one fails. So does text between the items, or a text
+    outside the list that starts with a rank.
     """
-    index = _spell_index(links)
+    _assert_nothing_outside_items(html)
     entries = []
-    assert not _BAD_RANK.search(text or ""), f"Not a rank: {text}"
-    for rank_token, spell_text in _BULLET.findall(text or ""):
-        rank = "cantrip" if rank_token.lower() == "cantrip" else int(rank_token)
-        spells = []
-        for raw in _split_spells(spell_text):
-            name = _clean(raw)
-            if not name:
-                continue
-            note = None
-            qualifier = _QUALIFIER.search(name)
-            if qualifier:
-                note = _clean(qualifier.group(1))
-                name = _clean(name[: qualifier.start()])
-            spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
-            if note:
-                spell["note"] = note
-            aonid = index.get(name.lower())
-            if aonid is not None:
-                spell["aonid"] = aonid
-            spells.append(spell)
-        if spells:
-            entries.append(
-                {
-                    "type": "stat_block_section",
-                    "subtype": "spell_slot_entry",
-                    "rank": rank,
-                    "spells": spells,
-                }
-            )
+    for item in _list_items(html):
+        label = _RANK.match(item)
+        assert label, f"Not a rank in a spell list: {item!r}"
+        spells = [_parse_spell(raw, links) for raw in _split_spells(item[label.end() :])]
+        assert spells, f"No spells at a rank: {item!r}"
+        entries.append(
+            {
+                "type": "stat_block_section",
+                "subtype": "spell_slot_entry",
+                "rank": "cantrip" if label[1] else int(label[2]),
+                "spells": spells,
+            }
+        )
+    ranks = [entry["rank"] for entry in entries]
+    assert len(ranks) == len(set(ranks)), f"A rank twice in a spell list: {ranks}"
     return entries
 
 
@@ -152,7 +210,54 @@ def _abilities(stat_block):
     return ((stat_block.get("statistics") or {}).get("abilities")) or []
 
 
-def _staff_pass(stat_block):
+def staff_list_pass(struct):
+    """Give a staff its spell_slots, from the HTML: run this before markdown_pass."""
+    stat_block = struct["stat_block"]
+    aonid = struct.get("aonid")
+    links = _page_links(stat_block)
+    lists = []
+    walk(
+        stat_block,
+        lambda value: isinstance(value, str) and "<li" in value,
+        lambda html, _parent: lists.append(html),
+    )
+    if stat_block.get("item_category") != STAVES_CATEGORY and aonid not in _CAST_LIKE_STAVES:
+        ranked = [item for html in lists for item in _list_items(html) if _RANK_LIKE.match(item)]
+        assert not ranked, f"{struct['name']} is not a staff, but has a spell list: {ranked}"
+        return
+
+    # The list is in the text of each grade, in the Cast a Spell activation, or
+    # in the item's own text.
+    graded = 0
+    variants = stat_block.get("variants", [])
+    for variant in variants:
+        entries = parse_spell_entries(variant.get("text", ""), links)
+        if entries:
+            graded += 1
+            variant["spell_slots"] = {
+                "type": "stat_block_section",
+                "subtype": "spell_slots",
+                "holder": "staff",
+                # A grade's spells are ADDITIONS to the lower grades, not a
+                # replacement, which is how the source presents them.
+                "cumulative": True,
+                "entries": entries,
+            }
+
+    assert graded in (0, len(variants)), f"{struct['name']}: a grade has no spell list"
+
+    texts = [ability.get("effect", "") for ability in _abilities(stat_block)]
+    texts.append(stat_block.get("text", ""))
+    condition = _CONDITIONAL_LISTS.get(aonid)
+    conditional = [html for html in texts if condition and condition in html and "<li" in html]
+    assert len(conditional) == bool(condition), f"{struct['name']}: {condition!r} is not there once"
+    found = [parse_spell_entries(html, links) for html in texts if html not in conditional]
+    found = [entries for entries in found if entries]
+    assert len(found) + bool(graded) <= 1, f"{struct['name']} has more than one spell list"
+    unread = len(lists) - graded - len(found) - len(conditional)
+    assert not unread, f"{struct['name']}: {unread} spell list(s) in a field that is not read"
+    assert found or graded or aonid in _WITHOUT_A_LIST, f"{struct['name']} has no spell list"
+
     slots = {
         "type": "stat_block_section",
         "subtype": "spell_slots",
@@ -161,32 +266,8 @@ def _staff_pass(stat_block):
         # consumer needs at the point of use; the rest are universal.
         "cantrips_free": True,
     }
-
-    # The list lives in one of three places depending on how AoN laid the page
-    # out: on each grade variant, inside the Cast a Spell activation, or in the
-    # item text. Variants win — a graded staff adds ranks per grade.
-    entries = []
-    for variant in stat_block.get("variants", []):
-        found = parse_spell_entries(variant.get("text"), variant.get("links"))
-        if found:
-            variant["spell_slots"] = {
-                "type": "stat_block_section",
-                "subtype": "spell_slots",
-                "holder": "staff",
-                # A grade's spells are ADDITIONS to the lower grades, not a
-                # replacement, which is how the source presents them.
-                "cumulative": True,
-                "entries": found,
-            }
-    if not any("spell_slots" in v for v in stat_block.get("variants", [])):
-        for ability in _abilities(stat_block):
-            entries = parse_spell_entries(ability.get("effect"), ability.get("links"))
-            if entries:
-                break
-        if not entries:
-            entries = parse_spell_entries(stat_block.get("text"), stat_block.get("links"))
-    if entries:
-        slots["entries"] = entries
+    if found:
+        slots["entries"] = found[0]
     stat_block["spell_slots"] = slots
 
 
@@ -208,7 +289,7 @@ def _template_pass(struct, stat_block, holder):
         # The wand always holds this spell; only the rank varies.
         name = _clean(fixed.group(1))
         spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
-        aonid = _spell_index(stat_block.get("links")).get(name.lower())
+        aonid = _spell_aonid(name, _page_links(stat_block))
         if aonid is not None:
             spell["aonid"] = aonid
         slots["spell"] = spell
@@ -235,14 +316,12 @@ def _template_pass(struct, stat_block, holder):
 
 
 def spell_slot_pass(struct):
-    """Decorate a spell-holding item. No-op for anything else."""
+    """Decorate a scroll or wand. staff_list_pass has done the staves."""
     stat_block = struct.get("stat_block")
     if not stat_block:
         return
     category = stat_block.get("item_category")
-    if category == STAVES_CATEGORY:
-        _staff_pass(stat_block)
-    elif category == WANDS_CATEGORY:
+    if category == WANDS_CATEGORY:
         _template_pass(struct, stat_block, "wand")
     elif stat_block.get("item_subcategory") == SCROLLS_SUBCATEGORY:
         _template_pass(struct, stat_block, "scroll")

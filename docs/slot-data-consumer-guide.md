@@ -19,7 +19,7 @@ beside it.** An absent structured field is a deliberate signal — see
 
 - **Runes** — `stat_block.rune`, `stat_block.effects` (155 items)
 - **Materials** — `stat_block.material`, `stat_block.material_use` (30 materials, 68 use pages)
-- **Spell slots** — `stat_block.spell_slots` (152 holders: 90 staves, 60 wands, 2 scroll templates)
+- **Spell slots** — `stat_block.spell_slots` (154 holders: 90 staves, 2 artifacts that cast like a staff, 60 wands, 2 scroll templates)
 
 The contract is `equipment.schema.1.0.json`, shipped with the data.
 
@@ -30,12 +30,6 @@ The contract is `equipment.schema.1.0.json`, shipped with the data.
 **511 name+category pairs appear more than once** — nearly every item exists in
 both legacy and remastered form, as separate documents with different `aonid`s
 and different rules text.
-
-```
-runes:         121 remastered + 34 legacy
-materials:      23 remastered +  7 legacy
-spell holders: 124 remastered + 28 legacy
-```
 
 The indexer already solves this. Don't re-solve it:
 
@@ -262,6 +256,9 @@ spell_slots.excluded_spell_types  wands: cantrip, focus, ritual
 spell_slots.spell             wands that always hold one spell (45 of 60)
 spell_slots.constraint_text   specialty wands (10) — PROSE, deliberately unstructured
 spell_slots.entries[]         staves: {rank, spells[{name, aonid, note}]}
+                              Horn of Rust: only the spells it has now, not those it
+                              gains if Xar-Azmak is resurrected (they are in the text)
+spell_slots.cantrips_free     staves: always true
 variant.spell_rank            the rank a scroll/wand variant is priced for
 ```
 
@@ -275,9 +272,9 @@ variant.spell_rank            the rank a scroll/wand variant is priced for
   ("casting time of ◆ or ◆◆, no duration, an area of burst, cone or line") —
   it ranges over spell fields not modelled here. Surface it to a human rather
   than guessing a filter.
-- Charge economy is **not** in the data because it is identical for all 90
-  staves: charges = preparer's highest spell rank, cost = the spell's rank,
-  cantrips free.
+- The rest of the charge economy is **not** in the data because it is identical
+  for every staff: charges = preparer's highest spell rank, cost = the spell's
+  rank.
 
 ---
 
@@ -290,7 +287,7 @@ variant.spell_rank            the rank a scroll/wand variant is priced for
 | `rune.grants_property_slots` | not a potency rune; grants no capacity |
 | `material_grade.max_rune_level` | high grade — unbounded, not unknown |
 | `material.grades` | not `precious`; never graded, imposes no rune cap |
-| `spell_slots.entries` on a staff | only Whispering Staff, which delegates to *major staff of the unblinking eye* |
+| `spell_slots.entries` on a staff | a graded staff keeps its entries on each variant. Whispering Staff has none: it delegates to *major staff of the unblinking eye* |
 | `damage.dice_count` | flat damage (`"1"`), no dice to scale |
 
 ---
@@ -320,7 +317,7 @@ Four verifiers ship with the parser and encode the invariants to preserve:
 ```
 bin/pf2_verify_runes         # requires clauses AND effect targets resolve on real items
 bin/pf2_verify_materials     # trait propagation vs AoN's own published pages
-bin/pf2_verify_spell_slots   # all 1,275 slotted spells resolve; ranks legal
+bin/pf2_verify_spell_slots   # every slotted spell resolves; ranks legal
 bin/pf2_check_completeness   # published rules lines appear in the JSON
 ```
 
