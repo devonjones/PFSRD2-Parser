@@ -846,6 +846,8 @@ class TestBuildDamageEffects:
         }
         assert {e["operation"] for e in (melee, *breaths)} == {"add_item"}
         assert {e["item"]["notes"] for e in (melee, *breaths)} == {"Ravener"}
+        # Each effect has its own item, so changing one leaves the others alone
+        assert len({id(e["item"]) for e in breaths}) == len(breaths)
         for name, effect in zip(names, breaths, strict=True):
             escaped = name.replace("'", "\\'")
             assert effect["target"] == (
@@ -937,8 +939,17 @@ class TestBuildDamageEffects:
         assert [e["item"]["name"] for e in effects] == names
         assert {e.get("conditional") for e in effects} == {conditional}
 
-    def test_no_language_when_none_is_printed(self):
-        effects = _build_effects("- They gain the undead trait.", "traits", "Test")
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "- They gain the undead trait.",
+            # Sporeborn: loses its languages, in another sentence
+            "A sporeborn gains the fungus trait. Remove any traits that represent its life, such "
+            "as animal, as well as all languages.",
+        ],
+    )
+    def test_no_language_when_none_is_gained(self, text):
+        effects = _build_effects(text, "traits", "Test")
         assert effects and not any("languages" in e["target"] for e in effects)
 
     def test_no_magical_without_keyword(self):

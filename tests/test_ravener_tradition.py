@@ -2,7 +2,6 @@
 
 import pytest
 
-from pfsrd2 import monster_family
 from pfsrd2.monster_family import _GAINS_TRADITION, _tradition_trait_pass
 
 
@@ -21,7 +20,7 @@ def _family(text, granted=("Consume Soul", "Discorporate", "Soul Ward")):
 
 
 def test_two_abilities_gain_the_dragons_tradition():
-    struct = _family(f"A ravener gains the following abilities. {_GAINS_TRADITION}")
+    struct = _family(f"A ravener gains the following abilities. {_GAINS_TRADITION} More text.")
     struct["monster_family"]["changes"].append({"text": "A change with no effects"})
     _tradition_trait_pass(struct)
     change = struct["monster_family"]["changes"][-1]
@@ -33,7 +32,7 @@ def test_two_abilities_gain_the_dragons_tradition():
             f"$.defense.reactive_abilities[?(@.name=='{ability}')].traits",
             tradition,
         )
-        for ability in monster_family._TRADITION_ABILITIES
+        for ability in ("Consume Soul", "Discorporate")
         for tradition in ("Arcane", "Divine", "Occult", "Primal")
     ]
 
