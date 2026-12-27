@@ -843,6 +843,16 @@ class TestBuildDamageEffects:
         sign = "+" if verb == "Increase" else "-"
         assert self._formulas(effects) == (f"{sign}{base}",) * 2 + (f"{sign}{limited}", expected)
 
+    def test_amounts_go_by_frequency(self):
+        """At will: no frequency. Limited use: one."""
+        text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
+        got = [
+            (e["conditional"].rpartition("frequency ")[2], e["item"]["formula"], e["item"]["notes"])
+            for e in _build_damage_effects(text, "Elite")
+            if e["target"].endswith(".ability.damage")
+        ]
+        assert got == [("== null", "+2", "Elite"), ("!= null", "+4", "Elite, limited use")]
+
     def test_spell_note_skips_rituals(self):
         text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
         [note] = [e for e in _build_damage_effects(text, "Elite") if "spells" in e["target"]]
@@ -878,8 +888,16 @@ class TestBuildDamageEffects:
         text = "Increase the damage of its Strikes and other offensive abilities by 2."
         assert self._formulas(_build_damage_effects(text, "Elite")) == ("+2", "+2")
 
-    def test_unread_limited_amount_fails(self):
-        text = "Increase its damage by 1. If it is limited, double that increase instead."
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Increase its damage by 1. If it is limited, double that increase instead.",
+            # The limited amount is not the base amount
+            "Increase the ghoul's damage by 1. If it is limited, increase the damage by 12 instead.",
+            "Increase the ghoul's damage by 1. If limited, increase that ability's damage by 2 instead.",
+        ],
+    )
+    def test_unread_amount_fails(self, text):
         with pytest.raises(AssertionError, match="new wording"):
             _build_damage_effects(text, "Family")
 
