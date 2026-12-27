@@ -43,13 +43,13 @@ class TestAddonLabelSets:
     def test_hazards_families_and_templates_share_one_set(self):
         # Three copies of `DEFAULT_ADDON_LABELS | set(RESULT_LABELS)` existed
         # before this; the set now lives once in universal/ability.py.
+        import pfsrd2.change_extraction
         import pfsrd2.hazard
-        import pfsrd2.monster_family
         import pfsrd2.monster_template
 
         assert (
             pfsrd2.hazard.ADDON_LABELS_WITH_RESULTS
-            is pfsrd2.monster_family.ADDON_LABELS_WITH_RESULTS
+            is pfsrd2.change_extraction.ADDON_LABELS_WITH_RESULTS
             is pfsrd2.monster_template.ADDON_LABELS_WITH_RESULTS
             is ADDON_LABELS_WITH_RESULTS
         )

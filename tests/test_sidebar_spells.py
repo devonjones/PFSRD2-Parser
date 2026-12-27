@@ -111,7 +111,13 @@ def test_the_pass_runs_once_the_pages_copy_of_the_family_is_gone(monkeypatch):
     monkeypatch.setattr(creatures, "universal_trait_db_pass", stop)
     with pytest.raises(Reached):
         creatures._finish_creature({}, None)
-    assert calls[-3:] == ["monster_family_db_pass", "sidebar_spells_pass", "section_pass"]
+    # sidebar abilities come after the spell lists have left the text (h3yf)
+    assert calls[-4:] == [
+        "monster_family_db_pass",
+        "sidebar_spells_pass",
+        "sidebar_abilities_pass",
+        "section_pass",
+    ]
 
 
 def test_an_ability_before_the_list_is_not_its_owner():
