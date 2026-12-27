@@ -8,6 +8,7 @@ import pytest
 
 from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass
 from pfsrd2.creatures import _finish_creature
+from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.monster_template import _parse_monster_template
 
 OFFENSE = "$.offense.offensive_actions"
@@ -806,10 +807,11 @@ def test_the_breath_is_looked_for_by_every_name_and_breath_weapon_first(breath):
     fills = _run(_family(_grant(ability)))[-1]["effects"]
     assert ability["saving_throw"] == [_save("Fort", effect)]
     assert len({f["target"] for f in fills}) == 1
-    names = [f["value_from"].split("'")[1] for f in fills]
-    assert names == list(BREATHS)
-    assert names[0] == "Breath Weapon"
-    assert len(set(names)) == len(names)
+    assert [f["value_from"] for f in fills] == [
+        f"{OFFENSE}{name_filter(name)}.ability.saving_throw[*].dc | max" for name in BREATHS
+    ]
+    assert BREATHS[0] == "Breath Weapon"
+    assert len(set(BREATHS)) == len(BREATHS)
 
 
 @pytest.mark.parametrize(

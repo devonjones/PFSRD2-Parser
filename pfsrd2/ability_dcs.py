@@ -51,11 +51,12 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
 )
-# What published dragons of a ravener's level (13 or more) call their breath. Each
-# gets a fill, and the first that finds its ability sets the DC, so "Breath
-# Weapon" wins over a dragon's second breath. Left out: a second breath of a
-# dragon with a Breath Weapon, the Manifestation of Dahak's two with different
-# DCs, and the ravener's own.
+# A dragon's breath is what print calls its breath, or else the ability its Draconic
+# Momentum recharges. These are the names on published dragons of a ravener's level
+# (13 or more). Each gets a fill, and the first that finds its ability sets the DC, so
+# "Breath Weapon" wins over a dragon's second breath. Left out: a second breath of a
+# dragon with a Breath Weapon, the Manifestation of Dahak's two with different DCs,
+# the ravener's own, and Scattershot, which has no save.
 BREATHS = (
     "Breath Weapon",
     "Avalanche Breath",
@@ -73,10 +74,12 @@ BREATHS = (
     "Destiny Breath",
     "Dislocating Breath",
     "Disruptive Breath",
+    "Divine Utterance",
     "Dooming Breath",
     "Dragon Breath",
     "Entombing Breath",
     "Exploding Red Breath",
+    "Feast of Blood",
     "Galvanic Barrage",
     "Hallucinatory Breath",
     "Hellfire Breath",
@@ -87,14 +90,17 @@ BREATHS = (
     "Mind-Numbing Breath",
     "Nidorous Breath",
     "Ornamental Breath",
+    "Overwhelming Proclamation",
     "Poison Breath",
     "Powerful Utterance",
     "Pyre Breath",
     "Pyroclastic Breath",
+    "Resounding Roar",
     "Runic Breath",
     "Shrieking Breath",
     "Smoke Breath",
     "Soul Siphoning Breath",
+    "Sovereign's Rebuke",
     "Spirit Breath",
     "Steel Lightning Breath",
     "Tenebrous Breath",
