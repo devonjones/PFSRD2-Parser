@@ -274,7 +274,7 @@ def _add_map(line):
     step = 4 if re.search(r"\(([^)]*\b)?agile\b", line) else 5
     bonus = int(m[2])
     maps = "/".join(f"{bonus - step * k:+d}" for k in (1, 2))
-    return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end():]}'
+    return f'{m[0]} [<a href="Rules.aspx?ID=322">{maps}</a>]{line[m.end() :]}'
 
 
 # The book's printed punctuation, mapped onto the form AoN prints for the same
@@ -591,12 +591,29 @@ def _printed_to_aon(line, counts):
     return _rewrite(line, forms, counts)
 
 
+# Where a book prints a section's rule instead, by the section it stands for: above
+# the attributes or the hit points (PZOPFS0106), or between Speed and the Strikes
+# (PZOPF1001).
+_MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP", "Melee")}
+
+
 def _section_rules(lines, counts):
-    """AoN rules off defense (from **AC**) and offense (from **Speed**); some
-    books print no rule there (PZO9555 Mangy Wolves, Orc Alchemists), so add it."""
+    """AoN rules off defense (from **AC**) and offense (from **Speed**). Some books
+    print no rule there (PZO9555 Mangy Wolves, Orc Alchemists), so add it, and drop
+    the one they print in its place. A rule anywhere else stays, for the parser to
+    fail on."""
+    keys = [line.split("**")[1] if line.startswith("**") else line for line in lines] + [None]
+    unruled = {
+        k for i, k in enumerate(keys) if k in _MISPLACED_RULES and i and keys[i - 1] != "---"
+    }
+    misplaced = {k for section in unruled for k in _MISPLACED_RULES[section]}
     out = []
-    for line in lines:
-        if re.match(r"\*\*(AC|Speed)\*\*", line) and out and out[-1] != "---":
+    for i, line in enumerate(lines):
+        below = keys[i + 1]
+        if line == "---" and below in misplaced and (below != "Melee" or keys[i - 1] == "Speed"):
+            counts["section-rule-dropped"] += 1
+            continue
+        if keys[i] in _MISPLACED_RULES and out and out[-1] != "---":
             out.append("---")
             counts["section-rule-added"] += 1
         out.append(line)
@@ -866,7 +883,7 @@ def statblock_html(
     name, kind, level = m[1], m[2].capitalize(), m[3].replace("–", "-")
     hazard = kind == "Hazard"
     out = [
-        f'<h1 class="title">{html.escape(titlecase(name))}' f"<span>{kind} {level}</span></h1>",
+        f'<h1 class="title">{html.escape(titlecase(name))}<span>{kind} {level}</span></h1>',
     ]
     if edition == "legacy":
         out.append('<h3 class="title">Legacy Content</h3>')
@@ -880,10 +897,10 @@ def statblock_html(
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
     rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
+    rest = _section_rules(rest, counts)  # first: the next two would take a rule for a stat line
     rest = _abilities_after_attributes(rest, counts)
     rest = _defenses_after_hp(rest, counts)
     rest = _numbered_options(rest, counts)
-    rest = _section_rules(rest, counts)
     _assert_degrees_once(rest)
     for line in rest:
         if line.startswith("- ") and out[-1].startswith('<span class="hanging-indent">'):

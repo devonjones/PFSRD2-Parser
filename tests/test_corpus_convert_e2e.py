@@ -92,6 +92,54 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     assert strike["damage"][0]["formula"] == "1d8+6"
 
 
+def _convert_md(tmp_path, monkeypatch, name, md):
+    from pfsrd2.corpus_creatures import convert_book
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
+    book = tmp_path / name / "PZO99999"
+    book.mkdir(parents=True)
+    (book.parent / "printings.tsv").write_text(_TSV)
+    (book / "PZO99999.md").write_text(md)
+    out = tmp_path / f"{name}_json"
+    failures, _, _ = convert_book("PZO99999", str(book.parent), _DATA, str(out))
+    return failures, [p.read_text() for p in out.iterdir()] if out.exists() else []
+
+
+# an ability between the attributes and AC, as the hags of PZOPFS0106 have
+_COVEN_MD = _MD.replace(
+    "\n---\n**AC**", "\n**Mire Coven** It adds *grease* to its spells.\n---\n**AC**"
+)
+
+
+def _moved(md, rule_above):
+    """md with its two rules above these labels instead of AC and Speed."""
+    lines = [line for line in md.split("\n") if line != "---"]
+    return "\n".join(
+        f"---\n{line}" if line.startswith(tuple(f"**{x}**" for x in rule_above)) else line
+        for line in lines
+    )
+
+
+@pytest.mark.parametrize("rule_above", [("Str", "HP"), ("HP", "Melee"), ("AC", "HP")])
+@pytest.mark.parametrize("md", [_MD, _COVEN_MD], ids=["plain", "coven"])
+def test_rules_printed_in_other_places_give_the_same_creature(
+    tmp_path, monkeypatch, md, rule_above
+):
+    # PFSRD2-Parser-k9s1
+    usual = _convert_md(tmp_path, monkeypatch, "usual", md)
+    assert usual[0] == [] and len(usual[1]) == 1
+    assert ("Mire Coven" in usual[1][0]) == (md != _MD)
+    assert _convert_md(tmp_path, monkeypatch, "moved", _moved(md, rule_above)) == usual
+
+
+def test_a_stray_rule_still_fails_the_block(tmp_path, monkeypatch):
+    stray = _MD.replace("**Language** Common", "---\n**Language** Common")
+    failures, written = _convert_md(tmp_path, monkeypatch, "stray", stray)
+    assert [name for name, _ in failures] == ["MIRE LURKER"] and written == []
+    assert "assert len(sections) == 3" in failures[0][1]
+
+
 def test_a_conversion_leaves_an_existing_store_untouched(tmp_path, monkeypatch):
     # PFSRD2-Parser-adc2: corpus runs wrote links and records into the live enrichment store.
     import contextlib

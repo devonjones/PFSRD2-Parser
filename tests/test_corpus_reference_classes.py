@@ -161,6 +161,62 @@ def test_section_rules_are_added_before_ac_and_speed_only_when_missing():
     assert _section_rules(ruled, counts) == ruled and counts["section-rule-added"] == 2
 
 
+_RULED = (
+    "**Perception** +5|**Str** +1|---|**AC** 15; **Fort** +5|**HP** 8|---"
+    "|**Speed** 35 feet|**Melee** [one-action] jaws +8"
+)
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # above Str and HP (PZOPFS0106)
+        "**Perception** +5|---|**Str** +1|**AC** 15; **Fort** +5|---|**HP** 8"
+        "|**Speed** 35 feet|**Melee** [one-action] jaws +8",
+        # above HP, for the rule at Speed (PZOPFS0104) or at AC (PZO90150)
+        "**Perception** +5|**Str** +1|---|**AC** 15; **Fort** +5|---|**HP** 8"
+        "|**Speed** 35 feet|**Melee** [one-action] jaws +8",
+        "**Perception** +5|**Str** +1|**AC** 15; **Fort** +5|---|**HP** 8|---"
+        "|**Speed** 35 feet|**Melee** [one-action] jaws +8",
+        # above HP and Melee (PZOPF1001)
+        "**Perception** +5|**Str** +1|**AC** 15; **Fort** +5|---|**HP** 8"
+        "|**Speed** 35 feet|---|**Melee** [one-action] jaws +8",
+        # above Str, for the rule at AC (PZOPFQ0006)
+        "**Perception** +5|---|**Str** +1|**AC** 15; **Fort** +5|**HP** 8|---"
+        "|**Speed** 35 feet|**Melee** [one-action] jaws +8",
+    ],
+)
+def test_a_rule_printed_in_place_of_a_sections_is_dropped(printed):
+    counts = collections.Counter()
+    assert "|".join(_section_rules(printed.split("|"), counts)) == _RULED
+    assert counts["section-rule-dropped"] == counts["section-rule-added"] > 0
+
+
+@pytest.mark.parametrize(
+    "printed, stays",
+    [
+        # the section's own rule is printed, so these two are one too many
+        ("**Str** +1|---|**AC** 15|---|**HP** 8|---|**Speed** 35 feet", "---|**HP**"),
+        ("---|**Str** +1|---|**AC** 15|**HP** 8|**Speed** 35 feet", "---|**Str**"),
+        ("**AC** 15|**HP** 8|---|**Speed** 35 feet|---|**Melee** jaws", "---|**Melee**"),
+        # Melee, but not straight after Speed
+        ("**AC** 15|**HP** 8|**Speed** 35 feet|**Rend** x|---|**Melee** jaws", "---|**Melee**"),
+        # only AC's rule is missing, and one above Melee can't stand for it
+        ("**Str** +1|**AC** 15|---|**Speed** 35 feet|---|**Melee** jaws", "---|**Melee**"),
+        # AC opens the lines, so it gets no rule
+        ("**AC** 15|---|**HP** 8|---|**Speed** 35 feet", "**AC** 15|---|**HP** 8"),
+        # any other place
+        ("**Perception** +5|---|**Languages** Common|**AC** 15|**Speed** 35 feet", "---|**Lang"),
+        ("**Str** +1|---|**Items** dagger|**AC** 15|**Speed** 35 feet", "---|**Items**"),
+    ],
+)
+def test_a_rule_that_stands_for_no_missing_section_stays(printed, stays):
+    counts = collections.Counter()
+    ruled = "|".join(_section_rules(printed.split("|"), counts))
+    assert stays in ruled and not ruled.startswith("---|**AC**")
+    assert counts["section-rule-dropped"] == 0
+
+
 def test_the_review_file_is_a_tsv_with_a_header(tmp_path):
     path = tmp_path / "review.tsv"
     row = dict.fromkeys(
