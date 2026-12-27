@@ -189,6 +189,7 @@ def _link_trait_list(traits, trait_aonid, trait_names, counts, unlinked=None):
             return f"<i data-unlinked>{item}</i>"
         raise AssertionError(f"unknown trait: {item!r}")
 
+    assert not re.search(r"(?:^|,)\s*(?:,|$)", traits), f"empty trait: {traits!r}"
     return ", ".join(link_one(i.strip()) for i in _TRAIT_ITEM.findall(traits))
 
 
@@ -316,8 +317,13 @@ _PRINTED_SHAPES = [
     # low-light vision" (Elven Court Guard, PZO12007): AoN lists it as a sense
     ("perception-plus", r"^(\*\*Perception\*\* [+-]\d+) plus ([a-z ]+); ", r"\1; \2, "),
     # "**Speed** 25 feet, swift sneak" -> "25 feet; swift sneak" (Assassin,
-    # PZO12007): an ability after the last speed is not a movement
-    ("speed-ability-comma", r"^(\*\*Speed\*\* [^;*]* feet), ([a-z]+(?: [a-z]+)*)$", r"\1; \2"),
+    # PZO12007): an ability after the last speed is not a movement. "25 feet, fly"
+    # lost its distance, and still fails.
+    (
+        "speed-ability-comma",
+        r"^(\*\*Speed\*\* [^;*]* feet), (?!(?:burrow|climb|fly|swim)\b)([a-z]+(?: [a-z]+)*)$",
+        r"\1; \2",
+    ),
     # "**Damage** 3d8+12 and see integrated weapon" -> "3d8+12 varies (and see
     # integrated weapon)", as AoN has it (Juggernaut and Dynamo, PZO12007)
     (
@@ -807,9 +813,9 @@ def _hanging_entry(line, hazard, link_traits):
                 lambda m: m[0] if m[0].startswith("(") else _MINUS.sub("-", m[0]),
                 body,
             )
-        # Cantrips printed with no rank (Mirror Seer, PZO12007) stay unranked. The
-        # mark is for the parser, which fails an AoN page that lost its rank.
-        body = re.sub(r"<b>Cantrips</b>(?= <i>)", "<b data-unranked>Cantrips</b>", body)
+        # Cantrips a ledger ruling says the book prints with no rank (Mirror Seer,
+        # PZO12007): the parser fails any others that have none.
+        body = body.replace("<b>Cantrips (unranked)</b>", "<b data-unranked>Cantrips</b>")
         body = _link_ability_traits(body, link_traits)
     # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
     return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'

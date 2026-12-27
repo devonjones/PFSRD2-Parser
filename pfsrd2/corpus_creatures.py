@@ -194,11 +194,13 @@ def ledger_creature_skill_names(ledger, code):
 
 
 def ledger_misprints(ledger, code):
-    """Creature -> [(entry id, printed line, corrected line)]: a misprint ruled on
-    for that one creature and line, so it is accepted nowhere else."""
+    """Creature -> [(entry id, printed line, line to read)]: a misprint, or cantrips
+    with no rank, ruled on for that one creature and line and accepted nowhere else."""
     lines = collections.defaultdict(list)
     for e in ledger["entries"]:
         if e["book"] == code and e["field"] == "statblock.line":
+            # else a line the book has fixed would still match, and be corrected twice
+            assert not e["read_as"].startswith(e["printed"]), e["id"]
             lines[e["creature"]].append((e["id"], e["printed"], e["read_as"]))
     return lines
 

@@ -3041,6 +3041,26 @@
       "read_as": "**Melee** [one-action] claw +19 (agile, finesse, unarmed), **Damage** 1d4+12 slashing",
       "evidence": "PZO12007 printed 173: no space before the attack bonus. A misprint; AoN agrees with the corrected line.",
       "encoding": "PM ruling 2026-12-27 (PFSRD2-Parser-3znp): read as corrected for this creature and line only; the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzo12007-mirror-seer-cantrips-unranked",
+      "book": "PZO12007",
+      "creature": "Mirror Seer",
+      "field": "statblock.line",
+      "printed": "**Occult Spontaneous Spells** DC 29, attack +21; **7th** (2 slots) *illusory disguise* (self only), *scrying*; **5th** (2 slots) *illusory scene*, *shadow blast*; **4th** (3 slots) *clairvoyance*, *detect scrying*, *peaceful bubble*; **3rd** (3 slots) *clairaudience*, *hypnotize*, *locate*; **2nd** (3 slots) *invisibility*, *revealing light*, *status*; **1st** (3 slots) *alarm*, *fear*, *item facade*; **Cantrips** *",
+      "read_as": "**Occult Spontaneous Spells** DC 29, attack +21; **7th** (2 slots) *illusory disguise* (self only), *scrying*; **5th** (2 slots) *illusory scene*, *shadow blast*; **4th** (3 slots) *clairvoyance*, *detect scrying*, *peaceful bubble*; **3rd** (3 slots) *clairaudience*, *hypnotize*, *locate*; **2nd** (3 slots) *invisibility*, *revealing light*, *status*; **1st** (3 slots) *alarm*, *fear*, *item facade*; **Cantrips (unranked)** *",
+      "evidence": "PZO12007 printed 102: the cantrips have no rank, checked in the PDF. AoN has 5th.",
+      "encoding": "As printed: the level is left unset, for this creature and line only (PM ruling 2026-12-27, PFSRD2-Parser-3znp); the md stays as printed, and the block fails if the line is gone."
+    },
+    {
+      "id": "pzopfb0003-teflar-cantrips-unranked",
+      "book": "PZOPFB0003",
+      "creature": "Teflar",
+      "field": "statblock.line",
+      "printed": "**Divine Prepared Spells** DC 18, attack +10; **1st** *command*, *harm* (×5), *phantom pain*, *ray of enfeeblement*; **Cantrips** *",
+      "read_as": "**Divine Prepared Spells** DC 18, attack +10; **1st** *command*, *harm* (×5), *phantom pain*, *ray of enfeeblement*; **Cantrips (unranked)** *",
+      "evidence": "PZOPFB0003 printed 7: the cantrips have no rank, checked in the PDF. AoN has no record of this creature.",
+      "encoding": "As printed: the level is left unset, for this creature and line only (PM ruling 2026-12-27, PFSRD2-Parser-3znp); the md stays as printed, and the block fails if the line is gone."
     }
   ]
 }

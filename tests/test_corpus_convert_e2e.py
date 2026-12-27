@@ -680,7 +680,7 @@ def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
     assert [p.name for p in out.iterdir()] == ["cornugon.json"]
 
 
-def _convert_with_misprint(tmp_path, monkeypatch, md, creature):
+def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):
     """convert_book on `md` with one ledger misprint of `creature`, "Stealth+8"."""
     import pfsrd2.corpus_creatures as corpus_creatures
     from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -703,7 +703,9 @@ def _convert_with_misprint(tmp_path, monkeypatch, md, creature):
     (corpus / "printings.tsv").write_text(_TSV)
     (corpus / "PZO99999" / "PZO99999.md").write_text(md)
     out = tmp_path / "json"
-    failures, counts, _ = corpus_creatures.convert_book("PZO99999", str(corpus), _DATA, str(out))
+    failures, counts, _ = corpus_creatures.convert_book(
+        "PZO99999", str(corpus), _DATA, str(out), kind=kind
+    )
     return failures, counts, out
 
 
@@ -734,3 +736,10 @@ def test_a_misprint_of_a_creature_not_in_the_book_fails(tmp_path, monkeypatch):
     failures, _, _ = _convert_with_misprint(tmp_path, monkeypatch, _MD, "Bog Lurker")
     ((name, error),) = failures
     assert name == "Bog Lurker" and "made-up-misprint" in error
+
+
+def test_a_hazard_run_leaves_a_creatures_misprint_alone(tmp_path, monkeypatch):
+    failures, counts, _ = _convert_with_misprint(
+        tmp_path, monkeypatch, _MISPRINTED, "Mire Lurker", kind="HAZARD"
+    )
+    assert failures == [] and counts["made-up-misprint"] == 0

@@ -2,6 +2,7 @@
 
 import collections
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from pfsrd2.corpus_markdown import (
     _abilities_after_attributes,
     _defenses_after_hp,
     _inline,
+    _link_trait_list,
     _numbered_options,
     _printed_to_aon,
     statblock_html,
@@ -51,6 +53,7 @@ def _spells(line):
     [
         # a Strike's label and icon
         ("**Melee**[one-action] fist +7", "**Melee** [one-action] fist +7"),
+        ("**Ranged**[one-action] bow +7", "**Ranged** [one-action] bow +7"),
         # a sense set after "plus"
         (
             "**Perception** +24 plus vigilance; low-light vision",
@@ -60,6 +63,7 @@ def _spells(line):
         ("**Speed** 25 feet, swift sneak", "**Speed** 25 feet; swift sneak"),
         ("**Speed** 25 feet, troop movement (page 231)", "**Speed** 25 feet; troop movement"),
         ("**Speed** 25 feet, fly 30 feet", "**Speed** 25 feet, fly 30 feet"),
+        ("**Speed** 25 feet, fly", "**Speed** 25 feet, fly"),
         ("**Speed** 25 feet, *air walk*", "**Speed** 25 feet, *air walk*"),
         # damage that names no type
         (
@@ -164,6 +168,12 @@ def test_a_semicolon_between_traits_fails():
         _html("**Melee** [one-action] fist +7 (agile; unarmed), **Damage** 1d4 bludgeoning")
 
 
+@pytest.mark.parametrize("traits", ["agile,, unarmed", "agile, unarmed,", ", agile", ""])
+def test_a_lost_trait_fails(traits):
+    with pytest.raises(AssertionError, match="empty trait"):
+        _link_trait_list(traits, _TRAITS.get, {}, collections.Counter())
+
+
 def test_persistent_and_splash_of_the_same_type():
     line = _aon(
         "**Ranged** [one-action] grenade +16, **Damage** 2d6 acid, cold, or fire"
@@ -178,9 +188,10 @@ def test_persistent_and_splash_of_the_same_type():
     ]
 
 
-def test_cantrips_printed_with_no_rank_stay_unranked():
+def test_cantrips_ruled_to_have_no_rank_stay_unranked():
     section = _spells(
-        "**Occult Spontaneous Spells** DC 29; **7th** *scrying*; **Cantrips** *daze*, *figment*"
+        "**Occult Spontaneous Spells** DC 29; **7th** *scrying*;"
+        " **Cantrips (unranked)** *daze*, *figment*"
     )
     cantrips = section["spell_list"][1]
     assert cantrips["cantrips"] and "level" not in cantrips and "level_text" not in cantrips
@@ -192,9 +203,9 @@ def test_a_rank_in_the_rituals_label_is_the_lists():
     assert (rituals["level"], [s["name"] for s in rituals["spells"]]) == (8, ["resurrect"])
 
 
-def test_an_aon_page_that_lost_its_cantrip_rank_still_fails():
+def test_any_other_cantrips_with_no_rank_fail():
     with pytest.raises(AssertionError, match="Cantrips level not found"):
-        parse_spell_block("Occult Spontaneous Spells", "DC 29; <b>Cantrips</b> <i>daze</i>")
+        _spells("**Occult Spontaneous Spells** DC 29; **7th** *scrying*; **Cantrips** *daze*")
 
 
 @pytest.mark.parametrize(
@@ -256,6 +267,15 @@ def test_any_other_text_after_the_saves_is_left(line):
     assert _defenses_after_hp(list(lines), collections.Counter()) == lines
 
 
+def test_statblock_html_puts_abilities_and_defenses_in_their_place():
+    html = _html(
+        f"**Skills** Society +3\n**Greased Palms** Money talks.\n{_STATS}\n---\n"
+        f"{_AC}; **Resistances** mental 10\n**HP** 110"
+    )
+    order = [html.index(f"<b>{k}</b>") for k in ("Skills", "Str", "Greased Palms", "AC", "HP")]
+    assert order == sorted(order) and html.index("<b>HP</b>") < html.index("<b>Resistances</b>")
+
+
 def test_defenses_after_the_saves_need_an_hp_line():
     with pytest.raises(AssertionError, match="no HP line"):
         _defenses_after_hp([_AC + "; **Resistances** mental 5", "---"], collections.Counter())
@@ -269,6 +289,18 @@ def test_numbered_options_are_the_abilitys_list():
 def test_a_gap_in_numbered_options_fails():
     with pytest.raises(AssertionError, match="option 3 after 1"):
         _numbered_options(["**1** **A** a", "**3** **C** c"], collections.Counter())
+    with pytest.raises(AssertionError, match="option 2 after 0"):
+        _numbered_options(["**2** **B** b"], collections.Counter())
+
+
+def test_a_second_list_of_options_starts_again_at_one():
+    lines = ["**1** **A** a", "**2** **B** b", "**Bite** c", "**1** **D** d"]
+    assert _numbered_options(lines, collections.Counter()) == [
+        "- **A** a",
+        "- **B** b",
+        "**Bite** c",
+        "- **D** d",
+    ]
 
 
 _FIX = ("rule-1", "**Skills** Athletics+15, ", "**Skills** Athletics +15, ")
@@ -288,14 +320,25 @@ def test_a_ruled_misprint_no_longer_printed_fails():
         _correct_misprints("**Skills** Athletics +15, Society +10", [_FIX], collections.Counter())
 
 
+def test_a_ruled_misprint_that_opens_two_lines_fails():
+    body = "**Skills** Athletics+15, Society +10\n" * 2
+    with pytest.raises(AssertionError, match="rule-1: 2 lines"):
+        _correct_misprints(body, [_FIX], collections.Counter())
+
+
+def test_a_ruling_that_would_match_its_own_correction_fails():
+    entry = {"id": "rule-1", "book": "B", "creature": "C", "field": "statblock.line"}
+    entry |= {"printed": "**Skills** Stealth +1", "read_as": "**Skills** Stealth +1,"}
+    with pytest.raises(AssertionError, match="rule-1"):
+        ledger_misprints({"entries": [entry]}, "B")
+
+
 def test_the_ledgers_misprints_change_only_what_was_misprinted():
     path = Path(__file__).parent / ".." / "overrides" / "corpus_divergences.json"
     entries = [e for e in json.loads(path.read_text())["entries"] if e["field"] == "statblock.line"]
     assert entries
     for e in entries:
         assert e["printed"] != e["read_as"], e["id"]
-        fixes = ledger_misprints({"entries": entries}, e["book"])[e["creature"]]
-        assert (e["id"], e["printed"], e["read_as"]) in fixes
-        # a correction never changes a number
-        digits = [sorted(filter(str.isdigit, e[k])) for k in ("printed", "read_as")]
-        assert digits[0] == digits[1], e["id"]
+        ledger_misprints({"entries": entries}, e["book"])  # its own check on each
+        numbers = [sorted(re.findall(r"\d+", e[k])) for k in ("printed", "read_as")]
+        assert numbers[0] == numbers[1], e["id"]
