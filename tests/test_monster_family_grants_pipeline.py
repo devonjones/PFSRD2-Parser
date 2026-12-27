@@ -8,7 +8,9 @@ merged into it on the next parse (PFSRD2-Parser-s4r5).
 
 import json
 import os
+import re
 import sqlite3
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -61,7 +63,7 @@ def test_ghost_grants_reach_its_subtype_but_never_the_change_store(tmp_path, mon
     ]
     assert [c["change_category"] for c in grants] == ["immunities", "resistances"]
     assert len(grants[0]["effects"]) == 7
-    assert "effects" not in grants[1]
+    assert [e["item"]["value"] for e in grants[1]["effects"]] == [5, 10, 15]
 
     conn = sqlite3.connect(store)
     texts = [r[0] for r in conn.execute("SELECT raw_json FROM change_records")]
@@ -141,6 +143,54 @@ def test_a_family_grants_each_ability_at_most_once(aonid, granted, picked, tmp_p
     names = [a["name"] for a in outright + inline]
     assert len(set(names)) == len(names)
     assert not [a["name"] for a in inline if a["name"].endswith(":")]
+
+
+def _resistance_at(changes, level):
+    """What the engine gives: changes in order, each condition read as patched so far."""
+    got = []
+    for change in changes:
+        if re.search(r"increase the creature's level by 2", change["text"], re.I):
+            level += 2
+        for effect in change.get("effects", []):
+            if effect["target"].endswith(".resistances"):
+                spans = re.findall(r"level (<=|>=) (\d+)", effect["conditional"])
+                assert spans
+                if all(level <= int(n) if op == "<=" else level >= int(n) for op, n in spans):
+                    got.append(effect["item"]["value"])
+    return got
+
+
+_GROWING = "all damage 5. This resistance increases to 10 at 9th level and 15 at 16th level."
+_GHOST_STEPS = [(6, [5]), (7, [10]), (13, [10]), (14, [15])]
+
+
+def test_a_growing_resistance_reads_the_new_ghosts_level():
+    grant = monster_family._grant_change({"name": "Resistances", "text": _GROWING})
+    section = {"name": "Ghost Abilities", "_granted": True, "_grants": [grant]}
+    level = {"text": "Increase the creature's level by 2.", "change_category": "level"}
+    struct = {"name": "Ghost", "monster_family": {"changes": [level], "subtypes": [section]}}
+    monster_family._attach_grant_changes(struct)
+    monster_family._level_changes_last(struct)
+    changes = struct["monster_family"]["changes"]
+    assert [(n, _resistance_at(changes, n)) for n, _ in _GHOST_STEPS] == _GHOST_STEPS
+
+
+@pytest.mark.parametrize("line, fails", [("cold 5", False), (_GROWING, True)])
+def test_level_steps_in_a_family_with_a_level_table_fail_loudly(line, fails):
+    grant = monster_family._grant_change({"name": "Resistances", "text": line})
+    section = {"name": "Ghost Abilities", "_granted": True, "_grants": [grant]}
+    family = {"adjustments": [{"starting_level": "1-5"}], "changes": [], "subtypes": [section]}
+    struct = {"name": "Ghost", "monster_family": family}
+    with pytest.raises(AssertionError, match="level table") if fails else nullcontext():
+        monster_family._attach_grant_changes(struct)
+    assert (family["changes"] == [grant]) != fails
+
+
+@needs_site
+@pytest.mark.parametrize("aonid", [51, 418])
+def test_each_ghost_pages_resistance_reads_the_new_ghosts_level(aonid, tmp_path, monkeypatch):
+    changes = _family_page(aonid, tmp_path, monkeypatch)["monster_family"]["changes"]
+    assert [(n, _resistance_at(changes, n)) for n, _ in _GHOST_STEPS] == _GHOST_STEPS
 
 
 @needs_site

@@ -1282,16 +1282,31 @@ _PROTECTIONS = {
     "Weakness": "weakness",
 }
 # The printed list form, as in a creature's stat block: no sentences, no "plus
-# one energy type" choice, no level scaling.
-_PROSE = re.compile(r"\.|\bplus\b|\bincreas")
+# one energy type" choice.
+_PROSE = re.compile(r"\.|\bplus\b")
 # "resistance 2 to physical and poison, increasing to 5 at 5th level, 10 at 10th
 # level, and 15 at 15th level": the sentence form, which is parsed too
 _BANDED = re.compile(r"(resistance|weakness) (\d+) to ")
-_BANDS = re.compile(
-    _BANDED.pattern + r"([a-z' -]+?), increasing to ((?:(?:, )?(?:and )?\d+ at \d+th level)+)\.?"
+_STEPS = r"(\d+ at \d+th level(?:,? (?:and )?\d+ at \d+th level)*)\.?"
+_BANDS = re.compile(_BANDED.pattern + r"([a-z' -]+?), increasing to " + _STEPS)
+# "cold 10, and physical 10 (except silver); these resistances increase to 15 at
+# 15th level": a printed list whose every value grows
+_GROWING_LIST = re.compile(
+    r"(.+?)[;.] ([Tt]his|[Tt]hese) (resistance|weakness)(?:e?s)? increases? to " + _STEPS
 )
-# An exception or a choice is not part of a damage type's name
-_NOT_A_NAME = re.compile(r"\b(?:except|but|or|one|any)\b")
+# The energy type is picked with the weapon's, in one choice (PFSRD2-Parser-d6lx)
+_WEAPON_ENERGY = re.compile(
+    r"(.+), plus one energy type "
+    r"\((?:same type as ruinous weapons|the same chosen for ruinous weapons below)\)\."
+)
+_SWARM_IMMUNITIES = re.compile(
+    r"All [a-z ]+ have immunity to ([a-z, ]+)\. They also have the (swarm mind) ability, which "
+    r"makes them immune to mental effects that target a specific number of creatures, though they "
+    r"are still subject to mental effects that affect all creatures in an area\."
+)
+_SAVE_BONUS = re.compile(r"\+\d+ status bonus to all saves vs\. [a-z]+")
+# An exception, a choice or a second type is not part of a damage type's name
+_NOT_A_NAME = re.compile(r"\b(?:except|but|or|and|plus|one|any)\b")
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -1323,10 +1338,10 @@ def _lift_stat_line_grants(struct):
 def _grant_change(ability):
     """Build a change from one grant line.
 
-    A list-form protection line becomes add_item effects carrying the same
-    protection objects a creature's stat block has, and so does one that grows
-    at given levels: a line that starts like one but reads differently fails.
-    Anything else stays as the change's text alone.
+    A protection line gets add_item effects carrying the same protection objects
+    a creature's stat block has, or stays as text (see _protection_effects).
+    Saving Throws gets its bonus and Sanctification a pick of holy, unholy or
+    neither; new wording in either fails. Any other label is text only.
     """
     label = ability["name"]
     text = ability["text"].strip()
@@ -1341,46 +1356,114 @@ def _grant_change(ability):
     if ability.get("links"):
         change["links"] = ability["links"]
     subtype = _PROTECTIONS.get(label)
-    if subtype and _BANDED.match(plain_text(text)):
-        change["effects"] = _banded_effects(plain_text(text), subtype, category)
-    elif subtype and not _PROSE.search(text):
-        entries = parse_defense_line(text, subtype)
-        for entry in entries:
-            assert _ENTRY_NAME.match(entry["name"]), f"{label}: unexpected entry {entry}"
-            assert ("value" in entry) == (subtype != "immunity"), f"{label}: {entry}"
-        change["effects"] = [
-            {"target": f"$.defense.hitpoints[*].{category}", "operation": "add_item", "item": e}
-            for e in entries
-        ]
+    if subtype:
+        effects = _protection_effects(text, subtype, category)
+        if effects:
+            change["effects"] = effects
+    if label == "Saving Throws":
+        change["effects"] = [_save_bonus_effect(plain_text(text))]
     if label == "Sanctification":
         change["effects"] = [_sanctification_effect(text)]
     return change
+
+
+def _protection_effects(text, subtype, category):
+    """The add_item effects of a protection line, or None for one kept as text.
+
+    Read here: a printed list, one that grows at given levels, one with a choice
+    of energy (without the choice) and one that names the swarm mind ability. A
+    line with the telling words of one of these ("increas", say) that does not
+    match it whole fails. Any other sentence is kept as text.
+    """
+    plain = plain_text(text)
+    if _BANDED.match(plain):
+        return _banded_effects(plain, subtype, category)
+    if "increas" in plain:
+        return _growing_list_effects(plain, subtype, category)
+    if "have immunity to" in plain:
+        match = _SWARM_IMMUNITIES.fullmatch(plain)
+        assert match and subtype == "immunity", f"{category}: new wording {plain!r}"
+        text = f"{match[1]}, {match[2]}"
+    elif "energy type" in plain:
+        match = _WEAPON_ENERGY.fullmatch(plain)
+        assert match and subtype == "immunity", f"{category}: new wording {plain!r}"
+        text = match[1]
+    elif _PROSE.search(text):
+        return None
+    return [_add_protection(e, category) for e in _protection_entries(text, subtype)]
+
+
+def _protection_entries(text, subtype):
+    """The protection objects of a printed list, which may end in ", and"."""
+    entries = parse_defense_line(text, subtype)
+    for entry in entries[1:]:
+        entry["name"] = entry["name"].removeprefix("and ")
+    for entry in entries:
+        assert _ENTRY_NAME.match(entry["name"]), f"{subtype}: unexpected entry {entry}"
+        assert not _NOT_A_NAME.search(entry["name"]), f"{subtype}: unexpected entry {entry}"
+        assert ("value" in entry) == (subtype != "immunity"), f"{subtype}: {entry}"
+    return entries
+
+
+def _add_protection(item, category, span=""):
+    effect = {
+        "target": f"$.defense.hitpoints[*].{category}",
+        "operation": "add_item",
+        "item": item,
+    }
+    if span:
+        effect["conditional"] = span
+    return effect
 
 
 def _banded_effects(text, subtype, category):
     """One add_item for each protection in each span of creature levels."""
     match = _BANDS.fullmatch(text)
     assert match and match[1] == subtype, f"{category}: new wording {text!r}"
-    steps = [(int(value), int(level)) for value, level in re.findall(r"(\d+) at (\d+)", match[4])]
-    values = [int(match[2]), *(value for value, _ in steps)]
-    starts = [level for _, level in steps]
-    in_order = starts == sorted(set(starts)) and starts[-1] <= MAX_LEVEL
-    assert in_order, f"{category}: levels out of order in {text!r}"
-    assert values == sorted(set(values)), f"{category}: values do not increase in {text!r}"
-    edges = [MIN_LEVEL, *starts, MAX_LEVEL + 1]
-    spans = [level_conditional(low, end - 1) for low, end in itertools.pairwise(edges)]
     names = match[3].split(" and ")
     assert not any(_NOT_A_NAME.search(name) for name in names), f"{category}: new wording {text!r}"
     return [
-        {
-            "target": f"$.defense.hitpoints[*].{category}",
-            "operation": "add_item",
-            "conditional": span,
-            "item": build_object("stat_block_section", subtype, name, {"value": value}),
-        }
+        _add_protection(
+            build_object("stat_block_section", subtype, name, {"value": value}), category, span
+        )
         for name in names
-        for span, value in zip(spans, values, strict=True)
+        for span, value in _level_values(int(match[2]), match[4], text)
     ]
+
+
+def _growing_list_effects(text, subtype, category):
+    """As _banded_effects, for a printed list followed by what its values become."""
+    match = _GROWING_LIST.fullmatch(text)
+    assert match and match[3] == subtype, f"{category}: new wording {text!r}"
+    entries = _protection_entries(match[1], subtype)
+    assert (match[2].lower() == "this") == (len(entries) == 1), f"{category}: which grow? {text!r}"
+    return [
+        _add_protection({**copy.deepcopy(entry), "value": value}, category, span)
+        for entry in entries
+        for span, value in _level_values(entry["value"], match[4], text)
+    ]
+
+
+def _level_values(base, steps, text):
+    """(level condition, value) for each span of levels, from "10 at 9th level, ..."."""
+    steps = [(int(value), int(level)) for value, level in re.findall(r"(\d+) at (\d+)", steps)]
+    values = [base, *(value for value, _ in steps)]
+    starts = [level for _, level in steps]
+    in_order = starts == sorted(set(starts)) and starts[-1] <= MAX_LEVEL
+    assert in_order, f"levels out of order in {text!r}"
+    assert values == sorted(set(values)), f"values do not increase in {text!r}"
+    edges = [MIN_LEVEL, *starts, MAX_LEVEL + 1]
+    spans = [level_conditional(low, end - 1) for low, end in itertools.pairwise(edges)]
+    return list(zip(spans, values, strict=True))
+
+
+def _save_bonus_effect(text):
+    assert _SAVE_BONUS.fullmatch(text), f"Saving Throws: new wording {text!r}"
+    return {
+        "target": "$.defense.saves.modifiers",
+        "operation": "add_item",
+        "item": build_object("stat_block_section", "modifier", text),
+    }
 
 
 def _sanctification_effect(text):
@@ -1406,6 +1489,10 @@ def _attach_grant_changes(struct):
             if grants:
                 subtype.setdefault("changes", []).extend(grants)
             if granted and grants:
+                # _level_changes_last would have them read the starting level
+                assert not mf.get("adjustments") or not any(
+                    "conditional" in e for g in grants for e in g.get("effects", [])
+                ), f"{struct['name']}: level steps in a family with a level table"
                 mf.setdefault("changes", []).extend(copy.deepcopy(grants))
             _attach(subtype.get("subtypes", []))
 
