@@ -3,13 +3,7 @@
 import pytest
 
 from pfsrd2 import monster_family
-from pfsrd2.enrichment import change_extractor
 from pfsrd2.monster_family import _GAINS_TRADITION, _tradition_trait_pass
-
-
-@pytest.fixture(autouse=True)
-def _trait_items(monkeypatch):
-    monkeypatch.setattr(change_extractor, "_trait_item", lambda name: {"name": name})
 
 
 def _family(text, granted=("Consume Soul", "Discorporate", "Soul Ward")):
@@ -54,6 +48,8 @@ def test_a_family_without_the_sentence_is_unchanged():
     [
         "Each ability gains the dragon's tradition trait.",
         "These gain the dragon's tradition traits.",
+        "Gain the dragon's tradition trait.",
+        'These gain the <a href="Traits.aspx">dragon</a> tradition trait.',
         f"{_GAINS_TRADITION} Its breath gains the tradition trait too.",
     ],
 )

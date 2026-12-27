@@ -992,7 +992,7 @@ _GAINS_TRADITION = (
     "Several of these abilities gain the tradition trait matching the original dragon's"
     " tradition trait."
 )
-_MAY_GAIN_TRADITION = re.compile(r"\bgains?\b[^.]*\btradition traits?\b")
+_MAY_GAIN_TRADITION = re.compile(r"\bgains?\b[^.]*\btradition traits?\b", re.IGNORECASE)
 # Print does not name them. On Monster Core 2's sample ravener, a primal dragon, these
 # have Primal; Cowering Fear, Soul Ward and Vicious Criticals do not. Void Breath
 # changes the dragon's own breath, which has its traits already.
@@ -1001,7 +1001,7 @@ _TRADITION_ABILITIES = ("Consume Soul", "Discorporate")
 
 def _tradition_trait_pass(struct):
     mf = struct["monster_family"]
-    texts = [s.get("text", "") for s in walk_sections(struct.get("sections", []))]
+    texts = [plain_text(s.get("text", "")) for s in walk_sections(struct.get("sections", []))]
     unread = [t for t in texts if _MAY_GAIN_TRADITION.search(t.replace(_GAINS_TRADITION, ""))]
     assert not unread, f"{mf['name']}: new tradition trait wording {unread}"
     if not any(_GAINS_TRADITION in t for t in texts):

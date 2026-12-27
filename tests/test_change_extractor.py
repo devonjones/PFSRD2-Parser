@@ -832,6 +832,9 @@ class TestBuildDamageEffects:
         assert _build_damage_effects(f"<li>{text[2:]}</li>", "Ravener") == (
             _build_damage_effects(text, "Ravener")
         )
+        assert _build_damage_effects(text.replace("void", "<i>void</i>"), "Ravener") == (
+            _build_damage_effects(text, "Ravener")
+        )
         melee, *breaths = _build_damage_effects(text, "Ravener")
         assert "[?(@.attack.attack_type=='melee')].attack.damage" in melee["target"]
         assert melee["item"] == {
@@ -865,6 +868,7 @@ class TestBuildDamageEffects:
         "text",
         [
             "Its claws deal an additional 1d6 fire damage.",
+            "Its bite deals an additional 1d6 fire damage.",
             "The ravener's melee strikes deal an additional 2d6 void damage and 1d6 cold damage.",
             "The ravener's ranged and melee strikes deal an additional 2d6 void damage.",
             "The ravener's melee strikes deal an additional 1d6 persistent damage.",
@@ -880,6 +884,7 @@ class TestBuildDamageEffects:
             "- They gain the undead trait and the Necril language.",
             "- They gain the undead and unholy traits, as well as the Necril language.",
             "<li>They gain the undead trait and the Necril language. </li>",
+            '- They gain the undead trait and the <a href="Languages.aspx?ID=20">Necril</a> language.',
         ],
     )
     def test_language_gained_with_traits(self, text):
@@ -895,6 +900,10 @@ class TestBuildDamageEffects:
             "- They gain the undead trait and the Necril and Draconic languages.",
             "- They gain the Necril language and the undead trait.",
             "- Gain the undead trait and the Necril language.",
+            "- It gains the undead trait and the Necril language.",
+            "- They gain the ability to fly and the undead trait and the Necril language.",
+            "- They fly. They gain the undead trait and the Necril language.",
+            "- They gain the undead trait and the Necril language. They fly.",
             "- They gain the undead trait and the Necril language and the Draconic language.",
             "- They gain the undead trait, the Draconic language, the evil trait and the Necril language.",
         ],

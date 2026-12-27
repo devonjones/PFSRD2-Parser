@@ -639,14 +639,15 @@ def _language_effect(name):
 
 def _gained_language_effects(text):
     """The language in "They gain the undead trait and the Necril language"."""
+    text = plain_text(text)
     if not re.search(r"\bgains?\b[^.]*\blanguage", text, re.IGNORECASE):
         return []
-    text = plain_text(text)
     # The whole change must read this way, so that nothing in it is dropped
     m = re.fullmatch(
-        r"\W*They gain the [^.]*? traits?,? (?:and|as well as) the (\w+) language\W*", text
+        r"\W*They gain the \w+(?: and \w+)? traits?,? (?:and|as well as) the (\w+) language\W*",
+        text,
     )
-    assert m and text.count("language") == 1, f"new language wording {text!r}"
+    assert m, f"new language wording {text!r}"
     return [_language_effect(m[1])]
 
 
@@ -657,10 +658,7 @@ def _build_language_effects(text):
     if m:
         lang_text = m.group(1)
         langs = re.split(r"\s+and\s+|,\s*", lang_text)
-        for lang in langs:
-            lang = lang.strip().title()
-            if lang:
-                effects.append(_language_effect(lang))
+        effects = [_language_effect(name) for lang in langs if (name := lang.strip().title())]
     if not effects:
         m = re.search(r"add (\w+)\.", t)
         if m:
@@ -1721,10 +1719,11 @@ _EXTRA_DAMAGE = re.compile(
 def _extra_damage_effects(t, source_name):
     """The ravener's: "melee strikes deal an additional 2d6 void damage, and their
     damaging breath abilities deal an additional 4d6 void damage"."""
+    t = plain_text(t)
     if not re.search(r"deals? an additional", t):
         return []
     # What is left of the text must be only the words that join the two clauses
-    rest = _EXTRA_DAMAGE.sub("", plain_text(t))
+    rest = _EXTRA_DAMAGE.sub("", t)
     assert re.fullmatch(
         r"\W*the \w+'s\W*(?:and their\W*)?", rest
     ), f"{source_name}: new wording {t!r}"

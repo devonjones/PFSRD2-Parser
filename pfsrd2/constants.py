@@ -626,11 +626,12 @@ ORC_LICENSE = {
 }
 
 # A dragon's breath is what print calls its breath, or else the ability its Draconic
-# Momentum recharges. These are the names on published dragons of a ravener's level
-# (13 or more). Each gets a fill, and the first that finds its ability sets the DC, so
-# "Breath Weapon" wins over a dragon's second breath. Left out: a second breath of a
-# dragon with a Breath Weapon, the Manifestation of Dahak's two with different DCs,
-# the ravener's own, and Scattershot and Drake Breath, which have no save.
+# Momentum recharges. These are the names on published dragons of a ravener's level (13
+# or more). In ability_dcs.py each gets a fill, and the first that finds its ability
+# sets the DC, so "Breath Weapon" wins over a dragon's second breath. Left out: a second
+# breath of a dragon with a Breath Weapon, the Manifestation of Dahak's two with
+# different DCs, the ravener's own, and Scattershot and Drake Breath, which have no
+# save.
 BREATHS = (
     "Breath Weapon",
     "Avalanche Breath",
