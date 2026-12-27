@@ -1,0 +1,180 @@
+"""Dragon pages with nothing to swap: spellcasters and Change Shape (PFSRD2-Parser-d6lx)."""
+
+import copy
+
+import pytest
+
+from pfsrd2.monster_family import _dragon_options_pass, _full_rituals
+
+_RULE = (
+    "To make a dragon spellcaster, remove the dragon's Draconic Frenzy and Draconic Momentum "
+    "abilities, and give them the spells outlined in their sidebar. You can swap out any number "
+    "of these with other spells, provided you keep the same number of spells for each rank."
+)
+_ATTRIBUTES = (
+    "You might also want to increase the dragon's Intelligence, Wisdom, or Charisma modifier "
+    "by 1 or 2 to reflect their mastery of magic."
+)
+_SHAPE = "Though it's uncommon, some dragons can take humanoid forms."
+_OFFENSE = "$.offense.offensive_actions"
+_AGES = ("Young Sky Dragon", "Adult Sky Dragon", "Ancient Sky Dragon", "Sky Archdragon")
+
+
+def _ritual(dc, *names, link=True):
+    links = {"links": [{"name": "x", "game-obj": "Rituals", "aonid": 1}]} if link else {}
+    block = {"name": "Rituals", "saving_throw": {"dc": dc}}
+    if names:
+        block["spell_list"] = [{"spells": [{"name": n, **links} for n in names]}]
+    return block
+
+
+def _age(i, rituals=None):
+    ranks = [
+        {"level": i + 1, "spells": [{"name": f"spell {i}", "links": []}]},
+        {"level": i + 1, "cantrips": True, "spells": [{"name": "daze", "links": []}]},
+    ]
+    block = {"name": "Divine Prepared Spells", "saving_throw": {"dc": 20 + i}, "spell_list": ranks}
+    if i:
+        block["notes"] = [f"as {_AGES[i - 1].lower()}"]  # Stormcrown prints "as", the rest "As"
+    return {"name": _AGES[i], "spells": [block] + ([rituals] if rituals else [])}
+
+
+def _page(aonid, ages=None, heading="Sky Dragon Spellcasters"):
+    change_shape = {
+        "name": "Change Shape",
+        "ability_category": "offensive",
+        "action_type": {"name": "One Action"},
+    }
+    return {
+        "aonid": aonid,
+        "sections": [
+            {"name": heading, "text": "Sky dragon spellcasters tend to cast these."},
+            *([_age(i) for i in range(4)] if ages is None else ages),
+            {
+                "name": "Draconic Spellcasters",
+                "text": f"{_RULE} {_ATTRIBUTES}",
+                "sections": [
+                    {"name": "Shape-Changing Dragons", "text": _SHAPE, "abilities": [change_shape]}
+                ],
+            },
+        ],
+        "monster_family": {"name": "Dragon, Sky"},
+    }
+
+
+def _selections(page):
+    _dragon_options_pass(page)
+    changes = page["monster_family"]["changes"]
+    return [(c["text"], c["effects"][0]["selection"]) for c in changes]
+
+
+def _done(option):
+    return [
+        (e["operation"], e["target"], e.get("name") or e["item"]["name"]) for e in option["effects"]
+    ]
+
+
+def test_a_page_with_no_swaps_offers_spellcasters_change_shape_and_an_attribute():
+    (casters, shape, attributes) = _selections(_page(634))
+    text, selection = casters
+    assert text == f"{_RULE}\n\nSky dragon spellcasters tend to cast these."
+    assert (selection["min"], selection["max"]) == (0, 1)
+    assert selection["description"] == (
+        "Make it a spellcaster, in place of Draconic Frenzy and Draconic Momentum"
+    )
+    assert [o["name"] for o in selection["options"]] == [f"Spellcaster: {a}" for a in _AGES]
+    for option in selection["options"]:
+        removed, added = _done(option)[:2], _done(option)[2:]
+        assert removed == [
+            ("remove_item", _OFFENSE, "Draconic Frenzy"),
+            ("remove_item", _OFFENSE, "Draconic Momentum"),
+        ]
+        assert [(target, name) for _, target, name in added] == [
+            (_OFFENSE, "Divine Prepared Spells")
+        ]
+    oldest = selection["options"][3]["effects"][2]["item"]["spells"]
+    assert [r["level"] for r in oldest["spell_list"]] == [4, 3, 2, 1, 4]
+    assert oldest["saving_throw"] == {"dc": 23}
+    assert shape[0] == _SHAPE
+    assert [o["name"] for o in shape[1]["options"]] == ["Change Shape"]
+    assert attributes[0] == _ATTRIBUTES
+    assert len(attributes[1]["options"]) == 6
+
+
+@pytest.mark.parametrize("aonid", [642, 649, 650, 652, 657])
+def test_a_coiling_dragon_gives_up_coiling_frenzy_and_the_pick_says_so(aonid):
+    text, selection = _selections(_page(aonid))[0]
+    assert "remove the dragon's Draconic Frenzy" in text, "the printed rule stays as it is"
+    assert selection["description"] == (
+        "Make it a spellcaster, in place of Coiling Frenzy and Draconic Momentum. "
+        "The book says Draconic Frenzy, which this dragon does not have"
+    )
+    for option in selection["options"]:
+        assert [name for op, _, name in _done(option) if op == "remove_item"] == [
+            "Coiling Frenzy",
+            "Draconic Momentum",
+        ]
+
+
+@pytest.mark.parametrize("aonid", [640, 662])
+def test_a_page_that_prints_no_spell_list_offers_change_shape_only(aonid):
+    ((text, selection),) = _selections(_page(aonid, ages=[]))
+    assert text == _SHAPE
+    assert [o["name"] for o in selection["options"]] == ["Change Shape"]
+
+
+@pytest.mark.parametrize("aonid", [633, 646, 651, 654, 663])
+def test_a_page_that_is_not_listed_offers_nothing(aonid):
+    page = _page(aonid)
+    _dragon_options_pass(page)
+    assert "changes" not in page["monster_family"]
+
+
+def test_a_sidebar_headed_with_another_dragons_name_fails():
+    with pytest.raises(ValueError):
+        _dragon_options_pass(_page(634, heading="Oath Dragon Spellcasters"))
+
+
+def test_a_listed_page_that_lost_its_spell_lists_fails():
+    with pytest.raises(AssertionError, match="spell lists for"):
+        _dragon_options_pass(_page(634, ages=[]))
+
+
+def test_rituals_come_with_the_spells_under_a_name_no_dragon_has():
+    ages = [_age(0, _ritual(28, "consecrate")), _age(1), _age(2), _age(3, _ritual(44))]
+    options = _selections(_page(650, ages))[0][1]["options"]
+    for option, dc in zip(options, (28, 28, 28, 44), strict=True):
+        spells, rituals = [e["item"] for e in option["effects"][2:]]
+        assert spells["name"] == "Divine Prepared Spells"
+        assert rituals["name"] == rituals["spells"]["name"] == "Spellcaster Rituals"
+        assert rituals["offensive_action_type"] == "spells"
+        assert rituals["spells"]["saving_throw"]["dc"] == dc
+        assert [s["name"] for s in rituals["spells"]["spell_list"][0]["spells"]] == ["consecrate"]
+
+
+def _names(block):
+    return [r["name"] for ranks in block["spell_list"] for r in ranks["spells"]]
+
+
+def test_an_age_has_the_younger_ages_rituals_too():
+    sections = [_age(0), _age(1, _ritual(33, "atone")), _age(2, _ritual(42, "commune")), _age(3)]
+    printed = copy.deepcopy(sections)
+    young, adult, ancient, oldest = _full_rituals(sections).values()
+    assert young is None
+    assert (_names(adult), adult["saving_throw"]["dc"]) == (["atone"], 33)
+    assert (sorted(_names(ancient)), ancient["saving_throw"]["dc"]) == (["atone", "commune"], 42)
+    assert oldest == ancient
+    assert sections == printed, "the printed sections must not change"
+
+
+def test_a_ritual_named_again_is_listed_once_with_its_link():
+    again = _ritual(38, "commune", link=False)
+    adult = _full_rituals([_age(0, _ritual(32, "commune")), _age(1, again)])[_AGES[1]]
+    ((ritual,),) = [ranks["spells"] for ranks in adult["spell_list"]]
+    assert ritual["links"]
+    assert adult["saving_throw"]["dc"] == 38
+
+
+def test_a_ritual_dc_with_no_ritual_yet_fails():
+    with pytest.raises(AssertionError, match="a ritual DC and no ritual"):
+        _full_rituals([_age(0, _ritual(28))])

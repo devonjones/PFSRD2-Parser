@@ -844,13 +844,14 @@ def _dragon_options_pass(struct):
     One select for each replaced ability: two options that give up the same
     ability can't both be taken.
     """
-    if struct["aonid"] not in _SWAP_SECTIONS:
+    aonid = struct["aonid"]
+    if aonid not in _SWAP_SECTIONS and aonid not in _NO_SWAP_DRAGONS:
         return
     sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
-    section = sections[_SWAP_SECTIONS[struct["aonid"]]]
+    section = sections[_SWAP_SECTIONS[aonid]] if aonid in _SWAP_SECTIONS else {}
     swaps = {}
-    for swap in section.pop("_swaps"):
+    for swap in section.pop("_swaps", []):
         (ability,) = [a for a in section["abilities"] if a["name"] == swap["ability"]]
         added = _add_ability(ability, _grant_target(mf["name"], ability))
         replaced = swap["replaced"]
@@ -860,7 +861,8 @@ def _dragon_options_pass(struct):
             [{"name": ability["name"], "effects": [_remove_action(replaced), added]}],
         )
     rules = plain_text(sections["Draconic Spellcasters"]["text"])
-    _add_spellcasters(rules, struct, swaps)
+    spellcasters = aonid not in _NO_SPELL_LISTS
+    own = [_add_spellcasters(rules, struct, swaps)] if spellcasters else []
     shape = sections["Shape-Changing Dragons"]
     assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
     mf.setdefault("changes", []).extend(
@@ -869,8 +871,9 @@ def _dragon_options_pass(struct):
                 _select_change("\n\n".join(texts), options, f"In place of {replaced}")
                 for replaced, (texts, options) in swaps.items()
             ),
+            *filter(None, own),
             _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"]),
-            _spellcaster_attributes_change(rules),
+            *([_spellcaster_attributes_change(rules)] if spellcasters else []),
         ]
     )
 
@@ -1068,9 +1071,11 @@ def _given_traits(mf):
 
     walk(
         mf.get("changes", []),
-        lambda e: isinstance(e, dict)
-        and e.get("operation") == "add_item"
-        and e.get("target") in _TRAIT_LISTS,
+        lambda e: (
+            isinstance(e, dict)
+            and e.get("operation") == "add_item"
+            and e.get("target") in _TRAIT_LISTS
+        ),
         _collect,
     )
     return given
@@ -1125,31 +1130,57 @@ def _select_change(
 
 
 def _add_spellcasters(rules, struct, swaps):
-    """A spellcaster of each age gives up two abilities; add it to the swap for one."""
+    """A spellcaster of each age gives up two abilities.
+
+    On a page with swaps it joins the swap for one of the two. On any other page
+    it is a change of its own, which is returned.
+    """
     match = _SPELLCASTER.search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
-    given_up = match.groups()
-    shared = [name for name in given_up if name in swaps]
-    assert len(shared) == 1, f"{shared} have swaps, of a spellcaster's {given_up}"
-    texts, options = swaps[shared[0]]
-    texts.append(match[0])
-    full = _full_spell_lists(struct["sections"])
     kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
+    printed = match.groups()
+    coils = struct["aonid"] in _COILING_DRAGONS
+    given_up = [_COILING.get(name, name) for name in printed] if coils else printed
+    options = _spellcaster_options(struct, kind, given_up)
+    if swaps:
+        shared = [name for name in given_up if name in swaps]
+        assert len(shared) == 1, f"{shared} have swaps, of a spellcaster's {given_up}"
+        texts, swap_options = swaps[shared[0]]
+        texts.append(match[0])
+        swap_options.extend(options)
+        return None
+    (intro,) = [
+        plain_text(s["text"])
+        for s in walk_sections(struct["sections"])
+        if s.get("name") == f"{kind} Dragon Spellcasters"
+    ]
+    description = f"Make it a spellcaster, in place of {' and '.join(given_up)}"
+    if coils:
+        description += f". The book says {printed[0]}, which this dragon does not have"
+    return _select_change(f"{match[0]}\n\n{intro}", options, description)
+
+
+def _spellcaster_options(struct, kind, given_up):
+    full = _full_spell_lists(struct["sections"])
+    rituals = _full_rituals(struct["sections"])
     ages = [age.format(kind) for age in _AGES]
     assert list(full) == ages, f"spell lists for {list(full)}, not {ages}"
     links = page_links(struct)
+    options = []
     for age, block in full.items():
-        _link_spells(block, links)
         effects = [_remove_action(name) for name in given_up]
-        # As a creature holds it: the engine makes a bare spell block an ability
-        action = build_object(
-            "stat_block_section",
-            "offensive_action",
-            block["name"],
-            {"offensive_action_type": "spells", "spells": block},
-        )
-        effects.append(_add_ability(action, CATEGORY_TARGETS["offensive"]))
+        _link_spells(block, links)
+        for spells in filter(None, (block, rituals[age])):
+            # As a creature holds it: the engine makes a bare spell block an ability
+            action = build_object(
+                "stat_block_section",
+                "offensive_action",
+                spells["name"],
+                {"offensive_action_type": "spells", "spells": spells},
+            )
+            effects.append(_add_ability(action, CATEGORY_TARGETS["offensive"]))
         options.append({"name": f"Spellcaster: {age}", "effects": effects})
+    return options
 
 
 def _full_spell_lists(sections):
@@ -1158,15 +1189,41 @@ def _full_spell_lists(sections):
     for section in walk_sections(sections):
         if "spells" not in section:
             continue
-        (printed,) = section["spells"]
+        (printed,) = [b for b in section["spells"] if b["name"] != "Rituals"]
         block = copy.deepcopy(printed)
         notes = block.pop("notes", [])
         assert len(notes) == bool(full), f"{section['name']}: {notes} after {list(full)}"
         for note in notes:
-            younger = [name for name in full if note == f"As {name.lower()}"]
+            younger = [name for name in full if note.lower() == f"as {name.lower()}"]
             assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
             block["spell_list"] = _merge_spells(full[younger[0]]["spell_list"], block["spell_list"])
         full[section["name"]] = block
+    return full
+
+
+def _full_rituals(sections):
+    """Age -> ritual block or None. Each age has the younger one's rituals too.
+
+    An age that prints a DC sets it for them all, and the last DC printed holds.
+    """
+    full, last, rituals = {}, None, {}
+    for section in walk_sections(sections):
+        for printed in section.get("spells", []):
+            if printed["name"] != "Rituals":
+                continue
+            # Named again at an older age, a ritual keeps its first entry: that one has the link
+            for ranks in printed.get("spell_list", []):
+                rituals = {**{r["name"]: r for r in ranks["spells"]}, **rituals}
+            assert rituals, f"{section['name']}: a ritual DC and no ritual"
+            ranks = {"type": "stat_block_section", "subtype": "spell_list"}
+            # Sea dragons have "Rituals" already, and the engine adds no second item of one name
+            last = {
+                **printed,
+                "name": "Spellcaster Rituals",
+                "spell_list": [{**ranks, "spells": list(rituals.values())}],
+            }
+        if "spells" in section:
+            full[section["name"]] = copy.deepcopy(last)
     return full
 
 
@@ -1181,8 +1238,8 @@ def _link_spells(block, links):
 
 
 def _merge_spells(younger, own):
-    """Both lists' spells rank by rank. Cantrips are printed in full at every age."""
-    (cantrips,) = [rank for rank in own if rank.get("cantrips")]
+    """Both lists' spells rank by rank. An age that prints cantrips prints them all."""
+    (cantrips,) = [r for r in own if r.get("cantrips")] or [r for r in younger if r.get("cantrips")]
     ranks = {}
     for rank in copy.deepcopy([r for r in younger + own if not r.get("cantrips")]):
         have = ranks.setdefault(rank["level"], rank)
@@ -1432,8 +1489,15 @@ def _extract_from_text(section, aonid):
 
 
 # Page aonid -> its section of abilities that each replace one of the creature's own.
-# PFSRD2-Parser-d6lx has the other dragons.
+# PFSRD2-Parser-d6lx has the others in Monster Core and Monster Core 2.
 _SWAP_SECTIONS = {403: "Alternate Abilities"}
+# Draconic Codex's dragons, dragonets and wyrmwraiths: nothing to swap
+_NO_SWAP_DRAGONS = frozenset(range(634, 663)) - {646, 651, 654}
+_NO_SPELL_LISTS = frozenset({640, 662})  # dragonet, wyrmwraith
+# Forest, sea, sky, sovereign and underworld: the rule that all dragons share names
+# Draconic Frenzy, and these have Coiling Frenzy in its place.
+_COILING_DRAGONS = frozenset({642, 649, 650, 652, 657})
+_COILING = {"Draconic Frenzy": "Coiling Frenzy"}
 _SWAP = re.compile(
     r"\breplace (?:the dragon['\u2019]s )?([A-Z]\w+(?: [A-Z]\w+)*) with the following\.$"
 )

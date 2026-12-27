@@ -298,15 +298,19 @@ def test_an_age_builds_on_the_age_it_names():
     assert [s["name"] for s in ranks[1]["spells"]] == ["dream"], "not the adult's"
 
 
-def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
+def test_a_section_with_two_spell_blocks_fails():
     two = _young()
     two["spells"] *= 2
     with pytest.raises(ValueError):
         _full_spell_lists([two])
+
+
+def test_an_age_that_prints_no_cantrips_keeps_the_younger_ones():
     adult = _adult()
     del adult["spells"][0]["spell_list"][2]
-    with pytest.raises(ValueError):
-        _full_spell_lists([_young(), adult])
+    ranks = _full_spell_lists([_young(), adult])["Adult Omen Dragon"]["spell_list"]
+    assert ranks[-1] == _young()["spells"][0]["spell_list"][-1]
+    assert [r["level"] for r in ranks] == [5, 3, 3]
 
 
 def test_two_abilities_of_one_name_fail():
