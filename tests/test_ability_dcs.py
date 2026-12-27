@@ -6,7 +6,7 @@ import inspect
 
 import pytest
 
-from pfsrd2.ability_dcs import ability_dcs_pass
+from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass
 from pfsrd2.monster_template import _parse_monster_template
 
 OFFENSE = "$.offense.offensive_actions"
@@ -714,3 +714,158 @@ def test_the_dc_is_the_tables_for_the_new_level(level_first):
     changes = _run(struct)
     assert changes[-1]["effects"][0]["operation"] == "fill"
     assert _apply(changes, 4) == (5, 19)
+
+
+_SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
+
+
+@pytest.mark.parametrize(
+    "text, save_type, basic, value_from",
+    [
+        ("A Fortitude save against the lich's spell DC – 4.", "Fort", False, f"{_SPELL_DC} - 4"),
+        (
+            "A Fortitude save against the lich's spell DC - 2 or worse.",
+            "Fort",
+            False,
+            f"{_SPELL_DC} - 2",
+        ),
+        (
+            "A basic Reflex save with a DC of the worm that walks’s spell DC – 2.",
+            "Ref",
+            True,
+            f"{_SPELL_DC} - 2",
+        ),
+        ("A basic Reflex save against the woodblessed's spell DC.", "Ref", True, _SPELL_DC),
+        (
+            "A Fortitude save against the floodslain's Will DC.",
+            "Fort",
+            False,
+            "$.defense.saves.will.value | max + 10",
+        ),
+        (
+            "A basic Reflex save against the floodslain's Fortitude DC.",
+            "Ref",
+            True,
+            "$.defense.saves.fort.value | max + 10",
+        ),
+        (
+            "A basic Will save (DC equal to the dragon’s Destiny Breath DC).",
+            "Will",
+            True,
+            "$.offense.offensive_actions[?(@.name=='Destiny Breath')].ability.saving_throw[*].dc | max",
+        ),
+    ],
+)
+def test_a_dc_can_come_from_another_dc(text, save_type, basic, value_from):
+    ability = _ability("Test", text)
+    changes = _run(_family(_grant(ability)))
+    save = {"basic": True} if basic else {}
+    assert ability["saving_throw"] == [_save(save_type, text, **save)]
+    assert changes[-1]["effects"] == [
+        {
+            "operation": "fill",
+            "target": f"{OFFENSE}[?(@.name=='Test')].ability.saving_throw[*].dc",
+            "value_from": value_from,
+        }
+    ]
+
+
+def test_an_aura_that_names_no_save_still_gets_its_dc():
+    text = "DC equal to the siabrae's spell DC – 4."
+    ability = _ability("Miasma", text)
+    grant = _grant(ability, AUTOMATIC)
+    changes = _run(_family(grant, grant))
+    save = _save("", text)
+    del save["save_type"]
+    assert ability["saving_throw"] == [save]
+    assert changes[-1]["effects"][0]["value_from"] == f"{_SPELL_DC} - 4"
+
+
+def test_an_aura_that_names_a_save_now_fails():
+    ability = _ability("Miasma", "A Fortitude save, DC equal to the siabrae's spell DC – 4.")
+    with pytest.raises(AssertionError, match="which save"):
+        _run(_family(_grant(ability, AUTOMATIC)))
+
+
+@pytest.mark.parametrize("breath", ["Breath Weapon", "breath ability"])
+def test_the_breath_is_looked_for_by_every_name_and_breath_weapon_first(breath):
+    effect = f"A Fortitude save with the same DC as the ravener's {breath}."
+    ability = _ability("Consume Soul", "", effect=effect)
+    fills = _run(_family(_grant(ability)))[-1]["effects"]
+    assert ability["saving_throw"] == [_save("Fort", effect)]
+    assert len({f["target"] for f in fills}) == 1
+    names = [f["value_from"].split("'")[1] for f in fills]
+    assert names == list(BREATHS)
+    assert names[0] == "Breath Weapon"
+    assert len(set(names)) == len(names)
+
+
+@pytest.mark.parametrize(
+    "text, error",
+    [
+        ("A Will save against the lich's spell DC + 2.", "cannot read"),
+        ("A Will save against the lich's spell DC minus 2.", "cannot read"),
+        ("A Will save against the lich's class DC.", "cannot read"),
+        ("A Will save with the same DC as its aura.", "cannot read"),
+        ("A Will save with a DC equal to the dragon's Pyre Breath.", "cannot read"),
+        ("A save against the lich's spell DC.", "which save"),
+        ("A Fortitude or Will save against the lich's spell DC.", "which save"),
+        ("A Will save against the lich's spell DC. Or a hard DC for its level.", "2 DC sentences"),
+        ("A Will save, hard DC for its level, or against the lich's class DC.", "cannot read"),
+    ],
+)
+def test_a_dc_from_another_dc_the_pass_cannot_read_fails(text, error):
+    with pytest.raises(AssertionError, match=error):
+        _run(_family(_grant(_ability("Test", text))))
+
+
+def test_a_grant_that_gets_no_fill_must_not_take_its_dc_from_another():
+    ability = _ability("Test", "A Will save against the lich's spell DC.")
+    effect = {"operation": "add_item", "target": OFFENSE, "item": ability}
+    with pytest.raises(AssertionError, match="cannot place"):
+        _run(_family(effect))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "An Athletics check against the victim's Fortitude DC.",
+        "Rolling against the jiang-shi's Perception DC.",
+        "A curse that uses the Will save DC as the counteract DC.",
+        "A Perception check against the strigoi's Reflex DC is enough.",
+    ],
+)
+def test_a_check_against_a_dc_is_not_a_save(text):
+    ability = _ability("Test", text)
+    assert len(_run(_family(_grant(ability)))) == 1
+    assert "saving_throw" not in ability
+
+
+def _dragon(name, *abilities):
+    actions = [
+        {
+            "offensive_action_type": "ability",
+            "ability": _ability(name, "", saving_throw=[_save("Ref", "", dc=dc) for dc in dcs]),
+        }
+        for dcs in abilities
+    ]
+    return {"name": "Dragon", "stat_block": {"offense": {"offensive_actions": actions}}}
+
+
+@pytest.mark.parametrize(
+    "name, abilities, fails",
+    [
+        ("Breath Weapon", [(44, 42)], False),
+        ("Breath Weapon", [(42, 44)], True),
+        ("Breath Weapon", [(42,), (44,)], True),
+        ("Pyre Breath", [(42, 44)], True),
+        ("Breath Weapon", [()], False),
+        ("Tail Lash", [(42, 44)], False),
+    ],
+)
+def test_a_breath_whose_highest_dc_is_not_its_own_fails(name, abilities, fails):
+    dragon = _dragon(name, *abilities)
+    if not fails:
+        return breath_dc_pass(dragon)
+    with pytest.raises(AssertionError, match=name):
+        breath_dc_pass(dragon)

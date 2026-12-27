@@ -180,7 +180,7 @@ Some effects derive their value from the creature's existing stats:
 }
 ```
 
-The `value_from` field is a JSONPath expression with optional operators (`/ 2`, `| max`, `| min`, `| max / 2`). The `minimum` field sets a floor.
+The `value_from` field is a JSONPath expression with optional operators (`/ 2`, `| max`, `| min`, `| max / 2`, `| max - 4`). The `minimum` field sets a floor.
 
 | Expression | Meaning |
 |------------|---------|
@@ -191,6 +191,8 @@ The `value_from` field is a JSONPath expression with optional operators (`/ 2`, 
 | `$.skills \| high_for_level` | High skill value from the building rules table |
 | `$.creature_type.level \| dc_for_level` | Standard DC for the level; ` + 2` is the hard DC, ` - 1` is one less |
 | `$.creature_type.level \| high_spell_dc_for_level` | High spell DC for the level; also `moderate_spell_dc_for_level` |
+| `$.offense.offensive_actions[*].spells.saving_throw.dc \| max - 4` | The highest spell DC, less 4 |
+| `$.defense.saves.will.value \| max + 10` | Will DC |
 
 Speed divisions round down to the nearest 5-foot increment, per the halved-Speed
 convention in the building rules.
