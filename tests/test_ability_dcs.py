@@ -963,3 +963,19 @@ def test_a_save_that_is_not_named_fails(basic):
     ability = _ability("Test", "It uses a hard DC for its level.", saving_throw=[save])
     with pytest.raises(AssertionError, match="a save that is not named"):
         _run(_family(_grant(ability)))
+
+
+def test_a_breath_with_no_save_passes():
+    """The Iron Golem's gives its poison's save, not its own."""
+    dragon = _dragon("Breath Weapon", ())
+    del dragon["stat_block"]["offense"]["offensive_actions"][0]["ability"]["saving_throw"]
+    breath_dc_pass(dragon)
+
+
+def test_a_breath_with_no_dc_may_not_leave_it_to_a_third_breath():
+    dragon = _dragon("Breath Weapon", ())
+    actions = dragon["stat_block"]["offense"]["offensive_actions"]
+    for name, dcs in zip(BREATHS[1:3], [(), (44,)], strict=True):
+        actions += _dragon(name, dcs)["stat_block"]["offense"]["offensive_actions"]
+    with pytest.raises(AssertionError, match="a second breath has"):
+        breath_dc_pass(dragon)

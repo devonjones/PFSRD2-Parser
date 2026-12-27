@@ -56,7 +56,7 @@ _MAY_BE_RULE = re.compile(
 # (13 or more). Each gets a fill, and the first that finds its ability sets the DC, so
 # "Breath Weapon" wins over a dragon's second breath. Left out: a second breath of a
 # dragon with a Breath Weapon, the Manifestation of Dahak's two with different DCs,
-# the ravener's own, and Scattershot, which has no save.
+# the ravener's own, and Scattershot and Drake Breath, which have no save.
 BREATHS = (
     "Breath Weapon",
     "Avalanche Breath",
@@ -153,7 +153,11 @@ def ability_dcs_pass(struct, key):
 
 
 def breath_dc_pass(struct):
-    """Fail if the highest DC of a creature's breath, which the ravener copies, is not the breath's own."""
+    """Fail if the ravener's fill would copy a DC that is not the creature's breath's own.
+
+    The fill reads the offensive actions, takes the first name in BREATHS that has a DC,
+    and copies its highest one.
+    """
     breaths = {}
     for category, ability in _walk_abilities(struct):
         if ability["name"] in BREATHS:
