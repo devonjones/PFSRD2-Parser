@@ -61,8 +61,15 @@ def _spells(line):
         ),
         # an ability after the last speed, and what is not one
         ("**Speed** 25 feet, swift sneak", "**Speed** 25 feet; swift sneak"),
+        (
+            "**Speed** 25 feet, burrow 25 feet, earth glide",
+            "**Speed** 25 feet, burrow 25 feet; earth glide",
+        ),
+        ("**Speed** 30 feet, float", "**Speed** 30 feet; float"),
+        ("**Speed** 40 feet, jungle stride", "**Speed** 40 feet; jungle stride"),
         ("**Speed** 25 feet, troop movement (page 231)", "**Speed** 25 feet; troop movement"),
         ("**Speed** 25 feet, fly 30 feet", "**Speed** 25 feet, fly 30 feet"),
+        ("**Speed** 25 feet, float 30 feet", "**Speed** 25 feet, float 30 feet"),
         ("**Speed** 25 feet, *air walk*", "**Speed** 25 feet, *air walk*"),
         # damage that names no type
         (
@@ -87,6 +94,10 @@ def _spells(line):
         ),
         ("**Witch Hex Spells** DC 20; **1st** *x*", "**Witch Hexes** DC 20; **1st** *x*"),
         (
+            "**Champion Devotion Spells** 1 Focus Point; DC 22; **4th** *x*",
+            "**Champion Devotion Spells** 1 Focus Point, DC 22; **4th** *x*",
+        ),
+        (
             "**Champion Devotion Spells** 2 Focus Points; DC 22; **4th** *x*",
             "**Champion Devotion Spells** 2 Focus Points, DC 22; **4th** *x*",
         ),
@@ -100,7 +111,7 @@ def test_a_printed_shape_takes_aons_form(printed, aon):
     assert _aon(printed) == aon
 
 
-@pytest.mark.parametrize("movement", ["burrow", "climb", "fly", "swim"])
+@pytest.mark.parametrize("movement", ["fly", "ice climb", "magical fly"])
 def test_a_movement_that_lost_its_distance_is_not_an_ability(movement):
     assert _aon(f"**Speed** 25 feet, {movement}") == f"**Speed** 25 feet, {movement}"
 

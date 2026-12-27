@@ -317,11 +317,12 @@ _PRINTED_SHAPES = [
     # low-light vision" (Elven Court Guard, PZO12007): AoN lists it as a sense
     ("perception-plus", r"^(\*\*Perception\*\* [+-]\d+) plus ([a-z ]+); ", r"\1; \2, "),
     # "**Speed** 25 feet, swift sneak" -> "25 feet; swift sneak" (Assassin,
-    # PZO12007): an ability after the last speed is not a movement. "25 feet, fly"
-    # lost its distance, and still fails.
+    # PZO12007): an ability after the last speed is not a movement. Named, because
+    # "25 feet, ice climb" is a movement that lost its distance, and must fail.
     (
         "speed-ability-comma",
-        r"^(\*\*Speed\*\* [^;*]* feet), (?!(?:burrow|climb|fly|swim)\b)([a-z]+(?: [a-z]+)*)$",
+        r"^(\*\*Speed\*\* [^;*]* feet), "
+        r"(earth glide|float|jungle stride|swift sneak|troop movement)$",
         r"\1; \2",
     ),
     # "**Damage** 3d8+12 and see integrated weapon" -> "3d8+12 varies (and see
