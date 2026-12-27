@@ -397,6 +397,7 @@ def test_the_picks_come_after_the_passes_that_change_abilities():
         "template_ability_enrichment_pass",
         "_section_picks_pass",
         "_dragon_options_pass",
+        "_life_traits_pass",
         "level_scaling_effects_pass",
         "remove_empty_fields",
     ]

@@ -32,6 +32,7 @@ from pfsrd2.enrichment.level_scaling import (
 )
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
+from pfsrd2.life_traits import life_traits
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
@@ -129,6 +130,7 @@ def _parse_monster_family(filename, options):
     _borne_curse_pass(struct, filename)
     _section_picks_pass(struct)
     _dragon_options_pass(struct)
+    _life_traits_pass(struct["monster_family"])
     level_scaling_effects_pass(struct["monster_family"])
     remove_empty_fields(struct)
     _strip_image_links(struct)
@@ -867,6 +869,101 @@ def _dragon_options_pass(struct):
             _spellcaster_attributes_change(rules),
         ]
     )
+
+
+_TRAIT_LISTS = ("$.creature_type.creature_types", "$.creature_type.traits")
+_LOSES_LIFE_TRAITS = re.compile(
+    r"\btraits that (?:represent(?:s|ed)? (?:its|their)(?: former)? life\b"
+    r"|come from it being a living, corporeal creature, it loses them)"
+    r"|\bliving creature into a phantom by trading their usual traits for\b"
+)
+_MAY_LOSE_LIFE_TRAITS = re.compile(
+    r"\btraits?\b[^.]*\b(?:life|living)\b|\b(?:life|living)\b[^.]*\btraits?\b", re.IGNORECASE
+)
+_LOSES_LANGUAGES = "as well as all languages, including telepathy"
+
+
+def _life_traits_pass(mf):
+    """Remove every trait of the creature's life where the page says it loses them.
+
+    Print says "any traits ..., such as human and humanoid". The change store
+    reads only the two examples; its removals are replaced here. A trait the
+    family itself gives stays, whichever change gives it, and so does the
+    family's own name: becoming a phantom does not take Phantom away.
+    """
+    lost = life_traits() - _given_traits(mf) - {mf["name"]}
+    applied = 0
+    for change in mf.get("changes", []):
+        text = plain_text(change["text"])
+        if not _LOSES_LIFE_TRAITS.search(text):
+            assert not _MAY_LOSE_LIFE_TRAITS.search(text), f"{mf['name']}: new wording {text!r}"
+            continue
+        old = change.get("effects", [])
+        for effect in filter(_removes_trait, old):
+            assert effect["name"] in life_traits(), f"{mf['name']}: also removes {effect['name']!r}"
+        effects = [e for e in old if not _removes_trait(e)]
+        effects += _remove_traits(lost)
+        if "language" in text:
+            assert _LOSES_LANGUAGES in text, f"{mf['name']}: new wording {text!r}"
+            effects.append(_remove_languages())
+        change["effects"] = effects
+        change.setdefault("change_category", "traits")
+        applied += 1
+    printed = []
+    walk(mf, _prints_life_trait_loss, lambda o, _parent: printed.append(o))
+    assert len(printed) == applied, f"{mf['name']}: loses life traits outside its changes"
+
+
+def _prints_life_trait_loss(o):
+    text = o.get("text") if isinstance(o, dict) else None
+    return isinstance(text, str) and bool(_LOSES_LIFE_TRAITS.search(plain_text(text)))
+
+
+def _removes_trait(effect):
+    return effect["operation"] == "remove_item" and effect["target"] in _TRAIT_LISTS
+
+
+def _given_traits(mf):
+    """Every trait the family's changes can add, picks included."""
+    given = set()
+
+    def _collect(effect, _parent):
+        given.add(effect["name"] if "name" in effect else effect["item"]["name"])
+
+    walk(
+        mf.get("changes", []),
+        lambda e: isinstance(e, dict)
+        and e.get("operation") == "add_item"
+        and e.get("target") in _TRAIT_LISTS,
+        _collect,
+    )
+    return given
+
+
+def _remove_traits(names):
+    # Human and Humanoid look redundant beside "names", but an engine that does
+    # not read "names" yet ignores it without a word, and must still remove them.
+    single = ("Human", "Humanoid")
+    effects = [
+        {"target": target, "operation": "remove_item", "name": name}
+        for name in single
+        if name in names
+        for target in _TRAIT_LISTS
+    ]
+    rest = sorted(names.difference(single))
+    return effects + [
+        {"target": target, "operation": "remove_item", "names": rest} for target in _TRAIT_LISTS
+    ]
+
+
+def _remove_languages():
+    """Languages, telepathy and notes such as "can't speak any language" at once."""
+    return {
+        "target": "$.statistics.languages",
+        "operation": "replace",
+        "value": {"type": "stat_block_section", "subtype": "languages"},
+        "conditional": "$.statistics.languages != null",
+    }
 
 
 def _remove_action(name):

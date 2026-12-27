@@ -10,6 +10,7 @@ from jsonschema import Draft7Validator
 
 from pfsrd2 import ancestry as ancestry_module
 from pfsrd2 import lore as lore_module
+from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.schema import get_schema
 
 _INTRODUCTION = (
@@ -71,7 +72,8 @@ def _page(introduction, lore, mechanics, title, banner):
 
 
 @pytest.fixture
-def run(tmp_path, stub_database):
+def run(tmp_path, stub_database, monkeypatch):
+    monkeypatch.setattr(ancestry_module, "assert_sorted_traits", lambda names: None)
     licensed = stub_database(lore_module)
 
     def _run(
@@ -157,6 +159,12 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
     assert record["edition"] == "remastered"
     assert record["pfs"]["availability"] == "Limited"
     assert [(s["name"], s["page"]) for s in record["sources"]] == [("Character Guide", 9)]
+
+
+def test_an_ancestry_missing_from_life_traits_fails(run, monkeypatch):
+    monkeypatch.setattr(ancestry_module, "assert_sorted_traits", assert_sorted_traits)
+    with pytest.raises(AssertionError, match="New traits .'Imp'"):
+        run()
 
 
 def test_the_legacy_heading_sets_the_edition_and_is_not_published(run):
