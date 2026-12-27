@@ -362,6 +362,21 @@ class TestTemplatePass:
         assert spell["name"] == "force barrage"
         assert spell["aonid"] == 999
 
+    def test_a_wand_holds_the_spell_it_is_crafted_with(self):
+        struct = _template(
+            "Wand of the Spider",
+            "Wands",
+            ["Wand of the Spider (2nd-rank Spell)"],
+            craft="Supply a casting of *web* of the appropriate rank.",
+        )
+        effect = "You cast <i>web</i>. A creature that fails is affected by <i>slow</i>."
+        for links in ([_link("slow", 1677), _link("web", 2045)], [_link("slow", 1677)]):
+            struct["stat_block"]["statistics"] = {"abilities": [_activation(effect, links)]}
+            spell_slot_pass(struct)
+            spell = struct["stat_block"]["spell_slots"]["spell"]
+            assert spell["name"] == "web"
+            assert spell.get("aonid") == (2045 if len(links) == 2 else None)
+
     def test_open_slot_wand_records_no_constraint(self):
         struct = _template(
             "Magic Wand",
