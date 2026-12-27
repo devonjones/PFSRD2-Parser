@@ -27,7 +27,8 @@ import re
 
 from bs4 import BeautifulSoup
 
-from universal.universal import test_key_is_value, walk
+from universal.spells import page_links, spell_aonid
+from universal.universal import walk
 
 STAVES_CATEGORY = "Staves"
 WANDS_CATEGORY = "Wands"
@@ -104,37 +105,6 @@ def _split_spells(text):
             current.append(char)
     parts.append("".join(current))
     return [p for p in parts if p.strip()]
-
-
-def normalize_name(name):
-    """Fold case and the apostrophe: AoN writes both "warrior\u2019s regret" and "warrior's"."""
-    return (name or "").lower().replace("\u2019", "'").replace("\u02bc", "'")
-
-
-def page_links(stat_block):
-    """Map folded link text -> {(game-obj, aonid)}, over the whole stat block.
-
-    AoN links a spell where a page first names it, so a later grade's spell
-    has its link in an earlier grade. A link to another site has neither
-    value, and gives (None, None).
-    """
-    index = {}
-
-    def add(link, _parent):
-        target = (link.get("game-obj"), link.get("aonid"))
-        index.setdefault(normalize_name(link["name"]), set()).add(target)
-
-    walk(stat_block, test_key_is_value("type", "link"), add)
-    return index
-
-
-def spell_aonid(name, links):
-    """The spell a listed name links to, or None if the page never links it."""
-    targets = links.get(normalize_name(name), set())
-    spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
-    assert len(spells) <= 1, f"{name!r} links to more than one spell: {sorted(spells)}"
-    assert spells or not targets, f"{name!r} in a spell list links to {targets}"
-    return spells.pop() if spells else None
 
 
 def _parse_spell(raw, links):

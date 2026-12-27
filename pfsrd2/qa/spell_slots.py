@@ -12,7 +12,8 @@ wand slot admits a spell type the rules forbid.
 """
 
 from pfsrd2.qa import load_equipment, load_json_dir
-from pfsrd2.spell_slot import SCROLL_MAX_RANK, WAND_MAX_RANK, normalize_name
+from pfsrd2.spell_slot import SCROLL_MAX_RANK, WAND_MAX_RANK
+from universal.spells import normalize_name
 
 MAX_RANK = {"scroll": SCROLL_MAX_RANK, "wand": WAND_MAX_RANK, "staff": 10}
 

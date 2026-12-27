@@ -23,7 +23,7 @@ from pfsrd2.monster_family import (
     _parse_monster_family,
     _take_swaps,
 )
-from pfsrd2.spell_slot import page_links
+from universal.spells import page_links
 
 _OFFENSE = "$.offense.offensive_actions"
 _INTRO = "Visions change a dragon. You can apply the following adjustments.<br><br>"
@@ -291,12 +291,31 @@ def test_an_age_builds_on_the_age_it_names():
         39,
         _rank(7, "warp"),
         _rank(7, "daze", cantrips=True),
-        notes=["As adult omen dragon"],
+        notes=["As young omen dragon"],
     )
-    full = _full_spell_lists([_young(), _adult(), third])
-    ranks = full["Ancient Omen Dragon"]["spell_list"]
-    assert [r["level"] for r in ranks] == [7, 5, 3, 7]
-    assert [s["name"] for s in ranks[2]["spells"]] == ["dream", "locate"]
+    ranks = _full_spell_lists([_young(), _adult(), third])["Ancient Omen Dragon"]["spell_list"]
+    assert [r["level"] for r in ranks] == [7, 3, 7]
+    assert [s["name"] for s in ranks[1]["spells"]] == ["dream"], "not the adult's"
+
+
+def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
+    two = _young()
+    two["spells"] *= 2
+    with pytest.raises(ValueError):
+        _full_spell_lists([two])
+    adult = _adult()
+    del adult["spells"][0]["spell_list"][2]
+    with pytest.raises(ValueError):
+        _full_spell_lists([_young(), adult])
+
+
+def test_two_abilities_of_one_name_fail():
+    with pytest.raises(ValueError):
+        _dragon_options_pass(_dragon(text=_SECTION.replace("Link Fates", "Forewarned")))
+
+
+def test_space_between_breaks_is_not_a_paragraph():
+    assert _swaps(_SECTION.replace("<br><br>", "<br> <br>"))[0] == _swaps(_SECTION)[0]
 
 
 @pytest.mark.parametrize(

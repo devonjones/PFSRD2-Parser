@@ -34,7 +34,6 @@ from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.spell_slot import page_links, spell_aonid
 from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
@@ -42,7 +41,7 @@ from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_no
 from universal.files import char_replace, makedirs, sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
-from universal.spells import check_lists_left_text, take_spell_blocks
+from universal.spells import check_lists_left_text, page_links, spell_aonid, take_spell_blocks
 from universal.universal import (
     aon_pass,
     build_object,
@@ -814,7 +813,9 @@ def _pick_change(bounds, sentence, abilities):
         }
         for ability in abilities
     ]
-    return _select_change(sentence, options, sentence, CATEGORY_TARGETS["automatic"], bounds=bounds)
+    return _select_change(
+        sentence, options, sentence, target=CATEGORY_TARGETS["automatic"], bounds=bounds
+    )
 
 
 _SPELLCASTER = re.compile(
@@ -876,6 +877,7 @@ def _select_change(
     text,
     options,
     description,
+    *,
     target=CATEGORY_TARGETS["offensive"],
     category="abilities",
     bounds=(0, 1),
@@ -979,7 +981,9 @@ def _spellcaster_attributes_change(rules):
         for attribute in attributes
         for value in (low, high)
     ]
-    return _select_change(match[0], options, "For a spellcaster", "$.statistics", "attributes")
+    return _select_change(
+        match[0], options, "For a spellcaster", target="$.statistics", category="attributes"
+    )
 
 
 def _select(target, options, description, bounds=(0, 1)):
