@@ -318,6 +318,7 @@ def _supply_save(ability, family_rule):
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
+    assert rules or name not in _NO_SAVE_NAMED, f"{name}: a DC this pass cannot read: {sentences}"
     more = [s for s in rules if _RELATIVE.search(s) and "DC" in _without(_RELATIVE, s)]
     assert not more, f"{name}: a second DC beside another DC: {more}"
     universal = list(_texts(ability.get("universal_monster_ability", {})))

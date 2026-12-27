@@ -180,7 +180,7 @@ Some effects derive their value from the creature's existing stats:
 }
 ```
 
-The `value_from` field is a JSONPath expression with optional operators (`/ 2`, `| max`, `| min`, `| max / 2`, `| max - 4`, `| max + 10`). The `minimum` field sets a floor.
+The `value_from` field is a JSONPath expression with optional operators (`/ 2`, `| max`, `| min`, `| max / 2`, `| max - N`, `| max + N`). The `minimum` field sets a floor.
 
 | Expression | Meaning |
 |------------|---------|

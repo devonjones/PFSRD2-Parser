@@ -794,6 +794,12 @@ def test_an_aura_that_names_no_save_still_gets_its_dc():
     assert changes[-1]["effects"][0]["value_from"] == f"{_SPELL_DC} - 4"
 
 
+def test_an_aura_that_names_no_save_and_no_dc_the_pass_can_read_fails():
+    ability = _ability("Miasma", "DC equal to the siabrae's class DC – 4.")
+    with pytest.raises(AssertionError, match="cannot read"):
+        _run(_family(_grant(ability, AUTOMATIC)))
+
+
 def test_an_aura_that_names_a_save_now_fails():
     ability = _ability("Miasma", "A Fortitude save, DC equal to the siabrae's spell DC – 4.")
     with pytest.raises(AssertionError, match="which save"):
@@ -814,12 +820,25 @@ def test_the_breath_is_looked_for_by_every_name_and_breath_weapon_first(breath):
     assert len(set(BREATHS)) == len(BREATHS)
 
 
+def test_a_picked_ability_carries_every_breath_fill():
+    ability = _ability("Test", "A Will save with the same DC as the ravener's Breath Weapon.")
+    option = {"name": "Test", "effects": [_grant(ability)]}
+    select = {"operation": "select", "selection": {"options": [option]}}
+    assert len(_run(_family(select))) == 1
+    assert [e["operation"] for e in option["effects"]] == ["add_items"] + ["fill"] * len(BREATHS)
+
+
 @pytest.mark.parametrize(
     "text, error",
     [
         ("A Will save against the lich's spell DC + 2.", "cannot read"),
         ("A Will save against the lich's spell DC minus 2.", "cannot read"),
         ("A Will save against the lich's class DC.", "cannot read"),
+        ("A Will save against the lich’s class DC.", "cannot read"),
+        ("A Will save against the lich's DC.", "cannot read"),
+        ("A Will saving throw against the lich's class DC.", "cannot read"),
+        ("Will Save against the lich's class DC.", "cannot read"),
+        ("A Will save with a DC of 10 plus its Will modifier.", "cannot read"),
         ("A Will save with the same DC as its aura.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Pyre Breath.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Perception DC.", "cannot read"),
