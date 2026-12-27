@@ -828,9 +828,20 @@ class TestBuildDamageEffects:
             "- The ravener's melee strikes deal an additional 2d6 void damage, "
             f"and their damaging {breath}."
         )
+        # As the change store holds it
+        assert _build_damage_effects(f"<li>{text[2:]}</li>", "Ravener") == (
+            _build_damage_effects(text, "Ravener")
+        )
         melee, *breaths = _build_damage_effects(text, "Ravener")
         assert "[?(@.attack.attack_type=='melee')].attack.damage" in melee["target"]
-        assert melee["item"]["formula"] == "2d6" and "persistent" not in melee["item"]
+        assert melee["item"] == {
+            "type": "stat_block_section",
+            "subtype": "attack_damage",
+            "formula": "2d6",
+            "damage_type": "void",
+            "notes": "Ravener",
+        }
+        assert {e["operation"] for e in (melee, *breaths)} == {"add_item"}
         assert {e["item"]["notes"] for e in (melee, *breaths)} == {"Ravener"}
         for name, effect in zip(names, breaths, strict=True):
             escaped = name.replace("'", "\\'")
@@ -841,7 +852,7 @@ class TestBuildDamageEffects:
             assert (effect["item"]["formula"], effect["item"]["damage_type"]) == ("4d6", "void")
             assert effect["item"].get("persistent") is persistent
 
-    def test_breaths_without_a_save_that_deal_damage(self):
+    def test_breaths_added_for_damage(self):
         # Bestiary 2's ravener reads the first list only, Monster Core 2's both
         assert MAIN_BREATHS[len(BREATHS) :] == (
             "Drake Breath",
@@ -850,15 +861,25 @@ class TestBuildDamageEffects:
         )
         assert SECOND_BREATHS == ("Dragonstorm Breath", "Explosive Breath", "Storm Breath")
 
-    def test_new_extra_damage_wording_fails(self):
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Its claws deal an additional 1d6 fire damage.",
+            "The ravener's melee strikes deal an additional 2d6 void damage and 1d6 cold damage.",
+            "The ravener's ranged and melee strikes deal an additional 2d6 void damage.",
+            "The ravener's melee strikes deal an additional 1d6 persistent damage.",
+        ],
+    )
+    def test_new_extra_damage_wording_fails(self, text):
         with pytest.raises(AssertionError, match="new wording"):
-            _build_damage_effects("Its claws deal an additional 1d6 fire damage.", "Test")
+            _build_damage_effects(text, "Test")
 
     @pytest.mark.parametrize(
         "text",
         [
             "- They gain the undead trait and the Necril language.",
             "- They gain the undead and unholy traits, as well as the Necril language.",
+            "<li>They gain the undead trait and the Necril language. </li>",
         ],
     )
     def test_language_gained_with_traits(self, text):
@@ -873,6 +894,9 @@ class TestBuildDamageEffects:
         [
             "- They gain the undead trait and the Necril and Draconic languages.",
             "- They gain the Necril language and the undead trait.",
+            "- Gain the undead trait and the Necril language.",
+            "- They gain the undead trait and the Necril language and the Draconic language.",
+            "- They gain the undead trait, the Draconic language, the evil trait and the Necril language.",
         ],
     )
     def test_new_gained_language_wording_fails(self, text):

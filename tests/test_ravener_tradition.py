@@ -15,6 +15,11 @@ def _trait_items(monkeypatch):
 def _family(text, granted=("Consume Soul", "Discorporate", "Soul Ward")):
     target = "$.defense.reactive_abilities"
     effects = [{"operation": "add_items", "target": target, "item": {"name": n}} for n in granted]
+    # Other effects of the family, which grant no ability
+    effects += [
+        {"operation": "add_items", "target": "$.x", "source": "spells"},
+        {"operation": "add_item", "target": "$.x", "item": {"formula": "2d6"}},
+    ]
     return {
         "monster_family": {"name": "Ravener", "changes": [{"text": "x", "effects": effects}]},
         "sections": [{"name": "Ravener Abilities", "text": text}],
@@ -25,7 +30,8 @@ def test_two_abilities_gain_the_dragons_tradition():
     struct = _family(f"A ravener gains the following abilities. {_GAINS_TRADITION}")
     _tradition_trait_pass(struct)
     change = struct["monster_family"]["changes"][-1]
-    assert change["text"] == _GAINS_TRADITION
+    assert (change["text"], change["change_category"]) == (_GAINS_TRADITION, "abilities")
+    assert {e["operation"] for e in change["effects"]} == {"add_item"}
     assert [(e["conditional"], e["target"], e["item"]["name"]) for e in change["effects"]] == [
         (
             f"$.creature_type.traits[?(@.name=='{tradition}')] != null",

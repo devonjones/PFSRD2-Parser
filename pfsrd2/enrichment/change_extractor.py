@@ -19,6 +19,7 @@ from pfsrd2.sql.traits import (
     fetch_trait_by_name_preferring_edition,
     strip_nested_metadata,
 )
+from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
 ENRICHMENT_VERSION = 37
@@ -632,15 +633,21 @@ def _language_effect(name):
     return {
         "target": "$.statistics.languages.languages",
         "operation": "add_item",
-        "item": {"type": "stat_block_section", "subtype": "language", "name": name},
+        "item": build_object("stat_block_section", "language", name),
     }
 
 
 def _gained_language_effects(text):
     """The language in "They gain the undead trait and the Necril language"."""
-    m = re.search(r"\bgains? the [^.]*? traits?,? (?:and|as well as) the (\w+) language", text)
-    assert m or not re.search(r"\bgains?\b[^.]*\blanguage", text), f"new language wording {text!r}"
-    return [_language_effect(m[1])] if m else []
+    if not re.search(r"\bgains?\b[^.]*\blanguage", text, re.IGNORECASE):
+        return []
+    text = plain_text(text)
+    # The whole change must read this way, so that nothing in it is dropped
+    m = re.fullmatch(
+        r"\W*They gain the [^.]*? traits?,? (?:and|as well as) the (\w+) language\W*", text
+    )
+    assert m and text.count("language") == 1, f"new language wording {text!r}"
+    return [_language_effect(m[1])]
 
 
 def _build_language_effects(text):
@@ -1706,18 +1713,23 @@ def _build_damage_effects(text, source_name=""):
 
 _EXTRA_DAMAGE = re.compile(
     r"(?:(?P<melee>melee strikes)|(?P<breath>damaging breath (?:weapon|abilities)))"
-    r" deals? an additional (?P<dice>\d+d\d+) (?P<persistent>persistent )?(?P<type>\w+) damage"
+    r" deals? an additional (?P<dice>\d+d\d+)"
+    r" (?P<persistent>persistent )?(?!persistent)(?P<type>\w+) damage"
 )
 
 
 def _extra_damage_effects(t, source_name):
     """The ravener's: "melee strikes deal an additional 2d6 void damage, and their
     damaging breath abilities deal an additional 4d6 void damage"."""
-    found = list(_EXTRA_DAMAGE.finditer(t))
-    unread = len(re.findall(r"deals? an additional", t)) - len(found)
-    assert not unread, f"{source_name}: new wording {t!r}"
+    if not re.search(r"deals? an additional", t):
+        return []
+    # What is left of the text must be only the words that join the two clauses
+    rest = _EXTRA_DAMAGE.sub("", plain_text(t))
+    assert re.fullmatch(
+        r"\W*the \w+'s\W*(?:and their\W*)?", rest
+    ), f"{source_name}: new wording {t!r}"
     effects = []
-    for m in found:
+    for m in _EXTRA_DAMAGE.finditer(t):
         item = {
             "type": "stat_block_section",
             "subtype": "attack_damage",
