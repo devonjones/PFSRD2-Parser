@@ -1802,7 +1802,7 @@
       "field": "statistics.skills[].name",
       "printed": "Intimidate",
       "aon": "Intimidation",
-      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint; Sangoi is not on AoN to compare.",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'. Intimidate is the action; the skill is Intimidation. A book misprint. AoN now has Sangoi (Monsters 5051), which prints Intimidation; reconcile publishes 'Intimidation' (rulings pzo12015-sangoi-intimidation, -intimidate-row; PM 2026-12-27).",
       "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling, pfsrd2-dlyf): no book-wide alias, so the misprint is not accepted elsewhere."
     },
     {
@@ -2016,6 +2016,831 @@
       "reason": "combined_block",
       "evidence": "PZO90151 p9 prints one level-1 stat block for two creatures. AoN gives each its own record, Jaleen (aonid 1996) and Rhovo (aonid 1997), both Pathfinder #151 pg. 9, level 1. An alias maps one corpus id to one game-id, so neither is right (pfsrd2-5pqe).",
       "encoding": "No alias: the corpus id is this block's only id."
+    },
+    {
+      "id": "pzo12015-bugaboo-devour-soul-shorthand",
+      "book": "PZO12015",
+      "creature": "Bugaboo",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "01f762dd7e8dcc7552c97fc010e58f22",
+      "path": "stat_block.offense.offensive_actions[Devour Soul].ability.text",
+      "aon": null,
+      "corpus": "As bogey. After devouring six souls within a year, a bugaboo transforms into a bogeyman.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Bugaboo's Devour Soul as shorthand that refers to another creature and adds to it: 'As bogey. After devouring six souls within a year, a bugaboo transforms into a bogeyman.'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-waveshaper-shorthand",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "defense.automatic_abilities[].text",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.defense.automatic_abilities[Waveshaper].text",
+      "aon": null,
+      "corpus": "As oceanid, but an oceanid queen can Sustain the effect for up to 1 hour, after which she must wait another hour before she can use waveshaper again.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Oceanid Queen's Waveshaper as shorthand that refers to another creature and adds to it: 'As oceanid, but an oceanid queen can Sustain the effect for up to 1 hour, after which she must wait another hour before she can use waveshaper again.'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-focus-beauty-shorthand",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.offense.offensive_actions[Focus Beauty].ability.text",
+      "aon": null,
+      "corpus": "As summer hora queen, but the target is blinded for 1 hour and is blown 120 feet away from the queen by a punctuating wave of water.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Oceanid Queen's Focus Beauty as shorthand that refers to another creature and adds to it: 'As summer hora queen, but the target is blinded for 1 hour and is blown 120 feet away from the queen by a punctuating wave of water.'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-summer-hora-queen-summer-s-salvation-shorthand",
+      "book": "PZO12015",
+      "creature": "Summer Hora Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "83f1de73e452136f98829e5dc6caa1ec",
+      "path": "stat_block.offense.offensive_actions[Summer's Salvation].ability.text",
+      "aon": null,
+      "corpus": "As summer hora’s Summer’s Rescue, but the triggering check can be an attack roll or skill check in addition to a Perception check or saving throw.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Summer Hora Queen's Summer's Salvation as shorthand that refers to another creature and adds to it: 'As summer hora’s Summer’s Rescue, but the triggering check can be an attack roll or skill check in addition to a Perception check or saving throw.'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-bogeyman-devour-soul-shorthand",
+      "book": "PZO12015",
+      "creature": "Bogeyman",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "e3159f5647bc6c1027fcead851e2ae98",
+      "path": "stat_block.offense.offensive_actions[Devour Soul].ability.text",
+      "aon": null,
+      "corpus": "As bogey. Each time the bogeyman consumes 10 souls within a year, it increases its level by 1, and its statistics improve accordingly (see Building Creatures in *GM Core* for information on altering these statistics).",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Bogeyman's Devour Soul as shorthand that refers to another creature and adds to it: 'As bogey. Each time the bogeyman consumes 10 souls within a year, it increases its level by 1, and its statistics improve accordingly (see Building Creatures in *GM Core* for information on altering these statistics).'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-asterid-queen-focus-beauty-shorthand",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Focus Beauty].ability.text",
+      "aon": null,
+      "corpus": "As summer hora queen, but the target falls to its knees and is stunned for 1 hour. (*Monster Core* 246)",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Asterid Queen's Focus Beauty as shorthand that refers to another creature and adds to it: 'As summer hora queen, but the target falls to its knees and is stunned for 1 hour. (*Monster Core* 246)'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-asterid-queen-knowledge-from-the-stars-shorthand",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Knowledge from the Stars].ability.text",
+      "aon": null,
+      "corpus": "As asterid, but an asterid queen can perform this action at any time, without needing to see the sky.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 prints Asterid Queen's Knowledge from the Stars as shorthand that refers to another creature and adds to it: 'As asterid, but an asterid queen can perform this action at any time, without needing to see the sky.'. AoN writes the ability out in full (side-by-side read by the PM, 2026-12-26).",
+      "encoding": "AoN's written-out ability stands; print's shorthand text is not published. The AoN-only parts (effect, requirement, ...) take this row's class (reconcile._parts_follow_text)."
+    },
+    {
+      "id": "pzo12015-grit-flinger-tremor-signs",
+      "book": "PZO12015",
+      "creature": "Grit Flinger",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[]",
+      "game-id": "4de0352732eaa22c519b84668f4c03d2",
+      "path": "stat_block.offense.offensive_actions[Primal Innate Spells].spells.spell_list[cantrips 4].spells[tremor signs]",
+      "aon": {
+        "count": 1,
+        "name": "tremor signs",
+        "subtype": "spell",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p116 prints the Grit Flinger cantrip as '*tremor sign* RoE'; Rage of Elements names the spell Tremor Signs, as AoN does. A print misprint (PM Q2, 2026-12-26).",
+      "encoding": "AoN's 'tremor signs' stands; the misprinted 'tremor sign' is dropped. The two rows are one spell."
+    },
+    {
+      "id": "pzo12015-grit-flinger-tremor-sign",
+      "book": "PZO12015",
+      "creature": "Grit Flinger",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[]",
+      "game-id": "4de0352732eaa22c519b84668f4c03d2",
+      "path": "stat_block.offense.offensive_actions[Primal Innate Spells].spells.spell_list[cantrips 4].spells[tremor sign]",
+      "aon": null,
+      "corpus": {
+        "count": 1,
+        "name": "tremor sign",
+        "subtype": "spell",
+        "type": "stat_block_section"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p116 prints the Grit Flinger cantrip as '*tremor sign* RoE'; Rage of Elements names the spell Tremor Signs, as AoN does. A print misprint (PM Q2, 2026-12-26).",
+      "encoding": "AoN's 'tremor signs' stands; the misprinted 'tremor sign' is dropped. The two rows are one spell."
+    },
+    {
+      "id": "pzo12015-pech-shape-stone",
+      "book": "PZO12015",
+      "creature": "Pech",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[]",
+      "game-id": "2b446cb5d7580efe8958232cc9167c16",
+      "path": "stat_block.offense.offensive_actions[Primal Innate Spells].spells.spell_list[4].spells[shape stone]",
+      "aon": {
+        "count_text": "at will",
+        "name": "shape stone",
+        "subtype": "spell",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p139 prints the legacy spell name 'stone shape'; AoN gives its remaster name, 'shape stone'. One spell (PM Q1).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-pech-stone-shape",
+      "book": "PZO12015",
+      "creature": "Pech",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[]",
+      "game-id": "2b446cb5d7580efe8958232cc9167c16",
+      "path": "stat_block.offense.offensive_actions[Primal Innate Spells].spells.spell_list[4].spells[stone shape]",
+      "aon": null,
+      "corpus": {
+        "count_text": "at will",
+        "name": "stone shape",
+        "subtype": "spell",
+        "type": "stat_block_section"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p139 prints the legacy spell name 'stone shape'; AoN gives its remaster name, 'shape stone'. One spell (PM Q1).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-wild-hunt-scout-wild-gaze-emotion",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Scout",
+      "field": "defense.automatic_abilities[].traits[]",
+      "game-id": "f158c580ab4a9320cc0edd00f6d03e03",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].traits[Emotion]",
+      "aon": {
+        "sha256": "60f0736a9c3b5aefc6b03d30e8a4a979a099a0a267d59ceb4988b10833f74cf2"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's Wild Gaze traits for the wild hunt scout omit emotion; the hound, horse, archer and huntsmaster print it, and AoN adds it here (PM Q3).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-wild-hunt-monarch-wild-gaze-emotion",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Monarch",
+      "field": "defense.automatic_abilities[].traits[]",
+      "game-id": "9a6e531e407443a054b19cefe299a078",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].traits[Emotion]",
+      "aon": {
+        "sha256": "60f0736a9c3b5aefc6b03d30e8a4a979a099a0a267d59ceb4988b10833f74cf2"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's Wild Gaze traits for the wild hunt monarch omit emotion; the hound, horse, archer and huntsmaster print it, and AoN adds it here (PM Q3).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-marraine-curse-of-true-form-count-text",
+      "book": "PZO12015",
+      "creature": "Marraine",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[].count_text",
+      "game-id": "1aa946e8cf0ca7a8a31661c063c673fc",
+      "path": "stat_block.offense.offensive_actions[Rituals].spells.spell_list[6].spells[curse of true form].count_text",
+      "aon": "page 45",
+      "corpus": null,
+      "chosen": "corpus",
+      "class": "aon_error",
+      "evidence": "AoN keeps Marraine's in-book page citation '(page 45)' as the ritual's count_text; print cites the page and states no count (PM Q4; _drop_page_cites drops only other books' titles).",
+      "encoding": "Print's value stands."
+    },
+    {
+      "id": "pzo12015-marraine-curse-of-true-form-count",
+      "book": "PZO12015",
+      "creature": "Marraine",
+      "field": "offense.offensive_actions[].spells.spell_list[].spells[].count",
+      "game-id": "1aa946e8cf0ca7a8a31661c063c673fc",
+      "path": "stat_block.offense.offensive_actions[Rituals].spells.spell_list[6].spells[curse of true form].count",
+      "aon": null,
+      "corpus": 1,
+      "chosen": "corpus",
+      "class": "aon_error",
+      "evidence": "AoN keeps Marraine's in-book page citation '(page 45)' as the ritual's count_text; print cites the page and states no count (PM Q4; _drop_page_cites drops only other books' titles).",
+      "encoding": "Print's value stands."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-melee-action-type",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "offense.offensive_actions[].attack.action_type",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.offense.offensive_actions[Melee].attack.action_type",
+      "aon": {
+        "name": "One Action",
+        "subtype": "action_type",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p137 prints the Oceanid Queen's Melee Strike with no action glyph (checked by eye); AoN's One Action is right (PM Q5).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-ranged-action-type",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "offense.offensive_actions[].attack.action_type",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.offense.offensive_actions[Ranged].attack.action_type",
+      "aon": {
+        "name": "One Action",
+        "subtype": "action_type",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 p137 prints the Oceanid Queen's Ranged Strike with no action glyph (checked by eye); AoN's One Action is right (PM Q5).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-wild-hunt-huntsmaster-wild-gaze-shorthand",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Huntsmaster",
+      "field": "defense.automatic_abilities[].text",
+      "game-id": "735af88a681e469e077ed5304f571917",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].text",
+      "aon": {
+        "sha256": "31d50189945cfded9dfc99cc0f6bb59f565798fe020610c46c492cd5e370bd48"
+      },
+      "corpus": "As wild hunt hound, but the DC is 37.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As wild hunt hound, but the DC is 37.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-wild-hunt-monarch-wild-gaze-shorthand",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Monarch",
+      "field": "defense.automatic_abilities[].text",
+      "game-id": "9a6e531e407443a054b19cefe299a078",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].text",
+      "aon": {
+        "sha256": "2a45a4b524c21f9d89209d9f654438f08d7ea4987518a02be0e52ed74597088e"
+      },
+      "corpus": "As wild hunt hound, but the DC is 39.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As wild hunt hound, but the DC is 39.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-wild-hunt-archer-wild-gaze-shorthand",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Archer",
+      "field": "defense.automatic_abilities[].text",
+      "game-id": "e59a5e651018489768affddafab728a2",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].text",
+      "aon": {
+        "sha256": "38d4dbed0cea810ece49f2d3b7c0a6c276e03e3e612865f2c7b3d1c0c34db4fc"
+      },
+      "corpus": "As wild hunt hound, but the DC is 34.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As wild hunt hound, but the DC is 34.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-wild-hunt-scout-wild-gaze-shorthand",
+      "book": "PZO12015",
+      "creature": "Wild Hunt Scout",
+      "field": "defense.automatic_abilities[].text",
+      "game-id": "f158c580ab4a9320cc0edd00f6d03e03",
+      "path": "stat_block.defense.automatic_abilities[Wild Gaze].text",
+      "aon": {
+        "sha256": "0be61f5d107cf9b6068c105e96eef0abb98cb1c8123b24ee63faee08f3d0037d"
+      },
+      "corpus": "As wild hunt hound, but the DC is 37.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As wild hunt hound, but the DC is 37.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-spriggan-warlord-enraged-growth-shorthand",
+      "book": "PZO12015",
+      "creature": "Spriggan Warlord",
+      "field": "defense.reactive_abilities[].text",
+      "game-id": "198c9e09d44659ccb902e3700a5364be",
+      "path": "stat_block.defense.reactive_abilities[Enraged Growth].text",
+      "aon": null,
+      "corpus": "As spriggan bully, but 15 HP.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As spriggan bully, but 15 HP.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-spriggan-stooge-enraged-growth-shorthand",
+      "book": "PZO12015",
+      "creature": "Spriggan Stooge",
+      "field": "defense.reactive_abilities[].text",
+      "game-id": "c0bd7e00799bdb992c438e1e776eceeb",
+      "path": "stat_block.defense.reactive_abilities[Enraged Growth].text",
+      "aon": null,
+      "corpus": "As spriggan bully, but 10 HP.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As spriggan bully, but 10 HP.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-spriggan-warlord-sneak-attack-shorthand",
+      "book": "PZO12015",
+      "creature": "Spriggan Warlord",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "198c9e09d44659ccb902e3700a5364be",
+      "path": "stat_block.offense.offensive_actions[Sneak Attack].ability.text",
+      "aon": "The spriggan warlord's Strikes deal an additional 2d6 precision damage to off-guard creatures.",
+      "corpus": "As spriggan bully, but 2d6 precision damage.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As spriggan bully, but 2d6 precision damage.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-bogeyman-striking-fear-shorthand",
+      "book": "PZO12015",
+      "creature": "Bogeyman",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "e3159f5647bc6c1027fcead851e2ae98",
+      "path": "stat_block.offense.offensive_actions[Striking Fear].ability.text",
+      "aon": "If a bogeyman scores a critical hit with a claw Strike, the target must attempt a DC 29 Will save.",
+      "corpus": "As bugaboo, but DC 29.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As bugaboo, but DC 29.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-shorthand",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.effect",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.effect",
+      "aon": "The asterid queen launches a beam of starlight in a 120-foot line. Creatures in the line take 9d6 fire damage (DC 40 basic Reflex save). Creatures who fail their save also become dazzled for 1 round",
+      "corpus": "As asterid, but 9d6 fire and DC 40.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As asterid, but 9d6 fire and DC 40.' points to another creature and changes one thing; AoN writes the ability out and its number matches (PM E.b, numbers checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-spriggan-stooge-bully-s-bludgeon-shorthand",
+      "book": "PZO12015",
+      "creature": "Spriggan Stooge",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "c0bd7e00799bdb992c438e1e776eceeb",
+      "path": "stat_block.offense.offensive_actions[Bully's Bludgeon].ability.text",
+      "aon": "The spriggan stooge makes a ringed fist Strike with a +2 circumstance bonus to its attack roll. This attack is nonlethal.",
+      "corpus": "As spriggan bully, but for a ringed fist Strike.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's shorthand 'As spriggan bully, but for a ringed fist Strike.' points to another creature and changes one thing; AoN writes the ability out for a ringed fist Strike (PM E.b, checked 2026-12-26).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-risen-fetch-manifest-fetch-weapon-shorthand",
+      "book": "PZO12015",
+      "creature": "Risen Fetch",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "76d9fb9a3616a707adca17be4b1aa554",
+      "path": "stat_block.offense.offensive_actions[Manifest Fetch Weapon].ability.text",
+      "aon": null,
+      "corpus": "As fetch stalker.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's 'As fetch stalker.' refers the ability to the fetch stalker; AoN has no text field, only the written-out trigger and effect (PM E.b).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-inspiration-see-monster-core",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.offense.offensive_actions[Inspiration].ability.text",
+      "aon": {
+        "sha256": "aebce7cd582a6cf17c9c51f2c8560a2700284ed5ff396de9ae6877b8a5ade179"
+      },
+      "corpus": "See *Monster Core* 246.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print says only 'See *Monster Core* 246.'; AoN writes the nymph queen's Inspiration out (PM E.d).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-summer-hora-queen-inspiration-see-monster-core",
+      "book": "PZO12015",
+      "creature": "Summer Hora Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "83f1de73e452136f98829e5dc6caa1ec",
+      "path": "stat_block.offense.offensive_actions[Inspiration].ability.text",
+      "aon": {
+        "sha256": "bd40182643d0b984d01941e0909b4244c053df83b630cf15821792fb5644e4b4"
+      },
+      "corpus": "See *Monster Core* 246.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print says only 'See *Monster Core* 246.'; AoN writes the nymph queen's Inspiration out (PM E.d).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-asterid-queen-inspiration-see-monster-core",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Inspiration].ability.text",
+      "aon": {
+        "sha256": "faeb772d33ae4efa019fd9da488575ddcb59baa9d205b39e98b22c4f84f4b3a9"
+      },
+      "corpus": "See *Monster Core* 246.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print says only 'See *Monster Core* 246.'; AoN writes the nymph queen's Inspiration out (PM E.d).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-marraine-council-marraine-citation",
+      "book": "PZO12015",
+      "creature": "Marraine",
+      "field": "interaction_abilities[].text",
+      "game-id": "1aa946e8cf0ca7a8a31661c063c673fc",
+      "path": "stat_block.interaction_abilities[Council Marraine].text",
+      "aon": {
+        "sha256": "e8c266c010c588e9739cdac94d11894ccf68faba5a3025c6586e32a20c1e3581"
+      },
+      "corpus": {
+        "sha256": "0791791df071ac1d87cc430fc8dec3091c9941d8fb15abc9dceb3e3eb50629be"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core* 358)'; otherwise only apostrophes and italics differ (PM E.e).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-kikimora-master-of-the-hearth-citation",
+      "book": "PZO12015",
+      "creature": "Kikimora",
+      "field": "interaction_abilities[].text",
+      "game-id": "00bcee776459adbe71b640111bc0808e",
+      "path": "stat_block.interaction_abilities[Master of the Hearth].text",
+      "aon": {
+        "sha256": "4067720b2c43f1b7c58fd14e6286e0444bab8d0fc02b67f84e8512a1f7af91a6"
+      },
+      "corpus": {
+        "sha256": "fb74631e26a5fd40e1e70d5c86368d7d23051fa3d4e76bfedda3ed653c8e85e3"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core 2* 194)'; otherwise only its two en dashes are hyphens (PM E.e).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-remacera-curse-of-renewal-citation",
+      "book": "PZO12015",
+      "creature": "Remacera",
+      "field": "offense.offensive_actions[].ability.text",
+      "game-id": "9f2b96e2679f48141200b573237f1856",
+      "path": "stat_block.offense.offensive_actions[Curse of Renewal].ability.text",
+      "aon": "A creature damaged by a remacera’s jaws must succeed at a DC 24 Will save or be afflicted with the curse of renewal. A creature that dies while affected by this curse is subjected to the effects of a successful *reincarnate* ritual that takes effect after 1 minute, regardless of whether the soul is willing to return.",
+      "corpus": {
+        "sha256": "ff1fd071116a8f2f670dd222699adf42c0dbffddde5ffe00b0383c5b8078d202"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Player Core 2* 269)'; nothing else differs (PM E.e).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-oceanid-queen-tied-to-the-sea",
+      "book": "PZO12015",
+      "creature": "Oceanid Queen",
+      "field": "interaction_abilities[].text",
+      "game-id": "23f42e133856f64652b1458118346295",
+      "path": "stat_block.interaction_abilities[Tied to the Sea].text",
+      "aon": {
+        "sha256": "6074c09c3595219e4cc773fcf4d5d4cae760a6f6cd95068e15190c93750ff093"
+      },
+      "corpus": "An oceanid queen is intrinsically tied to a dominion of the sea, which may include some solid boundaries around or above the surface, such as shorelines, islands, or coral reefs, but is more prominently defined by currents and weather patterns. This otherwise acts as Tied to the Land (*Monster Core* 245).",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Not citation-only: print ends 'acts as Tied to the Land (*Monster Core* 245)', and AoN writes the cited rule out (more than 500 feet from the boundary for 24 hours: the weak adjustments) (PM E.e).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-bogeyman-striking-fear-saving-throw",
+      "book": "PZO12015",
+      "creature": "Bogeyman",
+      "field": "offense.offensive_actions[].ability.saving_throw",
+      "game-id": "e3159f5647bc6c1027fcead851e2ae98",
+      "path": "stat_block.offense.offensive_actions[Striking Fear].ability.saving_throw",
+      "aon": [
+        {
+          "dc": 29,
+          "save_type": "Will",
+          "subtype": "save_dc",
+          "text": "DC 29 Will save",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": [
+        {
+          "dc": 29,
+          "subtype": "save_dc",
+          "text": "DC 29",
+          "type": "stat_block_section"
+        }
+      ],
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's 'As bugaboo, but DC 29.' gives only the DC; AoN writes the save out (DC 29 Will). Same DC. PM ruling 2026-12-26: a single ruling, not a part rule.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-saving-throw",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.saving_throw",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.saving_throw",
+      "aon": [
+        {
+          "basic": true,
+          "dc": 40,
+          "save_type": "Ref",
+          "subtype": "save_dc",
+          "text": "DC 40 basic Reflex save",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": [
+        {
+          "dc": 40,
+          "subtype": "save_dc",
+          "text": "DC 40",
+          "type": "stat_block_section"
+        }
+      ],
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's 'As asterid, but 9d6 fire and DC 40.' gives only the DC; AoN writes the save out (DC 40 basic Reflex). Same DC. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-area",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.area",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.area",
+      "aon": [
+        {
+          "shape": "line",
+          "size": 120,
+          "subtype": "area",
+          "text": "120-foot line",
+          "type": "stat_block_section",
+          "unit": "feet"
+        }
+      ],
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "The shorthand in .effect ('As asterid, but 9d6 fire and DC 40.') carries no area; AoN writes out the 120-foot line. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-starbeam-damage",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "offense.offensive_actions[].ability.damage",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.offense.offensive_actions[Starbeam].ability.damage",
+      "aon": [
+        {
+          "damage_type": "fire",
+          "formula": "9d6",
+          "subtype": "attack_damage",
+          "type": "stat_block_section"
+        }
+      ],
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "The shorthand in .effect ('As asterid, but 9d6 fire and DC 40.') is not parsed into damage; AoN gives 9d6 fire, the same number. PM ruling 2026-12-26: a single ruling; the part rule is not widened to .effect.",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-tied-to-the-land-citation",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "interaction_abilities[].text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.interaction_abilities[Tied to the Land].text",
+      "aon": "An asterid queen is intrinsically tied to a vast, remote location with a clear view of the night sky, such as an isolated island or island chain, a mountain range, or an open plain far from the light pollution of civilization.",
+      "corpus": "An asterid queen is intrinsically tied to a vast, remote location with a clear view of the night sky, such as an isolated island or island chain, a mountain range, or an open plain far from the light pollution of civilization (*Monster Core* 245).",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core* 245)'; the text is otherwise the same (PM E.e, 2026-12-27, after Web #111).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-asterid-queen-crown-of-stars-starshine",
+      "book": "PZO12015",
+      "creature": "Asterid Queen",
+      "field": "interaction_abilities[].text",
+      "game-id": "fa4d712c9c84ad46cbcaf6e47eb010ae",
+      "path": "stat_block.interaction_abilities[Crown of Stars].text",
+      "aon": {
+        "sha256": "a7dc094c25290c98eefa4e1b29315f1364954b148167aca711bcda6936af8870"
+      },
+      "corpus": {
+        "sha256": "032180b0ab54cc3e3c7c37f421614d005f5ef3eda6815ffecec558a2957d1c8b"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print reads 'reducing the effect to that of starshine (as asterid)'; AoN drops '(as asterid)' and writes out the asterid's Starshine, word for word (PM checked, 2026-12-27, after Web #111).",
+      "encoding": "AoN's value stands. A value over the ledger cap is ruled by the sha256 of its canonical JSON."
+    },
+    {
+      "id": "pzo12015-sorrow-stitcher-shortsword",
+      "book": "PZO12015",
+      "creature": "Sorrow Stitcher",
+      "field": "gear[].modifiers[]",
+      "game-id": "2d4267a107070d47dea728c0915379c8",
+      "path": "stat_block.gear[shadow scissors].modifiers[as +1 striking shortsword]",
+      "aon": {
+        "name": "as +1 striking shortsword",
+        "subtype": "modifier",
+        "type": "stat_block_section"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print has 'as +1 striking short sword'; the weapon is the shortsword, as AoN names it (PM, 2026-12-27).",
+      "encoding": "AoN's 'shortsword' stands; print's 'short sword' is dropped. The two rows are one modifier."
+    },
+    {
+      "id": "pzo12015-sorrow-stitcher-short-sword",
+      "book": "PZO12015",
+      "creature": "Sorrow Stitcher",
+      "field": "gear[].modifiers[]",
+      "game-id": "2d4267a107070d47dea728c0915379c8",
+      "path": "stat_block.gear[shadow scissors].modifiers[as +1 striking short sword]",
+      "aon": null,
+      "corpus": {
+        "name": "as +1 striking short sword",
+        "subtype": "modifier",
+        "type": "stat_block_section"
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print has 'as +1 striking short sword'; the weapon is the shortsword, as AoN names it (PM, 2026-12-27).",
+      "encoding": "AoN's 'shortsword' stands; print's 'short sword' is dropped. The two rows are one modifier."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-identity-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "identity.name",
+      "printed": "Jack-O’-Lantern",
+      "aon": "Jack-o'-Lantern",
+      "evidence": "PZO12015 p124 titles the block 'JACK-O’-LANTERN', which titlecases to 'Jack-O’-Lantern'; AoN (Monsters 5031, Feybound pg. 124) names the creature 'Jack-o'-Lantern'. Only the o's case differs once the straight-apostrophe rule applies, so the two are one creature (PM, 2026-12-27).",
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity. Which file name to publish is Devon's decision (PM asks when the book is ready)."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-spit-summons-citation",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "offense.offensive_actions[].ability.effect",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "stat_block.offense.offensive_actions[Spit Summons].ability.effect",
+      "aon": "The jack-o’-lantern sips from their flask and spits on the ground. The liquor ignites and animates as it leaves their mouth, summoning a living wildfire that also has the fey trait.",
+      "corpus": "The jack-o’-lantern sips from their flask and spits on the ground. The liquor ignites and animates as it leaves their mouth, summoning a living wildfire (*Monster Core* 144) that also has the fey trait.",
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print adds the citation '(*Monster Core* 144)'; the text is otherwise the same (PM E.e, 2026-12-27).",
+      "encoding": "AoN's value stands."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "name",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "name",
+      "aon": "Jack-o'-Lantern",
+      "corpus": "Jack-O’-Lantern",
+      "chosen": "aon",
+      "class": "converter_bug",
+      "evidence": "PZO12015 p124's entry heading and running text say 'Jack-o’-Lantern'; 'Jack-O’-Lantern' comes from title-casing the all-caps stat block title (PFSRD2-Parser-ngq8). AoN (Monsters 5031) has 'Jack-o'-Lantern' (PM, 2026-12-27).",
+      "encoding": "AoN's name stands until the converter follows the heading's casing."
+    },
+    {
+      "id": "pzo12015-jack-o-lantern-stat-block-name",
+      "book": "PZO12015",
+      "creature": "Jack-O’-Lantern",
+      "field": "stat_block.name",
+      "game-id": "581e5dca199ea5337281cf2ca93deff3",
+      "path": "stat_block.name",
+      "aon": "Jack-o'-Lantern",
+      "corpus": "Jack-O’-Lantern",
+      "chosen": "aon",
+      "class": "converter_bug",
+      "evidence": "PZO12015 p124's entry heading and running text say 'Jack-o’-Lantern'; 'Jack-O’-Lantern' comes from title-casing the all-caps stat block title (PFSRD2-Parser-ngq8). AoN (Monsters 5031) has 'Jack-o'-Lantern' (PM, 2026-12-27).",
+      "encoding": "AoN's name stands until the converter follows the heading's casing."
+    },
+    {
+      "id": "pzo12015-sangoi-intimidation",
+      "book": "PZO12015",
+      "creature": "Sangoi",
+      "field": "statistics.skills[]",
+      "game-id": "0534518a63310217a203203cdabb02cd",
+      "path": "stat_block.statistics.skills[Intimidation]",
+      "aon": {
+        "name": "Intimidation",
+        "subtype": "skill",
+        "type": "stat_block_section",
+        "value": 13
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'; Intimidate is the action, the skill is Intimidation, as AoN has it. A book misprint (pzo12015-sangoi-intimidate; PM 2026-12-27: single rulings, no skill keying through the ledger).",
+      "encoding": "AoN's 'Intimidation' stands; print's 'Intimidate' is dropped. The two rows are one skill."
+    },
+    {
+      "id": "pzo12015-sangoi-intimidate-row",
+      "book": "PZO12015",
+      "creature": "Sangoi",
+      "field": "statistics.skills[]",
+      "game-id": "0534518a63310217a203203cdabb02cd",
+      "path": "stat_block.statistics.skills[Intimidate]",
+      "aon": null,
+      "corpus": {
+        "name": "Intimidate",
+        "subtype": "skill",
+        "type": "stat_block_section",
+        "value": 13
+      },
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "PZO12015 Sangoi Skills line prints 'Intimidate +13'; Intimidate is the action, the skill is Intimidation, as AoN has it. A book misprint (pzo12015-sangoi-intimidate; PM 2026-12-27: single rulings, no skill keying through the ledger).",
+      "encoding": "AoN's 'Intimidation' stands; print's 'Intimidate' is dropped. The two rows are one skill."
+    },
+    {
+      "id": "pzo12015-queen-sluagh-soulscent-traits",
+      "book": "PZO12015",
+      "creature": "Queen Sluagh",
+      "field": "interaction_abilities[].traits",
+      "game-id": "28cb61b00f42cb2605a342631293a079",
+      "path": "stat_block.interaction_abilities[Soulscent].traits",
+      "aon": {
+        "sha256": "86533553026274218f305ae8a32367c8fefcac389060e430cf09e945d7370628"
+      },
+      "corpus": null,
+      "chosen": "aon",
+      "class": "real_difference",
+      "evidence": "Print's Soulscent is 'As sluagh reaper.' with no trait printed (page 151); AoN gives the reaper's occult trait (PM option B, 2026-12-27).",
+      "encoding": "AoN's traits stand; print states none for this ability."
     }
   ]
 }

@@ -63,6 +63,16 @@ _CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
 
 # Rule 4's closed list of expansions: print abbreviates, AoN writes it out.
 _EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
+# Words that open a written-out "As ..." sentence, where no creature is named.
+_NOT_A_NAME = r"(?!(?:a|an|the|long|soon|if|it|its|you|your|they|their|part|well|much|far|with) )"
+# Print pointing elsewhere instead of writing the ability out: "As bogey. ...",
+# "As spriggan bully, but ...", "See *Monster Core* 246."
+_ABBREVIATION = re.compile(rf"As {_NOT_A_NAME}[^.,;]+?(?:\.|, but )|See \*[^*]+\* \d+\.")
+# Parts print writes beside its shorthand ("Soulscent (occult) As ..."), not in it.
+_STATED_BESIDE_SHORTHAND = frozenset({"traits", "action_type"})
+# "As bogey." and nothing else: not "As long as ...", "As bogey but ..." or
+# "As young forest dragon except 40 temporary Hit Points." (print changes a number).
+_AS_CREATURE = re.compile(rf"As {_NOT_A_NAME}(?!.* (?:as|but|except|with) )[^.,;]+\.")
 
 # pdf_vs_aon_errata forms (printings.tsv): does AoN carry errata our PDF lacks?
 _DATE = r"\d{4}-\d\d-\d\d"
@@ -207,8 +217,11 @@ class _Pair:
         if rul is None:
             return None
         self.used.add(rul["id"])
-        if rul["aon"] != row["aon"] or rul["corpus"] != row["corpus"]:
+        if not self._matches(rul, row):
             self.problems.append((rul["id"], "stale: a source value no longer equals the ruling's"))
+        for side in ("aon", "corpus"):
+            if books.needless_hash(rul[side], row[side]):
+                self.problems.append((rul["id"], f"{side} value is hashed but fits the cap"))
         if _CULPRIT.get(rul["class"], rul["chosen"]) != rul["chosen"]:
             self.problems.append(
                 (rul["id"], f"chooses {rul['chosen']} against its class {rul['class']}")
@@ -277,6 +290,7 @@ class _Pair:
             )
             if v is not _MISSING:
                 out[key] = v
+        self._parts_follow_text(path, start)
         if "links" in aon or "links" in corpus:
             fields = {
                 f"{path}.{k}" if path else k
@@ -288,6 +302,40 @@ class _Pair:
             if links is not None:
                 out["links"] = links
         return out
+
+    def _parts_follow_text(self, path, start):
+        """A part AoN alone writes out (an effect, a requirement: corpus null,
+        so rule 3 took AoN) takes the class of its holder's text row when that
+        text is print's shorthand or citation ("As bogey. ...", "See ...") and
+        took AoN: print wrote no parts, and the class is decided on the text.
+        A text that writes the ability out classes no part, since a part print
+        lacks there may be a converter drop. Nor do traits or an action: print
+        states those beside its shorthand, so AoN alone having them may be a
+        drop. Known limit: range is sometimes stated there too, and follows."""
+        prefix = f"{path}." if path else ""
+        text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
+        if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
+            return
+        if not isinstance(text["corpus"], str) or not _ABBREVIATION.match(text["corpus"]):
+            return
+        if self._stale(text):
+            return
+        for row in self.rows[start:]:
+            part = row["path"][len(prefix) :]
+            if row is text or not row["path"].startswith(prefix) or "." in part or "[" in part:
+                continue
+            if part in _STATED_BESIDE_SHORTHAND:
+                continue
+            if row["rule"] == 3 and row["corpus"] is None and row["class"] == "unknown":
+                row["class"] = text["class"]
+
+    def _stale(self, row):
+        rul = self.rulings.get((self.game_id, row["path"]))
+        return rul is not None and not self._matches(rul, row)
+
+    @staticmethod
+    def _matches(rul, row):
+        return all(books.ruling_value_matches(rul[s], row[s]) for s in ("aon", "corpus"))
 
     def elements(self, aon, corpus, path, key_of):
         """Lists pair element by element on key_of's key and occurrence; an element
@@ -422,8 +470,61 @@ def npc_type(row):
     return None
 
 
+def as_creature_text(row):
+    """Print's whole text is "As <creature>." and AoN writes the ability out
+    (rule 4 takes AoN's): print abbreviates. "As X, but ..." is not this."""
+    a, c = row["aon"], row["corpus"]
+    if row["path"] == "text" or row["path"].endswith(".text"):
+        if isinstance(a, str) and a.strip() and isinstance(c, str):
+            if _AS_CREATURE.fullmatch(c):
+                return "real_difference"
+    return None
+
+
+def aon_only_links(row):
+    """AoN links a holder the corpus links nothing in (print has no links).
+    Only asked when the holder's text fields agree: a links row with a text
+    row takes that row's class instead."""
+    if row["path"] == "links" or row["path"].endswith(".links"):
+        if is_empty(row["corpus"]) and not is_empty(row["aon"]):
+            return "real_difference"
+    return None
+
+
+def _aon_only(row, path, cls):
+    if row["path"] == path and is_empty(row["corpus"]) and not is_empty(row["aon"]):
+        return cls
+    return None
+
+
+def recall_knowledge(row):
+    """AoN's Recall Knowledge DCs: its own numbers, not printed in the stat block."""
+    return _aon_only(row, "stat_block.creature_type.knowledge", "real_difference")
+
+
+def family_unconverted(row):
+    """The family print heads its pages with, which the converter doesn't
+    carry yet (PFSRD2-Parser-qykb)."""
+    return _aon_only(row, "stat_block.creature_type.family", "converter_bug")
+
+
+def sections_unconverted(row):
+    """Lore sections and sidebars, which the corpus layer has none of yet
+    (PFSRD2-Parser-heq9)."""
+    return _aon_only(row, "sections", "converter_bug")
+
+
 # The closed list of known patterns, tried in order.
-PATTERNS = (split_element, source_marker, npc_type)
+PATTERNS = (
+    split_element,
+    source_marker,
+    npc_type,
+    as_creature_text,
+    aon_only_links,
+    recall_knowledge,
+    family_unconverted,
+    sections_unconverted,
+)
 
 
 _RULING_KEYS = frozenset({"game-id", "path", "chosen", "class"})

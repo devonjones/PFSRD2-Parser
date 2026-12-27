@@ -8,6 +8,7 @@ books it fails.
 """
 
 import collections
+import hashlib
 import html
 import json
 import os
@@ -23,7 +24,7 @@ CHECKED_IN = "reconcile"
 REPORT, RECORD_SET = "report.json", "records.json"
 UNMATCHED = "unmatched"
 
-# The ruling value cap (section 4): longer print text goes to the PM first.
+# The ruling value cap (section 4): a longer value is stored as its sha256.
 RULING_CAP = 333
 
 # Comparison only, a closed list: curly versus straight quotes; en-dash,
@@ -252,14 +253,57 @@ def report_tuples(rows):
     return sorted(([r[k] for k in keys] for r in rows), key=json.dumps)
 
 
+def value_size(value):
+    """A value's length as the ledger writes it, in characters."""
+    return len(json.dumps(value, ensure_ascii=False))
+
+
+def _digest(value):
+    canonical = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def is_hashed(stored):
+    """A ruling value written as {"sha256": ...}: the stand-in for a value
+    over the cap, so no long book or AoN text goes into the public ledger."""
+    return isinstance(stored, dict) and "sha256" in stored
+
+
+def _well_formed(stored):
+    return stored.keys() == {"sha256"} and bool(re.fullmatch("[0-9a-f]{64}", str(stored["sha256"])))
+
+
+def ruling_value_matches(stored, value):
+    """Whether a ruling's stored value is a row's value, exactly: equal, or
+    the sha256 of its canonical JSON."""
+    if is_hashed(stored):
+        return _well_formed(stored) and stored["sha256"] == _digest(value)
+    return stored == value
+
+
+def needless_hash(stored, value):
+    """A hash standing for a value that fits under the cap (the value itself
+    belongs in the ledger); checked once the row is known."""
+    return is_hashed(stored) and value_size(value) <= RULING_CAP
+
+
 def ruling_size(rulings):
-    """B4's backstop: a ruling value longer than the public ledger's cap."""
+    """B4's backstop: a ruling value longer than the public ledger's cap, or
+    a malformed hash in its place."""
+
+    def why(side, stored):
+        if is_hashed(stored):
+            return None if _well_formed(stored) else f"{side} value is a malformed sha256"
+        if value_size(stored) > RULING_CAP:
+            return f"{side} value over {RULING_CAP} characters"
+        return None
+
     return merge(
         *(
-            _fail(r["book"], f"ruling {r['id']}: {side} value over {RULING_CAP} characters")
+            _fail(r["book"], f"ruling {r['id']}: {why(side, r[side])}")
             for r in rulings.values()
             for side in ("aon", "corpus")
-            if len(json.dumps(r[side], ensure_ascii=False)) > RULING_CAP
+            if why(side, r[side])
         )
     )
 

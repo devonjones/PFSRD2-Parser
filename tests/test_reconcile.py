@@ -20,11 +20,16 @@ from pfsrd2.reconcile import (
     NOISE,
     PATTERNS,
     aon_newer,
+    aon_only_links,
+    as_creature_text,
+    family_unconverted,
     normalise,
     npc_type,
+    recall_knowledge,
     reconcile_layers,
     reconcile_pair,
     rulings_from,
+    sections_unconverted,
     source_marker,
     split_element,
 )
@@ -91,6 +96,63 @@ def test_rule_1_a_stale_ruling_is_a_problem():
         *_pair(text=("AoN", "print, later")), rulings=_ruling("text", "AoN", "print", "aon")
     )
     assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
+
+
+_LONG_TEXT = "A long AoN text. " * 25
+
+
+def test_rule_1_a_hashed_ruling_decides_a_long_value():
+    stored = {"sha256": books._digest(_LONG_TEXT)}
+    assert books.is_hashed(stored)
+    record, rows, problems, _ = _run(
+        *_pair(text=(_LONG_TEXT, "print")), rulings=_ruling("text", stored, "print", "aon")
+    )
+    assert problems == [] and record["text"] == _LONG_TEXT
+    assert rows["text"]["rule"] == 1 and rows["text"]["aon"] == _LONG_TEXT
+
+
+def test_rule_1_a_hashed_ruling_goes_stale_on_a_one_character_change():
+    stored = {"sha256": books._digest(_LONG_TEXT)}
+    _, rows, problems, _ = _run(
+        *_pair(text=(_LONG_TEXT[:-2] + ".", "print")),
+        rulings=_ruling("text", stored, "print", "aon"),
+    )
+    assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
+
+
+def test_rule_1_a_hash_for_a_value_that_fits_the_cap_is_a_problem():
+    stored = {"sha256": books._digest(_LONG_TEXT)}
+    _, _, problems, _ = _run(
+        *_pair(text=("AoN", "print")), rulings=_ruling("text", stored, "print", "aon")
+    )
+    assert [p for _, p in problems] == [
+        "stale: a source value no longer equals the ruling's",
+        "aon value is hashed but fits the cap",
+    ]
+
+
+def test_rule_1_a_hashed_corpus_value_that_fits_the_cap_is_a_problem():
+    stored = {"sha256": books._digest("print")}
+    _, _, problems, _ = _run(
+        *_pair(text=("AoN", "print")), rulings=_ruling("text", "AoN", stored, "aon")
+    )
+    assert [p for _, p in problems] == ["corpus value is hashed but fits the cap"]
+
+
+def test_a_stale_hashed_text_ruling_leaves_its_parts_unknown():
+    aon = {"name": "Gaze", "effect": "AoN effect."}
+    text = "As bogey. " + _LONG_TEXT
+    corpus = {"name": "Gaze", "text": text}
+    stored = {"sha256": books._digest(text + "!")}
+    _, rows, _, _ = _run(
+        *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
+    )
+    assert rows["ability.effect"]["class"] == "unknown"
+    stored = {"sha256": books._digest(text)}
+    _, rows, _, _ = _run(
+        *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
+    )
+    assert rows["ability.effect"]["class"] == "real_difference"
 
 
 def test_rule_1_a_ruling_against_its_class_is_a_problem():
@@ -884,7 +946,7 @@ def test_rulings_from_keys_rulings_and_skips_evidence():
 
 def test_the_checked_in_ledger_loads():
     path = Path(__file__).parent / ".." / "overrides" / "corpus_divergences.json"
-    rulings_from(json.loads(path.read_text()))
+    assert books.ruling_size(rulings_from(json.loads(path.read_text()))) == {}
 
 
 @pytest.mark.parametrize(
@@ -919,6 +981,140 @@ def test_rulings_from_refuses_a_malformed_ruling(entries, why):
 @pytest.mark.parametrize("cls", ["converter_bug", "aon_error", "real_difference", "unknown"])
 def test_rulings_from_takes_every_class(cls):
     assert rulings_from({"entries": [_entry(**{"class": cls})]})[("g1", "text")]["class"] == cls
+
+
+# --- parts of a ruled shorthand text ---
+
+_SHORTHAND = "As bogey. After devouring six souls, it transforms."
+
+
+def _devour(aon_extra, corpus_extra, rulings):
+    """Bugaboo's Devour Soul: print's shorthand text against AoN's parts and link."""
+    aon = {"name": "Devour Soul", "effect": "The soul is destroyed.", "links": [_link("wish", 2)]}
+    corpus = {"name": "Devour Soul", "text": _SHORTHAND, "links": []}
+    aon.update(aon_extra)
+    corpus.update(corpus_extra)
+    return _run(*_pair(ability=(aon, corpus)), rulings=rulings)
+
+
+def _text_ruling(corpus=_SHORTHAND, cls="real_difference", chosen="aon"):
+    return _ruling("ability.text", None, corpus, chosen, cls=cls)
+
+
+def test_a_part_aon_alone_writes_takes_the_ruled_text_s_class():
+    record, rows, problems, _ = _devour(
+        {"requirement": "It killed a creature."}, {}, _text_ruling()
+    )
+    assert problems == [] and "text" not in record["ability"]
+    for part in ("ability.effect", "ability.requirement"):
+        assert rows[part]["rule"] == 3 and rows[part]["chosen"] == "aon"
+        assert rows[part]["class"] == "real_difference" and rows[part]["ruling"] is None
+    # links rule 2: the holder's links follow the text row to AoN
+    assert rows["ability.links"]["chosen"] == "aon"
+    assert record["ability"]["links"] == [_link("wish", 2)]
+
+
+def test_a_part_with_a_value_on_both_sides_stays_unknown():
+    _, rows, _, _ = _devour({}, {"effect": "The soul is eaten."}, _text_ruling())
+    assert rows["ability.effect"]["class"] == "unknown"
+    assert rows["ability.text"]["class"] == "real_difference"
+
+
+def test_a_stale_text_ruling_leaves_its_parts_unknown():
+    _, rows, problems, _ = _devour({}, {}, _text_ruling(corpus="As bogey."))
+    assert [p for _, p in problems] == ["stale: a source value no longer equals the ruling's"]
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_ruled_aon_error_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(cls="aon_error", chosen="corpus"))
+    assert rows["ability.text"]["chosen"] == "corpus"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_an_unruled_text_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, None)
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_ruled_converter_bug_classes_its_parts():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(cls="converter_bug"))
+    assert rows["ability.effect"]["class"] == "converter_bug"
+
+
+def test_a_but_shorthand_text_classes_its_parts():
+    but = "As spriggan bully, but 15 HP."
+    _, rows, _, _ = _devour({}, {"text": but}, _text_ruling(corpus=but))
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
+def test_a_citation_text_classes_its_parts():
+    cite = "See *Monster Core* 246."
+    _, rows, _, _ = _devour({}, {"text": cite}, _text_ruling(corpus=cite))
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
+def test_a_text_ruled_to_keep_print_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(chosen="corpus"))
+    assert rows["ability.text"]["chosen"] == "corpus"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_that_writes_the_ability_out_classes_no_part():
+    written = "The bugaboo devours the soul of a creature it killed."
+    ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
+    _, rows, problems, _ = _devour({"text": "AoN's wording."}, {"text": written}, ruling)
+    assert problems == [] and rows["ability.text"]["class"] == "real_difference"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "As long as it hides, it bites.",
+        "As the bogey moves, it bites.",
+        "Assess. As bogey.",
+        "As long as it hides.",
+        "As a result.",
+        "As bogey moves, it bites.",
+        "As night’s chill falls, it bites.",
+        "See also the bogey.",
+    ],
+)
+def test_a_written_out_as_text_classes_no_part(written):
+    ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
+    _, rows, problems, _ = _devour({"text": "AoN's wording."}, {"text": written}, ruling)
+    assert problems == [] and rows["ability.text"]["class"] == "real_difference"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_aon_only_traits_and_action_under_shorthand_stay_unknown():
+    traits = [{"name": "Occult", "type": "trait"}]
+    action = {"name": "Reaction", "type": "action_type"}
+    _, rows, _, _ = _devour({"traits": traits, "action_type": action}, {}, _text_ruling())
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.traits"]["class"] == "unknown"
+    assert rows["ability.action_type"]["class"] == "unknown"
+
+
+def test_a_print_only_part_and_an_aon_only_element_stay_unknown():
+    _, rows, _, _ = _devour(
+        {"saves": [{"name": "x", "text": "y"}]},
+        {"trigger": "Print's trigger.", "saves": [{"name": "z", "text": "w"}]},
+        _text_ruling(),
+    )
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.trigger"]["class"] == "unknown"
+    assert rows["ability.saves[x]"]["class"] == "unknown"
+
+
+def test_a_part_in_a_nested_holder_takes_only_its_own_holder_s_text():
+    aon = {"name": "Devour Soul", "effect": "AoN effect.", "inner": {"effect": "x"}}
+    corpus = {"name": "Devour Soul", "text": _SHORTHAND, "inner": {"text": "y"}}
+    _, rows, _, _ = _run(*_pair(ability=(aon, corpus)), rulings=_text_ruling())
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.inner.effect"]["class"] == "unknown"
 
 
 # --- links ---
@@ -1685,6 +1881,27 @@ def test_two_corpus_records_pairing_with_one_aon_record_is_a_problem(layers, tmp
     assert gid == creature["game-id"] and why.startswith("two corpus records pair with it")
 
 
+def test_a_pair_s_rows_go_to_the_book_whose_file_was_reconciled(layers, tmp_path):
+    """Two books' corpus records joined onto one AoN id, the corpus ids in the
+    opposite order to their paths (PFSRD2-Parser-z2hj): the pair takes the
+    first id's file, so its rows go to that file's book, PZO12016."""
+    _, corpus, creature = layers
+    other = json.loads((corpus / "monsters/one/minion.json").read_text())
+    other["game-id"], other["corpus"] = "0" * 32, dict(CITATION, book="PZO12016")
+    assert other["game-id"] < creature["game-id"]  # first by id, last by path
+    _layer(corpus, {"monsters/zz/minion_alias.json": other})
+    alias = {"alias": "0" * 32, "game-id": creature["game-id"]}
+    rows = _printings(_ERRATA)
+    rows["PZO12016"] = dict(rows["PZO12015"], code="PZO12016")  # same AoN source
+    report, _ = _reconcile(
+        layers, tmp_path / "out", aliases=[alias], printings=rows, classify=False
+    )
+    hp = [r for r in report["rows"] if r["path"] == _HP]
+    assert [r["class"] for r in hp] == ["unknown"]
+    assert "1 rows left unknown" in report["failed"]["PZO12016"]
+    assert "1 rows left unknown" not in report["failed"].get("PZO12015", [])
+
+
 def test_two_corpus_only_records_joined_by_an_alias_are_a_problem(layers, tmp_path):
     _, corpus, _ = layers
     lone = json.loads((corpus / "monsters/one/print_only.json").read_text())
@@ -1921,6 +2138,20 @@ def test_the_bin_script_withholds_a_failed_book_and_names_it(
     assert (out / "hazards" / "one" / "cave-in.json").exists()  # another book's record
     assert printed.err.split(" rows, ")[0].isdigit()
     assert "1 failed books, 3 withheld" in printed.err  # both minion copies, print_only
+
+
+@pytest.mark.parametrize("flag", ["--printings", "--report", "--book-reports"])
+def test_a_run_without_a_required_flag_is_a_usage_error(
+    bin_layers, tmp_path, monkeypatch, capsys, flag
+):
+    before, after = bin_layers
+    i = after.index(flag)
+    after = after[:i] + after[i + 2 :]
+    out = tmp_path / "out"
+    assert _bin(monkeypatch, *before, out, *after) == 2  # PFSRD2-Parser-tb7e
+    err = capsys.readouterr().err
+    assert err.startswith("usage:") and f"required: {flag}" in err
+    assert not out.exists()
 
 
 def test_a_bad_input_writes_nothing_and_exits_2(bin_layers, tmp_path, monkeypatch, capsys):
@@ -2851,3 +3082,142 @@ def test_a_name_the_report_can_t_encode_is_a_failed_write(
     _edit(before[1], "monsters/one/minion.json", lambda r: r.update(name="Odd\ud800"))  # a row
     assert _bin(monkeypatch, *before, tmp_path / "out", *after) == 3
     assert capsys.readouterr().out.startswith("WRITE FAILED\t")
+
+
+# --- the Feybound patterns: "As X.", AoN-only links, knowledge, family, sections ---
+
+
+@pytest.mark.parametrize("corpus", ["As bogey.", "As asterid.", "As summer hora queen."])
+def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text(corpus):
+    row = {"path": "ability.text", "aon": "The bogey springs out.", "corpus": corpus}
+    assert as_creature_text(row) == "real_difference"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, but DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey. It bites."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "It acts as bogey."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As long as it hides."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey but DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, DC 29."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As the bogey moves."},
+        {
+            "path": "ability.text",
+            "aon": "The dragon breathes.",
+            "corpus": "As young forest dragon except 40 temporary Hit Points.",
+        },
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey with DC 29."},
+        {"path": "ability.text", "aon": None, "corpus": "As bogey."},
+        {"path": "ability.text", "aon": "  ", "corpus": "As bogey."},
+        {"path": "ability.effect", "aon": "The bogey springs.", "corpus": "As bogey."},
+        {"path": "ability.context", "aon": "The bogey springs.", "corpus": "As bogey."},
+    ],
+)
+def test_as_creature_text_leaves_other_rows_alone(row):
+    assert as_creature_text(row) is None
+
+
+def test_the_feybound_patterns_are_registered():
+    new = (as_creature_text, aon_only_links, recall_knowledge, family_unconverted)
+    assert all(pat in PATTERNS for pat in (*new, sections_unconverted))
+
+
+def test_an_as_x_text_takes_aon_and_its_aon_only_parts_follow():
+    aon = {"name": "Surprise Attack", "text": "The bogey springs out.", "effect": "Off-guard."}
+    corpus = {"name": "Surprise Attack", "text": "As bogey."}
+    _, rows, _, _ = _run(*_pair(ability=(aon, corpus)), patterns=PATTERNS)
+    text = rows["ability.text"]
+    assert (text["class"], text["chosen"], text["rule"]) == ("real_difference", "aon", 4)
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
+def test_an_as_x_text_where_aon_has_no_text_stays_unknown():
+    _, rows, _, _ = _run(
+        *_pair(ability=({"name": "D", "effect": "E."}, {"name": "D", "text": "As bogey."})),
+        patterns=PATTERNS,
+    )
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+@pytest.mark.parametrize("corpus", [None, []])
+def test_aon_only_links_classes_links_the_corpus_lacks(corpus):
+    row = {"path": "ability.links", "aon": [["slowed", ["Conditions", 92]]], "corpus": corpus}
+    assert aon_only_links(row) == "real_difference"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"path": "ability.links", "aon": [["a", ["C", 1]]], "corpus": [["b", ["C", 2]]]},
+        {"path": "ability.links", "aon": [], "corpus": None},
+        {"path": "ability.links", "aon": None, "corpus": [["b", ["C", 2]]]},
+        {"path": "ability.linked", "aon": [["a", ["C", 1]]], "corpus": None},
+        {"path": "ability.text", "aon": "a", "corpus": None},
+    ],
+)
+def test_aon_only_links_leaves_other_rows_alone(row):
+    assert aon_only_links(row) is None
+
+
+def test_aon_only_links_with_an_agreeing_text_take_the_pattern():
+    links, rows, _, _ = _links_run(
+        _gaze("slowed", [_link("slowed", 92)]), _gaze("slowed", []), patterns=PATTERNS
+    )
+    assert rows["ability.links"]["class"] == "real_difference"
+    assert rows["ability.links"]["chosen"] == "aon" and links == [_link("slowed", 92)]
+
+
+def test_aon_only_links_with_a_text_row_follow_the_text_not_the_pattern():
+    _, rows, _, _ = _links_run(
+        _gaze("It is slowed.", [_link("slowed", 92)]), _gaze("It is stuck.", []), patterns=PATTERNS
+    )
+    assert rows["ability.text"]["class"] == "unknown"
+    assert rows["ability.links"]["class"] == "unknown"
+
+
+def test_links_on_both_sides_that_differ_stay_unknown():
+    _, rows, _, _ = _links_run(
+        _gaze("slowed", [_link("slowed", 92)]),
+        _gaze("slowed", [_link("slowed", 93)]),
+        patterns=PATTERNS,
+    )
+    assert rows["ability.links"]["class"] == "unknown"
+
+
+_KNOW = [{"dc": 16, "name": "Fey", "subtype": "knowledge", "type": "stat_block_section"}]
+_FAM = {"name": "Sprite", "subtype": "creature_type", "type": "stat_block_section"}
+_SEC = [{"name": "Kaztili", "text": "Lore.", "type": "section"}]
+
+
+@pytest.mark.parametrize(
+    "pattern, path, aon, cls",
+    [
+        (recall_knowledge, "stat_block.creature_type.knowledge", _KNOW, "real_difference"),
+        (family_unconverted, "stat_block.creature_type.family", _FAM, "converter_bug"),
+        (sections_unconverted, "sections", _SEC, "converter_bug"),
+    ],
+)
+@pytest.mark.parametrize("corpus", [None, []])
+def test_aon_only_knowledge_family_and_sections_are_classed(pattern, path, aon, cls, corpus):
+    assert pattern({"path": path, "aon": aon, "corpus": corpus}) == cls
+    assert pattern({"path": path, "aon": aon, "corpus": aon}) is None
+    assert pattern({"path": path, "aon": None, "corpus": corpus}) is None
+    assert pattern({"path": "x." + path, "aon": aon, "corpus": corpus}) is None
+    assert pattern({"path": path + "s", "aon": aon, "corpus": corpus}) is None
+
+
+def test_an_unconverted_family_keeps_aon_s_by_rule_2():
+    aon, corpus = _pair(stat_block=({"creature_type": {"family": _FAM}}, {"creature_type": {}}))
+    record, rows, _, _ = _run(aon, corpus, patterns=PATTERNS)
+    row = rows["stat_block.creature_type.family"]
+    assert (row["class"], row["chosen"], row["rule"]) == ("converter_bug", "aon", 2)
+    assert record["stat_block"]["creature_type"]["family"] == _FAM
+
+
+def test_sections_the_corpus_has_some_of_pair_element_by_element():
+    aon, corpus = _pair(sections=(_SEC + [{"name": "B", "text": "x", "type": "section"}], _SEC))
+    _, rows, _, _ = _run(aon, corpus, patterns=PATTERNS)
+    assert "sections" not in rows and rows["sections[B]"]["class"] == "unknown"
