@@ -16,7 +16,7 @@ from pfsrd2.monster_family import (
     _nymph_queen_pass,
     parse_monster_family,
 )
-from pfsrd2.nymphs import check_ward_abilities
+from pfsrd2.nymphs import ward_abilities_pass
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 
@@ -125,7 +125,7 @@ def _creature(name, category="automatic", types=("Fey", "Nymph")):
     ],
 )
 def test_known_wards_and_other_creatures_pass(creature):
-    check_ward_abilities(creature)
+    ward_abilities_pass({"stat_block": creature})
 
 
 @pytest.mark.parametrize(
@@ -141,7 +141,7 @@ def test_known_wards_and_other_creatures_pass(creature):
 )
 def test_a_nymph_with_an_unlisted_ward_fails(creature):
     with pytest.raises(AssertionError, match="WARD_ABILITIES"):
-        check_ward_abilities(creature)
+        ward_abilities_pass({"stat_block": creature})
 
 
 @pytest.fixture

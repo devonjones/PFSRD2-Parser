@@ -25,8 +25,9 @@ def ward_removals():
     ]
 
 
-def check_ward_abilities(stat_block):
+def ward_abilities_pass(struct):
     """A new nymph's ward ability must be in WARD_ABILITIES, or her queen keeps it."""
+    stat_block = struct["stat_block"]
     if "Nymph" not in stat_block["creature_type"].get("creature_types", []):
         return
     lists = {
