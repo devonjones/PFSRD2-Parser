@@ -1205,7 +1205,12 @@ def _full_spell_lists(sections):
         for note in notes:
             younger = [name for name in full if note.lower() == f"as {name.lower()}"]
             assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
-            block["spell_list"] = _merge_spells(full[younger[0]]["spell_list"], block["spell_list"])
+            has = full[younger[0]]["spell_list"]
+            if section["name"] == _NO_CANTRIPS:
+                block["spell_list"] += copy.deepcopy([r for r in has if r.get("cantrips")])
+            block["spell_list"] = _merge_spells(has, block["spell_list"])
+        cantrips = [r for r in block["spell_list"] if r.get("cantrips")]
+        assert len(cantrips) == 1, f"{section['name']}: {len(cantrips)} lists of cantrips"
         full[section["name"]] = block
     return full
 
@@ -1248,8 +1253,8 @@ def _link_spells(block, links):
 
 
 def _merge_spells(younger, own):
-    """Both lists' spells rank by rank. An age that prints cantrips prints them all."""
-    (cantrips,) = [r for r in own if r.get("cantrips")] or [r for r in younger if r.get("cantrips")]
+    """Both lists' spells rank by rank. Cantrips are printed in full at every age."""
+    (cantrips,) = [rank for rank in own if rank.get("cantrips")]
     ranks = {}
     for rank in copy.deepcopy([r for r in younger + own if not r.get("cantrips")]):
         have = ranks.setdefault(rank["level"], rank)
@@ -1504,6 +1509,8 @@ _SWAP_SECTIONS = {403: "Alternate Abilities"}
 # Draconic Codex's dragons, dragonets and wyrmwraiths: nothing to swap
 _NO_SWAP_DRAGONS = frozenset(range(634, 663)) - {646, 651, 654}
 _NO_SPELL_LISTS = frozenset({640, 662})  # dragonet, wyrmwraith
+# The one age that prints no cantrips: it has the ancient's, and both cast up to 9th rank
+_NO_CANTRIPS = "Barrage Archdragon"
 # Forest, sea, sky, sovereign and underworld: the rule that all dragons share names
 # Draconic Frenzy, and these have Coiling Frenzy in its place.
 _COILING_DRAGONS = frozenset({642, 649, 650, 652, 657})

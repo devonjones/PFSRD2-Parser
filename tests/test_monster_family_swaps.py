@@ -307,28 +307,22 @@ def test_an_age_builds_on_the_age_it_names():
     assert [s["name"] for s in ranks[1]["spells"]] == ["dream"], "not the adult's"
 
 
-def test_a_section_with_two_spell_blocks_fails():
+def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
     two = _young()
     two["spells"] *= 2
     with pytest.raises(ValueError):
         _full_spell_lists([two])
-
-
-def test_an_age_that_prints_no_cantrips_keeps_the_younger_ones():
     adult = _adult()
     del adult["spells"][0]["spell_list"][2]
-    ranks = _full_spell_lists([_young(), adult])["Adult Omen Dragon"]["spell_list"]
-    assert ranks[-1] == _young()["spells"][0]["spell_list"][-1]
-    assert [r["level"] for r in ranks] == [5, 3, 3]
+    with pytest.raises(ValueError):
+        _full_spell_lists([_young(), adult])
 
 
-def test_no_cantrips_at_either_age_fails():
-    young, adult = _young(), _adult()
-    for age in (young, adult):
-        ranks = age["spells"][0]["spell_list"]
-        ranks[:] = [r for r in ranks if not r.get("cantrips")]
-    with pytest.raises(ValueError, match="not enough values"):
-        _full_spell_lists([young, adult])
+def test_the_youngest_age_must_print_cantrips_too():
+    young = _young()
+    del young["spells"][0]["spell_list"][1]
+    with pytest.raises(AssertionError, match="Young Omen Dragon: 0 lists of cantrips"):
+        _full_spell_lists([young])
 
 
 def test_two_abilities_of_one_name_fail():

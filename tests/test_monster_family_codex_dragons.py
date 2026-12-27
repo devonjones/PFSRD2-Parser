@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from pfsrd2.monster_family import _dragon_options_pass, _full_rituals
+from pfsrd2.monster_family import _dragon_options_pass, _full_rituals, _full_spell_lists
 
 _RULE = (
     "To make a dragon spellcaster, remove the dragon's Draconic Frenzy and Draconic Momentum "
@@ -178,6 +178,21 @@ def test_an_age_that_adds_to_a_rank_it_already_has_ends_with_one_list_for_it():
     first = [[r for r in ranks if r["level"] == 1 and not r.get("cantrips")] for ranks in lists]
     names = [[[s["name"] for s in r["spells"]] for r in ranks] for ranks in first]
     assert names == [[["spell 0"]]] + [[["spell 0", "bless"]]] * 3
+
+
+def test_barrage_archdragon_has_the_ancients_cantrips():
+    """It prints none. That another age must print its own is tested with the Omen dragon."""
+    ancient, oldest = _age(0), _age(1)
+    oldest["name"] = "Barrage Archdragon"
+    del oldest["spells"][0]["spell_list"][1]
+    printed = copy.deepcopy([ancient, oldest])
+    ranks = _full_spell_lists([ancient, oldest])["Barrage Archdragon"]["spell_list"]
+    assert [(r["level"], bool(r.get("cantrips"))) for r in ranks] == [
+        (2, False),
+        (1, False),
+        (1, True),
+    ]
+    assert [ancient, oldest] == printed, "the printed sections must not change"
 
 
 def _names(block):
