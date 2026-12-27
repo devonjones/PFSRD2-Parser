@@ -9,12 +9,16 @@ import pytest
 
 from pfsrd2.corpus_creatures import _correct_misprints, ledger_misprints
 from pfsrd2.corpus_markdown import (
+    _ALL_SKILLS_BONUS,
+    _TRAIT_ITEM,
     _abilities_after_attributes,
     _defenses_after_hp,
     _inline,
+    _link_skills,
     _link_trait_list,
     _numbered_options,
     _printed_to_aon,
+    _split_lore,
     statblock_html,
 )
 from pfsrd2.creatures import process_attr, process_skills, process_speed
@@ -104,6 +108,10 @@ def _spells(line):
             "**Champion Devotion Spells** 2 Focus Points, DC 22; **4th** *x*",
         ),
         (
+            "**Monk Focus Spells** DC 38, (1 Focus Point); **8th** *x*",
+            "**Monk Focus Spells** DC 38, 1 Focus Point; **8th** *x*",
+        ),
+        (
             "**Monk Focus Spells** DC 38, attack +34, (3 Focus Points); **8th** *x*",
             "**Monk Focus Spells** DC 38, attack +34, 3 Focus Points; **8th** *x*",
         ),
@@ -111,6 +119,33 @@ def _spells(line):
 )
 def test_a_printed_shape_takes_aons_form(printed, aon):
     assert _aon(printed) == aon
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "see **Melee**[one-action]",
+        "see **Perception** +24 plus vigilance; low-light vision",
+        "see **Speed** 25 feet, float",
+        "**Speed** 25 feet; climb 20 feet, float",
+        "**Damage** 1d8 and see grab, below",
+        "(nonmodular B, P, or S; reload 1)",
+        "modular B, P, or S; reload 1",
+        "(modular B, P, or S; reload (1; 2) 3; 4)",
+        "see **Rituals (8th)** DC 37; *resurrect*",
+        "**Rituals (8th)** DC 37; **7th** *resurrect*",
+        "**Damage** 2d6 acid plus 1d4 cold plus 2 persistent damage and 2 splash damage of the same type",
+        "**Damage** 2d6 acid plus 2 persistent damage and 2 splash damage of the same type, doubled",
+        "take PC2",
+        "**Name** PC2",
+        "*x* PC2x",
+        "**Arcane Prepared Spells** DC 20; **Bloodline Spells** *x*",
+        "**Champion Devotion Spells** 2 Focus Points; attack +14",
+        "**Monk Focus Spells** DC 38, (3 Focus Points) each",
+    ],
+)
+def test_a_line_that_only_resembles_a_printed_shape_is_left(line):
+    assert _aon(line) == line
 
 
 @pytest.mark.parametrize("movement", ["fly", "ice climb", "magical fly"])
@@ -127,9 +162,18 @@ def test_an_abilitys_prose_keeps_its_minus_sign():
     assert _inline("take a \u22121 status penalty", prose=True) == "take a \u22121 status penalty"
 
 
-def test_the_ft_of_swift_is_not_feet():
-    with pytest.raises(AssertionError, match="^swift sneak$"):
-        process_speed(("Speed", "25 feet, swift sneak", None, None))
+@pytest.mark.parametrize("text", ["1–4 rounds", "a dash – here"])
+def test_a_dash_that_is_no_minus_is_kept(text):
+    assert _inline(text) == text
+
+
+@pytest.mark.parametrize("name", ["swift sneak", "fthagn walk"])
+def test_the_ft_of_another_word_is_not_feet(name):
+    with pytest.raises(AssertionError, match=f"^{name}$"):
+        process_speed(("Speed", f"25 feet, {name}", None, None))
+
+
+def test_ft_is_feet():
     speed = process_speed(("Speed", "25 ft, climb 20 ft", None, None))
     assert [m["value"] for m in speed["movement"]] == [25, 20]
 
@@ -151,6 +195,31 @@ def test_the_ft_of_swift_is_not_feet():
 )
 def test_a_lores_qualifier_is_its_modifier(printed, skill):
     assert _skills(f"**Skills** {printed}, Stealth +6") == [skill, ("Stealth", 6, [])]
+
+
+@pytest.mark.parametrize(
+    "name", ["Cult Lore (a) (b)", "Lore about a (b) c (d)", "Lore about a (b) (c)"]
+)
+def test_a_lore_with_two_parentheticals_has_no_qualifier(name):
+    assert _split_lore(name) == (name, None)
+
+
+def test_each_lore_keeps_its_own_parenthetical():
+    assert _skills("**Skills** Lore (any one) +14, Lore (any other) +6") == [
+        ("Lore (any one)", 14, []),
+        ("Lore (any other)", 6, []),
+    ]
+
+
+def test_only_a_bonus_that_ends_the_line_is_to_every_skill():
+    bonus = "; +2 circumstance to skill checks for rituals"
+    assert _ALL_SKILLS_BONUS.search(f"**Skills** Arcana +34{bonus}")
+    assert not _ALL_SKILLS_BONUS.search(f"**Skills** Arcana +34{bonus}, Religion +4")
+
+
+def test_a_bonus_to_every_skill_is_not_put_inside_other_text():
+    line = "**Skills** Stealth +6 in forests; +2 circumstance to skill checks for rituals"
+    assert "+6 in forests" in _link_skills(line, {}, {}, collections.Counter())
 
 
 def test_a_bonus_to_every_skill_is_on_each():
@@ -184,6 +253,11 @@ def test_a_modular_list_without_its_last_comma_is_one_trait():
     assert links == (
         '<a href="Traits.aspx?ID=2">modular B, P or S</a>, <a href="Traits.aspx?ID=1">agile</a>'
     )
+
+
+@pytest.mark.parametrize("traits", ["nonmodular B, P, or S", "modular B, P, or Strange"])
+def test_only_a_modular_list_keeps_its_commas(traits):
+    assert _TRAIT_ITEM.findall(traits) == traits.split(",")
 
 
 def test_a_semicolon_between_traits_fails():
