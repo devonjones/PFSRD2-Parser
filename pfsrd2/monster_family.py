@@ -1306,7 +1306,7 @@ _SWARM_IMMUNITIES = re.compile(
 )
 _SAVE_BONUS = re.compile(r"\+\d+ status bonus to all saves vs\. [a-z]+")
 # An exception, a choice or a second type is not part of a damage type's name
-_NOT_A_NAME = re.compile(r"\b(?:except|but|or|and|one|any)\b")
+_NOT_A_NAME = re.compile(r"\b(?:except|but|or|and|plus|one|any)\b")
 _ENTRY_NAME = re.compile(r"^[a-z][a-z' -]*$")
 
 
@@ -1372,8 +1372,8 @@ def _protection_effects(text, subtype, category):
 
     Read here: a printed list, one that grows at given levels, one with a choice
     of energy (without the choice) and one that names the swarm mind ability. A
-    line that starts like one of these but reads differently fails. Any other
-    sentence is kept as text.
+    line with the telling words of one of these ("increas", say) that does not
+    match it whole fails. Any other sentence is kept as text.
     """
     plain = plain_text(text)
     if _BANDED.match(plain):
@@ -1489,6 +1489,10 @@ def _attach_grant_changes(struct):
             if grants:
                 subtype.setdefault("changes", []).extend(grants)
             if granted and grants:
+                # _level_changes_last would have them read the starting level
+                assert not mf.get("adjustments") or not any(
+                    "conditional" in e for g in grants for e in g.get("effects", [])
+                ), f"{struct['name']}: level steps in a family with a level table"
                 mf.setdefault("changes", []).extend(copy.deepcopy(grants))
             _attach(subtype.get("subtypes", []))
 

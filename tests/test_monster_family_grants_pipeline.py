@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -159,12 +160,12 @@ def _resistance_at(changes, level):
     return got
 
 
+_GROWING = "all damage 5. This resistance increases to 10 at 9th level and 15 at 16th level."
 _GHOST_STEPS = [(6, [5]), (7, [10]), (13, [10]), (14, [15])]
 
 
 def test_a_growing_resistance_reads_the_new_ghosts_level():
-    text = "all damage 5. This resistance increases to 10 at 9th level and 15 at 16th level."
-    grant = monster_family._grant_change({"name": "Resistances", "text": text})
+    grant = monster_family._grant_change({"name": "Resistances", "text": _GROWING})
     section = {"name": "Ghost Abilities", "_granted": True, "_grants": [grant]}
     level = {"text": "Increase the creature's level by 2.", "change_category": "level"}
     struct = {"name": "Ghost", "monster_family": {"changes": [level], "subtypes": [section]}}
@@ -172,6 +173,17 @@ def test_a_growing_resistance_reads_the_new_ghosts_level():
     monster_family._level_changes_last(struct)
     changes = struct["monster_family"]["changes"]
     assert [(n, _resistance_at(changes, n)) for n, _ in _GHOST_STEPS] == _GHOST_STEPS
+
+
+@pytest.mark.parametrize("line, fails", [("cold 5", False), (_GROWING, True)])
+def test_level_steps_in_a_family_with_a_level_table_fail_loudly(line, fails):
+    grant = monster_family._grant_change({"name": "Resistances", "text": line})
+    section = {"name": "Ghost Abilities", "_granted": True, "_grants": [grant]}
+    family = {"adjustments": [{"starting_level": "1-5"}], "changes": [], "subtypes": [section]}
+    struct = {"name": "Ghost", "monster_family": family}
+    with pytest.raises(AssertionError, match="level table") if fails else nullcontext():
+        monster_family._attach_grant_changes(struct)
+    assert (family["changes"] == [grant]) != fails
 
 
 @needs_site
