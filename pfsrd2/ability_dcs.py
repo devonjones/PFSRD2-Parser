@@ -318,8 +318,8 @@ def _supply_save(ability, family_rule):
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
-    two = [s for s in rules if _RULE.search(s) and _RELATIVE.search(s)]
-    assert not two, f"{name}: a DC by level and a DC from another DC: {two}"
+    more = [s for s in rules if _RELATIVE.search(s) and "DC" in _without(_RELATIVE, s)]
+    assert not more, f"{name}: a second DC beside another DC: {more}"
     universal = list(_texts(ability.get("universal_monster_ability", {})))
     printed = _printed_saves(name, sentences, universal)
     if not rules and not (family_rule and (saves or printed)):
