@@ -867,6 +867,12 @@ class TestBuildDamageEffects:
             ),
         ]
 
+    def test_damage_notes_without_a_source_name(self):
+        text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
+        items = [e["item"] for e in _build_damage_effects(text) if e["target"].endswith(".damage")]
+        assert [i.get("notes") for i in items] == [None, None, "limited use"]
+        assert "notes" not in items[0]
+
     @pytest.mark.parametrize("stop", [";", "."])
     def test_amount_stays_in_its_clause(self, stop):
         """Herexen's 2 is for its attack bonus."""

@@ -1524,8 +1524,8 @@ def _build_damage_amount_effects(base, limited, text, source_name):
             }
         )
         # One note for the whole block, cantrips and slots alike. pfsrd2-display
-        # puts it in a comma-separated line and, for a template applied twice, sums
-        # a number that starts it: so no comma, and "damage" first.
+        # puts it in a comma-separated line, so the amounts are joined by "or", and
+        # sums a leading number when a template is applied twice, so "damage" is first.
         spell_note = f"damage {base_val:+d} at will or {limited_val:+d} limited use"
         if source_name:
             spell_note += f" ({source_name})"
