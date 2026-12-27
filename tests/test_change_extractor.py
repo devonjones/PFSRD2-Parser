@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from pfsrd2 import ability_placement
-from pfsrd2.constants import MAIN_BREATHS, SECOND_BREATHS
+from pfsrd2.constants import BREATHS, MAIN_BREATHS, SECOND_BREATHS
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.change_extractor import (
     GRANTS_ABILITIES,
@@ -831,6 +831,7 @@ class TestBuildDamageEffects:
         melee, *breaths = _build_damage_effects(text, "Ravener")
         assert "[?(@.attack.attack_type=='melee')].attack.damage" in melee["target"]
         assert melee["item"]["formula"] == "2d6" and "persistent" not in melee["item"]
+        assert {e["item"]["notes"] for e in (melee, *breaths)} == {"Ravener"}
         for name, effect in zip(names, breaths, strict=True):
             escaped = name.replace("'", "\\'")
             assert effect["target"] == (
@@ -839,6 +840,15 @@ class TestBuildDamageEffects:
             assert effect["conditional"] == f"{effect['target']} != null"
             assert (effect["item"]["formula"], effect["item"]["damage_type"]) == ("4d6", "void")
             assert effect["item"].get("persistent") is persistent
+
+    def test_breaths_without_a_save_that_deal_damage(self):
+        # Bestiary 2's ravener reads the first list only, Monster Core 2's both
+        assert MAIN_BREATHS[len(BREATHS) :] == (
+            "Drake Breath",
+            "Focused Breath Weapon",
+            "Scattershot",
+        )
+        assert SECOND_BREATHS == ("Dragonstorm Breath", "Explosive Breath", "Storm Breath")
 
     def test_new_extra_damage_wording_fails(self):
         with pytest.raises(AssertionError, match="new wording"):
@@ -857,6 +867,33 @@ class TestBuildDamageEffects:
             {"type": "stat_block_section", "subtype": "language", "name": "Necril"}
         ]
         assert any(e.get("name") == "Undead" for e in effects)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "- They gain the undead trait and the Necril and Draconic languages.",
+            "- They gain the Necril language and the undead trait.",
+        ],
+    )
+    def test_new_gained_language_wording_fails(self, text):
+        with pytest.raises(AssertionError, match="new language wording"):
+            _build_effects(text, "traits", "Test")
+
+    @pytest.mark.parametrize(
+        ("text", "names", "conditional"),
+        [
+            ("- Add the Necril and Draconic languages.", ["Necril", "Draconic"], None),
+            (
+                "- If it has any languages, add Pyric.",
+                ["Pyric"],
+                "$.statistics.languages.languages != null",
+            ),
+        ],
+    )
+    def test_added_languages(self, text, names, conditional):
+        effects = _build_effects(text, "languages", "Test")
+        assert [e["item"]["name"] for e in effects] == names
+        assert {e.get("conditional") for e in effects} == {conditional}
 
     def test_no_language_when_none_is_printed(self):
         effects = _build_effects("- They gain the undead trait.", "traits", "Test")

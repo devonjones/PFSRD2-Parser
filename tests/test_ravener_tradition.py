@@ -43,9 +43,25 @@ def test_a_family_without_the_sentence_is_unchanged():
     assert len(struct["monster_family"]["changes"]) == 1
 
 
-def test_a_new_wording_fails():
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Each ability gains the dragon's tradition trait.",
+        "These gain the dragon's tradition traits.",
+        f"{_GAINS_TRADITION} Its breath gains the tradition trait too.",
+    ],
+)
+def test_a_new_wording_fails(text):
     with pytest.raises(AssertionError, match="new tradition trait wording"):
-        _tradition_trait_pass(_family("Each ability gains the dragon's tradition trait."))
+        _tradition_trait_pass(_family(text))
+
+
+def test_the_sentence_counts_in_a_nested_section():
+    struct = _family("")
+    struct["sections"] = [{"name": "Ravener", "sections": struct["sections"]}]
+    struct["sections"][0]["sections"][0]["text"] = _GAINS_TRADITION
+    _tradition_trait_pass(struct)
+    assert len(struct["monster_family"]["changes"]) == 2
 
 
 def test_an_ability_the_family_no_longer_grants_fails():

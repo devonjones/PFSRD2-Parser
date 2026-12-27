@@ -992,7 +992,7 @@ _GAINS_TRADITION = (
     "Several of these abilities gain the tradition trait matching the original dragon's"
     " tradition trait."
 )
-_MAY_GAIN_TRADITION = re.compile(r"\bgains?\b[^.]*\btradition trait\b")
+_MAY_GAIN_TRADITION = re.compile(r"\bgains?\b[^.]*\btradition traits?\b")
 # Print does not name them. On Monster Core 2's sample ravener, a primal dragon, these
 # have Primal; Cowering Fear, Soul Ward and Vicious Criticals do not. Void Breath
 # changes the dragon's own breath, which has its traits already.

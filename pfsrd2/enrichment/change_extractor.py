@@ -639,6 +639,7 @@ def _language_effect(name):
 def _gained_language_effects(text):
     """The language in "They gain the undead trait and the Necril language"."""
     m = re.search(r"\bgains? the [^.]*? traits?,? (?:and|as well as) the (\w+) language", text)
+    assert m or not re.search(r"\bgains?\b[^.]*\blanguage", text), f"new language wording {text!r}"
     return [_language_effect(m[1])] if m else []
 
 

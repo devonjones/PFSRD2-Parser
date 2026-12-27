@@ -681,7 +681,7 @@ BREATHS = (
     "Thundercloud Breath",
     "Timeshift Breath",
 )
-# The breaths left out above that deal damage. These are a dragon's only breath, or
+# The dragons' own breaths left out above that deal damage. These are a dragon's only breath, or
 # (the Manifestation of Dahak's) the one its text calls its Breath Weapon
 MAIN_BREATHS = BREATHS + ("Drake Breath", "Focused Breath Weapon", "Scattershot")
 # and these a second breath, or a second form of the first
