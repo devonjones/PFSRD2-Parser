@@ -142,7 +142,18 @@ def test_a_map_area_in_running_text_loses_its_bold(line, out):
 
 @pytest.mark.parametrize(
     "line",
-    ["**A10** The Hall", "**Trap** the **A10** lever", "**Trap** a hat **A10**", "**A1a** x"],
+    [
+        "**A10** The Hall",
+        "**Trap** the **A10** lever",
+        "**Trap** a hat **A10**",
+        "**A1a** x",
+        "**Trap** in areas **A1–A3** x",
+        "**Trap** in areas **A1-3** x",
+        "**Trap** in **area A1** x",
+        "**Trap** in **Areas A1a** x",
+        "**Trap** in area **A1.**",
+        "**Trap** in area **A1,** x",
+    ],
 )
 def test_a_map_area_that_no_area_names_fails(line):
     with pytest.raises(AssertionError, match="bold map area that no area names"):
@@ -169,7 +180,17 @@ def test_a_line_wrapped_before_a_map_area_is_joined(kind, first, second):
     assert join_wrapped([head, first, second]) == [head, f"{first} {second}"]
 
 
-@pytest.mark.parametrize("before", ["**Speed** 25 feet.", "**Items** club", "---", "a bracer and"])
+@pytest.mark.parametrize(
+    "before",
+    [
+        "**Speed** 25 feet.",
+        "**Items** club",
+        "---",
+        "a bracer and",
+        "**Trap** walk to the door.",
+        "**Trap** the **lever**, then left.",
+    ],
+)
 def test_a_line_opening_on_a_map_area_that_no_area_names_fails(before):
     with pytest.raises(AssertionError, match="opens on a map area"):
         join_wrapped(["TEST CREATURE 1", before, "**A10** The Hall"])

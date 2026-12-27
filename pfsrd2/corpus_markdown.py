@@ -591,6 +591,9 @@ _ITEM_FORMS = [
 # areas **D12** and **D34**)"). The creature parser would make an ability of it.
 _MAP_AREA = r"\*\*[A-Z]\d+[a-z]?\*\*"
 _MAP_AREA_LEAD = r"\b(?:areas?|at|to)"
+# the forms no book prints ("**area A1**", "**A1–A3**", "**A1.**"): never
+# unbolded, so they fail the block too
+_ANY_MAP_AREA = r"\*\*(?:[Aa]reas? )?[A-Z]\d+[a-z]?(?:[–-][A-Z]?\d+[a-z]?)?[.,:;]?\*\*"
 _AREA_FORMS = [
     (
         "map-area",
@@ -610,7 +613,7 @@ def _printed_to_aon(line, counts):
         assert "**" not in line.removeprefix("**Items**"), f"bold inside Items: {line[:200]!r}"
         return line
     line = _rewrite(line, forms + _AREA_FORMS, counts)
-    assert not re.search(_MAP_AREA, line), f"a bold map area that no area names: {line[:200]!r}"
+    assert not re.search(_ANY_MAP_AREA, line), f"a bold map area that no area names: {line[:200]!r}"
     return line
 
 
