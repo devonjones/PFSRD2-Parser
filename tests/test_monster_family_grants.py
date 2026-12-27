@@ -429,6 +429,14 @@ def test_a_pick_with_impossible_bounds_fails_loudly(monkeypatch, bounds):
         _run_picks(struct)
 
 
+def test_the_ruled_bounds_of_each_pick():
+    assert {key: bounds for key, (bounds, *_) in _SECTION_PICKS.items()} == {
+        ("Blackfrost Dead", "Blackfrost Dead Abilities"): (1, 1),
+        ("Swarm Strider", "Swarm Strider Abilities"): (0, 8),
+        ("Swarm Strider", "Swarms of Different Forms"): (0, 1),
+    }
+
+
 @pytest.mark.parametrize("family, name", _PICKS)
 def test_a_pick_offers_the_sections_abilities(monkeypatch, family, name):
     struct = _pick_family(monkeypatch, family, name)
@@ -495,6 +503,16 @@ def test_a_protection_that_grows_gets_one_value_for_each_level_span():
     ]
 
 
+def test_a_protection_can_grow_at_the_highest_level():
+    line = "resistance 2 to poison, increasing to 5 at 25th level"
+    effects = _grant_change(_ability("Resistances", line))["effects"]
+    level = "$.creature_type.level"
+    assert [(e["conditional"], e["item"]["value"]) for e in effects] == [
+        (f"{level} <= 24", 2),
+        (f"{level} >= 25", 5),
+    ]
+
+
 @pytest.mark.parametrize(
     "line, error",
     [
@@ -504,7 +522,12 @@ def test_a_protection_that_grows_gets_one_value_for_each_level_span():
         ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 4th level", "out of order"),
         ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 5th level", "out of order"),
         ("resistance 2 to poison, increasing to 5 at 5th level, 10 at 150th level", "out of order"),
+        ("resistance 2 to poison, increasing to 5 at 5th level, 1 at 10th level", "not increase"),
+        ("resistance 2 to poison, increasing to 5 at 5th level, 5 at 10th level", "not increase"),
+        ("resistance 12 to poison, increasing to 5 at 5th level", "not increase"),
         ("resistance 2 to physical except silver, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to physical but not silver, increasing to 5 at 5th level", "new wording"),
+        ("resistance 2 to any energy, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to cold or fire, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to cold and one energy type, increasing to 5 at 5th level", "new wording"),
         ("resistance 2 to cold, fire, and acid, increasing to 5 at 5th level", "new wording"),

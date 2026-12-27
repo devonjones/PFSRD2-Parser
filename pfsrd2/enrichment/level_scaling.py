@@ -242,6 +242,10 @@ def _bands(formula, scaling, delta):
 
 
 def level_conditional(lo, hi):
+    """The condition for creature levels lo to hi, both included.
+
+    An end at MIN_LEVEL or MAX_LEVEL is left open, so all levels give "".
+    """
     parts = []
     if lo > MIN_LEVEL:
         parts.append(f"{_LEVEL} >= {lo}")

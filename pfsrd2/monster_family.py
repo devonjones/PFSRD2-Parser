@@ -757,10 +757,7 @@ def _curse_ability(curse):
     dropped = {"type", "subtype", "affliction_type", "level", "sources"}
     used = {"name", "description", "saving_throw", "stages", "traits", "links"}
     assert set(curse) == dropped | used, f"{curse['name']}: {set(curse) ^ (dropped | used)}"
-    return {
-        "type": "stat_block_section",
-        "subtype": "ability",
-        "name": curse["name"],
+    keys = {
         "ability_type": "affliction",
         "ability_category": "offensive",
         "text": curse["description"],
@@ -777,6 +774,7 @@ def _curse_ability(curse):
         "traits": curse["traits"],
         "links": curse["links"] + [x for s in curse["stages"] for x in s.get("links", [])],
     }
+    return build_object("stat_block_section", "ability", curse["name"], keys)
 
 
 def _section_picks_pass(struct):
@@ -1144,6 +1142,7 @@ def _banded_effects(text, subtype, category):
     starts = [level for _, level in steps]
     in_order = starts == sorted(set(starts)) and starts[-1] <= MAX_LEVEL
     assert in_order, f"{category}: levels out of order in {text!r}"
+    assert values == sorted(set(values)), f"{category}: values do not increase in {text!r}"
     edges = [MIN_LEVEL, *starts, MAX_LEVEL + 1]
     spans = [level_conditional(low, end - 1) for low, end in itertools.pairwise(edges)]
     names = match[3].split(" and ")
