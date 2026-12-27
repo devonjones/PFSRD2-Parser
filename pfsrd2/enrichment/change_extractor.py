@@ -558,7 +558,7 @@ def _extract_names_from_text(text, after_marker):
 _ONE_IMMUNITY = re.compile(r"(?:- )?Add immunity to (\w+)\.")
 # Phantom (255, 455)
 _INCORPOREAL_DEFENSES = re.compile(
-    r"\w+ gain immunity to ([a-z, ]+), and precision damage and resistance to all damage "
+    r"\w+ gain immunity to ((?:[a-z]+, )*[a-z]+), and precision damage and resistance to all damage "
     r"\(except ([a-z, ]+; double resistance vs\. non-magical)\) from being incorporeal\."
 )
 

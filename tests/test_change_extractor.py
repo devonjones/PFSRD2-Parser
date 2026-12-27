@@ -905,6 +905,8 @@ class TestImmunityTo:
             "Add immunity to fire and cold.",
             "Immunity to fire.",
             "Add immunity to fire. It also gains resistance 5 to cold.",
+            PHANTOM.format(names="disease and poison", but="force"),
+            PHANTOM.format(names="disease, , poison", but="force"),
             PHANTOM.format(names="disease", but="force").replace("gain", "often gain"),
             PHANTOM.format(names="disease", but="force") + " They also have fast healing.",
             # as the sentence was stored when "vs." ended it
@@ -914,6 +916,11 @@ class TestImmunityTo:
     def test_new_wording_raises(self, text):
         with pytest.raises(UnmodelledChangeError, match="immunity to"):
             _build_immunity_effects(text)
+
+    def test_immunities_list(self):
+        text = "- Add the following immunities: death effects, disease, poison."
+        names = [e["item"]["name"] for e in _build_immunity_effects(text)]
+        assert names == ["death effects", "disease", "poison"]
 
     def test_a_change_without_it_is_left_alone(self):
         assert immunity_to_effects("Increase its AC by 1.") == []
