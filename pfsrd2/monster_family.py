@@ -14,7 +14,8 @@ from pfsrd2.affliction import affliction_struct
 from pfsrd2.ancestry import ATTRIBUTES
 from pfsrd2.change_enrichment import change_enrichment_pass
 from pfsrd2.change_extraction import (
-    collect_ability_nodes,
+    extract_abilities_from_bs,
+    name_sidebar_afflictions,
     parse_adjustments_table,
     parse_change,
 )
@@ -38,7 +39,6 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
-from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.files import char_replace, makedirs, sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
@@ -1227,15 +1227,6 @@ def _valid_tags(struct, name, path, validset):
         validset.add("span")
 
 
-def _name_sidebar_afflictions(abilities, section):
-    """A sidebar affliction prints only its fields; its name is the section's (fbqx)."""
-    for ability in abilities:
-        if ability["name"] == "Saving Throw":
-            assert ability["ability_type"] == "affliction", ability
-            assert section.get("name"), f"unnamed section holds a headless affliction: {ability}"
-            ability["name"] = section["name"]
-
-
 # The bosun's own DC and attack, "DC 24 (DC 18 bosun)", have no field yet: the
 # list stays in the text too, until PFSRD2-Parser-dxep.1 (c) gives them one.
 _LIST_STAYS = {(196, "Shipboard Spells"): "(DC 18 bosun)"}
@@ -1296,9 +1287,9 @@ def _extract_from_text(section, aonid):
     if aonid in _SWAP_SECTIONS and section.get("name") == _SWAP_SECTIONS[aonid]:
         section["_swaps"], abilities = _take_swaps(bs)
     else:
-        abilities = _extract_abilities_from_bs(bs)
+        abilities = extract_abilities_from_bs(bs)
     if abilities:
-        _name_sidebar_afflictions(abilities, section)
+        name_sidebar_afflictions(abilities, section)
         section.setdefault("abilities", []).extend(abilities)
     if spells:
         section.setdefault("spells", []).extend(spells)
@@ -1324,7 +1315,7 @@ def _take_swaps(bs):
         text = plain_text(lead)
         match = _SWAP.search(text)
         assert match, f"a swap that does not say what it replaces: {text!r}"
-        found = _extract_abilities_from_bs(BeautifulSoup("".join(nodes), "html.parser"))
+        found = extract_abilities_from_bs(BeautifulSoup("".join(nodes), "html.parser"))
         assert len(found) == 1, f"{[a['name'] for a in found]} for one swap: {text!r}"
         swaps.append({"text": text, "replaced": match[1], "ability": found[0]["name"]})
         abilities += found
@@ -1598,14 +1589,6 @@ def _attach_grant_changes(struct):
     assert (
         "_grants" not in leftover and "_granted" not in leftover
     ), f"{struct['name']}: a grant line was not attached"
-
-
-def _extract_abilities_from_bs(bs):
-    """Extract abilities from a BS object, or None if it has none."""
-    nodes = collect_ability_nodes(bs)
-    if not nodes:
-        return None
-    return parse_abilities_from_nodes(nodes, addon_labels=ADDON_LABELS_WITH_RESULTS)
 
 
 def monster_family_cleanup_pass(struct):

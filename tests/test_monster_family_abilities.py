@@ -43,13 +43,13 @@ class TestAddonLabelSets:
     def test_hazards_families_and_templates_share_one_set(self):
         # Three copies of `DEFAULT_ADDON_LABELS | set(RESULT_LABELS)` existed
         # before this; the set now lives once in universal/ability.py.
+        import pfsrd2.change_extraction
         import pfsrd2.hazard
-        import pfsrd2.monster_family
         import pfsrd2.monster_template
 
         assert (
             pfsrd2.hazard.ADDON_LABELS_WITH_RESULTS
-            is pfsrd2.monster_family.ADDON_LABELS_WITH_RESULTS
+            is pfsrd2.change_extraction.ADDON_LABELS_WITH_RESULTS
             is pfsrd2.monster_template.ADDON_LABELS_WITH_RESULTS
             is ADDON_LABELS_WITH_RESULTS
         )
@@ -93,14 +93,14 @@ class TestTheCallSitesAreWired:
     """The label set is only useful if the parsers actually pass it.
 
     Testing parse_abilities_from_nodes directly proves the set works; it does
-    not prove monster_family.py and monster_template.py hand it over. Dropping
+    not prove change_extraction.py and monster_template.py hand it over. Dropping
     `addon_labels=` at either call site leaves every test above passing.
     """
 
-    def test_monster_family_passes_the_labels(self):
-        from pfsrd2.monster_family import _extract_abilities_from_bs
+    def test_shared_extractor_passes_the_labels(self):
+        from pfsrd2.change_extraction import extract_abilities_from_bs
 
-        abilities = _extract_abilities_from_bs(BeautifulSoup(BREATH, "html.parser"))
+        abilities = extract_abilities_from_bs(BeautifulSoup(BREATH, "html.parser"))
         assert [a["name"] for a in abilities] == ["Cloud of Ashes"]
         assert abilities[0]["success"] == "The creature is unaffected."
 
