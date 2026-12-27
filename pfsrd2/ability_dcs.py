@@ -9,7 +9,9 @@ import copy
 import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
-from universal.universal import build_object, walk
+from pfsrd2.enrichment.level_scaling import add_items_with_sinks
+from universal.universal import build_object, test_key_is_value, walk
+from universal.utils import split_sentences
 
 _LEVEL = "$.creature_type.level"
 # The printed column -> the engine's operator. "High" and "moderate" are columns
@@ -22,11 +24,18 @@ _OPERATORS = {
     None: "dc_for_level",
 }
 _OF_LEVEL = r"DC (?:for|of) (?:an? creature of )?(?:the|its|their)\b(?: [\w'’]+){0,3} level\b"
-_RULE = re.compile(rf"\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}(?P<less> [-–] 1\b)?")
+# "level – 1" is read; any other step from the level's DC is not
+_NO_STEP = r"(?!\s*(?:[-–−+]|minus\b|plus\b)\s*\d)"
+_RULE = re.compile(
+    rf"(?<!very )(?<!ly )\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}"
+    rf"(?P<less> [-–] 1\b)?{_NO_STEP}"
+)
 # One sentence for every ability of the family (both ghouls)
 _FAMILY_RULE = re.compile(
     rf"The save DC for all abilities uses the (?:(high|moderate|standard|hard) spell )?{_OF_LEVEL}"
+    rf"{_NO_STEP}"
 )
+_MAY_BE_FAMILY_RULE = re.compile(r"\b(?:all|any|each|every)\b[^.;]*\babilit(?:y|ies)\b", re.I)
 # Printed with the +1 to DCs, about the creature before it got the family
 _NO_LISTED_DCS = re.compile(
     r"If the (?:base )?creature didn't have any listed DCs, use the moderate DC for a creature"
@@ -58,7 +67,7 @@ def _section_abilities(struct):
     found = []
     walk(
         struct.get("sections", []),
-        lambda o: isinstance(o, dict) and o.get("subtype") == "ability",
+        test_key_is_value("subtype", "ability"),
         lambda ability, _parent: found.append(ability),
     )
     return found
@@ -68,7 +77,19 @@ def _family_rule(struct):
     found = set()
 
     def _read(section, _parent):
-        found.update(m[0] for m in _FAMILY_RULE.finditer(section["text"]))
+        text = section["text"]
+        found.update(m[0] for m in _FAMILY_RULE.finditer(text))
+        unread = [
+            s
+            for s in split_sentences(text)
+            if _MAY_BE_FAMILY_RULE.search(s)
+            and _MAY_BE_RULE.search(s)
+            and not _FAMILY_RULE.search(s)
+            and not _NO_LISTED_DCS.search(s)
+        ]
+        assert (
+            not unread
+        ), f"{struct['name']}: a DC for all abilities this pass cannot read: {unread}"
 
     walk(
         struct.get("sections", []),
@@ -89,26 +110,22 @@ def _no_listed_dcs_rule(rules):
 
 def _fill_changes(rules, family_rule, printed):
     changes = rules.get("changes", [])
-    pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
     last = {}
-    for change in changes:
-        for effect in change.get("effects", []):
-            for add, picked in _grants(effect):
-                for ability in _granted(add, pool):
-                    # The section's copy of the ability stays equal to the granted one
-                    copies = [a for a in printed if a is not ability and a == ability]
-                    sentence = _supply_save(ability, family_rule)
-                    if not sentence:
-                        continue
-                    for a in copies:
-                        a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
-                    fill = _fill(add["target"], ability["name"], sentence)
-                    # The engine applies a pick after every change. Any other fill
-                    # must follow the level change and the family's own +1 to DCs.
-                    if picked is None:
-                        last.setdefault(sentence, []).append(fill)
-                    else:
-                        picked.append(fill)
+    for add, pick, ability in list(_grants(changes)):
+        # The section's copy of the ability stays equal to the granted one
+        copies = [a for a in printed if a is not ability and a == ability]
+        sentence = _supply_save(ability, family_rule)
+        if not sentence:
+            continue
+        for a in copies:
+            a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
+        fill = _fill(add["target"], ability["name"], sentence)
+        # The engine applies a pick after every change. Any other fill must
+        # follow the level change and the family's own +1 to DCs.
+        if pick:
+            pick([fill])
+        else:
+            last.setdefault(sentence, []).append(fill)
     for sentence, fills in last.items():
         change = build_object("stat_block_section", "change", "", {"text": sentence})
         del change["name"]
@@ -116,20 +133,15 @@ def _fill_changes(rules, family_rule, printed):
         changes.append(change)
 
 
-def _grants(effect):
-    """(add_items effect, the option's effects if it is a pick) for each grant."""
-    if effect["operation"] == "add_items":
-        return [(effect, None)]
-    if effect["operation"] != "select":
-        return []
-    grants = []
-    options = effect["selection"].get("options", [])
-    for k, option in enumerate(options):
-        if option.get("operation") == "add_items":
-            option = options[k] = {"effects": [option]}
-        effects = option.get("effects", [])
-        grants += [(e, effects) for e in effects if e.get("operation") == "add_items"]
-    return grants
+def _grants(changes):
+    """(add_items effect, what adds effects to its option if it is a pick, ability)"""
+    pool = {a["name"]: a for c in changes for a in c.get("abilities", [])}
+    for change in changes:
+        for effect in change.get("effects", []):
+            for add, sink in add_items_with_sinks(effect, change["effects"]):
+                pick = sink if effect["operation"] == "select" else None
+                for ability in _granted(add, pool):
+                    yield add, pick, ability
 
 
 def _granted(add, pool):
@@ -143,8 +155,9 @@ def _supply_save(ability, family_rule):
     name = ability["name"]
     saves = [s for s in ability.get("saving_throw", []) if s.get("save_type") != "Flat Check"]
     texts = [ability.get("text", ""), ability.get("effect", ""), *(s["text"] for s in saves)]
-    sentences = [s for t in texts for s in _sentences(t)]
-    rules = [s for s in sentences if _RULE.search(s)]
+    # An ability granted twice already has its sentence in the save it was given
+    sentences = [s for t in texts for s in split_sentences(t) if s != family_rule]
+    rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
     unread = [s for s in sentences if _MAY_BE_RULE.search(s) and s not in rules]
     assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
     if name in _NOT_A_SAVE:
@@ -160,10 +173,6 @@ def _supply_save(ability, family_rule):
     return sentence
 
 
-def _sentences(text):
-    return re.split(r"(?<=[.;])\s+", text)
-
-
 def _printed_saves(sentences):
     return {(m[2], bool(m[1])) for s in sentences for m in _SAVE.finditer(s)}
 
@@ -172,7 +181,7 @@ def _save(ability, sentences, sentence):
     printed = _printed_saves(sentences)
     if not printed:
         rule = ability.get("universal_monster_ability", {})
-        printed = _printed_saves(_sentences(rule.get("text", "")))
+        printed = _printed_saves(split_sentences(rule.get("text", "")))
     if not printed and ability["name"] in _SPELL_SAVES:
         printed = {(_SPELL_SAVES[ability["name"]], False)}
     assert len(printed) == 1, f"{ability['name']}: which save has the DC? {sorted(printed)}"

@@ -80,6 +80,11 @@ def is_one_paren_group(text):
     return False
 
 
+def split_sentences(text):
+    """Split prose after each full stop or semicolon."""
+    return re.split(r"(?<=[.;])\s+", text)
+
+
 def split_comma_and_semicolon(text, parenleft="(", parenright=")"):
     parts = [
         split_maintain_parens(t, ",", parenleft, parenright)

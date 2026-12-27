@@ -93,7 +93,7 @@ Each effect is a single instruction for the patch generator:
 | `operation` | yes | What to do (see operations table) |
 | `value` | no | Literal value for the operation |
 | `value_from` | no | JSONPath expression to compute the value |
-| `conditional` | no | JSONPath predicate — skip if false |
+| `conditional` | no | JSONPath predicate — skip if false. `base_has_no_dc`: skip unless the creature had no DCs before the template or family |
 | `item` | no | Object to add (for `add_item`/`add_strike`) |
 | `source` | no | JSONPath to items to copy (for `add_items`) |
 | `modifier` | no | Modifier object to append (for `add_modifier`) |
@@ -109,6 +109,7 @@ Each effect is a single instruction for the patch generator:
 | `add_items` | Append multiple items (from `source` path) |
 | `add_modifier` | Append `modifier` to the target's modifiers array |
 | `add_strike` | Derive a natural Strike from the creature's lowest melee Strike (see below) |
+| `fill` | Set the target from `value_from` where it has no value; every match without one is set, and existing values stay |
 | `no_op` | Explicitly no mechanical effect (flavor-only change) |
 | `replace` | Replace the target's value with `value` |
 | `replace_one_die` | Change one damage die's type to `value` |

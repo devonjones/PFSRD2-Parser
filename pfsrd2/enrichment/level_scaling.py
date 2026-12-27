@@ -181,23 +181,25 @@ def _placements(change):
     """
     out = {}
     for effect in change.get("effects", []):
-        for add, sink in _add_items_with_sinks(effect, change["effects"]):
+        for add, sink in add_items_with_sinks(effect, change["effects"]):
             for name in add.get("names", []):
                 assert name not in out, f"ability {name!r} is placed twice in one change"
                 out[name] = (add["target"], sink)
     return out
 
 
-def _add_items_with_sinks(effect, change_effects):
+def add_items_with_sinks(effect, change_effects):
+    """(add_items effect, what adds effects beside it) for each grant, picks included."""
     if effect["operation"] == "add_items":
         return [(effect, change_effects.extend)]
     if effect["operation"] != "select":
         return []
     options = effect["selection"].get("options", [])
     return [
-        (option, _bundler(options, k))
+        (e, _bundler(options, k))
         for k, option in enumerate(options)
-        if option.get("operation") == "add_items"
+        for e in option.get("effects", [option])
+        if e.get("operation") == "add_items"
     ]
 
 
