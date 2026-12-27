@@ -8,6 +8,7 @@ import sys
 from bs4 import BeautifulSoup, Tag
 
 from pfsrd2 import ability_enrichment
+from pfsrd2.ability_dcs import ability_dcs_pass
 from pfsrd2.ability_enrichment import template_ability_enrichment_pass
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.affliction import affliction_struct
@@ -61,6 +62,7 @@ from universal.universal import (
     restructure_pass,
     source_pass,
     walk,
+    walk_sections,
 )
 from universal.utils import (
     clean_html_fields,
@@ -138,6 +140,7 @@ def _parse_monster_family(filename, options):
     _uncited_hp_column_pass(struct["monster_family"])
     _animal_senses_pass(struct["monster_family"])
     level_scaling_effects_pass(struct["monster_family"])
+    ability_dcs_pass(struct, "monster_family")
     remove_empty_fields(struct)
     _strip_image_links(struct)
     image_clearance_pass(struct, "monster_family")
@@ -620,7 +623,7 @@ def _check_listed_sections(struct):
     """A renamed or emptied section would silently grant nothing."""
     name = struct["monster_family"]["name"]
     listed = {section for family, section in _GRANTED_WITHOUT_A_GRANT_SENTENCE if family == name}
-    sections = _walk_sections(struct.get("sections", []))
+    sections = walk_sections(struct.get("sections", []))
     missing = listed - {s.get("name") for s in sections if s.get("abilities")}
     assert not missing, f"{name}: no abilities in a section named {sorted(missing)}"
 
@@ -690,7 +693,7 @@ def _inline_grants(family, sections, effect):
     assert effect["operation"] == "add_items", f"{family}: {effect['operation']} from {source}"
     (section,) = [
         s
-        for s in _walk_sections(sections)
+        for s in walk_sections(sections)
         if source.endswith(f"{name_filter(s.get('name', ''))}.abilities")
     ]
     names = [a["name"] for a in section["abilities"]]
@@ -715,17 +718,11 @@ def _add_ability(ability, target):
     return {"target": target, "operation": "add_items", "item": copy.deepcopy(ability)}
 
 
-def _walk_sections(sections, key="sections"):
-    for section in sections:
-        yield section
-        yield from _walk_sections(section.get(key, []), key)
-
-
 def _drop_pick_colons(struct):
     """Print's "Bookworm:" is the ability Bookworm. Only where a pick names it:
     PFSRD2-Parser-h6gm has the other families."""
     picks = {name for _, name in _SECTION_PICKS}
-    for section in _walk_sections(struct.get("sections", [])):
+    for section in walk_sections(struct.get("sections", [])):
         if section.get("name") in picks:
             for ability in section.get("abilities", []):
                 ability["name"] = filter_name(ability["name"])
@@ -741,10 +738,10 @@ def _borne_curse_pass(struct, filename):
     if aonid is None:
         return
     (section,) = [
-        s for s in _walk_sections(struct["sections"]) if _BEARS_BLACKFROST in s.get("text", "")
+        s for s in walk_sections(struct["sections"]) if _BEARS_BLACKFROST in s.get("text", "")
     ]
     (subtype,) = [
-        s for s in _walk_sections(mf["subtypes"], "subtypes") if s["name"] == section["name"]
+        s for s in walk_sections(mf["subtypes"], "subtypes") if s["name"] == section["name"]
     ]
     page = affliction_struct(sibling_page(filename, "Curses", aonid), "curse")
     assert not page.get("sections"), f"Curses {aonid} has text outside its stat block"
@@ -791,12 +788,12 @@ def _section_picks_pass(struct):
     """Give each section in _SECTION_PICKS a select over its abilities.
 
     The engine reads a name filter in a $.sections source as a section's name,
-    so each option carries its ability inline. This runs after every pass
-    that changes abilities, so the copy is the section's finished ability.
+    so each option carries its ability inline. ability_dcs_pass
+    runs later and gives a save to the copy and to the section's ability alike.
     """
     mf = struct["monster_family"]
-    sections = {s["name"]: s for s in _walk_sections(struct.get("sections", [])) if "name" in s}
-    subtypes = {s["name"]: s for s in _walk_sections(mf.get("subtypes", []), "subtypes")}
+    sections = {s["name"]: s for s in walk_sections(struct.get("sections", [])) if "name" in s}
+    subtypes = {s["name"]: s for s in walk_sections(mf.get("subtypes", []), "subtypes")}
     for (family, name), (bounds, sentence, offered) in _SECTION_PICKS.items():
         assert (family == mf["name"]) == (
             name in sections
@@ -843,12 +840,11 @@ def _dragon_options_pass(struct):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
     One select for each replaced ability: two options that give up the same
-    ability can't both be taken. This runs after every pass that changes
-    abilities, as _section_picks_pass does.
+    ability can't both be taken.
     """
     if struct["aonid"] not in _SWAP_SECTIONS:
         return
-    sections = {s["name"]: s for s in _walk_sections(struct["sections"]) if "name" in s}
+    sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
     section = sections[_SWAP_SECTIONS[struct["aonid"]]]
     swaps = {}
@@ -933,7 +929,7 @@ def _nymph_queen_pass(struct):
     mf = struct["monster_family"]
     changes = mf.get("changes", [])
     wards = [c for c in changes if _LOSES_WARD in c["text"]]
-    sections = _walk_sections(struct.get("sections", []))
+    sections = walk_sections(struct.get("sections", []))
     spells = [s for s in sections if _DRUID_SPELLS in s.get("text", "")]
     expected = 1 if mf["name"] == "Nymph" else 0
     assert (
@@ -1118,7 +1114,7 @@ def _add_spellcasters(rules, struct, swaps):
 def _full_spell_lists(sections):
     """Age -> spell block, where "As young omen dragon, plus" is that age's list too."""
     full = {}
-    for section in _walk_sections(sections):
+    for section in walk_sections(sections):
         if "spells" not in section:
             continue
         (printed,) = section["spells"]

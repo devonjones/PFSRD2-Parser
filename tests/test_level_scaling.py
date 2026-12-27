@@ -412,12 +412,11 @@ def test_a_later_level_change_shifts_the_bands():
     )
 
 
-def test_select_options_count_as_placements():
-    select = {
-        "operation": "select",
-        "target": "t",
-        "selection": {"options": [_add_items("X", "$.interaction_abilities")]},
-    }
+@pytest.mark.parametrize("bundled", [False, True])
+def test_select_options_count_as_placements(bundled):
+    option = _add_items("X", "$.interaction_abilities")
+    options = [{"effects": [option]} if bundled else option]
+    select = {"operation": "select", "target": "t", "selection": {"options": options}}
     change = _change(_scaled("X", "1d6", POWER), effects=[select])
     level_scaling_effects([change])
     # selections apply after every change, so the replaces ride in the option
