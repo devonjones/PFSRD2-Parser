@@ -975,7 +975,7 @@ def _uncited_hp_column_pass(mf):
     HP column without a step fails, so a lost step is not applied by guess.
     """
     rows = mf.get("adjustments", [])
-    has_column = any(re.search(r"hp|hit_points", key) for row in rows for key in row)
+    has_column = any(re.search(r"hp|hit_point", key) for row in rows for key in row)
     changes = mf.get("changes", [])
     uncited = has_column and not any(applies_table_hp(c["text"]) for c in changes)
     strigoi = mf["name"] == "Vampire, Strigoi"
@@ -985,7 +985,9 @@ def _uncited_hp_column_pass(mf):
     assert all("hp_decrease" in row for row in rows), f"{mf['name']}: no HP Decrease column"
     reasons = [c for c in changes if _FEWER_HP in c["text"]]
     assert len(reasons) == 1, f"{mf['name']}: {len(reasons)} sentences give the reason for fewer HP"
-    reasons[0].setdefault("effects", []).extend(hp_effects_from_adjustments(rows, -1))
+    effects = hp_effects_from_adjustments(rows, -1)
+    assert len(effects) == len(rows), f"{mf['name']}: unreadable HP Decrease cell: {rows}"
+    reasons[0].setdefault("effects", []).extend(effects)
 
 
 _ANIMAL_SENSES = "The werecreature gains all the senses of the animal."

@@ -1963,7 +1963,7 @@ _TABLE_HP_CLAUSE = re.compile(r"\bmore hp\b|(?:increase|reduce|decrease)\w* (?:i
 
 
 def applies_table_hp(text):
-    """Whether a printed step changes HP by the table ("Reduce HP by the amount listed").
+    """Whether a printed step changes HP by the table.
 
     "These abilities are the reason the vampire has fewer HP" explains a step;
     it is not one.
