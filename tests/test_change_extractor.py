@@ -855,6 +855,12 @@ class TestBuildDamageEffects:
             assert (effect["item"]["formula"], effect["item"]["damage_type"]) == ("4d6", "void")
             assert effect["item"].get("persistent") is persistent
 
+    def test_extra_damage_without_a_source_has_no_notes(self):
+        (effect,) = _build_damage_effects(
+            "The ravener's melee strikes deal an additional 2d6 void damage."
+        )
+        assert "notes" not in effect["item"]
+
     def test_breaths_added_for_damage(self):
         # Bestiary 2's ravener reads the first list only, Monster Core 2's both
         assert MAIN_BREATHS[len(BREATHS) :] == (
@@ -872,6 +878,9 @@ class TestBuildDamageEffects:
             "The ravener's melee strikes deal an additional 2d6 void damage and 1d6 cold damage.",
             "The ravener's ranged and melee strikes deal an additional 2d6 void damage.",
             "The ravener's melee strikes deal an additional 1d6 persistent damage.",
+            "It deals 1d6 cold damage. The ravener's melee strikes deal an additional 2d6 void damage.",
+            "The ravener's melee strikes deal an additional 2d6 void damage, and their claws deal 1d6 "
+            "cold damage.",
         ],
     )
     def test_new_extra_damage_wording_fails(self, text):

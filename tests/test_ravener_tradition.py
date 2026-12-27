@@ -22,6 +22,7 @@ def _family(text, granted=("Consume Soul", "Discorporate", "Soul Ward")):
 
 def test_two_abilities_gain_the_dragons_tradition():
     struct = _family(f"A ravener gains the following abilities. {_GAINS_TRADITION}")
+    struct["monster_family"]["changes"].append({"text": "A change with no effects"})
     _tradition_trait_pass(struct)
     change = struct["monster_family"]["changes"][-1]
     assert (change["text"], change["change_category"]) == (_GAINS_TRADITION, "abilities")
@@ -37,10 +38,18 @@ def test_two_abilities_gain_the_dragons_tradition():
     ]
 
 
-def test_a_family_without_the_sentence_is_unchanged():
-    struct = _family("A ravener gains the following abilities.")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A ravener gains the following abilities.",
+        "It gains a claw. Its spells have the dragon's tradition trait.",
+    ],
+)
+def test_a_family_without_the_sentence_is_unchanged(text):
+    struct = _family(text)
+    struct["monster_family"]["changes"].append({"text": "A change with no effects"})
     _tradition_trait_pass(struct)
-    assert len(struct["monster_family"]["changes"]) == 1
+    assert len(struct["monster_family"]["changes"]) == 2
 
 
 @pytest.mark.parametrize(
