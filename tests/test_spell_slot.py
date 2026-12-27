@@ -137,10 +137,20 @@ class TestParseSpellEntries:
         with pytest.raises(AssertionError, match="No spells at a rank"):
             _entries(_ul("1st ,"))
 
-    @pytest.mark.parametrize("second", ["2nd haste", "Cantrip light", "2 haste"])
-    def test_two_ranks_in_one_item_fail(self, second):
-        with pytest.raises(AssertionError, match="A rank in a spell name"):
+    @pytest.mark.parametrize("second", ["2nd haste", "Cantrip light", "2 haste", "; bane"])
+    def test_two_spells_with_no_comma_fail(self, second):
+        with pytest.raises(AssertionError, match="Not one spell name"):
             _entries(_ul(f"1st fear {second}"))
+
+    @pytest.mark.parametrize("stray", ["<b>2nd</b> haste<br>", "2nd haste", "Cantrip light"])
+    def test_a_rank_outside_the_items_fails(self, stray):
+        for html in (stray, _ul("1st fear") + stray, f"A staff.<br>{stray}" + _ul("1st fear")):
+            with pytest.raises(AssertionError, match="A rank outside"):
+                _entries(html)
+
+    def test_a_rank_in_the_prose_around_a_list_is_ignored(self):
+        [entry] = _entries("It holds 1st-rank spells." + _ul("1st fear"))
+        assert _names(entry) == ["fear"]
 
     def test_a_qualifier_with_no_name_fails(self):
         with pytest.raises(AssertionError, match="No spell name"):
@@ -210,6 +220,7 @@ class TestStaffListPass:
         )
         staff_list_pass(struct)
         base, greater = struct["stat_block"]["variants"]
+        assert base["spell_slots"]["holder"] == "staff"
         assert base["spell_slots"]["cumulative"] is True
         assert [e["rank"] for e in base["spell_slots"]["entries"]] == ["cantrip", 1]
         assert [e["rank"] for e in greater["spell_slots"]["entries"]] == [3]
@@ -267,14 +278,14 @@ class TestStaffListPass:
             staff_list_pass(struct)
 
     def test_a_list_with_no_list_markup_fails(self):
-        struct = _staff("Odd", text="1st fear<br>2nd haste")
+        struct = _staff("Odd", text="It holds fear and haste.")
         with pytest.raises(AssertionError, match="has no spell list"):
             staff_list_pass(struct)
 
     @pytest.mark.parametrize("unread", [0, 1, 2])
     def test_a_grade_with_no_list_fails(self, unread):
         variants = [{"name": "Grade", "text": _ul("1st fear")} for _ in range(3)]
-        variants[unread]["text"] = "3rd haste<br>"
+        variants[unread]["text"] = "It holds haste."
         with pytest.raises(AssertionError, match="a grade has no spell list"):
             staff_list_pass(_staff("Odd", variants=variants))
 

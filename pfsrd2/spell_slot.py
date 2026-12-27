@@ -142,7 +142,7 @@ def _parse_spell(raw, links):
         name = _clean(name[: qualifier.start()])
     assert name, f"No spell name in {raw!r}"
     # An unclosed <li> runs the next rank into this one: "fear 2nd haste"
-    assert not re.search(r"\d|cantrip", name, re.I), f"A rank in a spell name: {name!r}"
+    assert not re.search(r"\d|cantrip|;", name, re.I), f"Not one spell name: {name!r}"
     spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
     if note:
         spell["note"] = note
@@ -159,12 +159,21 @@ def _list_items(html):
     ]
 
 
+def _assert_no_rank_outside_items(html):
+    soup = BeautifulSoup(html, "html.parser")
+    for li in soup.find_all("li"):
+        li.extract()
+    stray = [text for text in soup.stripped_strings if _RANK_LIKE.match(text)]
+    assert not stray, f"A rank outside the items of a spell list: {stray}"
+
+
 def parse_spell_entries(html, links):
     """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, note?, aonid?}]}].
 
     Returns [] when html has no list. On a staff every list is a spell list, so
-    any other item in one fails.
+    any other item in one fails, and so does a rank outside the items.
     """
+    _assert_no_rank_outside_items(html)
     entries = []
     for item in _list_items(html):
         label = _RANK.match(item)
