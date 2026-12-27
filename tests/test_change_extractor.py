@@ -843,15 +843,38 @@ class TestBuildDamageEffects:
         sign = "+" if verb == "Increase" else "-"
         assert self._formulas(effects) == (f"{sign}{base}",) * 2 + (f"{sign}{limited}", expected)
 
-    def test_amounts_go_by_frequency(self):
-        """At will: no frequency. Limited use: one."""
+    def test_who_gets_which_amount(self):
+        """Strikes and abilities at will get the first amount, abilities of limited use the other."""
         text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
-        got = [
-            (e["conditional"].rpartition("frequency ")[2], e["item"]["formula"], e["item"]["notes"])
+        ability = "$.offense.offensive_actions[*].ability"
+        assert [
+            (e["conditional"], e["target"], e["item"]["formula"], e["item"]["notes"])
             for e in _build_damage_effects(text, "Elite")
-            if e["target"].endswith(".ability.damage")
+            if e["target"].endswith(".damage")
+        ] == [
+            ("default", "$.offense.offensive_actions[*].attack.damage", "+2", "Elite"),
+            (
+                f"{ability}.damage != null && {ability}.frequency == null",
+                f"{ability}.damage",
+                "+2",
+                "Elite",
+            ),
+            (
+                f"{ability}.damage != null && {ability}.frequency != null",
+                f"{ability}.damage",
+                "+4",
+                "Elite, limited use",
+            ),
         ]
-        assert got == [("== null", "+2", "Elite"), ("!= null", "+4", "Elite, limited use")]
+
+    @pytest.mark.parametrize("stop", [";", "."])
+    def test_amount_stays_in_its_clause(self, stop):
+        """Herexen's 2 is for its attack bonus."""
+        text = (
+            f"If the weapon is simple, increase the damage die by one step{stop} if it's "
+            "two-handed, decrease the herexen's attack bonus with that weapon by 2."
+        )
+        assert _build_damage_effects(text, "Herexen") == []
 
     def test_spell_note_skips_rituals(self):
         text = self.LIMITED.format(verb="Increase", lower="increase", base=2, limited=4)
@@ -892,6 +915,7 @@ class TestBuildDamageEffects:
         "text",
         [
             "Increase its damage by 1. If it is limited, double that increase instead.",
+            "Increase its damage by 1. Instead, double that increase if it is limited.",
             # The limited amount is not the base amount
             "Increase the ghoul's damage by 1. If it is limited, increase the damage by 12 instead.",
             "Increase the ghoul's damage by 1. If limited, increase that ability's damage by 2 instead.",
