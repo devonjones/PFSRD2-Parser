@@ -16,6 +16,7 @@ from pfsrd2.creatures import (
     _sourced_struct,
     _take_action_glyph,
     action_glyph_pass,
+    empty_sidebar_pass,
     get_attacks,
     process_defense,
     process_items,
@@ -53,11 +54,18 @@ def test_sidebar_pass_reads_the_icon():
     }
 
 
-def test_sidebar_pass_fails_on_an_empty_sidebar():
+def test_an_empty_sidebar_fails_the_parse():
     icon = '<img alt="Sidebar - Additional Lore" src="Images\\Icons\\Lore.png"/>'
-    sidebar = {"name": "Lairs", "sections": [], "text": icon + " "}
+    struct = {"name": "Troll", "sections": [{"name": "Lairs", "sections": [], "text": icon + " "}]}
+    sidebar_pass(struct)
     with pytest.raises(AssertionError, match="'Lairs' has no text"):
-        sidebar_pass({"name": "Troll", "sections": [sidebar]})
+        empty_sidebar_pass(struct)
+
+
+def test_a_sidebar_with_only_child_sections_passes():
+    child = {"name": "Den", "sections": [], "text": "Deep caves"}
+    sidebar = {"name": "Lairs", "subtype": "sidebar", "sections": [child], "text": ""}
+    empty_sidebar_pass({"name": "Troll", "sections": [sidebar]})
 
 
 _SIDEBAR_HEAD = (

@@ -319,6 +319,7 @@ def _finish_creature(struct, options):
     stub_body_pass(struct)
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
+    empty_sidebar_pass(struct)
     sidebar_spells_pass(struct)
     sidebar_abilities_pass(struct)
     section_pass(struct)
@@ -1311,10 +1312,21 @@ def sidebar_pass(struct):
             struct.update(sidebar_fields(c))
             struct["text"] = "".join([str(c) for c in children])
             _handle_fixing_name(struct)
-            # Print has no empty sidebar: an empty one lost its text (PFSRD2-Parser-8n3f).
-            assert struct["text"].strip() or struct.get(
+
+
+def empty_sidebar_pass(struct):
+    """Fail on a sidebar with no text and no child sections (PFSRD2-Parser-8n3f).
+
+    Print has no empty sidebar, so an empty one lost its text. It runs after
+    monster_family_db_pass: the page's copy of its family is dropped there, and
+    the family parser checks the copy that ships.
+    """
+    for section in struct.get("sections", []):
+        if section.get("subtype") == "sidebar":
+            assert (section.get("text") or "").strip() or section.get(
                 "sections"
-            ), f"Sidebar {struct['name']!r} has no text"
+            ), f"Sidebar {section['name']!r} has no text"
+        empty_sidebar_pass(section)
 
 
 def _knowledge_skill(name, link):
