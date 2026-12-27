@@ -1338,13 +1338,10 @@ def _lift_stat_line_grants(struct):
 def _grant_change(ability):
     """Build a change from one grant line.
 
-    A list-form protection line becomes add_item effects carrying the same
-    protection objects a creature's stat block has. So does one that grows at
-    given levels, one with a choice of energy (without the choice), one that
-    names the swarm mind ability, and a bonus to all saves. Sanctification
-    becomes a pick of holy, unholy or neither. A line that starts like one of
-    these but reads differently fails. Anything else stays as the change's text
-    alone.
+    A protection line gets add_item effects carrying the same protection objects
+    a creature's stat block has, or stays as text (see _protection_effects).
+    Saving Throws gets its bonus and Sanctification a pick of holy, unholy or
+    neither; new wording in either fails. Any other label is text only.
     """
     label = ability["name"]
     text = ability["text"].strip()
@@ -1371,7 +1368,13 @@ def _grant_change(ability):
 
 
 def _protection_effects(text, subtype, category):
-    """The add_item effects of a protection line, or None for one kept as text."""
+    """The add_item effects of a protection line, or None for one kept as text.
+
+    Read here: a printed list, one that grows at given levels, one with a choice
+    of energy (without the choice) and one that names the swarm mind ability. A
+    line that starts like one of these but reads differently fails. Any other
+    sentence is kept as text.
+    """
     plain = plain_text(text)
     if _BANDED.match(plain):
         return _banded_effects(plain, subtype, category)

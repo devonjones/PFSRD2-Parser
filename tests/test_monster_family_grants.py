@@ -55,6 +55,7 @@ def test_list_immunities_become_add_item_effects_on_hitpoints():
         ("$.defense.hitpoints[*].immunities", "add_item", "poison"),
     ]
     assert all(i["subtype"] == "immunity" and "value" not in i for _, _, i in _effects(change))
+    assert not any("conditional" in e for e in change["effects"])
 
 
 def test_list_resistances_carry_value_and_modifier():
@@ -131,8 +132,9 @@ def test_every_entry_of_failed_prophets_list_grows():
     ]
 
 
-def test_weaknesses_in_a_list_grow_too():
-    text = "fire 5, and cold 10; these weaknesses increase to 15 at 15th level"
+@pytest.mark.parametrize("lead", ["; these", ". These"])
+def test_weaknesses_in_a_list_grow_too(lead):
+    text = f"fire 5, and cold 10{lead} weaknesses increase to 15 at 15th level"
     change = _grant_change(_ability("Weaknesses", text))
     assert [row[:2] for row in _by_level(change)] == [
         ("fire", 5),
