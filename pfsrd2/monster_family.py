@@ -1154,9 +1154,13 @@ def _add_spellcasters(rules, struct, swaps):
         for s in walk_sections(struct["sections"])
         if s.get("name") == f"{kind} Dragon Spellcasters"
     ]
-    description = f"Make it a spellcaster, in place of {' and '.join(given_up)}"
     if coils:
-        description += f". The book says {printed[0]}, which this dragon does not have"
+        description = (
+            f"Make it a spellcaster. This removes {given_up[0]} (the book says {printed[0]}, "
+            f"which this dragon doesn't have) and {given_up[1]}."
+        )
+    else:
+        description = f"Make it a spellcaster, in place of {' and '.join(given_up)}"
     return _select_change(f"{match[0]}\n\n{intro}", options, description)
 
 

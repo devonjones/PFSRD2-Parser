@@ -106,8 +106,8 @@ def test_a_coiling_dragon_gives_up_coiling_frenzy_and_the_pick_says_so(aonid):
     text, selection = _selections(_page(aonid))[0]
     assert "remove the dragon's Draconic Frenzy" in text, "the printed rule stays as it is"
     assert selection["description"] == (
-        "Make it a spellcaster, in place of Coiling Frenzy and Draconic Momentum. "
-        "The book says Draconic Frenzy, which this dragon does not have"
+        "Make it a spellcaster. This removes Coiling Frenzy (the book says Draconic Frenzy, "
+        "which this dragon doesn't have) and Draconic Momentum."
     )
     for option in selection["options"]:
         assert [name for op, _, name in _done(option) if op == "remove_item"] == [
@@ -150,6 +150,18 @@ def test_rituals_come_with_the_spells_under_a_name_no_dragon_has():
         assert rituals["offensive_action_type"] == "spells"
         assert rituals["spells"]["saving_throw"]["dc"] == dc
         assert [s["name"] for s in rituals["spells"]["spell_list"][0]["spells"]] == ["consecrate"]
+
+
+def test_an_age_that_adds_to_a_rank_it_already_has_ends_with_one_list_for_it():
+    """As Barrage and Forest archdragons at 9th, Stormcrown adults at 4th."""
+    ages = [_age(i) for i in range(4)]
+    more = {"level": 1, "spells": [{"name": "bless", "links": []}]}
+    ages[1]["spells"][0]["spell_list"].insert(1, more)
+    options = _selections(_page(634, ages))[0][1]["options"]
+    lists = [o["effects"][2]["item"]["spells"]["spell_list"] for o in options]
+    first = [[r for r in ranks if r["level"] == 1 and not r.get("cantrips")] for ranks in lists]
+    names = [[[s["name"] for s in r["spells"]] for r in ranks] for ranks in first]
+    assert names == [[["spell 0"]]] + [[["spell 0", "bless"]]] * 3
 
 
 def _names(block):
