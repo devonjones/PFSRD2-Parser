@@ -63,6 +63,10 @@ _CULPRIT = {"converter_bug": "aon", "aon_error": "corpus"}
 
 # Rule 4's closed list of expansions: print abbreviates, AoN writes it out.
 _EXPANSIONS = (re.compile(r"As [^.,;]+\."),)
+# Print pointing elsewhere instead of writing the ability out.
+_ABBREVIATION = re.compile(r"(As|See) ")
+# "As bogey.": not "As long as ..." or "As bogey but ...".
+_AS_CREATURE = re.compile(r"As (?!.* (?:as|but) )[^.,;]+\.")
 
 # pdf_vs_aon_errata forms (printings.tsv): does AoN carry errata our PDF lacks?
 _DATE = r"\d{4}-\d\d-\d\d"
@@ -295,16 +299,18 @@ class _Pair:
 
     def _parts_follow_text(self, path, start):
         """A part AoN alone writes out (an effect, a requirement: corpus null,
-        so rule 3 took AoN) takes the class of its holder's text row: print's
-        shorthand ("As bogey. ...") is that text, and the class is decided
-        there. A part with a value on both sides keeps its own row, a stale
-        ruling on the text classes no part, and nor does a class whose
-        culprit is AoN (the part keeps AoN's value)."""
+        so rule 3 took AoN) takes the class of its holder's text row when that
+        text is print's shorthand or citation ("As bogey. ...", "See ...") and
+        took AoN: print wrote no parts, and the class is decided on the text.
+        A text that writes the ability out classes no part, since a part print
+        lacks there may be a converter drop."""
         prefix = f"{path}." if path else ""
         text = next((r for r in self.rows[start:] if r["path"] == f"{prefix}text"), None)
-        if text is None or text["class"] == "unknown" or self._stale(text):
+        if text is None or text["class"] == "unknown" or text["chosen"] != "aon":
             return
-        if _CULPRIT.get(text["class"], "aon") != "aon":  # the parts keep AoN's value
+        if not isinstance(text["corpus"], str) or not _ABBREVIATION.match(text["corpus"]):
+            return
+        if self._stale(text):
             return
         for row in self.rows[start:]:
             part = row["path"][len(prefix) :]
@@ -315,9 +321,7 @@ class _Pair:
 
     def _stale(self, row):
         rul = self.rulings.get((self.game_id, row["path"]))
-        if rul is None or row["ruling"] != rul["id"]:
-            return False
-        return not self._matches(rul, row)
+        return rul is not None and not self._matches(rul, row)
 
     @staticmethod
     def _matches(rul, row):
@@ -462,7 +466,7 @@ def as_creature_text(row):
     a, c = row["aon"], row["corpus"]
     if row["path"] == "text" or row["path"].endswith(".text"):
         if isinstance(a, str) and a.strip() and isinstance(c, str):
-            if _EXPANSIONS[0].fullmatch(c):
+            if _AS_CREATURE.fullmatch(c):
                 return "real_difference"
     return None
 
@@ -470,7 +474,7 @@ def as_creature_text(row):
 def aon_only_links(row):
     """AoN links a holder the corpus links nothing in (print has no links).
     Only asked when the holder's text fields agree: a links row with a text
-    row takes that row's class instead (Pair.links)."""
+    row takes that row's class instead."""
     if row["path"] == "links" or row["path"].endswith(".links"):
         if is_empty(row["corpus"]) and not is_empty(row["aon"]):
             return "real_difference"

@@ -102,17 +102,17 @@ _LONG_TEXT = "A long AoN text. " * 25
 
 
 def test_rule_1_a_hashed_ruling_decides_a_long_value():
-    stored = books.ruled_value(_LONG_TEXT)
+    stored = {"sha256": books._digest(_LONG_TEXT)}
     assert books.is_hashed(stored)
     record, rows, problems, _ = _run(
         *_pair(text=(_LONG_TEXT, "print")), rulings=_ruling("text", stored, "print", "aon")
     )
     assert problems == [] and record["text"] == _LONG_TEXT
-    assert rows["text"]["rule"] == 1 and rows["text"]["aon"] == _LONG_TEXT  # never the hash
+    assert rows["text"]["rule"] == 1 and rows["text"]["aon"] == _LONG_TEXT
 
 
 def test_rule_1_a_hashed_ruling_goes_stale_on_a_one_character_change():
-    stored = books.ruled_value(_LONG_TEXT)
+    stored = {"sha256": books._digest(_LONG_TEXT)}
     _, rows, problems, _ = _run(
         *_pair(text=(_LONG_TEXT[:-2] + ".", "print")),
         rulings=_ruling("text", stored, "print", "aon"),
@@ -121,7 +121,7 @@ def test_rule_1_a_hashed_ruling_goes_stale_on_a_one_character_change():
 
 
 def test_rule_1_a_hash_for_a_value_that_fits_the_cap_is_a_problem():
-    stored = {"sha256": books.ruled_value(_LONG_TEXT)["sha256"]}
+    stored = {"sha256": books._digest(_LONG_TEXT)}
     _, _, problems, _ = _run(
         *_pair(text=("AoN", "print")), rulings=_ruling("text", stored, "print", "aon")
     )
@@ -131,15 +131,24 @@ def test_rule_1_a_hash_for_a_value_that_fits_the_cap_is_a_problem():
     ]
 
 
+def test_rule_1_a_hashed_corpus_value_that_fits_the_cap_is_a_problem():
+    stored = {"sha256": books._digest("print")}
+    _, _, problems, _ = _run(
+        *_pair(text=("AoN", "print")), rulings=_ruling("text", "AoN", stored, "aon")
+    )
+    assert [p for _, p in problems] == ["corpus value is hashed but fits the cap"]
+
+
 def test_a_stale_hashed_text_ruling_leaves_its_parts_unknown():
     aon = {"name": "Gaze", "effect": "AoN effect."}
-    corpus = {"name": "Gaze", "text": _LONG_TEXT}
-    stored = books.ruled_value(_LONG_TEXT + "!")
+    text = "As bogey. " + _LONG_TEXT
+    corpus = {"name": "Gaze", "text": text}
+    stored = {"sha256": books._digest(text + "!")}
     _, rows, _, _ = _run(
         *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
     )
     assert rows["ability.effect"]["class"] == "unknown"
-    stored = books.ruled_value(_LONG_TEXT)
+    stored = {"sha256": books._digest(text)}
     _, rows, _, _ = _run(
         *_pair(ability=(aon, corpus)), rulings=_ruling("ability.text", None, stored, "aon")
     )
@@ -1027,6 +1036,42 @@ def test_an_unruled_text_classes_no_part():
     _, rows, _, _ = _devour({}, {}, None)
     assert rows["ability.text"]["class"] == "unknown"
     assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_ruled_converter_bug_classes_its_parts():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(cls="converter_bug"))
+    assert rows["ability.effect"]["class"] == "converter_bug"
+
+
+def test_a_citation_text_classes_its_parts():
+    cite = "See *Monster Core* 246."
+    _, rows, _, _ = _devour({}, {"text": cite}, _text_ruling(corpus=cite))
+    assert rows["ability.effect"]["class"] == "real_difference"
+
+
+def test_a_text_ruled_to_keep_print_classes_no_part():
+    _, rows, _, _ = _devour({}, {}, _text_ruling(chosen="corpus"))
+    assert rows["ability.text"]["chosen"] == "corpus"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_text_that_writes_the_ability_out_classes_no_part():
+    written = "The bugaboo devours the soul of a creature it killed."
+    ruling = _ruling("ability.text", "AoN's wording.", written, "aon")
+    _, rows, problems, _ = _devour({"text": "AoN's wording."}, {"text": written}, ruling)
+    assert problems == [] and rows["ability.text"]["class"] == "real_difference"
+    assert rows["ability.effect"]["class"] == "unknown"
+
+
+def test_a_print_only_part_and_an_aon_only_element_stay_unknown():
+    _, rows, _, _ = _devour(
+        {"saves": [{"name": "x", "text": "y"}]},
+        {"trigger": "Print's trigger.", "saves": [{"name": "z", "text": "w"}]},
+        _text_ruling(),
+    )
+    assert rows["ability.effect"]["class"] == "real_difference"
+    assert rows["ability.trigger"]["class"] == "unknown"
+    assert rows["ability.saves[x]"]["class"] == "unknown"
 
 
 def test_a_part_in_a_nested_holder_takes_only_its_own_holder_s_text():
@@ -3018,6 +3063,8 @@ def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text():
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey, but DC 29."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey. It bites."},
         {"path": "ability.text", "aon": "The bogey springs.", "corpus": "It acts as bogey."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As long as it hides."},
+        {"path": "ability.text", "aon": "The bogey springs.", "corpus": "As bogey but DC 29."},
         {"path": "ability.text", "aon": None, "corpus": "As bogey."},
         {"path": "ability.text", "aon": "  ", "corpus": "As bogey."},
         {"path": "ability.effect", "aon": "The bogey springs.", "corpus": "As bogey."},
@@ -3026,6 +3073,11 @@ def test_as_creature_text_classes_a_whole_as_x_text_against_aon_s_text():
 )
 def test_as_creature_text_leaves_other_rows_alone(row):
     assert as_creature_text(row) is None
+
+
+def test_the_feybound_patterns_are_registered():
+    new = (as_creature_text, aon_only_links, recall_knowledge, family_unconverted)
+    assert all(pat in PATTERNS for pat in (*new, sections_unconverted))
 
 
 def test_an_as_x_text_takes_aon_and_its_aon_only_parts_follow():
@@ -3107,7 +3159,6 @@ _SEC = [{"name": "Kaztili", "text": "Lore.", "type": "section"}]
 @pytest.mark.parametrize("corpus", [None, []])
 def test_aon_only_knowledge_family_and_sections_are_classed(pattern, path, aon, cls, corpus):
     assert pattern({"path": path, "aon": aon, "corpus": corpus}) == cls
-    # not where the corpus has a value, AoN has none, or the field is elsewhere
     assert pattern({"path": path, "aon": aon, "corpus": aon}) is None
     assert pattern({"path": path, "aon": None, "corpus": corpus}) is None
     assert pattern({"path": "x." + path, "aon": aon, "corpus": corpus}) is None

@@ -460,24 +460,30 @@ def test_an_over_long_ruling_value_on_either_side_fails(side):
 _LONG = "x" * books.RULING_CAP
 
 
+_HASH = {"sha256": books._digest(_LONG)}
+
+
 def test_a_long_value_is_ruled_by_its_hash_and_passes_the_size_check():
-    stored = books.ruled_value(_LONG)
-    assert stored.keys() == {"sha256"} and len(stored["sha256"]) == 64
-    assert books.ruling_size(_ruling_of("aon", stored)) == {}
-    assert books.ruled_value("short") == "short"
+    assert books.ruling_size(_ruling_of("aon", _HASH)) == {}
+
+
+def test_a_hash_is_the_sha256_of_compact_sorted_unescaped_json():
+    assert books._digest({"b": 1, "a": "é"}) == (
+        "aa58fba8483623bed37c1b02edfccbdd9a53123837c20bfa4cb4049993a2872e"
+    )
 
 
 def test_a_hash_matches_its_value_exactly():
-    stored = books.ruled_value(_LONG)
+    stored = _HASH
     assert books.ruling_value_matches(stored, _LONG)
-    assert not books.ruling_value_matches(stored, _LONG[:-1] + "y")  # one character
+    assert not books.ruling_value_matches(stored, _LONG[:-1] + "y")
     assert books.ruling_value_matches("short", "short")
     assert not books.ruling_value_matches("short", {"sha256": "short"})
 
 
 def test_a_hash_is_of_canonical_json_so_key_order_does_not_matter():
     value = {"name": "Wild Gaze", "text": _LONG}
-    assert books.ruled_value(value) == books.ruled_value(dict(reversed(list(value.items()))))
+    assert books._digest(value) == books._digest(dict(reversed(list(value.items()))))
 
 
 @pytest.mark.parametrize(
@@ -485,7 +491,7 @@ def test_a_hash_is_of_canonical_json_so_key_order_does_not_matter():
     [
         {"sha256": "ab"},
         {"sha256": "A" * 64},
-        {"sha256": "a" * 64, "note": "x"},
+        {**_HASH, "note": "x"},
         {"sha256": None},
     ],
 )
@@ -495,9 +501,10 @@ def test_a_malformed_hash_fails_its_book(stored):
 
 
 def test_a_hash_for_a_value_under_the_cap_is_needless():
-    stored = {"sha256": books.ruled_value(_LONG)["sha256"]}
-    assert books.needless_hash(stored, "short")
-    assert not books.needless_hash(stored, _LONG)
+    assert books.needless_hash(_HASH, "short")
+    assert books.needless_hash(_HASH, _LONG[:-2])  # exactly at the cap, quotes included
+    assert not books.needless_hash(_HASH, _LONG[:-1])
+    assert not books.needless_hash(_HASH, _LONG)
     assert not books.needless_hash("short", "short")
 
 

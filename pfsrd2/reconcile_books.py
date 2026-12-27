@@ -24,7 +24,7 @@ CHECKED_IN = "reconcile"
 REPORT, RECORD_SET = "report.json", "records.json"
 UNMATCHED = "unmatched"
 
-# The ruling value cap (section 4): longer print text goes to the PM first.
+# The ruling value cap (section 4): a longer value is stored as its sha256.
 RULING_CAP = 333
 
 # Comparison only, a closed list: curly versus straight quotes; en-dash,
@@ -271,12 +271,6 @@ def is_hashed(stored):
 
 def _well_formed(stored):
     return stored.keys() == {"sha256"} and bool(re.fullmatch("[0-9a-f]{64}", str(stored["sha256"])))
-
-
-def ruled_value(value):
-    """What a ruling stores for a row's value: the value, or its hash when it
-    is over the cap."""
-    return {"sha256": _digest(value)} if value_size(value) > RULING_CAP else value
 
 
 def ruling_value_matches(stored, value):
