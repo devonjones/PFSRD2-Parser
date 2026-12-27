@@ -26,7 +26,7 @@ fi
 # Versions not yet released (the 521 indexer labels a whole type directory
 # with the highest version among the file names): drop one from this list to
 # publish it.
-UNPUBLISHED=" creature:1.5 hazard:1.1 "
+UNPUBLISHED=" "
 
 VERSIONS=$(jq -ce '.properties.schema_version.enum[]' "$SCHEMA_FILE" 2>/dev/null)
 
