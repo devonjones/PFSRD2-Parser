@@ -587,6 +587,22 @@ _ITEM_FORMS = [
 ]
 
 
+# Adventures bold a map area in running text ("120 feet from area **F2**", "(see
+# areas **D12** and **D34**)"). The creature parser would make an ability of it.
+_MAP_AREA = r"\*\*[A-Z]\d+[a-z]?\*\*"
+_MAP_AREA_LEAD = r"\b(?:areas?|at|to)"
+# any bold that opens on a map area ("**A1–A3**", "**area A1**", "**A1.**"): only
+# the plain form is unbolded, so the others fail the block
+_ANY_MAP_AREA = r"\*\*(?:[Aa]reas? )?[A-Z]\d[^*]*\*\*"
+_AREA_FORMS = [
+    (
+        "map-area",
+        rf"{_MAP_AREA_LEAD} {_MAP_AREA}(?:(?:,? and |,? or |, |[–-]){_MAP_AREA})*",
+        lambda m: m[0].replace("**", ""),
+    ),
+]
+
+
 def _printed_to_aon(line, counts):
     forms = _PAGE_CITES + _PRINTED_FORMS + _PRINTED_SHAPES
     if re.match(rf"\*\*{_SPELLS_LABEL}\*\*", line):
@@ -596,7 +612,9 @@ def _printed_to_aon(line, counts):
         # the parser would make an ability of any other label here
         assert "**" not in line.removeprefix("**Items**"), f"bold inside Items: {line[:200]!r}"
         return line
-    return _rewrite(line, forms, counts)
+    line = _rewrite(line, forms + _AREA_FORMS, counts)
+    assert not re.search(_ANY_MAP_AREA, line), f"a bold map area that no area names: {line[:200]!r}"
+    return line
 
 
 # Where a book prints a section's rule instead, by the section it stands for: above
@@ -777,7 +795,14 @@ def join_wrapped(lines):
             and re.match(r"- .*;$", out[-1])
             and not re.match(r"---$|- |\||\[(?!one-|two-|three-|free-|reaction)", line)
         )
-        if open_bullet:
+        # a line wraps before a map area ("in area" / "**A1** ends.", PZOPFQ0009)
+        map_area = re.match(_MAP_AREA, line)
+        assert not map_area or (
+            out and re.search(rf"{_MAP_AREA_LEAD}$|\*\*(?:,|,? (?:and|or))$", out[-1])
+        ), f"a line opens on a map area that no area names: {line[:60]!r}"
+        if map_area:
+            out[-1] += " " + line
+        elif open_bullet:
             assert not _OPENS_ABILITY.match(line), f"an ability after an open bullet: {line[:60]!r}"
             out[-1] += " " + line
         elif strike_tail:
