@@ -95,6 +95,7 @@ def test_a_ward_sentence_with_effects_already_fails():
 
 def test_another_family_is_left_alone():
     struct = _struct(name="Ghoul", ward="eat", spells="")
+    del struct["sections"]  # some family pages have none
     before = repr(struct)
     _nymph_queen_pass(struct)
     assert repr(struct) == before

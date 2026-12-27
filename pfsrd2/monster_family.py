@@ -929,7 +929,8 @@ def _nymph_queen_pass(struct):
     mf = struct["monster_family"]
     changes = mf.get("changes", [])
     wards = [c for c in changes if _LOSES_WARD in c["text"]]
-    spells = [s for s in _walk_sections(struct["sections"]) if _DRUID_SPELLS in s.get("text", "")]
+    sections = _walk_sections(struct.get("sections", []))
+    spells = [s for s in sections if _DRUID_SPELLS in s.get("text", "")]
     expected = 1 if mf["name"] == "Nymph" else 0
     assert (
         len(wards) == len(spells) == expected
