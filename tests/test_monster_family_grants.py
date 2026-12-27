@@ -20,7 +20,6 @@ from pfsrd2.monster_family import (
     _consolidate_creation_changes,
     _drop_pick_colons,
     _extract_changes_from_section,
-    _extract_creation_changes,
     _grant_change,
     _grant_skip_reason,
     _inline_grants_pass,
@@ -484,23 +483,17 @@ _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
         ("<b>Read the Cards</b> Roll 1d6. <b>Effect</b> It gains the suit's effects.", False),
         ("<b>Read the Cards</b> Roll 1d6.<br/>Change its statistics as follows.", True),
         ("Then <a>use</a> <b> Read the Cards </b> as printed.", False),
-        # until PFSRD2-Parser-0vms
-        ("<b>Vampire Weaknesses</b> All vampires have these.", True),
+        ("<b>Vampire Weaknesses</b> All vampires have these.", False),
+        ("<b>Change Shape</b> Any of these forms.<br/>", True),
+        (f"<b>Change Shape</b> Forms. {_LIST} Or these.", False),
     ],
 )
 def test_a_list_inside_an_ability_is_not_a_family_change(before, is_the_familys):
-    section = {"name": "Harrowkin Abilities", "text": f"Intro.<br/>{before} {_LIST}<br/>After."}
+    name = "Creating a Vampire" if is_the_familys else "Vampire Abilities"
+    section = {"name": name, "text": f"Intro.<br/>{before} {_LIST}<br/>After."}
     _extract_changes_from_section(section)
     assert ("changes" in section) == is_the_familys
     assert (_LIST in section["text"]) != is_the_familys
-
-
-def test_a_list_after_an_abilitys_own_list_is_still_the_familys():
-    text = f"<b>Read the Cards</b> Roll. {_LIST}<br/>As follows. <ul><li>Reduce HP.</li></ul>"
-    section = {"name": "Harrowkin Abilities", "text": text}
-    _extract_changes_from_section(section)
-    assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
-    assert _LIST in section["text"]
 
 
 def test_a_listed_grant_does_not_make_the_family_a_template(capsys):
@@ -530,19 +523,24 @@ def test_a_missing_listed_section_fails_loudly():
         _check_listed_sections(struct)
 
 
-@pytest.mark.parametrize("label, fails", [("Read the Cards", False), ("Read the Deck", True)])
-def test_a_harrowkin_list_with_a_new_label_fails_loudly(label, fails):
-    section = {"name": "Harrowkin Abilities", "text": f"<b>{label}</b> Roll 1d6. {_LIST}"}
-    top = {"name": "Top", "text": "", "sections": [section]}
-    struct = {"name": '<a href="x">Harrowkin</a>', "sections": [top]}
-    with pytest.raises(AssertionError, match="list became changes") if fails else nullcontext():
-        _extract_creation_changes(struct)
+@pytest.mark.parametrize(
+    "name, before, owner",
+    [
+        ("Creating a Vampire", "<b>Note</b> Change its statistics as follows.", "'Note'"),
+        ("Creating a Vampire", f"As follows. {_LIST}<br/><b>Note</b> Or these.", "'Note'"),
+        ("Vampire Abilities", "<b>Change Shape</b> Any of these forms.<br/>", "None"),
+        ("Vampire Abilities", f"<b>Change Shape</b> Forms. {_LIST}<br/>Or these.", "None"),
+    ],
+)
+def test_a_list_on_the_wrong_side_of_a_break_fails_loudly(name, before, owner):
+    with pytest.raises(AssertionError, match=f"'{name}': a list belongs to {owner}"):
+        _extract_changes_from_section({"name": name, "text": f"{before} {_LIST}"})
 
 
 def test_a_familys_second_list_stays_display_text():
     second = "<ul><li>Increase its AC by 2.</li></ul>"
     text = f"As follows. <ul><li>Reduce HP.</li></ul><br/>Or: {second}"
-    section = {"name": "Harrowkin Abilities", "text": text}
+    section = {"name": "Creating a Harrowkin", "text": text}
     _extract_changes_from_section(section)
     assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
     assert second in section["text"]
@@ -550,7 +548,7 @@ def test_a_familys_second_list_stays_display_text():
 
 def test_a_list_gives_one_change_per_filled_top_level_item():
     text = "As follows. <ul><li> </li><li>Reduce HP.<ul><li>By 2.</li></ul></li></ul>"
-    section = {"name": "Harrowkin Abilities", "text": text}
+    section = {"name": "Creating a Harrowkin", "text": text}
     _extract_changes_from_section(section)
     (change,) = section["changes"]
     assert "Reduce HP." in change["text"]
