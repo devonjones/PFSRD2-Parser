@@ -624,3 +624,66 @@ ORC_LICENSE = {
     "license": "Open RPG Creative license",
     "text": "This product is licensed under the ORC License to be held in the Library of Congress and available online at various locations including paizo.com/orclicense, azoralaw.com/orclicense, and others. All warranties are disclaimed as set forth therein.",
 }
+
+# A dragon's breath is what print calls its breath, or else the ability its Draconic
+# Momentum recharges. These are the names on published dragons of a ravener's level (13
+# or more). In ability_dcs.py each gets a fill, and the first that finds its ability
+# sets the DC, so "Breath Weapon" wins over a dragon's second breath. Left out: a second
+# breath of a dragon with a Breath Weapon, the Manifestation of Dahak's two with
+# different DCs, the ravener's own, and Scattershot and Drake Breath, which have no
+# save.
+BREATHS = (
+    "Breath Weapon",
+    "Avalanche Breath",
+    "Azure Swarm Breath",
+    "Black Water Breath",
+    "Blasting Breath",
+    "Blizzard Breath",
+    "Breath of Fresh Air",
+    "Breath of Loss",
+    "Castigating Breath",
+    "Cogitation Breath",
+    "Corrosive Breath",
+    "Crushing Breath",
+    "Decaying Breath",
+    "Destiny Breath",
+    "Dislocating Breath",
+    "Disruptive Breath",
+    "Divine Utterance",
+    "Dooming Breath",
+    "Dragon Breath",
+    "Entombing Breath",
+    "Exploding Red Breath",
+    "Feast of Blood",
+    "Galvanic Barrage",
+    "Hallucinatory Breath",
+    "Hellfire Breath",
+    "Hilarious Exhalation",
+    "Hydraulic Breath",
+    "Icemire Breath",
+    "Magma Breath",
+    "Mind-Numbing Breath",
+    "Nidorous Breath",
+    "Ornamental Breath",
+    "Overwhelming Proclamation",
+    "Poison Breath",
+    "Powerful Utterance",
+    "Pyre Breath",
+    "Pyroclastic Breath",
+    "Resounding Roar",
+    "Runic Breath",
+    "Shrieking Breath",
+    "Smoke Breath",
+    "Soul Siphoning Breath",
+    "Sovereign's Rebuke",
+    "Spirit Breath",
+    "Steel Lightning Breath",
+    "Tenebrous Breath",
+    "Thundercloud Breath",
+    "Timeshift Breath",
+)
+# The dragons' own breaths left out above that deal damage. These are a dragon's only breath, or
+# (the Manifestation of Dahak's) the one its text calls its Breath Weapon
+MAIN_BREATHS = BREATHS + ("Drake Breath", "Focused Breath Weapon", "Scattershot")
+# and these a second breath, or a second form of the first
+SECOND_BREATHS = ("Dragonstorm Breath", "Explosive Breath", "Storm Breath")

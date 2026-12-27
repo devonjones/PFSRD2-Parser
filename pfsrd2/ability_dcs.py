@@ -12,6 +12,7 @@ import copy
 import re
 
 from pfsrd2.ability_enrichment import _walk_abilities
+from pfsrd2.constants import BREATHS
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import add_items_with_sinks
 from universal.creatures import SAVE_TYPES
@@ -50,62 +51,6 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 # A counteract level (nymph queen) is not the creature's
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
-)
-# A dragon's breath is what print calls its breath, or else the ability its Draconic
-# Momentum recharges. These are the names on published dragons of a ravener's level
-# (13 or more). Each gets a fill, and the first that finds its ability sets the DC, so
-# "Breath Weapon" wins over a dragon's second breath. Left out: a second breath of a
-# dragon with a Breath Weapon, the Manifestation of Dahak's two with different DCs,
-# the ravener's own, and Scattershot and Drake Breath, which have no save.
-BREATHS = (
-    "Breath Weapon",
-    "Avalanche Breath",
-    "Azure Swarm Breath",
-    "Black Water Breath",
-    "Blasting Breath",
-    "Blizzard Breath",
-    "Breath of Fresh Air",
-    "Breath of Loss",
-    "Castigating Breath",
-    "Cogitation Breath",
-    "Corrosive Breath",
-    "Crushing Breath",
-    "Decaying Breath",
-    "Destiny Breath",
-    "Dislocating Breath",
-    "Disruptive Breath",
-    "Divine Utterance",
-    "Dooming Breath",
-    "Dragon Breath",
-    "Entombing Breath",
-    "Exploding Red Breath",
-    "Feast of Blood",
-    "Galvanic Barrage",
-    "Hallucinatory Breath",
-    "Hellfire Breath",
-    "Hilarious Exhalation",
-    "Hydraulic Breath",
-    "Icemire Breath",
-    "Magma Breath",
-    "Mind-Numbing Breath",
-    "Nidorous Breath",
-    "Ornamental Breath",
-    "Overwhelming Proclamation",
-    "Poison Breath",
-    "Powerful Utterance",
-    "Pyre Breath",
-    "Pyroclastic Breath",
-    "Resounding Roar",
-    "Runic Breath",
-    "Shrieking Breath",
-    "Smoke Breath",
-    "Soul Siphoning Breath",
-    "Sovereign's Rebuke",
-    "Spirit Breath",
-    "Steel Lightning Breath",
-    "Tenebrous Breath",
-    "Thundercloud Breath",
-    "Timeshift Breath",
 )
 # A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
 # is a check, not a save

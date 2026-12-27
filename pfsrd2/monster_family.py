@@ -26,6 +26,7 @@ from pfsrd2.enrichment.change_extractor import (
     choice_bounds,
     hp_effects_from_adjustments,
     name_filter,
+    tradition_trait_effects,
     trait_add_effects,
 )
 from pfsrd2.enrichment.level_scaling import (
@@ -139,6 +140,7 @@ def _parse_monster_family(filename, options):
     _nymph_queen_pass(struct)
     _uncited_hp_column_pass(struct["monster_family"])
     _animal_senses_pass(struct["monster_family"])
+    _tradition_trait_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     ability_dcs_pass(struct, "monster_family")
     remove_empty_fields(struct)
@@ -984,6 +986,45 @@ def _uncited_hp_column_pass(mf):
     effects = hp_effects_from_adjustments(rows, -1)
     assert len(effects) == len(rows), f"{mf['name']}: unreadable HP Decrease cell: {rows}"
     reasons[0].setdefault("effects", []).extend(effects)
+
+
+_GAINS_TRADITION = (
+    "Several of these abilities gain the tradition trait matching the original dragon's"
+    " tradition trait."
+)
+_MAY_GAIN_TRADITION = re.compile(r"\bgains?\b[^.]*\btradition traits?\b", re.IGNORECASE)
+# Print does not name them. On Monster Core 2's sample ravener, a primal dragon, these
+# have Primal; Cowering Fear, Soul Ward and Vicious Criticals do not. Void Breath
+# changes the dragon's own breath, which has its traits already.
+_TRADITION_ABILITIES = ("Consume Soul", "Discorporate")
+
+
+def _tradition_trait_pass(struct):
+    mf = struct["monster_family"]
+    texts = [plain_text(s.get("text", "")) for s in walk_sections(struct.get("sections", []))]
+    unread = [t for t in texts if _MAY_GAIN_TRADITION.search(t.replace(_GAINS_TRADITION, ""))]
+    assert not unread, f"{mf['name']}: new tradition trait wording {unread}"
+    if not any(_GAINS_TRADITION in t for t in texts):
+        return
+    granted = {
+        e["item"]["name"]: e["target"]
+        for c in mf["changes"]
+        for e in c.get("effects", [])
+        if e["operation"] == "add_items" and "item" in e
+    }
+    mf["changes"].append(
+        {
+            "type": "stat_block_section",
+            "subtype": "change",
+            "text": _GAINS_TRADITION,
+            "change_category": "abilities",
+            "effects": [
+                effect
+                for name in _TRADITION_ABILITIES
+                for effect in tradition_trait_effects(granted[name] + name_filter(name))
+            ],
+        }
+    )
 
 
 _ANIMAL_SENSES = "The werecreature gains all the senses of the animal."
