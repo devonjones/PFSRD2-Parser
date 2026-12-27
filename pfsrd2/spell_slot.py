@@ -25,6 +25,8 @@ identical for every staff, so they are documented here rather than copied onto
 
 import re
 
+from bs4 import BeautifulSoup
+
 STAVES_CATEGORY = "Staves"
 WANDS_CATEGORY = "Wands"
 SCROLLS_SUBCATEGORY = "Scrolls"
@@ -37,15 +39,15 @@ SCROLL_MAX_RANK = 10
 WAND_MAX_RANK = 9
 WAND_EXCLUDED_SPELL_TYPES = ("cantrip", "focus", "ritual")
 
-# A bullet line naming a rank and the spells at it:
-#   "* **Cantrip** *light*"      "* 1st fear, phantom pain"
-_BULLET = re.compile(
-    r"^\*\s*(?:\*\*)?(Cantrip|\d+)(?:s|st|nd|rd|th)?(?:\*\*)?\s+(.+?)\s*$",
-    re.I | re.M,
-)
+# Artifacts that hold spells as a staff does: Horn of Rust, Fiendbreaker
+_CAST_LIKE_STAVES = {2698, 3751}
 
-# "1s": the "s" of "Cantrips" on a number
-_BAD_RANK = re.compile(r"^\*\s*(?:\*\*)?\d+s\b", re.I | re.M)
+# Horn of Rust's text gives it more spells once Xar-Azmak is resurrected. They
+# are not in the horn as it stands, so that list stays in the text.
+_CONDITIONAL_LISTS = {2698: "Xar-Azmak Resurrected"}
+
+# The start of a list item in a staff's list: "Cantrip light", "1st fear"
+_RANK = re.compile(r"(?:(cantrip)s?|(\d+)(?:st|nd|rd|th))\s+", re.I)
 
 # The rank a scroll/wand variant is priced for, from its name:
 #   "Magic Wand (3rd-rank Spell)"   "3rd-rank Scroll"   "(2nd-Level Spell)"
@@ -102,43 +104,87 @@ def _spell_index(links):
     return index
 
 
-def parse_spell_entries(text, links=None):
-    """Parse a staff's rank bullets into [{rank, spells: [{name, aonid?}]}].
+def _fold(name):
+    """AoN writes one spell with either apostrophe: "warrior\u2019s regret"."""
+    return name.lower().replace("\u2019", "'")
 
-    Every published staff list is a markdown bullet per rank, sometimes after
-    a prose preamble. Returns [] when the text carries no such bullets.
+
+def _values(obj):
+    """Every dict and string at or below obj."""
+    if isinstance(obj, dict):
+        yield obj
+    children = obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()
+    for child in children:
+        yield from _values(child)
+    if isinstance(obj, str):
+        yield obj
+
+
+def _page_links(stat_block):
+    """Map folded link text -> {(game-obj, aonid)}, over the whole item.
+
+    A link to another site has neither, and gives (None, None).
+
+    AoN links a spell where a page first names it, so a later grade's spell
+    has its link in an earlier grade.
     """
-    index = _spell_index(links)
+    index = {}
+    for obj in _values(stat_block):
+        if isinstance(obj, dict) and obj.get("type") == "link":
+            index.setdefault(_fold(obj["name"]), set()).add((obj.get("game-obj"), obj.get("aonid")))
+    return index
+
+
+def _spell_aonid(name, links):
+    """The spell a listed name links to, or None if the page never links it."""
+    targets = links.get(_fold(name), set())
+    spells = {aonid for game_obj, aonid in targets if game_obj == "Spells"}
+    assert len(spells) <= 1, f"{name!r} links to more than one spell: {sorted(spells)}"
+    assert spells or not targets, f"{name!r} in a spell list links to {targets}"
+    return spells.pop() if spells else None
+
+
+def _parse_spell(raw, links):
+    name, note = _clean(raw), None
+    qualifier = _QUALIFIER.search(name)
+    if qualifier:
+        note = _clean(qualifier.group(1))
+        name = _clean(name[: qualifier.start()])
+    assert name, f"No spell name in {raw!r}"
+    spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
+    if note:
+        spell["note"] = note
+    aonid = _spell_aonid(name, links)
+    if aonid is not None:
+        spell["aonid"] = aonid
+    return spell
+
+
+def parse_spell_entries(html, links):
+    """Parse a staff's list, one <li> per rank, into [{rank, spells: [{name, aonid?}]}].
+
+    Returns [] when html has no such list.
+    """
+    items = [
+        re.sub(r"\s+", " ", li.get_text()).strip()
+        for li in BeautifulSoup(html, "html.parser").find_all("li")
+    ]
+    if not any(_RANK.match(item) for item in items):
+        return []
     entries = []
-    assert not _BAD_RANK.search(text or ""), f"Not a rank: {text}"
-    for rank_token, spell_text in _BULLET.findall(text or ""):
-        rank = "cantrip" if rank_token.lower() == "cantrip" else int(rank_token)
-        spells = []
-        for raw in _split_spells(spell_text):
-            name = _clean(raw)
-            if not name:
-                continue
-            note = None
-            qualifier = _QUALIFIER.search(name)
-            if qualifier:
-                note = _clean(qualifier.group(1))
-                name = _clean(name[: qualifier.start()])
-            spell = {"type": "stat_block_section", "subtype": "spell_slot_spell", "name": name}
-            if note:
-                spell["note"] = note
-            aonid = index.get(name.lower())
-            if aonid is not None:
-                spell["aonid"] = aonid
-            spells.append(spell)
-        if spells:
-            entries.append(
-                {
-                    "type": "stat_block_section",
-                    "subtype": "spell_slot_entry",
-                    "rank": rank,
-                    "spells": spells,
-                }
-            )
+    for item in items:
+        label = _RANK.match(item)
+        assert label, f"Not a rank in a spell list: {item!r}"
+        entries.append(
+            {
+                "type": "stat_block_section",
+                "subtype": "spell_slot_entry",
+                "rank": "cantrip" if label[1] else int(label[2]),
+                "spells": [_parse_spell(raw, links) for raw in _split_spells(item[label.end() :])],
+            }
+        )
+    ranks = [entry["rank"] for entry in entries]
+    assert len(ranks) == len(set(ranks)), f"A rank twice in a spell list: {ranks}"
     return entries
 
 
@@ -152,7 +198,45 @@ def _abilities(stat_block):
     return ((stat_block.get("statistics") or {}).get("abilities")) or []
 
 
-def _staff_pass(stat_block):
+def staff_list_pass(struct):
+    """Give a staff its spell_slots, from the HTML: run this before markdown_pass."""
+    stat_block = struct.get("stat_block") or {}
+    aonid = struct.get("aonid")
+    links = _page_links(stat_block)
+    lists = [v for v in _values(stat_block) if isinstance(v, str) and "<li" in v]
+    lists = [html for html in lists if parse_spell_entries(html, links)]
+    if stat_block.get("item_category") != STAVES_CATEGORY and aonid not in _CAST_LIKE_STAVES:
+        assert not lists, f"{struct['name']} is not a staff, but has a spell list"
+        return
+
+    # The list is in the text of each grade, in the Cast a Spell activation, or
+    # in the item's own text.
+    graded = 0
+    for variant in stat_block.get("variants", []):
+        entries = parse_spell_entries(variant.get("text", ""), links)
+        if entries:
+            graded += 1
+            variant["spell_slots"] = {
+                "type": "stat_block_section",
+                "subtype": "spell_slots",
+                "holder": "staff",
+                # A grade's spells are ADDITIONS to the lower grades, not a
+                # replacement, which is how the source presents them.
+                "cumulative": True,
+                "entries": entries,
+            }
+
+    texts = [ability.get("effect", "") for ability in _abilities(stat_block)]
+    texts.append(stat_block.get("text", ""))
+    condition = _CONDITIONAL_LISTS.get(aonid)
+    conditional = [html for html in texts if condition and condition in html]
+    assert len(conditional) == bool(condition), f"{struct['name']}: {condition!r} is not there once"
+    found = [parse_spell_entries(html, links) for html in texts if html not in conditional]
+    found = [entries for entries in found if entries]
+    assert len(found) + bool(graded) <= 1, f"{struct['name']} has more than one spell list"
+    unread = len(lists) - graded - len(found) - len(conditional)
+    assert not unread, f"{struct['name']}: {unread} spell list(s) in a field that is not read"
+
     slots = {
         "type": "stat_block_section",
         "subtype": "spell_slots",
@@ -161,32 +245,8 @@ def _staff_pass(stat_block):
         # consumer needs at the point of use; the rest are universal.
         "cantrips_free": True,
     }
-
-    # The list lives in one of three places depending on how AoN laid the page
-    # out: on each grade variant, inside the Cast a Spell activation, or in the
-    # item text. Variants win — a graded staff adds ranks per grade.
-    entries = []
-    for variant in stat_block.get("variants", []):
-        found = parse_spell_entries(variant.get("text"), variant.get("links"))
-        if found:
-            variant["spell_slots"] = {
-                "type": "stat_block_section",
-                "subtype": "spell_slots",
-                "holder": "staff",
-                # A grade's spells are ADDITIONS to the lower grades, not a
-                # replacement, which is how the source presents them.
-                "cumulative": True,
-                "entries": found,
-            }
-    if not any("spell_slots" in v for v in stat_block.get("variants", [])):
-        for ability in _abilities(stat_block):
-            entries = parse_spell_entries(ability.get("effect"), ability.get("links"))
-            if entries:
-                break
-        if not entries:
-            entries = parse_spell_entries(stat_block.get("text"), stat_block.get("links"))
-    if entries:
-        slots["entries"] = entries
+    if found:
+        slots["entries"] = found[0]
     stat_block["spell_slots"] = slots
 
 
@@ -235,14 +295,12 @@ def _template_pass(struct, stat_block, holder):
 
 
 def spell_slot_pass(struct):
-    """Decorate a spell-holding item. No-op for anything else."""
+    """Decorate a scroll or wand. staff_list_pass has done the staves."""
     stat_block = struct.get("stat_block")
     if not stat_block:
         return
     category = stat_block.get("item_category")
-    if category == STAVES_CATEGORY:
-        _staff_pass(stat_block)
-    elif category == WANDS_CATEGORY:
+    if category == WANDS_CATEGORY:
         _template_pass(struct, stat_block, "wand")
     elif stat_block.get("item_subcategory") == SCROLLS_SUBCATEGORY:
         _template_pass(struct, stat_block, "scroll")

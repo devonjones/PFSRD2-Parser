@@ -19,7 +19,7 @@ beside it.** An absent structured field is a deliberate signal — see
 
 - **Runes** — `stat_block.rune`, `stat_block.effects` (155 items)
 - **Materials** — `stat_block.material`, `stat_block.material_use` (30 materials, 68 use pages)
-- **Spell slots** — `stat_block.spell_slots` (152 holders: 90 staves, 60 wands, 2 scroll templates)
+- **Spell slots** — `stat_block.spell_slots` (154 holders: 90 staves, 2 artifacts that cast like a staff, 60 wands, 2 scroll templates)
 
 The contract is `equipment.schema.1.0.json`, shipped with the data.
 
@@ -262,6 +262,8 @@ spell_slots.excluded_spell_types  wands: cantrip, focus, ritual
 spell_slots.spell             wands that always hold one spell (45 of 60)
 spell_slots.constraint_text   specialty wands (10) — PROSE, deliberately unstructured
 spell_slots.entries[]         staves: {rank, spells[{name, aonid, note}]}
+                              Horn of Rust: only the spells it has now, not those it
+                              gains if Xar-Azmak is resurrected (they are in the text)
 variant.spell_rank            the rank a scroll/wand variant is priced for
 ```
 

@@ -2,7 +2,12 @@
 
 import pytest
 
-from pfsrd2.spell_slot import parse_spell_entries, spell_slot_pass, variant_rank
+from pfsrd2.spell_slot import (
+    parse_spell_entries,
+    spell_slot_pass,
+    staff_list_pass,
+    variant_rank,
+)
 
 
 def _staff(name, text=None, variants=None, abilities=None, links=None):
@@ -42,63 +47,101 @@ def _template(name, category, variants, craft=None, links=None, subcategory=None
     return {"name": name, "stat_block": stat_block}
 
 
-LINKS = [
-    {"game-obj": "Spells", "name": "light", "aonid": 171},
-    {"game-obj": "Spells", "name": "everlight", "aonid": 1518},
-    {"game-obj": "Spells", "name": "holy light", "aonid": 1557},
-]
+def _link(name, aonid, game_obj="Spells"):
+    return {"type": "link", "game-obj": game_obj, "name": name, "alt": name, "aonid": aonid}
+
+
+def _ul(*items):
+    return "<ul>" + "".join(f"<li>{item}</li>" for item in items) + "</ul>"
+
+
+def _entries(html, *links):
+    index = {}
+    for name, aonid in links:
+        index.setdefault(name, set()).add(("Spells", aonid))
+    return parse_spell_entries(html, index)
+
+
+def _names(entry):
+    return [spell["name"] for spell in entry["spells"]]
+
+
+LIGHT = _ul("<b>Cantrip</b> <i>light</i>", "<b>2nd</b> <i>everlight</i>")
+LINKS = [_link("light", 171), _link("everlight", 1518), _link("holy light", 1557)]
 
 
 class TestParseSpellEntries:
-    def test_bold_bullets(self):
-        text = "* **Cantrip** *light*\n* **2nd** *everlight*\n* **3rd** *everlight*, *holy light*"
-        entries = parse_spell_entries(text, LINKS)
-        assert [e["rank"] for e in entries] == ["cantrip", 2, 3]
-        assert [s["name"] for s in entries[2]["spells"]] == ["everlight", "holy light"]
+    def test_bold_labels(self):
+        html = _ul("<b>Cantrip</b> <i>light</i>", "<b>3rd</b> <i>everlight</i>, <i>holy light</i>")
+        entries = _entries(html)
+        assert [e["rank"] for e in entries] == ["cantrip", 3]
+        assert _names(entries[1]) == ["everlight", "holy light"]
 
-    def test_plain_bullets(self):
-        entries = parse_spell_entries("* Cantrip daze\n* 1st fear, phantom pain")
+    def test_plain_labels(self):
+        entries = _entries(_ul("Cantrip daze", "1st fear, phantom pain"))
         assert [e["rank"] for e in entries] == ["cantrip", 1]
-        assert [s["name"] for s in entries[1]["spells"]] == ["fear", "phantom pain"]
+        assert _names(entries[1]) == ["fear", "phantom pain"]
 
     def test_plural_cantrips(self):
         # Staff of Sieges (Equipment 672)
-        entries = parse_spell_entries("* **Cantrips** *shield*, *telekinetic projectile*")
-        assert entries[0]["rank"] == "cantrip"
-        assert [s["name"] for s in entries[0]["spells"]] == ["shield", "telekinetic projectile"]
+        [entry] = _entries(_ul("<b>Cantrips</b> <i>shield</i>, <i>telekinetic projectile</i>"))
+        assert entry["rank"] == "cantrip"
+        assert _names(entry) == ["shield", "telekinetic projectile"]
 
-    def test_prose_preamble_is_ignored(self):
-        text = "You expend a number of charges.\n* **Cantrip** *light*\n* **2nd** *everlight*"
-        assert [e["rank"] for e in parse_spell_entries(text, LINKS)] == ["cantrip", 2]
+    def test_prose_around_the_list_is_ignored(self):
+        entries = _entries(f"You expend a number of charges.{LIGHT}The item bonus is +2.")
+        assert [_names(e) for e in entries] == [["light"], ["everlight"]]
+
+    def test_a_line_break_inside_a_name_is_a_space(self):
+        [entry] = _entries(_ul("<b>\n1st </b>\n <i>\ntrue\nstrike</i>\n"))
+        assert _names(entry) == ["true strike"]
 
     def test_aonids_come_from_links(self):
-        entries = parse_spell_entries("* **Cantrip** *light*", LINKS)
-        assert entries[0]["spells"][0]["aonid"] == 171
+        [entry] = _entries(_ul("Cantrip light"), ("light", 171))
+        assert entry["spells"][0]["aonid"] == 171
 
     def test_spell_without_a_link_still_parses(self):
-        entries = parse_spell_entries("* 1st obscure spell")
-        assert entries[0]["spells"][0]["name"] == "obscure spell"
-        assert "aonid" not in entries[0]["spells"][0]
+        [entry] = _entries(_ul("1st obscure spell"))
+        assert _names(entry) == ["obscure spell"]
+        assert "aonid" not in entry["spells"][0]
+
+    def test_an_apostrophe_matches_either_way_and_stays_as_printed(self):
+        # Accursed Staff (Equipment 2244)
+        [entry] = _entries(_ul("4th warrior\u2019s regret"), ("warrior's regret", 1030))
+        assert entry["spells"][0]["aonid"] == 1030
+        assert _names(entry) == ["warrior\u2019s regret"]
 
     def test_trailing_qualifier_becomes_a_note(self):
-        entries = parse_spell_entries("* 6th summon dragon (6th)")
-        spell = entries[0]["spells"][0]
-        assert spell["name"] == "summon dragon"
-        assert spell["note"] == "6th"
+        [entry] = _entries(_ul("6th summon dragon (6th)"), ("summon dragon", 319))
+        [spell] = entry["spells"]
+        assert (spell["name"], spell["note"], spell["aonid"]) == ("summon dragon", "6th", 319)
 
     def test_comma_inside_a_qualifier_does_not_split_the_spell(self):
-        # "not a tree)" was a phantom spell before the paren-aware split.
-        text = "* 4th summon plant or fungus (fungus only, not a tree), wall of thorns"
-        spells = parse_spell_entries(text)[0]["spells"]
-        assert [s["name"] for s in spells] == ["summon plant or fungus", "wall of thorns"]
-        assert spells[0]["note"] == "fungus only, not a tree"
+        [entry] = _entries(
+            _ul("4th summon plant or fungus (fungus only, not a tree), wall of thorns")
+        )
+        assert _names(entry) == ["summon plant or fungus", "wall of thorns"]
+        assert entry["spells"][0]["note"] == "fungus only, not a tree"
 
-    def test_no_bullets_yields_nothing(self):
-        assert parse_spell_entries("This staff is made of hawthorn.") == []
+    def test_a_list_of_something_else_is_not_a_spell_list(self):
+        assert _entries("This staff is made of hawthorn.") == []
+        assert _entries(_ul("Bludgeoning", "Piercing")) == []
+        assert _entries("") == []
 
-    def test_empty_text(self):
-        assert parse_spell_entries(None) == []
-        assert parse_spell_entries("") == []
+    def test_a_rank_twice_fails(self):
+        with pytest.raises(AssertionError, match="A rank twice"):
+            _entries(_ul("1st fear", "1st bane"))
+
+    def test_a_name_that_links_to_two_spells_fails(self):
+        # Composer Staff (Equipment 2249), before its page was fixed
+        with pytest.raises(AssertionError, match="more than one spell"):
+            _entries(_ul("1st bane"), ("bane", 18), ("bane", 1447))
+
+    def test_a_name_that_links_only_to_something_else_fails(self):
+        # Hell Staff (Equipment 2253), before its page was fixed
+        links = {"darkvision": {("Familiars", 142)}}
+        with pytest.raises(AssertionError, match="in a spell list links to"):
+            parse_spell_entries(_ul("2nd darkvision"), links)
 
 
 class TestVariantRank:
@@ -117,63 +160,134 @@ class TestVariantRank:
         assert variant_rank(name) == expected
 
 
-class TestStaffPass:
+def _activation(effect, links=()):
+    return {"name": "Activate", "effect": effect, "links": list(links)}
+
+
+class TestStaffListPass:
     def test_list_in_an_activation_ability(self):
         struct = _staff(
             "Staff of Illumination",
-            abilities=[
-                {"name": "Activate", "effect": "Interact; light the gem."},
-                {
-                    "name": "Activate",
-                    "effect": "* **Cantrip** *light*\n* **2nd** *everlight*",
-                    "links": LINKS,
-                },
-            ],
+            abilities=[_activation("Interact; light the gem."), _activation(LIGHT, LINKS)],
         )
-        spell_slot_pass(struct)
+        staff_list_pass(struct)
         slots = struct["stat_block"]["spell_slots"]
         assert slots["holder"] == "staff"
         assert slots["cantrips_free"] is True
         assert [e["rank"] for e in slots["entries"]] == ["cantrip", 2]
+        assert [e["spells"][0]["aonid"] for e in slots["entries"]] == [171, 1518]
 
     def test_list_in_variants_is_cumulative(self):
         struct = _staff(
             "Staff of Impossible Visions",
             variants=[
-                {"name": "Base", "text": "* Cantrip daze\n* 1st fear"},
-                {"name": "Greater", "text": "* 3rd hypnotic pattern"},
+                {"name": "Base", "text": _ul("Cantrip daze", "1st fear")},
+                {"name": "Greater", "text": _ul("3rd hypnotic pattern")},
             ],
         )
-        spell_slot_pass(struct)
+        staff_list_pass(struct)
         base, greater = struct["stat_block"]["variants"]
         assert base["spell_slots"]["cumulative"] is True
         assert [e["rank"] for e in base["spell_slots"]["entries"]] == ["cantrip", 1]
         assert [e["rank"] for e in greater["spell_slots"]["entries"]] == [3]
         # The holder block stays, carrying the charge rule.
         assert struct["stat_block"]["spell_slots"]["holder"] == "staff"
-
-    def test_variants_win_over_an_ability_list(self):
-        struct = _staff(
-            "Both",
-            variants=[{"name": "Base", "text": "* 1st fear"}],
-            abilities=[{"name": "Activate", "effect": "* 9th meteor swarm"}],
-        )
-        spell_slot_pass(struct)
         assert "entries" not in struct["stat_block"]["spell_slots"]
-        assert struct["stat_block"]["variants"][0]["spell_slots"]["entries"][0]["rank"] == 1
+
+    def test_a_later_grade_uses_the_link_of_an_earlier_one(self):
+        struct = _staff(
+            "Verdant Staff",
+            variants=[
+                {
+                    "name": "Base",
+                    "text": _ul("2nd oaken resilience"),
+                    "links": [_link("oaken resilience", 1612)],
+                },
+                {"name": "Greater", "text": _ul("4th oaken resilience")},
+            ],
+        )
+        staff_list_pass(struct)
+        [entry] = struct["stat_block"]["variants"][1]["spell_slots"]["entries"]
+        assert entry["spells"][0]["aonid"] == 1612
 
     def test_list_in_item_text(self):
-        struct = _staff("Musket Staff", text="A firearm and staff.\n* 1st gust of wind")
-        spell_slot_pass(struct)
+        struct = _staff("Musket Staff", text="A firearm and staff." + _ul("1st gust of wind"))
+        staff_list_pass(struct)
         assert struct["stat_block"]["spell_slots"]["entries"][0]["rank"] == 1
 
     def test_staff_with_no_list_still_gets_the_holder_block(self):
         # Whispering Staff functions as another staff and lists nothing.
         struct = _staff("Whispering Staff", text="It functions as a major staff.")
-        spell_slot_pass(struct)
+        staff_list_pass(struct)
         slots = struct["stat_block"]["spell_slots"]
         assert slots["holder"] == "staff"
         assert "entries" not in slots
+
+    def test_two_lists_fail(self):
+        struct = _staff(
+            "Both",
+            variants=[{"name": "Base", "text": _ul("1st fear")}],
+            abilities=[_activation(_ul("9th meteor swarm"))],
+        )
+        with pytest.raises(AssertionError, match="more than one spell list"):
+            staff_list_pass(struct)
+
+    def test_a_list_in_a_field_that_is_not_read_fails(self):
+        struct = _staff("Odd", text="A staff.")
+        struct["stat_block"]["craft_requirements"] = _ul("1st fear")
+        with pytest.raises(AssertionError, match="not read"):
+            staff_list_pass(struct)
+
+    def test_a_list_on_an_item_that_is_no_staff_fails(self):
+        struct = _staff("Rope", text=_ul("1st fear"))
+        struct["stat_block"]["item_category"] = "Adventuring Gear"
+        with pytest.raises(AssertionError, match="not a staff"):
+            staff_list_pass(struct)
+
+    def test_an_item_with_no_list_is_untouched(self):
+        struct = {"name": "Rope", "stat_block": {"item_category": "Adventuring Gear"}}
+        staff_list_pass(struct)
+        assert "spell_slots" not in struct["stat_block"]
+
+    def test_a_link_to_another_site_is_no_spell(self):
+        # Many items link the Player's Guide on paizo.com
+        site = {"type": "link", "name": "fear", "alt": "fear", "href": "https://paizo.com/x"}
+        rope = {"name": "Rope", "stat_block": {"item_category": "Gear", "links": [site]}}
+        staff_list_pass(rope)
+        assert "spell_slots" not in rope["stat_block"]
+        with pytest.raises(AssertionError, match="in a spell list links to"):
+            staff_list_pass(_staff("Odd", text=_ul("1st fear"), links=[site]))
+
+    def test_an_artifact_that_casts_like_a_staff(self):
+        # Fiendbreaker (Equipment 3751)
+        struct = _staff("Fiendbreaker", abilities=[_activation(LIGHT, LINKS)])
+        struct["stat_block"]["item_category"] = "Artifacts"
+        struct["aonid"] = 3751
+        staff_list_pass(struct)
+        slots = struct["stat_block"]["spell_slots"]
+        assert slots["holder"] == "staff"
+        assert [e["rank"] for e in slots["entries"]] == ["cantrip", 2]
+
+
+class TestHornOfRust:
+    def _horn(self, text):
+        struct = _staff("Horn of Rust", text=text, abilities=[_activation(LIGHT, LINKS)])
+        struct["stat_block"]["item_category"] = "Artifacts"
+        struct["aonid"] = 2698
+        return struct
+
+    def test_the_resurrected_list_stays_in_the_text(self):
+        text = "<b>Xar-Azmak Resurrected</b> You can cast more." + _ul(
+            "<b>10th</b> <i>cataclysm</i>"
+        )
+        struct = self._horn(text)
+        staff_list_pass(struct)
+        assert [e["rank"] for e in struct["stat_block"]["spell_slots"]["entries"]] == ["cantrip", 2]
+        assert struct["stat_block"]["text"] == text
+
+    def test_a_page_that_no_longer_has_the_condition_fails(self):
+        with pytest.raises(AssertionError, match="is not there once"):
+            staff_list_pass(self._horn("A horn."))
 
 
 class TestTemplatePass:

@@ -12,7 +12,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.material import material_pass
 from pfsrd2.rune import rune_pass
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.spell_slot import spell_slot_pass
+from pfsrd2.spell_slot import spell_slot_pass, staff_list_pass
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.traits import (
     fetch_trait_by_name,
@@ -777,6 +777,7 @@ def _equipment_struct(filename, options):
     source_edition_override_pass(struct)
     game_id_pass(struct)
     license_pass(struct)
+    staff_list_pass(struct)
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=equipment_markdown_valid_set)
 
     # Enrich traits with database data (must be after edition is set)
