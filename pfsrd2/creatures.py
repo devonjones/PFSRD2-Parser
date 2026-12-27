@@ -9,11 +9,13 @@ from pprint import pprint
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 import pfsrd2.constants as constants
+from pfsrd2 import creature_options
 from pfsrd2.ability_dcs import breath_dc_pass
 from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, prune_usages
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.change_extraction import extract_abilities_from_bs, name_sidebar_afflictions
+from pfsrd2.corpus_markdown import add_map
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.monster_family import _extract_section_abilities
@@ -316,6 +318,7 @@ def _finish_creature(struct, options):
     if "sections" not in struct:
         struct["sections"] = []
     image_clearance_pass(struct, "creature")
+    creature_options.options_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
@@ -370,7 +373,8 @@ def sidebar_abilities_pass(struct):
     The text keeps them: the apps show a sidebar's text, not its abilities.
     A sidebar with any bold, other than a colon label, that is not an ability
     block (a spell rank, a vehicle's Crew, a deity's Edicts) is a list, and
-    keeps only its text.
+    keeps only its text. Sections the option table names go to
+    _take_option_source instead.
     """
 
     def _take(section, _parent):
@@ -380,7 +384,73 @@ def sidebar_abilities_pass(struct):
             name_sidebar_afflictions(blocks, section)
             section["abilities"] = blocks
 
-    walk(struct["sections"], _is_sidebar, _take)
+    sources = creature_options.option_sections(struct)
+    walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
+    printed = creature_options.printed_names(struct.get("aonid"))
+    prose = creature_options.PROSE_LABELS.get(struct.get("aonid"), set())
+    for section in sources.values():
+        _take_option_source(section, printed, prose)
+
+
+def _take_option_source(section, printed, prose=frozenset()):
+    """Parse a section the option table names: its Strikes, then its abilities.
+
+    The table decides the page, so h3yf's guards for sidebars of unknown shape
+    don't apply. A colon label ("**Gentleman's Guise**:" on 5064) heads prose
+    if `prose` lists it, an ability if the table names it (`printed`), and
+    fails the parse otherwise: Bestiary 2 prints its glitches as
+    "**Dulled Blades:**", and AoN puts that colon after the bold.
+    """
+    bs = BeautifulSoup(section.get("text", ""), "html.parser")
+    strikes = [
+        _option_strike(b) for b in bs.find_all("b") if get_text(b).strip() in ("Melee", "Ranged")
+    ]
+    if strikes:
+        section["option_strikes"] = strikes
+    blocks = []
+    for block in extract_abilities_from_bs(bs) or []:
+        if _is_label(block):
+            block["name"] = block["name"].rstrip(":").strip()
+            if block["name"] not in printed:
+                assert (
+                    block["name"] in prose
+                ), f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
+                continue
+            if block.get("text", "").startswith(":"):
+                block["text"] = block["text"][1:].strip()
+        blocks.append(block)
+    assert all(map(_is_ability_block, blocks)), f"{section['name']}: {blocks}"
+    if blocks:
+        name_sidebar_afflictions(blocks, section)
+        section["abilities"] = blocks
+
+
+def _option_strike(b):
+    """A Strike printed in an option's section, parsed as the stat block's are.
+
+    The sidebar prints no multiple attack penalty, so it is added as for a
+    corpus Strike (Core Rulebook, Multiple Attack Penalty). The line is taken
+    out of the soup, so the abilities after it parse on their own.
+    """
+    nodes = [b]
+    node = b.next_sibling
+    while node is not None and getattr(node, "name", None) != "br":
+        nodes.append(node)
+        node = node.next_sibling
+    if node is not None:
+        nodes.append(node)
+    line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes if getattr(n, "name", None) != "br"))
+    line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
+    for n in nodes:
+        n.extract()
+    # The page's links are already game-obj links; add_map writes an href one.
+    line = add_map(line).replace('<a href="Rules.aspx?ID=322">', '<a aonid="322" game-obj="Rules">')
+    assert "href=" not in line, f"add_map's link was not rewritten: {line}"
+    soup = BeautifulSoup(line, "html.parser")
+    name = get_text(soup.b).strip()
+    soup.b.extract()
+    section = {"name": name, "text": str(soup).strip(), "sections": []}
+    return process_offensive_action(section, None)
 
 
 def _is_label(ability):
@@ -625,8 +695,7 @@ def markdown_valid_set(struct, name, path, validset):
     spans_allowed = constants.CREATURE_SPANS_ALLOWED
     if name in spans_allowed:
         validset.add("span")
-    # A sidebar's text keeps the abilities parsed out of it, glyphs and all (h3yf)
-    if _is_sidebar(struct) and struct.get("abilities"):
+    if struct.get("type") == "section" and struct.get("abilities"):
         validset.add("span")
     # Mythic creatures with ul/li sub-abilities in Mythic Power
     ul_allowed = constants.CREATURE_UL_ALLOWED
