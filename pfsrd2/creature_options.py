@@ -8,13 +8,16 @@ monster template's shape, with targets relative to `stat_block`
 
 What each page offers is written by hand in TABLE, because print rarely says
 which list an ability goes into. The parse fails on a page whose sections
-print abilities when the table doesn't decide it, so no printed option is
-forgotten.
+hold parsed abilities when the table doesn't decide it, and on a table page
+whose sections hold abilities no option comes from. Text-only sidebars are
+not caught.
 """
 
 import copy
 import re
 
+from pfsrd2.ability_placement import CATEGORY_TARGETS
+from pfsrd2.enrichment.pool_coverage import _effects
 from pfsrd2.enrichment.regex_extractor import extract_damage
 
 OA = "$.offense.offensive_actions"
@@ -24,7 +27,7 @@ IA = "$.interaction_abilities"
 RES = "$.defense.hitpoints[*].resistances"
 
 # An ability added to a list carries its category, as the families' do.
-_CATEGORY = {OA: "offensive", AUTO: "automatic", REACT: "reactive", IA: "interaction"}
+_CATEGORY = {v: k for k, v in CATEGORY_TARGETS.items() if v in (OA, AUTO, REACT, IA)}
 
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -83,8 +86,8 @@ def choice(name, *effects):
     return (slug(name), name, list(effects))
 
 
-def change(text, *effects):
-    return {"text": text, "effects": list(effects)}
+def change(text, *effects, category="abilities"):
+    return {"text": text, "effects": list(effects), "category": category}
 
 
 def _glitches():
@@ -212,6 +215,7 @@ TABLE = {
                 remove("Ranged", OA),
                 strike("stinger"),
                 add("Manticore Venom", OA),
+                category="strikes",
             ),
         )
     ],
@@ -257,6 +261,7 @@ TABLE = {
             change(
                 "at least one metamorphosis",
                 select("metamorphosis", 1, 7, _metamorphoses()),
+                category="resistances",
             ),
         )
     ],
@@ -328,13 +333,10 @@ DEFERRED = {
 
 def source_names(aonid):
     """The section names the table's options come from."""
-    return {
-        name for option in TABLE.get(aonid, []) for name in option.get("sidebars", [option["name"]])
-    }
+    return {name for option in TABLE.get(aonid, []) for name in _sources(option)}
 
 
 def printed_names(aonid):
-    """Every ability or choice name the table's options for this page use."""
     names = set()
 
     def _walk(effects):
@@ -359,34 +361,44 @@ def find_source(sections, name):
     Exactly one, or the parse fails (monster-lab.md section 1).
     """
     found = {"sidebar": [], "plain": []}
-
-    def _walk(items):
-        for s in items:
-            if s.get("name", "").strip() == name:
-                found["sidebar" if s.get("subtype") == "sidebar" else "plain"].append(s)
-            _walk(s.get("sections", []))
-
-    _walk(sections)
+    for s in walk_sections(sections):
+        if s.get("name", "").strip() == name:
+            found["sidebar" if s.get("subtype") == "sidebar" else "plain"].append(s)
     matches = found["sidebar"] or found["plain"]
     assert len(matches) == 1, f"option source {name!r}: {len(matches)} sections match"
     return matches[0]
 
 
-def _descendants(section):
-    yield section
-    for s in section.get("sections", []):
-        yield from _descendants(s)
+def walk_sections(sections):
+    for s in sections:
+        yield s
+        yield from walk_sections(s.get("sections", []))
+
+
+def _sources(option):
+    return option.get("sidebars", [option["name"]])
+
+
+def option_sections(struct):
+    """The sections, and their descendants, that the page's printed options come from."""
+    found = {}
+    for name in source_names(struct.get("aonid")):
+        for s in walk_sections([find_source(struct["sections"], name)]):
+            found[id(s)] = s
+    return found
 
 
 def _pool(struct, option):
     abilities, strikes = {}, {}
-    for name in option.get("sidebars", [option["name"]]):
-        for s in _descendants(find_source(struct["sections"], name)):
+    for name in _sources(option):
+        for s in walk_sections([find_source(struct["sections"], name)]):
             for a in s.get("abilities", []):
                 assert a["name"] not in abilities, f"{a['name']!r} printed twice in {name!r}"
                 abilities[a["name"]] = a
             for st in s.get("option_strikes", []):
-                strikes[st["attack"]["weapon"]] = st
+                weapon = st["attack"]["weapon"]
+                assert weapon not in strikes, f"Strike {weapon!r} printed twice in {name!r}"
+                strikes[weapon] = st
     return abilities, strikes
 
 
@@ -405,15 +417,19 @@ def resolve(root, path):
             elif token == "[*]":
                 out.extend(node if isinstance(node, list) else [])
             else:
-                keys, value = re.match(r"\[\?\(@\.([\w.]+)=='([^']*)'\)\]", token).groups()
-                for item in node if isinstance(node, list) else []:
-                    v = item
-                    for k in keys.split("."):
-                        v = v.get(k) if isinstance(v, dict) else None
-                    if v == value:
-                        out.append(item)
+                out.extend(_filter(node, token))
         nodes = out
     return nodes
+
+
+def _filter(node, token):
+    keys, value = re.match(r"\[\?\(@\.([\w.]+)=='([^']*)'\)\]", token).groups()
+    for item in node if isinstance(node, list) else []:
+        v = item
+        for k in keys.split("."):
+            v = v.get(k) if isinstance(v, dict) else None
+        if v == value:
+            yield item
 
 
 def _names(sb, target):
@@ -442,7 +458,10 @@ class _Builder:
             assert weapon in self.strikes, f"option Strike {weapon!r} not printed"
             item = copy.deepcopy(self.strikes[weapon])
             weapons = [
-                i.get("attack", {}).get("weapon") for lst in resolve(self.sb, target) for i in lst
+                i.get("attack", {}).get("weapon")
+                for lst in resolve(self.sb, target)
+                for i in lst
+                if (i.get("name"), target) not in self.removed
             ]
             assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
             return {"operation": "add_item", "target": target, "item": item}
@@ -478,10 +497,12 @@ class _Builder:
         raise AssertionError(f"unknown option effect {spec!r}")
 
     def _assert_new(self, name, target):
-        present = name in _names(self.sb, target) and (name, target) not in self.removed
-        assert not present, f"{name!r} is already in {target}"
+        for lst in _CATEGORY:
+            present = name in _names(self.sb, lst) and (name, lst) not in self.removed
+            assert not present, f"{name!r} is already in {lst}"
 
     def _select(self, id_, min_, max_, choices):
+        assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options = []
         for cid, name, effects in choices:
             outer = self.removed
@@ -507,7 +528,10 @@ class _Builder:
         base = [i for i in self.sb["offense"]["offensive_actions"] if i.get("name") == name]
         assert len(base) == 1, f"{name!r}: {len(base)} on the creature"
         ability = base[0]["ability"]
-        intro = ability["text"].split("\n* ", 1)[0].rstrip()
+        intro, *old = ability["text"].split("\n* ")
+        # Every line after the intro is a base puppet, and the new set replaces them one for one.
+        assert len(old) == len(puppets) and not any("\n" in b for b in old), ability["text"]
+        intro = intro.rstrip()
         bullets, links = [], []
         for p in puppets:
             assert p in self.abilities, f"puppet {p!r} not printed"
@@ -520,6 +544,7 @@ class _Builder:
         item["text"] = "\n".join([intro] + bullets)
         # The regex extractor gives the base list exactly; no model call.
         damage = extract_damage(item["text"])
+        assert damage or not ability.get("damage"), f"{name!r}: no damage in the new puppets"
         if damage:
             item["damage"] = damage
         if links:
@@ -530,9 +555,10 @@ class _Builder:
 
 def _lead_in(struct, option):
     texts = []
-    for name in option.get("sidebars", [option["name"]]):
+    for name in _sources(option):
         text = find_source(struct["sections"], name).get("text", "")
-        texts.append(text.split("**", 1)[0].strip())
+        # The lead-in ends at the first ability, a line that starts in bold.
+        texts.append(re.split(r"(?m)^\s*\*\*", text, maxsplit=1)[0].strip())
     text = "\n\n".join(t for t in texts if t)
     assert text, f"option {option['id']!r} has no lead-in"
     return text
@@ -557,6 +583,7 @@ def build_options(struct, table):
             {
                 "type": "stat_block_section",
                 "subtype": "change",
+                "change_category": c["category"],
                 "text": c["text"],
                 "effects": [builder.effect(e) for e in c["effects"]],
             }
@@ -568,27 +595,6 @@ def build_options(struct, table):
     return options
 
 
-# Effects that change a number on the stat block
-_NUMERIC = {
-    "adjustment",
-    "add_modifier",
-    "raise_to",
-    "replace",
-    "replace_highest_with",
-    "replace_one_die",
-    "set_reach",
-    "size_increment",
-}
-
-
-def _effects(effects):
-    for e in effects:
-        yield e
-        if e["operation"] == "select":
-            for c in e["selection"]["options"]:
-                yield from _effects(c["effects"])
-
-
 def _assert_options_combine(options):
     """A GM can take two options on one creature, in either order (521-Architect, 4xjv).
 
@@ -596,22 +602,30 @@ def _assert_options_combine(options):
     that add it must print the same text. Two options that change the same
     number (or apply the same template) would count it twice.
     """
-    texts, numbers, templates = {}, {}, {}
+    seen = {}
+
+    # A key two options may share only with the same value; a change's value is its option.
+    def _claim(key, oid, value, problem):
+        first = seen.setdefault(key, (oid, value))
+        assert first[1] == value, f"options {first[0]!r} and {oid!r} {problem}"
+
     for o in options:
-        effects = list(_effects(e for c in o["changes"] for e in c["effects"]))
+        oid = o["id"]
+        effects = list(_effects(o["changes"]))
         for e in effects:
             if e["operation"] == "add_items":
-                name, text = e["item"]["name"], e["item"].get("text")
-                first = texts.setdefault(name, (o["id"], text))
-                assert (
-                    first[1] == text
-                ), f"{name!r}: options {first[0]!r} and {o['id']!r} print different text"
-        for target in {e["target"] for e in effects if e["operation"] in _NUMERIC}:
-            first = numbers.setdefault(target, o["id"])
-            assert first == o["id"], f"options {first!r} and {o['id']!r} both change {target}"
+                name = e["item"]["name"]
+                _claim(("text", name), oid, e["item"].get("text"), f"print {name!r} differently")
+        changed = {e["target"] for e in effects if e["operation"] == "replace"}
+        changed |= {
+            (e["target"], e["item"].get("name"), e["item"].get("attack", {}).get("weapon"))
+            for e in effects
+            if e["operation"] == "add_item"
+        }
+        for target in changed:
+            _claim(("change", target), oid, oid, f"both change {target}")
         for t in o.get("templates", []):
-            first = templates.setdefault((t["game-obj"], t["aonid"]), o["id"])
-            assert first == o["id"], f"options {first!r} and {o['id']!r} both apply {t['name']}"
+            _claim(("template", t["game-obj"], t["aonid"]), oid, oid, f"both apply {t['name']}")
 
 
 def _assert_ids(options):
@@ -629,31 +643,22 @@ def _assert_ids(options):
             _unique([c["id"] for c in s["options"]], f"{o['id']}/{s['id']}")
 
 
-def _sections_with_abilities(sections):
-    for s in sections:
-        if s.get("abilities"):
-            yield s["name"]
-        yield from _sections_with_abilities(s.get("sections", []))
-
-
 def options_pass(struct):
     """Add the table's options, or fail on a page that prints undecided ones."""
     aonid = struct.get("aonid")
     table = TABLE.get(aonid) if struct.get("game-obj") in ("Monsters", "NPCs") else None
+    sources = option_sections(struct) if table else {}
     if table:
         struct["options"] = build_options(struct, table)
-    else:
-        undecided = list(_sections_with_abilities(struct["sections"]))
-        decided = aonid in NOT_AN_OPTION or aonid in DEFERRED
-        assert decided or not undecided, (
-            f"{struct['name']} ({aonid}): {undecided} print abilities, but creature_options.TABLE"
-            " doesn't decide the page: add its options, NOT_AN_OPTION or DEFERRED"
-        )
-    for s in _all_sections(struct["sections"]):
+    undecided = [
+        s["name"]
+        for s in walk_sections(struct["sections"])
+        if s.get("abilities") and id(s) not in sources
+    ]
+    decided = aonid in NOT_AN_OPTION or aonid in DEFERRED
+    assert decided or not undecided, (
+        f"{struct['name']} ({aonid}): {undecided} print abilities, but creature_options.TABLE"
+        " doesn't decide them: add options, NOT_AN_OPTION or DEFERRED"
+    )
+    for s in walk_sections(struct["sections"]):
         s.pop("option_strikes", None)
-
-
-def _all_sections(sections):
-    for s in sections:
-        yield s
-        yield from _all_sections(s.get("sections", []))

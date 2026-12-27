@@ -381,26 +381,11 @@ def sidebar_abilities_pass(struct):
             name_sidebar_afflictions(blocks, section)
             section["abilities"] = blocks
 
-    sources = option_sections(struct)
+    sources = creature_options.option_sections(struct)
     walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
     printed = creature_options.printed_names(struct.get("aonid"))
     for section in sources.values():
         _take_option_source(section, printed)
-
-
-def option_sections(struct):
-    """The sections, and their descendants, that the page's printed options come from (4xjv)."""
-    found = {}
-    for name in creature_options.source_names(struct.get("aonid")):
-        for s in _descendant_sections(creature_options.find_source(struct["sections"], name)):
-            found[id(s)] = s
-    return found
-
-
-def _descendant_sections(section):
-    yield section
-    for s in section.get("sections", []):
-        yield from _descendant_sections(s)
 
 
 def _take_option_source(section, printed):
@@ -701,7 +686,6 @@ def markdown_valid_set(struct, name, path, validset):
     spans_allowed = constants.CREATURE_SPANS_ALLOWED
     if name in spans_allowed:
         validset.add("span")
-    # A sidebar's text keeps the abilities parsed out of it, glyphs and all (h3yf)
     if struct.get("type") == "section" and struct.get("abilities"):
         validset.add("span")
     # Mythic creatures with ul/li sub-abilities in Mythic Power
