@@ -1,0 +1,563 @@
+"""Printed creature options as changes (PFSRD2-Parser-4xjv).
+
+A creature can print its own options, usually in a sidebar: the Manticore's
+Scorpion Tails, the Spiral Centurion's glitches. The record offers them in a
+top-level `options` array beside `sections`. Each option holds `changes` in a
+monster template's shape, with targets relative to `stat_block`
+(521-architect docs/architecture/monster-lab.md section 1).
+
+What each page offers is written by hand in TABLE, because print rarely says
+which list an ability goes into. The parse fails on a page whose sections
+print abilities when the table doesn't decide it, so no printed option is
+forgotten.
+"""
+
+import copy
+import re
+
+OA = "$.offense.offensive_actions"
+AUTO = "$.defense.automatic_abilities"
+REACT = "$.defense.reactive_abilities"
+IA = "$.interaction_abilities"
+RES = "$.defense.hitpoints[*].resistances"
+
+# An ability added to a list carries its category, as the families' do.
+_CATEGORY = {OA: "offensive", AUTO: "automatic", REACT: "reactive", IA: "interaction"}
+
+SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _elite(aonid):
+    return {
+        "type": "link",
+        "name": "Elite",
+        "alt": "Elite",
+        "game-obj": "MonsterTemplates",
+        "aonid": aonid,
+    }
+
+
+ELITE_LEGACY = _elite(1)
+ELITE_REMASTERED = _elite(22)
+
+
+# Effect specs: tuples the builder turns into effects.
+def add(name, target):
+    """Add the ability `name`, printed in the option's sections, to `target`."""
+    return ("add", name, target)
+
+
+def strike(weapon):
+    """Add the Strike with this weapon, printed in the option's sections."""
+    return ("strike", weapon, OA)
+
+
+def remove(name, target):
+    return ("remove", name, target)
+
+
+def replace(target, value):
+    return ("replace", target, value)
+
+
+def add_item(target, item):
+    return ("add_item", target, item)
+
+
+def select(id_, min_, max_, choices):
+    return ("select", id_, min_, max_, choices)
+
+
+def choice(name, *effects):
+    return (slug(name), name, list(effects))
+
+
+def change(text, *effects):
+    return {"text": text, "effects": list(effects)}
+
+
+def _glitches():
+    dulled = [
+        {
+            "type": "stat_block_section",
+            "subtype": "attack_damage",
+            "formula": "2d10+5",
+            "damage_type": "bludgeoning",
+        }
+    ]
+    return [
+        change(
+            "A spiral centurion might have one of the following glitches.",
+            select(
+                "glitch",
+                1,
+                1,
+                [
+                    choice(
+                        "Dulled Blades",
+                        replace(f"{OA}[?(@.attack.weapon=='blade')].attack.damage", dulled),
+                    ),
+                    choice("Misaligned Gears", remove("Rev Up", OA), add("Misaligned Gears", AUTO)),
+                    choice("Stuck in a Rut", add("Stuck in a Rut", AUTO)),
+                ],
+            ),
+        )
+    ]
+
+
+def _greater_jacks():
+    return [
+        choice("Change Shape", add("Change Shape", OA)),
+        # "This ability replaces Frightful Presence."
+        choice("Resonant Terror", remove("Frightful Presence", AUTO), add("Resonant Terror", OA)),
+        # A free action with a trigger is reactive (ability_placement).
+        choice("Vanishing Leap", add("Vanishing Leap", REACT)),
+    ]
+
+
+_ADAMANTINE = {
+    "type": "stat_block_section",
+    "subtype": "resistance",
+    "name": "physical",
+    "value": 10,
+    "modifiers": [
+        {"type": "stat_block_section", "subtype": "modifier", "name": "except adamantine"}
+    ],
+}
+
+
+def _metamorphoses():
+    metals = ["Abysium", "Djezet", "Inubrix", "Noqual", "Orichalcum", "Siccatite"]
+    return [choice("Adamantine", add_item(RES, _ADAMANTINE), add("Adamantine", AUTO))] + [
+        choice(m, add(m, AUTO)) for m in metals
+    ]
+
+
+def _hunter_swaps():
+    return [
+        choice(name, remove("Sudden Charge", OA), add(name, target))
+        for name, target in [
+            ("Mighty Swing", OA),
+            ("Far Swing", OA),
+            ("Brutish Maneuvers", AUTO),
+            ("Big Game Hunter", AUTO),
+        ]
+    ]
+
+
+def _option(id_, name, *changes, templates=None, sidebars=None):
+    option = {"id": id_, "name": name, "changes": list(changes)}
+    if templates:
+        option["templates"] = templates
+    if sidebars:
+        option["sidebars"] = sidebars
+    return option
+
+
+# aonid -> options. `name` is the sidebar's, unless `sidebars` names the
+# sections the option comes from.
+TABLE = {
+    5064: [
+        _option(
+            "greater-jacks",
+            "Greater Jacks",
+            change(
+                "Adding the following ability, along with the elite adjustment",
+                add("Change Shape", OA),
+            ),
+            templates=[ELITE_REMASTERED],
+        )
+    ],
+    1739: [
+        _option(
+            "greater-jacks",
+            "Greater Jacks",
+            change(
+                "Adding one or two of the following abilities to Spring-Heeled Jack, along with the elite adjustment",
+                select("greater-jack-abilities", 1, 2, _greater_jacks()),
+            ),
+            templates=[ELITE_LEGACY],
+        ),
+        _option(
+            "greater-jack-ability",
+            # Ours, not print's: print offers this one only in prose.
+            "Greater Jack ability (no elite adjustment)",
+            change(
+                "You can also add one of these abilities to an ordinary Spring-Heeled Jack",
+                select("greater-jack-ability", 1, 1, _greater_jacks()),
+            ),
+            sidebars=["Greater Jacks"],
+        ),
+    ],
+    815: [_option("spiral-centurion-glitches", "Spiral Centurion Glitches", *_glitches())],
+    4563: [_option("spiral-centurion-glitches", "Spiral Centurion Glitches", *_glitches())],
+    3093: [
+        _option(
+            "scorpion-tails",
+            "Scorpion Tails",
+            change(
+                "Remove Spike Volley and replace their ranged Strike with the following.",
+                remove("Spike Volley", OA),
+                remove("Ranged", OA),
+                strike("stinger"),
+                add("Manticore Venom", OA),
+            ),
+        )
+    ],
+    3133: [
+        _option(
+            "dragon-bones",
+            "Dragon Bones",
+            change("gain the following ability", add("Energy Blast", OA)),
+        )
+    ],
+    533: [
+        _option(
+            "saponaceous-tallow-ooze",
+            "Saponaceous Tallow Ooze",
+            change("gain the following ability", add("Soapy Effluence", AUTO)),
+        )
+    ],
+    3397: [
+        _option(
+            "tempest-cavalry",
+            "Tempest Cavalry",
+            change(
+                "the valkyrie tempest troop gains the following ability", add("Mounted Troop", AUTO)
+            ),
+        )
+    ],
+    3516: [
+        _option(
+            "how-to-hunt-a-monster",
+            "How To Hunt A Monster",
+            change(
+                "You can replace Sudden Charge with one of the following",
+                select("sudden-charge-replacement", 1, 1, _hunter_swaps()),
+            ),
+        )
+    ],
+    3293: [
+        _option(
+            "skymetal-metamorphosis",
+            "Skymetal Metamorphosis",
+            # The interaction ability only points at the sidebar.
+            change("Skymetal Metamorphosis (see sidebar)", remove("Skymetal Metamorphosis", IA)),
+            change(
+                "at least one metamorphosis",
+                select("metamorphosis", 1, 7, _metamorphoses()),
+            ),
+        )
+    ],
+    3577: [
+        _option(
+            "alternative-puppets",
+            "Alternative Puppets",
+            change(
+                "This alternate set of villainous puppets Strikes with a +15 attack modifier.",
+                remove("Manipulate Puppets", OA),
+                (
+                    "puppets",
+                    "Manipulate Puppets",
+                    ["Fiend Puppet", "Poisoner Puppet", "Undead Puppet"],
+                ),
+            ),
+        )
+    ],
+}
+
+# Sections that print abilities but offer nothing to pick, with the reason.
+NOT_AN_OPTION = {
+    1926: "Beer and Ale is lore about what the tanks may hold, not a change to the brewer",
+    987: "Prove Peace is an activity for the PCs, who disperse the shard with it",
+    1730: "Harvest Heartsliver and Craft Disharmonic Instrument are the PCs' path to destroying Kothogaz",
+    2358: "Forgive Foe is an action for the PCs, from the House at the Edge of Time",
+    2371: "Forgive Foe is an action for the PCs, from the House at the Edge of Time",
+}
+
+# Pages whose options wait for a later bead. The parse check only sees
+# sections with abilities, so text-only sidebars (Brood Variance) are listed
+# here to be remembered, not because the check would catch them.
+DEFERRED = {
+    **dict.fromkeys(
+        [
+            414,
+            1733,
+            3257,
+            2705,
+            584,
+            2880,
+            2683,
+            4026,
+            670,
+            3604,
+            3613,
+            642,
+            4374,
+            2081,
+            2034,
+            1334,
+            3600,
+            953,
+            954,
+        ],
+        "PFSRD2-Parser-pnrr",
+    ),
+    **dict.fromkeys([1258, 4504, 2614, 5042, 1616, 652, 5030, 1735], "PFSRD2-Parser-coo2"),
+}
+
+
+def source_names(aonid):
+    """The section names the table's options come from."""
+    return {
+        name for option in TABLE.get(aonid, []) for name in option.get("sidebars", [option["name"]])
+    }
+
+
+def find_source(sections, name):
+    """A sidebar with this exact name at any depth; only if none, a plain section.
+
+    Exactly one, or the parse fails (monster-lab.md section 1).
+    """
+    found = {"sidebar": [], "plain": []}
+
+    def _walk(items):
+        for s in items:
+            if s.get("name", "").strip() == name:
+                found["sidebar" if s.get("subtype") == "sidebar" else "plain"].append(s)
+            _walk(s.get("sections", []))
+
+    _walk(sections)
+    matches = found["sidebar"] or found["plain"]
+    assert len(matches) == 1, f"option source {name!r}: {len(matches)} sections match"
+    return matches[0]
+
+
+def _descendants(section):
+    yield section
+    for s in section.get("sections", []):
+        yield from _descendants(s)
+
+
+def _pool(struct, option):
+    abilities, strikes = {}, {}
+    for name in option.get("sidebars", [option["name"]]):
+        for s in _descendants(find_source(struct["sections"], name)):
+            for a in s.get("abilities", []):
+                assert a["name"] not in abilities, f"{a['name']!r} printed twice in {name!r}"
+                abilities[a["name"]] = a
+            for st in s.get("option_strikes", []):
+                strikes[st["attack"]["weapon"]] = st
+    return abilities, strikes
+
+
+def resolve(root, path):
+    """The nodes a stat-block-relative path names: $.a.b, [*] and [?(@.x.y=='v')]."""
+    assert path.startswith("$"), path
+    nodes = [root]
+    tokens = re.findall(r"\.\w+|\[\*\]|\[\?\(@\.[\w.]+=='[^']*'\)\]", path[1:])
+    assert "".join(tokens) == path[1:], f"unsupported path {path}"
+    for token in tokens:
+        out = []
+        for node in nodes:
+            if token.startswith("."):
+                if isinstance(node, dict) and token[1:] in node:
+                    out.append(node[token[1:]])
+            elif token == "[*]":
+                out.extend(node if isinstance(node, list) else [])
+            else:
+                keys, value = re.match(r"\[\?\(@\.([\w.]+)=='([^']*)'\)\]", token).groups()
+                for item in node if isinstance(node, list) else []:
+                    v = item
+                    for k in keys.split("."):
+                        v = v.get(k) if isinstance(v, dict) else None
+                    if v == value:
+                        out.append(item)
+        nodes = out
+    return nodes
+
+
+def _names(sb, target):
+    return [i.get("name") for lst in resolve(sb, target) for i in lst]
+
+
+class _Builder:
+    """Turns one option's specs into effects, checking each against the creature."""
+
+    def __init__(self, struct, option):
+        self.sb = struct["stat_block"]
+        self.abilities, self.strikes = _pool(struct, option)
+        self.removed = set()
+
+    def effect(self, spec):
+        kind = spec[0]
+        if kind == "add":
+            _, name, target = spec
+            assert name in self.abilities, f"option ability {name!r} not printed"
+            item = copy.deepcopy(self.abilities[name])
+            item["ability_category"] = _CATEGORY[target]
+            self._assert_new(name, target)
+            return {"operation": "add_items", "target": target, "item": item}
+        if kind == "strike":
+            _, weapon, target = spec
+            assert weapon in self.strikes, f"option Strike {weapon!r} not printed"
+            item = copy.deepcopy(self.strikes[weapon])
+            weapons = [
+                i.get("attack", {}).get("weapon") for lst in resolve(self.sb, target) for i in lst
+            ]
+            assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
+            return {"operation": "add_item", "target": target, "item": item}
+        if kind == "remove":
+            _, name, target = spec
+            assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
+            self.removed.add((name, target))
+            return {"operation": "remove_item", "target": target, "name": name}
+        if kind == "replace":
+            _, target, value = spec
+            assert resolve(self.sb, target), f"replace target {target} finds nothing"
+            return {"operation": "replace", "target": target, "value": copy.deepcopy(value)}
+        if kind == "add_item":
+            _, target, item = spec
+            # The engines create a missing list; the path up to it must exist.
+            parent = target.rsplit(".", 1)[0]
+            assert resolve(self.sb, parent), f"add_item target {target}: {parent} finds nothing"
+            return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+        if kind == "puppets":
+            return self._puppets(*spec[1:])
+        if kind == "select":
+            return self._select(*spec[1:])
+        raise AssertionError(f"unknown option effect {spec!r}")
+
+    def _assert_new(self, name, target):
+        present = name in _names(self.sb, target) and (name, target) not in self.removed
+        assert not present, f"{name!r} is already in {target}"
+
+    def _select(self, id_, min_, max_, choices):
+        options = []
+        for cid, name, effects in choices:
+            outer = self.removed
+            self.removed = set(outer)
+            options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
+            self.removed = outer
+        selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
+        # As the families' selects: the target of the first choice's first effect.
+        return {
+            "operation": "select",
+            "target": options[0]["effects"][0]["target"],
+            "selection": selection,
+        }
+
+    def _puppets(self, name, puppets):
+        """3577: Manipulate Puppets with the alternate set in place of the base three.
+
+        The base text's intro is kept, and each alternate puppet becomes a
+        bullet as the base ones are, with the +15 sentence each base bullet
+        carries. The base's damage list describes the base puppets, so it is
+        dropped: the text holds the alternate damage.
+        """
+        base = [i for i in self.sb["offense"]["offensive_actions"] if i.get("name") == name]
+        assert len(base) == 1, f"{name!r}: {len(base)} on the creature"
+        ability = base[0]["ability"]
+        intro = ability["text"].split("\n* ", 1)[0].rstrip()
+        bullets, links = [], []
+        for p in puppets:
+            assert p in self.abilities, f"puppet {p!r} not printed"
+            printed = self.abilities[p]
+            bullets.append(f"* **{p}** {printed['text']} It Strikes with a +15 attack modifier.")
+            links.extend(l for l in printed.get("links", []) if l not in links)
+        item = {
+            k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text", "links")
+        }
+        item["text"] = "\n".join([intro] + bullets)
+        if links:
+            item["links"] = links
+        item["ability_category"] = "offensive"
+        return {"operation": "add_items", "target": OA, "item": item}
+
+
+def _lead_in(struct, option):
+    texts = []
+    for name in option.get("sidebars", [option["name"]]):
+        text = find_source(struct["sections"], name).get("text", "")
+        texts.append(text.split("**", 1)[0].strip())
+    text = "\n\n".join(t for t in texts if t)
+    assert text, f"option {option['id']!r} has no lead-in"
+    return text
+
+
+def build_options(struct, table):
+    options = []
+    for spec in table:
+        builder = _Builder(struct, spec)
+        option = {
+            "type": "stat_block_section",
+            "subtype": "creature_option",
+            "id": spec["id"],
+            "name": spec["name"],
+            "text": _lead_in(struct, spec),
+        }
+        if "sidebars" in spec:
+            option["sidebars"] = list(spec["sidebars"])
+        if "templates" in spec:
+            option["templates"] = copy.deepcopy(spec["templates"])
+        option["changes"] = [
+            {
+                "type": "stat_block_section",
+                "subtype": "change",
+                "text": c["text"],
+                "effects": [builder.effect(e) for e in c["effects"]],
+            }
+            for c in spec["changes"]
+        ]
+        options.append(option)
+    _assert_ids(options)
+    return options
+
+
+def _assert_ids(options):
+    def _unique(ids, where):
+        assert all(SLUG.match(i) for i in ids), f"{where}: bad id in {ids}"
+        assert len(set(ids)) == len(ids), f"{where}: repeated id in {ids}"
+
+    _unique([o["id"] for o in options], "options")
+    for o in options:
+        selections = [
+            e["selection"] for c in o["changes"] for e in c["effects"] if e["operation"] == "select"
+        ]
+        _unique([s["id"] for s in selections], o["id"])
+        for s in selections:
+            _unique([c["id"] for c in s["options"]], f"{o['id']}/{s['id']}")
+
+
+def _sections_with_abilities(sections):
+    for s in sections:
+        if s.get("abilities"):
+            yield s["name"]
+        yield from _sections_with_abilities(s.get("sections", []))
+
+
+def options_pass(struct):
+    """Add the table's options, or fail on a page that prints undecided ones."""
+    aonid = struct.get("aonid")
+    table = TABLE.get(aonid) if struct.get("game-obj") in ("Monsters", "NPCs") else None
+    if table:
+        struct["options"] = build_options(struct, table)
+    else:
+        undecided = list(_sections_with_abilities(struct["sections"]))
+        decided = aonid in NOT_AN_OPTION or aonid in DEFERRED
+        assert decided or not undecided, (
+            f"{struct['name']} ({aonid}): {undecided} print abilities, but creature_options.TABLE"
+            " doesn't decide the page: add its options, NOT_AN_OPTION or DEFERRED"
+        )
+    for s in _all_sections(struct["sections"]):
+        s.pop("option_strikes", None)
+
+
+def _all_sections(sections):
+    for s in sections:
+        yield s
+        yield from _all_sections(s.get("sections", []))

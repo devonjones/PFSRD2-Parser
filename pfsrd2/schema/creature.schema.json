@@ -740,6 +740,131 @@
       ],
       "type": "object"
     },
+    "change": {
+      "additionalProperties": false,
+      "properties": {
+        "abilities": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/ability"
+          },
+          "type": "array"
+        },
+        "change_category": {
+          "enum": [
+            "abilities",
+            "attributes",
+            "combat_stats",
+            "damage",
+            "gear",
+            "hit_points",
+            "immunities",
+            "languages",
+            "level",
+            "resistances",
+            "senses",
+            "size",
+            "skills",
+            "speed",
+            "spells",
+            "strikes",
+            "traits",
+            "weaknesses",
+            "unknown"
+          ]
+        },
+        "effects": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/effect"
+          },
+          "type": "array"
+        },
+        "links": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/link"
+          },
+          "type": "array"
+        },
+        "subtype": {
+          "enum": [
+            "change"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "text"
+      ],
+      "type": "object"
+    },
+    "creature_option": {
+      "additionalProperties": false,
+      "description": "An option the creature's page prints, as changes to its stat block (PFSRD2-Parser-4xjv; 521-architect monster-lab.md section 1).",
+      "properties": {
+        "changes": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/change"
+          },
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sidebars": {
+          "additionalItems": false,
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "subtype": {
+          "enum": [
+            "creature_option"
+          ]
+        },
+        "templates": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/link"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "id",
+        "name",
+        "text",
+        "changes"
+      ],
+      "type": "object"
+    },
     "creature_type": {
       "additionalProperties": false,
       "properties": {
@@ -1133,6 +1258,77 @@
         "type",
         "subtype",
         "degree"
+      ],
+      "type": "object"
+    },
+    "effect": {
+      "additionalProperties": false,
+      "properties": {
+        "conditional": {
+          "type": "string"
+        },
+        "item": {
+          "type": [
+            "object",
+            "string"
+          ]
+        },
+        "minimum": {
+          "type": "integer"
+        },
+        "modifier": {
+          "type": "object"
+        },
+        "movement_type": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "operation": {
+          "enum": [
+            "adjustment",
+            "add_item",
+            "add_items",
+            "add_modifier",
+            "add_strike",
+            "no_op",
+            "replace",
+            "remove_all_except",
+            "remove_item",
+            "replace_highest_with",
+            "replace_one_die",
+            "select",
+            "set_moral_axis",
+            "set_reach",
+            "size_increment",
+            "set_tradition_skill",
+            "raise_to"
+          ]
+        },
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "value": {},
+        "value_from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "operation"
       ],
       "type": "object"
     },
@@ -2408,6 +2604,67 @@
       },
       "type": "array"
     },
+    "selection": {
+      "additionalProperties": false,
+      "description": "A select effect's choices. Each selection and each choice has a hand-written id that never changes and is never reused (PFSRD2-Parser-4xjv).",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "options": {
+          "additionalItems": false,
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "effects": {
+                "additionalItems": false,
+                "items": {
+                  "$ref": "#/definitions/effect"
+                },
+                "type": "array"
+              },
+              "id": {
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "effects"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "type": {
+          "enum": [
+            "select"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "min",
+        "max",
+        "options"
+      ],
+      "type": "object"
+    },
     "senses": {
       "additionalProperties": false,
       "properties": {
@@ -3258,6 +3515,13 @@
     },
     "name": {
       "type": "string"
+    },
+    "options": {
+      "additionalItems": false,
+      "items": {
+        "$ref": "#/definitions/creature_option"
+      },
+      "type": "array"
     },
     "pfs": {
       "$ref": "#/definitions/pfs"

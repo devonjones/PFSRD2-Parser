@@ -66,7 +66,7 @@ def test_only_sidebars_are_parsed():
     assert "abilities" not in _sidebar(JACKS, subtype="index")
 
 
-def test_span_is_allowed_only_in_a_sidebar_with_abilities():
+def test_span_is_allowed_only_in_a_section_with_abilities():
     def allowed(section):
         validset = set()
         markdown_valid_set(section, "Nobody In Particular", "", validset)
@@ -74,7 +74,10 @@ def test_span_is_allowed_only_in_a_sidebar_with_abilities():
 
     assert allowed(_sidebar(JACKS))
     assert not allowed(_sidebar("<b>Spring horai</b> have resistance to cold."))
-    assert not allowed({"type": "section", "name": "x", "abilities": [{}], "text": ""})
+    # A plain section the option table names (1739's Greater Jacks entries, 4xjv)
+    assert allowed({"type": "section", "name": "x", "abilities": [{}], "text": ""})
+    assert not allowed({"type": "section", "name": "x", "text": ""})
+    assert not allowed({"type": "stat_block_section", "name": "x", "abilities": [{}], "text": ""})
 
 
 def test_a_sidebar_with_any_bold_that_is_no_ability_keeps_only_its_text():

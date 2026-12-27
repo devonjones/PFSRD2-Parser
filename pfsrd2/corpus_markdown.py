@@ -263,7 +263,7 @@ def _link_item_traits(item, is_trait, link_traits):
     )
 
 
-def _add_map(line):
+def add_map(line):
     """Add AoN's multiple attack penalty column to a Strike, which the book omits.
 
     AoN prints "trait +10 [+5/+0]"; the penalty is -5/-10, or -4/-8 when the
@@ -801,7 +801,7 @@ def _hanging_entry(line, hazard, link_traits):
     if re.match(r"\*\*(Melee|Ranged)\*\*", line):
         body = _inline(line)
         # AoN prints no multiple attack penalty on a hazard's Strike
-        body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
+        body = _link_strike_traits(body if hazard else add_map(body), link_traits)
     else:
         body = _inline(line, prose=True)
         if line.startswith("**Stealth**"):
