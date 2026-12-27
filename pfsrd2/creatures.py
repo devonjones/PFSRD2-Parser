@@ -2119,7 +2119,7 @@ def process_speed(section):
 
     def break_out_movement(movement):
         data = movement["name"]
-        data = data.replace("ft", "feet")
+        data = re.sub(r"(?<![a-z])ft\b", "feet", data)  # not the "ft" of "swift"
         m = re.match(r"^([a-zA-Z0-9 ]*) \((.*)\)$", data)
         if m:
             # climb 30 feet (<a aonid="299" game-obj="Spells"><i>spider climb</i></a>)

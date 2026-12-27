@@ -678,3 +678,59 @@ def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
     failures, counts, _ = convert_book("PZO99995", str(corpus), _DATA, str(out), layer=True)
     assert failures == [] and counts["full-present"] == 1
     assert [p.name for p in out.iterdir()] == ["cornugon.json"]
+
+
+def _convert_with_misprint(tmp_path, monkeypatch, md, creature):
+    """convert_book on `md` with one ledger misprint of `creature`, "Stealth+8"."""
+    import pfsrd2.corpus_creatures as corpus_creatures
+    from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+
+    ledger = corpus_creatures.load_ledger()
+    ledger["entries"].append(
+        {
+            "id": "made-up-misprint",
+            "book": "PZO99999",
+            "creature": creature,
+            "field": "statblock.line",
+            "printed": "**Skills** Athletics + 11, Stealth+8",
+            "read_as": "**Skills** Athletics + 11, Stealth +8",
+        }
+    )
+    monkeypatch.setattr(corpus_creatures, "load_ledger", lambda: ledger)
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, _ = corpus_creatures.convert_book("PZO99999", str(corpus), _DATA, str(out))
+    return failures, counts, out
+
+
+_MISPRINTED = _MD.replace("Stealth +8", "Stealth+8")
+
+
+@pytest.mark.parametrize("base", ["", "---\nVariant wolf (*Pathfinder Bestiary* 334)\n"])
+def test_a_ruled_misprint_converts_as_corrected(tmp_path, monkeypatch, base):
+    # a printed base line rebuilds the block's body: the correction must survive it
+    traits = "[N] [MEDIUM] [ANIMAL]\n"
+    md = _MISPRINTED.replace(traits, traits + base)
+    failures, counts, out = _convert_with_misprint(tmp_path, monkeypatch, md, "Mire Lurker")
+    assert failures == [] and counts["made-up-misprint"] == 1
+    skills = json.loads((out / "mire_lurker.json").read_text())["stat_block"]["statistics"]
+    assert [(s["name"], s["value"]) for s in skills["skills"]] == [
+        ("Athletics", 11),
+        ("Stealth", 8),
+    ]
+
+
+def test_a_misprint_fixed_in_the_book_fails_its_block(tmp_path, monkeypatch):
+    failures, _, _ = _convert_with_misprint(tmp_path, monkeypatch, _MD, "Mire Lurker")
+    ((name, error),) = failures
+    assert name == "MIRE LURKER" and "made-up-misprint: 0 lines" in error
+
+
+def test_a_misprint_of_a_creature_not_in_the_book_fails(tmp_path, monkeypatch):
+    failures, _, _ = _convert_with_misprint(tmp_path, monkeypatch, _MD, "Bog Lurker")
+    ((name, error),) = failures
+    assert name == "Bog Lurker" and "made-up-misprint" in error

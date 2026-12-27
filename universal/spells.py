@@ -305,7 +305,7 @@ def _read_name(section, text):
     if name_parts[0] == "Additional":  # Aspect's Agony (Monsters 3748)
         name_parts.pop(0)
     _handle_traditions(name_parts)
-    if name_parts[-1] not in ["Formulas", "Rituals"] and "Monk" not in name_parts:
+    if name_parts[-1] not in ["Formulas", "Rituals"]:
         if name_parts[0] in _VALID_TRADITIONS:
             section["spell_tradition"] = name_parts.pop(0)
         elif len(name_parts) > 1 and name_parts[1] in _VALID_TRADITIONS:
@@ -532,6 +532,8 @@ def _parse_spell_list(section, part):
                     f"No <b> tag in spell list part for {section['name']}: {part[:200]}"
                 )
         else:
+            # the corpus converter's mark: a book printed these cantrips with no rank
+            unranked = bs.b.has_attr("data-unranked")
             level_text = get_text(bs.b.extract()).strip()
             if level_text == "Rituals":
                 # Rituals have no level — just DC and spell names.
@@ -550,7 +552,7 @@ def _parse_spell_list(section, part):
                 if level_text == "Cantrips":
                     spell_list["cantrips"] = True
                     level_text = get_text(bs.b.extract()).strip() if bs.b else ""
-                    if not level_text:
+                    if not level_text and not unranked:
                         # Level outside <b>: "<b>Cantrips</b> (4th) ..."
                         remaining = get_text(bs).strip()
                         m_cantrip = re.match(r"^\((\d+)[snrt][tdh](?:,[^)]+)?\)", remaining)
@@ -569,7 +571,9 @@ def _parse_spell_list(section, part):
                 # Extract primary level from variant formats like
                 # "(2nd, 1st for bosun)" — store variants as note
                 m = re.match(r"^\(?(\d+)[snrt][tdh]\)?$", level_text)
-                if level_text == "At Will" or (spell_list.get("constant") and not level_text):
+                if level_text == "At Will" or (
+                    (spell_list.get("constant") or unranked) and not level_text
+                ):
                     # Printed without a rank: a book's "Constant speak with
                     # plants" or "At Will charm" (AoN prints a rank for both).
                     if level_text:
