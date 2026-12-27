@@ -3,11 +3,15 @@
 "Use the moderate spell DC for the ghoul's level" has no number. The number is
 known only on the creature, so each such save gets a `fill` effect: the engine
 looks the DC up by the creature's level and writes it where the save has none.
+
+"The lich's spell DC – 4" and "the same DC as the ravener's breath ability" are
+rules too: their fill copies another DC of the creature.
 """
 
 import copy
 import re
 
+from pfsrd2.ability_enrichment import _walk_abilities
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import add_items_with_sinks
 from universal.creatures import SAVE_TYPES
@@ -47,16 +51,85 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
 )
+# A dragon's breath is what print calls its breath, or else the ability its Draconic
+# Momentum recharges. These are the names on published dragons of a ravener's level
+# (13 or more). Each gets a fill, and the first that finds its ability sets the DC, so
+# "Breath Weapon" wins over a dragon's second breath. Left out: a second breath of a
+# dragon with a Breath Weapon, the Manifestation of Dahak's two with different DCs,
+# the ravener's own, and Scattershot and Drake Breath, which have no save.
+BREATHS = (
+    "Breath Weapon",
+    "Avalanche Breath",
+    "Azure Swarm Breath",
+    "Black Water Breath",
+    "Blasting Breath",
+    "Blizzard Breath",
+    "Breath of Fresh Air",
+    "Breath of Loss",
+    "Castigating Breath",
+    "Cogitation Breath",
+    "Corrosive Breath",
+    "Crushing Breath",
+    "Decaying Breath",
+    "Destiny Breath",
+    "Dislocating Breath",
+    "Disruptive Breath",
+    "Divine Utterance",
+    "Dooming Breath",
+    "Dragon Breath",
+    "Entombing Breath",
+    "Exploding Red Breath",
+    "Feast of Blood",
+    "Galvanic Barrage",
+    "Hallucinatory Breath",
+    "Hellfire Breath",
+    "Hilarious Exhalation",
+    "Hydraulic Breath",
+    "Icemire Breath",
+    "Magma Breath",
+    "Mind-Numbing Breath",
+    "Nidorous Breath",
+    "Ornamental Breath",
+    "Overwhelming Proclamation",
+    "Poison Breath",
+    "Powerful Utterance",
+    "Pyre Breath",
+    "Pyroclastic Breath",
+    "Resounding Roar",
+    "Runic Breath",
+    "Shrieking Breath",
+    "Smoke Breath",
+    "Soul Siphoning Breath",
+    "Sovereign's Rebuke",
+    "Spirit Breath",
+    "Steel Lightning Breath",
+    "Tenebrous Breath",
+    "Thundercloud Breath",
+    "Timeshift Breath",
+)
+# A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
+# is a check, not a save
+_RELATIVE = re.compile(
+    r"(?:\bsave against|\bDC of|\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
+    rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
+    rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(BREATHS)}) DC)"
+    r"(?=[.;)]|$| or (?!\d))"
+)
+_MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
+_SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
 # "Fortitude or Will save" names both
 _SAVE = re.compile(
     r"\b(basic )?(Fortitude|Reflex|Will)"
     r"(?=(?:,? (?:(?:or|and) )?(?:Fortitude|Reflex|Will))*,?(?: sav(?:e|ing)| DC is))"
 )
+_MAY_BE_SAVE = re.compile(r"\bsav(?:e|ing throw)s?\b", re.I)
 _SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
 # The dominate spell's save, which the ability's text does not repeat
 _SPELL_SAVES = {"Dominate": "Will"}
 # A rule DC that is no save's: a spell list printed as text, and a Perception check
 _NOT_A_SAVE = {"Divine Innate Spells", "Operational Flaw"}
+# Print gives only the DC, here and on the sample siabrae
+_NO_SAVE_NAMED = {"Miasma"}
 _OFFENSE = "$.offense.offensive_actions"
 
 
@@ -77,6 +150,31 @@ def ability_dcs_pass(struct, key):
     )
     for part in walk_sections([rules], "subtypes"):
         _fill_changes(part, family_rule, printed)
+
+
+def breath_dc_pass(struct):
+    """Fail if the ravener's fill would copy a DC that is not the creature's breath's own.
+
+    The fill reads the offensive actions, takes the first name in BREATHS that has a DC,
+    and copies its highest one.
+    """
+    breaths = {}
+    for category, ability in _walk_abilities(struct):
+        if ability["name"] in BREATHS:
+            assert category == "offensive", f"{struct['name']}: {ability['name']} is {category}"
+            dcs = [s.get("dc") for s in ability.get("saving_throw", [])]
+            breaths.setdefault(ability["name"], []).extend(dcs)
+    # The first name in the list sets the DC, so it may not leave that to a second breath
+    ranked = [breaths[n] for n in BREATHS if n in breaths]
+    assert (
+        not ranked or any(ranked[0]) or not any(map(any, ranked))
+    ), f"{struct['name']}: its breath has no DC and a second breath has: {breaths}"
+    for name, dcs in breaths.items():
+        # The breath's own save comes first, then the one against its fumes
+        highest = max((dc for dc in dcs if dc is not None), default=None)
+        assert (
+            not dcs or dcs[0] == highest
+        ), f"{struct['name']}: {name} has DCs {dcs}, and the ravener would copy the highest"
 
 
 def _grants_a_section(o):
@@ -142,20 +240,21 @@ def _fill_changes(rules, family_rule, printed):
             continue
         for a in copies:
             a["saving_throw"] = copy.deepcopy(ability["saving_throw"])
-        fill = _fill(add["target"], ability["name"], sentence)
+        fills = _fills(add["target"], ability["name"], sentence)
         # The target is a name, so a fill reaches every ability of that name
-        dc = dcs.setdefault(fill["target"], fill["value_from"])
-        assert dc == fill["value_from"], f"{ability['name']}: two DCs for one name"
+        values = [f["value_from"] for f in fills]
+        dc = dcs.setdefault(fills[0]["target"], values)
+        assert dc == values, f"{ability['name']}: two DCs for one name"
         # The engine applies a pick after every change. Any other fill must
         # follow the level change and the family's own +1 to DCs.
         if pick:
-            pick([fill])
+            pick(fills)
         else:
-            last.setdefault(sentence, []).append(fill)
-    for sentence, fills in last.items():
+            last.setdefault(sentence, []).extend(fills)
+    for sentence, effects in last.items():
         change = build_object("stat_block_section", "change", "", {"text": sentence})
         del change["name"]
-        change.update(change_category="abilities", effects=fills)
+        change.update(change_category="abilities", effects=effects)
         changes.append(change)
 
 
@@ -185,8 +284,8 @@ def _granted(add, pool, every, family_rule):
 
 
 def _assert_no_dc(where, granted, family_rule):
-    """Fail if a grant that gets no save here prints a DC by level, or a save the family's rule covers."""
-    lost = [s for t in _texts(granted) for s in _by_level(t)]
+    """Fail if a grant that gets no save here prints a DC as a rule, or a save the family's rule covers."""
+    lost = [s for t in _texts(granted) for s in (*_by_level(t), *_relative(t))]
     if family_rule:
         walk(
             granted,
@@ -198,11 +297,20 @@ def _assert_no_dc(where, granted, family_rule):
 
 def _by_level(text, read=None):
     """The sentences with a DC by level, not counting one that `read` matches."""
+    return [s for s in split_sentences(text) if _MAY_BE_RULE.search(_without(read, s))]
+
+
+def _relative(text, read=None):
+    """The sentences with a save against another DC, not counting one that `read` matches."""
     return [
         s
         for s in split_sentences(text)
-        if _MAY_BE_RULE.search(read.sub(".", s, count=1) if read else s)
+        if _MAY_BE_SAVE.search(s) and _MAY_BE_RELATIVE.search(_without(read, s))
     ]
+
+
+def _without(read, sentence):
+    return read.sub(".", sentence, count=1) if read else sentence
 
 
 def _supply_save(ability, family_rule):
@@ -211,13 +319,18 @@ def _supply_save(ability, family_rule):
     saves = [s for s in ability.get("saving_throw", []) if s.get("save_type") != "Flat Check"]
     # An ability granted twice already has its sentence in the save it was given
     sentences = [s for t in _texts(ability) for s in split_sentences(t) if s != family_rule]
-    rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s)))
+    rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s) or _RELATIVE.search(s)))
     unread = [s for s in sentences if _by_level(s, _RULE)]
     assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
+    unread = [s for s in sentences if _relative(_without(_RULE, s), _RELATIVE)]
+    assert not unread, f"{name}: a DC from another DC this pass cannot read: {unread}"
     if name in _NOT_A_SAVE:
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
+    assert rules or name not in _NO_SAVE_NAMED, f"{name}: a DC this pass cannot read: {sentences}"
+    more = [s for s in rules if _RELATIVE.search(s) and "DC" in _without(_RELATIVE, s)]
+    assert not more, f"{name}: a second DC beside another DC: {more}"
     universal = list(_texts(ability.get("universal_monster_ability", {})))
     printed = _printed_saves(name, sentences, universal)
     if not rules and not (family_rule and (saves or printed)):
@@ -227,11 +340,15 @@ def _supply_save(ability, family_rule):
     assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
     # The fill reaches every save without a DC, so all of them must be the one print names
     printed |= {
-        (s["save_type"], s.get("basic", False))
+        (s.get("save_type"), s.get("basic", False))
         for s in ability.get("saving_throw", [])
         if "dc" not in s
     }
-    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed)}"
+    if name in _NO_SAVE_NAMED:
+        printed.add((None, False))
+    else:
+        assert all(t for t, _basic in printed), f"{name}: a save that is not named"
+    assert len(printed) == 1, f"{name}: which save has the DC? {sorted(printed, key=str)}"
     sentence = rules[0] if rules else family_rule
     if not saves:
         ability.setdefault("saving_throw", []).append(_save(*printed.pop(), sentence))
@@ -265,28 +382,41 @@ def _save(save_type, basic, sentence):
     save = {
         "type": "stat_block_section",
         "subtype": "save_dc",
-        "save_type": save_type,
         "text": sentence,
     }
+    if save_type:
+        save["save_type"] = save_type
     if basic:
         save["basic"] = True
     return save
 
 
-def _fill(target, name, sentence):
-    rule = _RULE.search(sentence) or _FAMILY_RULE.search(sentence)
-    operator = _OPERATORS[rule[1]]
-    if rule.groupdict().get("less"):
-        assert operator == "dc_for_level", f"{name}: {sentence!r}"
-        operator += " - 1"
+def _fills(target, name, sentence):
     # The JS engine resolves an index and the Go engine does not
     assert not re.search(r"\[-?\d+\]", target), f"{name}: numeric index in {target!r}"
     wrapped = ".ability" if target == _OFFENSE else ""
     fill = {
         "operation": "fill",
         "target": f"{target}{name_filter(name)}{wrapped}.saving_throw[*].dc",
-        "value_from": f"{_LEVEL} | {operator}",
     }
     if _NO_LISTED_DCS.search(sentence):
         fill["conditional"] = "base_has_no_dc"
-    return fill
+    return [{**fill, "value_from": value} for value in _values(name, sentence)]
+
+
+def _values(name, sentence):
+    """Where the DC comes from: one place, or for a breath every name it can have."""
+    relative = _RELATIVE.search(sentence)
+    if not relative:
+        rule = _RULE.search(sentence) or _FAMILY_RULE.search(sentence)
+        operator = _OPERATORS[rule[1]]
+        if rule.groupdict().get("less"):
+            assert operator == "dc_for_level", f"{name}: {sentence!r}"
+            operator += " - 1"
+        return [f"{_LEVEL} | {operator}"]
+    if relative["save"]:
+        return [f"$.defense.saves.{SAVE_TYPES[relative['save']].lower()}.value | max + 10"]
+    if relative["breath"] or relative["ability"]:
+        names = BREATHS if relative["breath"] else [relative["ability"]]
+        return [f"{_OFFENSE}{name_filter(n)}.ability.saving_throw[*].dc | max" for n in names]
+    return [_SPELL_DC + (f" - {relative['less']}" if relative["less"] else "")]
