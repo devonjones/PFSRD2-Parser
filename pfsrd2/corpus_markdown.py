@@ -53,13 +53,17 @@ _SKILLS = {
 HEAD = re.compile(r"(.+?) (CREATURE|HAZARD) ([–-]?\d+)$")
 
 
+# A minus: an en dash before a digit, not after a word ("1–4" is a range)
+_MINUS = re.compile(r"(?<!\w)–(?=\d)")
+
+
 def _inline(text, prose=False):
     text = html.escape(text, quote=False)
     # The book prints minus as an en dash. AoN prints a hyphen in a stat but
     # keeps the en dash in an ability's prose ("take a –1 status penalty"). A
     # range's dash (1–4) follows a digit and stays.
     if not prose:
-        text = re.sub(r"(?<!\w)–(?=\d)", "-", text)
+        text = _MINUS.sub("-", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
     return re.sub(
@@ -647,7 +651,17 @@ def _hanging_entry(line, hazard, link_traits):
         # AoN prints no multiple attack penalty on a hazard's Strike
         body = _link_strike_traits(body if hazard else _add_map(body), link_traits)
     else:
-        body = _link_ability_traits(_inline(line, prose=True), link_traits)
+        body = _inline(line, prose=True)
+        if line.startswith("**Stealth**"):
+            # A hazard's Stealth is a stat: AoN prints "Stealth -10" (Town Hall
+            # Fire). A parenthesis is prose and keeps the en dash, as print and
+            # AoN both do (Quicksand's "(or –10 and no minimum proficiency...)").
+            body = re.sub(
+                r"\([^)]*\)|[^(]+",
+                lambda m: m[0] if m[0].startswith("(") else _MINUS.sub("-", m[0]),
+                body,
+            )
+        body = _link_ability_traits(body, link_traits)
     # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
     return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'
 

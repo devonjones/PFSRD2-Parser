@@ -175,3 +175,24 @@ def test_an_ability_s_prose_keeps_print_s_en_dash_and_a_stat_takes_a_hyphen():
     assert "<b>Int</b> -4" in html and "<b>Cha</b> -1" in html
     assert "take a –1 status penalty" in html
     assert "takes a –2 penalty" in html
+
+
+def _hazard(body):
+    return statblock_html(f"TEST HAZARD 1\n{body}", "Feybound", 9, 10, "remastered", _TRAITS.get)
+
+
+def test_a_hazard_s_stealth_is_a_stat_and_takes_a_hyphen():
+    # Town Hall Fire (PZO90145): AoN prints "Stealth -10"; the hazard parser needs it
+    html = _hazard(
+        "**Stealth** –10; initiative modifier is +5\n**Burn** The creature takes a –2 penalty."
+    )
+    assert "<b>Stealth</b> -10;" in html
+    assert "takes a –2 penalty" in html
+
+
+def test_a_parenthesis_on_a_stealth_line_is_prose_and_keeps_the_en_dash():
+    # Quicksand (PZO12002, PZO2101): print and AoN both print "(or –10 ...)"
+    html = _hazard(
+        "**Stealth** +12 (trained) (or –10 and no minimum proficiency if the surface is disturbed)"
+    )
+    assert "<b>Stealth</b> +12 (trained) (or –10 and no minimum proficiency" in html
