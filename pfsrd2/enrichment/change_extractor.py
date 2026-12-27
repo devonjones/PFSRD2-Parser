@@ -18,7 +18,7 @@ from pfsrd2.sql.traits import (
     fetch_trait_by_name_preferring_edition,
     strip_nested_metadata,
 )
-from universal.utils import normalize_dashes
+from universal.utils import normalize_dashes, plain_text
 
 ENRICHMENT_VERSION = 35
 
@@ -555,22 +555,63 @@ def _extract_names_from_text(text, after_marker):
     return [n.strip().strip("*") for n in rest.split(",") if n.strip()]
 
 
+_ONE_IMMUNITY = re.compile(r"(?:- )?Add immunity to (\w+)\.")
+# Phantom (255, 455)
+_INCORPOREAL_DEFENSES = re.compile(
+    r"\w+ gain immunity to ([a-z, ]+), and precision damage and resistance to all damage "
+    r"\(except ([a-z, ]+; double resistance vs\. non-magical)\) from being incorporeal\."
+)
+
+
 def _build_immunity_effects(text):
     names = _extract_names_from_text(text, "immunities:")
-    if not names:
-        m = re.search(r"immunity to (\w[\w\s]*?)[\.,]", text, re.IGNORECASE)
-        if m:
-            names = [m.group(1).strip()]
-    effects = []
-    for name in names:
-        effects.append(
+    return [_immunity_effect(name) for name in names] or immunity_to_effects(text)
+
+
+def immunity_to_effects(text):
+    """Effects of a change that says "immunity to". New wording raises: a part of the
+    list must not pass for all of it."""
+    plain = plain_text(text)
+    if "immunity to" not in plain.lower():
+        return []
+    if match := _ONE_IMMUNITY.fullmatch(plain):
+        return [_immunity_effect(match[1])]
+    match = _INCORPOREAL_DEFENSES.fullmatch(plain)
+    if not match:
+        raise UnmodelledChangeError(f"immunity to: {plain!r}")
+    effects = [_immunity_effect(name) for name in [*match[1].split(", "), "precision"]]
+    resistance = {
+        "type": "stat_block_section",
+        "subtype": "resistance",
+        "name": "all damage",
+        "modifiers": [
             {
-                "target": "$.defense.hitpoints[*].immunities",
-                "operation": "add_item",
-                "item": {"type": "stat_block_section", "subtype": "immunity", "name": name},
+                "type": "stat_block_section",
+                "subtype": "modifier",
+                "name": f"except {match[2]}",
             }
-        )
+        ],
+    }
+    # The books print no amount for the family. The creature's level is Devon's
+    # reading of the published phantoms, 2026-12-27.
+    effects.append(
+        {
+            "target": "$.defense.hitpoints[*].resistances",
+            "operation": "add_item",
+            "item": resistance,
+            "value_from": "$.creature_type.level",
+            "minimum": 1,
+        }
+    )
     return effects
+
+
+def _immunity_effect(name):
+    return {
+        "target": "$.defense.hitpoints[*].immunities",
+        "operation": "add_item",
+        "item": {"type": "stat_block_section", "subtype": "immunity", "name": name},
+    }
 
 
 def _build_language_effects(text):

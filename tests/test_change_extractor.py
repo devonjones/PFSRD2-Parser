@@ -7,12 +7,14 @@ from pfsrd2 import ability_placement
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.change_extractor import (
     GRANTS_ABILITIES,
+    UnmodelledChangeError,
     _build_ability_effects,
     _build_attribute_effects,
     _build_combat_stat_effects,
     _build_damage_effects,
     _build_effects,
     _build_hit_points_effects,
+    _build_immunity_effects,
     _build_speed_effects,
     _build_trait_effects,
     _categorize_change_text,
@@ -23,6 +25,7 @@ from pfsrd2.enrichment.change_extractor import (
     _normalize_movement_type,
     choice_bounds,
     enrich_change,
+    immunity_to_effects,
 )
 from pfsrd2.enrichment.change_extractor import (
     _build_strike_effects as _build_strike_effects_public,
@@ -847,6 +850,73 @@ class TestBuildDamageEffects:
         ]
         assert len(notes_effects) == 1
         assert notes_effects[0]["item"] == "-4 damage (Weak, limited use)"
+
+
+PHANTOM = (
+    "Phantoms gain immunity to {names}, and precision damage and resistance to all damage "
+    "(except {but}; double resistance vs. non-magical) from being incorporeal."
+)
+
+
+class TestImmunityTo:
+    @pytest.mark.parametrize(
+        "names,but",
+        [
+            # 255 (Bestiary 3) and 455 (Monster Core)
+            ("disease, paralyzed, poison", "force or ghost touch"),
+            ("bleed, disease, paralyzed, poison", "force, ghost touch, or spirit"),
+        ],
+    )
+    def test_phantom(self, names, but):
+        *immunities, resistance = _build_immunity_effects(PHANTOM.format(names=names, but=but))
+        assert [e["item"]["name"] for e in immunities] == [*names.split(", "), "precision"]
+        for effect in immunities:
+            assert effect["target"] == "$.defense.hitpoints[*].immunities"
+            assert effect["operation"] == "add_item"
+            assert effect["item"]["subtype"] == "immunity"
+        assert resistance == {
+            "target": "$.defense.hitpoints[*].resistances",
+            "operation": "add_item",
+            "item": {
+                "type": "stat_block_section",
+                "subtype": "resistance",
+                "name": "all damage",
+                "modifiers": [
+                    {
+                        "type": "stat_block_section",
+                        "subtype": "modifier",
+                        "name": f"except {but}; double resistance vs. non-magical",
+                    }
+                ],
+            },
+            "value_from": "$.creature_type.level",
+            "minimum": 1,
+        }
+
+    @pytest.mark.parametrize("text", ["- Add immunity to fire.", "<li>Add immunity to fire.</li>"])
+    def test_one_immunity(self, text):
+        [effect] = _build_immunity_effects(text)
+        assert effect["item"]["name"] == "fire"
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Add immunity to fire, cold, and poison.",
+            "Add immunity to fire and cold.",
+            "Immunity to fire.",
+            "Add immunity to fire. It also gains resistance 5 to cold.",
+            PHANTOM.format(names="disease", but="force").replace("gain", "often gain"),
+            PHANTOM.format(names="disease", but="force") + " They also have fast healing.",
+            # as the sentence was stored when "vs." ended it
+            PHANTOM.format(names="disease", but="force").partition(" non-magical")[0],
+        ],
+    )
+    def test_new_wording_raises(self, text):
+        with pytest.raises(UnmodelledChangeError, match="immunity to"):
+            _build_immunity_effects(text)
+
+    def test_a_change_without_it_is_left_alone(self):
+        assert immunity_to_effects("Increase its AC by 1.") == []
 
 
 class TestBuildAbilityEffects:

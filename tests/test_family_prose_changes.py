@@ -152,3 +152,10 @@ class TestTemplateProseChanges:
         _extract_changes_from_section(s)
         texts = [c["text"] for c in s["changes"]]
         assert any(t.startswith("Increase the creature's level by 1") for t in texts)
+
+    def test_vs_does_not_end_a_sentence(self):
+        """Phantom's resistance lost everything after "vs."."""
+        sentence = "Phantoms gain resistance to all damage (except force; double resistance vs. non-magical)."
+        section = _section(f"They haunt the living. {sentence} Many phantoms gain occult spells.")
+        _extract_changes_from_section(section)
+        assert [c["text"] for c in section["changes"]] == [sentence]
