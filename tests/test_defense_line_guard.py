@@ -5,6 +5,7 @@ import pytest
 from pfsrd2.creatures import (
     DEFENSE_LABELS,
     assert_not_defense_line,
+    process_ac,
     process_defensive_ability,
     process_hp,
     process_saves,
@@ -56,3 +57,68 @@ def test_a_bare_label_fails(label):
 @pytest.mark.parametrize("name", ["Strigoi Weaknesses", "Immunity to Magic"])
 def test_real_names_containing_the_word_pass(name):
     assert_not_defense_line(name, "defensive ability")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Immunities\xa0cold",
+        "Immunities\ncold",
+        "Immunities: cold",
+        "Resistances,",
+        " Weaknesses fire 2",
+        "negative healing; Immunities death effects",
+        "+1 status vs. magic, Immunities cold",
+    ],
+)
+def test_label_shapes_fail(name):
+    with pytest.raises(AssertionError, match="defense line"):
+        assert_not_defense_line(name, "defensive ability")
+
+
+def test_saves_label_after_a_plain_modifier_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_saves(*_saves("+13; +1 status vs. magic, Immunities cold"))
+
+
+def test_saves_label_in_a_later_modifier_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_saves(*_saves("+13; +1 status vs. magic, +2 vs. fear, Immunities cold"))
+
+
+def test_per_save_label_in_a_later_modifier_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_saves(
+            ("Fort", "+14 (+1 vs. poison, Immunities cold),", None, None), *_saves("+13")[1:]
+        )
+
+
+def test_hp_label_after_a_semicolon_fails():
+    # Mummy Shamblers: "HP 20 (negative healing; Immunities death effects)"
+    with pytest.raises(AssertionError, match="defense line"):
+        process_hp(
+            ("HP", " 20 (negative healing; Immunities death effects)", None, None), "hitpoints"
+        )
+
+
+def test_hp_label_in_a_later_ability_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_hp(("HP", " 20, fast healing 2, Weaknesses fire 2", None, None), "hitpoints")
+
+
+def test_ac_modifier_with_a_label_fails():
+    with pytest.raises(AssertionError, match="defense line"):
+        process_ac(("AC", " 22; +1 vs. fire, Resistances fire 5;", None, None))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        " 15; Immunities cold",
+        " 15, fast healing 2; Immunities cold",
+        " 15 (void healing; Weaknesses fire 2)",
+    ],
+)
+def test_hp_reviewer_shapes_fail(text):
+    with pytest.raises(AssertionError, match="defense line"):
+        process_hp(("HP", text, None, None), "hitpoints")
