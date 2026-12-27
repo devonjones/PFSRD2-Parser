@@ -195,10 +195,10 @@ def _supply_save(ability, family_rule):
         assert not saves, f"{name}: has a save now"
         return None
     assert len(rules) <= 1, f"{name}: {len(rules)} DC sentences"
-    printed = _printed_saves(ability, sentences)
+    universal = list(_texts(ability.get("universal_monster_ability", {})))
+    printed = _printed_saves(name, sentences, universal)
     if not rules and not (family_rule and (saves or printed)):
-        universal = ability.get("universal_monster_ability", {}).get("text", "")
-        named = [s for s in (*sentences, universal) if _SAVE_NAME.search(s)]
+        named = [s for s in (*sentences, *universal) if _SAVE_NAME.search(s)]
         assert not (family_rule and named), f"{name}: a save this pass cannot read: {named}"
         return None
     assert not any("dc" in s for s in saves), f"{name}: print gives a rule, the save a number"
@@ -222,14 +222,12 @@ def _texts(o):
                 yield from _texts(x)
 
 
-def _printed_saves(ability, sentences):
+def _printed_saves(name, sentences, universal):
     """{(save, whether it is basic)}, from the ability, else its universal rule or its spell."""
-    rule = ability.get("universal_monster_ability", {}).get("text", "")
-    for texts in (sentences, [rule]):
+    for texts in (sentences, universal):
         printed = {(m[2], bool(m[1])) for t in texts for m in _SAVE.finditer(t)}
         if printed:
             return printed
-    name = ability["name"]
     return {(_SPELL_SAVES[name], False)} if name in _SPELL_SAVES else set()
 
 

@@ -246,15 +246,16 @@ def test_a_picked_ability_carries_its_dc_in_the_option(bundled, place):
     assert grant["item"]["saving_throw"][0]["basic"] is True
 
 
-@pytest.mark.parametrize("first", [{"operation": "remove_item", "target": OFFENSE}, None])
-def test_every_ability_a_picked_option_grants_gets_its_dc(first):
+@pytest.mark.parametrize("operation", ["add_items", "add_item", "remove_item"])
+def test_every_ability_a_picked_option_grants_gets_its_dc(operation):
     text = "A Will save with a hard DC for its level."
-    first = first or _grant(_ability("Moan", text))
+    first = {**_grant(_ability("Moan", text)), "operation": operation}
     howl = _grant(_ability("Howl", text))
     option = {"effects": [first, howl]}
     select = {"operation": "select", "target": OFFENSE, "selection": {"options": [option]}}
     _run(_family(select))
-    granted = [e["item"] for e in (first, howl) if "item" in e]
+    granted = [e["item"] for e in (first, howl) if e["operation"] == "add_items"]
+    assert ("saving_throw" in first["item"]) == (operation == "add_items")
     assert all(a["saving_throw"][0]["save_type"] == "Will" for a in granted)
     fills = [e["target"] for e in option["effects"] if e["operation"] == "fill"]
     assert len(fills) == len(granted)
@@ -343,17 +344,18 @@ def test_the_family_sentence_gives_a_dc_to_a_save_with_no_wording_of_its_own():
     assert [c["text"] for c in changes[1:]] == [FAMILY_RULE]
 
 
-def test_the_family_sentence_covers_a_save_only_the_universal_rule_prints():
-    rule = {"text": "It must succeed at a Fortitude save."}
+@pytest.mark.parametrize("field", ["text", "effect", "failure"])
+def test_the_family_sentence_covers_a_save_only_the_universal_rule_prints(field):
+    rule = {field: "It must succeed at a Fortitude save."}
     ability = _ability("Stench", "", universal_monster_ability=rule)
     _run(_family(_grant(ability), section=FAMILY_RULE))
     assert ability["saving_throw"] == [_save("Fort", FAMILY_RULE)]
 
 
-@pytest.mark.parametrize("universal", [False, True])
+@pytest.mark.parametrize("universal", [None, "text", "effect"])
 @pytest.mark.parametrize("text", ["Attempt a Fortitude check.", "Will negates.", "Roll Reflex."])
 def test_a_save_in_words_the_pass_cannot_read_fails_under_the_family_sentence(text, universal):
-    fields = {"universal_monster_ability": {"text": text}} if universal else {}
+    fields = {"universal_monster_ability": {universal: text}} if universal else {}
     ability = _ability("Howl", "It howls." if universal else text, **fields)
     assert len(_run(_family(_grant(copy.deepcopy(ability))))) == 1
     with pytest.raises(AssertionError, match="a save this pass cannot read"):

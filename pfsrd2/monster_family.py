@@ -788,8 +788,8 @@ def _section_picks_pass(struct):
     """Give each section in _SECTION_PICKS a select over its abilities.
 
     The engine reads a name filter in a $.sections source as a section's name,
-    so each option carries its ability inline. This runs after every pass
-    that changes abilities, so the copy is the section's finished ability.
+    so each option carries its ability inline. ability_dcs_pass
+    runs later and gives a save to the copy and to the section's ability alike.
     """
     mf = struct["monster_family"]
     sections = {s["name"]: s for s in walk_sections(struct.get("sections", [])) if "name" in s}
@@ -840,8 +840,7 @@ def _dragon_options_pass(struct):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
     One select for each replaced ability: two options that give up the same
-    ability can't both be taken. This runs after every pass that changes
-    abilities, as _section_picks_pass does.
+    ability can't both be taken.
     """
     if struct["aonid"] not in _SWAP_SECTIONS:
         return
