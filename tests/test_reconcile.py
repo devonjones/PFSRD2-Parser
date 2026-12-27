@@ -1147,6 +1147,40 @@ def test_fields_parsed_from_shorthand_stay_with_a_text_that_kept_print_s():
     assert rows["ability.as_creature"]["chosen"] == "corpus"
 
 
+def test_fields_parsed_from_shorthand_stay_with_an_unknown_text():
+    aon = {"name": "Change Shape", "text": "A queen can transform."}
+    corpus = {"name": "Change Shape", "text": _QUEEN, "as_creature": "summer hora queen"}
+    record, rows, _, _ = _run(*_pair(ability=(aon, corpus)))
+    assert rows["ability.text"]["class"] == "unknown"
+    assert record["ability"]["as_creature"] == "summer hora queen"
+
+
+def test_fields_parsed_from_text_take_aon_s_values_when_aon_s_text_is_short_too():
+    # Gaetane (Kingmaker): AoN prints the short form itself
+    aon_text = "as wererat; human with fist +24 for 1d4+10 bludgeoning."
+    aon = {
+        "name": "Change Shape",
+        "text": aon_text,
+        "as_creature": "wererat",
+        "forms": [{"form": "human", "details": "fist +24 for 1d4+10 bludgeoning"}],
+        "unparsed_suffix": ".",
+    }
+    corpus = {
+        "name": "Change Shape",
+        "text": "As werebat.",
+        "as_creature": "werebat",
+        "unparsed_suffix": ".",
+    }
+    ruling = _ruling("ability.text", aon_text, "As werebat.", "aon")
+    record, rows, problems, _ = _run(*_pair(ability=(aon, corpus)), rulings=ruling)
+    assert problems == []
+    assert record["ability"]["as_creature"] == "wererat"
+    assert record["ability"]["forms"] == aon["forms"]
+    assert record["ability"]["unparsed_suffix"] == "."
+    for part in ("ability.as_creature", "ability.forms"):
+        assert rows[part]["chosen"] == "aon" and rows[part]["class"] == "real_difference"
+
+
 def test_a_print_only_trait_under_shorthand_is_not_parsed_from_the_text():
     traits = [{"name": "Primal", "type": "trait"}]
     _, rows, _, _ = _devour({}, {"traits": traits}, _text_ruling())
