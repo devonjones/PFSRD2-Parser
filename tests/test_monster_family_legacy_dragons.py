@@ -1,8 +1,8 @@
-"""Bestiary 2 and 3 dragons: spellcasters and Change Shape (PFSRD2-Parser-7m5a)."""
+"""Bestiary 1 to 3 dragons: spellcasters and Change Shape (PFSRD2-Parser-7m5a, -znpz)."""
 
 import pytest
 
-from pfsrd2.monster_family import _dragon_options_pass
+from pfsrd2.monster_family import _dragon_options_pass, _spellcaster_sidebar
 
 _PRIMAL = (
     "To make a primal dragon spellcaster, remove the dragon\u2019s Draconic Frenzy and Draconic "
@@ -212,8 +212,175 @@ def test_an_age_that_is_missing_fails(make):
         _dragon_options_pass(page)
 
 
-@pytest.mark.parametrize("aonid", [174, 180, 226, 232])
+@pytest.mark.parametrize("aonid", [164, 180, 226, 232])
 def test_the_pages_next_to_them_offer_nothing(aonid):
     page = {**_imperial(), "aonid": aonid}
     _dragon_options_pass(page)
     assert "changes" not in page["monster_family"]
+
+
+_BESTIARY = (
+    "Each type of {0} dragon features a sidebar on spellcasting dragons of that type. To make a "
+    "{0} dragon spellcaster, remove the dragon\u2019s Draconic Frenzy and Draconic Momentum "
+    "abilities, and give it the spells outlined in its sidebar. You can swap out any number of "
+    "these with other arcane spells, provided you keep the same number of spells for each level. "
+    "You might also want to increase the dragon\u2019s {1} modifier by 1 or 2 to reflect its "
+    "mastery of magic."
+)
+_BESTIARY_SHAPE = (
+    "Some dragons can take humanoid form, allowing them to infiltrate settlements or influence "
+    "others without revealing their true nature. They gain the following ability:"
+)
+_DIVINE = " Unlike most dragons, they cast divine spells instead of arcane."
+_CHROMATIC = {"Black": 127, "Blue": 130, "Green": 133, "Red": 136, "White": 139}
+_METALLIC = {"Brass": 142, "Bronze": 145, "Copper": 148, "Gold": 151, "Silver": 154}
+_BESTIARY_DRAGONS = list(enumerate([*_CHROMATIC, *_METALLIC], 165))
+
+
+def _sidebar_html(kind, ages):
+    tradition, note = ("Divine", _DIVINE) if kind in ("Gold", "Silver") else ("Arcane", "")
+    html = (
+        '<html><body><div id="main"><h1 class="title">A dragon</h1>text\n'
+        '<h3 class="title">\n<img alt="Sidebar - Advice and Rules" src="x.png">\n'
+        f"{kind} Dragon Spellcasters</h3>\n{kind} dragon spellcasters tend to cast the following "
+        f"spells.{note}<br>\n"
+    )
+    for i, age in enumerate(("Young", "Adult", "Ancient")[:ages]):
+        plus = f"As {('young', 'adult')[i - 1]} {kind.lower()} dragon, plus " if i else ""
+        html += (
+            f"<br>\n<b>\n{age} {kind} Dragon</b>\n<br>\n<b>\n{tradition} Prepared Spells</b>\n "
+            f"DC {25 + i}, attack +{18 + i}; {plus}<b>\n{i + 3}th</b>\n "
+            f'<a href="Spells.aspx?ID={100 + i}">\n<i>\nspell {i}</i>\n</a>\n; '
+            f'<b>\nCantrips ({i + 3}th)</b>\n <a href="Spells.aspx?ID=61">\n<i>\ndaze</i>\n</a>\n'
+        )
+    return html + '<h2 class="title">Dragon</h2>Lore of every dragon.</div></body></html>'
+
+
+def _bestiary(tmp_path, aonid, kind, edit=lambda html, ages: html):
+    """The family page as parsed, and the path of the page it was parsed from."""
+    group = "Chromatic" if kind in _CHROMATIC else "Metallic"
+    attributes = "Intelligence or Charisma"
+    if group == "Metallic":
+        attributes = "Intelligence, Wisdom, or Charisma"
+    page = _imperial(aonid, kind)
+    shape = page["sections"][-1]
+    shape["text"] = _BESTIARY_SHAPE
+    shape["abilities"][0]["traits"].insert(0, {"name": "arcane"})
+    rule = {
+        "name": f"{group} Dragon Spellcasters",
+        "text": _BESTIARY.format(group.lower(), attributes),
+    }
+    page["sections"] = [shape, rule]
+    (tmp_path / "Monsters").mkdir()
+    (tmp_path / "MonsterFamilies").mkdir()
+    young = {**_CHROMATIC, **_METALLIC}[kind]
+    for ages in (1, 2, 3):
+        html = edit(_sidebar_html(kind, ages), ages)
+        (tmp_path / "Monsters" / f"Monsters.aspx.ID_{young + ages - 1}.html").write_text(html)
+    return page, str(tmp_path / "MonsterFamilies" / f"MonsterFamilies.aspx.ID_{aonid}.html")
+
+
+def _bestiary_selections(page, filename):
+    _dragon_options_pass(page, _spellcaster_sidebar(page, filename))
+    return [c["effects"][0]["selection"] for c in page["monster_family"]["changes"]]
+
+
+@pytest.mark.parametrize(("aonid", "kind"), _BESTIARY_DRAGONS)
+def test_a_bestiary_dragon_offers_the_lists_of_its_creatures_sidebar(tmp_path, aonid, kind):
+    page, filename = _bestiary(tmp_path, aonid, kind)
+    casters, shape, attribute = _bestiary_selections(page, filename)
+    ages = ("Young", "Adult", "Ancient")
+    assert _names(casters) == [f"Spellcaster: {age} {kind} Dragon" for age in ages]
+    young, _, ancient = casters["options"]
+    assert [e["name"] for e in young["effects"][:2]] == ["Draconic Frenzy", "Draconic Momentum"]
+    assert _spells(young) == ["spell 0", "daze"]
+    assert _spells(ancient) == ["spell 2", "spell 1", "spell 0", "daze"]
+    block = ancient["effects"][-1]["item"]["spells"]
+    assert (block["saving_throw"]["dc"], block["spell_attack"]) == (27, 20)
+    names = ["Intelligence", "Charisma"]
+    if kind in _METALLIC:
+        names.insert(1, "Wisdom")
+    assert _names(attribute) == [f"{name} +{value}" for name in names for value in (1, 2)]
+    # One Change Shape is printed for them all, with the arcane trait
+    assert _names(shape) == ["Change Shape"]
+    traits = shape["options"][0]["effects"][0]["item"]["traits"]
+    assert [t["name"] for t in traits] == ["arcane", "concentrate", "polymorph", "transmutation"]
+
+
+def test_the_sidebars_spells_link_to_spells(tmp_path):
+    page, filename = _bestiary(tmp_path, 165, "Black")
+    ancient = _bestiary_selections(page, filename)[0]["options"][-1]
+    ranks = ancient["effects"][-1]["item"]["spells"]["spell_list"]
+    links = [link for rank in ranks for spell in rank["spells"] for link in spell["links"]]
+    assert [(link["game-obj"], link["aonid"]) for link in links] == [
+        ("Spells", 102),
+        ("Spells", 101),
+        ("Spells", 100),
+        ("Spells", 61),
+    ]
+
+
+@pytest.mark.parametrize(("aonid", "kind"), _BESTIARY_DRAGONS)
+def test_gold_and_silver_dragons_cast_divine_spells(tmp_path, aonid, kind):
+    page, filename = _bestiary(tmp_path, aonid, kind)
+    casters = _bestiary_selections(page, filename)[0]
+    divine = kind in ("Gold", "Silver")
+    names = {option["effects"][-1]["item"]["spells"]["name"] for option in casters["options"]}
+    assert names == {"Divine Prepared Spells" if divine else "Arcane Prepared Spells"}
+    assert casters["description"].endswith(_DIVINE) == divine
+
+
+def test_the_family_page_does_not_get_the_sidebar(tmp_path):
+    page, filename = _bestiary(tmp_path, 165, "Black")
+    before = [s["name"] for s in page["sections"]]
+    _bestiary_selections(page, filename)
+    assert [s["name"] for s in page["sections"]] == before
+
+
+@pytest.mark.parametrize("changed", [1, 2, 3])
+def test_a_sidebar_changed_on_one_page_only_fails(tmp_path, changed):
+    def edit(html, ages):
+        return html.replace("spell 0", "spell 9") if ages == changed else html
+
+    page, filename = _bestiary(tmp_path, 165, "Black", edit)
+    with pytest.raises(AssertionError, match="not the start of the sidebar"):
+        _spellcaster_sidebar(page, filename)
+
+
+@pytest.mark.parametrize(
+    ("printed", "other", "error"),
+    [
+        ("Black Dragon Spellcasters", "Blue Dragon Spellcasters", "0 sidebars named"),
+        ("</h3>\n", "</h3>\nx<h3>Black Dragon Spellcasters</h3>\n", "2 sidebars named"),
+        ("following spells.", "following spells. They sing.", "the sidebar says"),
+        ("daze</i>\n</a>\n", "daze</i>\n</a>\n<br>\n<br>\nThey sing.", "also says"),
+    ],
+)
+def test_another_sidebar_fails(tmp_path, printed, other, error):
+    def edit(html, ages):
+        assert printed in html
+        return html.replace(printed, other)
+
+    page, filename = _bestiary(tmp_path, 165, "Black", edit)
+    with pytest.raises(AssertionError, match=error):
+        _spellcaster_sidebar(page, filename)
+
+
+def test_a_sidebar_without_the_ancient_dragon_fails(tmp_path):
+    def edit(html, ages):
+        return _sidebar_html("Black", min(ages, 2))
+
+    page, filename = _bestiary(tmp_path, 165, "Black", edit)
+    with pytest.raises(AssertionError, match="spell lists for"):
+        _bestiary_selections(page, filename)
+
+
+def test_a_bestiary_dragon_with_another_rule_for_change_shape_fails(tmp_path):
+    page, filename = _bestiary(tmp_path, 165, "Black")
+    page["sections"][0]["text"] = _SHAPE
+    with pytest.raises(AssertionError, match="Dragon, Black: "):
+        _bestiary_selections(page, filename)
+
+
+def test_a_page_without_a_sidebar_elsewhere_reads_no_other_page():
+    assert _spellcaster_sidebar(_brine(), "no such file") == []

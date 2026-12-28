@@ -48,7 +48,13 @@ from pfsrd2.uma_usage import family_uma_usage_pass
 from universal.files import char_replace, makedirs, sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
-from universal.spells import check_lists_left_text, page_links, spell_aonid, take_spell_blocks
+from universal.spells import (
+    check_lists_left_text,
+    page_links,
+    spell_aonid,
+    split_owned_lists,
+    take_spell_blocks,
+)
 from universal.universal import (
     aon_pass,
     build_object,
@@ -57,6 +63,7 @@ from universal.universal import (
     filter_name,
     game_id_pass,
     handle_alternate_link,
+    href_filter,
     image_clearance_pass,
     link_pass,
     parse_universal,
@@ -136,7 +143,7 @@ def _parse_monster_family(filename, options):
     _inline_grants_pass(struct)
     _borne_curse_pass(struct, filename)
     _section_picks_pass(struct)
-    _dragon_options_pass(struct)
+    _dragon_options_pass(struct, _spellcaster_sidebar(struct, filename))
     _life_traits_pass(struct["monster_family"])
     _nymph_queen_pass(struct)
     _uncited_hp_column_pass(struct["monster_family"])
@@ -832,34 +839,94 @@ _SPELLCASTER = re.compile(
     r"of these with other spells, provided you keep the same number of spells for each rank\."
 )
 _LEGACY_SPELLCASTER = re.compile(
-    r"To make an? (?:primal|imperial) dragon spellcaster, remove the dragon['’]s (\w+ Frenzy) and "
-    r"(Draconic Momentum) abilities and give (?:it|them) the spells outlined in (?:its|their) "
-    r"sidebar\. You can swap (?:out )?any number of these (?:with other primal spells|spells with "
-    r"others from the same tradition), provided you keep the same number of spells for each level\."
+    r"To make an? (?:chromatic|metallic|primal|imperial) dragon spellcaster, remove the "
+    r"dragon['’]s (\w+ Frenzy) and (Draconic Momentum) abilities,? and give (?:it|them) the spells "
+    r"outlined in (?:its|their) sidebar\. You can swap (?:out )?any number of these (?:with other "
+    r"(?:arcane|primal) spells|spells with others from the same tradition), provided you keep the "
+    r"same number of spells for each level\."
 )
 _SPELLCASTER_ATTRIBUTES = re.compile(
     r"You might also want to increase the dragon['’]s ([\w, ]+) modifier "
-    r"by (\d) or (\d) to reflect their mastery of magic\."
+    r"by (\d) or (\d) to reflect (?:its|their) mastery of magic\."
 )
 _AGES = ("Young {} Dragon", "Adult {} Dragon", "Ancient {} Dragon", "{} Archdragon")
 _SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
-# Page aonid -> the section with the rule for spellcasters. These have no archdragon.
+# Page aonid -> the section with the rule for spellcasters. These print spell lists for three
+# ages, with none for the archdragon.
 _LEGACY_DRAGONS = {
+    **dict.fromkeys(range(165, 170), "Chromatic Dragon Spellcasters"),
+    **dict.fromkeys(range(170, 175), "Metallic Dragon Spellcasters"),
     **dict.fromkeys(range(175, 180), "Primal Dragon Spellcasters"),
     **dict.fromkeys(range(227, 232), "Imperial Dragon Spellcasters"),
 }
-_LEGACY_SHAPE_CHANGERS = (
-    "The vast majority of them have the following ability, with the tradition trait matching the "
-    "dragon's innate spells"
+# Page aonid -> the Young dragon's page. The Adult's and the Ancient's come right after it.
+_SIDEBAR_PAGES = {165 + i: 127 + 3 * i for i in range(10)}
+_BESTIARY_SHAPE_CHANGERS = (
+    "Some dragons can take humanoid form, allowing them to infiltrate settlements or influence "
+    "others without revealing their true nature."
 )
+# The section with the rule for spellcasters -> what the page says of Change Shape, if it prints it
+_LEGACY_SHAPE_CHANGERS = {
+    "Chromatic Dragon Spellcasters": _BESTIARY_SHAPE_CHANGERS,
+    "Metallic Dragon Spellcasters": _BESTIARY_SHAPE_CHANGERS,
+    "Primal Dragon Spellcasters": None,
+    "Imperial Dragon Spellcasters": (
+        "The vast majority of them have the following ability, with the tradition trait matching "
+        "the dragon's innate spells"
+    ),
+}
 _LEGACY_TRADITIONS = {"Arcane": 11, "Divine": 48, "Occult": 120, "Primal": 134}
 
 
-def _dragon_options_pass(struct):
+def _spellcaster_sidebar(struct, filename):
+    """The sidebar with a Bestiary dragon's spell lists, printed with the creatures.
+
+    The Young and Adult dragons' pages have the start of it, and the Ancient's has it all.
+    """
+    young = _SIDEBAR_PAGES.get(struct["aonid"])
+    if young is None:
+        return []
+    kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
+    pages = [sibling_page(filename, "Monsters", young + i) for i in range(3)]
+    sidebars = [_read_spellcaster_sidebar(page, kind) for page in pages]
+    whole = sidebars[-1]
+    for i, (page, sidebar) in enumerate(zip(pages, sidebars, strict=True), 1):
+        start = {**whole, "sections": whole["sections"][:i]}
+        assert sidebar == start, f"{page}: not the start of the sidebar on {pages[-1]}"
+    return [whole]
+
+
+def _read_spellcaster_sidebar(filename, kind):
+    with open(filename) as fp:
+        page = BeautifulSoup(fp.read().replace("\n", ""), "html.parser")
+    href_filter(page)
+    name = f"{kind} Dragon Spellcasters"
+    headings = [h for h in page.find_all("h3") if get_text(h).strip() == name]
+    assert len(headings) == 1, f"{filename}: {len(headings)} sidebars named {name}"
+    bs = BeautifulSoup("", "html.parser")
+    for node in list(headings[0].next_siblings):
+        if node.name in ("h1", "h2", "h3"):
+            break
+        bs.append(node)
+    ages = []
+    for age, soup in split_owned_lists(bs):
+        ages.append({"name": age, "spells": take_spell_blocks(soup)})
+        assert not plain_text(str(soup)), f"{filename}: {age} also says {soup}"
+    text = plain_text(str(bs))
+    printed = f"{kind} dragon spellcasters tend to cast the following spells."
+    if kind in _SPELLCASTER_NOTES:
+        printed += f" {_SPELLCASTER_NOTES[kind]}"
+    assert text == printed, f"{filename}: the sidebar says {text!r}"
+    return {"name": name, "text": text, "sections": ages}
+
+
+def _dragon_options_pass(struct, sidebar=()):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
     Two options that give up the same ability can't both be taken, so they share a select.
+    A sidebar from another page is read like the page's own, and not added to it.
     """
+    struct = {**struct, "sections": [*struct["sections"], *sidebar]}
     aonid = struct["aonid"]
     if not (aonid in _SWAPS or aonid in _NO_SWAP_DRAGONS or aonid in _LEGACY_DRAGONS):
         return
@@ -898,14 +965,14 @@ def _dragon_options_pass(struct):
 def _shape_change(struct, sections):
     name, shape = struct["monster_family"]["name"], sections.get("Shape-Changing Dragons")
     rule = _LEGACY_DRAGONS.get(struct["aonid"])
-    if rule == "Primal Dragon Spellcasters":
+    printed = _LEGACY_SHAPE_CHANGERS[rule] if rule else _SHAPE_CHANGERS
+    if printed is None:
         assert not shape, f"{name} now prints Change Shape"
         return None
     assert shape, f"{name} no longer prints Shape-Changing Dragons"
-    printed = _LEGACY_SHAPE_CHANGERS if rule else _SHAPE_CHANGERS
     assert printed in plain_text(shape["text"]), f"{name}: {shape['text'][:90]!r}"
     abilities = shape["abilities"]
-    if rule:
+    if rule == "Imperial Dragon Spellcasters":
         abilities = [_with_tradition(ability, struct) for ability in abilities]
     return _pick_change((0, 1), printed, abilities)
 
@@ -2006,7 +2073,10 @@ _AGE_LEVELS = {401: (8, 12, 17, 21), 583: (8, 12, 17, 21), _RUNE: (10, 14, 19, 2
 _CONTINUES = "On its turn, the archdragon can Sustain this effect"
 # A sidebar's own rule: its spellcasters also know this ritual. Print gives no DC.
 _SIDEBAR_RITUALS = {"Rune": "rune trap"}
+_DIVINE = "Unlike most dragons, they cast divine spells instead of arcane."
 _SPELLCASTER_NOTES = {
+    "Gold": _DIVINE,
+    "Silver": _DIVINE,
     "Despair": (
         "The book prints two lists of cantrips for the young dragon. We read the second as its "
         "cantrips, at 4th rank; the first has only detect scrying, which the adult gains."
