@@ -347,8 +347,8 @@ def ledger_corpus_names(ledger, code):
 
 def ledger_printings(ledger, code):
     """Name -> its corpus.printing entry: the book's printings of the creature
-    differ in words only, and `page` is the one to use. `printings` pins the level
-    and text of each ({page: _digest}), so a ruling holds only for what it saw."""
+    differ, and `page` is the one to use. `printings` pins the level and text of
+    each ({page: _digest}), so a ruling holds only for what it saw."""
     return {
         e["creature"]: e
         for e in ledger["entries"]
