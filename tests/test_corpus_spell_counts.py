@@ -115,6 +115,23 @@ def test_plain_ranks_with_slots_or_plain_spells():
 
 
 @pytest.mark.parametrize(
+    "printed, spells",
+    [
+        ("enlarge", [("enlarge", None)]),
+        ("heal (at will)", [("heal", "at will")]),
+        ("dancer’s step, blur", [("dancer’s step", None), ("blur", None)]),
+        ("anti-magic", [("anti-magic", None)]),
+    ],
+)
+@pytest.mark.parametrize("last", [True, False])
+def test_a_plain_rank_before_plain_spells(printed, spells, last):
+    line = f"{_HEAD}**3rd** *fear*; 2nd {printed}" + ("" if last else "; 1st *bane*")
+    assert _lists(line)[1:] == [(2, False, False, spells)] + (
+        [] if last else [(1, False, False, [("bane", None)])]
+    )
+
+
+@pytest.mark.parametrize(
     "header, points, dc",
     [
         ("(1 Focus Point)", 1, None),  # Dorobu, PZOPFS0106
