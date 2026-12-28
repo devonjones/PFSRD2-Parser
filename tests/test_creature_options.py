@@ -269,7 +269,7 @@ def test_a_page_with_abilities_the_table_does_not_decide_fails():
         co.options_pass(_struct([_sidebar("Box", [_ability("A")])]))
 
 
-@pytest.mark.parametrize("aonid", [1926, 2705])
+@pytest.mark.parametrize("aonid", [1926, 652])
 def test_not_an_option_and_deferred_pages_pass(aonid):
     struct = _struct([_sidebar("Box", [_ability("A")])], aonid=aonid)
     co.options_pass(struct)
@@ -1035,6 +1035,14 @@ PINNED_IDS = {
     4374: {"draugr-captain": "Draugr Captain"},
     3613: {"other-grim-champions": "Other Grim Champions"},
     429: {"red-dragon-blood": "Red Dragon Blood"},
+    2705: {
+        "brood-variance": "Brood Variance",
+        "brood-variance/brood": None,
+        "brood-variance/brood/crimson-worm": "Crimson Worm",
+        "brood-variance/brood/azure-worm": "Azure Worm",
+        "brood-variance/brood/gray-worm": "Gray Worm",
+        "brood-variance/brood/glacial-worm": "Glacial Worm",
+    },
     2157: {
         "rotbomber-variants": "Rotbomber Variants",
         "rotbomber-variants/pustule-damage": None,

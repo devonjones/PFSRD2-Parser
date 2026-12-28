@@ -32,6 +32,8 @@ SPEEDS = "$.offense.speed.movement"
 SIZE = "$.creature_type.size"
 AC = "$.defense.ac.value"
 GEAR = "$.gear"
+IMM = "$.defense.hitpoints[*].immunities"
+HP_AUTO = "$.defense.hitpoints[*].automatic_abilities"
 
 # An ability added to a list carries its category, as the families' do.
 _CATEGORY = {v: k for k, v in CATEGORY_TARGETS.items() if v in (OA, AUTO, REACT, IA)}
@@ -573,6 +575,45 @@ def _rotbomber_energies():
     ]
 
 
+def _named(subtype, name, value=None):
+    item = {"type": "stat_block_section", "subtype": subtype, "name": name}
+    if value is not None:
+        item["value"] = value
+    return item
+
+
+# 2705's gray worm. The universal ability as legacy records carry it (Bestiary 2 p. 305).
+_NEGATIVE_HEALING = {
+    "type": "stat_block_section",
+    "subtype": "ability",
+    "name": "negative healing",
+    "ability_type": "automatic",
+    "links": [
+        {
+            "type": "link",
+            "name": "negative healing",
+            "alt": "negative healing",
+            "game-obj": "MonsterAbilities",
+            "aonid": 42,
+        }
+    ],
+}
+
+
+def _brood_variance():
+    swim = f"{SPEEDS}[?(@.movement_type=='swim')]"
+    return [
+        choice("Crimson Worm", add_item(IMM, _named("immunity", "fire")), templates=[ELITE_LEGACY]),
+        choice("Azure Worm", replace(f"{swim}.value", 40), replace(f"{swim}.name", "swim 40 feet")),
+        choice(
+            "Gray Worm",
+            add_item(HP_AUTO, _NEGATIVE_HEALING),
+            add_item(WEAK, _named("weakness", "positive", 5)),
+        ),
+        choice("Glacial Worm", add_item(IMM, _named("immunity", "cold"))),
+    ]
+
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -827,6 +868,28 @@ TABLE.update(
                 ),
             )
         ],
+        # One select of 1 (contract: alternatives are one select); the crimson worm's
+        # Elite rides on its choice (choice templates). Its own one-record Data PR.
+        2705: [
+            _option(
+                "brood-variance",
+                "Brood Variance",
+                change(
+                    "For crimson worms, use the elite adjustment and add immunity to fire. For azure"
+                    " worms, increase their swim Speed to 40. Gray worms gain negative healing and a"
+                    " weakness to positive energy 5. Glacial worms gain immunity to cold.",
+                    select(
+                        "brood",
+                        1,
+                        1,
+                        _brood_variance(),
+                        description="Choose the kind of cave worm.",
+                    ),
+                    category="immunities",
+                ),
+                sidebars=["Brood Variance"],
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -873,7 +936,6 @@ DEFERRED = {
             414,
             1733,
             3257,
-            2705,
         ],
         "PFSRD2-Parser-pnrr",
     ),
