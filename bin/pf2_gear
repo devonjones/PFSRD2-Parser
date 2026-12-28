@@ -265,6 +265,8 @@ def main():
     parser.add_argument("web_dir")
     parser.add_argument("types", nargs="*", choices=[[], *TYPES], metavar="TYPE")
     args = parser.parse_args()
+    if not os.path.isdir(args.web_dir):  # else every old-id link is quietly pending
+        parser.error(f"WEB_DIR is not a directory: {args.web_dir}")
     with ei.locked(args.data_dir):
         return args.run(args)
 

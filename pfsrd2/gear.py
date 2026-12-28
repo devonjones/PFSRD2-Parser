@@ -1,8 +1,7 @@
 """Resolve a creature's gear entries to the items they name (PFSRD2-Parser-ow0r, step 1).
 
-A pass over a finished pfsrd2-data tree, like pf2_entry_ids --stamp. It reads only
-an entry's printed name, links and modifiers (left exactly as they are) plus the item
-records, and sets beside them:
+A pass over a finished pfsrd2-data tree, like pf2_entry_ids --stamp. It leaves an
+entry's printed name, links and modifiers exactly as they are, and sets beside them:
 
   game_id     the base item's game-id (never an edition swap of its link)
   entry_type  the type of that record, beside every game_id (runes and ammunition too)
@@ -108,8 +107,8 @@ NOT_ITEMS = {
     "secure storage key",
 }
 # Materials printed before an item with no price in our PF2 sources: the entry stays
-# pending "link" with this reason, not "remainder" (PM ruling, PFSRD2-Parser-ow0r).
-UNPRICED_MATERIALS = {"voidglass": "material with no price in our PF2 sources"}
+# pending "link" as "unpriced material", not "remainder" (PM ruling, PFSRD2-Parser-ow0r).
+UNPRICED_MATERIALS = {"voidglass"}
 # Records printed with "of <deity>" after them, with or without a deity link.
 DEITY_CHOICE = {"Religious Symbol", "Religious Text"}
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
@@ -637,12 +636,14 @@ class Resolver:
         """Sets qty; returns the ammunition list, one object per kind, or None."""
         ammo = []
         for mod in mods:
-            low = _words(mod)
-            m = re.fullmatch(r"(?:[×x] ?)?(\d+)", low)
-            if m:  # "4", "×8"
+            low = _words(mod).removeprefix("with ")  # "with 20 arrows"
+            m = re.fullmatch(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)", low)
+            if m:  # "4", "×8", "×5 with blightburn resin"
                 if fields["qty"] != 1:
                     raise Unresolved("two quantities")
-                fields["qty"] = int(m.group(1))
+                fields["qty"] = int(m.group(1) or m.group(2))
+                if m.group(3):
+                    self.note = self.note or f"not read: {m.group(3)}"
                 continue
             m = re.match(r"\d+ (.+)", low)
             if not m:
@@ -655,6 +656,8 @@ class Resolver:
                 self.note = f"coated share: {mod}"  # a form for the share is for 521-Architect
                 continue
             ammo += self._ammo_parts(base, mod, low, edition)
+        if len({a["name"] for a in ammo}) < len(ammo):
+            raise Unresolved("ammunition kind printed twice")
         return ammo or None
 
     def _ammo_parts(self, base, mod, low, edition):

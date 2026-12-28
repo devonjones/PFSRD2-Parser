@@ -236,6 +236,14 @@ RECORDS = [
     ("weapons/crb/battle_axe.json", _item("Battle Axe", "Weapons", 622, "legacy")),
     ("equipment/crb/wand_of_widening.json", _item("Wand of Widening", "Equipment", 623, "legacy")),
     ("equipment/crb/toolkit.json", _item("Alchemist's Toolkit", "Equipment", 624, "legacy")),
+    ("weapons/crb/blowgun.json", _item("Blowgun", "Weapons", 625, "legacy", ammo=626)),
+    ("weapons/crb/blowgun_darts.json", _item("Blowgun Darts", "Weapons", 626, "legacy")),
+    ("weapons/pc/arrows.json", _item("Arrows", "Weapons", 627, "remastered")),
+    ("weapons/crb/hand_crossbow.json", _item("Hand Crossbow", "Weapons", 628, "legacy")),
+    (
+        "weapons/pc/repeating_hand_crossbow.json",
+        _item("Repeating Hand Crossbow", "Weapons", 629, "remastered"),
+    ),
     (
         "equipment/crb/bracers_of_armor.json",
         _item(
@@ -372,6 +380,23 @@ def test_greater_striking_is_the_greater_variant(resolver):
         {"game_id": "weapon potency/legacy", "grade": 10},
         {"game_id": "striking/legacy", "grade": 12},
     ]
+
+
+def test_a_shorter_name_in_the_print_does_not_beat_the_link(resolver):
+    # no legacy Repeating Hand Crossbow, so the name search stops at Hand Crossbow
+    e = entry("repeating hand crossbow", link("repeating hand crossbow", "Weapons", 629))
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (fields["game_id"], status) == ("repeating hand crossbow/remastered", "resolved")
+
+
+def test_bundle_runes_read_in_the_bundle_edition(resolver):
+    e = entry(
+        "+2 striking longsword",
+        link("+2 striking", "Equipment", 380),
+        link("longsword", "Weapons", 5),
+    )
+    runes = resolver.resolve(e, "remastered")[0]["runes"]
+    assert [r["game_id"] for r in runes] == ["weapon potency/legacy", "striking/legacy"]
 
 
 def test_the_magic_weapon_bundle_reads_as_runes(resolver):
@@ -1199,6 +1224,32 @@ ARMOR = link("breastplate", "Armor", 10)
             },
         ),
         ("composite longbow", [LONGBOW], ("20 arrows and some bolts",), "legacy", "pending"),
+        # a generic word the weapon's own ammunition link names, with no record of its own
+        (
+            "blowgun",
+            [link("blowgun", "Weapons", 625)],
+            ("10 darts",),
+            "legacy",
+            {"ammunition": [{"name": "darts", "qty": 10, "game_id": "blowgun darts/legacy"}]},
+        ),
+        # the weapon's own link stands over the same-named record in the creature's edition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 arrows",),
+            "remastered",
+            {"ammunition": [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]},
+        ),
+        # "with" before a count, and a count with words after it
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("with 20 arrows",),
+            "legacy",
+            {"ammunition": [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]},
+        ),
+        ("dart", [link("dart", "Weapons", 4)], ("×5 with blightburn resin",), "legacy", {"qty": 5}),
+        ("composite longbow", [LONGBOW], ("20 arrows", "10 arrows"), "legacy", "pending"),
         # a checked-in ammunition name counts on an item that takes no ammunition
         (
             "dart",
@@ -1400,8 +1451,8 @@ def test_records_are_read_from_a_path_with_glob_characters(tree, tmp_path):
 def test_fields_are_the_gear_fields_the_schema_adds_but_entry_id():
     with open(SCHEMA) as fp:
         item = json.load(fp)["definitions"]["item"]
-    added = set(item["dependencies"]) | {"pending"}
-    assert set(FIELDS) == added - {"entry_id"}
+    printed = {"type", "subtype", "name", "links", "modifiers"}  # the item before gear
+    assert set(FIELDS) == set(item["properties"]) - printed - {"entry_id"}
 
 
 def test_a_grade_inside_a_longer_grade_is_not_ambiguous(tmp_path):
@@ -1419,3 +1470,19 @@ def test_old_page_unescapes_the_title(tmp_path):
         "<title>Thieves&#39; Toolkit - Equipment</title>"
     )
     assert old_page(str(tmp_path), "Equipment", 7)["name"] == "Thieves' Toolkit"
+
+
+def test_a_web_dir_that_is_not_there_is_refused(tree):
+    data, path, web = tree
+    assert "WEB_DIR is not a directory" in _run("--report", str(data), web + "-typo", ok=False)
+
+
+def test_words_after_a_count_are_noted(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["×5 with blightburn resin"])
+    assert resolver.resolve(e, "legacy")[2] == "not read: with blightburn resin"
+
+
+def test_a_type_reads_only_its_own_tree(tree):
+    data, path, web = tree
+    assert "== aon: 3 entries" in _run("--report", str(data), web, "monsters")
+    assert "== aon: 3 entries" not in _run("--report", str(data), web, "npcs")
