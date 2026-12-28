@@ -885,9 +885,10 @@ def _printed_swaps(struct, sections):
     found = []
     for name, swaps in _SWAPS.get(struct["aonid"], {}).items():
         section = sections[name]
-        leads = section.pop("_leads", [])
-        if not leads:  # Rune prints one rule, and below it the abilities of each age
+        if struct["aonid"] == _RUNE:  # one rule, and below it the abilities of each age
             leads = [plain_text(sections["Alternate Abilities"]["text"])] * len(swaps)
+        else:
+            leads = section.pop("_leads")
         gives = [ability for swap in swaps for ability in swap.gives]
         printed = [a["name"] for a in section["abilities"]]
         assert (
@@ -1025,6 +1026,7 @@ def _any_one_change(swap):
 def _add_own_shape(shapes, swap, family):
     """A dragon has one Change Shape: its page's own is an alternative to the general one."""
     (option,) = swap["options"]
+    assert option["name"] == "Change Shape", f"{family}: {option['name']} replaces nothing"
     selection = shapes["effects"][0]["selection"]
     kind = family.removeprefix("Dragon, ")
     option["name"] = f"{option['name']}: {kind} Dragon"
@@ -1034,7 +1036,10 @@ def _add_own_shape(shapes, swap, family):
 
 
 def _swap_change(swaps, casters, aonid):
-    """One select for swaps that exclude each other, or one for each range of ages that differs."""
+    """One select for swaps that exclude each other, or one for each range of ages that differs.
+
+    A spellcaster that gives up the same abilities joins it, with its rule and options.
+    """
     texts = list(dict.fromkeys(s["text"] for s in swaps))
     names = list(dict.fromkeys(name for s in swaps for name in s["gives_up"]))
     joined = " and ".join(names)
@@ -1043,6 +1048,7 @@ def _swap_change(swaps, casters, aonid):
         if len(names) > 1:
             joined += ", or of one of them"
     notes = [n for s in swaps for n in s["notes"]] + (casters["notes"] if casters else [])
+    # "Shoo!" ends the sentence itself
     description = " ".join(
         [f"In place of {joined}" + ("." if notes and joined[-1] != "!" else ""), *notes]
     )
@@ -1311,7 +1317,7 @@ def _remove_languages():
 
 
 def _remove_action(name):
-    target = CATEGORY_TARGETS[_REPLACED.get(name, "offensive")]
+    target = CATEGORY_TARGETS[_REPLACED[name]]
     return {"target": target, "operation": "remove_item", "name": name}
 
 
@@ -1726,7 +1732,7 @@ class _Swap(NamedTuple):
 
     rule: str
     gives: tuple[str, ...]
-    ages: tuple[int, int] = (0, 4)  # which of _AGES may take it, the end not included
+    ages: tuple[int, int] = (0, len(_AGES))  # which of _AGES may take it, the end not included
     together: bool = False  # gives all of them at once, not one
     any_one: bool = False  # replaces any one of the abilities it names, not all
     loses_spell: tuple[str, str] | None = None
@@ -1738,6 +1744,7 @@ _REPLACED = {
     "Biomineralize": "reactive",
     "Burrowing Pounce": "offensive",
     "Capture Spell": "reactive",
+    "Coiling Frenzy": "offensive",
     "Divine Deflection": "reactive",
     "Draconic Frenzy": "offensive",
     "Draconic Momentum": "offensive",

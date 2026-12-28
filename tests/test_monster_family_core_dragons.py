@@ -14,6 +14,7 @@ from pfsrd2.monster_family import (
     _dragon_options_pass,
     _extract_section_abilities,
     _given_up,
+    _remove_action,
 )
 from tests.test_monster_family_codex_dragons import _ATTRIBUTES, _RULE, _SHAPE
 
@@ -38,7 +39,6 @@ _KINDS = {
     588: "Rune",
     589: "Whisper",
 }
-_CASTERS = [f"Spellcaster: {age}" for age in ("Young", "Adult", "Ancient", "Archdragon")]
 
 
 def _spells(kind, i, tradition="Divine Prepared Spells"):
@@ -147,8 +147,39 @@ def test_every_listed_rule_says_what_it_replaces():
         for swap in (s for swaps in sections.values() for s in swaps):
             assert _given_up(swap.rule) or swap.gives[0] in ends, swap
             assert swap.ages == (0, 4) or aonid in _AGE_LEVELS, swap
+            assert 0 <= swap.ages[0] < swap.ages[1] <= 4, swap
+            assert isinstance(swap.gives, tuple) and not (swap.together and swap.any_one), swap
     named = {n for ss in _SWAPS.values() for s in ss.values() for w in s for n in _given_up(w.rule)}
-    assert named == set(_REPLACED), "each is on a page, and each page's is in the list"
+    codex = {"Coiling Frenzy"}  # given up by the Draconic Codex spellcasters
+    assert named | codex == set(_REPLACED), "_REPLACED lists an ability that no rule names"
+
+
+def test_abilities_are_given_up_in_the_order_printed():
+    rule = "replace Treasure Dive and capture spell with the following."
+    assert _given_up(rule) == ("Treasure Dive", "Capture Spell")
+
+
+def test_an_ability_in_no_known_list_cannot_be_given_up():
+    with pytest.raises(KeyError, match="Draconic Fury"):
+        _remove_action("Draconic Fury")
+
+
+def test_a_swap_that_replaces_nothing_is_only_ever_change_shape(monkeypatch):
+    (section,) = _SWAPS[589]
+    swaps = [
+        s._replace(gives=("Shape Change",)) if not _given_up(s.rule) else s
+        for s in _SWAPS[589][section]
+    ]
+    monkeypatch.setitem(_SWAPS, 589, {section: tuple(swaps)})
+    with pytest.raises(AssertionError, match="Shape Change replaces nothing"):
+        _dragon_options_pass(_page(589))
+
+
+def test_a_page_whose_rules_were_not_read_fails():
+    page = _page(402)
+    del page["sections"][0]["_leads"]
+    with pytest.raises(KeyError, match="_leads"):
+        _dragon_options_pass(page)
 
 
 @pytest.mark.parametrize(
@@ -267,7 +298,8 @@ def test_a_resurrection_dragon_keeps_its_own_innate_spells():
     rituals = effects["effects"][2]["item"]["spells"]
     assert "saving_throw" not in rituals
     (spell,) = rituals["spell_list"][0]["spells"]
-    assert (spell["name"], spell["links"][0]["aonid"]) == ("create undead", 23)
+    (link,) = spell["links"]
+    assert (spell["name"], link["alt"], link["aonid"]) == ("create undead", "create undead", 23)
 
 
 _KNOWS = "Rune dragon spellcasters know the rune trap ritual and can fulfill the role."
@@ -276,6 +308,8 @@ _KNOWS = "Rune dragon spellcasters know the rune trap ritual and can fulfill the
 def test_a_rune_dragons_ability_is_given_in_full_at_each_age():
     page = _page(588, sidebar=_KNOWS)
     adult, ancient, arch, caster, *_ = _selects(page)
+    rule = "Many differ. Remove Entangling Rune and replace it with one of the following."
+    assert page["monster_family"]["changes"][0]["text"] == rule, "once, not once per age"
     assert [s[0] for s in (adult, ancient, arch)] == [
         "$.creature_type.level >= 12 && $.creature_type.level <= 16",
         "$.creature_type.level >= 17 && $.creature_type.level <= 20",
@@ -336,8 +370,13 @@ def test_a_rune_page_with_another_ability_or_rule_fails():
 
 
 def test_a_whisper_dragon_has_its_own_change_shape_beside_the_general_one():
-    *_, shape, _ = _selects(_page(589, texts={"Change Shape": "Its own."}))
+    page = _page(589, texts={"Change Shape": "Its own."})
+    *_, shape, _ = _selects(page)
+    (own,) = [s for ss in _SWAPS[589].values() for s in ss if not _given_up(s.rule)]
+    text = page["monster_family"]["changes"][-2]["text"]
+    assert text.startswith("Though it's uncommon") and text.endswith(own.rule), text
     assert list(shape[2]) == ["Change Shape", "Change Shape: Whisper Dragon"]
+    assert shape[1].startswith("Though it's uncommon")
     assert shape[1].endswith("Whisper dragons have their own version.")
 
 

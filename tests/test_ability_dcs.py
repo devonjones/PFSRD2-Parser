@@ -1015,6 +1015,13 @@ def test_a_dc_named_by_the_dragons_own_ability(text, save_type, basic, source):
     assert (save["save_type"], save.get("basic", False)) == (save_type, basic)
 
 
+def test_damage_equal_to_a_breath_gives_no_dc_unless_the_save_has_the_same():
+    text = "It takes slashing damage equal to the dragon's Avalanche Breath and falls."
+    ability = _ability("Repelling Blast", text)
+    assert len(_run(_family(_grant(ability)))) == 1
+    assert "saving_throw" not in ability
+
+
 def test_an_escape_dc_is_not_a_save():
     text = "It is grabbed, with an Escape DC equal to the DC of the dragon's Hydraulic Breath."
     ability = _ability("Grasping Waves", text)

@@ -56,7 +56,7 @@ _MAY_BE_RULE = re.compile(
 # is a check, not a save
 _DC_ABILITIES = (*BREATHS, "Captivating Display", "Frightful Presence")
 _RELATIVE = re.compile(
-    r"(?:\bsave against|(?<!equal to the )\bDC of|(?<!Escape )\bDC equal to(?: the DC of)?|\bthe same DC as) the [\w ]+?['’]s "
+    r"(?:\bsave against|(?<!equal to the )\bDC of|(?<!Escape )\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
     rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
     rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(_DC_ABILITIES)})(?: DC)?)"
     r"(?=[.;)]|$| or (?!\d))"
