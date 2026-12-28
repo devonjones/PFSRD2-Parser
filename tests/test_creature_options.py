@@ -1479,3 +1479,19 @@ def test_a_later_change_can_target_what_an_earlier_change_added():
     spec["changes"] = spec["changes"][1:]
     with pytest.raises(AssertionError, match="reword 'Breath'"):
         co.build_options(struct, [spec])
+
+
+def test_a_reword_whose_path_misses_its_text_fails(monkeypatch):
+    struct = _struct([_sidebar("Box", [_ability("Breath", text="Deals either fire or cold.")])])
+    spec = _option(sidebars=["Box"])
+    spec["changes"] = [
+        co.change("one", co.add("Breath", co.OA)),
+        co.change("two", co.reword("Breath", co.OA, "either fire or cold", "fire")),
+    ]
+    real = co.resolve
+    # As before the fix: the path names the wrapper's .text, which isn't there.
+    monkeypatch.setattr(
+        co, "resolve", lambda root, path: [] if path.endswith(".ability.text") else real(root, path)
+    )
+    with pytest.raises(AssertionError, match="finds 0, not its text"):
+        co.build_options(struct, [spec])

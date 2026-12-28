@@ -1292,6 +1292,12 @@ class _Builder:
             path = f"{target}[?(@.name=={name!r})]{field}"
             self._claim(("replace", path))
             assert holder["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
+            # The path the engines will follow must find this text (PM 2026-12-28): a wrong
+            # field once made a reword that changed nothing in all three builds.
+            hits = resolve(self.sb, path)
+            assert hits == [
+                holder["text"]
+            ], f"reword {name!r}: {path} finds {len(hits)}, not its text"
             return {
                 "operation": "replace",
                 "target": path,
