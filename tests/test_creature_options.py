@@ -1100,6 +1100,18 @@ PINNED_IDS = {
         "variant-living-graffiti/medium/chalk": "Chalk",
         "variant-living-graffiti/medium/ink": "Ink",
     },
+    1734: {
+        "smolderstench": "Smolderstench",
+        "death-throes": "Death Throes",
+        "vent-flames": "Vent Flames",
+        "burrowing-grasp": "Burrowing Grasp",
+        "corpse-bomb": "Corpse Bomb",
+        "false-synapses": "False Synapses",
+        "flame-lash": "Flame Lash",
+        "mycelial-tomb": "Mycelial Tomb",
+        "swell": "Swell",
+        "torrential-advance": "Torrential Advance",
+    },
     2705: {
         "brood-variance": "Brood Variance",
         "brood-variance/brood": None,
@@ -1570,22 +1582,49 @@ def test_a_universal_ability_short_form_uses_its_grammar():
     assert item["rupture"] == 24 and item["damage"][0]["formula"] == "3d10+8"
 
 
-def test_revised_copies_the_removed_ability_with_new_text_and_fields():
+def test_revised_replaces_the_ability_in_place_with_new_text_and_fields():
     struct = _struct([_sidebar("Box")])
     struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Old. Lasts.")]
-    effects = _build(
-        struct,
-        co.remove("Smoke", co.AUTO),
-        co.revised("Smoke", co.AUTO, "Old.", "New.", saving_throw=[{"dc": 29}]),
-    )["changes"][0]["effects"]
-    assert effects[1]["item"]["text"] == "New. Lasts." and effects[1]["item"]["saving_throw"] == [
-        {"dc": 29}
-    ]
-    with pytest.raises(AssertionError, match="remove it first"):
-        _build(struct, co.revised("Smoke", co.AUTO, "Old.", "New."))
+    revised = co.revised("Smoke", co.AUTO, "Old.", "New.", saving_throw=[{"dc": 29}])
+    (effect,) = _build(struct, revised)["changes"][0]["effects"]
+    assert effect["operation"] == "replace"
+    assert effect["target"] == "$.defense.automatic_abilities[?(@.name=='Smoke')]"
+    assert effect["value"]["text"] == "New. Lasts."
+    assert effect["value"]["saving_throw"] == [{"dc": 29}]
+    with pytest.raises(AssertionError, match="removed"):
+        _build(struct, co.remove("Smoke", co.AUTO), revised)
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, revised, co.reword("Smoke", co.AUTO, "Lasts", "Ends"))
 
 
 def test_a_prose_label_that_names_a_choice_stays_prose():
     section = {"name": "Variants", "text": "<b>Crypt</b>: The sponge gains negative healing."}
     _take_option_source(section, printed={"Crypt"}, prose={"Crypt"})
     assert "abilities" not in section
+
+
+def test_inky_substance_dice_are_the_strikes_not_its_own():
+    text = "its splatter Strike deals 2d6+4 damage (in addition to splatter)"
+    assert "damage" not in co._structure({"name": "Inky Substance", "text": text})
+    assert co._structure({"name": "Draconic Bite", "text": "deals an extra 4d6 damage"})["damage"]
+
+
+def test_a_prose_label_not_printed_fails(monkeypatch):
+    struct = _struct([_sidebar("Box", text="<b>Crypt</b>: gains negative healing.")], aonid=77777)
+    monkeypatch.setitem(
+        co.TABLE, 77777, [_option(co.add_item(co.WEAK, {"name": "x"}), sidebars=["Box"])]
+    )
+    monkeypatch.setitem(co.PROSE_LABELS, 77777, {"Crypt", "Toxic Lair"})
+    with pytest.raises(AssertionError, match="Toxic Lair"):
+        sidebar_abilities_pass(struct)
+
+
+def test_an_option_ability_gets_its_area_and_recharge():
+    item = co._structure(
+        {
+            "name": "Spray",
+            "text": "A 30-foot cone, 9d6 acid damage. The chimera can't use Spray again for 1d4 rounds.",
+        }
+    )
+    assert item["frequency"] == "1d4 rounds"
+    assert [(a["size"], a["shape"]) for a in item["area"]] == [(30, "cone")]

@@ -18,6 +18,7 @@ import re
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.pool_coverage import _effects
+from pfsrd2.enrichment.llm_extractor import extract_area_regex
 from pfsrd2.enrichment.regex_extractor import extract_damage, extract_save_dc
 from pfsrd2.uma_usage import _GRAMMARS as UMA_GRAMMARS
 from pfsrd2.uma_usage import parse_usage
@@ -96,10 +97,10 @@ def reword(name, target, old, new):
 
 
 def revised(name, target, old, new, **fields):
-    """The base ability `name`, its text's `old` made `new` and `fields` set; after a remove.
+    """The base ability `name`, its text's `old` made `new` and `fields` set, in its place.
 
-    For a change that also adds a field the ability lacks (2639's structured save):
-    a replace can only change what is there.
+    For a change that also adds a field the ability lacks (2639's structured save): it
+    replaces the whole element, which all three engine builds do in place (pnrr).
     """
     return ("revised", name, target, old, new, fields)
 
@@ -742,6 +743,38 @@ def _graffiti_media():
     ]
 
 
+SENSES = "$.senses.special_senses"
+
+# 1734: (ability, its list, the replaced (name, list) pairs print names, extra effects).
+_MELFESH = [
+    ("Smolderstench", AUTO, [("Terrorspores", AUTO)], []),
+    ("Death Throes", REACT, [("Reactive Growth", REACT)], []),
+    ("Vent Flames", REACT, [("Reactive Growth", REACT)], []),
+    ("Burrowing Grasp", OA, [("fly 30 feet", SPEEDS), ("Envelop", OA)], [speed("burrow", 15)]),
+    ("Corpse Bomb", OA, [("Spore Cloud", OA)], []),
+    ("False Synapses", OA, [("Sporesight", IA), ("sporesight", SENSES), ("Spore Cloud", OA)], []),
+    ("Flame Lash", OA, [("Ranged", OA)], []),
+    ("Mycelial Tomb", OA, [("Envelop", OA)], []),
+    ("Swell", OA, [("Terrorspores", AUTO), ("Spore Cloud", OA)], []),
+    ("Torrential Advance", OA, [("Envelop", OA), ("Spore Cloud", OA)], []),
+]
+
+
+def _melfesh(name, target, replaced, extra):
+    return _option(
+        slug(name),
+        name,
+        change(
+            "GMs choosing to use one of these abilities can use it to replace one of the Melfesh"
+            " Monster's abilities in the stat block above.",
+            *[remove(n, t) for n, t in replaced],
+            add(name, target),
+            *extra,
+        ),
+        sidebars=["Alternate Abilities"],
+    )
+
+
 def _strike_path(weapon):
     return f"{OA}[?(@.attack.weapon=={weapon!r})].attack"
 
@@ -1172,7 +1205,6 @@ TABLE.update(
                     "In place of ashen smoke's normal effects, any creature in the area must attempt"
                     " a DC 29 Reflex save. On a failure, for 1 minute that creature is dazzled and"
                     " its invisibility is negated.",
-                    remove("Ashen Smoke", AUTO),
                     revised(
                         "Ashen Smoke",
                         AUTO,
@@ -1231,6 +1263,9 @@ TABLE.update(
                 ),
             )
         ],
+        # Ten options, each with the removals print names (PM 2026-12-27, Q1). Flame Lash's
+        # "firelance ranged Strike" is the only Ranged Strike.
+        1734: [_melfesh(*m) for m in _MELFESH],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -1573,14 +1608,18 @@ class _Builder:
             }
         if kind == "revised":
             _, name, target, old, new, fields = spec
-            assert (name, target) in self.removed, f"revised {name!r}: remove it first"
+            assert (name, target) not in self.removed, f"revised {name!r}: removed"
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"revised {name!r}: {len(found)} in {target}"
             item = copy.deepcopy(found[0])
             assert item["text"].count(old) == 1, f"revised {name!r}: {old!r} not printed once"
             item["text"] = item["text"].replace(old, new)
             item.update(copy.deepcopy(fields))
-            return self.effect(("add_item", target, item))
+            path = f"{target}[?(@.name=={name!r})]"
+            self._claim(("changed", name, target))
+            self._claim(("replace", path))
+            self._claim(("replace", f"{path}.text"))
+            return {"operation": "replace", "target": path, "value": item}
         if kind == "puppets":
             return self._puppets(*spec[1:])
         if kind == "select":
@@ -1666,6 +1705,12 @@ class _Builder:
         return {"operation": "add_items", "target": OA, "item": item}
 
 
+# Abilities whose dice are a Strike's full damage, which the option sets on the Strike
+# itself (PM 2026-12-28): 1221's "its splatter Strike deals 2d6+4 damage". Abilities whose
+# dice are extra damage (Draconic Bite, Sneak Attack) keep them, as base records do.
+_DICE_ARE_THE_STRIKES = {"Inky Substance"}
+
+
 def _structure(item):
     """An option's ability gets its saves and damage as the base abilities have them.
 
@@ -1679,6 +1724,19 @@ def _structure(item):
         parse_usage(item, uma)
         return item
     text = item.get("text") or ""
+    if item["name"] in _DICE_ARE_THE_STRIKES:
+        item.pop("damage", None)
+        return item
+    if "area" not in item:
+        area = extract_area_regex(item["name"], text)
+        if area:
+            item["area"] = area
+    # The engines' Elite and Weak give a limited-use ability 4 damage, not 2, by its
+    # frequency. The base's comes from the model; a recharge has one wording, read here
+    # in the base's own form ("1d4 rounds").
+    recharge = re.search(r"can[’']t use [^.]+? again for (\d+d\d+ rounds?)", text)
+    if "frequency" not in item and recharge:
+        item["frequency"] = recharge.group(1)
     if "saving_throw" not in item:
         saves = extract_save_dc(text)
         if saves:

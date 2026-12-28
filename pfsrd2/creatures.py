@@ -419,6 +419,13 @@ def sidebar_abilities_pass(struct):
     walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
     printed = creature_options.printed_names(struct.get("aonid"))
     prose = creature_options.PROSE_LABELS.get(struct.get("aonid"), set())
+    bolds = {
+        get_text(b).strip().rstrip(":").strip()
+        for section in sources.values()
+        for b in BeautifulSoup(section.get("text", ""), "html.parser").find_all("b")
+    }
+    missing = sorted(set(prose) - bolds)
+    assert not missing, f"PROSE_LABELS {missing} are not printed in the option's sections"
     for section in sources.values():
         _take_option_source(section, printed, prose)
     # A family block's text is the page's copy, which the family record carries.
