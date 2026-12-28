@@ -73,6 +73,13 @@ def test_real_names_containing_the_word_pass(name):
         "fast healing 2 (Weaknesses fire 2)",
         "per spider. Immunities cold",
         "per spiderImmunities cold",
+        "per spider Immunities cold",
+        "(per spider) Immunities cold",
+        "per spider: Immunities cold",
+        "per spider Immunities",
+        "Strigoi Weaknesses fire 2",
+        "Fire; Immunities",
+        "Fire Immunities",
     ],
 )
 def test_label_shapes_fail(name):
@@ -147,9 +154,11 @@ def test_hazard_note_without_a_label_passes():
     assert "per spider" in str(hazard)
 
 
-def test_hazard_label_after_a_line_break_fails():
+@pytest.mark.parametrize("gap", ["<br/>", " <br/> ", "\n<br/>\n", " "])
+def test_hazard_label_after_a_gap_fails(gap):
+    hp = f"88 (BT 44) per spider{gap}Immunities cold"
     with pytest.raises(AssertionError, match="HP of hazard 'Trap'.*defense line"):
-        _structure_fields({"name": "Trap", "hp": "88 (BT 44) per spider<br/>Immunities cold"})
+        _structure_fields({"name": "Trap", "hp": hp})
 
 
 def test_hazard_component_with_a_label_fails():

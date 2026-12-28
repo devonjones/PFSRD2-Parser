@@ -487,22 +487,24 @@ def split_list(text, splits):
 
 
 DEFENSE_LABELS = ("Immunities", "Resistances", "Weaknesses")
-# A <br/> before the label leaves it against the word above ("per spiderImmunities cold")
-DEFENSE_LINE = re.compile(rf"(?:(?:^|[;,(.])\s*|(?<=\S))(?:{'|'.join(DEFENSE_LABELS)})\b")
+DEFENSE_LABEL = re.compile("|".join(DEFENSE_LABELS))
+# Whole names that hold a label and are no defense line
+NAMES_WITH_A_LABEL = {"Strigoi Weaknesses"}  # the strigoi's ability, printed with its own text
 
 
 def assert_not_defense_line(name, where):
-    """Fail on a name with a defense label at its start, after punctuation or run into a word.
+    """Fail on text that holds a defense label, unless it is in NAMES_WITH_A_LABEL.
 
     AoN sometimes prints Immunities, Resistances or Weaknesses without <b>, or
     inside the HP parentheses, and the parser then stores the line as a saves
     modifier or an ability ("Resistances slashing 5", "negative healing;
     Immunities death effects"), in a hazard's note, or as an entry of the
     defense before it, where no reader of that defense sees it
-    (PFSRD2-Parser-ia1k, -yt9b). The fix is the HTML: bold the label. A real
-    name only contains the word ("Strigoi Weaknesses").
+    (PFSRD2-Parser-ia1k, -yt9b). The fix is the HTML: bold the label.
     """
-    assert not DEFENSE_LINE.search(name), f"{where} {name!r} is a defense line: bold its label"
+    assert name in NAMES_WITH_A_LABEL or not DEFENSE_LABEL.search(
+        name
+    ), f"{where} {name!r} is a defense line: bold its label"
 
 
 def parse_defense_line(text, subtype):
