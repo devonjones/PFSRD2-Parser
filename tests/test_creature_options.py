@@ -1,5 +1,6 @@
 """Printed creature options (PFSRD2-Parser-4xjv)."""
 
+import copy
 import types
 
 import jsonschema
@@ -1657,6 +1658,14 @@ def test_a_page_without_the_family_heading_fails():
         co.stash_family_sources(struct)
 
 
+def test_a_page_outside_family_sources_is_left_alone():
+    struct = _chimera_page([{"name": "Wolf Head", "text": " "}, {"name": "Melee", "text": "x"}])
+    struct["aonid"] = 1
+    before = copy.deepcopy(struct)
+    co.stash_family_sources(struct)
+    assert struct == before
+
+
 def test_a_stash_left_on_a_section_fails_the_schema():
     schema = get_schema("creature.schema.json")
     section = {**schema["definitions"]["section"], "definitions": schema["definitions"]}
@@ -1769,6 +1778,15 @@ def test_a_prose_label_not_printed_fails(monkeypatch):
         sidebar_abilities_pass(struct)
 
 
+def test_a_prose_label_bolded_with_its_colon_is_found(monkeypatch):
+    struct = _struct([_sidebar("Box", text="<b>Crypt:</b> gains negative healing.")], aonid=77777)
+    monkeypatch.setitem(
+        co.TABLE, 77777, [_option(co.add_item(co.WEAK, {"name": "x"}), sidebars=["Box"])]
+    )
+    monkeypatch.setitem(co.PROSE_LABELS, 77777, {"Crypt"})
+    sidebar_abilities_pass(struct)
+
+
 def test_an_option_ability_gets_its_area_and_recharge():
     item = _structure(
         {
@@ -1864,6 +1882,17 @@ def test_a_recharge_is_read_with_cannot_and_an_unread_one_fails():
             _structure({"name": "B", "text": unread})
 
 
+def test_once_every_is_read_as_a_recharge():
+    # Graveknight's print, and the same with the ability named.
+    for text in (
+        "The graveknight can use this ability once every 1d4 rounds.",
+        "Seldeg can use Blast once every 1d4 rounds.",
+    ):
+        assert _structure({"name": "Blast", "text": text})["frequency"] == "1d4 rounds"
+    with pytest.raises(AssertionError, match="recharge"):
+        _structure({"name": "Blast", "text": "It can use Bolt once every 1d4 rounds."})
+
+
 def test_a_two_digit_duration_is_not_a_die():
     assert "damage" not in _structure({"name": "B", "text": "It is stunned for 1d10 rounds."})
 
@@ -1899,6 +1928,14 @@ def test_grow_wraps_an_ability_but_not_a_spell_list():
     a, s = builder.sb["offense"]["offensive_actions"][-2:]
     assert a["offensive_action_type"] == "ability" and a["ability"]["name"] == "A"
     assert s["offensive_action_type"] == "spells" and s["spells"] == _spell_block()
+
+
+def test_grow_adds_an_ability_outside_offensive_actions_unwrapped():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    builder = co._Builder(struct, _option(sidebars=["Box"]))
+    effect = builder.effect(co.add("A", co.AUTO))
+    builder.grow([effect])
+    assert builder.sb["defense"]["automatic_abilities"][-1] == effect["item"]
 
 
 def test_a_templates_only_choice_may_come_first():
@@ -2315,6 +2352,273 @@ def _holds(tree, needle):
 )
 def test_each_page_s_printed_numbers_are_in_its_options(aonid, needle):
     assert _holds(co.TABLE[aonid], needle)
+
+
+# Every trait, removal and addition each page's options make, by name: a row dropped from
+# TABLE loses one. The builder checks each name against the page when it parses.
+_PRINTED_CHANGES = {
+    264: [
+        "remove Master Link",
+        "remove can’t speak any language",
+        "remove master link",
+        "trait soulbound",
+    ],
+    301: ["add_item Shaggy", "remove Hunted Fear", "remove Powerful Charge"],
+    414: [
+        "add Feed on Magic",
+        "add Heat Mirage",
+        "add Light the Living Wick",
+        "add Show the Looming Moon",
+        "add_item Aquatic Ambush",
+        "add_item swim 50 feet",
+        "remove Electricity",
+        "remove Feed on Fear",
+        "remove Feed on Fear",
+        "remove Go Dark",
+        "remove Melee",
+        "trait amphibious",
+        "trait cold",
+    ],
+    429: ["add_item fire"],
+    533: ["add Soapy Effluence"],
+    584: ["add_item fly 50 feet"],
+    642: ["add_item Divine Innate Spells"],
+    815: ["add Misaligned Gears", "add Stuck in a Rut", "remove Rev Up"],
+    953: ["remove Pike and Strike", "spells Primal Prepared Spells"],
+    954: ["remove Dual Disarm", "spells Primal Prepared Spells"],
+    1221: ["add Absorb Blood", "add Cone of Chalk", "add Inky Substance", "add_item water"],
+    1368: [
+        "add_item cold iron",
+        "add_item good",
+        "add_item negative healing",
+        "add_item swim 20 feet",
+    ],
+    1733: [
+        "add Careless Block",
+        "add Rain Blows",
+        "add Rapid Bombardment",
+        "add Smash and Grab",
+        "remove Addictive Exhaustion",
+        "remove Addictive Exhaustion",
+        "remove Addictive Exhaustion",
+        "remove Addictive Exhaustion",
+        "remove Gauge Potential",
+        "remove Gauge Potential",
+        "remove Gauge Potential",
+        "remove Gauge Potential",
+        "remove Infect Scent",
+        "remove Infect Scent",
+        "remove Infect Scent",
+        "remove Infect Scent",
+        "remove Infectious Spores",
+        "remove Infectious Spores",
+        "remove Infectious Spores",
+        "remove Infectious Spores",
+        "remove Pinion",
+        "remove Pinion",
+        "remove Pinion",
+        "remove Pinion",
+        "remove Rear Back",
+        "remove Rear Back",
+        "remove Rear Back",
+        "remove Rear Back",
+        "remove Yank",
+        "remove Yank",
+        "remove Yank",
+        "remove Yank",
+    ],
+    1734: [
+        "add Burrowing Grasp",
+        "add Corpse Bomb",
+        "add Death Throes",
+        "add False Synapses",
+        "add Flame Lash",
+        "add Mycelial Tomb",
+        "add Smolderstench",
+        "add Swell",
+        "add Torrential Advance",
+        "add Vent Flames",
+        "add_item burrow 15 feet",
+        "remove Envelop",
+        "remove Envelop",
+        "remove Envelop",
+        "remove Ranged",
+        "remove Reactive Growth",
+        "remove Reactive Growth",
+        "remove Spore Cloud",
+        "remove Spore Cloud",
+        "remove Spore Cloud",
+        "remove Spore Cloud",
+        "remove Sporesight",
+        "remove Terrorspores",
+        "remove Terrorspores",
+        "remove fly 30 feet",
+        "remove sporesight",
+    ],
+    1739: [
+        "add Change Shape",
+        "add Change Shape",
+        "add Resonant Terror",
+        "add Resonant Terror",
+        "add Vanishing Leap",
+        "add Vanishing Leap",
+        "remove Frightful Presence",
+        "remove Frightful Presence",
+    ],
+    1743: [
+        "add Befouling Odor",
+        "add Crocodile Tears",
+        "add Crushing Weight",
+        "add Fallen Victim",
+        "add Ichor Coating",
+        "add Ichor Trail",
+        "remove Aquatic Ambush",
+        "remove Aquatic Ambush",
+        "remove Aquatic Ambush",
+        "remove Aquatic Ambush",
+        "remove Aquatic Ambush",
+        "remove Aquatic Ambush",
+        "remove Baleful Glare",
+        "remove Baleful Glare",
+        "remove Baleful Glare",
+        "remove Baleful Glare",
+        "remove Baleful Glare",
+        "remove Baleful Glare",
+        "remove Ferocity",
+        "remove Ferocity",
+        "remove Ferocity",
+        "remove Ferocity",
+        "remove Ferocity",
+        "remove Ferocity",
+        "remove Frozen Contemplation",
+        "remove Frozen Contemplation",
+        "remove Frozen Contemplation",
+        "remove Frozen Contemplation",
+        "remove Frozen Contemplation",
+        "remove Frozen Contemplation",
+        "remove Swallow Whole",
+        "remove Swallow Whole",
+        "remove Swallow Whole",
+        "remove Swallow Whole",
+        "remove Swallow Whole",
+        "remove Swallow Whole",
+        "remove Territorial Rage",
+        "remove Territorial Rage",
+        "remove Territorial Rage",
+        "remove Territorial Rage",
+        "remove Territorial Rage",
+        "remove Territorial Rage",
+        "remove Unnatural Vengeance",
+        "remove Unnatural Vengeance",
+        "remove Unnatural Vengeance",
+        "remove Unnatural Vengeance",
+        "remove Unnatural Vengeance",
+        "remove Unnatural Vengeance",
+        "remove Voltaic Blow",
+        "remove Voltaic Blow",
+        "remove Voltaic Blow",
+        "remove Voltaic Blow",
+        "remove Voltaic Blow",
+        "remove Voltaic Blow",
+        "remove negative healing",
+        "remove negative healing",
+        "remove negative healing",
+        "remove negative healing",
+        "remove negative healing",
+        "remove negative healing",
+    ],
+    2050: ["add Blood Roots", "add Death Blossom", "remove Putrid Sap", "remove Putrid Sap"],
+    2081: ["trait mutant"],
+    2157: [
+        "remove Negative",
+        "remove Negative",
+        "remove Negative",
+        "remove Negative",
+        "trait cold",
+        "trait electricity",
+        "trait fire",
+        "trait sonic",
+    ],
+    2683: ["add_item Juice Shower", "remove Juice Shower", "remove Juice Shower", "remove fire"],
+    2705: ["add_item cold", "add_item fire", "add_item negative healing", "add_item positive"],
+    2880: ["add_item fly 50 feet"],
+    3001: [
+        "trait holy",
+        "trait holy",
+        "trait holy",
+        "trait unholy",
+        "trait unholy",
+        "trait unholy",
+    ],
+    3056: [
+        "remove Master Link",
+        "remove can't speak any language",
+        "remove master link",
+        "remove spirit",
+        "trait soulbound",
+    ],
+    3093: ["add Manticore Venom", "remove Ranged", "remove Spike Volley"],
+    3099: ["add_item Shaggy", "remove Hunted Fear", "remove Powerful Charge"],
+    3133: ["add Energy Blast"],
+    3213: ["add Serpentstone Breath", "remove Binding Stone", "remove Inexorable March"],
+    3257: [
+        "add Chimeric Venom",
+        "add Draconic Bite",
+        "add Dragon Breath",
+        "add Ear-splitting Screech",
+        "add Freezing Breath",
+        "add Incorporeal Features",
+        "add Powerful Wings",
+        "add Swallow Whole",
+        "add_item all damage",
+    ],
+    3293: [
+        "add Abysium",
+        "add Adamantine",
+        "add Djezet",
+        "add Inubrix",
+        "add Noqual",
+        "add Orichalcum",
+        "add Siccatite",
+        "add_item physical",
+        "remove Skymetal Metamorphosis",
+    ],
+    3397: ["add Mounted Troop"],
+    3516: [
+        "add Big Game Hunter",
+        "add Brutish Maneuvers",
+        "add Far Swing",
+        "add Mighty Swing",
+        "remove Sudden Charge",
+        "remove Sudden Charge",
+        "remove Sudden Charge",
+        "remove Sudden Charge",
+    ],
+    3577: ["remove Manipulate Puppets"],
+    3600: ["remove Pike and Strike", "spells Primal Prepared Spells"],
+    3604: ["remove Dual Disarm", "spells Primal Prepared Spells"],
+    3613: ["add_item Defensive Advance", "add_item steel shield", "remove Axe Swipe"],
+    4026: ["add_item bludgeoning"],
+    4374: ["add_item Divine Innate Spells"],
+    4563: ["add Misaligned Gears", "add Stuck in a Rut", "remove Rev Up"],
+    5064: ["add Change Shape"],
+}
+
+
+def _named_changes(tree):
+    if isinstance(tree, tuple) and tree and tree[0] in ("trait", "remove", "add", "spells"):
+        return [f"{tree[0]} {tree[1]}"]
+    if isinstance(tree, tuple) and tree and tree[0] == "add_item":
+        return [f"add_item {tree[2]['name']}"]
+    items = tree.values() if isinstance(tree, dict) else tree
+    if not isinstance(tree, (dict, list, tuple)):
+        return []
+    return [n for t in items for n in _named_changes(t)]
+
+
+@pytest.mark.parametrize("aonid", sorted(co.TABLE))
+def test_each_page_s_named_changes_are_in_its_options(aonid):
+    assert sorted(_named_changes(co.TABLE[aonid])) == _PRINTED_CHANGES.get(aonid, [])
 
 
 def test_a_removed_element_s_field_cannot_be_replaced_too():

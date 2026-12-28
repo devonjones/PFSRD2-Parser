@@ -1170,8 +1170,8 @@ TABLE.update(
                 sidebars=["Brood Variance"],
             )
         ],
-        # Shape D (PM 2026-12-27/28). The heads print in the page's family copy, kept by
-        # stash_family_sources; the base block prints only the claw.
+        # The heads print in the page's family copy, kept by stash_family_sources; the base
+        # block prints only the claw (PM 2026-12-27/28).
         3257: [
             _option(
                 "greater-chimera-heads",
@@ -1188,7 +1188,7 @@ TABLE.update(
                         description="Choose three different heads.",
                     ),
                 ),
-                # Later than the heads, so its targets exist (shape D).
+                # Later than the heads, so its targets exist.
                 change(
                     _EITHER,
                     select(
@@ -1355,7 +1355,6 @@ TABLE.update(
         # Ten options, each with the removals print names (PM 2026-12-27). Flame Lash's
         # "firelance ranged Strike" is the only Ranged Strike.
         1734: [_melfesh(*m) for m in _MELFESH],
-        # One option per alternate, each with a flat select of the ability it replaces.
         1733: [
             _alternate(_KUWORSYS, "Careless Block", REACT),
             _alternate(_KUWORSYS, "Rain Blows", OA),
@@ -1372,7 +1371,6 @@ TABLE.update(
         ],
         301: [_variant_minotaurs()],
         3099: [_variant_minotaurs()],
-        # Will-o'-Wisp Variants: one option per plain variant section, as print reads.
         414: [
             _option(
                 "dune-candle",
@@ -1866,7 +1864,7 @@ _DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|da
 # _recharge doesn't read must fail the parse.
 _RECHARGE = re.compile(
     r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor (?:the next )?\d+d\d+)"
-    r"|(?:again|recharges?) (?:for|after|in) \d+d\d+|wait \d+d\d+",
+    r"|(?:again|recharges?) (?:for|after|in) \d+d\d+|wait \d+d\d+|once every \d+d\d+",
     re.I,
 )
 
@@ -1903,9 +1901,12 @@ def _recharge(name, text):
     # Not extract_frequency: it reads Misaligned Gears' "Strides more than once per round"
     # as a use limit. Without "again", only "can't use <this ability>" is its recharge: "the
     # target can't use reactions for 1d4 rounds" is a condition on the target.
-    m = re.search(
-        r"(?:can[’']t|cannot) \w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text
-    ) or re.search(rf"(?:can[’']t|cannot) use {re.escape(name)} for (\d+d\d+ rounds?)", text)
+    own = rf"(?:this ability|{re.escape(name)})"
+    m = (
+        re.search(r"(?:can[’']t|cannot) \w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text)
+        or re.search(rf"(?:can[’']t|cannot) use {re.escape(name)} for (\d+d\d+ rounds?)", text)
+        or re.search(rf"can use {own} once every (\d+d\d+ rounds?)", text)
+    )
     return m and m.group(1)
 
 
@@ -1990,12 +1991,7 @@ def build_options(struct, table):
 
 
 def _assert_options_combine(options):
-    """A GM can take two options on one creature, in either order (521-Architect, 4xjv).
-
-    Only the first copy of an ability with one name is added, so two options
-    that add it must print the same text. Two options that change the same
-    number (or apply the same template) would count it twice.
-    """
+    """A GM can take two options on one creature, in either order (521-Architect, 4xjv)."""
     seen, removed, altered = {}, {}, {}
 
     # A key two options may share only with the same value; a change's value is its option.
@@ -2006,6 +2002,8 @@ def _assert_options_combine(options):
     for o in options:
         oid = o["id"]
         effects = list(_effects(o["changes"]))
+        # Only the first copy of an ability with one name is added, so two options that
+        # add it must print the same text.
         for e in effects:
             if e["operation"] == "add_items":
                 name = e["item"]["name"]
