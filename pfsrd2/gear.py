@@ -310,8 +310,10 @@ class Resolver:
         self.runes = collections.defaultdict(dict)  # (edition, host) -> {phrase: (item, variant)}
         for item in items.by_link.values():
             if item.rune_host:
+                table = self.runes[(item.edition, item.rune_host)]
                 for phrase, variant in self._rune_phrases(item):
-                    self.runes[(item.edition, item.rune_host)].setdefault(phrase, (item, variant))
+                    other = table.setdefault(phrase, (item, variant))[0]
+                    assert other is item, f"{item.path} and {other.path} both print as {phrase!r}"
 
     @staticmethod
     def _rune_phrases(item):
@@ -419,7 +421,7 @@ class Resolver:
 
     def _core(self, name, linked, edition):
         """(base, prefix, suffix): the item the printed name names. Its own name must be in
-        the print; extra words may only be runes, material or grade . Otherwise
+        the print; extra words may only be runes, material or grade. Otherwise
         the longest tail of the print that is a record's exact name or an alias names it,
         and when that differs from the link the link is wrong (self.case, for the bead)."""
         words = name.split()
@@ -444,10 +446,8 @@ class Resolver:
         if named:
             if linked and named[0].name == linked.name:  # the link's record, other edition
                 return linked, named[1], ""
-            if linked and named[0] is not linked:
+            if linked:  # the print names another record
                 self.case = ("wrong link", linked, named[0])
-            elif linked:
-                self.case = ("alias", linked, named[0])
             return named[0], named[1], ""
         if linked:
             self.case = ("link text differs", linked, None)
@@ -677,7 +677,9 @@ class Resolver:
         own = self.items.by_link.get(base.ammo[0]) if len(base.ammo) == 1 else None
         item = None
         if word in GENERIC_AMMO or (own and word == own.name.lower()):
-            item = own  # the weapon record's own ammunition link ("blowgun darts")
+            # the weapon record's own ammunition link ("blowgun darts"), else the record
+            # of that exact name ("arrows" on a legacy bow whose record names none)
+            item = own or self.items.named(word, edition)
         elif word in AMMO_WORDS:
             item = self.items.named(AMMO_WORDS[word], edition)
         ammo.update(_ref(item) if item else {"pending": "ammunition"})

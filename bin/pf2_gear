@@ -4,8 +4,9 @@
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       Writes nothing. Prints counts: resolved, pending per value (on the entry and
       inside ammunition), unresolved per reason, AoN and corpus apart; the superseded
-      links; and the remainders. --tsv lists every entry that is not fully resolved;
-      --all lists every entry with what it resolved to, by record name, for review.
+      links; and the remainders. --tsv lists every entry that is not fully resolved
+      or has a note; --all lists every entry with what it resolved to, by record
+      name, for review.
   pf2_gear --write DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE]
       The same, then sets the fields in the records. It first drops its own old
       fields, so a rerun leaves nothing stale; it changes nothing else in a record;
