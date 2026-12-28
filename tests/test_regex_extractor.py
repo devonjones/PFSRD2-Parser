@@ -298,6 +298,9 @@ class TestExtractRange:
             "moves slowly and is not within 10 feet of an enemy",
             "but can't be within 30 feet of the sniper",
             "It can't voluntarily come within 10 feet of a mirror",
+            "the targets cannot approach within 100 feet of each other",
+            "as long as you do not move within 10 feet of an enemy",
+            "as long as you do not pass within 10 feet of an enemy",
             "or be unable to approach within 5 feet of it",
             "It is unable to end its turn within 30 feet",
         ],
@@ -314,6 +317,10 @@ class TestExtractRange:
     )
     def test_negated_and_real_distance(self, text):
         assert extract_range(text)["text"] == "within 30 feet"
+
+    def test_involuntary_approach_keeps_the_range(self):
+        text = "It can't voluntarily come within 10 feet. If it involuntarily comes within 20 feet"
+        assert extract_range(text)["range"] == 20
 
     @pytest.mark.parametrize(
         "text",

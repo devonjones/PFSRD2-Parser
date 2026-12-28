@@ -310,7 +310,7 @@ _RANGE_PATTERN = re.compile(
 # about something else doesn't count: "a creature that can't breathe water within 30
 # feet". Nor does "no animal is within 100 feet", which says how far the ability reaches.
 _NEGATED_DISTANCE = re.compile(
-    r"(?:\bnot|n['’]t|\bunable to)(?: be|(?: voluntarily)? (?:come|approach|end its turn))?\s+$",
+    r"(?:\b(?:can)?not|n['’]t|\bunable to)(?: be|(?: voluntarily)? (?:come|approach|move|pass|end its turn))?\s+$",
     re.IGNORECASE,
 )
 
