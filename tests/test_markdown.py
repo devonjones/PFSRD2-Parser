@@ -294,6 +294,7 @@ def test_a_table_without_spans_is_unchanged():
     "rows, match",
     [
         (("<td>A</td><td>B</td>", "<td>1</td>"), "rows have"),
+        (("<td>A</td><td>B</td>", "<td>1</td><td>2</td>", "<td>3</td>"), "rows have"),
         (('<td rowspan="3">A</td><td>B</td>', "<td>1</td>"), "runs past the end"),
         (("<td><table><tr><td>x</td></tr></table></td>",), "nested table"),
         (
@@ -313,6 +314,20 @@ def test_a_table_without_spans_is_unchanged():
 def test_a_table_that_does_not_line_up_fails(rows, match):
     with pytest.raises(AssertionError, match=match):
         markdown_pass(_table(*rows), "test", "/test")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<table><tr><td>a</td><td>b</td></tr><td>c</td><td>d</td></tr></table>",
+        "<table><tr><td>a</td></tr>LOOSE<tr><td>c</td></tr></table>",
+        "<table><tr><td>a</td><td>b<tr><td>c</td><td>d</td></tr></table>",
+        "<table><tr><td>a</td></tr><br/></table>",
+    ],
+)
+def test_a_cell_or_text_outside_the_rows_fails(text):
+    with pytest.raises(AssertionError, match="outside its cells"):
+        markdown_pass({"text": text}, "test", "/test")
 
 
 def test_a_table_with_attributes_and_a_whitespace_row_is_unspanned():

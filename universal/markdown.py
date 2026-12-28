@@ -131,12 +131,19 @@ def _unspan_row(bs, cells, pending, name):
 def _unspan_table(bs, table, name):
     printed = str(table)
     assert not table.find("table"), f"{name}: nested table"
+    for tag in table.find_all(True):
+        if tag.name in ("tr", "td", "th"):
+            placed = tag.parent.name == ("table" if tag.name == "tr" else "tr")
+        else:
+            placed = tag.find_parent(["td", "th"]) is not None
+        assert placed, f"{name}: a <{tag.name}> outside its cells: {printed}"
+    for s in table.find_all(string=True):
+        assert not s.strip() or s.find_parent(
+            ["td", "th"]
+        ), f"{name}: text outside its cells: {printed}"
     pending = {}  # column -> [cell to repeat, rows left]
     widths = []
     for tr in table.find_all("tr"):
-        assert all(
-            c.name in ("td", "th") or not str(c).strip() for c in tr.children
-        ), f"{name}: a row has content outside its cells: {tr}"
         cells = tr.find_all(["td", "th"], recursive=False)
         if not cells:
             for column in list(pending):
