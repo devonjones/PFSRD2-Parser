@@ -924,6 +924,7 @@ def test_a_rerun_keeps_stamped_entry_ids_and_drops_stale_ones(tree):
         ("dart", [link("dart", "Weapons", 4)], ("4", "6"), "two quantities"),
         ("dart", [link("dart", "Weapons", 4)], ("1", "6"), "two quantities"),
         ("3 darts", [link("dart", "Weapons", 4)], ("1",), "two quantities"),
+        ("1 dart", [link("dart", "Weapons", 4)], ("6",), "two quantities"),
     ],
 )
 def test_what_the_resolver_will_not_guess(resolver, name, links, mods, reason):
@@ -1633,3 +1634,12 @@ def test_a_specific_weapon_reads_ammunition_through_its_base(
     [ammo] = fields["ammunition"]
     assert ammo.get("game_id") == expected
     assert ammo.get("pending") == (None if expected else "ammunition")
+
+
+def test_a_reprint_copy_of_a_specific_weapon_takes_its_base_weapon_too(tmp_path):
+    bow = _item("Composite Longbow", "Weapons", 74, "legacy", ammo=83)
+    oathbow = _specific("Oathbow", 631, 74)
+    paths = ["equipment/a/oathbow.json", "equipment/b/oathbow.json"]
+    data = _tree(tmp_path, [("weapons/a/bow.json", bow), *((p, oathbow) for p in paths)])
+    items = Items(data)
+    assert [items.by_path[p].ammo for p in paths] == [[("Weapons", 83)]] * 2
