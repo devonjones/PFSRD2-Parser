@@ -348,23 +348,26 @@ def damage_text(text):
     return dice_minus(_TYPICAL_TOTAL.sub("", text or ""))
 
 
-_DICE = r"(\d+d\d+(?:\s*[+\-]\s*\d+)?)"
-_TYPE = r"(\w+)"
-_TYPED_DICE = _DICE + r"\s+(persistent\s+)?" + _TYPE
+_DICE = r"(?P<dice>\d+d\d+(?:\s*[+\-]\s*\d+)?)"
+_PERSISTENT = r"(?P<persistent>persistent\s+)?"
+_TYPE = r"(?P<type>\w+)"
+_TYPED_DICE = _DICE + r"\s+" + _PERSISTENT + _TYPE
 _TYPED_DICE_PLAIN = r"\d+d\d+(?:\s*[+\-]\s*\d+)?\s+(?:persistent\s+)?\w+"
 _LIST_SEP = r"(?:,\s*(?:(?:and|plus)\s+)?|\s+(?:and|plus)\s+)"
 
+# In the order their amounts are listed. Groups: dice, and where the wording has
+# them persistent and type.
 _DAMAGE_PATTERNS = [
     # Pattern 1: "XdY[+/-Z] [persistent] <type> damage"
     re.compile(
-        _DICE + r"\s+" r"(persistent\s+)?" r"(\w+(?:\s*,?\s*(?:or|and)\s+\w+)*)" r"\s+damage",
+        _DICE + r"\s+" + _PERSISTENT + r"(?P<type>\w+(?:\s*,?\s*(?:or|and)\s+\w+)*)" r"\s+damage",
         re.IGNORECASE,
     ),
     # Pattern 2: every amount but the last in "XdY <type>, XdY <type>, and XdY
     # <type> damage". Pattern 1 takes the last, which has the word "damage".
     # An "or" list is one amount of several, so it is not read here.
     re.compile(
-        _TYPED_DICE + r"(?=(?:" + _LIST_SEP + _TYPED_DICE_PLAIN + r")+\s+damage\b)",
+        _TYPED_DICE + r"(?=(?:" + _LIST_SEP + _TYPED_DICE_PLAIN + r")+\s+damage)",
         re.IGNORECASE,
     ),
     # Pattern 3: "XdY damage" (untyped — no type word)
@@ -379,12 +382,12 @@ _DAMAGE_PATTERNS = [
     ),
     # Pattern 5: "extra/additional XdY <type> damage"
     re.compile(
-        r"(?:extra|additional)\s+" + _DICE + r"\s+" r"(persistent\s+)?" + _TYPE + r"\s+damage",
+        r"(?:extra|additional)\s+" + _DICE + r"\s+" + _PERSISTENT + _TYPE + r"\s+damage",
         re.IGNORECASE,
     ),
     # Pattern 6: "XdY extra/additional <type> damage"
     re.compile(
-        _DICE + r"\s+(?:extra|additional)\s+" r"(persistent\s+)?" + _TYPE + r"\s+damage",
+        _DICE + r"\s+(?:extra|additional)\s+" + _PERSISTENT + _TYPE + r"\s+damage",
         re.IGNORECASE,
     ),
     # Pattern 7: "XdY <type>, DC N" (stat line, no "damage" word). Failed
@@ -399,13 +402,13 @@ _DAMAGE_PATTERNS = [
     # Strike's. The structured LLM path returns nothing for these, and losing
     # them dropped values the free-text path had (PFSRD2-Parser-4pw0).
     re.compile(
-        _DICE + r"\s+(?:extra|additional)\s+(persistent\s+)?damage\b",
+        _DICE + r"\s+(?:extra|additional)\s+" + _PERSISTENT + r"damage\b",
         re.IGNORECASE,
     ),
     # Pattern 9: the same rider with the word first -- Aspect's Agony's "an
     # additional 1d6 persistent damage of a type determined by their aspect".
     re.compile(
-        r"(?:extra|additional)\s+" + _DICE + r"\s+(persistent\s+)?damage\b",
+        r"(?:extra|additional)\s+" + _DICE + r"\s+" + _PERSISTENT + r"damage\b",
         re.IGNORECASE,
     ),
     # Pattern 10: the amount after the word "damage", without the word itself:
@@ -460,68 +463,14 @@ def extract_damage(text):
             dmg["persistent"] = True
         damages.append(dmg)
 
-    # Pattern 1: "XdY [persistent] <type> damage"
-    for m in _DAMAGE_PATTERNS[0].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        is_persistent = m.group(2) is not None
-        damage_type = _resolve_damage_type(m.group(3))
-        if damage_type:
-            _add(formula, damage_type, is_persistent)
-
-    # Pattern 2: the amounts before the last in a list
-    for m in _DAMAGE_PATTERNS[1].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        damage_type = _resolve_damage_type(m.group(3))
-        if damage_type:
-            _add(formula, damage_type, m.group(2) is not None)
-
-    # Pattern 3: "XdY damage" (untyped)
-    for m in _DAMAGE_PATTERNS[2].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        _add(formula)
-
-    # Pattern 4: "Damage XdY <type>" (stat block format)
-    for m in _DAMAGE_PATTERNS[3].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        damage_type = _resolve_damage_type(m.group(2))
-        if damage_type:
-            _add(formula, damage_type)
-
-    # Pattern 5: "extra/additional XdY [persistent] <type> damage"
-    for m in _DAMAGE_PATTERNS[4].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        is_persistent = m.group(2) is not None
-        damage_type = _resolve_damage_type(m.group(3))
-        if damage_type:
-            _add(formula, damage_type, is_persistent)
-
-    # Pattern 6: "XdY extra/additional [persistent] <type> damage"
-    for m in _DAMAGE_PATTERNS[5].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        is_persistent = m.group(2) is not None
-        damage_type = _resolve_damage_type(m.group(3))
-        if damage_type:
-            _add(formula, damage_type, is_persistent)
-
-    # Pattern 7: "XdY <type>, DC N" (stat line)
-    for m in _DAMAGE_PATTERNS[6].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        damage_type = _resolve_damage_type(m.group(2))
-        if damage_type:
-            _add(formula, damage_type)
-
-    # Patterns 8 and 9: untyped extra/additional rider, either word order
-    for pattern in _DAMAGE_PATTERNS[7:9]:
+    for pattern in _DAMAGE_PATTERNS:
         for m in pattern.finditer(text):
-            formula = m.group(1).replace(" ", "")
-            _add(formula, None, m.group(2) is not None)
-
-    # Pattern 10: a typed amount after the word "damage"
-    for m in _DAMAGE_PATTERNS[9].finditer(text):
-        formula = m.group(1).replace(" ", "")
-        damage_type = _resolve_damage_type(m.group(3))
-        if damage_type:
-            _add(formula, damage_type, m.group(2) is not None)
+            found = m.groupdict()
+            damage_type = _resolve_damage_type(found.get("type", ""))
+            if "type" in found and not damage_type:
+                continue
+            is_persistent = found.get("persistent") is not None
+            _add(found["dice"].replace(" ", ""), damage_type, is_persistent)
 
     return damages
 
