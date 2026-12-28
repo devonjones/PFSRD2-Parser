@@ -402,10 +402,24 @@ class TestExtractDamage:
                 "deals 12d8 acid damage and 2d6 persistent acid in a 50-foot cone",
                 {("12d8", "acid", False), ("2d6", "acid", True)},
             ),
-            # Percussive Impact: no field says "splash", so it must not look like ordinary damage
+            # Percussive Impact: splash must not look like ordinary damage
             (
                 "you deal 4d8 bludgeoning damage plus 1d4 sonic splash damage",
                 {("4d8", "bludgeoning", False)},
+            ),
+            # The same after a comma, and after a comma and "and"
+            (
+                "deals 2d6 fire damage, 1d6 persistent bleed",
+                {("2d6", "fire", False), ("1d6", "bleed", True)},
+            ),
+            (
+                "deals 2d6 fire damage, and 1d6 persistent bleed",
+                {("2d6", "fire", False), ("1d6", "bleed", True)},
+            ),
+            # A modifier on every amount
+            (
+                "deals 2d6+1 fire, 1d8+2 acid, and 1d6 - 1 cold damage",
+                {("2d6+1", "fire", False), ("1d8+2", "acid", False), ("1d6-1", "cold", False)},
             ),
             # One of the three, not all of them: only the last is read, as before
             ("deals 5d6 fire, 3d6 cold, or 2d6 acid damage", {("2d6", "acid", False)}),

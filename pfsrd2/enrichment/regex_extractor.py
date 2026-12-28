@@ -352,11 +352,11 @@ _DICE = r"(?P<dice>\d+d\d+(?:\s*[+\-]\s*\d+)?)"
 _PERSISTENT = r"(?P<persistent>persistent\s+)?"
 _TYPE = r"(?P<type>\w+)"
 _TYPED_DICE = _DICE + r"\s+" + _PERSISTENT + _TYPE
-_TYPED_DICE_PLAIN = r"\d+d\d+(?:\s*[+\-]\s*\d+)?\s+(?:persistent\s+)?\w+"
+_TYPED_DICE_PLAIN = re.sub(r"\?P<\w+>", "?:", _TYPED_DICE)
 _LIST_SEP = r"(?:,\s*(?:(?:and|plus)\s+)?|\s+(?:and|plus)\s+)"
 
-# In the order their amounts are listed. Groups: dice, and where the wording has
-# them persistent and type.
+# extract_damage lists the amounts in the order of these patterns. Named groups:
+# dice always; persistent and type where the wording has them.
 _DAMAGE_PATTERNS = [
     # Pattern 1: "XdY[+/-Z] [persistent] <type> damage"
     re.compile(
@@ -413,9 +413,9 @@ _DAMAGE_PATTERNS = [
     ),
     # Pattern 10: the amount after the word "damage", without the word itself:
     # "4d12+22 slashing damage plus 1d6 persistent bleed". Splash damage is not
-    # read: the entry has no field that would tell it from ordinary damage.
+    # read: it would need the entry's splash flag (PFSRD2-Parser-m2ns).
     re.compile(
-        r"\bdamage" + _LIST_SEP + _TYPED_DICE + r"\b(?!\s+(?:splash\s+)?damage)",
+        r"damage" + _LIST_SEP + _TYPED_DICE + r"\b(?!\s+splash\s+damage)",
         re.IGNORECASE,
     ),
 ]
