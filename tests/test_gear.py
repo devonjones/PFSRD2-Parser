@@ -15,6 +15,7 @@ from unittest import mock
 import pytest
 
 from pfsrd2 import entry_ids as ei
+from pfsrd2 import gear
 from pfsrd2.gear import Items, Resolver, bad_splits, old_page
 
 
@@ -188,7 +189,26 @@ def resolver(tmp_path_factory):
     (web / "Weapons" / "Weapons.aspx.ID_95.html").write_text(
         "<title>Dart - Weapons</title><b>Source</b> <a href='x'><i>Lost Book pg. 1</i></a>"
     )
-    return Resolver(Items(str(data)), str(web))
+    return Plain(Items(str(data)), str(web))
+
+
+def _plain(obj):
+    if isinstance(obj, dict):
+        return {k: _plain(v) for k, v in obj.items() if k != "entry_type"}
+    if isinstance(obj, list):
+        return [_plain(v) for v in obj]
+    return obj
+
+
+class Plain(Resolver):
+    """Results without entry_type, so the tests read as the rules; entry_type has its own."""
+
+    def resolve(self, *args, **kwargs):
+        fields, status, reason = super().resolve(*args, **kwargs)
+        return _plain(fields), status, reason
+
+    def typed(self, *args, **kwargs):
+        return super().resolve(*args, **kwargs)
 
 
 def link(name, game_obj, aonid):
@@ -299,10 +319,10 @@ def test_armor_takes_armor_potency(resolver):
     ]
 
 
-def test_a_plus_on_a_shield_is_unresolved(resolver):
+def test_a_plus_on_a_shield_is_not_a_rune(resolver):
     e = entry("+1 steel shield", link("steel shield", "Shields", 19))
     assert resolver.resolve(e, "legacy")[1:] == (
-        "unresolved",
+        "pending:link",
         "rune on an item with no rune host: Steel Shield",
     )
 
@@ -344,15 +364,15 @@ def test_no_grade_printed_is_the_item_without_a_variant(resolver):
 def test_no_grade_printed_on_a_rune_is_not_resolved(resolver):
     # Limit 1: only the item itself. Flaming has only graded variants here.
     e = entry("flaming longsword", link("longsword", "Weapons", 5))
-    assert resolver.resolve(e, "legacy")[1:] == ("unresolved", "remainder: flaming")
+    assert resolver.resolve(e, "legacy")[1:] == ("pending:link", "remainder: flaming")
 
 
 def test_no_grade_printed_on_a_priced_record_is_reported(resolver):
     # Limit 2: a record with a price of its own and variants is a thing in itself.
     e = entry("lantern", link("lantern", "Equipment", 29))
     assert resolver.resolve(e, "legacy") == (
-        {},
-        "unresolved",
+        {"pending": "link"},
+        "pending:link",
         "grade not printed, record has its own price: Lantern",
     )
 
@@ -366,7 +386,7 @@ def test_only_of_deity_may_follow_the_item(resolver):
     other = entry(
         "religious symbol of Pharasma, defaced", link("religious symbol", "Equipment", 41), deity
     )
-    assert resolver.resolve(other, "legacy")[1] == "unresolved"
+    assert resolver.resolve(other, "legacy")[1] == "pending:link"
 
 
 def test_material_is_pending_and_carries_nothing_else(resolver):
@@ -382,19 +402,39 @@ def test_scroll_with_only_a_spell_link_is_pending_spell(resolver):
 @pytest.mark.parametrize(
     "name,links,reason",
     [
-        ("+1 clan pistol or +1 longsword", [link("longsword", "Weapons", 5)], "alternatives"),
         ("clan pistol", [link("clan pistol", "Feats", 3281)], "link to non-item: Feats"),
+        ("hip flask of ale", [], "no link"),
+    ],
+)
+def test_never_an_item_gets_no_marker(resolver, name, links, reason):
+    assert resolver.resolve(entry(name, *links), "legacy") == ({}, "unresolved", reason)
+
+
+@pytest.mark.parametrize(
+    "name,links,reason",
+    [
+        ("+1 clan pistol or +1 longsword", [link("longsword", "Weapons", 5)], "alternatives"),
         (
             "2 lesser healing potions (2)",
             [link("healing potions", "Equipment", 186)],
             "two quantities",
         ),
-        ("hip flask of ale", [], "no link"),
         ("rusty longsword", [link("longsword", "Weapons", 5)], "remainder: rusty"),
     ],
 )
-def test_never_an_item_gets_no_marker(resolver, name, links, reason):
-    assert resolver.resolve(entry(name, *links), "legacy") == ({}, "unresolved", reason)
+def test_an_item_link_we_cannot_settle_is_pending_link(resolver, name, links, reason):
+    # unmarked means "never an item"; an item link says it is one (521-Architect 2026-12-28)
+    assert resolver.resolve(entry(name, *links), "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        reason,
+    )
+
+
+def test_a_listed_non_item_stays_unmarked(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "NOT_ITEMS", {"rusty longsword"})
+    e = entry("rusty longsword", link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "remainder: rusty")
 
 
 def test_an_overridden_old_id_follows_its_page_to_the_file(resolver):
@@ -501,7 +541,7 @@ def test_a_number_in_the_link_text_too(resolver):
     e = entry("healing potion (2)", link("healing potion (2)", "Equipment", 186), mods=["lesser"])
     assert resolver.resolve(e, "legacy")[0]["qty"] == 2
     rope = entry("100 feet of dart", link("100 feet of dart", "Weapons", 4))
-    assert resolver.resolve(rope, "legacy")[0]["qty"] == 1
+    assert resolver.resolve(rope, "legacy")[2] == "remainder: 100 feet of"  # not qty 100
 
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_gear")
@@ -563,8 +603,9 @@ def test_write_sets_only_its_fields_and_a_rerun_changes_nothing(tree):
     assert gear[0]["game_id"] == "composite longbow/legacy" and gear[0]["qty"] == 1
     assert gear[1] == {**before["stat_block"]["gear"][1], "pending": "material"}
     assert gear[2] == before["stat_block"]["gear"][2]
+    gear_fields = ("game_id", "entry_type", "qty", "variant", "runes", "ammunition", "pending")
     for e in gear:
-        for f in ("game_id", "qty", "variant", "runes", "ammunition", "pending"):
+        for f in gear_fields:
             e.pop(f, None)
     assert after == before
     text = path.read_text()
@@ -590,3 +631,58 @@ def test_report_writes_nothing(tree):
     text = path.read_text()
     out = _run("--report", str(data), web)
     assert "pending:material" in out and path.read_text() == text
+
+
+def test_every_game_id_carries_its_entry_type(resolver):
+    e = entry("+1 striking composite longbow", STRIKING, LONGBOW, mods=["20 arrows"])
+    fields = resolver.typed(e, "legacy")[0]
+    assert fields["entry_type"] == "weapons"
+    assert {r["entry_type"] for r in fields["runes"]} == {"equipment"}
+    assert fields["ammunition"][0]["entry_type"] == "weapons"
+
+
+def test_a_wrong_link_takes_the_record_the_print_names(resolver):
+    e = entry("+1 striking dart", STRIKING, link("longsword", "Weapons", 5))
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved" and fields["game_id"] == "dart/legacy"
+    assert resolver.case[0] == "wrong link"
+
+
+def test_link_text_with_extra_words_is_pending_link(resolver):
+    e = entry("dartboard", link("dartboard", "Weapons", 4))
+    assert resolver.resolve(e, "legacy")[1:] == ("pending:link", "link text differs: Dart")
+
+
+def test_a_grade_after_the_name(resolver):
+    e = entry("healing potion lesser", link("healing potion lesser", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[0]["variant"] == "Healing Potion (Lesser)"
+
+
+def test_times_n_is_qty(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["×8"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 8
+
+
+def test_a_scroll_linked_to_the_scroll_record_is_pending_spell(resolver):
+    e = entry("scrolls of fireball", link("scrolls of fireball", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[1] == "pending:spell"
+
+
+def test_a_deity_printed_without_a_link(resolver):
+    e = entry("religious symbol of Gyronna", link("religious symbol of Gyronna", "Equipment", 41))
+    assert resolver.resolve(e, "legacy")[1] == "resolved"
+    worth = entry(
+        "religious symbol of Bokrug worth 150 gp",
+        link("religious symbol of Bokrug worth 150 gp", "Equipment", 41),
+    )
+    assert resolver.resolve(worth, "legacy")[1] == "pending:link"
+
+
+def test_with_n_bolts_is_ammunition(resolver):
+    e = entry("composite longbow with 20 arrows", LONGBOW)
+    assert resolver.resolve(e, "legacy")[0]["ammunition"][0]["qty"] == 20
+
+
+def test_a_joined_modifier_still_gives_qty(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["2; sleep"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2

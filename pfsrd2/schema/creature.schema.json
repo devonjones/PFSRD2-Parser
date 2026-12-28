@@ -1509,6 +1509,17 @@
     },
     "gear_ammunition": {
       "additionalProperties": false,
+      "dependencies": {
+        "entry_id": [
+          "game_id"
+        ],
+        "entry_type": [
+          "game_id"
+        ],
+        "game_id": [
+          "entry_type"
+        ]
+      },
       "description": "Ammunition carried with a weapon. game_id, pending or neither (never an item); never both (PFSRD2-Parser-ow0r).",
       "not": {
         "required": [
@@ -1517,6 +1528,19 @@
         ]
       },
       "properties": {
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "armor",
+            "equipment",
+            "shields",
+            "weapons"
+          ]
+        },
         "game_id": {
           "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
           "pattern": "^[0-9a-f]{32}$",
@@ -1545,8 +1569,32 @@
     },
     "gear_rune": {
       "additionalProperties": false,
+      "dependencies": {
+        "entry_id": [
+          "game_id"
+        ],
+        "entry_type": [
+          "game_id"
+        ],
+        "game_id": [
+          "entry_type"
+        ]
+      },
       "description": "A rune on a gear entry's item: grade is the LEVEL of the rune's variant, omitted for a rune with no variants (PFSRD2-Parser-ow0r).",
       "properties": {
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "armor",
+            "equipment",
+            "shields",
+            "weapons"
+          ]
+        },
         "game_id": {
           "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
           "pattern": "^[0-9a-f]{32}$",
@@ -1690,8 +1738,15 @@
         "ammunition": [
           "game_id"
         ],
+        "entry_id": [
+          "game_id"
+        ],
+        "entry_type": [
+          "game_id"
+        ],
         "game_id": [
-          "qty"
+          "qty",
+          "entry_type"
         ],
         "qty": [
           "game_id"
@@ -1717,6 +1772,19 @@
             "$ref": "#/definitions/gear_ammunition"
           },
           "type": "array"
+        },
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "armor",
+            "equipment",
+            "shields",
+            "weapons"
+          ]
         },
         "game_id": {
           "description": "The base item's game-id: the record the entry's link points at (PFSRD2-Parser-ow0r).",

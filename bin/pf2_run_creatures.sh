@@ -36,6 +36,6 @@ fi
 
 
 "$BIN_DIR/copy_schema.sh" creature || exit
-"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" monsters || exit
 "$BIN_DIR/pf2_gear" --write "$PF2_DATA_DIR" "$PF2_WEB_DIR" monsters || exit
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" monsters || exit
 exit $checked

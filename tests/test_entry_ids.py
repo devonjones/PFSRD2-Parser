@@ -740,3 +740,28 @@ def test_schemas_allow_an_entry_id_beside_every_published_game_id():
                     checked += 1
         assert "entry-id" not in schema.get("required", []), name
     assert checked
+
+
+def test_gear_references_get_the_entry_id_of_their_own_type():
+    # Griffon Cane has an Equipment and a Weapons record under one game-id
+    # (PFSRD2-Parser-ow0r): entry_type picks the row, so each gets its own id.
+    cane, eq, wp = "df658279dbeabe1ecc80f772ec639ef5", str(uuid.uuid4()), str(uuid.uuid4())
+    me, rune = str(uuid.uuid4()), str(uuid.uuid4())
+    gear = [
+        {"name": "griffon cane", "game_id": cane, "entry_type": "equipment", "qty": 1},
+        {
+            "name": "+1 griffon cane",
+            "game_id": cane,
+            "entry_type": "weapons",
+            "qty": 1,
+            "runes": [{"game_id": "a" * 32, "entry_type": "equipment", "grade": 2}],
+            "ammunition": [{"name": "darts", "qty": 2, "game_id": cane, "entry_type": "weapons"}],
+        },
+    ]
+    obj = record("Archer", "f" * 32, "Monsters", stat_block={"gear": gear})
+    ids = {("monsters", "f" * 32): me, ("equipment", cane): eq, ("weapons", cane): wp}
+    ids[("equipment", "a" * 32)] = rune
+    assert ei.stamp(ei.Record("monsters", "m.json", obj), ids) == []
+    assert gear[0]["entry_id"] == eq and gear[1]["entry_id"] == wp
+    assert gear[1]["runes"][0]["entry_id"] == rune
+    assert gear[1]["ammunition"][0]["entry_id"] == wp

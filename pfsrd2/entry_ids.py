@@ -280,7 +280,7 @@ def update_map(rows, records, moves, retire, expect_new):
 
 def _link(obj, where):
     """(key, field to write) of an object that embeds another record's game-id, else None."""
-    if obj.get("type") == "equivalent_link":
+    if "entry_type" in obj and "game_id" in obj:  # equivalent_link, gear (PFSRD2-Parser-ow0r)
         return (obj["entry_type"], obj["game_id"]), "entry_id"
     if "game-id" not in obj and "game_id" not in obj:
         return None

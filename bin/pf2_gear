@@ -62,6 +62,20 @@ def resolve_all(args):
                 entry.pop(field, None)
             fields, status, reason = resolver.resolve(entry, record["edition"], corpus, i in split)
             entry.update(fields)
+            if resolver.case:  # the print and the link disagree: for the PM's list and a bead
+                kind, linked, named_ = resolver.case
+                links = "; ".join(l["name"] for l in entry.get("links") or [])
+                counts[
+                    (
+                        "case",
+                        kind,
+                        entry["name"].lower(),
+                        links,
+                        linked.name,
+                        named_.name if named_ else "",
+                        status,
+                    )
+                ] += 1
             counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
             for ammo in fields.get("ammunition") or []:
                 state = (
@@ -139,6 +153,15 @@ def print_report(resolver, counts, rows, tsv):
     print(f"== grade not printed on a record with its own price and variants: {len(priced)}")
     for r in priced:
         print(f"  {r[0]}: {r[3]}")
+    print(
+        "== the print and the item link disagree: kind | printed | link text | linked record -> record | status"
+    )
+    for k, n in sorted(
+        ((k, v) for k, v in counts.items() if k[0] == "case"),
+        key=lambda kv: (kv[0][1], -kv[1], kv[0][2]),
+    ):
+        _, kind, printed, links, linked, named_, status = k
+        print(f"  {n:4}  {kind} | {printed} | {links} | {linked} -> {named_ or '-'} | {status}")
     print("== superseded links (old id -> record)")
     for (go, aonid), (page, item) in sorted(resolver.superseded.items()):
         old = f"{page['name']} L{page['level']} {page['price']}" if page else "no page"
