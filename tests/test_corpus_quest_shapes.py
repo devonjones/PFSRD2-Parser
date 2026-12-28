@@ -12,10 +12,9 @@ from universal.spells import parse_spell_block
 _STATS = "**Str** +0, **Dex** +4, **Con** +1, **Int** +1, **Wis** +0, **Cha** +4"
 
 
-def _html(body, kind="CREATURE", skill_names=None):
-    return statblock_html(
-        f"TEST {kind} 1\n{body}", "Quest", 9, 10, "legacy", {"agile": 1}.get, skill_names
-    )
+def _html(body, kind="CREATURE", skill_names=None, counts=None):
+    text = f"TEST {kind} 1\n{body}"
+    return statblock_html(text, "Quest", 9, 10, "legacy", {"agile": 1}.get, skill_names, counts)
 
 
 def _spells(line):
@@ -25,7 +24,9 @@ def _spells(line):
 
 
 def test_bold_skills_with_no_label_take_it():
-    html = _html(f"**Acrobatics** +9, **Aspis Consortium Lore** +7\n{_STATS}")
+    counts = collections.Counter()
+    html = _html(f"**Acrobatics** +9, **Aspis Consortium Lore** +7\n{_STATS}", counts=counts)
+    assert counts["skills-label-added"] == 1
     assert (
         '<b>Skills</b> <a href="Skills.aspx?ID=1">Acrobatics</a> +9, '
         '<a href="Skills.aspx?ID=8">Aspis Consortium Lore</a> +7<br>'
@@ -72,7 +73,7 @@ def test_no_other_line_takes_the_skills_label(lines):
 
 
 def test_a_hazard_s_stealth_takes_no_skills_label():
-    html = _html(f"**Stealth** +9\n{_STATS}", kind="HAZARD")
+    html = _html("**Stealth** +9\n---\n**AC** 18", kind="HAZARD")
     assert "<b>Stealth</b> +9" in html and "Skills" not in html
 
 
@@ -83,6 +84,7 @@ def test_a_hazard_s_stealth_takes_no_skills_label():
             "**AC** 19; **Fortitude** +6, **Reflex** +12, **Will** +9",
             "**AC** 19; **Fort** +6, **Ref** +12, **Will** +9",
         ),
+        ("**AC** 19; Fort +6, **Reflex** +12", "**AC** 19; Fort +6, **Ref** +12"),
         (
             "**Melee** [one-action] +10 kukri (agile), **Damage** 1d6+5 slashing",
             "**Melee** [one-action] kukri +10 (agile), **Damage** 1d6+5 slashing",

@@ -679,8 +679,9 @@ def _section_rules(lines, counts):
 def _label_skills(lines, counts):
     """The skills printed as bold names with no **Skills** label ("**Acrobatics**
     +9, **Aspis Consortium Lore** +7", PZOPFQ0007) take the label. Only above the
-    attributes, and only a line that opens on a skill; `_link_skills` then fails
-    any name in it that is no skill."""
+    attributes, which a hazard (whose **Stealth** is a stat of its own) doesn't
+    print, and only a line that opens on a skill; `_link_skills` then fails any
+    name in it that is no skill."""
     keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
     above = keys[: keys.index("Str")] if "Str" in keys else []
     for k, key in enumerate(above):
@@ -980,8 +981,7 @@ def statblock_html(
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
     rest = [_printed_to_aon(line, counts) for line in rest]
-    if not hazard:  # a hazard's **Stealth** is a stat of its own
-        rest = _label_skills(rest, counts)
+    rest = _label_skills(rest, counts)
     rest = _languages_first(rest, counts)
     rest = _section_rules(rest, counts)  # first: the next two would take a rule for a stat line
     rest = _abilities_after_attributes(rest, counts)
