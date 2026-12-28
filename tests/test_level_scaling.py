@@ -285,6 +285,11 @@ def test_a_list_of_levels_after_the_damage_can_change_the_die():
     assert at == {5: "1d4", 6: "1d6", 12: "1d6", 13: "1d10"}
     assert extract_level_scaling(TAP.replace("\u2013", "-"), "1d4") == got
     assert extract_level_scaling(TAP, "1d6") is None, "not this entry's dice"
+    first = "deals 2d8 fire damage (3d8 for level 9+) and "
+    assert extract_level_scaling(first + TAP, "1d4") == got
+    assert extract_level_scaling(first + TAP, "2d8")["steps"] == [
+        {"min_level": 9, "formula": "3d8"}
+    ]
 
 
 @pytest.mark.parametrize(
@@ -295,6 +300,7 @@ def test_a_list_of_levels_after_the_damage_can_change_the_die():
         ("13+", "13\u201320", "with a gap"),
         ("13+", "13 or so", "unread level scaling"),
         (", 1d10 for", " or 1d10 for", "unread level scaling"),
+        ("6\u201312", "16\u201312", "run backwards"),
     ],
 )
 def test_a_list_of_levels_it_cannot_read_fails(old, new, error):
@@ -523,14 +529,27 @@ def test_an_ability_placed_twice_fails():
         level_scaling_effects([_change(_scaled("X", "1d6", POWER), effects=effects)])
 
 
-def test_a_level_effect_it_cannot_count_fails():
-    level = _change(
-        category="level",
-        effects=[{"operation": "replace", "target": "$.creature_type.level", "value": 5}],
-    )
+@pytest.mark.parametrize(
+    "category, operation, target",
+    [
+        ("level", "replace", "$.creature_type.level"),
+        ("combat_stats", "replace", "$.creature_type.level"),
+        ("level", "adjustment", "$.defense.ac.value"),
+    ],
+)
+def test_a_level_effect_it_cannot_count_fails(category, operation, target):
+    effect = {"operation": operation, "target": target, "value": 5}
+    level = _change(category=category, effects=[effect])
     change = _change(_scaled("X", "1d6", POWER), effects=[_add_items("X", "$.a")])
     with pytest.raises(AssertionError, match="cannot count"):
         level_scaling_effects([change, level])
+
+
+def test_an_unread_level_change_fails():
+    change = _change(_scaled("X", "1d6", POWER), effects=[_add_items("X", "$.a")])
+    unread = {"change_category": "level", "text": "Increase its level by 2."}
+    with pytest.raises(KeyError, match="effects"):
+        level_scaling_effects([change, unread])
 
 
 def test_only_level_effects_after_this_change_shift_the_bands():

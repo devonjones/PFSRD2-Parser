@@ -700,12 +700,12 @@ def _level_weakness_effects(text):
     from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional
 
     plain = plain_text(text)
-    if "weakness to" not in plain:
+    if not re.search(r"\bweakness(?:es)? to\b", plain, re.IGNORECASE):
         return []
     match = re.search(
         r"\btraits?, as well as weakness to (\w+) and (\w+) based on its level"
         r"(?: \(GM Core 119\))?\.$",
-        plain.strip(),
+        plain,
     )
     if not match:
         raise UnmodelledChangeError(f"weakness to: {plain!r}")
@@ -1454,9 +1454,6 @@ def _build_combat_stat_effects(text, source_name=""):
         return []
     direction = 1 if m.group(1) == "increase" else -1
     val = int(m.group(2)) * direction
-    # Woodblessed: "Increase its level, AC, attack modifiers, ... by 1"
-    if re.search(r"\b(?:its|their|['\u2019]s) level,", m.group(0)):
-        effects.append({"target": "$.creature_type.level", "operation": "adjustment", "value": val})
     # "spell attack roll/modifier" and "spell DCs" are spell-scoped: they
     # must not fan out to melee attack bonuses or non-spell ability DCs
     # (Lich: "Increase spell DCs and spell attack roll by 2"). Strip the
@@ -1558,7 +1555,20 @@ def _build_combat_stat_effects(text, source_name=""):
         )
     effects.extend(_combat_stat_riders(t, source_name))
     effects.extend(_most_appropriate_attack_select(text))
-    return effects
+    return _listed_level_effects(m.group(0), val) + effects
+
+
+def _listed_level_effects(clause, value):
+    """The level in "increase its level, ac, attack modifiers, ... by 1" (Woodblessed).
+
+    Goes first: what follows reads the new level. A level listed any other way fails.
+    """
+    listed = re.sub(r"\b(?:for|based on) (?:its|their) level\b", "", clause)
+    if not re.search(r"\blevels?\b", listed):
+        return []
+    if not re.match(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,", listed):
+        raise UnmodelledChangeError(f"level in a list: {clause!r}")
+    return [{"target": "$.creature_type.level", "operation": "adjustment", "value": value}]
 
 
 # Graveknight: "Increase its attack rolls, ... and skills by 1, its HP by 5,

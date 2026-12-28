@@ -103,14 +103,17 @@ def _steps(text, formula):
 
 
 def _level_list(text, formula):
-    m = _LEVEL_LIST.search(text)
-    if not m or _norm(m.group(1)) != formula:
+    m = next((m for m in _LEVEL_LIST.finditer(text) if _norm(m.group(1)) == formula), None)
+    if not m:
         return None
     ranges = [_LEVEL_RANGE.fullmatch(part.strip()) for part in m.group(2).split(",")]
     assert all(ranges), f"unread level scaling: {m.group(0)!r}"
     ends = [int(r.group(3)) if r.group(3) else None for r in ranges]
     nexts = [int(r.group(2)) - 1 for r in ranges[1:]] + [None]
     assert ends == nexts, f"levels with a gap: {m.group(0)!r}"
+    assert all(
+        end is None or int(r.group(2)) <= end for r, end in zip(ranges, ends, strict=True)
+    ), f"levels run backwards: {m.group(0)!r}"
     return _section(
         steps=[{"min_level": int(r.group(2)), "formula": _norm(r.group(1))} for r in ranges]
     )
@@ -231,16 +234,17 @@ def _bundler(options, k):
 
 
 def _level_gained_after(changes, index):
-    """Levels the creature gains from level changes that run after `index`.
+    """Levels the creature gains from level effects that run after `index`.
 
     Scaling text means the creature's final level, but a conditional sees the
-    level at the moment it runs: templates change the level before their
-    abilities, families change it last.
+    level at the moment it runs.
     """
     gained = 0
     for change in changes[index + 1 :]:
-        for effect in change.get("effects", []):
-            if change.get("change_category") != "level" and effect.get("target") != _LEVEL:
+        is_level = change.get("change_category") == "level"
+        # a level change that was not read has no effects, and must fail
+        for effect in change["effects"] if is_level else change.get("effects", []):
+            if not is_level and effect.get("target") != _LEVEL:
                 continue
             assert (
                 effect["target"] == _LEVEL and effect["operation"] == "adjustment"
