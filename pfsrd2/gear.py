@@ -56,6 +56,8 @@ class Item:
         self.name = record["name"]
         self.edition = record["edition"]
         self.category = sb.get("item_category")
+        self.level = sb.get("level")
+        self.price = (sb.get("price") or {}).get("text")
         self.variants = [(v["name"], v.get("level")) for v in sb.get("variants") or []]
         rune = sb.get("rune")
         self.rune_host = rune.get("host") if rune else None

@@ -68,7 +68,11 @@ def run_report(args):
     print("== superseded links (old id -> record)")
     for (go, aonid), (page, item) in sorted(resolver.superseded.items()):
         old = f"{page['name']} L{page['level']} {page['price']}" if page else "no page"
-        new = f"{item.name} ({item.edition}) {item.path}" if item else "pending:link"
+        new = (
+            f"{item.name} L{item.level} {item.price} ({item.edition}) {item.path}"
+            if item
+            else "pending:link"
+        )
         print(f"  {go} {aonid}: {old} -> {new}")
     print("== remainders")
     for (_, text, _), n in sorted(
