@@ -12,7 +12,7 @@ import sys
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.change_extraction import CITES_TABLE
-from pfsrd2.constants import MAIN_BREATHS, SECOND_BREATHS
+from pfsrd2.constants import DAMAGING_BREATHS
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import fetch_all_creature_types, get_enrichment_db_connection
 from pfsrd2.sql.traits import (
@@ -23,7 +23,7 @@ from pfsrd2.sql.traits import (
 from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 38
+ENRICHMENT_VERSION = 39
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -1804,7 +1804,7 @@ def _build_damage_effects(text, source_name=""):
 
 
 _EXTRA_DAMAGE = re.compile(
-    r"(?:(?P<melee>melee strikes)|(?P<breath>damaging breath (?:weapon|abilities)))"
+    r"(?:(?P<melee>melee strikes)|damaging breath (?:weapon|abilities))"
     r" deals? an additional (?P<dice>\d+d\d+)"
     r" (?P<persistent>persistent )?(?!persistent)(?P<type>\w+) damage"
 )
@@ -1838,9 +1838,8 @@ def _extra_damage_effects(t, source_name):
                 {"target": f"{_MELEE_ATTACK}.damage", "operation": "add_item", "item": item}
             )
             continue
-        # "Breath Weapon" is the main one; "breath abilities" are all of them
-        names = MAIN_BREATHS + (SECOND_BREATHS if m["breath"].endswith("abilities") else ())
-        for name in names:
+        # We read "Breath Weapon" (Bestiary 2) as every breath too, like "breath abilities"
+        for name in DAMAGING_BREATHS:
             target = f"$.offense.offensive_actions{name_filter(name)}.ability.damage"
             effects.append(
                 {

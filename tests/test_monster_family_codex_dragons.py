@@ -160,7 +160,7 @@ def test_a_listed_page_that_lost_its_spell_lists_fails():
 def test_rituals_come_with_the_spells_under_a_name_no_dragon_has():
     ages = [_age(0, _ritual(28, "consecrate")), _age(1), _age(2), _age(3, _ritual(44))]
     options = _selections(_page(650, ages))[0][1]["options"]
-    for option, dc in zip(options, (28, 28, 28, 44), strict=True):
+    for option, dc in zip(options, (28, 21, 22, 44), strict=True):
         spells, rituals = [e["item"] for e in option["effects"][2:]]
         assert spells["name"] == "Divine Prepared Spells"
         assert rituals["name"] == rituals["spells"]["name"] == "Spellcaster Rituals"
@@ -209,9 +209,17 @@ def test_an_age_has_the_younger_ages_rituals_too():
     assert young is None
     assert (_names(adult), adult["saving_throw"]["dc"]) == (["atone"], 33)
     assert (sorted(_names(ancient)), ancient["saving_throw"]["dc"]) == (["atone", "commune"], 42)
-    assert oldest == ancient
-    assert oldest is not ancient, "changing one age's list must not change another's"
+    # It prints no Rituals line, so its own spell DC counts, as for the Forest Archdragon
+    assert oldest == ancient | {"saving_throw": {"dc": 23}}
+    ours, theirs = oldest["spell_list"], ancient["spell_list"]
+    assert ours is not theirs, "changing one age's list must not change another's"
     assert sections == printed, "the printed sections must not change"
+
+
+def test_a_printed_ritual_dc_stays_on_either_side_of_the_spells():
+    ages = [_age(0, _ritual(28, "atone")), _age(1, _ritual(42))]
+    ages[1]["spells"].reverse()
+    assert [r["saving_throw"]["dc"] for r in _full_rituals(ages).values()] == [28, 42]
 
 
 def test_a_ritual_named_again_is_listed_once_with_its_link():
