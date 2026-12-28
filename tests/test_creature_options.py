@@ -1027,6 +1027,10 @@ PINNED_IDS = {
     2081: {"mutant-shimmernewts": "Mutant Shimmernewts"},
     584: {"winged-chupacabra": "Winged Chupacabra", "larger-chupacabra": "Larger Chupacabra"},
     2880: {"winged-chupacabra": "Winged Chupacabra", "larger-chupacabra": "Larger Chupacabra"},
+    3604: {"shipboard-spells": "Shipboard Spells"},
+    3600: {"shipboard-spells": "Shipboard Spells"},
+    954: {"shipboard-spells": "Shipboard Spells"},
+    953: {"shipboard-spells": "Shipboard Spells"},
 }
 
 
@@ -1254,3 +1258,59 @@ def test_speed_and_size_up_build_the_records_own_shapes():
     del struct["stat_block"]["creature_type"]
     with pytest.raises(AssertionError, match="size_increment target"):
         _build(struct, co.size_up())
+
+
+def _spell_block(name="Primal Prepared Spells"):
+    return {"type": "stat_block_section", "subtype": "spells", "name": name, "spell_list": []}
+
+
+def test_a_printed_spell_list_is_added_as_an_offensive_action():
+    struct = _struct([_sidebar("Box", spells=[_spell_block()])])
+    effect = _build(struct, co.spells("Primal Prepared Spells"))["changes"][0]["effects"][0]
+    assert effect["operation"] == "add_items" and effect["target"] == co.OA
+    assert effect["item"]["offensive_action_type"] == "spells"
+    assert effect["item"]["spells"] == _spell_block()
+    with pytest.raises(AssertionError, match="not printed"):
+        _build(struct, co.spells("Arcane Innate Spells"))
+    with pytest.raises(AssertionError, match="no option uses"):
+        co.build_options(
+            struct, [{"id": "o", "name": "Box", "changes": [], "templates": [co.ELITE_LEGACY]}]
+        )
+
+
+def _gmg_shipboard():
+    def sl(level, cantrips=False):
+        out = {"level": level, "level_text": "x", "spells": []}
+        if cantrips:
+            out["cantrips"] = True
+        return out
+
+    return {
+        **_spell_block(),
+        "notes": ["spell attack (+10 bosun)", "(2nd, 1st for bosun)"],
+        "saving_throw": {
+            "dc": 24,
+            "text": "DC 24 (DC 18 bosun)",
+            "modifiers": [{"name": "DC 18 bosun"}],
+        },
+        "spell_attack": 16,
+        "spell_list": [sl(2), sl(1), sl(2, True)],
+    }
+
+
+def test_the_gmg_block_splits_into_the_captains_and_the_bosuns():
+    captain = co._shipboard_legacy("captain")(_gmg_shipboard())
+    bosun = co._shipboard_legacy("bosun")(_gmg_shipboard())
+    assert (captain["saving_throw"]["text"], captain["spell_attack"]) == ("DC 24", 16)
+    assert (bosun["saving_throw"]["text"], bosun["spell_attack"]) == ("DC 18", 10)
+    assert "modifiers" not in captain["saving_throw"] and "notes" not in captain
+    assert [(s["level"], s.get("cantrips", False)) for s in captain["spell_list"]] == [
+        (2, False),
+        (1, False),
+        (2, True),
+    ]
+    assert [(s["level"], s["level_text"]) for s in bosun["spell_list"]] == [(1, "x"), (1, "(1st)")]
+    changed = _gmg_shipboard()
+    changed["saving_throw"]["text"] = "DC 25"
+    with pytest.raises(AssertionError):
+        co._shipboard_legacy("captain")(changed)

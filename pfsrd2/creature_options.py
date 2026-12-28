@@ -68,6 +68,14 @@ def strike(weapon):
     return ("strike", weapon, OA)
 
 
+def spells(name, adapt=None):
+    """Add the spell list `name`, printed in the option's sections, as an offensive action.
+
+    `adapt` turns print's copy into this creature's (953/954 share one block).
+    """
+    return ("spells", name, OA, adapt)
+
+
 def remove(name, target):
     return ("remove", name, target)
 
@@ -364,6 +372,41 @@ _CHUPACABRA_JAWS = [
     },
 ]
 
+
+def _shipboard_legacy(who):
+    """GMG p. 242 prints one Shipboard Spells block for both NPCs, with the bosun's
+    numbers in parentheses. The captain takes all of it at DC 24, attack +16; the
+    bosun takes the cantrips (at 1st level) and the 1st-level spells, DC 18, attack
+    +10 (PM 2026-12-28). The block must read as printed, or the parse fails."""
+
+    def adapt(block):
+        save = block["saving_throw"]
+        assert save["text"] == "DC 24 (DC 18 bosun)" and block["spell_attack"] == 16, block
+        assert block.pop("notes") == ["spell attack (+10 bosun)", "(2nd, 1st for bosun)"], block
+        levels = [(sl["level"], bool(sl.get("cantrips"))) for sl in block["spell_list"]]
+        assert levels == [(2, False), (1, False), (2, True)], levels
+        dc, attack, cantrip = (24, 16, (2, "(2nd)")) if who == "captain" else (18, 10, (1, "(1st)"))
+        block["saving_throw"] = {
+            "type": "stat_block_section",
+            "subtype": "save_dc",
+            "dc": dc,
+            "text": f"DC {dc}",
+        }
+        block["spell_attack"] = attack
+        if who == "bosun":
+            block["spell_list"] = [
+                sl for sl in block["spell_list"] if sl["level"] == 1 or sl.get("cantrips")
+            ]
+        for sl in block["spell_list"]:
+            if sl.get("cantrips"):
+                sl["level"], sl["level_text"] = cantrip
+        return block
+
+    return adapt
+
+
+_SHIPBOARD = "Primal Prepared Spells"
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -440,6 +483,55 @@ TABLE.update(
                 sidebars=["Winged Chupacabras"],
             ),
         ],
+        # Shipboard Spells, the remastered pages (NPC Core): a block per NPC, as printed.
+        3604: [
+            _option(
+                "shipboard-spells",
+                "Shipboard Spells",
+                change(
+                    "The ship captain can gain the following spells in place of Dual Disarm.",
+                    remove("Dual Disarm", OA),
+                    spells(_SHIPBOARD),
+                    category="spells",
+                ),
+            )
+        ],
+        3600: [
+            _option(
+                "shipboard-spells",
+                "Shipboard Spells",
+                change(
+                    "A bosun with magical training can exchange Pike and Strike for the following spells.",
+                    remove("Pike and Strike", OA),
+                    spells(_SHIPBOARD),
+                    category="spells",
+                ),
+            )
+        ],
+        954: [
+            _option(
+                "shipboard-spells",
+                "Shipboard Spells",
+                change(
+                    "The captain can gain all these spells in place of Dual Disarm.",
+                    remove("Dual Disarm", OA),
+                    spells(_SHIPBOARD, _shipboard_legacy("captain")),
+                    category="spells",
+                ),
+            )
+        ],
+        953: [
+            _option(
+                "shipboard-spells",
+                "Shipboard Spells",
+                change(
+                    "The bosun can exchange Pike and Strike to gain the cantrips and 1st-level spells.",
+                    remove("Pike and Strike", OA),
+                    spells(_SHIPBOARD, _shipboard_legacy("bosun")),
+                    category="spells",
+                ),
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -488,13 +580,9 @@ DEFERRED = {
             3257,
             2705,
             2683,
-            3604,
             3613,
             642,
             4374,
-            3600,
-            953,
-            954,
         ],
         "PFSRD2-Parser-pnrr",
     ),
@@ -558,9 +646,12 @@ def option_sections(struct):
 
 
 def _pool(struct, option):
-    abilities, strikes = {}, {}
+    abilities, strikes, spell_lists = {}, {}, {}
     for name in _sources(option):
         for s in walk_sections([find_source(struct["sections"], name)]):
+            for sp in s.get("spells", []):
+                assert sp["name"] not in spell_lists, f"{sp['name']!r} printed twice in {name!r}"
+                spell_lists[sp["name"]] = sp
             for a in s.get("abilities", []):
                 assert a["name"] not in abilities, f"{a['name']!r} printed twice in {name!r}"
                 abilities[a["name"]] = a
@@ -568,7 +659,7 @@ def _pool(struct, option):
                 weapon = st["attack"]["weapon"]
                 assert weapon not in strikes, f"Strike {weapon!r} printed twice in {name!r}"
                 strikes[weapon] = st
-    return abilities, strikes
+    return abilities, strikes, spell_lists
 
 
 def resolve(root, path):
@@ -614,7 +705,7 @@ class _Builder:
     def __init__(self, struct, option):
         self.sb = struct["stat_block"]
         self.edition = struct.get("edition")
-        self.abilities, self.strikes = _pool(struct, option)
+        self.abilities, self.strikes, self.spell_lists = _pool(struct, option)
         self.removed = set()
         self.claimed = set()
         self.used = set()
@@ -643,6 +734,21 @@ class _Builder:
             self._claim(("strike", weapon))
             self.used.add(("strike", weapon))
             return {"operation": "add_item", "target": target, "item": item}
+        if kind == "spells":
+            _, name, target, adapt = spec
+            assert name in self.spell_lists, f"option spells {name!r} not printed"
+            block = copy.deepcopy(self.spell_lists[name])
+            block = adapt(block) if adapt else block
+            self._assert_new(name)
+            self.used.add(("spells", name))
+            item = {
+                "type": "stat_block_section",
+                "subtype": "offensive_action",
+                "name": name,
+                "offensive_action_type": "spells",
+                "spells": block,
+            }
+            return {"operation": "add_items", "target": target, "item": item}
         if kind == "remove":
             _, name, target = spec
             assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
@@ -819,6 +925,7 @@ def build_options(struct, table):
         options.append(option)
         printed |= {("ability", n) for n in builder.abilities}
         printed |= {("strike", w) for w in builder.strikes}
+        printed |= {("spells", n) for n in builder.spell_lists}
         used |= builder.used
     assert printed <= used, f"printed, but no option uses: {sorted(printed - used)}"
     _assert_ids(options)
