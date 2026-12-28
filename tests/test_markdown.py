@@ -3,6 +3,7 @@
 import importlib
 
 import pytest
+from markdownify import markdownify
 
 import universal.markdown
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
@@ -212,3 +213,125 @@ def test_forbid_labels_leaves_a_license_alone():
     struct = {"license": {"text": "The <b>OGL</b>"}}
     markdown_pass(struct, "X", "", fxn_valid_tags=forbid_labels)
     assert "**OGL**" in struct["license"]["text"]
+
+
+def _table(*rows, tag="<table>"):
+    return {"text": tag + "".join(f"<tr>{r}</tr>" for r in rows) + "</table>"}
+
+
+def _rows(struct):
+    return struct["text"].splitlines()[2:]
+
+
+def test_a_rowspan_cell_is_repeated_in_each_row_it_covers():
+    struct = _table(
+        '<td rowspan="2">Light</td><td>Small</td><td>10 gp</td>', "<td>Large</td><td>20 gp</td>"
+    )
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| Light | Small | 10 gp |", "| Light | Large | 20 gp |"]
+
+
+def test_a_colspan_cell_keeps_its_text_in_its_first_column():
+    struct = _table('<td></td><td colspan="2">Climb</td>', "<td>Speed</td><td>S</td><td>CS</td>")
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["|  | Climb |  |", "| Speed | S | CS |"]
+
+
+def test_an_empty_row_is_dropped_and_counts_under_a_rowspan():
+    struct = _table(
+        '<td rowspan="3">Bear</td><td rowspan="2">Jaws</td>',
+        "",
+        "<td>Claw</td>",
+        "<td>Bull</td><td>Horn</td>",
+        "",
+    )
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| Bear | Jaws |", "| Bear | Claw |", "| Bull | Horn |"]
+
+
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        (
+            ('<td rowspan="3">L</td><td>a</td>', "<td>b</td>", "<td>c</td>"),
+            ["| L | a |", "| L | b |", "| L | c |"],
+        ),
+        (('<td>a</td><td rowspan="2">L</td>', "<td>b</td>"), ["| a | L |", "| b | L |"]),
+        (
+            ('<td rowspan="2" colspan="2">X</td><td>a</td>', "<td>b</td>"),
+            ["| X |  | a |", "| X |  | b |"],
+        ),
+    ],
+)
+def test_rowspans_over_full_rows_in_the_last_column_and_with_a_colspan(rows, expected):
+    struct = _table(*rows)
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == expected
+
+
+def test_a_th_colspan_stays_the_header_row():
+    struct = _table('<th colspan="2">H</th>', "<td>1</td><td>2</td>")
+    markdown_pass(struct, "test", "/test")
+    assert struct["text"].splitlines() == ["| H |  |", "| --- | --- |", "| 1 | 2 |"]
+
+
+def test_each_table_in_a_text_is_aligned_on_its_own():
+    one = _table("<td>a</td><td>b</td><td>c</td>")
+    two = _table('<td rowspan="2">d</td><td>e</td>', "<td>f</td>")
+    struct = {"text": one["text"] + two["text"]}
+    markdown_pass(struct, "test", "/test")
+    assert "| a | b | c |" in struct["text"] and "| d | f |" in struct["text"]
+
+
+def test_a_table_without_spans_is_unchanged():
+    struct = _table("<th><i>A</i></th><th>B</th>", "<td><i><sup>1</sup></i></td><td>2</td>")
+    expected = markdownify(struct["text"]).strip()
+    markdown_pass(struct, "test", "/test")
+    assert struct["text"] == expected
+
+
+@pytest.mark.parametrize(
+    "rows, match",
+    [
+        (("<td>A</td><td>B</td>", "<td>1</td>"), "rows have"),
+        (("<td>A</td><td>B</td>", "<td>1</td><td>2</td>", "<td>3</td>"), "rows have"),
+        (('<td rowspan="3">A</td><td>B</td>', "<td>1</td>"), "runs past the end"),
+        (("<td><table><tr><td>x</td></tr></table></td>",), "nested table"),
+        (
+            ('<td>A</td><td rowspan="2">B</td>', '<td colspan="2">C</td>', "<td>D</td>"),
+            "runs into a rowspan",
+        ),
+        (("<td>A</td>", "LOST", "<td>B</td>"), "outside its cells"),
+        (("<td>A</td>", "<b>T</b>", "<td>B</td>"), "outside its cells"),
+        (("<td>A</td>", "<br/>", "<td>B</td>"), "outside its cells"),
+        (('<td colspan="0">A</td>',), "span below 1"),
+        (('<td rowspan="0">A</td>',), "span below 1"),
+        (("<td>a</td><td>b</td>LOOSE",), "outside its cells"),
+        (("<td>a</td><b><td>WRAP</td></b>",), "outside its cells"),
+        (("<td>a</td><tr><td>c</td></tr>",), "outside its cells"),
+    ],
+)
+def test_a_table_that_does_not_line_up_fails(rows, match):
+    with pytest.raises(AssertionError, match=match):
+        markdown_pass(_table(*rows), "test", "/test")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<table><tr><td>a</td><td>b</td></tr><td>c</td><td>d</td></tr></table>",
+        "<table><tr><td>a</td></tr>LOOSE<tr><td>c</td></tr></table>",
+        "<table><tr><td>a</td><td>b<tr><td>c</td><td>d</td></tr></table>",
+        "<table><tr><td>a</td></tr><br/></table>",
+    ],
+)
+def test_a_cell_or_text_outside_the_rows_fails(text):
+    with pytest.raises(AssertionError, match="outside its cells"):
+        markdown_pass({"text": text}, "test", "/test")
+
+
+def test_a_table_with_attributes_and_a_whitespace_row_is_unspanned():
+    rows = ['<td rowspan="3">L</td><td>a</td>', "\n", "<td>b</td>"]
+    struct = _table(*rows, tag='<TABLE class="inner">')
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| L | a |", "| L | b |"]
