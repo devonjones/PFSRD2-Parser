@@ -322,6 +322,7 @@ def _finish_creature(struct, options):
     creature_type_db_pass(struct)
     ward_abilities_pass(struct)
     stub_body_pass(struct)
+    creature_options.stash_family_sources(struct)
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
     empty_sidebar_pass(struct)
@@ -350,6 +351,8 @@ def _finish_creature(struct, options):
         struct["sections"] = []
     image_clearance_pass(struct, "creature")
     creature_options.options_pass(struct)
+    # An option's trait comes from the trait DB with its license, to merge as the record's.
+    license_consolidation_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
@@ -419,8 +422,18 @@ def sidebar_abilities_pass(struct):
     walk(struct["sections"], lambda s: _is_sidebar(s) and id(s) not in sources, _take)
     printed = creature_options.printed_names(struct.get("aonid"))
     prose = creature_options.PROSE_LABELS.get(struct.get("aonid"), set())
+    bolds = {
+        get_text(b).strip().rstrip(":").strip()
+        for section in sources.values()
+        for b in BeautifulSoup(section.get("text", ""), "html.parser").find_all("b")
+    }
+    missing = sorted(set(prose) - bolds)
+    assert not missing, f"PROSE_LABELS {missing} are not printed in the option's sections"
     for section in sources.values():
         _take_option_source(section, printed, prose)
+    # A family block's text is the page's copy, which the family record carries.
+    for block in creature_options.family_blocks(struct):
+        block.pop("text")
 
 
 def _take_option_source(section, printed, prose=frozenset()):
@@ -442,11 +455,11 @@ def _take_option_source(section, printed, prose=frozenset()):
     for block in extract_abilities_from_bs(bs) or []:
         if _is_label(block):
             block["name"] = block["name"].rstrip(":").strip()
-            if block["name"] not in printed:
-                assert (
-                    block["name"] in prose
-                ), f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
+            if block["name"] in prose:
                 continue
+            assert (
+                block["name"] in printed
+            ), f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
             if block.get("text", "").startswith(":"):
                 block["text"] = block["text"][1:].strip()
         blocks.append(block)
@@ -472,6 +485,9 @@ def _option_strike(b):
         nodes.append(node)
     line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes if getattr(n, "name", None) != "br"))
     line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
+    # An action icon after the bold ("<b>Melee</b><span ...>[one-action]</span> flare"),
+    # spaced as add_map reads a corpus Strike.
+    line = re.sub(r"</b> *(<span[^>]*>[^<]*</span>) *", r"</b> \1 ", line, count=1)
     for n in nodes:
         n.extract()
     # The page's links are already game-obj links; add_map writes an href one.

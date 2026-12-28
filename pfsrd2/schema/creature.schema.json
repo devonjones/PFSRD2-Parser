@@ -2639,6 +2639,14 @@
               },
               "name": {
                 "type": "string"
+              },
+              "templates": {
+                "additionalItems": false,
+                "description": "Templates print applies with this pick only (PFSRD2-Parser-pnrr; monster-lab.md section 1, 'A choice can have templates too').",
+                "items": {
+                  "$ref": "#/definitions/link"
+                },
+                "type": "array"
               }
             },
             "required": [
