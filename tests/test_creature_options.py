@@ -1031,6 +1031,12 @@ PINNED_IDS = {
     3600: {"shipboard-spells": "Shipboard Spells"},
     954: {"shipboard-spells": "Shipboard Spells"},
     953: {"shipboard-spells": "Shipboard Spells"},
+    2683: {
+        "out-of-season": "Out of Season",
+        "out-of-season/regiment": None,
+        "out-of-season/regiment/green-regiment": "Green Regiment",
+        "out-of-season/regiment/rotten-regiment": "Rotten Regiment",
+    },
 }
 
 
@@ -1314,3 +1320,17 @@ def test_the_gmg_block_splits_into_the_captains_and_the_bosuns():
     changed["saving_throw"]["text"] = "DC 25"
     with pytest.raises(AssertionError):
         co._shipboard_legacy("captain")(changed)
+
+
+def test_2683_sets_the_step_before_weak_so_the_finished_creature_reads_as_printed():
+    # Print: 126 HP, thresholds 84 and 42, DC 25, all with Weak in them. Weak takes 20 HP
+    # at this level and 2 from DCs (text and structured alike, in all three engine builds),
+    # and has no threshold target.
+    (option,) = co.TABLE[2683]
+    assert option["templates"] == [co.WEAK_REMASTERED]
+    hp_change, pick = option["changes"]
+    assert ("replace", co.HP, 146) in hp_change["effects"]
+    thresholds = [e for e in hp_change["effects"] if e[1] == co.THRESHOLDS][0][2]
+    assert [(t["value"], t["segments"]) for t in thresholds] == [(84, 3), (42, 2)]
+    rotten = co._ROTTEN_JUICE_SHOWER
+    assert rotten["saving_throw"][0]["dc"] == 27 and "DC 27 Fortitude save" in rotten["text"]

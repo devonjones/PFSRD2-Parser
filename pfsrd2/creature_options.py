@@ -407,6 +407,57 @@ def _shipboard_legacy(who):
 
 _SHIPBOARD = "Primal Prepared Spells"
 
+HP = "$.defense.hitpoints[*].hp"
+THRESHOLDS = "$.defense.hitpoints[*].thresholds"
+
+
+def _threshold(value, segments):
+    return {
+        "type": "stat_block_section",
+        "subtype": "threshold",
+        "value": value,
+        "segments": segments,
+    }
+
+
+# 2683's rotten regiment: Juice Shower keeps its trigger and emanation; print's
+# "normal effect" (the Speed penalty, concealment, Interact to clear) gives way to
+# sickened 1 on a failed DC 25 Fortitude save. The sentence is ours, from print's.
+# DC 25 is print's finished number (the PM's reading, put to Devon): all three engine
+# builds lower the structured DC and the text's "DC 27" together under Weak, so 27 is
+# only the step before Weak, like the 146 HP.
+_ROTTEN_JUICE_SHOWER = {
+    "type": "stat_block_section",
+    "subtype": "ability",
+    "name": "Juice Shower",
+    "ability_type": "automatic",
+    "ability_category": "automatic",
+    "text": (
+        "When a harvest regiment is critically hit or critically fails a save against a damaging"
+        " effect, sticky fruit juices splash out. This affects all creatures in a 5-foot emanation."
+        " A splashed creature is sickened 1 if it fails a DC 27 Fortitude save."
+    ),
+    "area": [
+        {
+            "type": "stat_block_section",
+            "subtype": "area",
+            "shape": "emanation",
+            "size": 5,
+            "unit": "feet",
+            "text": "5-foot emanation",
+        }
+    ],
+    "saving_throw": [
+        {
+            "type": "stat_block_section",
+            "subtype": "save_dc",
+            "dc": 27,
+            "save_type": "Fort",
+            "text": "DC 27 Fortitude",
+        }
+    ],
+}
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -532,6 +583,46 @@ TABLE.update(
                 ),
             )
         ],
+        # Print's 126 HP and 84/42 thresholds are the finished numbers, with Weak in them
+        # (PM 2026-12-28). Weak takes 20 HP at this level and has no threshold target, so
+        # the option sets HP 146, only the step before Weak, and the thresholds as printed.
+        # A GM who takes off only Weak sees 146 HP.
+        2683: [
+            _option(
+                "out-of-season",
+                "Out of Season",
+                change(
+                    "Both of these use the weak adjustments and have 126 HP with thresholds of 84 and"
+                    " 42 HP. (146 HP is only the step before Weak, which takes 20.)",
+                    replace(HP, 146),
+                    replace(THRESHOLDS, [_threshold(84, 3), _threshold(42, 2)]),
+                    category="hit_points",
+                ),
+                change(
+                    "A green regiment loses juice shower and weakness to fire, and a rotten"
+                    " regiment's juice shower makes the creature sickened 1 if it fails a DC 25"
+                    " Fortitude save instead of the normal effect.",
+                    select(
+                        "regiment",
+                        1,
+                        1,
+                        [
+                            choice(
+                                "Green Regiment",
+                                remove("Juice Shower", AUTO),
+                                remove("fire", WEAK),
+                            ),
+                            choice(
+                                "Rotten Regiment",
+                                remove("Juice Shower", AUTO),
+                                add_item(AUTO, _ROTTEN_JUICE_SHOWER),
+                            ),
+                        ],
+                    ),
+                ),
+                templates=[WEAK_REMASTERED],
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -579,7 +670,6 @@ DEFERRED = {
             1733,
             3257,
             2705,
-            2683,
             3613,
             642,
             4374,
