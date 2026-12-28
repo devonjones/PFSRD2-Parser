@@ -1075,6 +1075,31 @@ PINNED_IDS = {
         "variant-arboreal-snags/putrid-sap-swap/blood-roots": "Blood Roots",
         "variant-arboreal-snags/putrid-sap-swap/death-blossom": "Death Blossom",
     },
+    264: {
+        "soulbound-homunculi": "Soulbound Homunculi",
+    },
+    3056: {
+        "soulbound-homunculi": "Soulbound Homunculi",
+    },
+    2639: {
+        "the-radiant-host": "The Radiant Host",
+    },
+    1368: {
+        "variant-sponges": "Variant Sponges",
+        "variant-sponges/environment": None,
+        "variant-sponges/environment/crypt": "Crypt",
+        "variant-sponges/environment/fey-domain": "Fey Domain",
+        "variant-sponges/environment/fiendish-temple": "Fiendish Temple",
+        "variant-sponges/environment/toxic-lair": "Toxic Lair",
+        "variant-sponges/environment/underwater": "Underwater",
+    },
+    1221: {
+        "variant-living-graffiti": "Variant Living Graffiti",
+        "variant-living-graffiti/medium": None,
+        "variant-living-graffiti/medium/blood": "Blood",
+        "variant-living-graffiti/medium/chalk": "Chalk",
+        "variant-living-graffiti/medium/ink": "Ink",
+    },
     2705: {
         "brood-variance": "Brood Variance",
         "brood-variance/brood": None,
@@ -1543,3 +1568,24 @@ def test_a_universal_ability_short_form_uses_its_grammar():
         }
     )
     assert item["rupture"] == 24 and item["damage"][0]["formula"] == "3d10+8"
+
+
+def test_revised_copies_the_removed_ability_with_new_text_and_fields():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Old. Lasts.")]
+    effects = _build(
+        struct,
+        co.remove("Smoke", co.AUTO),
+        co.revised("Smoke", co.AUTO, "Old.", "New.", saving_throw=[{"dc": 29}]),
+    )["changes"][0]["effects"]
+    assert effects[1]["item"]["text"] == "New. Lasts." and effects[1]["item"]["saving_throw"] == [
+        {"dc": 29}
+    ]
+    with pytest.raises(AssertionError, match="remove it first"):
+        _build(struct, co.revised("Smoke", co.AUTO, "Old.", "New."))
+
+
+def test_a_prose_label_that_names_a_choice_stays_prose():
+    section = {"name": "Variants", "text": "<b>Crypt</b>: The sponge gains negative healing."}
+    _take_option_source(section, printed={"Crypt"}, prose={"Crypt"})
+    assert "abilities" not in section

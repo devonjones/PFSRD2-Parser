@@ -95,6 +95,15 @@ def reword(name, target, old, new):
     return ("reword", name, target, old, new)
 
 
+def revised(name, target, old, new, **fields):
+    """The base ability `name`, its text's `old` made `new` and `fields` set; after a remove.
+
+    For a change that also adds a field the ability lacks (2639's structured save):
+    a replace can only change what is there.
+    """
+    return ("revised", name, target, old, new, fields)
+
+
 def add_item(target, item):
     return ("add_item", target, item)
 
@@ -663,6 +672,76 @@ def _chimera_head(head, weapon, abilities):
     return choice(head, *effects)
 
 
+LANGUAGES = "$.statistics.languages"
+
+
+def _soulbound(cant_speak, *more):
+    return _option(
+        "soulbound-homunculi",
+        "Soulbound Homunculi",
+        change(
+            "These homunculi gain the soulbound trait, can speak, and do not have a special link"
+            " to a creator.",
+            trait("soulbound"),
+            *more,
+            remove(cant_speak, f"{LANGUAGES}.modifiers"),
+            remove("Master Link", IA),
+            remove("master link", f"{LANGUAGES}.communication_abilities"),
+        ),
+    )
+
+
+def _speed_to(movement_type, feet, name):
+    path = f"{SPEEDS}[?(@.movement_type=={movement_type!r})]"
+    return [replace(f"{path}.value", feet), replace(f"{path}.name", name)]
+
+
+def _sponge_variants():
+    slither = f"{OA}[?(@.name=='Swarming Slither')].ability.damage"
+    printed = "dealing 2d10 acid damage"
+    return [
+        choice("Crypt", add_item(HP_AUTO, _NEGATIVE_HEALING)),
+        choice(
+            "Fey Domain",
+            add_item(WEAK, _named("weakness", "cold iron", 5)),
+            *_speed_to("walk", 30, "30 feet"),
+            *_speed_to("climb", 30, "climb 30 feet"),
+        ),
+        choice(
+            "Fiendish Temple",
+            add_item(WEAK, _named("weakness", "good", 5)),
+            replace(slither, [_damage("2d10", "acid"), _damage("1d6", "evil")]),
+            reword("Swarming Slither", OA, printed, f"{printed} plus 1d6 evil damage"),
+        ),
+        choice(
+            "Toxic Lair",
+            replace(slither, [_damage("1d10", "acid"), _damage("1d10", "poison")]),
+            reword(
+                "Swarming Slither", OA, printed, "dealing 1d10 acid damage and 1d10 poison damage"
+            ),
+        ),
+        choice("Underwater", speed("swim", 20)),
+    ]
+
+
+def _graffiti_media():
+    splatter = [
+        _damage("2d6+4", "bludgeoning"),
+        {"type": "stat_block_section", "subtype": "attack_damage", "effect": "splatter"},
+    ]
+    return [
+        choice("Blood", add("Absorb Blood", AUTO)),
+        choice("Chalk", add("Cone of Chalk", OA)),
+        choice(
+            "Ink",
+            add("Inky Substance", AUTO),
+            replace(HP, 60),
+            replace(f"{_strike_path('splatter')}.damage", splatter),
+            add_item(WEAK, _named("weakness", "water", 5)),
+        ),
+    ]
+
+
 def _strike_path(weapon):
     return f"{OA}[?(@.attack.weapon=={weapon!r})].attack"
 
@@ -1080,6 +1159,78 @@ TABLE.update(
                 ),
             )
         ],
+        # PM 2026-12-28: Master Link goes from both lists; 3056 also loses spirit immunity.
+        264: [_soulbound("can’t speak any language")],
+        3056: [_soulbound("can't speak any language", remove("spirit", IMM))],
+        # "In place of ashen smoke's normal effects": the concealed sentence goes, the cloud and
+        # its duration stay; DC 29 is structured, for the creature as printed (PM 2026-12-28).
+        2639: [
+            _option(
+                "the-radiant-host",
+                "The Radiant Host",
+                change(
+                    "In place of ashen smoke's normal effects, any creature in the area must attempt"
+                    " a DC 29 Reflex save. On a failure, for 1 minute that creature is dazzled and"
+                    " its invisibility is negated.",
+                    remove("Ashen Smoke", AUTO),
+                    revised(
+                        "Ashen Smoke",
+                        AUTO,
+                        "All creatures within the cloud are concealed, and all creatures outside it"
+                        " are concealed to those inside.",
+                        "Any creature in the area must attempt a DC 29 Reflex save. On a failure, for"
+                        " 1 minute that creature is dazzled and its invisibility is negated.",
+                        saving_throw=[
+                            {
+                                "type": "stat_block_section",
+                                "subtype": "save_dc",
+                                "dc": 29,
+                                "save_type": "Ref",
+                                "text": "DC 29 Reflex",
+                            }
+                        ],
+                    ),
+                ),
+                sidebars=["The Radiant Host"],
+            )
+        ],
+        # Exactly 1 of 5; Toxic Lair's damage replaces the 2d10 acid, Fiendish Temple's adds;
+        # the eaten sentence stays in the text (PM 2026-12-28).
+        1368: [
+            _option(
+                "variant-sponges",
+                "Variant Sponges",
+                change(
+                    "Many types of wizard sponge exist, as an individual colony takes on distinctive"
+                    " properties based on what they've consumed in their environment.",
+                    select(
+                        "environment",
+                        1,
+                        1,
+                        _sponge_variants(),
+                        description="Choose where the colony grew.",
+                    ),
+                ),
+            )
+        ],
+        # Exactly 1: "in blood, chalk, or ink ..., respectively" (PM 2026-12-28).
+        1221: [
+            _option(
+                "variant-living-graffiti",
+                "Variant Living Graffiti",
+                change(
+                    "The following are a few examples of the kinds of abilities living graffiti in"
+                    " blood, chalk, or ink might have, respectively.",
+                    select(
+                        "medium",
+                        1,
+                        1,
+                        _graffiti_media(),
+                        description="Choose what the living graffiti is made of.",
+                    ),
+                ),
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -1138,7 +1289,11 @@ def source_names(aonid):
 
 
 # Colon labels a table source prints as prose, not as an option's ability.
-PROSE_LABELS = {5064: {"Gentleman's Guise"}}
+# 1368's labels head the prose its choices carry out, and share their names.
+PROSE_LABELS = {
+    5064: {"Gentleman's Guise"},
+    1368: {"Crypt", "Fey Domain", "Fiendish Temple", "Toxic Lair", "Underwater"},
+}
 
 
 def printed_names(aonid):
@@ -1416,6 +1571,16 @@ class _Builder:
                 "target": path,
                 "value": holder["text"].replace(old, new),
             }
+        if kind == "revised":
+            _, name, target, old, new, fields = spec
+            assert (name, target) in self.removed, f"revised {name!r}: remove it first"
+            found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
+            assert len(found) == 1, f"revised {name!r}: {len(found)} in {target}"
+            item = copy.deepcopy(found[0])
+            assert item["text"].count(old) == 1, f"revised {name!r}: {old!r} not printed once"
+            item["text"] = item["text"].replace(old, new)
+            item.update(copy.deepcopy(fields))
+            return self.effect(("add_item", target, item))
         if kind == "puppets":
             return self._puppets(*spec[1:])
         if kind == "select":

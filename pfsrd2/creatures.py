@@ -445,11 +445,11 @@ def _take_option_source(section, printed, prose=frozenset()):
     for block in extract_abilities_from_bs(bs) or []:
         if _is_label(block):
             block["name"] = block["name"].rstrip(":").strip()
-            if block["name"] not in printed:
-                assert (
-                    block["name"] in prose
-                ), f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
+            if block["name"] in prose:
                 continue
+            assert (
+                block["name"] in printed
+            ), f"{section['name']}: label {block['name']!r} is in neither TABLE nor PROSE_LABELS"
             if block.get("text", "").startswith(":"):
                 block["text"] = block["text"][1:].strip()
         blocks.append(block)
