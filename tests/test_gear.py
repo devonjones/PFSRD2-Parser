@@ -1158,6 +1158,13 @@ ARMOR = link("breastplate", "Armor", 10)
             },
         ),
         (
+            "greater fire-resistant breastplate",
+            [ARMOR],
+            (),
+            "legacy",
+            {"runes": [{"game_id": "energy-resistant/legacy", "grade": 12}]},
+        ),
+        (
             "+1 handwraps of mighty blows",
             [link("handwraps", "Equipment", 609)],
             (),
@@ -1250,6 +1257,25 @@ ARMOR = link("breastplate", "Armor", 10)
         ),
         ("dart", [link("dart", "Weapons", 4)], ("×5 with blightburn resin",), "legacy", {"qty": 5}),
         ("composite longbow", [LONGBOW], ("20 arrows", "10 arrows"), "legacy", "pending"),
+        # "<weapon> with N <ammunition>" in the name, for each ammunition word
+        (
+            "crossbow with 10 bolts",
+            [link("crossbow", "Weapons", 608)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "bolts", "qty": 10, "game_id": "bolts/legacy"}]},
+        ),
+        (
+            "blowgun with 10 darts",
+            [link("blowgun", "Weapons", 625)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "darts", "qty": 10, "game_id": "blowgun darts/legacy"}]},
+        ),
+        # a wand of a spell waits for the spell, as a scroll does
+        ("wand of fireball", [], (), "legacy", "pending:spell"),
+        # "of <deity>" is dropped only after an item whose deity is the owner's choice
+        ("torch of gyronna", [link("torch", "Equipment", 612)], (), "legacy", "pending"),
         # a checked-in ammunition name counts on an item that takes no ammunition
         (
             "dart",
@@ -1310,6 +1336,8 @@ def test_printed_shapes(resolver, name, links, mods, edition, expect):
         assert status == "unresolved", (fields, reason)
     elif expect == "pending":
         assert status == "pending:link", (fields, reason)
+    elif expect == "pending:spell":
+        assert status == expect, (fields, reason)
     else:
         assert {k: v for k, v in fields.items() if k in expect} == expect, (fields, status, reason)
 
@@ -1486,3 +1514,12 @@ def test_a_type_reads_only_its_own_tree(tree):
     data, path, web = tree
     assert "== aon: 3 entries" in _run("--report", str(data), web, "monsters")
     assert "== aon: 3 entries" not in _run("--report", str(data), web, "npcs")
+
+
+def test_old_page_takes_the_first_source(tmp_path):
+    os.makedirs(tmp_path / "Weapons")
+    (tmp_path / "Weapons" / "Weapons.aspx.ID_7.html").write_text(
+        "<title>Gaff - Weapons</title><b>Source</b> <a href='x'>GM pg. 1</a>"
+        "<b>Source</b> <a href='y'>Lost Book pg. 2</a>"
+    )
+    assert old_page(str(tmp_path), "Weapons", 7)["path"] == "weapons/gm/gaff.json"
