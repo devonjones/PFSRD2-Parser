@@ -97,6 +97,7 @@ from universal.universal import (
     string_with_modifiers_from_string_list,
     test_key_is_value,
     walk,
+    walk_sections,
 )
 from universal.utils import (
     clear_garbage,
@@ -111,11 +112,14 @@ from universal.utils import (
     is_one_paren_group,
     is_tag_named,
     log_element,
+    next_content_sibling,
     normalize_pfs_to_object,
     parens_balanced,
     parse_defense_line,
     parse_section_modifiers,
     parse_section_value,
+    plain_text,
+    previous_content_sibling,
     rebuilt_split_modifiers,
     split_maintain_parens,
     split_on_tag,
@@ -166,6 +170,30 @@ def _current_markup_filter(soup, main):
             bold.replace_with("regeneration")
 
 
+_SPOILER_WARNING = re.compile(
+    r"Warning - this sidebar contains spoilers for the [^.]+ adventure path\."
+)
+
+
+def _drop_spoiler_warnings(main):
+    """Drop AoN's spoiler line after a sidebar heading (PFSRD2-Parser-8n3f).
+
+    It is AoN's, not print's, and as a bold line it split the sidebar's text
+    off into an offensive action, leaving the sidebar empty.
+    """
+    for b in main.find_all("b"):
+        if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
+            continue
+        heading = previous_content_sibling(b)
+        assert getattr(heading, "name", None) == "h3" and heading.find(
+            "img", alt=re.compile("^Sidebar")
+        ), f"Spoiler warning not right after a sidebar heading: {b}"
+        nxt = next_content_sibling(b)
+        if getattr(nxt, "name", None) == "br":
+            nxt.decompose()
+        b.decompose()
+
+
 def _content_filter(soup):
     """Remove navigation elements before <hr> and unwrap the content span."""
     main = soup.find(id="main")
@@ -180,6 +208,7 @@ def _content_filter(soup):
     for hr in main.find_all("hr", recursive=False):
         hr.extract()
     _current_markup_filter(soup, main)
+    _drop_spoiler_warnings(main)
     for span in main.find_all("span", recursive=False):
         if span.find("h1"):
             span.unwrap()
@@ -294,6 +323,7 @@ def _finish_creature(struct, options):
     stub_body_pass(struct)
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
+    empty_sidebar_pass(struct)
     sidebar_spells_pass(struct)
     sidebar_abilities_pass(struct)
     section_pass(struct)
@@ -1286,6 +1316,19 @@ def sidebar_pass(struct):
             struct.update(sidebar_fields(c))
             struct["text"] = "".join([str(c) for c in children])
             _handle_fixing_name(struct)
+
+
+def empty_sidebar_pass(struct):
+    """Fail on a sidebar with no text and no child sections (PFSRD2-Parser-8n3f).
+
+    Print has no empty sidebar, so an empty one lost its text. It runs after
+    monster_family_db_pass, which drops the page's copy of its family.
+    """
+    for section in walk_sections(struct.get("sections", [])):
+        if section.get("subtype") == "sidebar":
+            assert plain_text(section.get("text") or "") or section.get(
+                "sections"
+            ), f"Sidebar {section['name']!r} has no text"
 
 
 def _knowledge_skill(name, link):

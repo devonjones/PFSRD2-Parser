@@ -783,6 +783,14 @@ def next_content_sibling(node):
     return node
 
 
+def previous_content_sibling(node):
+    """The previous sibling that is not whitespace-only text, or None."""
+    node = node.previous_sibling
+    while isinstance(node, NavigableString) and not node.strip():
+        node = node.previous_sibling
+    return node
+
+
 def nodes_after(bold, stop=None, stop_at_br=False, stop_at_paragraph=False):
     """Sibling nodes up to the next bold label — a label's value run.
 

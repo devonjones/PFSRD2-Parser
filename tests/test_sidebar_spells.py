@@ -112,8 +112,10 @@ def test_the_pass_runs_once_the_pages_copy_of_the_family_is_gone(monkeypatch):
     with pytest.raises(Reached):
         creatures._finish_creature({}, None)
     # sidebar abilities come after the spell lists have left the text (h3yf)
-    assert calls[-4:] == [
+    # the empty-sidebar check comes after the family copy is dropped (8n3f)
+    assert calls[-5:] == [
         "monster_family_db_pass",
+        "empty_sidebar_pass",
         "sidebar_spells_pass",
         "sidebar_abilities_pass",
         "section_pass",
