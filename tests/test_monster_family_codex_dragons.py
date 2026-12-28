@@ -234,10 +234,21 @@ def test_rituals_with_no_dc_fail():
         _full_rituals([_age(0, _ritual(28, "atone")), _age(1, block)])
 
 
+def test_rituals_with_a_rank_fail():
+    """The merged list has no ranks, so a printed one would be lost."""
+    block = _ritual(28, "consecrate")
+    block["spell_list"][0]["level"] = 2
+    with pytest.raises(AssertionError, match="rituals with a rank"):
+        _full_rituals([_age(0, block)])
+
+
 def _varied_ages():
-    """Everything the printed ages do differently, on one page."""
+    """What the printed ages do differently, on one page.
+
+    Two things have their own tests: rituals that stop, and Barrage's missing cantrips.
+    """
     young, adult, ancient, oldest = (_age(i) for i in range(4))
-    # Rituals start late, stop, are named again with no link, and can be a DC alone
+    # Rituals start late, are named again with no link, and can be a DC alone
     adult["spells"].append(_ritual(33, "commune"))
     ancient["spells"].append(_ritual(42, "commune", "atone", link=False))
     oldest["spells"].append(_ritual(44))

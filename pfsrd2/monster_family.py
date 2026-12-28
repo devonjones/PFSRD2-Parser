@@ -1206,9 +1206,8 @@ def _full_spell_lists(sections):
             younger = [name for name in full if note.lower() == f"as {name.lower()}"]
             assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
             has = full[younger[0]]["spell_list"]
-            if section["name"] == _NO_CANTRIPS:
-                block["spell_list"] += copy.deepcopy([r for r in has if r.get("cantrips")])
-            block["spell_list"] = _merge_spells(has, block["spell_list"])
+            kept = [r for r in has if r.get("cantrips") and section["name"] == _NO_CANTRIPS]
+            block["spell_list"] = _merge_spells(has, block["spell_list"] + copy.deepcopy(kept))
         assert "saving_throw" in block, f"{section['name']}: spells and no DC"
         cantrips = [r for r in block["spell_list"] if r.get("cantrips")]
         assert len(cantrips) == 1, f"{section['name']}: {len(cantrips)} lists of cantrips"
@@ -1227,7 +1226,10 @@ def _full_rituals(sections):
             if printed["name"] != "Rituals":
                 continue
             # Named again at an older age, a ritual keeps its first entry: that one has the link
-            own = {r["name"]: r for ranks in printed.get("spell_list", []) for r in ranks["spells"]}
+            lists = printed.get("spell_list", [])
+            ranked = [ranks for ranks in lists if "level" in ranks]
+            assert not ranked, f"{section['name']}: rituals with a rank: {ranked}"
+            own = {ritual["name"]: ritual for ranks in lists for ritual in ranks["spells"]}
             rituals = {**own, **rituals}
             assert rituals, f"{section['name']}: a ritual DC and no ritual"
             assert "saving_throw" in printed, f"{section['name']}: rituals and no DC"
