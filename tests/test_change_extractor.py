@@ -713,6 +713,56 @@ class TestBuildCombatStatEffects:
         for eff in effects:
             assert eff["value"] == 2
 
+    @pytest.mark.parametrize("verb, value", [("Increase", 1), ("Decrease", -1)])
+    @pytest.mark.parametrize("whose", ["its", "their", "the creature's", "the creature\u2019s"])
+    def test_a_level_in_the_list_changes_too(self, verb, value, whose):
+        rest = "AC, attack modifiers, DCs, saving throws, and skill modifiers by 1."
+        level, *others = _build_combat_stat_effects(f"- {verb} {whose} level, {rest}")
+        assert level == {
+            "target": "$.creature_type.level",
+            "operation": "adjustment",
+            "value": value,
+        }
+        assert others == _build_combat_stat_effects(f"- {verb} its {rest}")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Increase its AC by 1. Use the moderate value for a creature of its level.",
+            "Increase its AC by 1 for its level, as the table says.",
+            "Increase its AC, based on its level by 2.",
+            "Increase their AC, based on their level by 2.",
+        ],
+    )
+    def test_a_level_outside_the_list_does_not_change(self, text):
+        targets = [e["target"] for e in _build_combat_stat_effects(text)]
+        assert targets == ["$.defense.ac.value"]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Increase its level and AC by 1.",
+            "Increase its AC, level, and DCs by 1.",
+            "Increase the level, AC by 1.",
+            "Increase its levels, AC by 1.",
+            "Increase its AC by 1 and its level by 1.",
+            "Increase its AC by 1. Increase its level, saves by 1.",
+            "Increase its level, AC by 1 and its level by 1.",
+            "Its level changes. Increase its level, AC by 1.",
+        ],
+    )
+    def test_a_level_listed_another_way_raises(self, text):
+        with pytest.raises(UnmodelledChangeError, match="level in a combat change"):
+            _build_combat_stat_effects(text)
+
+    def test_a_level_leaves_single_saves_alone(self):
+        level, *saves = _build_combat_stat_effects("Increase its level, Fort, and Will by 1.")
+        assert level["target"] == "$.creature_type.level"
+        assert {e["target"] for e in saves} == {
+            "$.defense.saves.fort.value",
+            "$.defense.saves.will.value",
+        }
+
     def test_decrease_negative_values(self):
         text = "Decrease AC, attack modifiers by 2."
         effects = _build_combat_stat_effects(text)
@@ -1168,6 +1218,63 @@ class TestImmunityTo:
 
     def test_a_change_without_it_is_left_alone(self):
         assert immunity_to_effects("Increase its AC by 1.") == []
+
+
+WOODBLESSED = (
+    "- It gains the wood trait, as well as weakness to fire and mental based on its level."
+)
+
+
+def _holds(conditional, level):
+    return eval(conditional.replace("$.creature_type.level", str(level)).replace("&&", "and"))
+
+
+class TestLevelWeakness:
+    # GM Core 119, levels -1 to 24: halfway between maximum and minimum, rounded
+    # down. 25 is past the table and keeps its last value.
+    VALUES = [1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 10, 11, 12, 13]
+    VALUES += [13, 14, 14, 15, 16, 16, 17, 18, 19, 19, 19]
+
+    @pytest.mark.parametrize("level, value", list(zip(range(-1, 26), VALUES, strict=True)))
+    def test_every_level_has_one_value(self, level, value):
+        effects = change_extractor._level_weakness_effects(WOODBLESSED)
+        assert [e["item"] for e in effects if _holds(e["conditional"], level)] == [
+            {"type": "stat_block_section", "subtype": "weakness", "name": name, "value": value}
+            for name in ("fire", "mental")
+        ]
+        for effect in effects:
+            assert effect["target"] == "$.defense.hitpoints[*].weaknesses"
+            assert effect["operation"] == "add_item"
+
+    def test_the_trait_stays(self):
+        effects = change_extractor._build_effects(WOODBLESSED, "traits", "Woodblessed")
+        weak = change_extractor._level_weakness_effects(WOODBLESSED)
+        assert effects == _build_trait_effects(WOODBLESSED) + weak
+        assert [e["item"]["name"] for e in _badge_adds(effects)] == ["Wood"]
+
+    def test_the_printed_page_reference(self):
+        printed = f"<li>{WOODBLESSED.replace('level.', 'level (<i>GM Core</i> 119).')}</li>"
+        read = change_extractor._level_weakness_effects
+        assert read(printed) == read(WOODBLESSED)
+        assert read(WOODBLESSED.replace("wood trait", "wood and plant traits")) == read(WOODBLESSED)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            WOODBLESSED.replace(" and mental", ""),
+            WOODBLESSED.replace("fire and", "fire, cold, and"),
+            WOODBLESSED.replace("based on", "equal to"),
+            WOODBLESSED + " It loses its resistances.",
+            WOODBLESSED.replace("weakness", "weaknesses"),
+            "It gains the wood trait. Weakness to fire and mental based on its level.",
+        ],
+    )
+    def test_new_wording_raises(self, text):
+        with pytest.raises(UnmodelledChangeError, match="weakness to"):
+            change_extractor._level_weakness_effects(text)
+
+    def test_a_trait_change_without_it_is_left_alone(self):
+        assert change_extractor._level_weakness_effects("It gains the wood trait.") == []
 
 
 class TestBuildAbilityEffects:

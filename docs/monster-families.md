@@ -223,3 +223,9 @@ Output goes to `pfsrd2-data/monster_families/<source_name>/`.
 - 2,382 abilities extracted across 167 families
 - 202 legacy/remastered edition links
 - Members sections stripped from all families
+
+## Values that are our reading
+
+Where print gives no single value, the data holds one we chose. Tell the reader so if you show it as a rule.
+
+- **Woodblessed (553), weakness to fire and mental:** the book says "based on its level (GM Core 119)", and that table gives a maximum and a minimum for each level, not a value. The data uses halfway between them, rounded down, at the level after the family's +1. It is fitted to Ruzadoya's Chosen (level 7, prints 7). Unaasi (level 11), a unique woodblessed, prints fire 8, where halfway is 10. The table ends at level 24. That higher levels keep its last value, 19, is our choice too.

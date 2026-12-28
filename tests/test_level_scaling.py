@@ -272,6 +272,45 @@ def test_an_unread_level_keyed_increase_fails_loudly():
         extract_level_scaling("increases to 2d6 when the creature reaches level 9.", "1d6")
 
 
+TAP = "deal an additional 1d4 persistent bleed damage (1d6 for levels 6\u201312, 1d10 for levels 13+)."
+
+
+def test_a_list_of_levels_after_the_damage_can_change_the_die():
+    got = extract_level_scaling(TAP, "1d4")
+    assert got["steps"] == [
+        {"min_level": 6, "formula": "1d6"},
+        {"min_level": 13, "formula": "1d10"},
+    ]
+    at = {level: formula_at_level("1d4", got, level) for level in (5, 6, 12, 13)}
+    assert at == {5: "1d4", 6: "1d6", 12: "1d6", 13: "1d10"}
+    assert extract_level_scaling(TAP.replace("\u2013", "-"), "1d4") == got
+    assert extract_level_scaling(TAP, "1d6") is None, "not this entry's dice"
+    one = extract_level_scaling(TAP.replace("6\u201312", "12\u201312"), "1d4")
+    assert [step["min_level"] for step in one["steps"]] == [12, 13]
+    first = "deals 2d8 fire damage (3d8 for level 9+) and "
+    assert extract_level_scaling(first + TAP, "1d4") == got
+    assert extract_level_scaling(first + TAP, "2d8")["steps"] == [
+        {"min_level": 9, "formula": "3d8"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        ("6\u201312", "6\u201311", "with a gap"),
+        ("6\u201312", "6+", "with a gap"),
+        ("13+", "13\u201320", "with a gap"),
+        ("13+", "13 or so", "unread level scaling"),
+        (", 1d10 for", " or 1d10 for", "unread level scaling"),
+        ("6\u201312", "16\u201312", "run backwards"),
+    ],
+)
+def test_a_list_of_levels_it_cannot_read_fails(old, new, error):
+    assert old in TAP
+    with pytest.raises(AssertionError, match=error):
+        extract_level_scaling(TAP.replace(old, new), "1d4")
+
+
 def test_thereafter_needs_this_entrys_dice():
     text = "deals 1d6 fire. The damage increases by 1d8 at 3rd level and every 2 levels thereafter."
     assert extract_level_scaling(text, "1d6") is None
@@ -492,28 +531,46 @@ def test_an_ability_placed_twice_fails():
         level_scaling_effects([_change(_scaled("X", "1d6", POWER), effects=effects)])
 
 
-def test_a_level_effect_it_cannot_count_fails():
-    level = _change(
-        category="level",
-        effects=[{"operation": "replace", "target": "$.creature_type.level", "value": 5}],
-    )
+@pytest.mark.parametrize(
+    "category, operation, target",
+    [
+        ("level", "replace", "$.creature_type.level"),
+        ("combat_stats", "replace", "$.creature_type.level"),
+        ("level", "adjustment", "$.defense.ac.value"),
+    ],
+)
+def test_a_level_effect_it_cannot_count_fails(category, operation, target):
+    effect = {"operation": operation, "target": target, "value": 5}
+    level = _change(category=category, effects=[effect])
     change = _change(_scaled("X", "1d6", POWER), effects=[_add_items("X", "$.a")])
     with pytest.raises(AssertionError, match="cannot count"):
         level_scaling_effects([change, level])
 
 
-def test_only_level_changes_after_this_one_shift_the_bands():
-    # a later non-level change that happens to adjust the level is not counted,
-    # and a level adjustment inside this change has already run
-    other = _change(
-        category="hit_points",
-        effects=[{"operation": "adjustment", "target": "$.creature_type.level", "value": 9}],
-    )
+def test_a_weakness_by_level_must_come_after_the_level():
+    weak = {"text": "weakness to fire and mental based on its level.", "effects": []}
+    level_scaling_effects([_level_change(1), weak])
+    with pytest.raises(AssertionError, match="the level changes after"):
+        level_scaling_effects([weak, _level_change(1)])
+
+
+def test_an_unread_level_change_fails():
+    change = _change(_scaled("X", "1d6", POWER), effects=[_add_items("X", "$.a")])
+    unread = {"change_category": "level", "text": "Increase its level by 2."}
+    with pytest.raises(KeyError, match="effects"):
+        level_scaling_effects([change, unread])
+
+
+def test_only_level_effects_after_this_change_shift_the_bands():
+    # Woodblessed raises the level in the sentence that raises AC
+    level = {"operation": "adjustment", "target": "$.creature_type.level", "value": 2}
+    ac = {"operation": "adjustment", "target": "$.defense.ac.value", "value": 5}
     change = _level_change(1)
     change["abilities"] = [_scaled("X", "1d6", POWER)]
     change["effects"].append(_add_items("X", "$.a"))
-    level_scaling_effects([change, other])
-    assert _replaces(change)[0][2] == "$.creature_type.level >= 9 && $.creature_type.level <= 14"
+    after = [{"text": "no effects"}, _change(category="combat_stats", effects=[level, ac])]
+    level_scaling_effects([change, *after])
+    assert _replaces(change)[0][2] == "$.creature_type.level >= 7 && $.creature_type.level <= 12"
 
 
 def test_a_scaled_ability_with_no_placement_fails():

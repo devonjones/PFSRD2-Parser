@@ -26,6 +26,10 @@ _COUNT = r"(\d+|" + "|".join(_WORDS) + r")"
 # "2d6 if the cryptid is 9th level or higher" / "is at least 8th level" /
 # "2d4 at 5th level"
 _STEP = re.compile(_DICE + r"\s+(?:if [^,;.]*?(?:at least\s+)?|at\s+)" + _ORD + r" level", re.I)
+# Tap Planar Gate: "an additional 1d4 persistent bleed damage (1d6 for levels 6-12, 1d10 for
+# levels 13+)". The die itself grows here.
+_LEVEL_LIST = re.compile(_DICE + r"[\w ]*? damage \(([^()]*\bfor levels?\b[^()]*)\)", re.I)
+_LEVEL_RANGE = re.compile(_DICE + r" for levels? (\d+)(?:\+|\s*[-\u2013]\s*(\d+))", re.I)
 _STEP_INTRO = re.compile(r"increas\w*\s+to\s+" + _DICE + r"[^.]*", re.I)
 
 # "1d6 at 3rd level and every odd level thereafter" /
@@ -98,6 +102,23 @@ def _steps(text, formula):
     return _section(steps=steps) if steps else None
 
 
+def _level_list(text, formula):
+    m = next((m for m in _LEVEL_LIST.finditer(text) if _norm(m.group(1)) == formula), None)
+    if not m:
+        return None
+    ranges = [_LEVEL_RANGE.fullmatch(part.strip()) for part in m.group(2).split(",")]
+    assert all(ranges), f"unread level scaling: {m.group(0)!r}"
+    ends = [int(r.group(3)) if r.group(3) else None for r in ranges]
+    nexts = [int(r.group(2)) - 1 for r in ranges[1:]] + [None]
+    assert ends == nexts, f"levels with a gap: {m.group(0)!r}"
+    assert all(
+        end is None or int(r.group(2)) <= end for r, end in zip(ranges, ends, strict=True)
+    ), f"levels run backwards: {m.group(0)!r}"
+    return _section(
+        steps=[{"min_level": int(r.group(2)), "formula": _norm(r.group(1))} for r in ranges]
+    )
+
+
 def _increment(text, formula):
     m = _THEREAFTER.search(text)
     if m and _norm(m.group(1)) == formula:
@@ -131,7 +152,7 @@ def extract_level_scaling(text, formula):
     """Scaling for the damage `formula` stated in `text`, or None."""
     if not text or not formula or not re.fullmatch(r"\d+d\d+([+-]\d+)?", formula):
         return None
-    return _steps(text, formula) or _increment(text, formula)
+    return _steps(text, formula) or _level_list(text, formula) or _increment(text, formula)
 
 
 def _fmt(n, die, mod):
@@ -213,17 +234,18 @@ def _bundler(options, k):
 
 
 def _level_gained_after(changes, index):
-    """Levels the creature gains from level changes that run after `index`.
+    """Levels the creature gains from level effects that run after `index`.
 
     Scaling text means the creature's final level, but a conditional sees the
-    level at the moment it runs: templates change the level before their
-    abilities, families change it last.
+    level at the moment it runs.
     """
     gained = 0
     for change in changes[index + 1 :]:
-        if change.get("change_category") != "level":
-            continue
-        for effect in change["effects"]:
+        if change.get("change_category") == "level":
+            effects = change["effects"]  # one that was not read has none, and must fail
+        else:
+            effects = [e for e in change.get("effects", []) if e.get("target") == _LEVEL]
+        for effect in effects:
             assert (
                 effect["target"] == _LEVEL and effect["operation"] == "adjustment"
             ), f"level change effect this pass cannot count: {effect!r}"
@@ -287,6 +309,12 @@ def level_scaling_effects(changes):
     for index, change in enumerate(changes):
         placed = _placements(change)
         delta = _level_gained_after(changes, index)
+        # _level_weakness_effects reads the level the creature ends with
+        assert not (
+            delta
+            and "weakness" in change.get("text", "")
+            and "based on its level" in change["text"]
+        ), f"the level changes after {change['text']!r}"
         for name, dmg in _scaled_damage(change.get("abilities", [])):
             assert name in placed, f"scaled ability {name!r} has no add_items placement"
             target, sink = placed[name]
