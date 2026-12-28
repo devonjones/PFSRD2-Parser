@@ -265,6 +265,15 @@ def test_a_page_that_is_not_listed_gets_no_picks(sections):
     assert "changes" not in struct["monster_family"]
 
 
+@pytest.mark.parametrize("lose", [lambda s: s.pop("_swaps"), lambda s: s["_swaps"].clear()])
+def test_a_swap_page_that_lost_its_swaps_fails(lose):
+    struct = _dragon()
+    struct["sections"].append({"name": "Omen Dragon Spellcasters", "text": "They cast these."})
+    lose(struct["sections"][0])
+    with pytest.raises(AssertionError, match="Alternate Abilities has no swaps"):
+        _dragon_options_pass(struct)
+
+
 def test_a_listed_page_whose_section_was_renamed_fails():
     with pytest.raises(KeyError, match="Alternate Abilities"):
         _dragon_options_pass(_dragon(name="Other Abilities"))
@@ -285,19 +294,6 @@ def test_an_age_has_the_younger_ages_spells_too():
     assert json.dumps(sections) == printed, "the printed sections must not change"
 
 
-def test_an_age_builds_on_the_age_it_names():
-    third = _age(
-        "Ancient Omen Dragon",
-        39,
-        _rank(7, "warp"),
-        _rank(7, "daze", cantrips=True),
-        notes=["As young omen dragon"],
-    )
-    ranks = _full_spell_lists([_young(), _adult(), third])["Ancient Omen Dragon"]["spell_list"]
-    assert [r["level"] for r in ranks] == [7, 3, 7]
-    assert [s["name"] for s in ranks[1]["spells"]] == ["dream"], "not the adult's"
-
-
 def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
     two = _young()
     two["spells"] *= 2
@@ -307,6 +303,13 @@ def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
     del adult["spells"][0]["spell_list"][2]
     with pytest.raises(ValueError):
         _full_spell_lists([_young(), adult])
+
+
+def test_the_youngest_age_must_print_cantrips_too():
+    young = _young()
+    del young["spells"][0]["spell_list"][1]
+    with pytest.raises(AssertionError, match="Young Omen Dragon: 0 lists of cantrips"):
+        _full_spell_lists([young])
 
 
 def test_two_abilities_of_one_name_fail():
@@ -323,8 +326,8 @@ def test_space_between_breaks_is_not_a_paragraph():
     [
         ([_adult()], "after"),
         ([_young(), _young() | {"name": "Adult"}], "after"),
-        ([_young(), _adult("As old omen dragon")], "names none of"),
-        ([_young(), _adult("Like young omen dragon")], "names none of"),
+        ([_young(), _adult("As old omen dragon")], "not Young Omen Dragon"),
+        ([_young(), _adult("Like young omen dragon")], "not Young Omen Dragon"),
     ],
 )
 def test_a_spell_list_it_cannot_complete_fails_loudly(sections, error):
