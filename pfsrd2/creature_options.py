@@ -18,7 +18,9 @@ import re
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.pool_coverage import _effects
-from pfsrd2.enrichment.regex_extractor import extract_damage
+from pfsrd2.enrichment.regex_extractor import extract_damage, extract_save_dc
+from pfsrd2.uma_usage import _GRAMMARS as UMA_GRAMMARS
+from pfsrd2.uma_usage import parse_usage
 from universal.universal import walk_sections
 
 OA = "$.offense.offensive_actions"
@@ -638,6 +640,9 @@ def _dragon_type(energy):
         energy.capitalize(),
         replace(f"{jaws}.damage[?(@.damage_type=='energy')].damage_type", energy),
         reword("Dragon Breath", OA, _EITHER, f"This breath deals {energy} damage."),
+        # Print's dice, untyped until the type is chosen.
+        replace(f"{OA}[?(@.name=='Dragon Breath')].ability.damage", [_damage("12d6", energy)]),
+        replace(f"{OA}[?(@.name=='Draconic Bite')].ability.damage", [_damage("4d6", energy)]),
     )
 
 
@@ -656,6 +661,29 @@ def _chimera_head(head, weapon, abilities):
         fly = f"{SPEEDS}[?(@.movement_type=='fly')]"
         effects += [replace(f"{fly}.value", 50), replace(f"{fly}.name", "fly 50 feet")]
     return choice(head, *effects)
+
+
+def _strike_path(weapon):
+    return f"{OA}[?(@.attack.weapon=={weapon!r})].attack"
+
+
+def _damage(formula, damage_type):
+    return {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "formula": formula,
+        "damage_type": damage_type,
+    }
+
+
+def _sanctified(name):
+    effects = [trait(name)] + [trait(name, f"{_strike_path(w)}.traits") for w in ("jaws", "claw")]
+    return choice(name.capitalize(), *effects)
+
+
+def _diet(name, energy):
+    piercing = f"{_strike_path('jaws')}.damage[?(@.damage_type=='piercing')].damage_type"
+    return choice(name, replace(piercing, energy))
 
 
 # pnrr: options that are only a template, or a template and a few numbers.
@@ -967,6 +995,91 @@ TABLE.update(
                 sidebars=["Greater Chimera"],
             )
         ],
+        # "These gargoyles gain the holy or unholy trait, as do their unarmed Strikes" (PM: both, exactly 1).
+        3001: [
+            _option(
+                "sanctified-roosts",
+                "Sanctified Roosts",
+                change(
+                    "These gargoyles gain the holy or unholy trait, as do their unarmed Strikes.",
+                    select(
+                        "sanctification",
+                        1,
+                        1,
+                        [_sanctified("holy"), _sanctified("unholy")],
+                        description="Choose the trait the roost gives the gargoyle and its unarmed Strikes.",
+                    ),
+                    category="traits",
+                ),
+            )
+        ],
+        # The jaws' piercing becomes the energy; no trait is added (PM 2026-12-28).
+        2795: [
+            _option(
+                "alternate-diets",
+                "Alternate Diets",
+                change(
+                    "A shimmerthief that feeds on life energy deals negative damage with their jaws,"
+                    " while one that feeds on thought energy deals mental damage with their jaws.",
+                    select(
+                        "diet",
+                        1,
+                        1,
+                        [_diet("Life Energy", "negative"), _diet("Thought Energy", "mental")],
+                        description="Choose what the shimmerthief feeds on.",
+                    ),
+                    category="damage",
+                ),
+            )
+        ],
+        # "They have Serpentstone Breath, but lack binding stone and Inexorable March" (PM: the
+        # rider on fist and rock goes too). The immense bulwark prints no numbers: not offered.
+        3213: [
+            _option(
+                "serpentstone-bulwark",
+                "Serpentstone Bulwark",
+                change(
+                    "Serpentstone bulwarks are snake- or hydra-shaped variants first created by"
+                    " serpentfolk artisans. They have Serpentstone Breath, but lack binding stone and"
+                    " Inexorable March.",
+                    add("Serpentstone Breath", OA),
+                    remove("Binding Stone", OA),
+                    remove("Inexorable March", OA),
+                    replace(f"{_strike_path('fist')}.damage", [_damage("2d10+13", "bludgeoning")]),
+                    replace(f"{_strike_path('rock')}.damage", [_damage("2d6+11", "bludgeoning")]),
+                ),
+                sidebars=["Bulwark Variants"],
+            )
+        ],
+        # "You can remove the arboreal snag's Putrid Sap to give it one of these other abilities
+        # instead." Blood Roots is an ability only: its regeneration holds only where corpses
+        # are buried (PM 2026-12-28).
+        2050: [
+            _option(
+                "variant-arboreal-snags",
+                "Variant Arboreal Snags",
+                change(
+                    "You can remove the arboreal snag's Putrid Sap to give it one of these other"
+                    " abilities instead.",
+                    select(
+                        "putrid-sap-swap",
+                        1,
+                        1,
+                        [
+                            choice(
+                                "Blood Roots", remove("Putrid Sap", AUTO), add("Blood Roots", AUTO)
+                            ),
+                            choice(
+                                "Death Blossom",
+                                remove("Putrid Sap", AUTO),
+                                add("Death Blossom", OA),
+                            ),
+                        ],
+                        description="Choose the ability that replaces Putrid Sap.",
+                    ),
+                ),
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -1206,7 +1319,7 @@ class _Builder:
         if kind == "add":
             _, name, target = spec
             assert name in self.abilities, f"option ability {name!r} not printed"
-            item = copy.deepcopy(self.abilities[name])
+            item = _structure(copy.deepcopy(self.abilities[name]))
             item["ability_category"] = _CATEGORY[target]
             self._assert_new(name)
             self.used.add(("ability", name))
@@ -1378,18 +1491,44 @@ class _Builder:
             links.extend(l for l in printed.get("links", []) if l not in links)
         item = {k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text")}
         item["text"] = "\n".join([intro] + bullets)
-        # The regex extractor gives the base list exactly; no model call.
-        damage = extract_damage(item["text"])
-        assert damage or not ability.get("damage"), f"{name!r}: no damage in the new puppets"
-        dice = sorted(re.findall(r"\d+d\d+(?:[+-]\d+)?", item["text"]))
-        assert dice == sorted(d["formula"] for d in damage), f"{name!r}: {dice} vs {damage}"
-        if damage:
-            item["damage"] = damage
+        assert _structure(item).get("damage") or not ability.get(
+            "damage"
+        ), f"{name!r}: no damage in the new puppets"
         if links:
             item["links"] = links
         item["ability_category"] = "offensive"
         self._assert_new(name)
         return {"operation": "add_items", "target": OA, "item": item}
+
+
+def _structure(item):
+    """An option's ability gets its saves and damage as the base abilities have them.
+
+    The regex extractor, no model call; every die in the text must land in damage,
+    or the parse fails and the page is decided by hand.
+    """
+    uma = item["name"].lower()
+    if uma in UMA_GRAMMARS and item.get("link", {}).get("game-obj") == "MonsterAbilities":
+        # A universal ability's short form ("Large, 3d10+8 bludgeoning, Rupture 24"): its
+        # grammar owns the fields, as for the base abilities (uma_usage_pass).
+        parse_usage(item, uma)
+        return item
+    text = item.get("text") or ""
+    if "saving_throw" not in item:
+        saves = extract_save_dc(text)
+        if saves:
+            item["saving_throw"] = saves
+    if "damage" not in item:
+        damage = extract_damage(text)
+        # Dice of time ("again for 1d4 rounds") are not damage.
+        dice = sorted(
+            re.findall(r"\d+d\d+(?:[+-]\d+)?(?! (?:rounds?|minutes?|hours?|days?)\b)", text)
+        )
+        got = sorted(d["formula"] for d in damage)
+        assert dice == got, f"{item.get('name')!r}: dice {dice}, damage {got}"
+        if damage:
+            item["damage"] = damage
+    return item
 
 
 def _lead_in(struct, option):

@@ -1054,6 +1054,27 @@ PINNED_IDS = {
         "greater-chimera-heads/dragon-type/sonic": "Sonic",
         "greater-chimera-heads/dragon-type/spirit": "Spirit",
     },
+    3001: {
+        "sanctified-roosts": "Sanctified Roosts",
+        "sanctified-roosts/sanctification": None,
+        "sanctified-roosts/sanctification/holy": "Holy",
+        "sanctified-roosts/sanctification/unholy": "Unholy",
+    },
+    2795: {
+        "alternate-diets": "Alternate Diets",
+        "alternate-diets/diet": None,
+        "alternate-diets/diet/life-energy": "Life Energy",
+        "alternate-diets/diet/thought-energy": "Thought Energy",
+    },
+    3213: {
+        "serpentstone-bulwark": "Serpentstone Bulwark",
+    },
+    2050: {
+        "variant-arboreal-snags": "Variant Arboreal Snags",
+        "variant-arboreal-snags/putrid-sap-swap": None,
+        "variant-arboreal-snags/putrid-sap-swap/blood-roots": "Blood Roots",
+        "variant-arboreal-snags/putrid-sap-swap/death-blossom": "Death Blossom",
+    },
     2705: {
         "brood-variance": "Brood Variance",
         "brood-variance/brood": None,
@@ -1495,3 +1516,30 @@ def test_a_reword_whose_path_misses_its_text_fails(monkeypatch):
     )
     with pytest.raises(AssertionError, match="finds 0, not its text"):
         co.build_options(struct, [spec])
+
+
+def test_an_option_ability_gets_its_save_and_damage_from_its_text():
+    item = co._structure(
+        {
+            "name": "Death Blossom",
+            "text": "dealing 3d6 poison damage (DC 20 basic Fortitude save). Again in 1d4 rounds.",
+        }
+    )
+    assert [(d["formula"], d["damage_type"]) for d in item["damage"]] == [("3d6", "poison")]
+    assert [(s["dc"], s["save_type"]) for s in item["saving_throw"]] == [(20, "Fort")]
+
+
+def test_an_option_ability_with_dice_the_extractor_misses_fails():
+    with pytest.raises(AssertionError, match="dice"):
+        co._structure({"name": "Odd", "text": "It rolls 2d6 and keeps the higher."})
+
+
+def test_a_universal_ability_short_form_uses_its_grammar():
+    item = co._structure(
+        {
+            "name": "Swallow Whole",
+            "text": "Large, 3d10+8 bludgeoning, Rupture 24",
+            "link": {"game-obj": "MonsterAbilities", "aonid": 77},
+        }
+    )
+    assert item["rupture"] == 24 and item["damage"][0]["formula"] == "3d10+8"
