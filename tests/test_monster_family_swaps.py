@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from pfsrd2 import ability_enrichment
 from pfsrd2.enrichment.overrides import load_overrides
 from pfsrd2.monster_family import (
+    _SWAPS,
     _dragon_options_pass,
     _extract_section_abilities,
     _full_spell_lists,
@@ -33,7 +34,7 @@ _WINGS = (
 )
 _FRENZY = "Some link fates. To make one, replace Draconic Frenzy with the following."
 _FOREARMED = (
-    "<b>Forewarned</b> The dragon chooses one of the following effects. "
+    "<b>Forewarned and Forearmed</b> The dragon chooses one of the following effects. "
     "<ul><li><b>Assured Fate</b> It gets 13.</li></ul>"
 )
 _LINK = '<b>Link Fates</b> (<a href="Traits.aspx?ID=566" game-obj="Traits" aonid="566">curse</a>) Two creatures are bound.'
@@ -49,7 +50,7 @@ _SHAPE = "Though it's uncommon, some dragons can take humanoid forms. They gain 
 
 
 def _swaps(html):
-    return _take_swaps(BeautifulSoup(html, "html.parser"))
+    return _take_swaps(BeautifulSoup(html, "html.parser"), _SWAPS[403]["Alternate Abilities"])
 
 
 def _rank(level, *names, cantrips=False):
@@ -93,12 +94,13 @@ def _dragon(
         "sections": [
             {"name": name, "text": text},
             *(_ages() if ages is None else ages),
+            {"name": "Omen Dragon Spellcasters", "text": "They cast these."},
             {"name": "Draconic Spellcasters", "text": rules, "sections": [shapes]},
         ],
         "monster_family": {"name": "Dragon, Omen"},
     }
     _extract_section_abilities(struct)
-    categories = {"Forewarned": "interaction", "Link Fates": "offensive"}
+    categories = {"Forewarned and Forearmed": "interaction", "Link Fates": "offensive"}
     for ability in struct["sections"][0]["abilities"]:
         ability["ability_category"] = categories.get(ability["name"], "automatic")
     return struct
@@ -121,12 +123,8 @@ def _shape(effect):
 
 
 def test_a_swaps_lead_in_is_not_part_of_the_ability_before_it():
-    swaps, abilities = _swaps(_SECTION)
-    assert [(s["replaced"], s["ability"]) for s in swaps] == [
-        ("Prophetic Wings", "Forewarned"),
-        ("Draconic Frenzy", "Link Fates"),
-    ]
-    assert [s["text"] for s in swaps] == [_WINGS.strip(), _FRENZY]
+    leads, abilities = _swaps(_SECTION)
+    assert leads == [_WINGS.strip(), _FRENZY]
     forewarned, link = abilities
     assert forewarned["text"].endswith("<b>Assured Fate</b> It gets 13.</li></ul>")
     assert "Some link fates" not in forewarned["text"]
@@ -134,12 +132,12 @@ def test_a_swaps_lead_in_is_not_part_of_the_ability_before_it():
 
 
 def test_a_straight_apostrophe_reads_the_same():
-    swaps, _ = _swaps(_SECTION.replace("\u2019", "'"))
-    assert swaps[0]["replaced"] == "Prophetic Wings"
+    leads, _ = _swaps(_SECTION.replace("\u2019", "'"))
+    assert "dragon's Prophetic Wings" in leads[0]
 
 
 def test_an_ability_keeps_its_own_later_paragraphs():
-    _, (ability,) = _swaps(f"{_FRENZY}<br>{_LINK}<br><b>Special</b> Only once.")
+    _, (_, ability) = _swaps(f"{_SECTION}<br><b>Special</b> Only once.")
     assert "Two creatures are bound." in json.dumps(ability)
     assert "Only once." in json.dumps(ability)
 
@@ -147,22 +145,24 @@ def test_an_ability_keeps_its_own_later_paragraphs():
 @pytest.mark.parametrize(
     "html, error",
     [
-        # the ability it gives up can't be read
-        (_SECTION.replace("Draconic Frenzy", "a Strike"), "does not say what it replaces"),
-        (_SECTION.replace("Draconic Frenzy", "Draconic Frenzy and Roar"), "does not say what"),
-        (_SECTION.replace("replace Draconic", "drop Draconic"), "does not say what it replaces"),
-        (_SECTION.replace(_WINGS, ""), "does not say what it replaces"),
+        # the printed rule is not the one the table has
+        (_SECTION.replace("Draconic Frenzy", "a Strike"), "not the swap"),
+        (_SECTION.replace("Draconic Frenzy", "Draconic Frenzy and Roar"), "not the swap"),
+        (_SECTION.replace("replace Draconic", "drop Draconic"), "not the swap"),
+        (_SECTION.replace(_WINGS, ""), "not the swap"),
         # a swap with nothing to give, or a paragraph that belongs to neither side
         (_SECTION.replace(_LINK, ""), "no ability after"),
         (_SECTION.replace(_FRENZY, f"{_FRENZY}<br>Also this."), "not a swap"),
         (_SECTION.replace(_INTRO, f"{_FRENZY}<br>{_INTRO}"), "not a swap"),
         (_SECTION.replace(_FRENZY, f"A stray line.<br>{_FRENZY}"), "not a swap"),
-        (_SECTION.replace(_FRENZY, f"{_FRENZY} Or not."), "does not say what it replaces"),
         (f"{_INTRO}Plain text.", "no ability after"),
         (_LINK, "no lead-in"),
         (_SECTION.replace(_WINGS, f"{_WINGS}<ul><li>x</li></ul>"), "a list outside an ability"),
-        # one swap, two abilities: a choice between them has no rule here yet
-        (f"{_SECTION}<br><b>Third</b> More.", "for one swap"),
+        # more, fewer or other abilities than the table has
+        (f"{_SECTION}<br><b>Third</b> More.", "for the swap"),
+        (_SECTION.replace("Link Fates", "Link Fate"), "for the swap"),
+        (f"{_WINGS}<br>{_FOREARMED}", "1 rules, not 2"),
+        (f"{_SECTION}<br>{_FRENZY}<br>{_LINK}", "3 rules, not 2"),
     ],
 )
 def test_a_swap_it_cannot_read_fails_loudly(html, error):
@@ -175,7 +175,7 @@ def test_each_printed_option_is_a_pick_of_none_or_one():
     selections = [_selection(c) for c in changes]
     assert [(s["min"], s["max"]) for s in selections] == [(0, 1)] * 4
     assert [(s["description"], [o["name"] for o in s["options"]]) for s in selections] == [
-        ("In place of Prophetic Wings", ["Forewarned"]),
+        ("In place of Prophetic Wings", ["Forewarned and Forearmed"]),
         (
             "In place of Draconic Frenzy",
             [
@@ -214,7 +214,7 @@ def test_an_option_takes_what_it_replaces_and_gives_the_whole_ability():
     forewarned, link = struct["sections"][0]["abilities"]
     assert [_shape(e) for e in wings[0]["effects"]] == [
         ("remove_item", _OFFENSE, "Prophetic Wings"),
-        ("add_items", "$.interaction_abilities", "Forewarned"),
+        ("add_items", "$.interaction_abilities", "Forewarned and Forearmed"),
     ]
     assert wings[0]["effects"][1]["item"] == forewarned
     assert [_shape(e) for e in frenzy[0]["effects"]] == [
@@ -245,14 +245,14 @@ def test_the_changes_join_the_familys_and_leave_no_private_field():
     struct = _dragon()
     struct["monster_family"]["changes"] = [{"text": "first"}]
     assert [c["text"] for c in _changes(struct)][0] == "first"
-    assert "_swaps" not in json.dumps(struct)
+    assert "_leads" not in json.dumps(struct)
 
 
 @pytest.mark.parametrize("page", [{"aonid": 404}, {"name": "Other Abilities"}])
 def test_only_a_listed_section_of_a_listed_page_has_its_swaps_read(page):
     struct = _dragon(**page)
     first = struct["sections"][0]
-    assert "_swaps" not in first
+    assert "_leads" not in first
     assert "Some link fates" in first["abilities"][0]["text"]
 
 
@@ -263,15 +263,6 @@ def test_a_page_that_is_not_listed_gets_no_picks(sections):
         del struct["sections"]
     _dragon_options_pass(struct)
     assert "changes" not in struct["monster_family"]
-
-
-@pytest.mark.parametrize("lose", [lambda s: s.pop("_swaps"), lambda s: s["_swaps"].clear()])
-def test_a_swap_page_that_lost_its_swaps_fails(lose):
-    struct = _dragon()
-    struct["sections"].append({"name": "Omen Dragon Spellcasters", "text": "They cast these."})
-    lose(struct["sections"][0])
-    with pytest.raises(AssertionError, match="Alternate Abilities has no swaps"):
-        _dragon_options_pass(struct)
 
 
 def test_a_listed_page_whose_section_was_renamed_fails():
@@ -310,11 +301,6 @@ def test_the_youngest_age_must_print_cantrips_too():
     del young["spells"][0]["spell_list"][1]
     with pytest.raises(AssertionError, match="Young Omen Dragon: 0 lists of cantrips"):
         _full_spell_lists([young])
-
-
-def test_two_abilities_of_one_name_fail():
-    with pytest.raises(ValueError):
-        _dragon_options_pass(_dragon(text=_SECTION.replace("Link Fates", "Forewarned")))
 
 
 def test_space_between_breaks_is_not_a_paragraph():
@@ -422,13 +408,6 @@ def test_the_picks_and_the_dcs_come_after_the_passes_they_need():
         ({"ages": _ages()[:3]}, "spell lists for"),
         ({"rules": _RULES.replace("1 or 2", "up to 2")}, "new spellcaster attribute wording"),
         ({"shape": "Some dragons can take other forms."}, "Dragon, Omen"),
-        # Spellcasters give up both, so neither select could hold them
-        (
-            {"text": _SECTION.replace("Prophetic Wings", "Draconic Momentum")},
-            "have swaps, of a spellcaster's",
-        ),
-        ({"text": _SECTION.replace("Draconic Frenzy", "Hover")}, "have swaps, of a spell"),
-        ({"text": _SECTION.replace("Prophetic Wings", "Draconic Frenzy")}, "two swaps for"),
     ],
 )
 def test_a_page_whose_options_changed_fails_loudly(page, error):
@@ -440,7 +419,7 @@ def test_an_unclassified_ability_fails(monkeypatch):
     monkeypatch.setattr(ability_enrichment, "_inline_enrich", True)
     struct = _dragon()
     del struct["sections"][0]["abilities"][0]["ability_category"]
-    with pytest.raises(AssertionError, match="'Forewarned' has no category"):
+    with pytest.raises(AssertionError, match="'Forewarned and Forearmed' has no category"):
         _dragon_options_pass(struct)
 
 

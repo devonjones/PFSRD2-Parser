@@ -847,7 +847,7 @@ def test_a_picked_ability_carries_every_breath_fill():
         ("Will saves against the lich's class DC.", "cannot read"),
         ("A Will save. Such saves have DCs equal to the lich's.", "cannot read"),
         ("A Will save with the same DC as its aura.", "cannot read"),
-        ("A Will save with a DC equal to the dragon's Pyre Breath.", "cannot read"),
+        ("A Will save with a DC equal to the dragon's Fiery Roar.", "cannot read"),
         ("A Will save with a DC equal to the dragon's Perception DC.", "cannot read"),
         ("A Will save against the lich's spell DC or a hard DC for its level.", "a second DC"),
         ("A Will save against the lich's spell DC or the DC by its aura.", "a second DC"),
@@ -981,3 +981,42 @@ def test_a_breath_with_no_dc_may_not_leave_it_to_a_third_breath():
         actions += _dragon(name, dcs)["stat_block"]["offense"]["offensive_actions"]
     with pytest.raises(AssertionError, match="a second breath has"):
         breath_dc_pass(dragon)
+
+
+@pytest.mark.parametrize(
+    "text, save_type, basic, source",
+    [
+        (
+            "Each must attempt a Will save with a DC equal to the dragon's Frightful Presence.",
+            "Will",
+            False,
+            f"{AUTOMATIC}[?(@.name=='Frightful Presence')].saving_throw[*].dc | max",
+        ),
+        (
+            "It attempts a Will save with a DC equal to the DC of the dragon's Captivating Display.",
+            "Will",
+            False,
+            f"{OFFENSE}[?(@.name=='Captivating Display')].ability.saving_throw[*].dc | max",
+        ),
+        (
+            "Each takes slashing damage equal to the dragon's Avalanche Breath (with a basic "
+            "Reflex save of the same DC).",
+            "Ref",
+            True,
+            f"{OFFENSE}[?(@.name=='Avalanche Breath')].ability.saving_throw[*].dc | max",
+        ),
+    ],
+)
+def test_a_dc_named_by_the_dragons_own_ability(text, save_type, basic, source):
+    ability = _ability("Repelling Blast", text)
+    fills = _run(_family(_grant(ability)))[-1]["effects"]
+    assert [f["value_from"] for f in fills] == [source]
+    (save,) = ability["saving_throw"]
+    assert (save["save_type"], save.get("basic", False)) == (save_type, basic)
+
+
+def test_an_escape_dc_is_not_a_save():
+    text = "It is grabbed, with an Escape DC equal to the DC of the dragon's Hydraulic Breath."
+    ability = _ability("Grasping Waves", text)
+    assert len(_run(_family(_grant(ability)))) == 1
+    assert "saving_throw" not in ability
