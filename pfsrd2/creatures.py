@@ -1673,6 +1673,8 @@ def process_grafts(sb, stats):
                 grafts[-1]["value"] = int(token)
             else:
                 grafts.append(string_with_modifiers(token, "graft"))
+        for graft in grafts:  # a rule or stray mark is no graft (PFSRD2-Parser-sz1l)
+            assert re.search(r"[^\W\d_]", graft["name"]), f"a graft without a letter: {section}"
         link_values(grafts)
         sb["creature_type"]["grafts"] = grafts
 
