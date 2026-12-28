@@ -1035,6 +1035,14 @@ PINNED_IDS = {
     4374: {"draugr-captain": "Draugr Captain"},
     3613: {"other-grim-champions": "Other Grim Champions"},
     429: {"red-dragon-blood": "Red Dragon Blood"},
+    2157: {
+        "rotbomber-variants": "Rotbomber Variants",
+        "rotbomber-variants/pustule-damage": None,
+        "rotbomber-variants/pustule-damage/cold": "Cold (Frostbomber)",
+        "rotbomber-variants/pustule-damage/fire": "Fire",
+        "rotbomber-variants/pustule-damage/electricity": "Electricity",
+        "rotbomber-variants/pustule-damage/sonic": "Sonic",
+    },
     2683: {
         "out-of-season": "Out of Season",
         "out-of-season/regiment": None,

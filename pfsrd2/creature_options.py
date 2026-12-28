@@ -117,9 +117,9 @@ def size_up(steps=1):
     return ("size_increment", SIZE, steps)
 
 
-def trait(name):
+def trait(name, target=TRAITS):
     """Add the trait `name`, as the trait DB gives it in the creature's edition."""
-    return ("trait", name, TRAITS)
+    return ("trait", name, target)
 
 
 def _db_trait(name, edition):
@@ -545,6 +545,34 @@ _STEEL_SHIELD = {
     ],
 }
 
+
+def _rotbomber_energies():
+    """2157: the necrotic pustules deal another energy instead of negative damage.
+
+    Print changes the damage; the Strike's negative trait goes with it (PM 2026-12-27,
+    our reading), as legacy trait objects. The effect is matched by its text, not its
+    place. Print's "3d10+14 bludgeoning and negative damage" parses as a formula-less
+    effect; that parse is PFSRD2-Parser-scna's.
+    """
+    pustule = f"{OA}[?(@.attack.weapon=='necrotic pustule')].attack"
+    effect = f"{pustule}.damage[?(@.effect=='negative damage')].effect"
+    return [
+        choice(
+            name,
+            replace(effect, f"{energy} damage"),
+            remove("Negative", f"{pustule}.traits"),
+            trait(energy, f"{pustule}.traits"),
+            id_=slug(energy),
+        )
+        for name, energy in [
+            ("Cold (Frostbomber)", "cold"),
+            ("Fire", "fire"),
+            ("Electricity", "electricity"),
+            ("Sonic", "sonic"),
+        ]
+    ]
+
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -776,6 +804,27 @@ TABLE.update(
                     category="resistances",
                 ),
                 sidebars=["Variants"],
+            )
+        ],
+        2157: [
+            _option(
+                "rotbomber-variants",
+                "Rotbomber Variants",
+                change(
+                    "the Church of Urgathoa magically treats the shadow ash discovered by the player"
+                    " characters in chapter three to create frostbombers, whose necrotic pustules deal"
+                    " cold damage instead of negative damage. Such rotbomber variants can easily be"
+                    " made to harm foes with fire, electricity, sonic vibrations, or any other damage"
+                    " type the GM deems appropriate.",
+                    select(
+                        "pustule-damage",
+                        1,
+                        1,
+                        _rotbomber_energies(),
+                        description="Choose the damage the necrotic pustules deal instead of negative.",
+                    ),
+                    category="damage",
+                ),
             )
         ],
         # "always have elite adjustments": the template is the whole option (Q3).
