@@ -528,9 +528,12 @@ def _count_on_first_spell(m):
 # A label with no entry here still fails the schema; never guess an ambiguous one.
 _SPELL_LABELS = {
     "Bloodline Spells": "Sorcerer Bloodline Spells",
+    "Order Spells": "Druid Order Spells",
     "Witch Hex Spells": "Witch Hexes",
 }
 
+
+_FOCUS_FIRST = r"^(\*\*[^*]+\*\*) \((\d+ Focus Points?)\)"
 
 # "*fear*", "*fear* (at will)"
 _PLAIN_SPELL = r"\*[^*]+\*(?: \([^()*]*\))?"
@@ -546,6 +549,10 @@ _SPELL_FORMS = [
     ("spell-dc-semicolon", r"(\d+ Focus Points?); (?=DC \d)", r"\1, "),
     # "DC 38, attack +34, (3 Focus Points);" (Grandmaster, PZO12007)
     ("spell-focus-points-parens", r", \((\d+ Focus Points?)\)(?=;)", r", \1"),
+    # "**Order Spells** (1 Focus Point);" (Dorobu, PZOPFS0106), "(1 Focus Point) DC 16;"
+    # (PZOPFS0103), "(2 Focus Points), DC 29;" (Raja-Krodha, PZO12003)
+    ("spell-focus-points-first", rf"{_FOCUS_FIRST},? (?=DC \d)", r"\1 \2, "),
+    ("spell-focus-points-first", rf"{_FOCUS_FIRST}(?=;)", r"\1 \2"),
     # An entry of its own (Kerrdremak, PZO9562) takes its class. With a rank,
     # inside "Witch Hexes", it is a cantrip rank: "**Hex Cantrips (3rd)**" (PZO90181),
     # "**Hex Cantrip** **(7th)**" (PZO90167)
@@ -562,6 +569,17 @@ _SPELL_FORMS = [
     ("spell-page-cite", rf"\({_BOOK_CITE}[;,] ", "("),
     # "(4 slots*) charm*": the italics open early (Gnome Bard, PZO12003)
     ("spell-count-italics", rf"\(({_SPELL_COUNT})\*\) ", r"(\1) *"),
+    # "**Constant** (6th) *true seeing*" (Zelekhut, PZO2104), "; 1st *bane*",
+    # "; Cantrips (1st) *daze*" (PZOPFS0106): a rank printed outside the bold.
+    # Its spells may be plain, "; 2nd enlarge" (Dorobu), or follow the rank's slots,
+    # "; 2nd (4 slots) *darkness*" (Skeletal Mage), which the next form reads.
+    ("spell-rank-bold", rf"(?<=\*\*Constant\*\* )(\({_RANK}\)) (?=\*\w)", r"**\1** "),
+    (
+        "spell-rank-bold",
+        rf"(?<=; )((?:Cantrips |Constant )?\({_RANK}\)|{_RANK}) "
+        rf"(?=\*\w|[a-z][\w’ -]*(?:[,;]|$| \()|\({_SPELL_COUNT}\) \*)",
+        r"**\1** ",
+    ),
     # "**7th** (3 slots) *fear* (self only), *slow*" -> "**7th** *fear* (3 slots; self
     # only), *slow*": AoN sets the rank's count on its first spell (Grigori)
     (
@@ -572,14 +590,6 @@ _SPELL_FORMS = [
     # "*truespeech*, **(2nd)** *speak with animals*" (Morrigna, PZO12003): a comma
     # printed for the semicolon between ranks
     ("spell-rank-comma", rf", (?=\*\*(?:\(?{_RANK}\)?|(?:Cantrips|Constant)[^*]*)\*\*)", "; "),
-    # "**Constant** (6th) *true seeing*" (Zelekhut, PZO2104), "; 1st *bane*",
-    # "; Cantrips (1st) *daze*" (PZOPFS0106): a rank printed outside the bold
-    ("spell-rank-bold", rf"(?<=\*\*Constant\*\* )(\({_RANK}\)) (?=\*\w)", r"**\1** "),
-    (
-        "spell-rank-bold",
-        rf"(?<=; )((?:Cantrips |Constant )?\({_RANK}\)|{_RANK}) (?=\*\w)",
-        r"**\1** ",
-    ),
     # "**Bard Composition Spells** 2 Focus Points, DC 23; *counter performance*,
     # *inspire courage*" (Zatqualmish, PZOPFQ0008): no rank on the whole list, so it
     # stays unset, as printed (PM 2026-12-28, PFSRD2-Parser-aih6). A list that ranks
