@@ -371,6 +371,75 @@ class TestExtractDamage:
             (formula, None, persistent)
         ]
 
+    # PFSRD2-Parser-mlki: a list kept only its last amount.
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            # Dragonstorm Strike
+            (
+                "The target takes 1d6 acid, 1d6 cold, 1d6 electricity, 1d6 fire, and 1d6 poison damage.",
+                {("1d6", t, False) for t in ("acid", "cold", "electricity", "fire", "poison")},
+            ),
+            # Fire Mephit's Breath Weapon
+            (
+                "a cone that deals 2d4 fire and 1d4 persistent fire damage to each creature",
+                {("2d4", "fire", False), ("1d4", "fire", True)},
+            ),
+            (
+                "2d6 persistent acid and 1d6 cold damage",
+                {("2d6", "acid", True), ("1d6", "cold", False)},
+            ),
+            (
+                "2d6+3 fire, plus 1d6 cold damage",
+                {("2d6+3", "fire", False), ("1d6", "cold", False)},
+            ),
+            # Heavy Swing, Nidorous Breath
+            (
+                "dealing 4d12+22 slashing damage plus 1d6 persistent bleed. This counts as two attacks",
+                {("4d12+22", "slashing", False), ("1d6", "bleed", True)},
+            ),
+            (
+                "deals 12d8 acid damage and 2d6 persistent acid in a 50-foot cone",
+                {("12d8", "acid", False), ("2d6", "acid", True)},
+            ),
+            # Percussive Impact: splash must not look like ordinary damage
+            (
+                "you deal 4d8 bludgeoning damage plus 1d4 sonic splash damage",
+                {("4d8", "bludgeoning", False)},
+            ),
+            # The same after a comma, and after a comma and "and"
+            (
+                "deals 2d6 fire damage, 1d6 persistent bleed",
+                {("2d6", "fire", False), ("1d6", "bleed", True)},
+            ),
+            (
+                "deals 2d6 fire damage, and 1d6 persistent bleed",
+                {("2d6", "fire", False), ("1d6", "bleed", True)},
+            ),
+            # A modifier on every amount
+            (
+                "deals 2d6+1 fire, 1d8+2 acid, and 1d6 - 1 cold damage",
+                {("2d6+1", "fire", False), ("1d8+2", "acid", False), ("1d6-1", "cold", False)},
+            ),
+            # One of the three, not all of them: only the last is read, as before
+            ("deals 5d6 fire, 3d6 cold, or 2d6 acid damage", {("2d6", "acid", False)}),
+            # Dragonstorm Blade: "an additional" matches a second pattern
+            (
+                "This Strike deals an additional 1d8 acid, 1d8 cold, and 1d8 poison damage",
+                {("1d8", "acid", False), ("1d8", "cold", False), ("1d8", "poison", False)},
+            ),
+            # A die that is not damage
+            ("deals 2d6 fire damage and 1d4 rounds later explodes", {("2d6", "fire", False)}),
+        ],
+    )
+    def test_every_amount_in_a_list(self, text, expected):
+        found = [
+            (d["formula"], d.get("damage_type"), d.get("persistent", False))
+            for d in extract_damage(text)
+        ]
+        assert len(found) == len(expected)
+        assert set(found) == expected
+
     def test_no_damage(self):
         text = "The creature is frightened 1."
         assert extract_damage(text) == []
