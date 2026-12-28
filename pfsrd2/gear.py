@@ -73,10 +73,44 @@ ALIASES = {
     "studded leather": "Studded Leather Armor",
     "potion of healing": "Healing Potion",
     "ring of energy resistance": "Ring of Energy Resistance",
+    "spellbook": "Spellbook (Blank)",
+    "spell book": "Spellbook (Blank)",
+    "formula book": "Formula Book (Blank)",
+    "chainmail": "Chain Mail",
+    "half-plate": "Half Plate",
+    "short sword": "Shortsword",
+    "battleaxe": "Battle Axe",
+    "full plate armor": "Full Plate",
+    "clothes": "Clothing",
+    "writing kit": "Writing Set",
+    "fishing rod": "Fishing Tackle",
+    "throwing knives": "Throwing Knife",
+    "crossbow bolt": "Bolts",
+    "artisan tools": "Artisan's Tools",
+    "instrument": "Musical Instrument",  # "handheld instrument": the grade is Handheld
+    "small harp": "Musical Instrument",
+    "morin khurr": "Musical Instrument",
 }
+# Aliases only after runes: "+1 hide" is Hide Armor, a bare "hide" may not be.
+ALIASES_AFTER_RUNES = {"hide": "Hide Armor"}
+# Words after a record's exact name that only say what it is ("jade cat talisman",
+# "nightmare salt poison"), allowed when nothing is printed before the name.
+KIND_SUFFIXES = {"talisman", "poison"}
+# Printed words that only describe an item's look and change nothing it is: dropped.
+# Not rules terms (broken, shoddy), sizes, or materials with a record of their own.
+DESCRIPTION_WORDS = ("somewhat disheveled", "battered", "crude", "defiled", "tarnished")
+DESCRIPTION_WORDS += ("wooden", "pewter", "obsidian")  # no Materials record of that name
+# What a set of manacles is printed with.
+WITH_KEYS = {"Manacles": {"with keys", "with key", "and keys", "and key"}}
 # Printed text that names something carried that is not the item its link points at
 # ("keys to manacles"): never an item, so left unmarked instead of pending "link".
-NOT_ITEMS = set()
+NOT_ITEMS = {
+    "keys to manacles",
+    "key to chest",
+    "keys to prisoner cages",
+    "keys to each dormitory door and slave manacles",
+    "secure storage key",
+}
 # Records printed with "of <deity>" after them, with or without a deity link.
 DEITY_CHOICE = {"Religious Symbol", "Religious Text"}
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
@@ -320,11 +354,13 @@ class Resolver:
             return {}, "unresolved", reason
         return fields, "resolved", self.note
 
-    def _record_named(self, text, edition):
+    def _record_named(self, text, edition, after_runes=False):
         """The one item record (not a rune, material or bundle) whose name, singular or
         plural, or whose alias, is this text in this edition; else None."""
         if text in ALIASES:
             return self.items.named(ALIASES[text], edition)
+        if after_runes and text in ALIASES_AFTER_RUNES:
+            return self.items.named(ALIASES_AFTER_RUNES[text], edition)
         forms = [text, text + "s", "the " + text]
         if text.endswith("s"):
             forms.append(text[:-1])
@@ -359,7 +395,8 @@ class Resolver:
         words = name.split()
         named = None
         for k in range(len(words), 0, -1):
-            item = self._record_named(" ".join(words[-k:]), edition)
+            after_runes = bool(re.match(r"\+[1-3]$", words[0])) and k < len(words)
+            item = self._record_named(" ".join(words[-k:]), edition, after_runes)
             if item:
                 named = (item, " ".join(words[:-k]), k)
                 break
@@ -369,11 +406,13 @@ class Resolver:
             if linked.name in DEITY_CHOICE and re.fullmatch(r"of [a-z'-]+(?: [a-z'-]+)?", suffix):
                 suffix = ""  # "religious symbol of Gyronna": the deity is the owner's choice
             suffix = suffix.removeprefix("type ")  # "bracers of armor type ii"
+            if suffix in KIND_SUFFIXES and not prefix or suffix in WITH_KEYS.get(linked.name, ()):
+                suffix = ""
             clean = not suffix or suffix in linked.grades()
             longer = (
                 named
                 and named[0].name != linked.name
-                and named[2] > len(name.split()) - len(prefix.split()) - len(suffix.split())
+                and named[2] >= len(name.split()) - len(prefix.split()) - len(suffix.split())
             )
             if clean and not longer:
                 return linked, prefix, suffix
@@ -459,6 +498,8 @@ class Resolver:
             raise no_item or Unresolved("no base link" if links else "no link")
         fields = {**_ref(base), "qty": 1}
         prefix, variant, unprinted = self._variant(base, prefix, suffix, mods)
+        for word in DESCRIPTION_WORDS:
+            prefix = re.sub(r"(^|\s)" + word + r"($|\s)", " ", prefix).strip()
         runes, pending = self._prefix(base, prefix, kinds, edition)
         if pending:
             raise Pending(pending)

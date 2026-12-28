@@ -686,3 +686,24 @@ def test_with_n_bolts_is_ammunition(resolver):
 def test_a_joined_modifier_still_gives_qty(resolver):
     e = entry("dart", link("dart", "Weapons", 4), mods=["2; sleep"])
     assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+
+
+def test_a_kind_word_after_the_exact_name(resolver):
+    assert resolver.resolve(entry("dart talisman", link("dart", "Weapons", 4)), "legacy")[1] == (
+        "resolved"
+    )
+    arrow = entry("arrow with dart poison", link("dart", "Weapons", 4))
+    assert resolver.resolve(arrow, "legacy")[1] == "pending:link"
+
+
+def test_look_words_are_dropped_and_rules_words_are_not(resolver):
+    battered = entry("battered wooden dart", link("dart", "Weapons", 4))
+    assert resolver.resolve(battered, "legacy")[0]["game_id"] == "dart/legacy"
+    for word in ("broken", "shoddy", "large", "countless"):
+        e = entry(f"{word} dart", link("dart", "Weapons", 4))
+        assert resolver.resolve(e, "legacy")[1] == "pending:link", word
+
+
+def test_keys_are_not_the_item_they_open(resolver):
+    e = entry("keys to manacles", link("dart", "Weapons", 4))
+    assert resolver.resolve(e, "legacy")[:2] == ({}, "unresolved")

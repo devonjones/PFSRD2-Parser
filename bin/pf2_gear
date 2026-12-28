@@ -116,6 +116,10 @@ def resolve_all(args):
                         for a in fields.get("ammunition") or []
                     ),
                     reason,
+                    resolver.case
+                    and f"{resolver.case[0]}: {resolver.case[1].name}"
+                    + (f" -> {resolver.case[2].name}" if resolver.case[2] else "")
+                    or "",
                 )
             )
         out.append((path, text, record))
@@ -137,6 +141,7 @@ def resolve_all(args):
                     "runes",
                     "ammunition",
                     "reason",
+                    "link case",
                 )
             )
             w.writerows(every)
