@@ -56,6 +56,30 @@ def _item(
     }
 
 
+OATHBOW = _item("Oathbow", "Equipment", 631, "legacy", category="Weapons")
+OATHBOW["stat_block"]["offense"] = {
+    "base_weapon": {"links": [{"game-obj": "Weapons", "aonid": 74, "name": "Composite Longbow"}]}
+}
+
+TWIN_BOW = _item("Twin Bow", "Equipment", 632, "legacy", category="Weapons")
+TWIN_BOW["stat_block"]["offense"] = {
+    "base_weapon": {
+        "links": [
+            {"game-obj": "Weapons", "aonid": 74, "name": "Composite Longbow"},
+            {"game-obj": "Weapons", "aonid": 73, "name": "Composite Shortbow"},
+        ]
+    }
+}
+
+
+def _specific(name, aonid, base, **kw):
+    """A specific magic weapon: an Equipment record that prints only its base weapon."""
+    rec = _item(name, "Equipment", aonid, "legacy", category="Weapons", **kw)
+    offense = rec["stat_block"].setdefault("offense", {})
+    offense["base_weapon"] = {"links": [{"game-obj": "Weapons", "aonid": base, "name": "x"}]}
+    return rec
+
+
 RECORDS = [
     (
         "weapons/crb/composite_longbow.json",
@@ -243,6 +267,17 @@ RECORDS = [
         "equipment/apg/explosive_ammunition.json",
         _item("Explosive Ammunition", "Equipment", 630, "legacy"),
     ),
+    ("equipment/crb/oathbow.json", OATHBOW),
+    ("equipment/crb/twin_bow.json", TWIN_BOW),
+    ("weapons/gg/dueling_pistol.json", _item("Dueling Pistol", "Weapons", 633, "legacy", ammo=634)),
+    (
+        "weapons/gg/firearm_ammunition.json",
+        _item("Firearm Ammunition (10 rounds)", "Weapons", 634, "legacy"),
+    ),
+    ("weapons/gg/arquebus.json", _item("Arquebus", "Weapons", 635, "legacy", ranged=True)),
+    ("equipment/gg/redeemers_pistol.json", _specific("Redeemer's Pistol", 636, 633)),
+    ("equipment/gg/hex_blaster.json", _specific("Hex Blaster", 637, 635)),
+    ("equipment/crb/dart_bow.json", _specific("Dart Bow", 638, 74, ammo=626)),
     ("weapons/crb/hand_crossbow.json", _item("Hand Crossbow", "Weapons", 628, "legacy")),
     (
         "weapons/pc/repeating_hand_crossbow.json",
@@ -887,6 +922,9 @@ def test_a_rerun_keeps_stamped_entry_ids_and_drops_stale_ones(tree):
             "second bracket",
         ),
         ("dart", [link("dart", "Weapons", 4)], ("4", "6"), "two quantities"),
+        ("dart", [link("dart", "Weapons", 4)], ("1", "6"), "two quantities"),
+        ("3 darts", [link("dart", "Weapons", 4)], ("1",), "two quantities"),
+        ("1 dart", [link("dart", "Weapons", 4)], ("6",), "two quantities"),
     ],
 )
 def test_what_the_resolver_will_not_guess(resolver, name, links, mods, reason):
@@ -1559,3 +1597,49 @@ def test_old_page_takes_the_first_source(tmp_path):
         "<b>Source</b> <a href='y'>Lost Book pg. 2</a>"
     )
     assert old_page(str(tmp_path), "Weapons", 7)["path"] == "weapons/gm/gaff.json"
+
+
+def test_a_specific_weapon_takes_its_base_weapons_ammunition(resolver):
+    """mff6: a specific magic weapon prints only its base weapon, and no weapon modes."""
+    e = entry("oathbow", link("oathbow", "Equipment", 631), mods=["20 arrows"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    assert [(a["qty"], a.get("game_id")) for a in fields["ammunition"]] == [(20, "arrows/legacy")]
+
+
+def test_a_weapon_with_several_base_weapons_notes_a_printed_count(resolver):
+    e = entry("twin bow", link("twin bow", "Equipment", 632), mods=["20 arrows"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "ammunition on an item that takes none: 20 arrows")
+    assert "ammunition" not in fields
+
+
+@pytest.mark.parametrize(
+    "name,aonid,printed,expected",
+    [
+        # the base's own ammunition record, not only the ranged flag
+        ("redeemer's pistol", 636, "10 rounds", "firearm ammunition (10 rounds)/legacy"),
+        # a ranged base that names no ammunition: pending, not "takes none"
+        ("hex blaster", 637, "10 rounds", None),
+        # the weapon's own modes win over its base weapon's
+        ("dart bow", 638, "10 darts", "blowgun darts/legacy"),
+    ],
+)
+def test_a_specific_weapon_reads_ammunition_through_its_base(
+    resolver, name, aonid, printed, expected
+):
+    e = entry(name, link(name, "Equipment", aonid), mods=[printed])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    [ammo] = fields["ammunition"]
+    assert ammo.get("game_id") == expected
+    assert ammo.get("pending") == (None if expected else "ammunition")
+
+
+def test_a_reprint_copy_of_a_specific_weapon_takes_its_base_weapon_too(tmp_path):
+    bow = _item("Composite Longbow", "Weapons", 74, "legacy", ammo=83)
+    oathbow = _specific("Oathbow", 631, 74)
+    paths = ["equipment/a/oathbow.json", "equipment/b/oathbow.json"]
+    data = _tree(tmp_path, [("weapons/a/bow.json", bow), *((p, oathbow) for p in paths)])
+    items = Items(data)
+    assert [items.by_path[p].ammo for p in paths] == [[("Weapons", 83)]] * 2
