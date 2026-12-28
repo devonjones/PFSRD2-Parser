@@ -745,6 +745,78 @@ def _graffiti_media():
 
 SENSES = "$.senses.special_senses"
 
+
+def _alternate(lead, name, target, replaceable, *extra):
+    """One printed alternate: the ability, and a flat select of the one it replaces (PM Q1)."""
+    return _option(
+        slug(name),
+        name,
+        change(
+            lead,
+            add(name, target),
+            *extra,
+            select(
+                "replaces",
+                1,
+                1,
+                [choice(n, remove(n, t)) for n, t in replaceable],
+                description="Choose the ability it replaces.",
+            ),
+        ),
+        sidebars=[_ALTERNATES[name]],
+    )
+
+
+_KUWORSYS_LEAD = (
+    "In battle, Kuworsys might unleash all the pent-up wrath of a creature trapped in a labyrinth"
+    " for centuries. In that case, replace one or more of its abilities, especially observational"
+    " abilities such as Gauge Potential, with one or more of the following abilities on a"
+    " one-for-one basis."
+)
+_KUWORSYS_BASE = [
+    ("Addictive Exhaustion", OA),
+    ("Gauge Potential", OA),
+    ("Infectious Spores", OA),
+    ("Rear Back", OA),
+    ("Yank", OA),
+    ("Pinion", REACT),
+    ("Infect Scent", IA),
+]
+_ULGREM_LEAD = (
+    "The following are a number of alternate abilities that Ulgrem-Axaan might possess; GMs"
+    " choosing to use one of these abilities can replace one of Ulgrem-Axaan's abilities in the"
+    " stat block above."
+)
+_ULGREM_BASE = [
+    ("Aquatic Ambush", OA),
+    ("Swallow Whole", OA),
+    ("Unnatural Vengeance", OA),
+    ("Voltaic Blow", OA),
+    ("Baleful Glare", AUTO),
+    ("negative healing", HP_AUTO),
+    ("Ferocity", REACT),
+    ("Territorial Rage", REACT),
+    ("Frozen Contemplation", IA),
+]
+_ALTERNATES = {
+    **dict.fromkeys(
+        ["Careless Block", "Rain Blows", "Rapid Bombardment", "Smash and Grab"],
+        "Kuworsys Alternate Abilities",
+    ),
+    **dict.fromkeys(
+        [
+            "Crocodile Tears",
+            "Befouling Odor",
+            "Ichor Coating",
+            "Crushing Weight",
+            "Fallen Victim",
+            "Ichor Trail",
+        ],
+        "Alternate Abilities",
+    ),
+}
+_SLING_RELOAD = f"{OA}[?(@.attack.weapon=='sling')].attack.traits[?(@.name=='Reload')].value"
+
 # 1734: (ability, its list, the replaced (name, list) pairs print names, extra effects).
 _MELFESH = [
     ("Smolderstench", AUTO, [("Terrorspores", AUTO)], []),
@@ -1266,6 +1338,27 @@ TABLE.update(
         # Ten options, each with the removals print names (PM 2026-12-27, Q1). Flame Lash's
         # "firelance ranged Strike" is the only Ranged Strike.
         1734: [_melfesh(*m) for m in _MELFESH],
+        # One option per alternate, each with a flat select of the ability it replaces (PM Q1).
+        1733: [
+            _alternate(_KUWORSYS_LEAD, "Careless Block", REACT, _KUWORSYS_BASE),
+            _alternate(_KUWORSYS_LEAD, "Rain Blows", OA, _KUWORSYS_BASE),
+            _alternate(
+                _KUWORSYS_LEAD,
+                "Rapid Bombardment",
+                AUTO,
+                _KUWORSYS_BASE,
+                replace(_SLING_RELOAD, "0"),
+            ),
+            _alternate(_KUWORSYS_LEAD, "Smash and Grab", OA, _KUWORSYS_BASE),
+        ],
+        1743: [
+            _alternate(_ULGREM_LEAD, "Crocodile Tears", IA, _ULGREM_BASE),
+            _alternate(_ULGREM_LEAD, "Befouling Odor", AUTO, _ULGREM_BASE),
+            _alternate(_ULGREM_LEAD, "Ichor Coating", AUTO, _ULGREM_BASE),
+            _alternate(_ULGREM_LEAD, "Crushing Weight", OA, _ULGREM_BASE),
+            _alternate(_ULGREM_LEAD, "Fallen Victim", OA, _ULGREM_BASE),
+            _alternate(_ULGREM_LEAD, "Ichor Trail", AUTO, _ULGREM_BASE),
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -1310,7 +1403,6 @@ DEFERRED = {
     **dict.fromkeys(
         [
             414,
-            1733,
         ],
         "PFSRD2-Parser-pnrr",
     ),
