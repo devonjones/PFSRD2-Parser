@@ -388,14 +388,19 @@ TABLE = {
     ],
 }
 
-# 584's jaws, 1d10+5 piercing plus Grab, at 2d6+3 so that Elite gives print's 2d6+5.
-_CHUPACABRA_JAWS = [
-    {
+
+def _damage(formula, damage_type):
+    return {
         "type": "stat_block_section",
         "subtype": "attack_damage",
-        "formula": "2d6+3",
-        "damage_type": "piercing",
-    },
+        "formula": formula,
+        "damage_type": damage_type,
+    }
+
+
+# 584's jaws, 1d10+5 piercing plus Grab, at 2d6+3 so that Elite gives print's 2d6+5.
+_CHUPACABRA_JAWS = [
+    _damage("2d6+3", "piercing"),
     {
         "type": "stat_block_section",
         "subtype": "attack_damage",
@@ -745,7 +750,7 @@ SENSES = "$.senses.special_senses"
 
 
 def _alternate(page, name, target, *extra):
-    """One printed alternate: the ability, and a flat select of the one it replaces (PM Q1)."""
+    """One printed alternate: the ability, and a flat select of the one it replaces."""
     lead, sidebar, replaceable = page
     return _option(
         slug(name),
@@ -905,15 +910,6 @@ def _strike_path(weapon):
     return f"{OA}[?(@.attack.weapon=={weapon!r})].attack"
 
 
-def _damage(formula, damage_type):
-    return {
-        "type": "stat_block_section",
-        "subtype": "attack_damage",
-        "formula": formula,
-        "damage_type": damage_type,
-    }
-
-
 def _sanctified(name):
     effects = [trait(name)] + [trait(name, f"{_strike_path(w)}.traits") for w in ("jaws", "claw")]
     return choice(name.capitalize(), *effects)
@@ -922,6 +918,19 @@ def _sanctified(name):
 def _diet(name, energy):
     piercing = f"{_strike_path('jaws')}.damage[?(@.damage_type=='piercing')].damage_type"
     return choice(name, replace(piercing, energy))
+
+
+def _winged_chupacabra():
+    return _option(
+        "winged-chupacabra",
+        "Winged Chupacabra",
+        change(
+            "A winged chupacabra has a fly Speed of 50 feet.",
+            speed("fly", 50),
+            category="speed",
+        ),
+        sidebars=["Winged Chupacabras"],
+    )
 
 
 TABLE.update(
@@ -938,18 +947,8 @@ TABLE.update(
                 templates=[WEAK_REMASTERED],
             )
         ],
-        # Two independent variants (PM Q4).
         584: [
-            _option(
-                "winged-chupacabra",
-                "Winged Chupacabra",
-                change(
-                    "A winged chupacabra has a fly Speed of 50 feet.",
-                    speed("fly", 50),
-                    category="speed",
-                ),
-                sidebars=["Winged Chupacabras"],
-            ),
+            _winged_chupacabra(),
             _option(
                 "larger-chupacabra",
                 "Larger Chupacabra",
@@ -968,16 +967,7 @@ TABLE.update(
             ),
         ],
         2880: [
-            _option(
-                "winged-chupacabra",
-                "Winged Chupacabra",
-                change(
-                    "A winged chupacabra has a fly Speed of 50 feet.",
-                    speed("fly", 50),
-                    category="speed",
-                ),
-                sidebars=["Winged Chupacabras"],
-            ),
+            _winged_chupacabra(),
             _option(
                 "larger-chupacabra",
                 "Larger Chupacabra",
@@ -1362,10 +1352,10 @@ TABLE.update(
                 ),
             )
         ],
-        # Ten options, each with the removals print names (PM 2026-12-27, Q1). Flame Lash's
+        # Ten options, each with the removals print names (PM 2026-12-27). Flame Lash's
         # "firelance ranged Strike" is the only Ranged Strike.
         1734: [_melfesh(*m) for m in _MELFESH],
-        # One option per alternate, each with a flat select of the ability it replaces (PM Q1).
+        # One option per alternate, each with a flat select of the ability it replaces.
         1733: [
             _alternate(_KUWORSYS, "Careless Block", REACT),
             _alternate(_KUWORSYS, "Rain Blows", OA),
@@ -1436,7 +1426,7 @@ TABLE.update(
                 ),
             ),
         ],
-        # "always have elite adjustments": the template is the whole option (Q3).
+        # "always have elite adjustments": the template is the whole option.
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
         1334: [_option("diatryma", "Diatryma", templates=[WEAK_LEGACY])],
@@ -1875,8 +1865,8 @@ _DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|da
 # The engines' Elite and Weak give a limited-use ability 4 damage, not 2: a recharge
 # _recharge doesn't read must fail the parse.
 _RECHARGE = re.compile(
-    r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor \d+d\d+)|again (?:for|after|in) \d+d\d+"
-    r"|wait \d+d\d+",
+    r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor (?:the next )?\d+d\d+)"
+    r"|(?:again|recharges?) (?:for|after|in) \d+d\d+|wait \d+d\d+",
     re.I,
 )
 
@@ -1914,7 +1904,7 @@ def _recharge(name, text):
     # as a use limit. Without "again", only "can't use <this ability>" is its recharge: "the
     # target can't use reactions for 1d4 rounds" is a condition on the target.
     m = re.search(
-        r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text
+        r"(?:can[’']t|cannot) \w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text
     ) or re.search(rf"(?:can[’']t|cannot) use {re.escape(name)} for (\d+d\d+ rounds?)", text)
     return m and m.group(1)
 
@@ -2006,7 +1996,7 @@ def _assert_options_combine(options):
     that add it must print the same text. Two options that change the same
     number (or apply the same template) would count it twice.
     """
-    seen = {}
+    seen, removed, altered = {}, {}, {}
 
     # A key two options may share only with the same value; a change's value is its option.
     def _claim(key, oid, value, problem):
@@ -2026,6 +2016,13 @@ def _assert_options_combine(options):
             for e in effects
             if e["operation"] in ("replace", "adjustment", "size_increment")
         }
+        # Alternates may remove one element alike; another option can't change it.
+        removed[oid] = {
+            f"{e['target']}[?(@.name=={e['name']!r})]"
+            for e in effects
+            if e["operation"] == "remove_item"
+        }
+        altered[oid] = changed
         changed |= {
             (e["target"], e["item"].get("name"), e["item"].get("attack", {}).get("weapon"))
             for e in effects
@@ -2047,6 +2044,10 @@ def _assert_options_combine(options):
         }
         for (obj, aonid), name in templates.items():
             _claim(("template", obj, aonid), oid, oid, f"both apply {name}")
+    for oid, gone in removed.items():
+        for other, targets in altered.items():
+            hit = [t for t in targets for g in gone if t == g or _overlap(g, t)]
+            assert other == oid or not hit, f"option {oid!r} removes what {other!r} changes: {hit}"
 
 
 def _assert_ids(options):

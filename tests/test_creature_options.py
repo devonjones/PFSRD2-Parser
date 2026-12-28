@@ -708,7 +708,6 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
         {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
     )
     assert calls[-3:] == ["options_pass", "license_consolidation_pass", "validate_against_schema"]
-    # The family's copy is kept before the family pass drops it.
     assert calls.index("stash") + 1 == calls.index("monster_family_db_pass")
 
 
@@ -1458,7 +1457,8 @@ def test_choice_templates_and_an_empty_changes_match_the_schema():
     jsonschema.validate(empty, options_schema)
 
 
-def test_a_trait_is_added_as_the_trait_db_gives_it(monkeypatch):
+@pytest.mark.parametrize("edition", ["legacy", "remastered"])
+def test_a_trait_is_added_as_the_trait_db_gives_it(monkeypatch, edition):
     seen = []
 
     def _fake(name, edition):
@@ -1467,14 +1467,14 @@ def test_a_trait_is_added_as_the_trait_db_gives_it(monkeypatch):
 
     monkeypatch.setattr(co, "_db_trait", _fake)
     struct = _struct([_sidebar("Box")])
-    struct["edition"] = "legacy"
+    struct["edition"] = edition
     struct["stat_block"]["creature_type"] = {"traits": [{"type": "trait", "name": "Rare"}]}
     effect = _build(struct, co.trait("mutant"))["changes"][0]["effects"][0]
-    assert seen == [("mutant", "legacy")]
+    assert seen == [("mutant", edition)]
     assert effect == {
         "operation": "add_item",
         "target": co.TRAITS,
-        "item": {"type": "trait", "name": "Mutant", "edition": "legacy"},
+        "item": {"type": "trait", "name": "Mutant", "edition": edition},
     }
     struct["stat_block"]["creature_type"]["traits"].append({"type": "trait", "name": "Mutant"})
     with pytest.raises(AssertionError, match="already in"):
@@ -1548,6 +1548,7 @@ def test_the_gmg_block_splits_into_the_captains_and_the_bosuns():
         (1, False),
         (2, True),
     ]
+    assert [s["level_text"] for s in captain["spell_list"]] == ["x", "x", "(2nd)"]
     assert [(s["level"], s["level_text"]) for s in bosun["spell_list"]] == [(1, "x"), (1, "(1st)")]
 
 
@@ -1573,7 +1574,7 @@ def test_2683_sets_the_step_before_weak_so_the_finished_creature_reads_as_printe
     # and has no threshold target.
     (option,) = co.TABLE[2683]
     assert option["templates"] == [co.WEAK_REMASTERED]
-    hp_change, pick = option["changes"]
+    hp_change, _ = option["changes"]
     assert ("replace", co.HP, 146) in hp_change["effects"]
     thresholds = [e for e in hp_change["effects"] if e[1] == co.THRESHOLDS][0][2]
     assert [(t["value"], t["segments"]) for t in thresholds] == [(84, 3), (42, 2)]
@@ -1855,6 +1856,8 @@ def test_a_recharge_is_read_with_cannot_and_an_unread_one_fails():
         "It recharges again in 1d4 rounds.",
         "Usable again for 1d4 rounds.",
         "Again in 1d4 rounds.",
+        "It recharges after 1d4 rounds.",
+        "It can't use Breath for the next 1d4 rounds.",
     ]
     for unread in wordings:
         with pytest.raises(AssertionError, match="recharge"):
@@ -2227,6 +2230,74 @@ def test_each_shipboard_page_takes_its_own_npc_s_numbers(aonid, dc, attack):
     (spec,) = [e for c in option["changes"] for e in c["effects"] if e[0] == "spells"]
     block = spec[3](_gmg_shipboard())
     assert (block["saving_throw"]["dc"], block["spell_attack"]) == (dc, attack)
+
+
+def test_one_option_cannot_remove_what_another_changes():
+    struct = _struct([_sidebar("One"), _sidebar("Two")])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Smoke.")]
+    smoke = f"{co.AUTO}[?(@.name=='Smoke')]"
+    others = [
+        co.replace(f"{smoke}.text", "x"),
+        co.reword("Smoke", co.AUTO, "Smoke.", "Fog."),
+        co.revised("Smoke", co.AUTO, "Smoke.", "Fog."),
+    ]
+    for other in others:
+        pair = [co.change("p", co.remove("Smoke", co.AUTO)), co.change("p", other)]
+        for first, second in (pair, pair[::-1]):
+            options = [
+                {"id": "one", "name": "One", "changes": [first]},
+                {"id": "two", "name": "Two", "changes": [second]},
+            ]
+            with pytest.raises(AssertionError, match="Smoke"):
+                co.build_options(struct, options)
+    both = [co.change("p", co.remove("Smoke", co.AUTO))]
+    co.build_options(
+        struct,
+        [
+            {"id": "one", "name": "One", "changes": both},
+            {"id": "two", "name": "Two", "changes": both},
+        ],
+    )
+
+
+def _holds(tree, needle):
+    if tree == needle:
+        return True
+    items = tree.values() if isinstance(tree, dict) else tree
+    return isinstance(tree, (dict, list, tuple)) and any(_holds(t, needle) for t in items)
+
+
+# Print's numbers, each as its own effect: a TABLE row typed wrong loses it.
+@pytest.mark.parametrize(
+    "aonid, needle",
+    [
+        (3613, co.adjust(co.AC, -2)),
+        (429, co.add_item(co.RES, co._named("resistance", "fire", 5))),
+        (584, co.speed("fly", 50)),
+        (2880, co.speed("fly", 50)),
+        (584, co._damage("2d6+3", "piercing")),
+        (4374, co._innate("Divine", "mist", 1606, 2, 3)),
+        (2639, co.universal_handle_save_dc("DC 29 Reflex")),
+        (4026, co.WEAK_REMASTERED),
+        (4026, co.add_item(co.WEAK, co._named("weakness", "bludgeoning", 10))),
+        *[(2157, f"{e} damage") for e in ("cold", "fire", "electricity", "sonic")],
+        (2705, co.add_item(co.IMM, co._named("immunity", "fire"))),
+        (2705, co.ELITE_LEGACY),
+        (2705, "swim 40 feet"),
+        (2705, co.add_item(co.WEAK, co._named("weakness", "positive", 5))),
+        (2705, co.add_item(co.IMM, co._named("immunity", "cold"))),
+        (1368, co.add_item(co.WEAK, co._named("weakness", "cold iron", 5))),
+        (1368, co.add_item(co.WEAK, co._named("weakness", "good", 5))),
+        (1368, [co._damage("2d10", "acid"), co._damage("1d6", "evil")]),
+        (1368, [co._damage("1d10", "acid"), co._damage("1d10", "poison")]),
+        (1368, co.speed("swim", 20)),
+        (301, co.remove("Hunted Fear", co.OA)),
+        (301, "Strike's damage is increased to 2d8+10." + co._IMPALE),
+        (3099, co.remove("Hunted Fear", co.OA)),
+    ],
+)
+def test_each_page_s_printed_numbers_are_in_its_options(aonid, needle):
+    assert _holds(co.TABLE[aonid], needle)
 
 
 def test_a_removed_element_s_field_cannot_be_replaced_too():
