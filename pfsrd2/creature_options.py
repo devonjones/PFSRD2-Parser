@@ -1782,7 +1782,7 @@ class _Builder:
             self.removed, self.claimed = set(removed), set(claimed)
             built = {"id": cid, "name": name, "effects": [self.effect(e) for e in effects]}
             # A template applies once: not on the option and its choice, nor on two picks.
-            for t in templates or []:
+            for t in templates:
                 self._claim(("template", t["game-obj"], t["aonid"]))
             if templates:
                 built["templates"] = copy.deepcopy(templates)
