@@ -1560,7 +1560,7 @@ def _build_combat_stat_effects(text, source_name=""):
 
 
 def _fail_on_a_level(text):
-    """Unless the level is only referred to ("a creature of its level")."""
+    """Raise if the text names a level, other than to refer to it ("a creature of its level")."""
     rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", text)
     if re.search(r"\blevels?\b", rest):
         raise UnmodelledChangeError(f"level in a combat change: {text!r}")
@@ -1569,7 +1569,7 @@ def _fail_on_a_level(text):
 def _listed_level_effects(t, start, value):
     """The level in "increase its level, ac, attack modifiers, ... by 1" (Woodblessed).
 
-    Goes first: what follows reads the new level. A level anywhere else in the text fails.
+    Goes first: what follows reads the new level.
     """
     raised = re.compile(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,").match(t, start)
     _fail_on_a_level(t[:start] + t[raised.end() :] if raised else t)
