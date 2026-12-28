@@ -1038,7 +1038,7 @@ def _add_own_shape(shapes, swap, family):
 def _swap_change(swaps, casters, aonid):
     """One select for swaps that exclude each other, or one for each range of ages that differs.
 
-    A spellcaster that gives up the same abilities joins it, with its rule and options.
+    A spellcaster that gives up any of the same abilities joins it, with its rule and options.
     """
     texts = list(dict.fromkeys(s["text"] for s in swaps))
     names = list(dict.fromkeys(name for s in swaps for name in s["gives_up"]))

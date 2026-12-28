@@ -1,6 +1,7 @@
 """The Monster Core and Monster Core 2 dragons' printed options (PFSRD2-Parser-d6lx).
 
-What each page's swaps give up, together or alone, and at which ages.
+What each page's swaps give up, together or alone, and at which ages, and the
+spellcasters whose lists are printed differently.
 """
 
 import json
@@ -194,10 +195,13 @@ def test_a_page_whose_rules_were_not_read_fails():
 )
 def test_any_one_for_any_one_is_a_select_for_each_side(aonid, gains, loses):
     gain, lose, caster, *_ = _selects(_page(aonid))
-    assert len(gain[2]) == gains
+    (rule,) = _SWAPS[aonid]["Alternate Abilities"]
+    assert list(gain[2]) == list(rule.gives), "a saved pick is a position: the printed order"
+    assert (len(gain[2]), gain[1]) == (gains, "Choose the ability it gains.")
     assert all(done == [(f"+{name}", _OFFENSE)] for name, done in gain[2].items())
     lists = {"Frightful Presence": _AUTOMATIC, "Retract Body": _REACTIVE}
     assert lose[2] == {n: [(f"-{n}", lists.get(n, _OFFENSE))] for n in loses}
+    assert list(lose[2]) == list(_given_up(rule.rule))
     assert "one, choose another" in lose[1]
     assert len(caster[2]) == 4
 
@@ -226,7 +230,12 @@ def test_a_horned_dragon_is_offered_what_its_age_may_take():
         "Spellcaster: Ancient Dragon",
         "Spellcaster: Archdragon",
     ]
-    effects = page["monster_family"]["changes"][0]["effects"]
+    change = page["monster_family"]["changes"][0]
+    *swaps, caster = change["text"].split("\n\n")
+    (rules,) = _SWAPS[401].values()
+    assert [s.rule in text for s, text in zip(rules, swaps, strict=True)] == [True] * 3
+    assert caster.startswith("To make a dragon spellcaster"), "every rule, in the printed order"
+    effects = change["effects"]
     spores = [e["selection"]["options"][0]["effects"] for e in effects]
     assert spores[0] == spores[1] and spores[0] is not spores[1], "a later pass adds DCs in place"
     assert ancient[2]["Horn Projectile and Apex Dominance"] == [
@@ -295,13 +304,23 @@ def test_a_resurrection_dragon_keeps_its_own_innate_spells():
             ("+Rituals", _OFFENSE),
         ]
     }
-    assert "create undead ritual, for which print has no DC" in servant[1]
+    note = "This also gives the create undead ritual, for which print has no DC."
+    assert servant[1] == f"In place of Risen Commander. {note}"
     effects = page["monster_family"]["changes"][1]["effects"][0]["selection"]["options"][0]
-    rituals = effects["effects"][2]["item"]["spells"]
-    assert "saving_throw" not in rituals
-    (spell,) = rituals["spell_list"][0]["spells"]
-    (link,) = spell["links"]
-    assert (spell["name"], link["name"], link["aonid"]) == ("create undead", "create undead", 23)
+    action = effects["effects"][2]["item"]
+    assert (action["type"], action["subtype"]) == ("stat_block_section", "offensive_action")
+    rituals = action["spells"]
+    name = "create undead"
+    link = {"type": "link", "name": name, "alt": name, "game-obj": "Rituals", "aonid": 23}
+    spell = {"type": "stat_block_section", "subtype": "spell", "name": name, "links": [link]}
+    spell_list = {"type": "stat_block_section", "subtype": "spell_list", "spells": [spell]}
+    assert rituals == {
+        "type": "stat_block_section",
+        "subtype": "spells",
+        "name": "Rituals",
+        "spell_type": "Rituals",
+        "spell_list": [spell_list],
+    }, "and no DC"
 
 
 def test_a_ritual_linked_to_two_pages_fails():
@@ -344,7 +363,8 @@ def test_a_rune_dragons_ability_is_given_in_full_at_each_age():
     casters = page["monster_family"]["changes"][1]["effects"][0]["selection"]["options"]
     rituals = [o["effects"][-1]["item"]["spells"] for o in casters]
     assert [r["saving_throw"]["dc"] for r in rituals] == [20, 21, 22, 23], "its own spells' DC"
-    assert "our reading" in caster[1]
+    start = "Make it a spellcaster, in place of Draconic Frenzy and Draconic Momentum. "
+    assert caster[1].startswith(start) and "our reading" in caster[1]
 
 
 def test_a_rune_sidebar_that_no_longer_names_the_ritual_fails():
@@ -386,6 +406,7 @@ def test_a_whisper_dragon_has_its_own_change_shape_beside_the_general_one():
     (own,) = [s for ss in _SWAPS[589].values() for s in ss if not _given_up(s.rule)]
     text = page["monster_family"]["changes"][-2]["text"]
     assert text.startswith("Though it's uncommon") and text.endswith(own.rule), text
+    assert text.count("\n\n") == 1
     assert list(shape[2]) == ["Change Shape", "Change Shape: Whisper Dragon"]
     assert shape[1].startswith("Though it's uncommon")
     assert shape[1].endswith(". Whisper dragons have their own version.")
@@ -398,12 +419,14 @@ def test_a_paragraph_below_reshape_terrain_is_part_of_it():
     assert len(page["sections"][0]["abilities"]) == 3
 
 
-def _despair(first_list):
+def _despair(*first_list):
     page = _page(584)
     young = page["sections"][2]["spells"][0]
     first = {"level": 4, "level_text": "(4th)", "cantrips": True}
     young["spell_list"][1].update(level=6, level_text="(6th)")
-    young["spell_list"].insert(1, first | {"spells": [{"name": first_list, "links": []}]})
+    young["spell_list"].insert(
+        1, first | {"spells": [{"name": n, "links": []} for n in first_list]}
+    )
     return page, young
 
 
@@ -422,7 +445,8 @@ def test_a_young_despair_dragons_cantrips_are_the_second_list_at_the_first_ones_
     assert json.dumps(young) == printed, "the page stays as printed"
 
 
-def test_a_young_despair_dragon_whose_first_list_is_another_fails():
-    page, _ = _despair("daze")
+@pytest.mark.parametrize("first_list", [["daze"], ["detect scrying", "daze"]])
+def test_a_young_despair_dragon_whose_first_list_is_another_fails(first_list):
+    page, _ = _despair(*first_list)
     with pytest.raises(AssertionError, match="daze"):
         _dragon_options_pass(page)

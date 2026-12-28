@@ -54,7 +54,7 @@ _MAY_BE_RULE = re.compile(
 )
 _DC_ABILITIES = (*BREATHS, "Captivating Display", "Frightful Presence")
 # A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
-# is a check, not a save
+# is a check, not a save, and so is an Escape DC
 _RELATIVE = re.compile(
     r"(?:\bsave against|(?<!equal to the )\bDC of|(?<!Escape )\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
     rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
