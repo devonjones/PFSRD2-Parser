@@ -1628,3 +1628,24 @@ def test_an_option_ability_gets_its_area_and_recharge():
     )
     assert item["frequency"] == "1d4 rounds"
     assert [(a["size"], a["shape"]) for a in item["area"]] == [(30, "cone")]
+
+
+def test_misaligned_gears_takes_its_damage_and_deals_none():
+    text = "It loses Rev Up, and if it Strides more than once per round, it takes 1d10 damage."
+    assert "damage" not in co._structure({"name": "Misaligned Gears", "text": text})
+
+
+def test_a_recharge_wording_it_does_not_know_fails():
+    with pytest.raises(AssertionError, match="recharge"):
+        co._structure({"name": "Breath", "text": "It can't use Breath again until it rests."})
+
+
+def test_an_effect_field_is_read_like_text():
+    item = co._structure(
+        {
+            "name": "Death Throes",
+            "trigger": "It dies",
+            "effect": "Creatures take 3d8 fire damage (DC 24 basic Reflex save).",
+        }
+    )
+    assert item["damage"][0]["formula"] == "3d8" and item["saving_throw"][0]["dc"] == 24

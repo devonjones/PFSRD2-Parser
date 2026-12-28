@@ -1705,10 +1705,17 @@ class _Builder:
         return {"operation": "add_items", "target": OA, "item": item}
 
 
-# Abilities whose dice are a Strike's full damage, which the option sets on the Strike
-# itself (PM 2026-12-28): 1221's "its splatter Strike deals 2d6+4 damage". Abilities whose
-# dice are extra damage (Draconic Bite, Sneak Attack) keep them, as base records do.
-_DICE_ARE_THE_STRIKES = {"Inky Substance"}
+# Abilities whose dice are not damage they deal (PM 2026-12-28), so Elite and Weak must
+# not move them. Abilities whose dice are extra damage (Draconic Bite, Sneak Attack, Mighty
+# Swing) keep them, as base records do.
+_DICE_NOT_DEALT = {
+    # 1221: "its splatter Strike deals 2d6+4 damage", the Strike's full damage, which the
+    # option sets on the Strike itself.
+    "Inky Substance",
+    # 533/3093 glitch: "if it Strides more than once per round, it takes 1d10 damage",
+    # damage the creature takes.
+    "Misaligned Gears",
+}
 
 
 def _structure(item):
@@ -1723,8 +1730,10 @@ def _structure(item):
         # grammar owns the fields, as for the base abilities (uma_usage_pass).
         parse_usage(item, uma)
         return item
-    text = item.get("text") or ""
-    if item["name"] in _DICE_ARE_THE_STRIKES:
+    # A Trigger/Effect or Requirements/Effect block prints its numbers in effect, and the
+    # base records read them there too.
+    text = " ".join(t for t in (item.get("text"), item.get("effect")) if t)
+    if item["name"] in _DICE_NOT_DEALT:
         item.pop("damage", None)
         return item
     if "area" not in item:
@@ -1737,6 +1746,9 @@ def _structure(item):
     recharge = re.search(r"can[’']t use [^.]+? again for (\d+d\d+ rounds?)", text)
     if "frequency" not in item and recharge:
         item["frequency"] = recharge.group(1)
+    assert recharge or not re.search(
+        r"can[’']t use .{0,60}\bagain\b", text
+    ), f"{item['name']!r}: a recharge this doesn't read: {text!r}"
     if "saving_throw" not in item:
         saves = extract_save_dc(text)
         if saves:
