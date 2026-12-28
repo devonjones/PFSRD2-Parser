@@ -63,6 +63,7 @@ def test_a_second_skills_line_fails(first):
     "lines",
     [
         ["**Sneak Attack** +9, **Stealth** +7", _STATS],  # opens on no skill
+        ["**Aspis Consortium Lore** +7, **Stealth** +7", _STATS],  # on a Lore
         [_STATS, "**Stealth** +9"],  # below the attributes
         ["**Stealth** +9"],  # no attributes
     ],
@@ -86,6 +87,7 @@ def test_a_hazard_s_stealth_takes_no_skills_label():
             "**AC** 19; **Fort** +6, **Ref** +12, **Will** +9",
         ),
         ("**AC** 19; Fort +6, **Reflex** +12", "**AC** 19; Fort +6, **Ref** +12"),
+        ("**AC** 19; **Fortitude** +6, Ref +12", "**AC** 19; **Fort** +6, Ref +12"),
         (
             "**Melee** [one-action] +10 kukri (agile), **Damage** 1d6+5 slashing",
             "**Melee** [one-action] kukri +10 (agile), **Damage** 1d6+5 slashing",
@@ -106,6 +108,7 @@ def test_printed_form_becomes_aon_s(printed, aon):
         "**Iron Will** The guard gets **Fortitude** and **Reflex** bonuses.",
         "**AC** 19; **Fortitudes** +6, **Reflexes** +12, **Will** +9",
         "**Melee** [one-action] kukri +10 (agile), **Damage** 1d6+5 slashing",
+        "**Melee** [one-action] +10 light hammer, **Damage** 1d6+5 bludgeoning",
     ],
 )
 def test_a_line_with_another_form_is_left_alone(line):
