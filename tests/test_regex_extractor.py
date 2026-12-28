@@ -289,6 +289,47 @@ class TestExtractRange:
         text = "The creature grabs its target."
         assert extract_range(text) is None
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "in a location that isn't within 5 feet of a foe",
+            "in a location that isn’t within 5 feet of a foe",
+            "allies who aren't within 10 feet",
+            "moves slowly and is not within 10 feet of an enemy",
+            "but can't be within 30 feet of the sniper",
+            "It can't voluntarily come within 10 feet of a mirror",
+            "or be unable to approach within 5 feet of it",
+            "It is unable to end its turn within 30 feet",
+            "If there is no flat surface within 5 feet, it is destroyed",
+            "or no animal is within 100 feet",
+            "If no creatures are within 1 mile",
+        ],
+    )
+    def test_negated_distance_is_no_range(self, text):
+        assert extract_range(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "It ends in a space that isn't within 5 feet of a foe and Strikes one within 30 feet.",
+            "It Strikes a foe within 30 feet and ends in a space that isn't within 5 feet of one.",
+        ],
+    )
+    def test_negated_and_real_distance(self, text):
+        assert extract_range(text)["text"] == "within 30 feet"
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "a creature that can't breathe water within 30 feet",
+            "creatures that don't worship it within 30 feet",
+            "Whether or not the Strike hits, all creatures within 30 feet",
+            "a ritual that needs no casters, to change the weather within 30 feet",
+        ],
+    )
+    def test_negation_of_something_else_keeps_the_range(self, text):
+        assert extract_range(text)["range"] == 30
+
     def test_stat_block_structure(self):
         result = extract_range("within 60 feet")
         assert result["type"] == "stat_block_section"
