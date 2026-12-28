@@ -12,12 +12,16 @@ import pytest
 from pfsrd2.gear import Items, Resolver, bad_splits, old_page
 
 
-def _item(name, game_obj, aonid, edition, category=None, variants=(), rune=None, ammo=None):
+def _item(
+    name, game_obj, aonid, edition, category=None, variants=(), rune=None, ammo=None, price=None
+):
     sb = {"item_category": category}
     if variants:
         sb["variants"] = [{"name": n, "level": lvl} for n, lvl in variants]
     if rune:
         sb["rune"] = {"host": rune, "form": "fundamental", "slot": "x"}
+    if price:
+        sb["price"] = {"text": price}
     if ammo:
         links = [{"game-obj": "Weapons", "aonid": ammo, "name": "Arrows"}]
         sb["offense"] = {"weapon_modes": [{"ammunition": {"links": links}}]}
@@ -116,6 +120,24 @@ RECORDS = [
             "legacy",
             "Staves",
             [("Staff of Fire", 3), ("Staff of Fire (Greater)", 8)],
+        ),
+    ),
+    (
+        "equipment/crb/flaming.json",
+        _item(
+            "Flaming", "Equipment", 295, "legacy", "Runes", [("Flaming (Greater)", 15)], "weapon"
+        ),
+    ),
+    (
+        "equipment/crb/lantern.json",
+        _item(
+            "Lantern",
+            "Equipment",
+            29,
+            "legacy",
+            "Adventuring Gear",
+            [("Lantern (Hooded)", 0)],
+            price="7 sp",
         ),
     ),
     (
@@ -302,9 +324,29 @@ def test_variant_comes_before_material(resolver):
     assert resolver.resolve(e, "legacy")[0]["variant"] == "Religious Symbol (Silver)"
 
 
-def test_no_grade_printed_is_ambiguous_not_guessed(resolver):
+def test_no_grade_printed_is_the_item_without_a_variant(resolver):
     e = entry("religious symbol", link("religious symbol", "Equipment", 41))
-    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "ambiguous grade: no grade printed")
+    assert resolver.resolve(e, "legacy") == (
+        {"game_id": "religious symbol/legacy", "qty": 1},
+        "resolved",
+        "",
+    )
+
+
+def test_no_grade_printed_on_a_rune_is_not_resolved(resolver):
+    # Limit 1: only the item itself. Flaming has only graded variants here.
+    e = entry("flaming longsword", link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "legacy")[1:] == ("unresolved", "remainder: flaming")
+
+
+def test_no_grade_printed_on_a_priced_record_is_reported(resolver):
+    # Limit 2: a record with a price of its own and variants is a thing in itself.
+    e = entry("lantern", link("lantern", "Equipment", 29))
+    assert resolver.resolve(e, "legacy") == (
+        {},
+        "unresolved",
+        "grade not printed, record has its own price: Lantern",
+    )
 
 
 def test_only_of_deity_may_follow_the_item(resolver):
@@ -334,7 +376,11 @@ def test_scroll_with_only_a_spell_link_is_pending_spell(resolver):
     [
         ("+1 clan pistol or +1 longsword", [link("longsword", "Weapons", 5)], "alternatives"),
         ("clan pistol", [link("clan pistol", "Feats", 3281)], "link to non-item: Feats"),
-        ("2 major antidotes", [link("antidote", "Equipment", 9)], "quantity in name"),
+        (
+            "2 lesser healing potions (2)",
+            [link("healing potions", "Equipment", 186)],
+            "two quantities",
+        ),
         ("hip flask of ale", [], "no link"),
         ("rusty longsword", [link("longsword", "Weapons", 5)], "remainder: rusty"),
     ],
@@ -368,15 +414,54 @@ def test_corpus_entry_resolves_only_on_one_exact_name_and_edition(resolver):
         "game_id": "dart/legacy",
         "qty": 3,
     }
-    assert (
-        resolver.resolve(entry("Longsword"), "remastered", corpus=True)[0]["game_id"]
-        == "longsword/remastered"
+    assert resolver.resolve(entry("Longsword"), "remastered", corpus=True)[0]["game_id"] == (
+        "longsword/remastered"
     )
-    assert resolver.resolve(entry("+1 longsword"), "legacy", corpus=True)[1] == "pending:link"
+    assert resolver.resolve(entry("Bola"), "legacy", corpus=True)[1] == "pending:link"
+    assert resolver.resolve(entry("rusty knife"), "legacy", corpus=True)[1] == "pending:link"
 
 
-def test_aon_entry_without_link_gets_no_marker(resolver):
-    assert resolver.resolve(entry("Dart"), "legacy")[1] == "unresolved"
+def test_runes_before_a_named_item_on_a_corpus_entry(resolver):
+    fields = resolver.resolve(entry("+1 longsword"), "legacy", corpus=True)[0]
+    assert fields["game_id"] == "longsword/legacy" and len(fields["runes"]) == 1
+
+
+def test_aon_entry_without_link_takes_one_exact_name_or_stays_unmarked(resolver):
+    assert resolver.resolve(entry("Dart", mods=["2"]), "legacy")[0] == {
+        "game_id": "dart/legacy",
+        "qty": 2,
+    }
+    assert resolver.resolve(entry("rusty knife"), "legacy") == ({}, "unresolved", "no link")
+
+
+def test_only_a_rune_link_finds_the_item_by_name(resolver):
+    fields, status, _ = resolver.resolve(entry("+1 striking longsword", STRIKING), "legacy")
+    assert status == "resolved" and fields["game_id"] == "longsword/legacy"
+    assert resolver.resolve(entry("+1 striking glaive", STRIKING), "legacy")[2] == "no base link"
+
+
+def test_a_leading_number_is_qty(resolver):
+    e = entry("2 lesser healing potions", link("lesser healing potions", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[0] == {
+        "game_id": "healing potion/legacy",
+        "qty": 2,
+        "variant": "Healing Potion (Lesser)",
+    }
+
+
+def test_a_number_in_a_second_bracket_is_qty(resolver):
+    e = entry("healing potion (2)", link("healing potion", "Equipment", 186), mods=["lesser"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+
+
+def test_scrolls_with_a_number_are_pending_spell(resolver):
+    e = entry("3 scrolls of fireball", link("fireball", "Spells", 119))
+    assert resolver.resolve(e, "legacy")[1] == "pending:spell"
+
+
+def test_unaccounted_text_is_reported_before_an_unprinted_grade(resolver):
+    e = entry("keys to religious symbol", link("religious symbol", "Equipment", 41))
+    assert resolver.resolve(e, "legacy")[2] == "remainder: keys to"
 
 
 def test_a_number_split_at_its_comma_marks_both_halves():
@@ -402,3 +487,10 @@ def test_a_material_link_is_not_a_second_base(resolver):
         link("wakizashi", "Weapons", 6),
     )
     assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+
+
+def test_a_number_in_the_link_text_too(resolver):
+    e = entry("healing potion (2)", link("healing potion (2)", "Equipment", 186), mods=["lesser"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+    rope = entry("100 feet of dart", link("100 feet of dart", "Weapons", 4))
+    assert resolver.resolve(rope, "legacy")[0]["qty"] == 1

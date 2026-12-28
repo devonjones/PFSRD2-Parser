@@ -33,7 +33,18 @@ FIELDS = ("game_id", "qty", "variant", "runes", "ammunition", "pending")
 ITEM_DIRS = {"Equipment": "equipment", "Weapons": "weapons", "Armor": "armor", "Shields": "shields"}
 GRADE_WORDS = ("minor", "lesser", "moderate", "greater", "major", "true", "supreme")
 # The modifier word for ammunition the weapon's own record names (weapon_modes[].ammunition).
-GENERIC_AMMO = {"arrow", "arrows", "bolt", "bolts", "bullet", "bullets", "round", "rounds"}
+GENERIC_AMMO = {
+    "arrow",
+    "arrows",
+    "bolt",
+    "bolts",
+    "bullet",
+    "bullets",
+    "round",
+    "rounds",
+    "dart",
+    "darts",
+}
 AMMO_WORDS = {  # anything else, by checked-in name: word -> ammunition record name
     "sling bullets": "Sling Bullets",
     "blowgun darts": "Blowgun Darts",
@@ -41,6 +52,10 @@ AMMO_WORDS = {  # anything else, by checked-in name: word -> ammunition record n
 }
 POTENCY = {"weapon": "Weapon Potency", "armor": "Armor Potency"}
 BUNDLES = {"Magic Weapon": "weapon", "Magic Armor": "armor"}
+# A graded item printed with no grade: game_id and no variant, no flag ("item known,
+# grade not printed"; 521-Architect 2026-12-28, on the ow0r bead). Only for the item
+# itself: a rune or a scroll's rank with no grade stays pending or unresolved.
+UNPRINTED_GRADE_RESOLVES = True
 MATERIAL_GRADES = {"low-grade", "standard-grade", "high-grade"}  # read with the material, step 2
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
 # Energy-Resistant is printed with the energy chosen: "greater fire resistant".
@@ -253,56 +268,58 @@ class Resolver:
     def resolve(self, entry, edition, corpus=False, split=False):
         """(fields, status, reason). status: resolved, pending:<value> or unresolved.
 
-        split: the entry is half of a number the Items line split at its comma
-        (bad_splits). reason is also set on a resolved entry when part of it is only
-        in the report (a coated share of ammunition)."""
+        corpus: the record is corpus-derived, where an entry whose item can't be found
+        by name is pending "link" (521-Architect 2026-12-28); on an AoN record it is
+        never an item and stays unmarked. split: the entry is half of a number the
+        Items line split at its comma (bad_splits). reason is also set on a resolved
+        entry when part of it is only in the report (a coated share of ammunition)."""
         self.note = ""
         try:
             if split:
                 raise Unresolved("bad comma split")
-            if corpus and not entry.get("links"):
-                fields = self._by_name(entry, edition)
-            else:
-                fields = self._resolve(entry, edition)
+            fields = self._resolve(entry, edition, corpus)
         except Pending as p:
             return {"pending": p.value}, f"pending:{p.value}", ""
         except Unresolved as u:
-            return {}, "unresolved", u.reason + (f": {u.detail}" if u.detail else "")
+            reason = u.reason + (f": {u.detail}" if u.detail else "")
+            if corpus and not split:  # a corpus entry is never left unmarked
+                return {"pending": "link"}, "pending:link", reason
+            return {}, "unresolved", reason
         return fields, "resolved", self.note
 
-    def _by_name(self, entry, edition):
-        """A corpus entry has no links: exactly one record of that exact name and edition."""
-        name = _words(entry["name"])
-        same = [
-            i
-            for i in self.items.by_link.values()
-            if i.edition == edition and i.name.lower() == name
-        ]
-        if len(same) != 1:
-            raise Pending("link")
-        base = same[0]
-        mods = [m["name"] for m in entry.get("modifiers") or []]
-        fields = {"game_id": base.game_id, "qty": 1}
-        _, variant = self._variant(base, "", name, mods)
-        if variant:
-            fields["variant"] = variant
-        ammo = self._modifiers(base, mods, edition, fields)
-        if ammo:
-            fields["ammunition"] = ammo
-        return fields
+    def _named_base(self, words, edition):
+        """(base, prefix words) for the longest tail of the name that is exactly one item
+        record's name in the creature's edition, or (None, words)."""
+        for k in range(len(words), 0, -1):
+            tail = " ".join(words[-k:])
+            same = self.items.by_name.get((tail, edition), [])
+            same = [i for i in same if not (i.rune_host or i.material or i.name in BUNDLES)]
+            if len(same) == 1:
+                return same[0], words[:-k]
+            if same:
+                raise Unresolved("several records named", tail)
+        return None, words
 
-    def _resolve(self, entry, edition):
+    def _resolve(self, entry, edition, corpus):
         name = _words(entry["name"])
         links = entry.get("links") or []
         mods = [m["name"] for m in entry.get("modifiers") or []]
+        no_item = Pending("link") if corpus else None
         if re.search(r"\bor\b", name):
-            raise Unresolved("alternatives")
-        if not links:
-            raise Unresolved("no link")
-        if re.match(r"^\d+ ", name):
-            raise Unresolved("quantity in name")
+            raise no_item or Unresolved("alternatives")
+        qty = None
+        m = re.match(
+            r"(\d+) (?!(?:feet|foot|ft\.?|pounds?|lbs?\.?|miles?|gallons?|days?)\b)(.+)", name
+        )
+        if m:  # "2 major antidotes", not "100 feet of rope"
+            qty, name = int(m.group(1)), m.group(2)
+        m = re.fullmatch(r"(.+?) \((\d+)\)", name)
+        if m:  # "antidote (2)", its grade in the modifier
+            if qty is not None:
+                raise Unresolved("two quantities")
+            name, qty = m.group(1), int(m.group(2))
         if "(" in name:
-            raise Unresolved("second bracket")
+            raise no_item or Unresolved("second bracket")
         kinds = collections.defaultdict(list)
         for link in links:
             go = link["game-obj"]
@@ -329,38 +346,60 @@ class Resolver:
             if len(kinds["base"]) <= 1 and re.match(r"^(scroll|wand)s? of ", name):
                 raise Pending("spell")
             raise Unresolved("spell link", "not a scroll or wand of a spell")
-        if len(kinds["base"]) != 1:
-            raise Unresolved("base links", str(len(kinds["base"])))
-        link, base = kinds["base"][0]
-        text = _words(link["name"])
-        at = name.find(text)
-        if at < 0:
-            raise Unresolved("link text not in name")
-        prefix, suffix = name[:at].strip(), name[at + len(text) :].strip()
         deity = kinds["Deities"]
-        if suffix:
-            if not (len(deity) == 1 and suffix == "of " + _words(deity[0][0]["name"])):
+        if deity:
+            tail = " of " + _words(deity[0][0]["name"])
+            if len(deity) > 1 or not name.endswith(tail):
+                raise Unresolved("deity link elsewhere")
+            name = name[: -len(tail)]
+        if len(kinds["base"]) > 1:
+            raise Unresolved("base links", str(len(kinds["base"])))
+        if kinds["base"]:
+            link, base = kinds["base"][0]
+            text = _words(link["name"])
+            if qty is not None:  # the link can carry the number too: "antidote (2)"
+                text = re.sub(rf"^{qty} | \({qty}\)$", "", text)
+            at = name.find(text)
+            if at < 0:
+                raise Unresolved("link text not in name")
+            prefix, suffix = name[:at].strip(), name[at + len(text) :].strip()
+            if suffix:
                 raise Unresolved("remainder", suffix)
-        elif deity:
-            raise Unresolved("deity link elsewhere")
+        else:  # no base link (corpus, or only rune links): the item by its exact name
+            base, words = self._named_base(name.split(), edition)
+            if base is None:
+                raise no_item or Unresolved("no base link" if links else "no link")
+            text, prefix = base.name.lower(), " ".join(words)
         fields = {"game_id": base.game_id, "qty": 1}
-        prefix, variant = self._variant(base, prefix, text, mods)
-        if variant:
-            fields["variant"] = variant
+        prefix, variant, unprinted = self._variant(base, prefix, text, mods)
         runes, pending = self._prefix(base, prefix, kinds, edition)
         if pending:
             raise Pending(pending)
+        if unprinted and base.price:
+            # A record with a price of its own and grades too: the plain item is a
+            # thing in itself, so an unprinted grade can't be read as "grade unknown".
+            raise Unresolved("grade not printed, record has its own price", base.name)
+        if unprinted and not UNPRINTED_GRADE_RESOLVES:
+            raise Unresolved("ambiguous grade", unprinted)
+        if variant:
+            fields["variant"] = variant
         if runes:
             fields["runes"] = runes
         ammo = self._modifiers(base, mods, edition, fields)
         if ammo:
             fields["ammunition"] = ammo
+        if qty is not None:
+            if fields["qty"] != 1:
+                raise Unresolved("two quantities")
+            fields["qty"] = qty
         return fields
 
     def _variant(self, base, prefix, text, mods):
-        """(prefix left, variant name). Variants come before runes and material ('silver religious symbol')."""
+        """(prefix left, variant name, why the grade is unprinted). Variants come before
+        runes and material ('silver religious symbol'); an unprinted grade is only
+        reported once the rest of the name is accounted for."""
         if not base.variants:
-            return prefix, None
+            return prefix, None, None
         grades = base.grades()
         found = []
         for phrase, variant in grades.items():
@@ -379,11 +418,11 @@ class Resolver:
                 )
             if where == "prefix":
                 prefix = re.sub(r"(^|\s)" + re.escape(phrase) + r"($|\s)", " ", prefix).strip()
-            return prefix, variant
+            return prefix, variant, None
         own = [n for n, _ in base.variants if n.lower() == base.name.lower()]
         if len(own) == 1:
-            return prefix, own[0]
-        raise Unresolved("ambiguous grade", "no grade printed")
+            return prefix, own[0], None
+        return prefix, None, "no grade printed"
 
     def _prefix(self, base, prefix, kinds, edition):
         """(runes, pending) from the text before the base item: +N, rune phrases, material."""
@@ -456,11 +495,10 @@ class Resolver:
 
     def _ammo(self, base, word, qty, edition):
         ammo = {"name": word, "qty": qty}
-        if word in GENERIC_AMMO:
-            if len(base.ammo) == 1:
-                item = self.items.by_link.get(base.ammo[0])
-                if item:
-                    ammo["game_id"] = item.game_id
+        own = self.items.by_link.get(base.ammo[0]) if len(base.ammo) == 1 else None
+        if word in GENERIC_AMMO or (own and word == own.name.lower()):
+            if own:  # the weapon record's own ammunition link ("blowgun darts")
+                ammo["game_id"] = own.game_id
             return ammo
         if word in AMMO_WORDS:
             item = self.items.named(AMMO_WORDS[word], edition)
