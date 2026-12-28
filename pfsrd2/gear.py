@@ -145,6 +145,11 @@ class Item:
         )
         # Legacy records often print no ammunition, but a ranged weapon still takes it.
         self.ranged = any(mode.get("subtype") == "ranged" for mode in modes)
+        # A specific magic weapon prints only its base weapon (Oathbow: composite longbow),
+        # whose modes it takes. One with several (twining staff) takes none, so a count
+        # printed on it is noted in the report, not read as ammunition.
+        base = ((sb.get("offense") or {}).get("base_weapon") or {}).get("links") or []
+        self.base_weapon = (base[0]["game-obj"], base[0]["aonid"]) if len(base) == 1 else None
 
     @property
     def host(self):
@@ -198,6 +203,10 @@ class Items:
             self.by_path[item.path] = item
             if seen is item:
                 self.by_name[(item.name.lower(), item.edition)].append(item)
+        for item in self.by_link.values():
+            base = self.by_link.get(item.base_weapon)
+            if base and not (item.ammo or item.ranged):
+                item.ammo, item.ranged = base.ammo, base.ranged
 
     def named(self, name, edition):
         items = self.by_name.get((name.lower(), edition), [])
@@ -351,9 +360,9 @@ class Resolver:
         """(fields, status, reason). status: resolved, pending:<value> or unresolved.
 
         corpus: the record is corpus-derived, where an entry whose item can't be found
-        by name is pending "link" (521-Architect 2026-12-28); on an AoN record it is
-        never an item and stays unmarked. split: the entry is half of a number the
-        Items line split at its comma (bad_splits). reason is also set on a resolved
+        by name is pending "link" (521-Architect 2026-12-28). On an AoN record it is
+        pending "link" too when it carries an item link, else unmarked. split: the
+        entry is half of a number the Items line split at its comma (bad_splits). reason is also set on a resolved
         entry when part of it is only in the report (a coated share of ammunition)."""
         self.note = ""
         self.case = None
@@ -472,7 +481,7 @@ class Resolver:
         base, prefix, suffix = self._core(name, linked, edition)
         if base is None:
             raise no_item or Unresolved("no base link" if links else "no link")
-        fields = {**_ref(base), "qty": 1}
+        fields = {**_ref(base), "qty": qty}  # None until a count is read: a printed "1" counts
         variant, runes = self._grade_and_runes(base, prefix, suffix, mods, kinds, edition)
         if variant:
             fields["variant"] = variant
@@ -481,10 +490,8 @@ class Resolver:
         ammo = self._modifiers(base, mods, edition, fields)
         if ammo:
             fields["ammunition"] = ammo
-        if qty is not None:
-            if fields["qty"] != 1:
-                raise Unresolved("two quantities")
-            fields["qty"] = qty
+        if fields["qty"] is None:
+            fields["qty"] = 1
         return fields
 
     def _item_text(self, name, kinds, edition):
@@ -639,7 +646,7 @@ class Resolver:
             low = _words(mod).removeprefix("with ")  # "with 20 arrows"
             m = re.fullmatch(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)", low)
             if m:  # "4", "×8", "×5 with blightburn resin"
-                if fields["qty"] != 1:
+                if fields["qty"] is not None:
                     raise Unresolved("two quantities")
                 fields["qty"] = int(m.group(1) or m.group(2))
                 if m.group(3):
