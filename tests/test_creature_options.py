@@ -1033,6 +1033,8 @@ PINNED_IDS = {
     953: {"shipboard-spells": "Shipboard Spells"},
     642: {"draugr-captain": "Draugr Captain"},
     4374: {"draugr-captain": "Draugr Captain"},
+    3613: {"other-grim-champions": "Other Grim Champions"},
+    429: {"red-dragon-blood": "Red Dragon Blood"},
     2683: {
         "out-of-season": "Out of Season",
         "out-of-season/regiment": None,
@@ -1349,3 +1351,15 @@ def test_an_innate_spell_is_the_records_own_block_without_a_dc():
     assert (listed["level"], listed["level_text"]) == (2, "2nd")
     (spell,) = listed["spells"]
     assert (spell["count"], spell["count_text"], spell["links"][0]["aonid"]) == (3, "x3", 1606)
+
+
+def test_adjust_is_the_templates_adjustment_and_needs_its_number():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["defense"]["ac"] = {"value": 25}
+    (effect,) = _build(struct, co.adjust(co.AC, -2))["changes"][0]["effects"]
+    assert effect == {"operation": "adjustment", "target": co.AC, "value": -2}
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, co.adjust(co.AC, -2), co.adjust(co.AC, -1))
+    del struct["stat_block"]["defense"]["ac"]
+    with pytest.raises(AssertionError, match="adjustment target"):
+        _build(struct, co.adjust(co.AC, -2))

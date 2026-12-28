@@ -30,6 +30,8 @@ WEAK = "$.defense.hitpoints[*].weaknesses"
 TRAITS = "$.creature_type.traits"
 SPEEDS = "$.offense.speed.movement"
 SIZE = "$.creature_type.size"
+AC = "$.defense.ac.value"
+GEAR = "$.gear"
 
 # An ability added to a list carries its category, as the families' do.
 _CATEGORY = {v: k for k, v in CATEGORY_TARGETS.items() if v in (OA, AUTO, REACT, IA)}
@@ -91,6 +93,11 @@ def reword(name, target, old, new):
 
 def add_item(target, item):
     return ("add_item", target, item)
+
+
+def adjust(target, delta):
+    """Add `delta` to a number, as the templates' adjustment does."""
+    return ("adjustment", target, delta)
 
 
 def speed(movement_type, feet):
@@ -501,6 +508,43 @@ _ROTTEN_JUICE_SHOWER = {
     ],
 }
 
+# 3613's one-handed branch: print names Defensive Advance and says what it does,
+# but prints no block for it. The sentence is ours, from print's.
+_DEFENSIVE_ADVANCE = {
+    "type": "stat_block_section",
+    "subtype": "offensive_action",
+    "name": "Defensive Advance",
+    "offensive_action_type": "ability",
+    "ability": {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": "Defensive Advance",
+        "ability_type": "offensive",
+        "ability_category": "offensive",
+        "action_type": {
+            "type": "stat_block_section",
+            "subtype": "action_type",
+            "name": "Two Actions",
+        },
+        "text": "The champion Raises their Shield, Strides, and makes a melee Strike.",
+    },
+}
+
+_STEEL_SHIELD = {
+    "type": "stat_block_section",
+    "subtype": "item",
+    "name": "steel shield",
+    "links": [
+        {
+            "type": "link",
+            "name": "steel shield",
+            "alt": "steel shield",
+            "game-obj": "Shields",
+            "aonid": 19,
+        }
+    ],
+}
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -695,6 +739,45 @@ TABLE.update(
                 sidebars=["Draugr"],
             )
         ],
+        # One option, the one-handed version (PM 2026-12-27). The deity and its favored
+        # weapon are the GM's pick, so that sentence stays in the option's text.
+        3613: [
+            _option(
+                "other-grim-champions",
+                "Other Grim Champions",
+                change(
+                    "If it's a one-handed weapon, reduce the champion's AC by 2, give them a steel"
+                    " shield, and replace Axe Swipe with Defensive Advance, a 2-action activity that"
+                    " lets the champion Raise their Shield, Stride, and make a melee Strike.",
+                    adjust(AC, -2),
+                    add_item(GEAR, _STEEL_SHIELD),
+                    remove("Axe Swipe", OA),
+                    add_item(OA, _DEFENSIVE_ADVANCE),
+                ),
+            )
+        ],
+        # The red dragon's fire resistance 5 is the one variant with a number (PM 2026-12-28);
+        # the troll's regeneration and the fiend's intelligence stay as text.
+        429: [
+            _option(
+                "red-dragon-blood",
+                "Red Dragon Blood",
+                change(
+                    "fire resistance 5 for an ooze crafted from a red dragon",
+                    add_item(
+                        RES,
+                        {
+                            "type": "stat_block_section",
+                            "subtype": "resistance",
+                            "name": "fire",
+                            "value": 5,
+                        },
+                    ),
+                    category="resistances",
+                ),
+                sidebars=["Variants"],
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -742,7 +825,6 @@ DEFERRED = {
             1733,
             3257,
             2705,
-            3613,
         ],
         "PFSRD2-Parser-pnrr",
     ),
@@ -931,6 +1013,11 @@ class _Builder:
             assert not present, f"add_item {name!r} is already in {target}"
             self._claim(("item", target, name))
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+        if kind == "adjustment":
+            _, target, delta = spec
+            assert resolve(self.sb, target), f"adjustment target {target} finds nothing"
+            self._claim(("replace", target))
+            return {"operation": "adjustment", "target": target, "value": delta}
         if kind == "size_increment":
             _, target, steps = spec
             assert resolve(self.sb, target), f"size_increment target {target} finds nothing"
