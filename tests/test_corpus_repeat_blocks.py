@@ -15,8 +15,9 @@ from pfsrd2.corpus_creatures import (
     convert_book,
     corpus_game_ids,
     identity_name,
+    kind_blocks,
     load_ledger,
-    stale_rulings,
+    ruled_blocks,
 )
 from pfsrd2.corpus_markdown import statblocks
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -43,12 +44,18 @@ def _ledger(*entries):
 
 
 _NAME = {"field": "corpus.name", "printed": "Mire Lurkers", "name": "Mire Lurker"}
-_PRINTING = {
-    "field": "corpus.printing",
-    "creature": "Mire Lurker",
-    "page": "11",
-    "other_pages": ["10"],
-}
+_DIFFER = _page(10, _lurker()) + _page(11, _lurker(old="[N]", new="[NE]"))
+
+
+def _printing(md, page="11"):
+    """A ruling made on the printings in md, for the one on `page`."""
+    blocks = statblocks(md)
+    pins = {blocks[k][1]: cc._digest(lines) for k, lines, *_ in kind_blocks(blocks, "CREATURE")}
+    entry = {"field": "corpus.printing", "creature": "Mire Lurker"}
+    return {**entry, "page": page, "printings": pins}
+
+
+_PRINTING = _printing(_DIFFER)
 _ENCOUNTER = {
     "field": "corpus.encounter",
     "creature": "Mire Lurker",
@@ -62,7 +69,7 @@ def _labels(md, *entries, kind="CREATURE"):
 
 
 def _stale(md, *entries):
-    return stale_rulings(statblocks(md), "CREATURE", _ledger(*entries), _BOOK)
+    return ruled_blocks(statblocks(md), "CREATURE", _ledger(*entries), _BOOK)[1]
 
 
 def _convert(tmp_path, monkeypatch, md, *entries, kind="CREATURE"):
@@ -133,6 +140,11 @@ def test_an_encounter_comes_before_the_subtier():
     assert _labels(md, _ENCOUNTER) == {0: _LOW, 1: f"Encounter A2, {_LOW}", 2: _HIGH}
 
 
+def test_an_encounter_does_not_stand_in_for_a_missing_subtier():
+    md = _page(10, _lurker()) + _page(11, _lurker("MIRE LURKER CREATURE 5"), subtier=_HIGH)
+    assert _labels(md, {**_ENCOUNTER, "page": "10"}) == {0: None, 1: _HIGH}
+
+
 def test_an_encounter_stays_in_the_name_the_id_is_made_from():
     name = f"Mire Lurker (Encounter A2, {_LOW})"
     assert identity_name(name, collections.Counter()) == name
@@ -140,31 +152,43 @@ def test_an_encounter_stays_in_the_name_the_id_is_made_from():
 
 # --- stale rulings --------------------------------------------------------
 
-_DIFFER = _page(10, _lurker()) + _page(11, _lurker(old="[N]", new="[NE]"))
-
 
 def test_a_ruling_the_book_bears_out_is_not_stale():
     assert _stale(_DIFFER, _PRINTING, _ENCOUNTER) == []
 
 
 @pytest.mark.parametrize(
-    "md, why",
+    "md, page",
     [
-        (_page(10, _lurker()) + _page(11, _lurker()), "no longer differ"),
-        (_page(10, _lurker()), "not one block on each"),
-        (_page(11, _lurker()), "not one block on each"),
-        (_DIFFER + _page(11, _lurker()), "not one block on each"),
-        (_page(10, _lurker()) + _page(11, _GRINDER), "not one block on each"),
+        # either printing says something else now, a number or a word
+        (_page(10, _lurker(old="+9", new="+2")) + _DIFFER[_DIFFER.index("<!-- page pdf=12") :], 10),
+        (_page(10, _lurker()) + _page(11, _lurker()), 11),
+        # it is gone, or there twice, or another creature's
+        (_page(10, _lurker()), 11),
+        (_page(11, _lurker(old="[N]", new="[NE]")), 10),
+        (_DIFFER + _page(11, _lurker()), 11),
+        (_page(10, _lurker()) + _page(11, _GRINDER), 11),
     ],
 )
-def test_a_printing_the_book_no_longer_bears_out_fails(md, why):
+def test_a_printing_that_is_not_what_was_ruled_on_fails(md, page):
     [(name, error)] = _stale(md, _PRINTING)
-    assert name == "Mire Lurker" and why in error
+    assert name == "Mire Lurker" and error.startswith(f"t: page {page} prints [")
 
 
-def test_a_printing_that_passes_over_no_page_fails():
-    [(_, error)] = _stale(_DIFFER, {**_PRINTING, "other_pages": []})
-    assert "no longer differ" in error
+def test_a_ruling_does_not_depend_on_the_count_or_the_base_line():
+    based = _lurker(
+        "MIRE LURKERS (4) CREATURE 3",
+        "[N] [MEDIUM] [ANIMAL]",
+        "[NE] [MEDIUM] [ANIMAL]\n---\n*Pathfinder Bestiary* 12",
+    )
+    assert _stale(_page(10, _lurker()) + _page(11, based), _NAME, _PRINTING) == []
+
+
+def test_a_creature_s_ruling_leaves_a_hazard_alone():
+    md = _page(10, _GRINDER)
+    ruling = {**_PRINTING, "creature": "Clatter Grinder"}
+    walk, failures = ruled_blocks(statblocks(md), "HAZARD", _ledger(ruling), _BOOK)
+    assert len(walk) == 1 and failures == []
 
 
 @pytest.mark.parametrize("md", [_page(10, _lurker()), _page(11, _lurker(), _lurker())])
@@ -184,7 +208,11 @@ def test_the_ledger_s_printings_and_encounters_are_complete():
     assert len(keys) == len(set(keys))
     for e in printings + encounters:
         assert e["evidence"] and e["encoding"], e["id"]
-        assert all(p.isdigit() for p in [e["page"], *e.get("other_pages", [])]), e["id"]
+        assert e["page"].isdigit(), e["id"]
+    for e in printings:
+        # the page to use and at least one other, and no two that agree
+        assert e["page"] in e["printings"] and len(e["printings"]) > 1, e["id"]
+        assert len(set(e["printings"].values())) == len(e["printings"]), e["id"]
 
 
 # --- convert_book ---------------------------------------------------------
@@ -220,10 +248,18 @@ def test_a_ledger_printing_is_used_and_the_other_passed_over(tmp_path, monkeypat
 
 
 @_needs_data
+def test_a_printing_passed_over_may_be_under_the_plural(tmp_path, monkeypatch):
+    plural = _lurker("MIRE LURKERS (2) CREATURE 3", "[N]", "[NE]")
+    md = _page(10, plural) + _page(11, _lurker())
+    failures, written, ids, _ = _convert(tmp_path, monkeypatch, md, _NAME, _printing(md))
+    assert failures == [] and list(written) == ["mire_lurker.json"] and len(ids) == 1
+
+
+@_needs_data
 def test_a_stale_ruling_fails_the_book(tmp_path, monkeypatch):
     md = _page(10, _lurker()) + _page(11, _lurker())
     failures, *_ = _convert(tmp_path, monkeypatch, md, _PRINTING)
-    assert [error for _, error in failures] == ["t: its printings no longer differ"]
+    assert [error[:15] for _, error in failures] == ["t: page 11 prin"]
 
 
 @_needs_data
