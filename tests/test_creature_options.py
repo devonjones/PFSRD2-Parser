@@ -1544,10 +1544,22 @@ def test_the_gmg_block_splits_into_the_captains_and_the_bosuns():
         (2, True),
     ]
     assert [(s["level"], s["level_text"]) for s in bosun["spell_list"]] == [(1, "x"), (1, "(1st)")]
-    changed = _gmg_shipboard()
-    changed["saving_throw"]["text"] = "DC 25"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda b: b["saving_throw"].update(text="DC 25"),
+        lambda b: b.update(spell_attack=15),
+        lambda b: b.update(notes=["spell attack (+10 bosun)"]),
+        lambda b: b["spell_list"].pop(),
+    ],
+)
+def test_a_gmg_block_not_as_printed_fails(change):
+    block = _gmg_shipboard()
+    change(block)
     with pytest.raises(AssertionError):
-        co._shipboard_legacy("captain")(changed)
+        co._shipboard_legacy("captain")(block)
 
 
 def test_2683_sets_the_step_before_weak_so_the_finished_creature_reads_as_printed():
@@ -1623,6 +1635,8 @@ def test_the_family_copy_heads_are_stashed_on_the_plain_section_as_blocks():
         ([{"name": "Wolf Head", "text": ""}], "Greater Chimera Heads"),
         ([{"name": "Wolf Head", "text": ""}, {"name": "Deep Breath", "text": "x"}], "Deep Breath"),
         ([{"name": "Wolf Head", "text": "prose"}, {"name": "Melee", "text": "x"}], "Wolf Head"),
+        ([{"name": "Wolf Head", "sections": [{}]}, {"name": "Melee", "text": "x"}], "Wolf Head"),
+        ([{"name": "Wolf Head"}, {"name": "Melee", "text": "x", "sections": [{}]}], "Melee"),
     ],
 )
 def test_a_family_copy_without_head_blocks_fails(parts, match):
@@ -1994,3 +2008,100 @@ def test_a_universal_name_without_its_link_is_read_as_any_ability():
     text = "Large, 3d10+8 bludgeoning, Rupture 24"
     with pytest.raises(AssertionError, match="dice"):
         _structure({"name": "Swallow Whole", "text": text})
+
+
+def test_a_family_heading_printed_twice_fails_and_a_ranged_block_is_kept():
+    struct = _chimera_page([{"name": "Wolf Head"}, {"name": "Ranged", "text": "spit +12"}])
+    co.stash_family_sources(struct)
+    assert [b["text"] for b in co.family_blocks(struct)] == ["<b>Ranged</b> spit +12"]
+    twice = _chimera_page([])
+    twice["sections"].append({"name": "Greater Chimera Heads", "sections": []})
+    with pytest.raises(AssertionError, match="2 sections match"):
+        co.stash_family_sources(twice)
+
+
+def test_the_builder_reads_dice_exceptions_on_its_own_page():
+    gears = _ability("Misaligned Gears", text="it takes 1d10 damage.")
+
+    def item(aonid):
+        opt = _build(
+            _struct([_sidebar("Box", [gears])], aonid=aonid), co.add(gears["name"], co.AUTO)
+        )
+        return opt["changes"][0]["effects"][0]["item"]
+
+    assert "damage" not in item(815) and item(99999)["damage"][0]["formula"] == "1d10"
+
+
+def test_a_recharge_without_again_is_read():
+    text = "It deals 4d6 fire damage. It can't use Breath for 1d4 rounds."
+    assert _structure({"name": "B", "text": text})["frequency"] == "1d4 rounds"
+    with pytest.raises(AssertionError, match="recharge"):
+        _structure({"name": "B", "text": "It can't use Breath for 1d4 hours."})
+
+
+def test_print_after_a_short_form_may_not_hold_a_number():
+    link = {"game-obj": "MonsterAbilities"}
+    text = "Large, 3d10+8 bludgeoning, Rupture 24. It also takes 2d6 fire damage."
+    with pytest.raises(AssertionError, match="swallow whole"):
+        _structure({"name": "Swallow Whole", "text": text, "link": link})
+
+
+def test_paths_overlap_only_at_a_field_boundary():
+    path = "$.a[?(@.name=='X')]"
+    assert co._nested(path, path + ".text") and co._nested("$.a", "$.a[?(@.name=='X')]")
+    assert not co._nested("$.ab", "$.abc") and not co._nested("$.a", "$.ab.c")
+
+
+def test_two_options_that_grow_it_or_change_one_ability_twice_clash():
+    with pytest.raises(AssertionError, match="both change"):
+        struct = _struct([_sidebar("One"), _sidebar("Two")])
+        struct["stat_block"]["creature_type"] = {"size": "Small"}
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.size_up())]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.size_up())]},
+            ],
+        )
+    struct = _struct([_sidebar("One"), _sidebar("Two")])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Old.")]
+    revised = co.revised("Smoke", co.AUTO, "Old.", "New.")
+    inside = co.replace(f"{co.AUTO}[?(@.name=='Smoke')].text", "x")
+    for first, second in [(revised, inside), (inside, revised)]:
+        with pytest.raises(AssertionError, match="inside"):
+            co.build_options(
+                struct,
+                [
+                    {"id": "one", "name": "One", "changes": [co.change("p", first)]},
+                    {"id": "two", "name": "Two", "changes": [co.change("p", second)]},
+                ],
+            )
+
+
+def test_two_options_that_add_one_spell_list_must_print_it_alike():
+    other = {**_spell_block(), "spell_list": [{"level": 1}]}
+    struct = _struct([_sidebar("One", spells=[_spell_block()]), _sidebar("Two", spells=[other])])
+    name = _spell_block()["name"]
+    with pytest.raises(AssertionError, match="differently"):
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.spells(name))]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.spells(name))]},
+            ],
+        )
+
+
+def test_a_spell_list_added_twice_or_already_there_fails():
+    struct = _struct([_sidebar("Box", spells=[_spell_block()])])
+    name = _spell_block()["name"]
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, co.spells(name), co.spells(name))
+    struct["stat_block"]["offense"]["offensive_actions"].append(_oa(name))
+    with pytest.raises(AssertionError, match="already in"):
+        _build(struct, co.spells(name))
+
+
+@pytest.mark.parametrize("unit", ["rounds", "minutes", "hours", "days", "round"])
+def test_a_duration_in_any_unit_is_not_a_die(unit):
+    assert "damage" not in _structure({"name": "B", "text": f"It is stunned for 1d10 {unit}."})

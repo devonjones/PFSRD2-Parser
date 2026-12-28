@@ -142,18 +142,19 @@ def trait(name, target=TRAITS):
 def _as_offensive_action(name, kind, body):
     """An ability or spell list as offensive_actions hold it: wrapped, by kind."""
     assert kind in ("ability", "spells"), kind
-    return {
-        "type": "stat_block_section",
-        "subtype": "offensive_action",
-        "name": name,
-        "offensive_action_type": kind,
-        kind: body,
-    }
+    return build_object(
+        "stat_block_section", "offensive_action", name, {"offensive_action_type": kind, kind: body}
+    )
 
 
 def _nested(outer, inner):
     """`inner` is a path to a field inside what `outer` names."""
     return inner.startswith(outer) and inner[len(outer) : len(outer) + 1] in (".", "[")
+
+
+def _overlap(a, b):
+    """Two paths of which one names a field inside the other."""
+    return isinstance(a, str) and isinstance(b, str) and (_nested(a, b) or _nested(b, a))
 
 
 def _db_trait(name, edition):
@@ -536,12 +537,10 @@ _ROTTEN_JUICE_SHOWER = {
 
 # 3613's one-handed branch: print names Defensive Advance and says what it does,
 # but prints no block for it. The sentence is ours, from print's.
-_DEFENSIVE_ADVANCE = {
-    "type": "stat_block_section",
-    "subtype": "offensive_action",
-    "name": "Defensive Advance",
-    "offensive_action_type": "ability",
-    "ability": {
+_DEFENSIVE_ADVANCE = _as_offensive_action(
+    "Defensive Advance",
+    "ability",
+    {
         "type": "stat_block_section",
         "subtype": "ability",
         "name": "Defensive Advance",
@@ -554,7 +553,7 @@ _DEFENSIVE_ADVANCE = {
         },
         "text": "The champion Raises their Shield, Strides, and makes a melee Strike.",
     },
-}
+)
 
 _STEEL_SHIELD = {
     "type": "stat_block_section",
@@ -605,7 +604,7 @@ def _named(subtype, name, value=None):
     )
 
 
-# 2705's gray worm. The universal ability as legacy records carry it (Bestiary 2 p. 305).
+# The universal ability as legacy records carry it (Bestiary 2 p. 305).
 _NEGATIVE_HEALING = {
     "type": "stat_block_section",
     "subtype": "ability",
@@ -846,12 +845,10 @@ def _melfesh(name, target, replaced, extra):
 
 # 414's Will-o'-the-Deep: the universal ability, linked, with no distance: print lists
 # none, and its trigger distance is "the listed number of feet" (PM 2026-12-28).
-_AQUATIC_AMBUSH = {
-    "type": "stat_block_section",
-    "subtype": "offensive_action",
-    "name": "Aquatic Ambush",
-    "offensive_action_type": "ability",
-    "ability": {
+_AQUATIC_AMBUSH = _as_offensive_action(
+    "Aquatic Ambush",
+    "ability",
+    {
         "type": "stat_block_section",
         "subtype": "ability",
         "name": "Aquatic Ambush",
@@ -872,7 +869,7 @@ _AQUATIC_AMBUSH = {
             }
         ],
     },
-}
+)
 
 _IMPALE = " Great-horned minotaurs can impale foes if they critically succeed on a charge."
 _SHAGGY = {
@@ -947,15 +944,7 @@ TABLE.update(
                 "Ravages Of Revenge",
                 change(
                     "give it weakness 10 to bludgeoning damage",
-                    add_item(
-                        WEAK,
-                        {
-                            "type": "stat_block_section",
-                            "subtype": "weakness",
-                            "name": "bludgeoning",
-                            "value": 10,
-                        },
-                    ),
+                    add_item(WEAK, _named("weakness", "bludgeoning", 10)),
                     category="weaknesses",
                 ),
                 templates=[WEAK_REMASTERED],
@@ -1155,15 +1144,7 @@ TABLE.update(
                 "Red Dragon Blood",
                 change(
                     "fire resistance 5 for an ooze crafted from a red dragon",
-                    add_item(
-                        RES,
-                        {
-                            "type": "stat_block_section",
-                            "subtype": "resistance",
-                            "name": "fire",
-                            "value": 5,
-                        },
-                    ),
+                    add_item(RES, _named("resistance", "fire", 5)),
                     category="resistances",
                 ),
                 sidebars=["Variants"],
@@ -1809,11 +1790,7 @@ class _Builder:
         assert key not in self.claimed, f"option changes {key[1:]} twice"
         if key[0] == "replace":
             # A whole element and a field inside it are one change (a revised and a replace).
-            inside = [
-                k[1]
-                for k in self.claimed
-                if k[0] == "replace" and (_nested(k[1], key[1]) or _nested(key[1], k[1]))
-            ]
+            inside = [k[1] for k in self.claimed if k[0] == "replace" and _overlap(k[1], key[1])]
             assert not inside, f"option changes {key[1]} and {inside}"
         self.claimed.add(key)
 
@@ -1908,14 +1885,13 @@ _DICE_NOT_DAMAGE = {
 _DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|days?)\b)")
 # The engines' Elite and Weak give a limited-use ability 4 damage, not 2: a recharge
 # _recharge doesn't read must fail the parse.
-_RECHARGE = re.compile(r"(?:can[’']t|cannot) .{0,60}\bagain\b|again (?:for|after) \d+d\d+")
+_RECHARGE = re.compile(
+    r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor \d+d\d+)|again (?:for|after|in) \d+d\d+"
+)
 
 
 def _structure(item, aonid):
-    """Saves, damage, area and recharge from the text by regex, no model call.
-
-    A die that doesn't land in damage fails the parse, but for _DICE_NOT_DAMAGE.
-    """
+    """Saves, damage, area and recharge from the text by regex, no model call."""
     uma = item["name"].lower()
     if uma in UMA_GRAMMARS and item.get("link", {}).get("game-obj") == "MonsterAbilities":
         # A universal ability's short form ("Large, 3d10+8 bludgeoning, Rupture 24"): its
@@ -1926,6 +1902,10 @@ def _structure(item, aonid):
             item, uma, field="effect" if "text" not in item and "effect" in item else "text"
         )
         if item != before:
+            # Print after the short form is kept unparsed, as for the base records; a
+            # number there would go unread.
+            suffix = item.get("unparsed_suffix", "")
+            assert not re.search(r"\d+d\d+|\bDC\b|\bagain\b", suffix), f"{uma}: {suffix!r}"
             return item
     # A Trigger/Effect or Requirements/Effect block prints its numbers in effect, and the
     # base records read them there too.
@@ -1943,7 +1923,9 @@ def _structure(item, aonid):
 def _recharge(text):
     # Not extract_frequency: it reads Misaligned Gears' "Strides more than once per round"
     # as a use limit.
-    m = re.search(r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text)
+    m = re.search(
+        r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?(?:again )?for (\d+d\d+ rounds?)", text
+    )
     return m and m.group(1)
 
 
@@ -2047,7 +2029,8 @@ def _assert_options_combine(options):
         for e in effects:
             if e["operation"] == "add_items":
                 name = e["item"]["name"]
-                _claim(("text", name), oid, e["item"].get("text"), f"print {name!r} differently")
+                body = e["item"].get("text") or e["item"].get("spells")
+                _claim(("text", name), oid, body, f"print {name!r} differently")
         changed = {
             e["target"]
             for e in effects
@@ -2060,6 +2043,12 @@ def _assert_options_combine(options):
         }
         for target in changed:
             _claim(("change", target), oid, oid, f"both change {target}")
+            around = [
+                k[1]
+                for k, (other, _) in seen.items()
+                if k[0] == "change" and other != oid and _overlap(k[1], target)
+            ]
+            assert not around, f"option {oid!r} changes {target} inside {around}"
         picks = [c for e in effects for c in e.get("selection", {}).get("options", [])]
         templates = {
             (t["game-obj"], t["aonid"]): t["name"]
