@@ -101,6 +101,59 @@ def test_a_constant_rank_printed_without_bold():
     ]
 
 
+def test_plain_ranks_with_slots_or_plain_spells():
+    # Skeletal Mage and Dorobu, PZOPFS0106: half a name in italics, or none of it
+    line = (
+        f"{_HEAD}3rd (3 slots) *bind undead*, *chilling* darkness; "
+        "2nd enlarge, heal (at will); 1st *fleet step*"
+    )
+    assert _lists(line) == [
+        (3, False, False, [("bind undead", "3 slots"), ("chilling darkness", None)]),
+        (2, False, False, [("enlarge", None), ("heal", "at will")]),
+        (1, False, False, [("fleet step", None)]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "printed, spells",
+    [
+        ("enlarge", [("enlarge", None)]),
+        ("heal (at will)", [("heal", "at will")]),
+        ("dancer’s step, blur", [("dancer’s step", None), ("blur", None)]),
+        ("anti-magic", [("anti-magic", None)]),
+    ],
+)
+@pytest.mark.parametrize("last", [True, False])
+def test_a_plain_rank_before_plain_spells(printed, spells, last):
+    line = f"{_HEAD}**3rd** *fear*; 2nd {printed}" + ("" if last else "; 1st *bane*")
+    assert _lists(line)[1:] == [(2, False, False, spells)] + (
+        [] if last else [(1, False, False, [("bane", None)])]
+    )
+
+
+@pytest.mark.parametrize(
+    "header, points, dc",
+    [
+        ("(1 Focus Point)", 1, None),  # Dorobu, PZOPFS0106
+        ("(1 Focus Point) DC 23", 1, 23),  # Skeletal Mage, PZOPFS0106
+        ("(2 Focus Points), DC 29", 2, 29),  # Raja-Krodha, PZO12003
+        ("(1 Focus Point) DC 23, attack +15", 1, 23),
+    ],
+)
+def test_focus_points_in_parentheses_after_the_label(header, points, dc):
+    counts = collections.Counter()
+    body = _inline(_printed_to_aon(f"**Order Spells** {header}; 3rd *wild morph*", counts))
+    label, body = re.fullmatch(r"<b>(.*?)</b>(.*)", body).groups()
+    section = parse_spell_block(label, body.strip())
+    assert section["spell_type"] == "Druid Order Spells"
+    assert section["focus_points"] == points
+    assert section.get("saving_throw", {}).get("dc") == dc
+    assert section.get("spell_attack") == (15 if "attack" in header else None)
+    assert "notes" not in section
+    assert [s["name"] for s in section["spell_list"][0]["spells"]] == ["wild morph"]
+    assert counts["spell-focus-points-first"] == 1
+
+
 @pytest.mark.parametrize("note", ["(self only; 2nd for its rider)", "(**Constant** (6th) only)"])
 def test_a_rank_with_no_spell_after_it_stays_text(note):
     line = f"{_HEAD}**3rd** *fear* {note}, *slow*"
