@@ -614,6 +614,50 @@ def _brood_variance():
     ]
 
 
+# 3257's heads, as printed (Howl of the Wild p. 132): (head, Strike, [(ability, list)]).
+_CHIMERA_HEADS = [
+    ("Adult Dragon Head", "dragon jaws", [("Draconic Bite", OA), ("Dragon Breath", OA)]),
+    ("Cave Worm Head", "worm jaws", [("Swallow Whole", OA)]),
+    ("Emperor Cobra Head", "emperor cobra fangs", [("Chimeric Venom", OA)]),
+    ("Phantasmal Beast Head", "phantom slam", [("Incorporeal Features", AUTO)]),
+    ("Screeching Roc Head", "beak", [("Ear-splitting Screech", OA), ("Powerful Wings", AUTO)]),
+    ("Witchwarg Head", "witchwarg jaws", [("Freezing Breath", OA)]),
+]
+
+
+_DRAGON_TYPES = ["acid", "cold", "electricity", "fire", "force", "mental", "sonic", "spirit"]
+_EITHER = (
+    "This breath deals either acid, cold, electricity, fire, force, mental, sonic, or spirit,"
+    " depending on the kind of dragon head the greater chimera possesses."
+)
+
+
+def _dragon_type(energy):
+    jaws = f"{OA}[?(@.attack.weapon=='dragon jaws')].attack"
+    return choice(
+        energy.capitalize(),
+        replace(f"{jaws}.damage[?(@.damage_type=='energy')].damage_type", energy),
+        reword("Dragon Breath", OA, _EITHER, f"This breath deals {energy} damage."),
+    )
+
+
+def _chimera_head(head, weapon, abilities):
+    effects = [strike(weapon)] + [add(name, target) for name, target in abilities]
+    if head == "Phantasmal Beast Head":
+        resistance = _named("resistance", "all damage", 5)
+        resistance["modifiers"] = [
+            _named(
+                "modifier",
+                "except force, spirit, and damage from Strikes with the ghost touch property rune",
+            )
+        ]
+        effects.append(add_item(RES, resistance))
+    if head == "Screeching Roc Head":
+        fly = f"{SPEEDS}[?(@.movement_type=='fly')]"
+        effects += [replace(f"{fly}.value", 50), replace(f"{fly}.name", "fly 50 feet")]
+    return choice(head, *effects)
+
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -885,9 +929,42 @@ TABLE.update(
                         _brood_variance(),
                         description="Choose the kind of cave worm.",
                     ),
-                    category="immunities",
                 ),
                 sidebars=["Brood Variance"],
+            )
+        ],
+        # Shape D (PM 2026-12-27/28). The heads print in the page's family copy, kept by
+        # stash_family_sources; the base block prints only the claw.
+        3257: [
+            _option(
+                "greater-chimera-heads",
+                "Greater Chimera Heads",
+                change(
+                    "A greater chimera can have any combination of three heads chosen from the"
+                    " options below, each granting additional abilities inherent in the original"
+                    " creature.",
+                    select(
+                        "heads",
+                        3,
+                        3,
+                        [_chimera_head(*h) for h in _CHIMERA_HEADS],
+                        description="Choose three different heads.",
+                    ),
+                ),
+                # Later than the heads, so its targets exist (shape D).
+                change(
+                    _EITHER,
+                    select(
+                        "dragon-type",
+                        0,
+                        1,
+                        [_dragon_type(e) for e in _DRAGON_TYPES],
+                        description="The damage type of the dragon head's Draconic Bite and Dragon"
+                        " Breath. Ignored without a dragon head.",
+                    ),
+                    category="damage",
+                ),
+                sidebars=["Greater Chimera"],
             )
         ],
         # "always have elite adjustments": the template is the whole option (Q3).
@@ -935,7 +1012,6 @@ DEFERRED = {
         [
             414,
             1733,
-            3257,
         ],
         "PFSRD2-Parser-pnrr",
     ),
@@ -989,11 +1065,53 @@ def _sources(option):
     return option.get("sidebars", [option["name"]])
 
 
+# A table source whose blocks print only in the page's copy of the family, which
+# monster_family_db_pass drops: {aonid: (source, family heading)}. 3257's heads
+# (PM 2026-12-28): the record's plain "Greater Chimera" section is the source.
+FAMILY_SOURCES = {3257: ("Greater Chimera", "Greater Chimera Heads")}
+FAMILY_BLOCKS = "_family_blocks"
+
+
+def stash_family_sources(struct):
+    """Before the family copy is dropped, keep its blocks on the option's source."""
+    spec = FAMILY_SOURCES.get(struct.get("aonid"))
+    if not spec:
+        return
+    source, heading = spec
+    found = [s for s in walk_sections(struct["sections"]) if _plain(s.get("name", "")) == heading]
+    assert len(found) == 1, f"family heading {heading!r}: {len(found)} sections match"
+    # The page's copy splits each block at its Strike's bold: the head's own section is
+    # empty, and a "Melee" or "Ranged" section after it holds the block.
+    parts = found[0].get("sections", [])
+    assert parts and len(parts) % 2 == 0, f"{heading!r}: {[p['name'] for p in parts]}"
+    blocks = []
+    for head, body in zip(parts[::2], parts[1::2]):
+        assert not head.get("text", "").strip() and not head.get("sections"), head["name"]
+        assert body["name"] in ("Melee", "Ranged") and not body.get("sections"), body["name"]
+        text = f"<b>{body['name']}</b> {body['text']}"
+        blocks.append({"name": _plain(head["name"]), "text": text, "sections": []})
+    find_source(struct["sections"], source)[FAMILY_BLOCKS] = blocks
+
+
+def _plain(name):
+    return re.sub(r"<[^>]+>", "", name).strip()
+
+
+def family_blocks(struct):
+    """The blocks stash_family_sources kept, which options_pass drops."""
+    return [b for s in walk_sections(struct["sections"]) for b in s.get(FAMILY_BLOCKS, [])]
+
+
+def _source_tree(struct, name):
+    src = find_source(struct["sections"], name)
+    return [*walk_sections([src]), *walk_sections(src.get(FAMILY_BLOCKS, []))]
+
+
 def option_sections(struct):
     """The sections, and their descendants, that the page's printed options come from."""
     found = {}
     for name in source_names(struct.get("aonid")):
-        for s in walk_sections([find_source(struct["sections"], name)]):
+        for s in _source_tree(struct, name):
             found[id(s)] = s
     return found
 
@@ -1001,7 +1119,7 @@ def option_sections(struct):
 def _pool(struct, option):
     abilities, strikes, spell_lists = {}, {}, {}
     for name in _sources(option):
-        for s in walk_sections([find_source(struct["sections"], name)]):
+        for s in _source_tree(struct, name):
             for sp in s.get("spells", []):
                 assert sp["name"] not in spell_lists, f"{sp['name']!r} printed twice in {name!r}"
                 spell_lists[sp["name"]] = sp
@@ -1056,12 +1174,32 @@ class _Builder:
     """Turns one option's specs into effects, checking each against the creature."""
 
     def __init__(self, struct, option):
-        self.sb = struct["stat_block"]
+        # A copy: grow() adds what each change adds, so a later change can target it.
+        self.sb = copy.deepcopy(struct["stat_block"])
         self.edition = struct.get("edition")
         self.abilities, self.strikes, self.spell_lists = _pool(struct, option)
         self.removed = set()
         self.claimed = set()
         self.used = set()
+
+    def grow(self, effects):
+        """Add a change's items to the copy; every choice of a select, as any may be picked."""
+        for e in effects:
+            if e["operation"] == "select":
+                self.grow([x for o in e["selection"]["options"] for x in o["effects"]])
+            elif e["operation"] in ("add_item", "add_items"):
+                item = copy.deepcopy(e["item"])
+                if e["operation"] == "add_items" and e["target"] == OA:
+                    # The engines put an ability into offensive_actions wrapped, as records hold it.
+                    item = {
+                        "type": "stat_block_section",
+                        "subtype": "offensive_action",
+                        "name": item["name"],
+                        "offensive_action_type": "ability",
+                        "ability": item,
+                    }
+                for lst in resolve(self.sb, e["target"]):
+                    lst.append(item)
 
     def effect(self, spec):
         kind = spec[0]
@@ -1143,15 +1281,21 @@ class _Builder:
             assert (name, target) not in self.removed, f"reword {name!r}: removed"
             self._claim(("changed", name, target))
             # The same path as an explicit replace, so the two can't both write it.
-            path = f"{target}[?(@.name=={name!r})].text"
-            self._claim(("replace", path))
             found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
             assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
-            assert found[0]["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
+            # An offensive action's ability keeps its text inside (records and engines alike).
+            holder, field = (
+                (found[0]["ability"], ".ability.text")
+                if "ability" in found[0]
+                else (found[0], ".text")
+            )
+            path = f"{target}[?(@.name=={name!r})]{field}"
+            self._claim(("replace", path))
+            assert holder["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
             return {
                 "operation": "replace",
                 "target": path,
-                "value": found[0]["text"].replace(old, new),
+                "value": holder["text"].replace(old, new),
             }
         if kind == "puppets":
             return self._puppets(*spec[1:])
@@ -1270,16 +1414,19 @@ def build_options(struct, table):
             option["sidebars"] = list(spec["sidebars"])
         if "templates" in spec:
             option["templates"] = copy.deepcopy(spec["templates"])
-        option["changes"] = [
-            {
-                "type": "stat_block_section",
-                "subtype": "change",
-                "change_category": c["category"],
-                "text": c["text"],
-                "effects": [builder.effect(e) for e in c["effects"]],
-            }
-            for c in spec["changes"]
-        ]
+        option["changes"] = []
+        for c in spec["changes"]:
+            effects = [builder.effect(e) for e in c["effects"]]
+            builder.grow(effects)
+            option["changes"].append(
+                {
+                    "type": "stat_block_section",
+                    "subtype": "change",
+                    "change_category": c["category"],
+                    "text": c["text"],
+                    "effects": effects,
+                }
+            )
         options.append(option)
         printed |= {("ability", n) for n in builder.abilities}
         printed |= {("strike", w) for w in builder.strikes}
@@ -1364,3 +1511,4 @@ def options_pass(struct):
     )
     for s in walk_sections(struct["sections"]):
         s.pop("option_strikes", None)
+        s.pop(FAMILY_BLOCKS, None)

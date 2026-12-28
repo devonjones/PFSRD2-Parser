@@ -1035,6 +1035,25 @@ PINNED_IDS = {
     4374: {"draugr-captain": "Draugr Captain"},
     3613: {"other-grim-champions": "Other Grim Champions"},
     429: {"red-dragon-blood": "Red Dragon Blood"},
+    3257: {
+        "greater-chimera-heads": "Greater Chimera Heads",
+        "greater-chimera-heads/heads": None,
+        "greater-chimera-heads/heads/adult-dragon-head": "Adult Dragon Head",
+        "greater-chimera-heads/heads/cave-worm-head": "Cave Worm Head",
+        "greater-chimera-heads/heads/emperor-cobra-head": "Emperor Cobra Head",
+        "greater-chimera-heads/heads/phantasmal-beast-head": "Phantasmal Beast Head",
+        "greater-chimera-heads/heads/screeching-roc-head": "Screeching Roc Head",
+        "greater-chimera-heads/heads/witchwarg-head": "Witchwarg Head",
+        "greater-chimera-heads/dragon-type": None,
+        "greater-chimera-heads/dragon-type/acid": "Acid",
+        "greater-chimera-heads/dragon-type/cold": "Cold",
+        "greater-chimera-heads/dragon-type/electricity": "Electricity",
+        "greater-chimera-heads/dragon-type/fire": "Fire",
+        "greater-chimera-heads/dragon-type/force": "Force",
+        "greater-chimera-heads/dragon-type/mental": "Mental",
+        "greater-chimera-heads/dragon-type/sonic": "Sonic",
+        "greater-chimera-heads/dragon-type/spirit": "Spirit",
+    },
     2705: {
         "brood-variance": "Brood Variance",
         "brood-variance/brood": None,
@@ -1379,3 +1398,84 @@ def test_adjust_is_the_templates_adjustment_and_needs_its_number():
     del struct["stat_block"]["defense"]["ac"]
     with pytest.raises(AssertionError, match="adjustment target"):
         _build(struct, co.adjust(co.AC, -2))
+
+
+def _chimera_page(parts):
+    family = {
+        "name": "Chimera",
+        "sections": [{"name": "Greater Chimera Heads", "text": "x", "sections": parts}],
+    }
+    return _struct(
+        [{"name": "Greater Chimera", "type": "section", "text": "three heads"}, family], aonid=3257
+    )
+
+
+def test_the_family_copy_heads_are_stashed_on_the_plain_section_as_blocks():
+    struct = _chimera_page(
+        [
+            {"name": "<i>Wolf Head</i>", "text": " "},
+            {"name": "Melee", "text": "wolf jaws +20, <b>Damage</b> 2d8"},
+        ]
+    )
+    co.stash_family_sources(struct)
+    (block,) = struct["sections"][0][co.FAMILY_BLOCKS]
+    assert block == {
+        "name": "Wolf Head",
+        "text": "<b>Melee</b> wolf jaws +20, <b>Damage</b> 2d8",
+        "sections": [],
+    }
+    assert co.family_blocks(struct) == [block]
+
+
+@pytest.mark.parametrize(
+    "parts, match",
+    [
+        ([], "Greater Chimera Heads"),
+        ([{"name": "Wolf Head", "text": ""}], "Greater Chimera Heads"),
+        ([{"name": "Wolf Head", "text": ""}, {"name": "Deep Breath", "text": "x"}], "Deep Breath"),
+        ([{"name": "Wolf Head", "text": "prose"}, {"name": "Melee", "text": "x"}], "Wolf Head"),
+    ],
+)
+def test_a_family_copy_without_head_blocks_fails(parts, match):
+    with pytest.raises(AssertionError, match=match):
+        co.stash_family_sources(_chimera_page(parts))
+
+
+def test_a_page_without_the_family_heading_fails():
+    struct = _chimera_page([])
+    struct["sections"].pop()
+    with pytest.raises(AssertionError, match="family heading"):
+        co.stash_family_sources(struct)
+
+
+def test_a_stash_left_on_a_section_fails_the_schema():
+    schema = get_schema("creature.schema.json")
+    section = {**schema["definitions"]["section"], "definitions": schema["definitions"]}
+    ok = {"name": "Greater Chimera", "type": "section", "text": "x"}
+    jsonschema.validate(ok, section)
+    with pytest.raises(jsonschema.ValidationError, match=co.FAMILY_BLOCKS):
+        jsonschema.validate({**ok, co.FAMILY_BLOCKS: []}, section)
+
+
+def test_options_pass_drops_the_stash():
+    struct = _struct([{"name": "Box", "type": "section", co.FAMILY_BLOCKS: []}], aonid=1926)
+    co.options_pass(struct)
+    assert co.FAMILY_BLOCKS not in struct["sections"][0]
+
+
+def test_a_later_change_can_target_what_an_earlier_change_added():
+    struct = _struct([_sidebar("Box", [_ability("Breath", text="Deals either fire or cold.")])])
+    spec = _option(sidebars=["Box"])
+    spec["changes"] = [
+        co.change("one", co.add("Breath", co.OA)),
+        co.change("two", co.reword("Breath", co.OA, "either fire or cold", "fire")),
+    ]
+    (option,) = co.build_options(struct, [spec])
+    (reword,) = option["changes"][1]["effects"]
+    # Added to offensive_actions, the engines wrap it: the text is the ability's.
+    assert reword["target"] == "$.offense.offensive_actions[?(@.name=='Breath')].ability.text"
+    assert reword["value"] == "Deals fire."
+    assert "Breath" not in [a["name"] for a in struct["stat_block"]["offense"]["offensive_actions"]]
+    spec["changes"] = spec["changes"][1:]
+    with pytest.raises(AssertionError, match="reword 'Breath'"):
+        co.build_options(struct, [spec])

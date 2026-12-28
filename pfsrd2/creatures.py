@@ -321,6 +321,7 @@ def _finish_creature(struct, options):
     creature_type_db_pass(struct)
     ward_abilities_pass(struct)
     stub_body_pass(struct)
+    creature_options.stash_family_sources(struct)
     # Drops the page's copy of the family, which the family parser has checked.
     monster_family_db_pass(struct)
     empty_sidebar_pass(struct)
@@ -420,6 +421,9 @@ def sidebar_abilities_pass(struct):
     prose = creature_options.PROSE_LABELS.get(struct.get("aonid"), set())
     for section in sources.values():
         _take_option_source(section, printed, prose)
+    # A family block's text is the page's copy, which the family record carries.
+    for block in creature_options.family_blocks(struct):
+        block.pop("text")
 
 
 def _take_option_source(section, printed, prose=frozenset()):
