@@ -173,6 +173,24 @@ class Pending(Exception):
         self.value = value
 
 
+def bad_splits(gear):
+    """Indexes of the entries a number split at its comma left behind: "pouch worth 1"
+    and "000 gp" are "worth 1,000 gp". The splitter can also move the halves apart
+    ("000 gp" first, "belt worth 3" later), so a three-digit fragment marks every
+    "worth N" entry in the same line, and "0nn" or a bare number is always a half.
+    A bead for the splitter."""
+    names = [g["name"].strip() for g in gear]
+    tails = [i for i, n in enumerate(names) if re.match(r"\d{3}\b", n)]
+    out = {i for i, n in enumerate(names) if re.match(r"0\d\d\b", n) or re.fullmatch(r"\d+", n)}
+    for i in tails:
+        heads = [j for j, n in enumerate(names) if re.search(r"\bworth \d{1,3}$", n)]
+        if heads or i in out:
+            out |= {i, *heads}
+        elif i and re.search(r"\d$", names[i - 1]):
+            out |= {i - 1, i}
+    return out
+
+
 def _words(text):
     return " ".join(text.lower().replace("\u2019", "'").split())
 
@@ -226,13 +244,16 @@ class Resolver:
 
     # --- the entry ---
 
-    def resolve(self, entry, edition, corpus=False):
+    def resolve(self, entry, edition, corpus=False, split=False):
         """(fields, status, reason). status: resolved, pending:<value> or unresolved.
 
-        reason is also set on a resolved entry when part of it is only in the report
-        (a coated share of ammunition)."""
+        split: the entry is half of a number the Items line split at its comma
+        (bad_splits). reason is also set on a resolved entry when part of it is only
+        in the report (a coated share of ammunition)."""
         self.note = ""
         try:
+            if split:
+                raise Unresolved("bad comma split")
             if corpus and not entry.get("links"):
                 fields = self._by_name(entry, edition)
             else:
@@ -268,8 +289,6 @@ class Resolver:
         name = _words(entry["name"])
         links = entry.get("links") or []
         mods = [m["name"] for m in entry.get("modifiers") or []]
-        if re.match(r"^\d{3}\b", name):
-            raise Unresolved("bad comma split")
         if re.search(r"\bor\b", name):
             raise Unresolved("alternatives")
         if not links:

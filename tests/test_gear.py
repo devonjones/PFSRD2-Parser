@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from pfsrd2.gear import Items, Resolver, old_page
+from pfsrd2.gear import Items, Resolver, bad_splits, old_page
 
 
 def _item(name, game_obj, aonid, edition, category=None, variants=(), rune=None, ammo=None):
@@ -335,7 +335,6 @@ def test_scroll_with_only_a_spell_link_is_pending_spell(resolver):
         ("+1 clan pistol or +1 longsword", [link("longsword", "Weapons", 5)], "alternatives"),
         ("clan pistol", [link("clan pistol", "Feats", 3281)], "link to non-item: Feats"),
         ("2 major antidotes", [link("antidote", "Equipment", 9)], "quantity in name"),
-        ("000 gp", [link("gp", "Equipment", 9)], "bad comma split"),
         ("hip flask of ale", [], "no link"),
         ("rusty longsword", [link("longsword", "Weapons", 5)], "remainder: rusty"),
     ],
@@ -378,3 +377,19 @@ def test_corpus_entry_resolves_only_on_one_exact_name_and_edition(resolver):
 
 def test_aon_entry_without_link_gets_no_marker(resolver):
     assert resolver.resolve(entry("Dart"), "legacy")[1] == "unresolved"
+
+
+def test_a_number_split_at_its_comma_marks_both_halves():
+    gear = [entry("+1 longsword"), entry("pouch worth 1"), entry("000 gp")]
+    assert bad_splits(gear) == {1, 2}
+    # With a "worth N" in the line any three-digit coin entry is suspect; coins are
+    # never items, so flagging a whole "110 gp" too costs nothing.
+    assert bad_splits(gear + [entry("110 gp")]) == {1, 2, 3}
+    assert bad_splits([entry("+1 longsword"), entry("110 gp")]) == set()
+    moved = [entry("000 gp"), entry("bejeweled belt worth 3"), entry("lantern")]
+    assert bad_splits(moved) == {0, 1}
+    assert bad_splits([entry("fan"), entry("000 gp"), entry("1")]) == {1, 2}
+
+
+def test_a_split_half_is_unresolved(resolver):
+    assert resolver.resolve(entry("000 gp"), "legacy", split=True)[2] == "bad comma split"

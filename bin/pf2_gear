@@ -19,7 +19,7 @@ import os
 import sys
 
 from pfsrd2 import entry_ids as ei
-from pfsrd2.gear import Items, Resolver
+from pfsrd2.gear import Items, Resolver, bad_splits
 
 TYPES = ("monsters", "npcs")
 
@@ -38,8 +38,10 @@ def run_report(args):
     for path, record in records(args.data_dir):
         corpus = "corpus" in record
         side = "corpus" if corpus else "aon"
-        for entry in record["stat_block"].get("gear") or []:
-            fields, status, reason = resolver.resolve(entry, record["edition"], corpus)
+        gear = record["stat_block"].get("gear") or []
+        split = bad_splits(gear)
+        for i, entry in enumerate(gear):
+            fields, status, reason = resolver.resolve(entry, record["edition"], corpus, i in split)
             counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
             for ammo in fields.get("ammunition") or []:
                 state = (
