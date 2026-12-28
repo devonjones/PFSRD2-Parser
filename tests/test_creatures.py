@@ -129,12 +129,15 @@ def test_a_spoiler_warning_after_body_text_fails():
         creatures._drop_spoiler_warnings(soup.find(id="main"))
 
 
-def test_a_bold_that_only_contains_the_warning_is_kept():
-    html = (
-        f"{_SIDEBAR_HEAD}<b>Variants. Warning - this sidebar contains spoilers"
-        " for the Kingmaker adventure path.</b> text"
-    )
-    soup = BeautifulSoup(f'<div id="main">{html}</div>', "html.parser")
+_WARNING = "Warning - this sidebar contains spoilers for the Kingmaker adventure path."
+
+
+@pytest.mark.parametrize(
+    "bold",
+    [f"Variants. {_WARNING}", f"{_WARNING} Variants", f"{_WARNING} Variants."],
+)
+def test_a_bold_that_only_contains_the_warning_is_kept(bold):
+    soup = BeautifulSoup(f'<div id="main">{_SIDEBAR_HEAD}<b>{bold}</b> text</div>', "html.parser")
     creatures._drop_spoiler_warnings(soup.find(id="main"))
     assert soup.find("b") is not None
 

@@ -170,7 +170,9 @@ def _current_markup_filter(soup, main):
             bold.replace_with("regeneration")
 
 
-_SPOILER_WARNING = re.compile(r"Warning - this sidebar contains spoilers for the .+\.")
+_SPOILER_WARNING = re.compile(
+    r"Warning - this sidebar contains spoilers for the [^.]+ adventure path\."
+)
 
 
 def _drop_spoiler_warnings(main):
