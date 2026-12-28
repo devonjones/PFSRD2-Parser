@@ -49,6 +49,7 @@ def _page(aonid, ages=None, heading="Sky Dragon Spellcasters"):
         "aonid": aonid,
         "sections": [
             {"name": heading, "text": "Sky dragon spellcasters tend to cast these."},
+            {"text": "A section with no heading."},
             *([_age(i) for i in range(4)] if ages is None else ages),
             {
                 "name": "Draconic Spellcasters",
@@ -186,12 +187,14 @@ def test_barrage_archdragon_has_the_ancients_cantrips():
     oldest["name"] = "Barrage Archdragon"
     del oldest["spells"][0]["spell_list"][1]
     printed = copy.deepcopy([ancient, oldest])
-    ranks = _full_spell_lists([ancient, oldest])["Barrage Archdragon"]["spell_list"]
+    younger, own = _full_spell_lists([ancient, oldest]).values()
+    ranks = own["spell_list"]
     assert [(r["level"], bool(r.get("cantrips"))) for r in ranks] == [
         (2, False),
         (1, False),
         (1, True),
     ]
+    assert ranks[-1] is not younger["spell_list"][-1], "the two ages must not share a list"
     assert [ancient, oldest] == printed, "the printed sections must not change"
 
 
@@ -207,6 +210,7 @@ def test_an_age_has_the_younger_ages_rituals_too():
     assert (_names(adult), adult["saving_throw"]["dc"]) == (["atone"], 33)
     assert (sorted(_names(ancient)), ancient["saving_throw"]["dc"]) == (["atone", "commune"], 42)
     assert oldest == ancient
+    assert oldest is not ancient, "changing one age's list must not change another's"
     assert sections == printed, "the printed sections must not change"
 
 
@@ -290,3 +294,36 @@ def test_an_age_that_lost_something_every_age_prints_fails(lost, age):
     _LOSSES[lost](ages[age])
     with pytest.raises((AssertionError, ValueError)):
         _dragon_options_pass(_page(650, ages))
+
+
+_DOUBLES = {
+    "spell list": lambda age: age["spells"].append(copy.deepcopy(age["spells"][0])),
+    "list of cantrips": lambda age: age["spells"][0]["spell_list"].append(
+        {"level": 1, "cantrips": True, "spells": [{"name": "light", "links": []}]}
+    ),
+}
+
+
+@pytest.mark.parametrize("age", range(4))
+@pytest.mark.parametrize("doubled", _DOUBLES)
+def test_an_age_that_prints_one_thing_twice_fails(doubled, age):
+    ages = _varied_ages()
+    _DOUBLES[doubled](ages[age])
+    with pytest.raises((AssertionError, ValueError)):
+        _dragon_options_pass(_page(650, ages))
+
+
+def test_two_sidebars_of_one_heading_fail():
+    page = _page(650)
+    page["sections"].append(dict(page["sections"][0]))
+    with pytest.raises(ValueError, match="too many values"):
+        _dragon_options_pass(page)
+
+
+def test_a_ritual_block_keeps_every_rank_list_and_all_it_prints():
+    block = _ritual(28, "consecrate") | {"spell_type": "Rituals"}
+    block["spell_list"] += _ritual(28, "atone")["spell_list"]
+    (young,) = _full_rituals([_age(0, block)]).values()
+    assert _names(young) == ["consecrate", "atone"]
+    assert young["spell_type"] == "Rituals"
+    assert [ranks["subtype"] for ranks in young["spell_list"]] == ["spell_list"]
