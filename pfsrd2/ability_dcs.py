@@ -52,9 +52,9 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
 )
+_DC_ABILITIES = (*BREATHS, "Captivating Display", "Frightful Presence")
 # A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
 # is a check, not a save
-_DC_ABILITIES = (*BREATHS, "Captivating Display", "Frightful Presence")
 _RELATIVE = re.compile(
     r"(?:\bsave against|(?<!equal to the )\bDC of|(?<!Escape )\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
     rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"

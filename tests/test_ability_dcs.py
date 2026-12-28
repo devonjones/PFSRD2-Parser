@@ -1005,6 +1005,16 @@ def test_a_breath_with_no_dc_may_not_leave_it_to_a_third_breath():
             True,
             f"{OFFENSE}[?(@.name=='Avalanche Breath')].ability.saving_throw[*].dc | max",
         ),
+        *(
+            (
+                f"It takes damage equal to the dragon's Avalanche Breath (with a basic {save} "
+                "save of the same DC).",
+                short,
+                True,
+                f"{OFFENSE}[?(@.name=='Avalanche Breath')].ability.saving_throw[*].dc | max",
+            )
+            for save, short in (("Fortitude", "Fort"), ("Will", "Will"))
+        ),
     ],
 )
 def test_a_dc_named_by_the_dragons_own_ability(text, save_type, basic, source):

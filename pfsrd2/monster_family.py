@@ -973,12 +973,12 @@ def _remove_innate_spell(block, spell):
 
 
 def _ritual_action(section, name, saving_throw=None):
-    (aonid,) = {
-        link["aonid"]
+    link, *others = [
+        link
         for link in section["links"]
         if link.get("game-obj") == "Rituals" and link["name"] == name
-    }
-    link = {"type": "link", "name": name, "alt": name, "game-obj": "Rituals", "aonid": aonid}
+    ]
+    assert all(other == link for other in others), f"{name}: {link} and {others}"
     spell = {"type": "stat_block_section", "subtype": "spell", "name": name, "links": [link]}
     spell_list = {"type": "stat_block_section", "subtype": "spell_list", "spells": [spell]}
     rituals = build_object(
@@ -1008,11 +1008,11 @@ def _any_one_change(swap):
 
     The new one comes first: its DC can be that of the ability it replaces.
     """
-    offered = _select(
-        CATEGORY_TARGETS["offensive"], swap["options"], "Choose the ability it gains."
-    )
-    for option in swap["options"]:
-        option["effects"] = [e for e in option["effects"] if e["operation"] != "remove_item"]
+    gains = [
+        {**o, "effects": [e for e in o["effects"] if e["operation"] != "remove_item"]}
+        for o in swap["options"]
+    ]
+    offered = _select(CATEGORY_TARGETS["offensive"], gains, "Choose the ability it gains.")
     replaced = [{"name": n, "effects": [_remove_action(n)]} for n in swap["gives_up"]]
     description = (
         "Choose the ability it replaces. A spellcaster has already given up Draconic Frenzy, "
@@ -1340,7 +1340,7 @@ def _select_change(
 
 
 def _spellcasters(rules, struct):
-    """The options for a spellcaster of each age, and what each gives up."""
+    """An option for each age, the abilities any of them gives up, and the rule's texts."""
     match = _SPELLCASTER.search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
     kind = struct["monster_family"]["name"].removeprefix("Dragon, ")

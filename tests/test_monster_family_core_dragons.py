@@ -77,8 +77,10 @@ def _page(aonid, texts=None, sidebar="They cast these.", tradition="Divine Prepa
     if aonid == 588:
         rule = "Many differ. Remove Entangling Rune and replace it with one of the following."
         sections.insert(0, {"name": "Alternate Abilities", "text": rule})
-    ritual = {"game-obj": "Rituals", "name": "create undead", "aonid": 23}
-    trap = {"game-obj": "Rituals", "name": "rune trap", "aonid": 152}
+    ritual, trap = (
+        {"type": "link", "name": name, "alt": name, "game-obj": "Rituals", "aonid": page_id}
+        for name, page_id in (("create undead", 23), ("rune trap", 152))
+    )
     shape = {"name": "Change Shape", "ability_category": "offensive", "text": "All of them."}
     struct = {
         "aonid": aonid,
@@ -109,7 +111,7 @@ def _page(aonid, texts=None, sidebar="They cast these.", tradition="Divine Prepa
                     ability["saving_throw"] = [{"text": f"DC {number}", "dc": number}]
         if section["name"] == "Necromancy":
             others = {"game-obj": "Spells"}, {"name": "call spirit"}
-            section["links"] = [*({**ritual, **o, "aonid": 1} for o in others), ritual]
+            section["links"] = [*({**ritual, **o, "aonid": 1} for o in others), ritual, {**ritual}]
     return struct
 
 
@@ -299,7 +301,15 @@ def test_a_resurrection_dragon_keeps_its_own_innate_spells():
     assert "saving_throw" not in rituals
     (spell,) = rituals["spell_list"][0]["spells"]
     (link,) = spell["links"]
-    assert (spell["name"], link["alt"], link["aonid"]) == ("create undead", "create undead", 23)
+    assert (spell["name"], link["name"], link["aonid"]) == ("create undead", "create undead", 23)
+
+
+def test_a_ritual_linked_to_two_pages_fails():
+    page = _page(587, tradition="Divine Innate Spells")
+    (necromancy,) = [s for s in page["sections"] if s["name"] == "Necromancy"]
+    necromancy["links"][-1]["aonid"] = 24
+    with pytest.raises(AssertionError, match="create undead"):
+        _dragon_options_pass(page)
 
 
 _KNOWS = "Rune dragon spellcasters know the rune trap ritual and can fulfill the role."
@@ -377,7 +387,7 @@ def test_a_whisper_dragon_has_its_own_change_shape_beside_the_general_one():
     assert text.startswith("Though it's uncommon") and text.endswith(own.rule), text
     assert list(shape[2]) == ["Change Shape", "Change Shape: Whisper Dragon"]
     assert shape[1].startswith("Though it's uncommon")
-    assert shape[1].endswith("Whisper dragons have their own version.")
+    assert shape[1].endswith(". Whisper dragons have their own version.")
 
 
 def test_a_paragraph_below_reshape_terrain_is_part_of_it():
