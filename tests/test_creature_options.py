@@ -2034,16 +2034,22 @@ def test_the_builder_reads_dice_exceptions_on_its_own_page():
 
 def test_a_recharge_without_again_is_read():
     text = "It deals 4d6 fire damage. It can't use Breath for 1d4 rounds."
-    assert _structure({"name": "B", "text": text})["frequency"] == "1d4 rounds"
+    assert _structure({"name": "Breath", "text": text})["frequency"] == "1d4 rounds"
     with pytest.raises(AssertionError, match="recharge"):
-        _structure({"name": "B", "text": "It can't use Breath for 1d4 hours."})
+        _structure({"name": "Breath", "text": "It can't use Breath for 1d4 hours."})
 
 
-def test_print_after_a_short_form_may_not_hold_a_number():
-    link = {"game-obj": "MonsterAbilities"}
-    text = "Large, 3d10+8 bludgeoning, Rupture 24. It also takes 2d6 fire damage."
-    with pytest.raises(AssertionError, match="swallow whole"):
-        _structure({"name": "Swallow Whole", "text": text, "link": link})
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It deals 4d6 fire damage, and the target can't use reactions for 1d4 rounds.",
+        "It deals 4d6 fire damage. The target can't speak for 1d4 rounds.",
+        "It deals 4d6 fire damage. It must wait 1d4 rounds before doing so again.",
+    ],
+)
+def test_a_condition_on_the_target_or_a_wait_is_not_read_as_a_recharge(text):
+    with pytest.raises(AssertionError, match="recharge"):
+        _structure({"name": "Breath", "text": text})
 
 
 def test_paths_overlap_only_at_a_field_boundary():
@@ -2105,3 +2111,115 @@ def test_a_spell_list_added_twice_or_already_there_fails():
 @pytest.mark.parametrize("unit", ["rounds", "minutes", "hours", "days", "round"])
 def test_a_duration_in_any_unit_is_not_a_die(unit):
     assert "damage" not in _structure({"name": "B", "text": f"It is stunned for 1d10 {unit}."})
+
+
+def _choices(choices):
+    return {name: (effects, templates) for _, name, effects, templates in choices}
+
+
+def test_the_rotbomber_energies_swap_the_negative_trait():
+    pustule = f"{co.OA}[?(@.attack.weapon=='necrotic pustule')].attack"
+    for effects, _ in _choices(co._rotbomber_energies()).values():
+        assert ("remove", "Negative", f"{pustule}.traits") in effects
+
+
+def test_the_brood_variance_prints_each_worm():
+    worms = _choices(co._brood_variance())
+    assert worms["Crimson Worm"][1] == [co.ELITE_LEGACY]
+    assert worms["Gray Worm"][0][0] == ("add_item", co.HP_AUTO, co._NEGATIVE_HEALING)
+
+
+def test_the_sponge_variants_and_graffiti_media_carry_print_s_numbers():
+    sponges = _choices(co._sponge_variants())
+    slither = f"{co.OA}[?(@.name=='Swarming Slither')].ability.damage"
+    fiendish = [e for e in sponges["Fiendish Temple"][0] if e[:2] == ("replace", slither)]
+    assert [d["formula"] for d in fiendish[0][2]] == ["2d10", "1d6"]
+    assert ("replace", co.HP, 60) in _choices(co._graffiti_media())["Ink"][0]
+
+
+def test_the_melfesh_and_alternate_abilities_remove_what_they_replace():
+    smolder = co._melfesh(*co._MELFESH[0])["changes"][0]["effects"]
+    assert smolder[0] == ("remove", "Terrorspores", co.AUTO)
+    block = co._alternate(co._KUWORSYS, "Rain Blows", co.OA)["changes"][0]["effects"]
+    choices = block[-1][4]
+    assert [c[2] for c in choices] == [[("remove", n, t)] for n, t in co._KUWORSYS_BASE]
+
+
+def test_the_variant_minotaurs_diets_and_chupacabra_jaws_are_as_printed():
+    (change,) = co._variant_minotaurs()["changes"]
+    variants = _choices(change["effects"][0][4])
+    assert ("remove", "Powerful Charge", co.OA) in variants["Shaggy"][0]
+    assert ("remove", "Hunted Fear", co.OA) in variants["Great-Horned"][0]
+    _, _, (diet,), _ = co._diet("Life Energy", "negative")
+    assert diet[0] == "replace" and diet[2] == "negative"
+    assert co._CHUPACABRA_JAWS[0]["formula"] == "2d6+3"
+
+
+def test_the_templates_point_at_aon_s_elite_and_weak():
+    ids = [t["aonid"] for t in (co.ELITE_LEGACY, co.WEAK_LEGACY, co.ELITE_REMASTERED)]
+    assert ids + [co.WEAK_REMASTERED["aonid"]] == [1, 2, 22, 23]
+    assert co.WEAK_LEGACY["name"] == co.WEAK_REMASTERED["name"] == "Weak"
+
+
+def test_two_picks_that_change_one_ability_and_a_field_inside_it_clash():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Old.")]
+    revised = co.choice("Revised", co.revised("Smoke", co.AUTO, "Old.", "New."))
+    inside = co.choice("Inside", co.replace(f"{co.AUTO}[?(@.name=='Smoke')].text", "x"))
+    for picks in ([revised, inside], [inside, revised]):
+        with pytest.raises(AssertionError, match="two choices claim"):
+            _build(struct, co.select("s", 1, 2, picks))
+        # One pick of the two: they are alternatives, and its own option does not clash.
+        co.build_options(struct, [_option(co.select("s", 1, 1, picks), sidebars=["Box"])])
+
+
+def test_two_options_that_add_one_effect_ability_must_print_it_alike():
+    struct = _struct([_sidebar("One", [_ability("T", effect="Prone.")])])
+    struct["sections"].append(_sidebar("Two", [_ability("T", effect="Blinded.")]))
+    with pytest.raises(AssertionError, match="differently"):
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.add("T", co.AUTO))]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.add("T", co.AUTO))]},
+            ],
+        )
+
+
+def test_the_shipboard_split_names_one_of_its_two_npcs_and_leaves_print_alone():
+    with pytest.raises(AssertionError, match="Captain"):
+        co._shipboard_legacy("Captain")
+    struct = _struct([_sidebar("Box", spells=[_gmg_shipboard()])])
+    _build(struct, co.spells(co._SHIPBOARD, adapt=co._shipboard_legacy("bosun")))
+    assert struct["sections"][0]["spells"][0] == _gmg_shipboard()
+
+
+def test_a_later_change_can_target_any_choice_a_select_added():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    struct["sections"][0]["option_strikes"] = [_oa("Melee", "horn"), _oa("Melee", "tusk")]
+    tusk = f"{co.OA}[?(@.attack.weapon=='tusk')].attack.weapon"
+    picks = [co.choice("Horn", co.strike("horn")), co.choice("Tusk", co.strike("tusk"))]
+    spec = _option(sidebars=["Box"])
+    spec["changes"] = [
+        co.change("one", co.select("h", 1, 1, picks)),
+        co.change("two", co.add("A", co.AUTO), co.replace(tusk, "great tusk")),
+    ]
+    (option,) = co.build_options(struct, [spec])
+    assert option["changes"][1]["effects"][1]["target"] == tusk
+
+
+def test_text_and_effect_are_both_read():
+    item = _structure(
+        {"name": "B", "text": "It deals 2d6 fire damage.", "effect": "DC 20 basic Reflex."}
+    )
+    assert item["damage"][0]["formula"] == "2d6" and item["saving_throw"][0]["dc"] == 20
+
+
+@pytest.mark.parametrize(
+    "after", ["It also takes 2d6 fire damage.", "Escape DC 20.", "It can do so again."]
+)
+def test_print_after_a_short_form_may_not_hold_a_die_a_dc_or_again(after):
+    link = {"game-obj": "MonsterAbilities"}
+    text = f"Large, 3d10+8 bludgeoning, Rupture 24. {after}"
+    with pytest.raises(AssertionError, match="swallow whole"):
+        _structure({"name": "Swallow Whole", "text": text, "link": link})

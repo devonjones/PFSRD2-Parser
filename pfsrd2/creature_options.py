@@ -119,13 +119,12 @@ def adjust(target, delta):
 
 def speed(movement_type, feet):
     """Add a Speed, in the record's own form ("fly 50 feet")."""
-    item = {
-        "type": "stat_block_section",
-        "subtype": "speed",
-        "movement_type": movement_type,
-        "name": f"{movement_type} {feet} feet",
-        "value": feet,
-    }
+    item = build_object(
+        "stat_block_section",
+        "speed",
+        f"{movement_type} {feet} feet",
+        {"movement_type": movement_type, "value": feet},
+    )
     return ("add_item", SPEEDS, item)
 
 
@@ -419,6 +418,8 @@ def _shipboard_legacy(who):
     bosun takes the cantrips (at 1st level) and the 1st-level spells, DC 18, attack
     +10 (PM 2026-12-28). The block must read as printed, or the parse fails."""
 
+    assert who in ("captain", "bosun"), who
+
     def adapt(block):
         save = block["saving_throw"]
         assert save["text"] == "DC 24 (DC 18 bosun)" and block["spell_attack"] == 16, block
@@ -454,33 +455,32 @@ def _innate(tradition, spell, aonid, rank, per_day):
 
     The record's own form: count and "xN". Print gives no DC, and the block has none.
     """
-    entry = {
-        "type": "stat_block_section",
-        "subtype": "spell",
-        "name": spell,
-        "count": per_day,
-        "count_text": f"x{per_day}",
-        "links": [
-            {"type": "link", "name": spell, "alt": spell, "game-obj": "Spells", "aonid": aonid}
-        ],
-    }
+    link = {"type": "link", "name": spell, "alt": spell, "game-obj": "Spells", "aonid": aonid}
+    entry = build_object(
+        "stat_block_section",
+        "spell",
+        spell,
+        {"count": per_day, "count_text": f"x{per_day}", "links": [link]},
+    )
     name = f"{tradition} Innate Spells"
-    block = {
-        "type": "stat_block_section",
-        "subtype": "spells",
-        "name": name,
-        "spell_tradition": tradition,
-        "spell_type": "Innate Spells",
-        "spell_list": [
-            {
-                "type": "stat_block_section",
-                "subtype": "spell_list",
-                "level": rank,
-                "level_text": {1: "1st", 2: "2nd", 3: "3rd"}[rank],
-                "spells": [entry],
-            }
-        ],
-    }
+    block = build_object(
+        "stat_block_section",
+        "spells",
+        name,
+        {
+            "spell_tradition": tradition,
+            "spell_type": "Innate Spells",
+            "spell_list": [
+                {
+                    "type": "stat_block_section",
+                    "subtype": "spell_list",
+                    "level": rank,
+                    "level_text": {1: "1st", 2: "2nd", 3: "3rd"}[rank],
+                    "spells": [entry],
+                }
+            ],
+        },
+    )
     return add_item(OA, _as_offensive_action(name, "spells", block))
 
 
@@ -500,7 +500,7 @@ def _threshold(value, segments):
 # 2683's rotten regiment: Juice Shower keeps its trigger and emanation; print's
 # "normal effect" (the Speed penalty, concealment, Interact to clear) gives way to
 # sickened 1 on a failed DC 25 Fortitude save. The sentence is ours, from print's.
-# DC 25 is print's finished number (the PM's reading, put to Devon): all three engine
+# DC 25 is print's finished number (Devon 2026-12-28): all three engine
 # builds lower the structured DC and the text's "DC 27" together under Weak, so 27 is
 # only the step before Weak, like the 146 HP.
 _ROTTEN_JUICE_SHOWER = {
@@ -1819,7 +1819,14 @@ class _Builder:
             claims.append((self.claimed - claimed) | gone)
         # An unpicked choice's removal must not free a name, so only the claims carry on.
         self.removed = removed
-        both = [k for i, a in enumerate(claims) for k in a if any(k in b for b in claims[i + 1 :])]
+        both = [
+            k
+            for i, a in enumerate(claims)
+            for k in a
+            for b in claims[i + 1 :]
+            for j in b
+            if k == j or (k[0] == j[0] == "replace" and _overlap(k[1], j[1]))
+        ]
         assert max_ < 2 or not both, f"select {id_!r}: two choices claim {both}"
         self.claimed = claimed.union(*claims)
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
@@ -1887,6 +1894,7 @@ _DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|da
 # _recharge doesn't read must fail the parse.
 _RECHARGE = re.compile(
     r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor \d+d\d+)|again (?:for|after|in) \d+d\d+"
+    r"|wait \d+d\d+"
 )
 
 
@@ -1920,12 +1928,13 @@ def _structure(item, aonid):
     return item
 
 
-def _recharge(text):
+def _recharge(name, text):
     # Not extract_frequency: it reads Misaligned Gears' "Strides more than once per round"
-    # as a use limit.
+    # as a use limit. Without "again", only "can't use <this ability>" is its recharge: "the
+    # target can't use reactions for 1d4 rounds" is a condition on the target.
     m = re.search(
-        r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?(?:again )?for (\d+d\d+ rounds?)", text
-    )
+        r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text
+    ) or re.search(rf"(?:can[’']t|cannot) use {re.escape(name)} for (\d+d\d+ rounds?)", text)
     return m and m.group(1)
 
 
@@ -1933,7 +1942,7 @@ def _read_fields(item, text):
     """Area, recharge and saves, where the ability doesn't have them already."""
     found = {
         "area": extract_area_regex(item["name"], text),
-        "frequency": _recharge(text),
+        "frequency": _recharge(item["name"], text),
         "saving_throw": extract_save_dc(text),
     }
     for key, value in found.items():
@@ -2029,7 +2038,7 @@ def _assert_options_combine(options):
         for e in effects:
             if e["operation"] == "add_items":
                 name = e["item"]["name"]
-                body = e["item"].get("text") or e["item"].get("spells")
+                body = [e["item"].get(k) for k in ("text", "trigger", "effect", "spells")]
                 _claim(("text", name), oid, body, f"print {name!r} differently")
         changed = {
             e["target"]
