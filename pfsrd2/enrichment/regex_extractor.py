@@ -305,12 +305,23 @@ _RANGE_PATTERN = re.compile(
 )
 
 
+# Ends just before a distance the text negates, which is no range: "isn't", "can't
+# be", "can't voluntarily come", "unable to approach" (PFSRD2-Parser-364c). A "not"
+# about something else doesn't count: "a creature that can't breathe water within 30
+# feet". Nor does "no animal is within 100 feet", which says how far the ability reaches.
+_NEGATED_DISTANCE = re.compile(
+    r"(?:\b(?:can)?not|n['’]t|\bunable to)(?: be|(?: voluntarily)? (?:come|approach|move|pass|end its turn))?\s+$",
+    re.IGNORECASE,
+)
+
+
 def extract_range(text):
-    """Extract a range from ability text. Returns a range object or None."""
+    """The first distance in ability text that isn't negated, as a range object, or None."""
     if not text:
         return None
-    m = _RANGE_PATTERN.search(text)
-    if m:
+    for m in _RANGE_PATTERN.finditer(text):
+        if _NEGATED_DISTANCE.search(text[: m.start()]):
+            continue
         size = int(m.group(1))
         raw_unit = m.group(2).lower()
         unit = "miles" if raw_unit.startswith("mile") else "feet"

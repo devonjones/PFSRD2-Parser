@@ -289,6 +289,54 @@ class TestExtractRange:
         text = "The creature grabs its target."
         assert extract_range(text) is None
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "in a location that isn't within 5 feet of a foe",
+            "in a location that isn’t within 5 feet of a foe",
+            "allies who aren't within 10 feet",
+            "moves slowly and is not within 10 feet of an enemy",
+            "but can't be within 30 feet of the sniper",
+            "It can't voluntarily come within 10 feet of a mirror",
+            "the targets cannot approach within 100 feet of each other",
+            "as long as you do not move within 10 feet of an enemy",
+            "as long as you do not pass within 10 feet of an enemy",
+            "or be unable to approach within 5 feet of it",
+            "It is unable to end its turn within 30 feet",
+        ],
+    )
+    def test_negated_distance_is_no_range(self, text):
+        assert extract_range(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "It ends in a space that isn't within 5 feet of a foe and Strikes one within 30 feet.",
+            "It Strikes a foe within 30 feet and ends in a space that isn't within 5 feet of one.",
+        ],
+    )
+    def test_negated_and_real_distance(self, text):
+        assert extract_range(text)["text"] == "within 30 feet"
+
+    def test_involuntary_approach_keeps_the_range(self):
+        text = "It can't voluntarily come within 10 feet. If it involuntarily comes within 20 feet"
+        assert extract_range(text)["range"] == 20
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "a creature that can't breathe water within 30 feet",
+            "creatures that don't worship it within 30 feet",
+            "Whether or not the Strike hits, all creatures within 30 feet",
+            "a ritual that needs no casters, to change the weather within 30 feet",
+            "If no animal is within 30 feet, the spirit is destroyed",
+            "If there is no flat surface within 30 feet, it is destroyed",
+            "as long as the foe remains within 30 feet. Blades not within 50 feet vanish",
+        ],
+    )
+    def test_negation_of_something_else_keeps_the_range(self, text):
+        assert extract_range(text)["range"] == 30
+
     def test_stat_block_structure(self):
         result = extract_range("within 60 feet")
         assert result["type"] == "stat_block_section"
