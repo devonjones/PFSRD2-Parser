@@ -1031,6 +1031,8 @@ PINNED_IDS = {
     3600: {"shipboard-spells": "Shipboard Spells"},
     954: {"shipboard-spells": "Shipboard Spells"},
     953: {"shipboard-spells": "Shipboard Spells"},
+    642: {"draugr-captain": "Draugr Captain"},
+    4374: {"draugr-captain": "Draugr Captain"},
     2683: {
         "out-of-season": "Out of Season",
         "out-of-season/regiment": None,
@@ -1334,3 +1336,16 @@ def test_2683_sets_the_step_before_weak_so_the_finished_creature_reads_as_printe
     assert [(t["value"], t["segments"]) for t in thresholds] == [(84, 3), (42, 2)]
     rotten = co._ROTTEN_JUICE_SHOWER
     assert rotten["saving_throw"][0]["dc"] == 27 and "DC 27 Fortitude save" in rotten["text"]
+
+
+def test_an_innate_spell_is_the_records_own_block_without_a_dc():
+    effect = co._innate("Divine", "mist", 1606, 2, 3)
+    assert effect[0] == "add_item" and effect[1] == co.OA
+    item = effect[2]
+    assert item["name"] == "Divine Innate Spells" and item["offensive_action_type"] == "spells"
+    block = item["spells"]
+    assert "saving_throw" not in block and block["spell_type"] == "Innate Spells"
+    (listed,) = block["spell_list"]
+    assert (listed["level"], listed["level_text"]) == (2, "2nd")
+    (spell,) = listed["spells"]
+    assert (spell["count"], spell["count_text"], spell["links"][0]["aonid"]) == (3, "x3", 1606)

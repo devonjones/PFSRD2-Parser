@@ -407,6 +407,49 @@ def _shipboard_legacy(who):
 
 _SHIPBOARD = "Primal Prepared Spells"
 
+
+def _innate(tradition, spell, aonid, rank, per_day):
+    """One innate spell, cast `per_day` times a day, as a spells offensive action.
+
+    The record's own form: count and "xN". Print gives no DC, and the block has none.
+    """
+    entry = {
+        "type": "stat_block_section",
+        "subtype": "spell",
+        "name": spell,
+        "count": per_day,
+        "count_text": f"x{per_day}",
+        "links": [
+            {"type": "link", "name": spell, "alt": spell, "game-obj": "Spells", "aonid": aonid}
+        ],
+    }
+    name = f"{tradition} Innate Spells"
+    block = {
+        "type": "stat_block_section",
+        "subtype": "spells",
+        "name": name,
+        "spell_tradition": tradition,
+        "spell_type": "Innate Spells",
+        "spell_list": [
+            {
+                "type": "stat_block_section",
+                "subtype": "spell_list",
+                "level": rank,
+                "level_text": {1: "1st", 2: "2nd", 3: "3rd"}[rank],
+                "spells": [entry],
+            }
+        ],
+    }
+    item = {
+        "type": "stat_block_section",
+        "subtype": "offensive_action",
+        "name": name,
+        "offensive_action_type": "spells",
+        "spells": block,
+    }
+    return add_item(OA, item)
+
+
 HP = "$.defense.hitpoints[*].hp"
 THRESHOLDS = "$.defense.hitpoints[*].thresholds"
 
@@ -623,6 +666,35 @@ TABLE.update(
                 templates=[WEAK_REMASTERED],
             )
         ],
+        # Draugr captains: "3rd-level creatures with elite adjustments that can cast ...
+        # as an innate divine spell three times per day", in the creature's own section.
+        # An innate spell is heightened to half the creature's level, rounded up: 2nd.
+        642: [
+            _option(
+                "draugr-captain",
+                "Draugr Captain",
+                change(
+                    "can cast obscuring mist as an innate divine spell three times per day",
+                    _innate("Divine", "obscuring mist", 210, 2, 3),
+                    category="spells",
+                ),
+                templates=[ELITE_LEGACY],
+                sidebars=["Draugr"],
+            )
+        ],
+        4374: [
+            _option(
+                "draugr-captain",
+                "Draugr Captain",
+                change(
+                    "can cast mist as an innate divine spell 3 times per day",
+                    _innate("Divine", "mist", 1606, 2, 3),
+                    category="spells",
+                ),
+                templates=[ELITE_REMASTERED],
+                sidebars=["Draugr"],
+            )
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -671,8 +743,6 @@ DEFERRED = {
             3257,
             2705,
             3613,
-            642,
-            4374,
         ],
         "PFSRD2-Parser-pnrr",
     ),
