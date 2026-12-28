@@ -53,9 +53,10 @@ def test_a_line_that_is_no_plain_list_of_skills_fails(line):
         _html(f"{line}\n{_STATS}")
 
 
-def test_a_second_skills_line_fails():
+@pytest.mark.parametrize("first", ["**Skills** Arcana +5", "**Arcana** +5"])
+def test_a_second_skills_line_fails(first):
     with pytest.raises(AssertionError, match="a second skills line"):
-        _html(f"**Skills** Arcana +5\n**Acrobatics** +9\n{_STATS}")
+        _html(f"{first}\n**Acrobatics** +9\n{_STATS}")
 
 
 @pytest.mark.parametrize(

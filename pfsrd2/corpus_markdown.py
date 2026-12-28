@@ -692,6 +692,7 @@ def _label_skills(lines, counts):
                 r"\*\*[^*]+\*\* [+-]\d+(?:, \*\*[^*]+\*\* [+-]\d+)*", line
             ), f"not a plain list of skills: {line!r}"
             lines[k] = "**Skills** " + line.replace("**", "")
+            keys[k] = "Skills"
             counts["skills-label-added"] += 1
     return lines
 
