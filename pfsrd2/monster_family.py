@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from typing import NamedTuple
 
 from bs4 import BeautifulSoup, Tag
 
@@ -841,46 +842,249 @@ _SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
 def _dragon_options_pass(struct):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
-    A page with swaps has one select for each replaced ability: two options that
-    give up the same ability can't both be taken.
+    Two options that give up the same ability can't both be taken, so they share a select.
     """
     aonid = struct["aonid"]
-    if aonid not in _SWAP_SECTIONS and aonid not in _NO_SWAP_DRAGONS:
+    if aonid not in _SWAPS and aonid not in _NO_SWAP_DRAGONS:
         return
     sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
-    swaps, printed = {}, []
-    if aonid in _SWAP_SECTIONS:
-        section = sections[_SWAP_SECTIONS[aonid]]
-        printed = section.pop("_swaps", None)
-        assert printed, f"{mf['name']}: {section['name']} has no swaps"
-    for swap in printed:
-        (ability,) = [a for a in section["abilities"] if a["name"] == swap["ability"]]
-        added = _add_ability(ability, _grant_target(mf["name"], ability))
-        replaced = swap["replaced"]
-        assert replaced not in swaps, f"{mf['name']}: two swaps for {replaced}"
-        swaps[replaced] = (
-            [swap["text"]],
-            [{"name": ability["name"], "effects": [_remove_action(replaced), added]}],
-        )
     rules = plain_text(sections["Draconic Spellcasters"]["text"])
-    spellcasters = aonid not in _NO_SPELL_LISTS
+    casters = None
     lists = [s["name"] for s in walk_sections(struct["sections"]) if "spells" in s]
-    assert spellcasters or not lists, f"{mf['name']} now prints spell lists: {lists}"
-    own = _add_spellcasters(rules, struct, swaps) if spellcasters else []
+    if aonid in _NO_SPELL_LISTS:
+        assert not lists, f"{mf['name']} now prints spell lists: {lists}"
+    else:
+        casters = _spellcasters(rules, struct)
     shape = sections["Shape-Changing Dragons"]
     assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
-    mf.setdefault("changes", []).extend(
-        [
-            *(
-                _select_change("\n\n".join(texts), options, f"In place of {replaced}")
-                for replaced, (texts, options) in swaps.items()
-            ),
-            *own,
-            _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"]),
-            *([_spellcaster_attributes_change(rules)] if spellcasters else []),
-        ]
+    shapes = _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"])
+    given_up = casters["gives_up"] if casters else ()
+    changes, groups = [], {}
+    for swap in _printed_swaps(struct, sections):
+        if swap["any_one"]:
+            changes.append(_any_one_change(swap))
+        elif not swap["gives_up"]:
+            _add_own_shape(shapes, swap, mf["name"])
+        else:
+            key = given_up if set(swap["gives_up"]) & set(given_up) else swap["gives_up"]
+            groups.setdefault(key, []).append(swap)
+    for key, swaps in groups.items():
+        changes.append(_swap_change(swaps, casters if key == given_up else None, aonid))
+    if casters and given_up not in groups:
+        text = f"{casters['rule']}\n\n{casters['intro']}"
+        changes.append(_select_change(text, casters["options"], casters["description"]))
+    changes.append(shapes)
+    if casters:
+        changes.append(_spellcaster_attributes_change(rules))
+    mf.setdefault("changes", []).extend(changes)
+
+
+def _printed_swaps(struct, sections):
+    """What each printed swap gives up and offers, with its paragraph from the page."""
+    found = []
+    for name, swaps in _SWAPS.get(struct["aonid"], {}).items():
+        section = sections[name]
+        if struct["aonid"] == _RUNE:  # one rule, and below it the abilities of each age
+            leads = [plain_text(sections["Alternate Abilities"]["text"])] * len(swaps)
+        else:
+            leads = section.pop("_leads")
+        gives = [ability for swap in swaps for ability in swap.gives]
+        printed = [a["name"] for a in section["abilities"]]
+        assert (
+            printed == gives
+        ), f"{struct['monster_family']['name']}, {name}: {printed}, not {gives}"
+        for lead, swap in zip(leads, swaps, strict=True):
+            found.append(_printed_swap(struct, sections, section, lead, swap))
+    return found
+
+
+def _printed_swap(struct, sections, section, lead, swap):
+    family = struct["monster_family"]["name"]
+    assert swap.rule in _straight(lead), f"{family}: {lead!r} no longer says {swap.rule!r}"
+    pool = {a["name"]: a for a in section["abilities"]}
+    abilities = [_written_out(pool[name], sections) for name in swap.gives]
+    given_up = _given_up(swap.rule)
+    base = [_remove_action(name) for name in given_up]
+    if swap.loses_spell:
+        base.append(_remove_innate_spell(*swap.loses_spell))
+    extra = [_ritual_action(section, swap.gives_ritual)] if swap.gives_ritual else []
+    bundles = [abilities] if swap.together else [[a] for a in abilities]
+    options = [
+        {
+            "name": " and ".join(a["name"] for a in bundle),
+            "effects": [
+                *base,
+                *(_add_ability(a, _grant_target(family, a)) for a in bundle),
+                *extra,
+            ],
+        }
+        for bundle in bundles
+    ]
+    notes = []
+    if swap.loses_spell:
+        notes.append(f"This also removes {swap.loses_spell[1]} from its {swap.loses_spell[0]}.")
+    if swap.gives_ritual:
+        notes.append(f"This also gives the {swap.gives_ritual} ritual, for which print has no DC.")
+    return {
+        "text": lead,
+        "gives_up": given_up,
+        "options": options,
+        "ages": swap.ages,
+        "any_one": swap.any_one,
+        "notes": notes,
+    }
+
+
+def _given_up(rule):
+    at = {name: rule.lower().find(name.lower()) for name in _REPLACED}
+    return tuple(sorted((name for name in at if at[name] >= 0), key=at.get))
+
+
+def _straight(text):
+    return text.replace("\u2019", "'")
+
+
+def _written_out(ability, sections):
+    """An older rune dragon's ability is printed as "As adult rune dragon, but": give it in full."""
+    if not ability.get("text", "").startswith(_AS_ADULT_RUNE):
+        return ability
+    adult = next(
+        a for a in sections["Adult Rune Dragon:"]["abilities"] if a["name"] == ability["name"]
     )
+    changed = [(adult["area"], ability["area"])]
+    if "saving_throw" in ability:
+        changed.append((adult["saving_throw"], ability["saving_throw"]))
+    text, but = adult["text"], ability["text"]
+    for (old,), (new,) in changed:
+        assert text.count(old["text"]) == 1, f"{ability['name']}: {old['text']!r} in {text!r}"
+        text = text.replace(old["text"], new["text"])
+        but = but.replace(new["text"].removeprefix("DC "), "", 1)
+    assert re.fullmatch(_AS_ADULT_RUNE + r"but the area is an? (?: and the DC is )?\.", but), but
+    return {**ability, "text": text, "links": adult["links"]}
+
+
+def _remove_innate_spell(block, spell):
+    return {
+        "target": f"{CATEGORY_TARGETS['offensive']}{name_filter(block)}.spells.spell_list[*].spells",
+        "operation": "remove_item",
+        "name": spell,
+    }
+
+
+def _ritual_action(section, name, saving_throw=None):
+    link, *others = [
+        link
+        for link in section["links"]
+        if link.get("game-obj") == "Rituals" and link["name"] == name
+    ]
+    assert all(other == link for other in others), f"{name}: {link} and {others}"
+    spell = {"type": "stat_block_section", "subtype": "spell", "name": name, "links": [link]}
+    spell_list = {"type": "stat_block_section", "subtype": "spell_list", "spells": [spell]}
+    rituals = build_object(
+        "stat_block_section",
+        "spells",
+        "Spellcaster Rituals" if saving_throw else "Rituals",
+        {"spell_type": "Rituals", "spell_list": [spell_list]},
+    )
+    if saving_throw:
+        rituals["saving_throw"] = saving_throw
+    return _add_spells(rituals)
+
+
+def _add_spells(spells):
+    # As a creature holds it: the engine makes a bare spell block an ability
+    action = build_object(
+        "stat_block_section",
+        "offensive_action",
+        spells["name"],
+        {"offensive_action_type": "spells", "spells": spells},
+    )
+    return _add_ability(action, CATEGORY_TARGETS["offensive"])
+
+
+def _any_one_change(swap):
+    """Any of the new abilities for any one of the old: a select for each side.
+
+    The new one comes first: its DC can be that of the ability it replaces.
+    """
+    gains = [
+        {**o, "effects": [e for e in o["effects"] if e["operation"] != "remove_item"]}
+        for o in swap["options"]
+    ]
+    offered = _select(CATEGORY_TARGETS["offensive"], gains, "Choose the ability it gains.")
+    replaced = [{"name": n, "effects": [_remove_action(n)]} for n in swap["gives_up"]]
+    description = (
+        "Choose the ability it replaces. A spellcaster has already given up Draconic Frenzy, "
+        "so for one, choose another."
+    )
+    change = _select_change(swap["text"], replaced, description)
+    change["effects"].insert(0, offered)
+    return change
+
+
+def _add_own_shape(shapes, swap, family):
+    """A dragon has one Change Shape: its page's own is an alternative to the general one."""
+    (option,) = swap["options"]
+    assert option["name"] == "Change Shape", f"{family}: {option['name']} replaces nothing"
+    selection = shapes["effects"][0]["selection"]
+    kind = family.removeprefix("Dragon, ")
+    option["name"] = f"{option['name']}: {kind} Dragon"
+    selection["options"].append(option)
+    selection["description"] += f" {kind} dragons have their own version."
+    shapes["text"] += f"\n\n{swap['text']}"
+
+
+def _swap_change(swaps, casters, aonid):
+    """One select for swaps that exclude each other, or one for each range of ages that differs.
+
+    A spellcaster that gives up any of the same abilities joins it, with its rule and options.
+    """
+    texts = list(dict.fromkeys(s["text"] for s in swaps))
+    names = list(dict.fromkeys(name for s in swaps for name in s["gives_up"]))
+    joined = " and ".join(names)
+    if casters:
+        texts.append(casters["rule"])
+        if len(names) > 1:
+            joined += ", or of one of them"
+    notes = [n for s in swaps for n in s["notes"]] + (casters["notes"] if casters else [])
+    # "Shoo!" ends the sentence itself
+    description = " ".join(
+        [f"In place of {joined}" + ("." if notes and joined[-1] != "!" else ""), *notes]
+    )
+    cuts = sorted({0, len(_AGES)}.union(*(s["ages"] for s in swaps)))
+    effects = []
+    for first, last in itertools.pairwise(cuts):
+        here = [s for s in swaps if s["ages"][0] <= first and last <= s["ages"][1]]
+        options = [o for s in here for o in s["options"]]
+        for one, two in itertools.combinations(here, 2):
+            if not set(one["gives_up"]) & set(two["gives_up"]):
+                options += [_both(a, b) for a in one["options"] for b in two["options"]]
+        if casters:
+            options += casters["options"][first:last]
+        if options:
+            select = _select(CATEGORY_TARGETS["offensive"], copy.deepcopy(options), description)
+            condition = _age_conditional(aonid, first, last)
+            effects.append(select | ({"conditional": condition} if condition else {}))
+    change = _select_change("\n\n".join(texts), [], "")
+    change["effects"] = effects
+    return change
+
+
+def _both(one, two):
+    return {
+        "name": f"{one['name']} and {two['name']}",
+        "effects": [*one["effects"], *two["effects"]],
+    }
+
+
+def _age_conditional(aonid, first, last):
+    """The levels of ages first to last. Each end is midway to the next age, for Elite and Weak."""
+    if (first, last) == (0, len(_AGES)):
+        return ""
+    levels = _AGE_LEVELS[aonid]
+    starts = [MIN_LEVEL, *((a + b + 1) // 2 for a, b in itertools.pairwise(levels)), MAX_LEVEL + 1]
+    return level_conditional(starts[first], starts[last] - 1)
 
 
 _TRAIT_LISTS = ("$.creature_type.creature_types", "$.creature_type.traits")
@@ -1113,7 +1317,8 @@ def _remove_languages():
 
 
 def _remove_action(name):
-    return {"target": CATEGORY_TARGETS["offensive"], "operation": "remove_item", "name": name}
+    target = CATEGORY_TARGETS[_REPLACED[name]]
+    return {"target": target, "operation": "remove_item", "name": name}
 
 
 def _select_change(
@@ -1134,31 +1339,14 @@ def _select_change(
     }
 
 
-def _add_spellcasters(rules, struct, swaps):
-    """A spellcaster of each age gives up two abilities.
-
-    On a page with swaps it joins the swap for one of the two. On any other page
-    it is a change of its own. Returns the changes to add.
-    """
+def _spellcasters(rules, struct):
+    """An option for each age, the abilities any of them gives up, and the rule's texts."""
     match = _SPELLCASTER.search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
     kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
     printed = match.groups()
     coils = struct["aonid"] in _COILING_DRAGONS
-    given_up = [_COILING.get(name, name) for name in printed] if coils else printed
-    options = _spellcaster_options(struct, kind, given_up)
-    if swaps:
-        shared = [name for name in given_up if name in swaps]
-        assert len(shared) == 1, f"{shared} have swaps, of a spellcaster's {given_up}"
-        texts, swap_options = swaps[shared[0]]
-        texts.append(match[0])
-        swap_options.extend(options)
-        return []
-    (intro,) = [
-        plain_text(s["text"])
-        for s in walk_sections(struct["sections"])
-        if s.get("name") == f"{kind} Dragon Spellcasters"
-    ]
+    given_up = tuple(_COILING.get(name, name) for name in printed) if coils else printed
     if coils:
         description = (
             f"Make it a spellcaster. This removes {given_up[0]} (the book says {printed[0]}, "
@@ -1172,10 +1360,23 @@ def _add_spellcasters(rules, struct, swaps):
             f". The {oldest}'s spells include the ancient dragon's (the book says "
             f'"As {_SAYS_ADULT[oldest].lower()}", which we read as a misprint for "ancient").'
         )
-    return [_select_change(f"{match[0]}\n\n{intro}", options, description)]
+    notes = [_SPELLCASTER_NOTES[kind]] if kind in _SPELLCASTER_NOTES else []
+    (sidebar,) = [
+        s
+        for s in walk_sections(struct["sections"])
+        if s.get("name") == f"{kind} Dragon Spellcasters"
+    ]
+    return {
+        "rule": match[0],
+        "intro": plain_text(sidebar["text"]),
+        "gives_up": given_up,
+        "options": _spellcaster_options(struct, kind, given_up, sidebar),
+        "description": ". ".join([description, *notes]),
+        "notes": notes,
+    }
 
 
-def _spellcaster_options(struct, kind, given_up):
+def _spellcaster_options(struct, kind, given_up, sidebar):
     full = _full_spell_lists(struct["sections"])
     rituals = _full_rituals(struct["sections"])
     ages = [age.format(kind) for age in _AGES]
@@ -1185,15 +1386,14 @@ def _spellcaster_options(struct, kind, given_up):
     for age, block in full.items():
         effects = [_remove_action(name) for name in given_up]
         _link_spells(block, links)
-        for spells in filter(None, (block, rituals[age])):
-            # As a creature holds it: the engine makes a bare spell block an ability
-            action = build_object(
-                "stat_block_section",
-                "offensive_action",
-                spells["name"],
-                {"offensive_action_type": "spells", "spells": spells},
-            )
-            effects.append(_add_ability(action, CATEGORY_TARGETS["offensive"]))
+        if block["name"].endswith(" Innate Spells"):
+            block["name"] = f"Spellcaster {block['name']}"
+        effects += [_add_spells(spells) for spells in (block, rituals[age]) if spells]
+        if kind in _SIDEBAR_RITUALS:
+            ritual = _SIDEBAR_RITUALS[kind]
+            printed = f"spellcasters know the {ritual} ritual"
+            assert printed in plain_text(sidebar["text"]), f"{kind}: no longer says {printed!r}"
+            effects.append(_ritual_action(sidebar, ritual, block["saving_throw"]))
         options.append({"name": f"Spellcaster: {age}", "effects": effects})
     return options
 
@@ -1219,6 +1419,12 @@ def _full_spell_lists(sections):
             block["spell_list"] = _merge_spells(has, block["spell_list"] + copy.deepcopy(kept))
         assert "saving_throw" in block, f"{section['name']}: spells and no DC"
         cantrips = [r for r in block["spell_list"] if r.get("cantrips")]
+        if section["name"] == _TWO_CANTRIPS:
+            misplaced, printed_too_high = cantrips
+            assert [s["name"] for s in misplaced["spells"]] == ["detect scrying"], misplaced
+            block["spell_list"].remove(misplaced)
+            printed_too_high.update({k: misplaced[k] for k in ("level", "level_text")})
+            cantrips = [printed_too_high]
         assert len(cantrips) == 1, f"{section['name']}: {len(cantrips)} lists of cantrips"
         full[section["name"]] = block
     return full
@@ -1508,8 +1714,10 @@ def _extract_from_text(section, aonid):
     if not bs.find("b") or (bs.find("table") and not bs.find("b", recursive=False)):
         return
     spells = _take_spells(section, bs, aonid)
-    if aonid in _SWAP_SECTIONS and section.get("name") == _SWAP_SECTIONS[aonid]:
-        section["_swaps"], abilities = _take_swaps(bs)
+    swaps = _SWAPS.get(aonid, {}).get(section.get("name"), ())
+    # Rune's rule is not in the sections that hold its abilities
+    if swaps and aonid != _RUNE:
+        section["_leads"], abilities = _take_swaps(bs, swaps)
     else:
         abilities = extract_abilities_from_bs(bs)
     if abilities:
@@ -1519,14 +1727,249 @@ def _extract_from_text(section, aonid):
         section.setdefault("spells", []).extend(spells)
 
 
-# Page aonid -> its section of abilities that each replace one of the creature's own.
-# PFSRD2-Parser-d6lx has the others in Monster Core and Monster Core 2.
-_SWAP_SECTIONS = {403: "Alternate Abilities"}
+class _Swap(NamedTuple):
+    """One printed rule that an ability or more replace some of the dragon's own."""
+
+    rule: str
+    gives: tuple[str, ...]
+    ages: tuple[int, int] = (0, len(_AGES))  # which of _AGES may take it, the end not included
+    together: bool = False  # gives all of them at once, not one
+    any_one: bool = False  # replaces any one of the abilities it names, not all
+    loses_spell: tuple[str, str] | None = None
+    gives_ritual: str | None = None
+
+
+# Ability a swap or a spellcaster gives up -> the list that holds it
+_REPLACED = {
+    "Biomineralize": "reactive",
+    "Burrowing Pounce": "offensive",
+    "Capture Spell": "reactive",
+    "Coiling Frenzy": "offensive",
+    "Divine Deflection": "reactive",
+    "Draconic Frenzy": "offensive",
+    "Draconic Momentum": "offensive",
+    "Entangling Rune": "offensive",
+    "Frightful Presence": "automatic",
+    "Hell's Sting": "reactive",
+    "Information Network": "interaction",
+    "Lunging Bite": "offensive",
+    "Portal Strike": "offensive",
+    "Prophetic Wings": "offensive",
+    "Reef Armor": "offensive",
+    "Retract Body": "reactive",
+    "Risen Commander": "automatic",
+    "Rushed Transformation": "offensive",
+    "Shoo!": "reactive",
+    "Steal Knowledge": "offensive",
+    "Stoke the Flames": "offensive",
+    "Treasure Dive": "offensive",
+    "Unbidden Thoughts": "reactive",
+    "Withhold Death": "reactive",
+}
+_FRENZY_RULE = "replace Draconic Frenzy with the following."
+_FLICKER = ("Arcane Innate Spells", "flicker")
+_RUNE = 588
+_RUNE_RULE = "Remove Entangling Rune and replace it with one of the following."
+_RUNES = ("Runic Jail", "Catalyzing Rune")
+_AS_ADULT_RUNE = "As adult rune dragon, "
+# Page aonid -> section -> the swaps it prints, in order
+_SWAPS = {
+    396: {
+        "Alternate Abilities": (
+            _Swap(
+                "substituting any one of the following abilities for Burrowing Pounce, "
+                "Draconic Frenzy, or Frightful Presence.",
+                (
+                    "Cratering Smash",
+                    "Magnetic Roar",
+                    "Petrifying Blow",
+                    "Repelling Blast",
+                    "Scything Wings",
+                ),
+                any_one=True,
+            ),
+        )
+    },
+    397: {
+        "Alternate Abilities": (
+            _Swap(
+                "replacing their Draconic Frenzy, Retract Body, or Rushed Transformation "
+                "abilities with one of the following options.",
+                (
+                    "Apex Paranoids",
+                    "Mental Feedback",
+                    "Obscure Revelations",
+                    "Occult Whisperers",
+                ),
+                any_one=True,
+            ),
+        )
+    },
+    398: {
+        "Alternate Abilities": (
+            _Swap("replace frightful presence with the following.", ("Diabolic Disguise",)),
+            _Swap(_FRENZY_RULE, ("Infernal Rift",)),
+            _Swap("replace Hell's Sting with the following.", ("Intercept Summons",)),
+        )
+    },
+    399: {
+        "Alternate Abilities": (
+            _Swap("replace Divine Deflection with the following.", ("Sacrificial Shield",)),
+            _Swap(
+                "replace Draconic Frenzy with one of the following.",
+                ("Restorative Halo", "Wreath of Holy Light"),
+            ),
+        )
+    },
+    400: {
+        "Alternate Abilities": (
+            _Swap(_FRENZY_RULE, ("Chimeric Nature",)),
+            _Swap(
+                "replace Capture Spell and Treasure Dive with the following.",
+                ("Hidden Wealth", "Shield of Fortune"),
+                together=True,
+            ),
+        )
+    },
+    401: {
+        "Alternate Abilities": (
+            _Swap(
+                "replace Draconic Frenzy from a horned dragon of any age and with the following.",
+                ("Invigorating Spores",),
+            ),
+            _Swap(
+                "replace Draconic Frenzy of an adult horned dragon or older with the following.",
+                ("Horn Projectile",),
+                ages=(1, 4),
+            ),
+            _Swap(
+                "replace draconic momentum of an ancient horned dragon or older with the "
+                "following.",
+                ("Apex Dominance",),
+                ages=(2, 4),
+            ),
+        )
+    },
+    402: {
+        "Alternate Abilities": (
+            _Swap(
+                "replace Lunging Bite with one of the following.",
+                ("Afterimage", "Phantasmal Terror", "Reshape Terrain"),
+            ),
+        )
+    },
+    403: {
+        "Alternate Abilities": (
+            _Swap(
+                "replace the dragon's Prophetic Wings with the following.",
+                ("Forewarned and Forearmed",),
+            ),
+            _Swap(_FRENZY_RULE, ("Link Fates",)),
+        )
+    },
+    582: {
+        "Alternate Abilities": (
+            _Swap(
+                "substituting Draconic Frenzy, Frightful Presence, or Stoke the Flames for any "
+                "one of the following abilities.",
+                ("Cloud of Ashes", "Inextinguishable Aura", "Inflame Emotions"),
+                any_one=True,
+            ),
+        )
+    },
+    583: {
+        "Alternate Abilities": (
+            _Swap(_FRENZY_RULE, ("Grasping Waves",)),
+            _Swap("replace Biomineralize with the following.", ("Palytoxin",)),
+            _Swap(
+                "replace an ancient or archdragon's Reef Armor with the following.",
+                ("Primal Tide",),
+                ages=(2, 4),
+            ),
+        )
+    },
+    584: {
+        "Alternate Abilities": (
+            _Swap("replace Unbidden Thoughts with the following.", ("Manifest Fear",)),
+            _Swap("replace Draconic Momentum with the following.", ("Cursed Memories",)),
+            _Swap(_FRENZY_RULE, ("Lights Out",)),
+        )
+    },
+    585: {
+        "Alternate Abilities": (
+            _Swap(
+                "remove flicker from their innate spells and replace Shoo! with either of the "
+                "following.",
+                ("Afterimage Jumps", "Second Glance"),
+                loses_spell=_FLICKER,
+            ),
+            _Swap(
+                "remove flicker from their innate spells and replace Portal Strike with the "
+                "following.",
+                ("Dematerialize",),
+                loses_spell=_FLICKER,
+            ),
+        )
+    },
+    586: {
+        "Alternate Abilities": (
+            _Swap("replace Withhold Death with the following.", ("Die Together",)),
+            _Swap(_FRENZY_RULE, ("Soul Roar",)),
+        )
+    },
+    587: {
+        "Healing": (_Swap("replace Draconic Momentum with the following.", ("Shred Souls",)),),
+        "Slaying": (_Swap(_FRENZY_RULE, ("Harmful Claw",)),),
+        "Necromancy": (
+            _Swap(
+                "give the dragon the create undead ritual and replace Risen Commander with the "
+                "following.",
+                ("Deathless Servant",),
+                gives_ritual="create undead",
+            ),
+        ),
+    },
+    _RUNE: {
+        "Adult Rune Dragon:": (_Swap(_RUNE_RULE, _RUNES, ages=(1, 2)),),
+        "Ancient Rune Dragon:": (_Swap(_RUNE_RULE, _RUNES, ages=(2, 3)),),
+        "Rune Archdragon:": (_Swap(_RUNE_RULE, _RUNES, ages=(3, 4)),),
+    },
+    589: {
+        "Alternate Abilities": (
+            _Swap("replace Steal Knowledge with the following.", ("Draft Contract",)),
+            _Swap("replace Information Network with the following ability.", ("Share Sight",)),
+            _Swap("give them the following ability.", ("Change Shape",)),
+        )
+    },
+}
+# Page aonid -> the level of each of _AGES, where print limits a swap to some ages
+_AGE_LEVELS = {401: (8, 12, 17, 21), 583: (8, 12, 17, 21), _RUNE: (10, 14, 19, 23)}
+# Printed below Reshape Terrain, and part of it
+_CONTINUES = "On its turn, the archdragon can Sustain this effect"
+# A sidebar's own rule: its spellcasters also know this ritual. Print gives no DC.
+_SIDEBAR_RITUALS = {"Rune": "rune trap"}
+_SPELLCASTER_NOTES = {
+    "Despair": (
+        "The book prints two lists of cantrips for the young dragon. We read the second as its "
+        "cantrips, at 4th rank; the first has only detect scrying, which the adult gains."
+    ),
+    "Resurrection": (
+        "The young, adult and ancient lists are printed as Divine Innate Spells. The dragon has "
+        'spells of that name already, so here the name starts with "Spellcaster".'
+    ),
+    "Rune": (
+        "It also knows the rune trap ritual and can fulfill the role of the secondary caster "
+        "themselves. The book gives no DC for it: using the DC of its spells is our reading."
+    ),
+}
 # Draconic Codex's dragons, dragonets and wyrmwraiths: nothing to swap
 _NO_SWAP_DRAGONS = frozenset(range(634, 663)) - {646, 651, 654}
 _NO_SPELL_LISTS = frozenset({640, 662})  # dragonet, wyrmwraith
 # The one age that prints no cantrips: it has the ancient's, and both cast up to 9th rank
 _NO_CANTRIPS = "Barrage Archdragon"
+# Print: "Cantrips (4th) detect scrying; Cantrips (6th) detect magic, ...". Detect scrying is
+# no cantrip, and the adult's list adds it at 4th. We read the second list as this age's, at 4th.
+_TWO_CANTRIPS = "Young Despair Dragon"
 # Archdragon -> the age its list says it builds on. Read as printed, the archdragon would
 # lack the ancient's highest ranks, and every other age builds on the one just before it.
 # Devon's ruling: read "adult" as "ancient".
@@ -1539,28 +1982,25 @@ _SAYS_ADULT = {
 # Draconic Frenzy, and these have Coiling Frenzy in its place.
 _COILING_DRAGONS = frozenset({642, 649, 650, 652, 657})
 _COILING = {"Draconic Frenzy": "Coiling Frenzy"}
-_SWAP = re.compile(
-    r"\breplace (?:the dragon['\u2019]s )?([A-Z]\w+(?: [A-Z]\w+)*) with the following\.$"
-)
 
 
-def _take_swaps(bs):
-    """The swaps a section prints, and all the abilities they give.
+def _take_swaps(bs, swaps):
+    """The paragraph that gives each swap's rule, and all the abilities the swaps give.
 
-    Each ability follows a paragraph that says what it replaces. That paragraph
-    is not part of the ability before it. Any other paragraph fails, unless it
-    opens the section.
+    That paragraph is not part of the ability before it. Any other paragraph
+    fails, unless it opens the section.
     """
-    swaps, abilities = [], []
-    for lead, nodes in _swap_paragraphs(bs):
-        text = plain_text(lead)
-        match = _SWAP.search(text)
-        assert match, f"a swap that does not say what it replaces: {text!r}"
+    paragraphs = _swap_paragraphs(bs)
+    leads, abilities = [], []
+    assert len(paragraphs) == len(swaps), f"{len(paragraphs)} rules, not {len(swaps)}: {paragraphs}"
+    for (lead, nodes), swap in zip(paragraphs, swaps, strict=True):
+        leads.append(plain_text(lead))
+        assert swap.rule in _straight(leads[-1]), f"not the swap {swap}: {leads[-1]!r}"
         found = extract_abilities_from_bs(BeautifulSoup("".join(nodes), "html.parser"))
-        assert len(found) == 1, f"{[a['name'] for a in found]} for one swap: {text!r}"
-        swaps.append({"text": text, "replaced": match[1], "ability": found[0]["name"]})
+        names = tuple(a["name"] for a in found)
+        assert names == swap.gives, f"{names} for the swap {swap}"
         abilities += found
-    return swaps, abilities
+    return leads, abilities
 
 
 def _swap_paragraphs(bs):
@@ -1573,6 +2013,7 @@ def _swap_paragraphs(bs):
             continue
         html = "".join(str(n) for n in line)
         is_ability = any(has_name(n, "b") for n in line)
+        is_ability = is_ability or plain_text(html).startswith(_CONTINUES)
         if is_ability and prose:
             swaps.append([prose, []])
             prose = ""

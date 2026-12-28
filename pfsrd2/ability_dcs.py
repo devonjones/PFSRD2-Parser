@@ -52,13 +52,17 @@ _NO_LISTED_DCS_FAMILIES = {"Divine Warden": True, "Floodslain Creature": False}
 _MAY_BE_RULE = re.compile(
     r"\bDCs?\b(?![^.;]*\bcounteract level\b)[^.;]*\blevel\b|\bDCs? by Level\b|\blevel-based DC"
 )
+_DC_ABILITIES = (*BREATHS, "Captivating Display", "Frightful Presence")
 # A DC taken from another DC of the creature. "Against the victim's Fortitude DC"
-# is a check, not a save
+# is a check, not a save, and so is an Escape DC
 _RELATIVE = re.compile(
-    r"(?:\bsave against|\bDC of|\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
+    r"(?:\bsave against|(?<!equal to the )\bDC of|(?<!Escape )\bDC equal to|\bthe same DC as) the [\w ]+?['’]s "
     rf"(?:spell DC(?: [-–] (?P<less>\d+)\b)?|(?P<save>Fortitude|Reflex|Will) DC"
-    rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(BREATHS)}) DC)"
+    rf"|(?P<breath>Breath Weapon|breath ability)|(?P<ability>{'|'.join(_DC_ABILITIES)})(?: DC)?)"
     r"(?=[.;)]|$| or (?!\d))"
+    # "takes slashing damage equal to the dragon's Avalanche Breath (with a basic ...)"
+    rf"|\bequal to the [\w ]+?['’]s (?P<damage>{'|'.join(BREATHS)}) "
+    r"\(with a basic (?:Fortitude|Reflex|Will) save of the same DC\)"
 )
 _MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
 _SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
@@ -361,7 +365,10 @@ def _values(name, sentence):
         return [f"{_LEVEL} | {operator}"]
     if relative["save"]:
         return [f"$.defense.saves.{SAVE_TYPES[relative['save']].lower()}.value | max + 10"]
-    if relative["breath"] or relative["ability"]:
-        names = BREATHS if relative["breath"] else [relative["ability"]]
+    named = relative["ability"] or relative["damage"]
+    if named == "Frightful Presence":
+        return [f"$.defense.automatic_abilities{name_filter(named)}.saving_throw[*].dc | max"]
+    if relative["breath"] or named:
+        names = BREATHS if relative["breath"] else [named]
         return [f"{_OFFENSE}{name_filter(n)}.ability.saving_throw[*].dc | max" for n in names]
     return [_SPELL_DC + (f" - {relative['less']}" if relative["less"] else "")]
