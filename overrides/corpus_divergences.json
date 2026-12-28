@@ -3063,6 +3063,46 @@
       "encoding": "As printed: the level is left unset, for this creature and line only (PM ruling 2026-12-27, PFSRD2-Parser-3znp); the md stays as printed, and the block fails if the line is gone."
     },
     {
+      "id": "pzopfq0007-neidre-fliavazzana-subtier-3-4-intimidate",
+      "book": "PZOPFQ0007",
+      "creature": "Neidre Fliavazzana (Subtier 3–4)",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFQ0007 printed 6: the skills line prints 'Intimidate +8', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling 2026-12-28, PFSRD2-Parser-v6br): no book-wide alias."
+    },
+    {
+      "id": "pzopfq0007-neidre-fliavazzana-subtier-5-6-intimidate",
+      "book": "PZOPFQ0007",
+      "creature": "Neidre Fliavazzana (Subtier 5–6)",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFQ0007 printed 7: the skills line prints 'Intimidate +11', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling 2026-12-28, PFSRD2-Parser-v6br): no book-wide alias."
+    },
+    {
+      "id": "pzopfq0007-human-bandits-subtier-3-4-intimidate",
+      "book": "PZOPFQ0007",
+      "creature": "Human Bandits (Subtier 3–4)",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFQ0007 printed 6: the skills line prints 'Intimidate +3', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling 2026-12-28, PFSRD2-Parser-v6br): no book-wide alias."
+    },
+    {
+      "id": "pzopfq0007-human-bandits-subtier-5-6-intimidate",
+      "book": "PZOPFQ0007",
+      "creature": "Human Bandits (Subtier 5–6)",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFQ0007 printed 7: the skills line prints 'Intimidate +5', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling 2026-12-28, PFSRD2-Parser-v6br): no book-wide alias."
+    },
+    {
       "id": "pzopfs0106-jinkin-corpus-name",
       "book": "PZOPFS0106",
       "creature": "Jinkins",

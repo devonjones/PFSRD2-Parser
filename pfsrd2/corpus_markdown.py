@@ -309,6 +309,15 @@ _PRINTED_FORMS = [
     ),
 ]
 
+_BONUS_FIRST = r"^(\*\*(?:Melee|Ranged)\*\* \[one-action\]) (\+\d+) ([^(,]+) (?=\()"
+
+
+def _bonus_after_name(m):
+    label, bonus, name = m.groups()
+    assert re.fullmatch(r"[a-z][a-z' -]*", name), f"not a Strike's name: {m[0]!r}"
+    return f"{label} {name} {bonus} "
+
+
 # Printed shapes that are not separators: a label word, a reordering. Held
 # apart from _PRINTED_FORMS so the PM can rule on them.
 _PRINTED_SHAPES = [
@@ -373,6 +382,14 @@ _PRINTED_SHAPES = [
     # "**Range** [one-action] sand slash +17" -> "**Ranged**" (Grit Flinger,
     # PZO12015; Ore Louse, PZO2113)
     ("range-strike", r"^\*\*Range\*\* (?=\[one-action\] )", "**Ranged** "),
+    # "**AC** 19; **Fortitude** +6, **Reflex** +12" -> "**Fort**", "**Ref**" (PZOPFQ0007)
+    (
+        "save-full-name",
+        r"^\*\*AC\*\* .*\*\*(?:Fortitude|Reflex)\*\* .*$",
+        lambda m: m[0].replace("**Fortitude**", "**Fort**").replace("**Reflex**", "**Ref**"),
+    ),
+    # "**Melee** [one-action] +10 kukri (agile" -> "kukri +10 (agile" (PZOPFQ0007)
+    ("strike-bonus-first", _BONUS_FIRST, _bonus_after_name),
     # "lance +10 (deadly d8, jousting d6, reach 10 feet), Damage 1d8+4": the book
     # sets a Strike's Damage label in plain type (PZOPFQ0010 Otyughs, PZOPFS0103
     # lances, PZOPFS0106 shortbows), and the traits are linked only before a bold one
@@ -507,6 +524,9 @@ _SPELL_LABELS = {
 }
 
 
+# "*fear*", "*fear* (at will)"
+_PLAIN_SPELL = r"\*[^*]+\*(?: \([^()*]*\))?"
+
 # Forms of a spell line only, applied in order after the others.
 _SPELL_FORMS = [
     (
@@ -551,6 +571,16 @@ _SPELL_FORMS = [
         "spell-rank-bold",
         rf"(?<=; )((?:Cantrips |Constant )?\({_RANK}\)|{_RANK}) (?=\*\w)",
         r"**\1** ",
+    ),
+    # "**Bard Composition Spells** 2 Focus Points, DC 23; *counter performance*,
+    # *inspire courage*" (Zatqualmish, PZOPFQ0008): no rank on the whole list, so it
+    # stays unset, as printed (PM 2026-12-28, PFSRD2-Parser-aih6). A list that ranks
+    # some of its spells doesn't match, and fails in the parser.
+    (
+        "focus-spells-unranked",
+        rf"^(\*\*[^*]+\*\* \d+ Focus Points?, DC \d+(?:, attack [+-]\d+)?; )"
+        rf"(?={_PLAIN_SPELL}(?:, {_PLAIN_SPELL})*$)",
+        r"\1**(unranked)** ",
     ),
 ]
 
@@ -644,6 +674,25 @@ def _section_rules(lines, counts):
             counts["section-rule-added"] += 1
         out.append(line)
     return out
+
+
+def _label_skills(lines, counts):
+    """The skills printed as bold names with no **Skills** label ("**Acrobatics**
+    +9, **Aspis Consortium Lore** +7", PZOPFQ0007) take the label. Only above the
+    attributes, and only a line that opens on a skill; `_link_skills` then fails
+    any name in it that is no skill."""
+    keys = [line.split("**")[1] if line.startswith("**") else None for line in lines]
+    above = keys[: keys.index("Str")] if "Str" in keys else []
+    for k, key in enumerate(above):
+        if key in _SKILLS:
+            line = lines[k]
+            assert "Skills" not in keys, f"a second skills line: {line!r}"
+            assert re.fullmatch(
+                r"\*\*[^*]+\*\* [+-]\d+(?:, \*\*[^*]+\*\* [+-]\d+)*", line
+            ), f"not a plain list of skills: {line!r}"
+            lines[k] = "**Skills** " + line.replace("**", "")
+            counts["skills-label-added"] += 1
+    return lines
 
 
 def _languages_first(lines, counts):
@@ -869,6 +918,7 @@ def _hanging_entry(line, hazard, link_traits):
         # Cantrips a ledger ruling says the book prints with no rank (Mirror Seer,
         # PZO12007): the parser fails any others that have none.
         body = body.replace("<b>Cantrips (unranked)</b>", "<b data-unranked>Cantrips</b>")
+        body = body.replace("<b>(unranked)</b>", "<b data-unranked></b>")  # focus-spells-unranked
         body = _link_ability_traits(body, link_traits)
     # AoN sets a hazard's entries as plain runs, a creature's as hanging indents
     return body + "<br>" if hazard else f'<span class="hanging-indent">{body}</span>'
@@ -929,7 +979,10 @@ def statblock_html(
         f'<b>Source</b> <a href="Sources.aspx?ID={source_aonid}">'
         f"<i>{html.escape(source)} pg. {page}</i></a><br>"
     )
-    rest = _languages_first([_printed_to_aon(line, counts) for line in rest], counts)
+    rest = [_printed_to_aon(line, counts) for line in rest]
+    if not hazard:  # a hazard's **Stealth** is a stat of its own
+        rest = _label_skills(rest, counts)
+    rest = _languages_first(rest, counts)
     rest = _section_rules(rest, counts)  # first: the next two would take a rule for a stat line
     rest = _abilities_after_attributes(rest, counts)
     rest = _defenses_after_hp(rest, counts)
