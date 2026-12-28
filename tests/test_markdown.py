@@ -215,8 +215,8 @@ def test_forbid_labels_leaves_a_license_alone():
     assert "**OGL**" in struct["license"]["text"]
 
 
-def _table(*rows):
-    return {"text": "<table>" + "".join(f"<tr>{r}</tr>" for r in rows) + "</table>"}
+def _table(*rows, tag="<table>"):
+    return {"text": tag + "".join(f"<tr>{r}</tr>" for r in rows) + "</table>"}
 
 
 def _rows(struct):
@@ -300,12 +300,23 @@ def test_a_table_without_spans_is_unchanged():
             ('<td>A</td><td rowspan="2">B</td>', '<td colspan="2">C</td>', "<td>D</td>"),
             "runs into a rowspan",
         ),
-        (("<td>A</td>", "LOST", "<td>B</td>"), "without cells has content"),
-        (("<td>A</td>", "<b>T</b>", "<td>B</td>"), "without cells has content"),
-        (("<td>A</td>", "<br/>", "<td>B</td>"), "without cells has content"),
+        (("<td>A</td>", "LOST", "<td>B</td>"), "outside its cells"),
+        (("<td>A</td>", "<b>T</b>", "<td>B</td>"), "outside its cells"),
+        (("<td>A</td>", "<br/>", "<td>B</td>"), "outside its cells"),
         (('<td colspan="0">A</td>',), "span below 1"),
+        (('<td rowspan="0">A</td>',), "span below 1"),
+        (("<td>a</td><td>b</td>LOOSE",), "outside its cells"),
+        (("<td>a</td><b><td>WRAP</td></b>",), "outside its cells"),
+        (("<td>a</td><tr><td>c</td></tr>",), "outside its cells"),
     ],
 )
 def test_a_table_that_does_not_line_up_fails(rows, match):
     with pytest.raises(AssertionError, match=match):
         markdown_pass(_table(*rows), "test", "/test")
+
+
+def test_a_table_with_attributes_and_a_whitespace_row_is_unspanned():
+    rows = ['<td rowspan="3">L</td><td>a</td>', "\n", "<td>b</td>"]
+    struct = _table(*rows, tag='<TABLE class="inner">')
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| L | a |", "| L | b |"]

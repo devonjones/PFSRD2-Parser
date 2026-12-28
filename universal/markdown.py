@@ -122,23 +122,23 @@ def _unspan_row(bs, cells, pending, name):
         for part in [cell] + [bs.new_tag(cell.name) for _ in range(span - 1)]:
             assert len(row) not in pending, f"{name}: a colspan runs into a rowspan: {cell}"
             if down > 1:
-                pending[len(row)] = [copy.copy(part), down - 1]
+                pending[len(row)] = [part, down - 1]
             row.append(part)
     _carry(pending, row)
     return row
 
 
 def _unspan_table(bs, table, name):
-    html = str(table)
+    printed = str(table)
     assert not table.find("table"), f"{name}: nested table"
     pending = {}  # column -> [cell to repeat, rows left]
     widths = []
     for tr in table.find_all("tr"):
+        assert all(
+            c.name in ("td", "th") or not str(c).strip() for c in tr.children
+        ), f"{name}: a row has content outside its cells: {tr}"
         cells = tr.find_all(["td", "th"], recursive=False)
         if not cells:
-            assert tr.find(True) is None and not tr.get_text(
-                strip=True
-            ), f"{name}: a row without cells has content: {tr}"
             for column in list(pending):
                 _take(pending, column)
             tr.decompose()
@@ -147,8 +147,8 @@ def _unspan_table(bs, table, name):
         for cell in row:
             tr.append(cell)
         widths.append(len(row))
-    assert not pending, f"{name}: a rowspan runs past the end of its table: {html}"
-    assert len(set(widths)) <= 1, f"{name}: table rows have {widths} cells: {html}"
+    assert not pending, f"{name}: a rowspan runs past the end of its table: {printed}"
+    assert len(set(widths)) <= 1, f"{name}: table rows have {widths} cells: {printed}"
 
 
 def _unspan_tables(text, name):
@@ -172,7 +172,7 @@ def _markdown_str(text, struct, name, path, key, fxn_valid_tags):
         return _plain(text, name)
     if "<div" in text:
         text = _strip_empty_divs(text)
-    if "<table" in text:
+    if "<table" in text.lower():
         text = _unspan_tables(text, name)
     _validate_acceptable_tags(text, struct, name, path, fxn_valid_tags)
     log_element("markdown.log")("{} : {}".format(f"{path}/{key}", name))
