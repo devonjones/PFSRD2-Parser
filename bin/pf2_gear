@@ -1,0 +1,102 @@
+#!/usr/bin/env python
+"""Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, ammunition.
+
+  pf2_gear --report DATA_DIR WEB_DIR [--tsv FILE]
+      Writes nothing in DATA_DIR. Prints counts: resolved, pending per value (on the
+      entry and inside ammunition), unresolved per reason, AoN and corpus apart; the
+      superseded links; and the remainders. --tsv lists every entry that is not
+      fully resolved.
+
+WEB_DIR is pfsrd2-web's 2e.aonprd.com: a link to an old AoN id is followed through
+that page to the record its reprint wrote (PFSRD2-Parser-ow0r).
+"""
+
+import argparse
+import collections
+import csv
+import glob
+import os
+import sys
+
+from pfsrd2 import entry_ids as ei
+from pfsrd2.gear import Items, Resolver
+
+TYPES = ("monsters", "npcs")
+
+
+def records(data_dir):
+    for type_ in TYPES:
+        for f in sorted(glob.glob(os.path.join(data_dir, type_, "**", "*.json"), recursive=True)):
+            with open(f) as fp:
+                yield os.path.relpath(f, data_dir), ei.json.load(fp)
+
+
+def run_report(args):
+    resolver = Resolver(Items(args.data_dir), args.web_dir)
+    counts = collections.Counter()
+    rows = []
+    for path, record in records(args.data_dir):
+        corpus = "corpus" in record
+        side = "corpus" if corpus else "aon"
+        for entry in record["stat_block"].get("gear") or []:
+            fields, status, reason = resolver.resolve(entry, record["edition"], corpus)
+            counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
+            for ammo in fields.get("ammunition") or []:
+                state = (
+                    "game_id"
+                    if "game_id" in ammo
+                    else f"pending:{ammo['pending']}"
+                    if "pending" in ammo
+                    else "none"
+                )
+                counts[(side, "ammunition", state)] += 1
+            if reason.startswith("remainder"):
+                counts[("remainder", reason.split(": ", 1)[1], "")] += 1
+            if status != "resolved" or reason:
+                links = "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or [])
+                mods = "; ".join(m["name"] for m in entry.get("modifiers") or [])
+                rows.append(
+                    (path, record["name"], side, entry["name"], mods, links, status, reason)
+                )
+    for side in ("aon", "corpus"):
+        total = sum(v for k, v in counts.items() if k[0] == side and k[1] != "ammunition")
+        print(f"== {side}: {total} entries")
+        for k in sorted(k for k in counts if k[0] == side):
+            print(f"  {counts[k]:5}  {k[1]} {k[2]}".rstrip())
+    print("== superseded links (old id -> record)")
+    for (go, aonid), (page, item) in sorted(resolver.superseded.items()):
+        old = f"{page['name']} L{page['level']} {page['price']}" if page else "no page"
+        new = f"{item.name} ({item.edition}) {item.path}" if item else "pending:link"
+        print(f"  {go} {aonid}: {old} -> {new}")
+    print("== remainders")
+    for (_, text, _), n in sorted(
+        ((k, v) for k, v in counts.items() if k[0] == "remainder"), key=lambda kv: -kv[1]
+    ):
+        print(f"  {n:5}  {text}")
+    if args.tsv:
+        with open(args.tsv, "w", newline="") as fp:
+            out = csv.writer(fp, delimiter="\t", lineterminator="\n")
+            out.writerow(
+                ("file", "creature", "side", "entry", "modifiers", "links", "status", "reason")
+            )
+            out.writerows(rows)
+        print(f"{len(rows)} rows in {args.tsv}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--report", dest="run", action="store_const", const=run_report, required=True
+    )
+    parser.add_argument("--tsv")
+    parser.add_argument("data_dir")
+    parser.add_argument("web_dir")
+    args = parser.parse_args()
+    args.run(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
