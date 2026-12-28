@@ -17,8 +17,8 @@ import copy
 import re
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
-from pfsrd2.enrichment.pool_coverage import _effects
 from pfsrd2.enrichment.llm_extractor import extract_area_regex
+from pfsrd2.enrichment.pool_coverage import _effects
 from pfsrd2.enrichment.regex_extractor import extract_damage, extract_save_dc
 from pfsrd2.uma_usage import _GRAMMARS as UMA_GRAMMARS
 from pfsrd2.uma_usage import parse_usage
@@ -1606,7 +1606,7 @@ def stash_family_sources(struct):
     parts = found[0].get("sections", [])
     assert parts and len(parts) % 2 == 0, f"{heading!r}: {[p['name'] for p in parts]}"
     blocks = []
-    for head, body in zip(parts[::2], parts[1::2]):
+    for head, body in zip(parts[::2], parts[1::2], strict=True):
         assert not head.get("text", "").strip() and not head.get("sections"), head["name"]
         assert body["name"] in ("Melee", "Ranged") and not body.get("sections"), body["name"]
         text = f"<b>{body['name']}</b> {body['text']}"
