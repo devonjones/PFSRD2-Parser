@@ -54,6 +54,7 @@ from pfsrd2.templated_references import (
 )
 from universal.files import char_replace, load_game_id_aliases
 from universal.universal import game_id_pass, parse_number, register_source_name
+from universal.utils import normalize_dashes
 
 NOT_ON_AON = ("not on AoN", "not in pfsrd2-data sources")
 
@@ -304,7 +305,8 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
         md = fp.read()
     blocks = statblocks(md)
     folds = block_labels(md, blocks, "CREATURE", ledger, code)
-    walk, _ = ruled_blocks(blocks, "CREATURE", ledger, code)
+    walk, stale = ruled_blocks(blocks, "CREATURE", ledger, code)
+    assert not stale, stale
     out = []
     for k, _, head, ref in walk:
         if ref:
@@ -345,8 +347,8 @@ def ledger_corpus_names(ledger, code):
 
 def ledger_printings(ledger, code):
     """Name -> its corpus.printing entry: the book's printings of the creature
-    differ by a misprint, and `page` is the one to use. `printings` pins the
-    text of each ({page: _digest}), so a ruling holds only for what it saw."""
+    differ in words only, and `page` is the one to use. `printings` pins the level
+    and text of each ({page: _digest}), so a ruling holds only for what it saw."""
     return {
         e["creature"]: e
         for e in ledger["entries"]
@@ -729,11 +731,13 @@ def _own_text(lines):
 
 
 def _digest(lines):
-    return hashlib.sha256(_own_text(lines).encode()).hexdigest()[:12]
+    text = f"{HEAD.match(lines[0])[3]}\n{_own_text(lines)}"  # the level is in the header
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def _game_numbers(lines):
-    return re.findall(r"[+–-]?\d+", _own_text(lines))
+    text = normalize_dashes(_own_text(lines)).replace("\u2212", "-")  # and the minus sign
+    return re.findall(r"[+-]?\d+", text)
 
 
 def block_labels(md, blocks, kind, ledger, code):

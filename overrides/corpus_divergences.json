@@ -3119,11 +3119,11 @@
       "field": "corpus.printing",
       "page": "8",
       "printings": {
-        "8": "e6195f790997",
-        "9": "222b5223bbc7"
+        "8": "305d4534416f",
+        "9": "004cc69f7425"
       },
       "evidence": "PZOPFQ0013 printed 8 and 9 (Subtier 1–2 and 3–4): one word differs, in Quick Alchemy, 'the duergar bombardier's next turn' and 'the bombardier's next turn'. No number differs, and the meaning is the same, so the first printing is used.",
-      "encoding": "One record, from page 8; the block on page 9 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 8; the block on page 9 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0101-cacodaemon-printing",
@@ -3132,11 +3132,11 @@
       "field": "corpus.printing",
       "page": "33",
       "printings": {
-        "33": "7411665e75d9",
-        "40": "4a48b6c684b4"
+        "33": "0d2c0bdf94c7",
+        "40": "e64cfe2ba976"
       },
       "evidence": "PZOPFS0101 printed 33 and 40 (Subtier 1–2 and 3–4): only the alignment differs, NE and CE. Bestiary's Cacodaemon, which the scenario reprints, is neutral evil (AoN has the same).",
-      "encoding": "One record, from page 33; the block on page 40 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 33; the block on page 40 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0107-plague-zombie-printing",
@@ -3145,11 +3145,11 @@
       "field": "corpus.printing",
       "page": "22",
       "printings": {
-        "22": "34a3d8249a17",
-        "27": "09320d50f122"
+        "22": "abbed4bc89dd",
+        "27": "175880988969"
       },
       "evidence": "PZOPFS0107 printed 22 and 27 (Subtier 1–2 and 3–4): page 27 misprints 'Grab' as 'Grad', so page 22 is used. Page 22 also prints the ability 'Jaws' in lower case, as other books do (PFSRD2-Parser-jh37). No number differs.",
-      "encoding": "One record, from page 22; the block on page 27 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 22; the block on page 27 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfq0009-prefect-p10-encounter",
@@ -3199,7 +3199,7 @@
       "printed": "Pine Brutes",
       "name": "Pine Brute",
       "evidence": "PZOPFS0106 printed 36, 38 and 39: the book prints this creature as 'Pine Brute' and as 'Pine Brutes', and the blocks are the same apart from the name, the count and page 36's alignment (pzopfs0106-pine-brute-printing).",
-      "encoding": "One record, under the singular (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). If the blocks come to differ in words, the later one fails; one with other numbers in another subtier becomes a record of its own, named for that subtier."
+      "encoding": "One record, under the singular (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). If a block comes to differ from the printing used, the book fails, or that block does."
     },
     {
       "id": "pzopfs0106-pine-brute-printing",
@@ -3208,11 +3208,11 @@
       "field": "corpus.printing",
       "page": "38",
       "printings": {
-        "38": "283b985dce35",
-        "36": "75cd61b981b7"
+        "38": "031b9fcbfcb8",
+        "36": "b9f17f44f016"
       },
       "evidence": "PZOPFS0106 printed 36, 38 and 39: only the alignment differs, NE on page 36 and N on pages 38 and 39. The book prints N twice to NE once. Neither AoN nor a bestiary has this creature.",
-      "encoding": "One record, from page 38; the block on page 36 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 38; the block on page 36 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0103-desert-wind-printing",
@@ -3221,11 +3221,11 @@
       "field": "corpus.printing",
       "page": "27",
       "printings": {
-        "27": "3817316c8aa8",
-        "31": "34f2afa7b505"
+        "27": "7fba38879f49",
+        "31": "de2b3d2e9b89"
       },
       "evidence": "PZOPFS0103 printed 27 and 31 (Subtier 1–2 and 3–4): only the Unique trait differs, printed on page 27 and missing on page 31. Desert Wind is one named horse, so it is unique. AoN has no record of it.",
-      "encoding": "One record, from page 27; the block on page 31 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 27; the block on page 31 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0101-goblin-pyro-printing",
@@ -3234,11 +3234,11 @@
       "field": "corpus.printing",
       "page": "34",
       "printings": {
-        "34": "7f4911aa7d40",
-        "41": "97e45cfe8293"
+        "34": "1021fba868e5",
+        "41": "8bf06d5e2dd1"
       },
       "evidence": "PZOPFS0101 printed 34 and 41 (Subtier 1–2 and 3–4): only a capital differs, in Goblin Scuttle, 'Steps' and 'steps'. Step is the action, which the books capitalise.",
-      "encoding": "One record, from page 34; the block on page 41 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 34; the block on page 41 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0107-elite-crocodile-corpus-name",
@@ -3248,7 +3248,7 @@
       "printed": "Elite Crocodiles",
       "name": "Elite Crocodile",
       "evidence": "PZOPFS0107 printed 20 and 25: the book prints this creature as 'Elite Crocodile' and as 'Elite Crocodiles', and the blocks are the same apart from the name, the count, the base line on page 20 and one word (pzopfs0107-elite-crocodile-printing).",
-      "encoding": "One record, under the singular (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). If the blocks come to differ in words, the later one fails; one with other numbers in another subtier becomes a record of its own, named for that subtier."
+      "encoding": "One record, under the singular (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). If a block comes to differ from the printing used, the book fails, or that block does."
     },
     {
       "id": "pzopfs0107-elite-crocodile-printing",
@@ -3257,11 +3257,11 @@
       "field": "corpus.printing",
       "page": "20",
       "printings": {
-        "20": "285e2848388b",
-        "25": "be738904a17d"
+        "20": "8fe75fe07f76",
+        "25": "ec5a5edc1cf1"
       },
       "evidence": "PZOPFS0107 printed 20 and 25 (Subtier 1–2 and 3–4): one label differs, 'Requirements' and 'Requirement'. The books print 'Requirements'.",
-      "encoding": "One record, from page 20; the block on page 25 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 20; the block on page 25 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
     },
     {
       "id": "pzopfs0107-zombie-brute-corpus-name",
@@ -3280,11 +3280,11 @@
       "field": "corpus.printing",
       "page": "31",
       "printings": {
-        "31": "34e6787590da",
-        "27": "1d2b28d6a0f0"
+        "31": "f41580a6bb2d",
+        "27": "2546f94e530a"
       },
       "evidence": "PZOPFS0103 printed 27 and 31 (Subtier 1–2 and 3–4): the same creature 1. Page 31 misprints 'Kelish' as 'Kellish', prints the Focus Point count after the spell rank, and adds the level to the line 'Male half-orc druid'; page 27 has the better text.",
-      "encoding": "One record, from page 31, because that one is published and nothing published changes before phase 2 (PM ruling 2026-12-27, PFSRD2-Parser-9j9k; the move to page 27 is on PFSRD2-Parser-hnky). The block on page 27 is passed over. The md stays as printed, and the book fails if either block changes."
+      "encoding": "One record, from page 31, because that one is published and nothing published changes before phase 2 (PM ruling 2026-12-27, PFSRD2-Parser-9j9k; the move to page 27 is on PFSRD2-Parser-hnky). The block on page 27 is passed over. The md stays as printed, and the book fails if the level or text of either block changes."
     }
   ]
 }

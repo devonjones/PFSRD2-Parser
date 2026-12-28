@@ -47,12 +47,12 @@ _NAME = {"field": "corpus.name", "printed": "Mire Lurkers", "name": "Mire Lurker
 _DIFFER = _page(10, _lurker()) + _page(11, _lurker(old="[N]", new="[NE]"))
 
 
-def _printing(md, page="11"):
-    """A ruling made on the printings in md, for the one on `page`."""
+def _printing(md):
+    """A ruling made on the printings in md, for the one on page 11."""
     blocks = statblocks(md)
     pins = {blocks[k][1]: cc._digest(lines) for k, lines, *_ in kind_blocks(blocks, "CREATURE")}
     entry = {"field": "corpus.printing", "creature": "Mire Lurker"}
-    return {**entry, "page": page, "printings": pins}
+    return {**entry, "page": "11", "printings": pins}
 
 
 _PRINTING = _printing(_DIFFER)
@@ -72,15 +72,17 @@ def _stale(md, *entries):
     return ruled_blocks(statblocks(md), "CREATURE", _ledger(*entries), _BOOK)[1]
 
 
-def _convert(tmp_path, monkeypatch, md, *entries, kind="CREATURE"):
-    """(failures, {file: record}, corpus_game_ids' ids, review rows)"""
+def _convert(tmp_path, monkeypatch, md, *entries):
+    """(failures, {file: record}, corpus_game_ids' ids if none failed, review rows)"""
     ledger = _ledger(*entries)
     monkeypatch.setattr(cc, "load_ledger", lambda: ledger)
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     corpus, out = _corpus(tmp_path, monkeypatch, md, _BOOK), tmp_path / "json"
-    failures, _, review = convert_book(_BOOK, str(corpus), _DATA, str(out), kind)
+    failures, _, review = convert_book(_BOOK, str(corpus), _DATA, str(out), "CREATURE")
     written = {p.name: json.loads(p.read_text()) for p in out.iterdir()} if out.exists() else {}
-    ids = {gid for *_, gid in corpus_game_ids(_BOOK, str(corpus), _DATA, ledger)}
+    ids = set()
+    if not failures:
+        ids = {gid for *_, gid in corpus_game_ids(_BOOK, str(corpus), _DATA, ledger)}
     return failures, written, ids, review
 
 
@@ -125,6 +127,13 @@ def test_a_sign_is_part_of_a_number():
     assert _labels(md) == {1: _HIGH}
 
 
+@pytest.mark.parametrize("dash", ["\u2013", "\u2014", "\u2212"])
+def test_another_dash_is_not_another_number(dash):
+    md = _page(10, _lurker(old="+9", new="-9"), subtier=_LOW)
+    md += _page(11, _lurker(old="+9", new=f"{dash}9"), subtier=_HIGH)
+    assert _labels(md) == {}
+
+
 def test_a_ledger_printing_overrides_the_number_rule_but_not_the_level_rule():
     other = _lurker(old="+9", new="+8")
     md = _page(10, _lurker(), subtier=_LOW) + _page(11, other, subtier=_HIGH)
@@ -163,6 +172,11 @@ def test_a_ruling_the_book_bears_out_is_not_stale():
         # either printing says something else now, a number or a word
         (_page(10, _lurker(old="+9", new="+2")) + _DIFFER[_DIFFER.index("<!-- page pdf=12") :], 10),
         (_page(10, _lurker()) + _page(11, _lurker()), 11),
+        # or another level
+        (
+            _page(10, _lurker()) + _page(11, _lurker("MIRE LURKER CREATURE 5", "[N]", "[NE]")),
+            11,
+        ),
         # it is gone, or there twice, or another creature's
         (_page(10, _lurker()), 11),
         (_page(11, _lurker(old="[N]", new="[NE]")), 10),
@@ -182,6 +196,11 @@ def test_a_ruling_does_not_depend_on_the_count_or_the_base_line():
         "[NE] [MEDIUM] [ANIMAL]\n---\n*Pathfinder Bestiary* 12",
     )
     assert _stale(_page(10, _lurker()) + _page(11, based), _NAME, _PRINTING) == []
+
+
+def test_a_reference_on_a_ruled_page_is_not_a_printing():
+    ref = "```statblock\nMIRE LURKER CREATURE 3\nPage 10\n**Initiative** Perception +9\n```"
+    assert _stale(_DIFFER + _page(11, ref), _PRINTING, _ENCOUNTER) == []
 
 
 def test_a_creature_s_ruling_leaves_a_hazard_alone():
@@ -209,6 +228,10 @@ def test_the_ledger_s_printings_and_encounters_are_complete():
     for e in printings + encounters:
         assert e["evidence"] and e["encoding"], e["id"]
         assert e["page"].isdigit(), e["id"]
+    for e in encounters:
+        # any other parenthetical is dropped from the name the id is made from
+        name = f"{e['creature']} ({e['encounter']})"
+        assert identity_name(name, collections.Counter()) == name, e["id"]
     for e in printings:
         # the page to use and at least one other, and no two that agree
         assert e["page"] in e["printings"] and len(e["printings"]) > 1, e["id"]
@@ -260,6 +283,8 @@ def test_a_stale_ruling_fails_the_book(tmp_path, monkeypatch):
     md = _page(10, _lurker()) + _page(11, _lurker())
     failures, *_ = _convert(tmp_path, monkeypatch, md, _PRINTING)
     assert [error[:15] for _, error in failures] == ["t: page 11 prin"]
+    with pytest.raises(AssertionError, match="t: page 11 prints"):  # nor may the alias gate go on
+        corpus_game_ids(_BOOK, str(tmp_path / "corpus"), _DATA, _ledger(_PRINTING))
 
 
 @_needs_data
