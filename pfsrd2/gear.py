@@ -111,6 +111,9 @@ NOT_ITEMS = {
     "keys to each dormitory door and slave manacles",
     "secure storage key",
 }
+# Materials printed before an item with no price in our PF2 sources: the entry stays
+# pending "link" with this reason, not "remainder" (PM ruling, PFSRD2-Parser-ow0r).
+UNPRICED_MATERIALS = {"voidglass": "material with no price in our PF2 sources"}
 # Records printed with "of <deity>" after them, with or without a deity link.
 DEITY_CHOICE = {"Religious Symbol", "Religious Text"}
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
@@ -588,6 +591,8 @@ class Resolver:
                     i += n
                     break
             else:
+                if words[i] in UNPRICED_MATERIALS:
+                    raise Unresolved("unpriced material", words[i])
                 raise Unresolved("remainder", " ".join(words[i:]))
         return runes, pending
 

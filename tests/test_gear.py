@@ -421,6 +421,11 @@ def test_never_an_item_gets_no_marker(resolver, name, links, reason):
             "two quantities",
         ),
         ("rusty longsword", [link("longsword", "Weapons", 5)], "remainder: rusty"),
+        (
+            "voidglass longsword",
+            [link("longsword", "Weapons", 5)],
+            "unpriced material: voidglass",
+        ),
     ],
 )
 def test_an_item_link_we_cannot_settle_is_pending_link(resolver, name, links, reason):
