@@ -1025,6 +1025,8 @@ PINNED_IDS = {
     1334: {"diatryma": "Diatryma"},
     2034: {"coven-skull-fairy": "Coven Skull Fairy"},
     2081: {"mutant-shimmernewts": "Mutant Shimmernewts"},
+    584: {"winged-chupacabra": "Winged Chupacabra", "larger-chupacabra": "Larger Chupacabra"},
+    2880: {"winged-chupacabra": "Winged Chupacabra", "larger-chupacabra": "Larger Chupacabra"},
 }
 
 
@@ -1234,3 +1236,21 @@ def test_a_trait_is_added_as_the_trait_db_gives_it(monkeypatch):
     struct["stat_block"]["creature_type"]["traits"].append({"type": "trait", "name": "Mutant"})
     with pytest.raises(AssertionError, match="already in"):
         _build(struct, co.trait("mutant"))
+
+
+def test_speed_and_size_up_build_the_records_own_shapes():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["offense"]["speed"] = {"movement": [{"name": "25 feet", "value": 25}]}
+    struct["stat_block"]["creature_type"] = {"size": "Small"}
+    effects = _build(struct, co.speed("fly", 50), co.size_up())["changes"][0]["effects"]
+    assert effects[0]["item"] == {
+        "type": "stat_block_section",
+        "subtype": "speed",
+        "movement_type": "fly",
+        "name": "fly 50 feet",
+        "value": 50,
+    }
+    assert effects[1] == {"operation": "size_increment", "target": co.SIZE, "value": 1}
+    del struct["stat_block"]["creature_type"]
+    with pytest.raises(AssertionError, match="size_increment target"):
+        _build(struct, co.size_up())

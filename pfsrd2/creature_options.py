@@ -28,6 +28,8 @@ IA = "$.interaction_abilities"
 RES = "$.defense.hitpoints[*].resistances"
 WEAK = "$.defense.hitpoints[*].weaknesses"
 TRAITS = "$.creature_type.traits"
+SPEEDS = "$.offense.speed.movement"
+SIZE = "$.creature_type.size"
 
 # An ability added to a list carries its category, as the families' do.
 _CATEGORY = {v: k for k, v in CATEGORY_TARGETS.items() if v in (OA, AUTO, REACT, IA)}
@@ -81,6 +83,23 @@ def reword(name, target, old, new):
 
 def add_item(target, item):
     return ("add_item", target, item)
+
+
+def speed(movement_type, feet):
+    """Add a Speed, in the record's own form ("fly 50 feet")."""
+    item = {
+        "type": "stat_block_section",
+        "subtype": "speed",
+        "movement_type": movement_type,
+        "name": f"{movement_type} {feet} feet",
+        "value": feet,
+    }
+    return ("add_item", SPEEDS, item)
+
+
+def size_up(steps=1):
+    """Grow the creature by `steps` sizes, as the templates' size_increment does."""
+    return ("size_increment", SIZE, steps)
 
 
 def trait(name):
@@ -321,6 +340,30 @@ TABLE = {
     ],
 }
 
+# 584's jaws, 1d10+5 piercing plus Grab, at 2d6+3 so that Elite gives print's 2d6+5.
+_CHUPACABRA_JAWS = [
+    {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "formula": "2d6+3",
+        "damage_type": "piercing",
+    },
+    {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "effect": "Grab",
+        "links": [
+            {
+                "type": "link",
+                "name": "Grab",
+                "alt": "Grab",
+                "game-obj": "MonsterAbilities",
+                "aonid": 18,
+            }
+        ],
+    },
+]
+
 # pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
@@ -343,6 +386,59 @@ TABLE.update(
                 ),
                 templates=[WEAK_REMASTERED],
             )
+        ],
+        # Two independent variants (PM Q4). On 584, larger sets jaws to 2d6+3, so Elite
+        # gives the printed 2d6+5; 2880 prints no damage.
+        584: [
+            _option(
+                "winged-chupacabra",
+                "Winged Chupacabra",
+                change(
+                    "A winged chupacabra has a fly Speed of 50 feet.",
+                    speed("fly", 50),
+                    category="speed",
+                ),
+                sidebars=["Winged Chupacabras"],
+            ),
+            _option(
+                "larger-chupacabra",
+                "Larger Chupacabra",
+                change(
+                    "Other chupacabras grow much larger, up to Medium sized",
+                    size_up(),
+                    category="size",
+                ),
+                change(
+                    "deal 2d6+5 damage with their jaws Strikes",
+                    replace(f"{OA}[?(@.attack.weapon=='jaws')].attack.damage", _CHUPACABRA_JAWS),
+                    category="damage",
+                ),
+                templates=[ELITE_LEGACY],
+                sidebars=["Winged Chupacabras"],
+            ),
+        ],
+        2880: [
+            _option(
+                "winged-chupacabra",
+                "Winged Chupacabra",
+                change(
+                    "A winged chupacabra has a fly Speed of 50 feet.",
+                    speed("fly", 50),
+                    category="speed",
+                ),
+                sidebars=["Winged Chupacabras"],
+            ),
+            _option(
+                "larger-chupacabra",
+                "Larger Chupacabra",
+                change(
+                    "Other chupacabras grow much larger, up to Medium sized",
+                    size_up(),
+                    category="size",
+                ),
+                templates=[ELITE_REMASTERED],
+                sidebars=["Winged Chupacabras"],
+            ),
         ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
@@ -391,8 +487,6 @@ DEFERRED = {
             1733,
             3257,
             2705,
-            584,
-            2880,
             2683,
             3604,
             3613,
@@ -571,6 +665,11 @@ class _Builder:
             assert not present, f"add_item {name!r} is already in {target}"
             self._claim(("item", target, name))
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+        if kind == "size_increment":
+            _, target, steps = spec
+            assert resolve(self.sb, target), f"size_increment target {target} finds nothing"
+            self._claim(("replace", target))
+            return {"operation": "size_increment", "target": target, "value": steps}
         if kind == "trait":
             _, name, target = spec
             item = _db_trait(name, self.edition)
