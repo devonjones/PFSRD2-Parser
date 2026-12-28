@@ -10,6 +10,7 @@ import json
 import os
 import runpy
 import sys
+import uuid
 from unittest import mock
 
 import pytest
@@ -707,3 +708,27 @@ def test_look_words_are_dropped_and_rules_words_are_not(resolver):
 def test_keys_are_not_the_item_they_open(resolver):
     e = entry("keys to manacles", link("dart", "Weapons", 4))
     assert resolver.resolve(e, "legacy")[:2] == ({}, "unresolved")
+
+
+def test_a_rerun_keeps_stamped_entry_ids_and_drops_stale_ones(tree):
+    data, path, web = tree
+    schema = json.loads((data / "creature.schema.1.4.json").read_text())
+    schema = {"$ref": "#/definitions/creature_gear", "definitions": schema["definitions"]}
+    schema["definitions"]["creature_gear"] = {
+        "properties": {"stat_block": {"properties": {"gear": {"$ref": "#/definitions/gear"}}}}
+    }
+    text = json.dumps(schema).replace('"pattern": "^[0-9a-f]{32}$", ', "")
+    (data / "creature.schema.1.4.json").write_text(text)
+    _run("--write", str(data), web)
+    stamped = json.loads(path.read_text())  # as pf2_entry_ids --stamp leaves it
+    bow, flask = stamped["stat_block"]["gear"][0], stamped["stat_block"]["gear"][2]
+    bow["entry_id"] = bow["runes"][0]["entry_id"] = str(uuid.uuid4())
+    flask["entry_id"] = str(uuid.uuid4())  # a stale id on an entry that names nothing
+    path.write_text(ei.dump(stamped))
+    _run("--write", str(data), web)
+    after = json.loads(path.read_text())["stat_block"]["gear"]
+    assert after[0]["entry_id"] == bow["entry_id"]
+    assert after[0]["runes"][0]["entry_id"] == bow["runes"][0]["entry_id"]
+    assert "entry_id" not in after[2]
+    text = path.read_text()
+    assert "0 records written" in _run("--write", str(data), web) and path.read_text() == text

@@ -42,6 +42,28 @@ def records(data_dir, types):
             yield f, text, json.loads(text)
 
 
+def _refs(entry):
+    return [entry, *entry.get("runes", []), *entry.get("ammunition", [])]
+
+
+def stamped_ids(entry):
+    """{(entry_type, game_id): entry_id} that pf2_entry_ids stamped on an entry's references."""
+    return {
+        (o.get("entry_type"), o.get("game_id")): o["entry_id"]
+        for o in _refs(entry)
+        if "entry_id" in o
+    }
+
+
+def keep_ids(entry, ids):
+    """Put a stamped entry_id back on each reference that names the same record again, so
+    a rerun before --stamp rewrites nothing; --stamp sets the rest."""
+    for o in _refs(entry):
+        key = (o.get("entry_type"), o.get("game_id"))
+        if key[1] and key in ids:
+            o["entry_id"] = ids[key]
+
+
 def resolve_all(args):
     """(counts, tsv rows, [(path, old text, record with its new fields)]), for every record."""
     resolver = Resolver(Items(args.data_dir), args.web_dir)
@@ -58,10 +80,12 @@ def resolve_all(args):
         gear = record["stat_block"].get("gear") or []
         split = bad_splits(gear)
         for i, entry in enumerate(gear):
-            for field in FIELDS:
+            ids = stamped_ids(entry)
+            for field in (*FIELDS, "entry_id"):
                 entry.pop(field, None)
             fields, status, reason = resolver.resolve(entry, record["edition"], corpus, i in split)
             entry.update(fields)
+            keep_ids(entry, ids)
             if resolver.case:  # the print and the link disagree: for the PM's list and a bead
                 kind, linked, named_ = resolver.case
                 links = "; ".join(l["name"] for l in entry.get("links") or [])
