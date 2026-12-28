@@ -284,7 +284,7 @@ def test_each_table_in_a_text_is_aligned_on_its_own():
 
 
 def test_a_table_without_spans_is_unchanged():
-    struct = _table("<th>A</th><th>B</th>", "<td>1</td><td>2</td>")
+    struct = _table("<th><i>A</i></th><th>B</th>", "<td><i><sup>1</sup></i></td><td>2</td>")
     expected = markdownify(struct["text"]).strip()
     markdown_pass(struct, "test", "/test")
     assert struct["text"] == expected
