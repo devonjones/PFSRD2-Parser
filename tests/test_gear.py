@@ -192,7 +192,7 @@ RECORDS = [
     ("armor/crb/chain_mail.json", _item("Chain Mail", "Armor", 600, "legacy")),
     ("armor/pc/chain_mail.json", _item("Chain Mail", "Armor", 601, "remastered")),
     ("armor/crb/hide_armor.json", _item("Hide Armor", "Armor", 602, "legacy")),
-    ("weapons/crb/sling.json", _item("Sling", "Weapons", 603, "legacy", ranged=True)),
+    ("weapons/crb/sling.json", _item("Sling", "Weapons", 603, "legacy", ammo=604, ranged=True)),
     ("weapons/crb/sling_bullets.json", _item("Sling Bullets", "Weapons", 604, "legacy")),
     ("weapons/crb/crossbow.json", _item("Crossbow", "Weapons", 608, "legacy", ranged=True)),
     ("weapons/crb/bolts.json", _item("Bolts", "Weapons", 607, "legacy")),
@@ -239,6 +239,10 @@ RECORDS = [
     ("weapons/crb/blowgun.json", _item("Blowgun", "Weapons", 625, "legacy", ammo=626)),
     ("weapons/crb/blowgun_darts.json", _item("Blowgun Darts", "Weapons", 626, "legacy")),
     ("weapons/pc/arrows.json", _item("Arrows", "Weapons", 627, "remastered")),
+    (
+        "equipment/apg/explosive_ammunition.json",
+        _item("Explosive Ammunition", "Equipment", 630, "legacy"),
+    ),
     ("weapons/crb/hand_crossbow.json", _item("Hand Crossbow", "Weapons", 628, "legacy")),
     (
         "weapons/pc/repeating_hand_crossbow.json",
@@ -629,6 +633,7 @@ def test_a_number_split_at_its_comma_marks_both_halves():
     rope = [entry("belt worth 3"), entry("000 gp"), entry("100 feet of rope"), entry("200 arrows")]
     assert bad_splits(rope) == {0, 1}
     assert bad_splits([entry("gem 1"), entry("500 gp")]) == {0, 1}  # adjacent halves
+    assert bad_splits([entry("jewelry worth 12"), entry("lantern"), entry("000 gp")]) == {0, 2}
 
 
 def test_a_split_half_is_unresolved(resolver):
@@ -1257,7 +1262,7 @@ ARMOR = link("breastplate", "Armor", 10)
         ),
         ("dart", [link("dart", "Weapons", 4)], ("×5 with blightburn resin",), "legacy", {"qty": 5}),
         ("composite longbow", [LONGBOW], ("20 arrows", "10 arrows"), "legacy", "pending"),
-        # "<weapon> with N <ammunition>" in the name, for each ammunition word
+        # "<weapon> with N <ammunition>" in the name
         (
             "crossbow with 10 bolts",
             [link("crossbow", "Weapons", 608)],
@@ -1271,6 +1276,37 @@ ARMOR = link("breastplate", "Armor", 10)
             (),
             "legacy",
             {"ammunition": [{"name": "darts", "qty": 10, "game_id": "blowgun darts/legacy"}]},
+        ),
+        (
+            "sling with 20 bullets",
+            [link("sling", "Weapons", 603)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "bullets", "qty": 20, "game_id": "sling bullets/legacy"}]},
+        ),
+        # a checked-in ammunition name with no generic word in it
+        (
+            "sling",
+            [link("sling", "Weapons", 603)],
+            ("3 explosive ammunition",),
+            "legacy",
+            {
+                "ammunition": [
+                    {
+                        "name": "explosive ammunition",
+                        "qty": 3,
+                        "game_id": "explosive ammunition/legacy",
+                    }
+                ]
+            },
+        ),
+        # the record's longest printed form wins: "the deck of destiny", not "deck of destiny"
+        (
+            "the deck of destiny",
+            [link("the deck of destiny", "Equipment", 610)],
+            (),
+            "legacy",
+            {"game_id": "the deck of destiny/legacy"},
         ),
         # a wand of a spell waits for the spell, as a scroll does
         ("wand of fireball", [], (), "legacy", "pending:spell"),
