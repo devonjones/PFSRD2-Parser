@@ -79,17 +79,21 @@ def add_item(target, item):
     return ("add_item", target, item)
 
 
-def select(id_, min_, max_, choices):
-    return ("select", id_, min_, max_, choices)
+def select(id_, min_, max_, choices, description=None):
+    """A pick among choices. `description` says what is chosen, for a select
+    whose choice names don't (PM 2026-12-27, pnrr)."""
+    return ("select", id_, min_, max_, choices, description)
 
 
-def choice(name, *effects, id_=None):
+def choice(name, *effects, id_=None, templates=None):
     """A select's choice. Its id is published and permanent (the Lab saves it).
 
     The id defaults to slug(name). If a printed name is corrected later, pass
-    the old id as id_ so the published id stays the same.
+    the old id as id_ so the published id stays the same. `templates` are the
+    ones print applies with this pick only (monster-lab.md section 1, "A
+    choice can have templates too"; 2705's crimson worm is Elite).
     """
-    return (slug(name) if id_ is None else id_, name, list(effects))
+    return (slug(name) if id_ is None else id_, name, list(effects), templates or [])
 
 
 def change(text, *effects, category="abilities"):
@@ -357,7 +361,7 @@ def printed_names(aonid):
                 names.add(e[1])
                 names.update(e[2] if e[0] == "puppets" else [])
             elif e[0] == "select":
-                for _id, name, inner in e[4]:
+                for _id, name, inner, _templates in e[4]:
                     names.add(name)
                     _walk(inner)
 
@@ -532,17 +536,24 @@ class _Builder:
         assert key not in self.claimed, f"option changes {key[1:]} twice"
         self.claimed.add(key)
 
-    def _select(self, id_, min_, max_, choices):
+    def _select(self, id_, min_, max_, choices, description=None):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options, claims = [], []
         removed, claimed = self.removed, self.claimed
-        for cid, name, effects in choices:
-            assert effects, f"select {id_!r}: choice {name!r} changes nothing"
+        for cid, name, effects, templates in choices:
+            assert effects or templates, f"select {id_!r}: choice {name!r} changes nothing"
+            # No select inside a choice (PM 2026-12-28, pnrr): print's swaps are flat selects.
+            assert all(
+                e[0] != "select" for e in effects
+            ), f"select {id_!r}: {name!r} nests a select"
             # A choice named for a printed ability may carry it out as a rewrite (815's Dulled Blades).
             if name in self.abilities and any(e[0] == "replace" for e in effects):
                 self.used.add(("ability", name))
             self.removed, self.claimed = set(removed), set(claimed)
-            options.append({"id": cid, "name": name, "effects": [self.effect(e) for e in effects]})
+            built = {"id": cid, "name": name, "effects": [self.effect(e) for e in effects]}
+            if templates:
+                built["templates"] = copy.deepcopy(templates)
+            options.append(built)
             gone = {("changed",) + k for k in self.removed - removed}
             claims.append((self.claimed - claimed) | gone)
         # An unpicked choice's removal must not free a name, so only the claims carry on.
@@ -551,11 +562,11 @@ class _Builder:
         assert max_ < 2 or not both, f"select {id_!r}: two choices claim {both}"
         self.claimed = claimed.union(*claims)
         selection = {"type": "select", "id": id_, "min": min_, "max": max_, "options": options}
-        return {
-            "operation": "select",
-            "target": options[0]["effects"][0]["target"],
-            "selection": selection,
-        }
+        if description:
+            selection["description"] = description
+        targets = [e["target"] for o in options for e in o["effects"]]
+        assert targets, f"select {id_!r}: no choice has an effect to target"
+        return {"operation": "select", "target": targets[0], "selection": selection}
 
     def _puppets(self, name, puppets):
         """3577: Manipulate Puppets with the alternate set in place of the base three.
@@ -612,6 +623,8 @@ def _lead_in(struct, option):
 def build_options(struct, table):
     options, printed, used = [], set(), set()
     for spec in table:
+        # `changes: []` only with templates, and always written (PM 2026-12-28, pnrr).
+        assert spec["changes"] or spec.get("templates"), f"option {spec['id']!r} changes nothing"
         builder = _Builder(struct, spec)
         option = {
             "type": "stat_block_section",
@@ -673,8 +686,14 @@ def _assert_options_combine(options):
         }
         for target in changed:
             _claim(("change", target), oid, oid, f"both change {target}")
-        for t in o.get("templates", []):
-            _claim(("template", t["game-obj"], t["aonid"]), oid, oid, f"both apply {t['name']}")
+        templates = {(t["game-obj"], t["aonid"]): t["name"] for t in o.get("templates", [])}
+        for e in effects:
+            for c in e.get("selection", {}).get("options", []):
+                templates.update(
+                    {(t["game-obj"], t["aonid"]): t["name"] for t in c.get("templates", [])}
+                )
+        for (obj, aonid), name in templates.items():
+            _claim(("template", obj, aonid), oid, oid, f"both apply {name}")
 
 
 def _assert_ids(options):

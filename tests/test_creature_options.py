@@ -1029,7 +1029,7 @@ def _id_paths(table):
             if e[0] == "select":
                 path = f"{prefix}/{e[1]}"
                 yield path, None
-                for cid, name, inner in e[4]:
+                for cid, name, inner, _templates in e[4]:
                     yield f"{path}/{cid}", name
                     yield from _walk(inner, f"{path}/{cid}")
 
@@ -1113,3 +1113,96 @@ def test_an_empty_explicit_choice_id_fails_the_slug_check():
                 }
             ]
         )
+
+
+# pnrr contract additions (PM 2026-12-28)
+
+
+def test_an_option_may_have_no_changes_only_with_templates():
+    struct = _struct([_sidebar("Box")])
+    spec = {"id": "opt", "name": "Box", "changes": [], "templates": [co.ELITE_LEGACY]}
+    option = co.build_options(struct, [spec])[0]
+    assert option["changes"] == [] and option["templates"] == [co.ELITE_LEGACY]
+    with pytest.raises(AssertionError, match="changes nothing"):
+        co.build_options(struct, [{"id": "opt", "name": "Box", "changes": []}])
+
+
+def test_a_select_inside_a_choice_fails():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    inner = co.select("inner", 1, 1, [co.choice("A", co.add("A", co.AUTO))])
+    with pytest.raises(AssertionError, match="nests a select"):
+        _build(struct, co.select("outer", 1, 1, [co.choice("Outer", inner)]))
+
+
+def test_a_select_carries_its_description():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    pick = [co.choice("A", co.add("A", co.AUTO))]
+    with_d = _build(struct, co.select("pick", 1, 1, pick, description="Choose the ability."))
+    assert with_d["changes"][0]["effects"][0]["selection"]["description"] == "Choose the ability."
+    without = _build(struct, co.select("pick", 1, 1, pick))
+    assert "description" not in without["changes"][0]["effects"][0]["selection"]
+
+
+def test_a_choice_carries_its_templates_and_may_change_nothing_else():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    elite = co.choice("Crimson", templates=[co.ELITE_REMASTERED])
+    option = _build(struct, co.select("worm", 1, 1, [co.choice("A", co.add("A", co.AUTO)), elite]))
+    picks = option["changes"][0]["effects"][0]["selection"]["options"]
+    assert "templates" not in picks[0]
+    assert picks[1] == {
+        "id": "crimson",
+        "name": "Crimson",
+        "effects": [],
+        "templates": [co.ELITE_REMASTERED],
+    }
+    with pytest.raises(AssertionError, match="changes nothing"):
+        _build(struct, co.select("worm", 1, 1, [co.choice("Empty")]))
+
+
+def test_a_choice_template_counts_when_two_options_apply_it():
+    struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
+    first = {
+        "id": "one",
+        "name": "Box",
+        "changes": [
+            co.change(
+                "p",
+                co.select(
+                    "s", 1, 1, [co.choice("A", co.add("A", co.AUTO), templates=[co.ELITE_LEGACY])]
+                ),
+            )
+        ],
+    }
+    second = {
+        "id": "two",
+        "name": "Box",
+        "changes": [co.change("p", co.add("B", co.OA))],
+        "templates": [co.ELITE_LEGACY],
+    }
+    with pytest.raises(AssertionError, match="both apply Elite"):
+        co.build_options(struct, [first, second])
+
+
+def test_choice_templates_and_an_empty_changes_match_the_schema():
+    schema = get_schema("creature.schema.json")
+    options_schema = {**schema["properties"]["options"], "definitions": schema["definitions"]}
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    option = _build(
+        struct,
+        co.select(
+            "worm",
+            1,
+            1,
+            [
+                co.choice("A", co.add("A", co.AUTO)),
+                co.choice("Crimson", templates=[co.ELITE_REMASTERED]),
+            ],
+            description="Choose the worm.",
+        ),
+    )
+    jsonschema.validate([option], options_schema)
+    bare = _struct([_sidebar("Box")])
+    empty = co.build_options(
+        bare, [{"id": "e", "name": "Box", "changes": [], "templates": [co.ELITE_LEGACY]}]
+    )
+    jsonschema.validate(empty, options_schema)
