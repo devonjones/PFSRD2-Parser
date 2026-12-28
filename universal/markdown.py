@@ -99,7 +99,6 @@ def _strip_empty_divs(text):
 
 
 def _take(pending, column):
-    """One more row of a rowspan cell: the cell, now one row shorter."""
     cell, left = pending[column]
     if left == 1:
         del pending[column]
@@ -109,24 +108,47 @@ def _take(pending, column):
 
 
 def _carry(pending, row):
-    """Repeat the rowspan cells that cover the next columns of `row`."""
     while len(row) in pending:
         row.append(copy.copy(_take(pending, len(row))))
 
 
-def _unspan_row(bs, cells, pending):
-    """The row's cells, one per column, with what its rowspans carry into later rows."""
+def _unspan_row(bs, cells, pending, name):
     row = []
     for cell in cells:
         _carry(pending, row)
         span = int(cell.attrs.pop("colspan", 1))
         down = int(cell.attrs.pop("rowspan", 1))
+        assert span >= 1 and down >= 1, f"{name}: span below 1: {cell}"
         for part in [cell] + [bs.new_tag(cell.name) for _ in range(span - 1)]:
+            assert len(row) not in pending, f"{name}: a colspan runs into a rowspan: {cell}"
             if down > 1:
                 pending[len(row)] = [copy.copy(part), down - 1]
             row.append(part)
     _carry(pending, row)
     return row
+
+
+def _unspan_table(bs, table, name):
+    html = str(table)
+    assert not table.find("table"), f"{name}: nested table"
+    pending = {}  # column -> [cell to repeat, rows left]
+    widths = []
+    for tr in table.find_all("tr"):
+        cells = tr.find_all(["td", "th"], recursive=False)
+        if not cells:
+            assert tr.find(True) is None and not tr.get_text(
+                strip=True
+            ), f"{name}: a row without cells has content: {tr}"
+            for column in list(pending):
+                _take(pending, column)
+            tr.decompose()
+            continue
+        row = _unspan_row(bs, cells, pending, name)
+        for cell in row:
+            tr.append(cell)
+        widths.append(len(row))
+    assert not pending, f"{name}: a rowspan runs past the end of its table: {html}"
+    assert len(set(widths)) <= 1, f"{name}: table rows have {widths} cells: {html}"
 
 
 def _unspan_tables(text, name):
@@ -141,24 +163,7 @@ def _unspan_tables(text, name):
     """
     bs = BeautifulSoup(text, "html.parser")
     for table in bs.find_all("table"):
-        assert not table.find("table"), f"{name}: nested table"
-        pending = {}  # column -> [cell to repeat, rows left]
-        widths = []
-        for tr in table.find_all("tr"):
-            cells = tr.find_all(["td", "th"], recursive=False)
-            if not cells:
-                for column in list(pending):
-                    _take(pending, column)
-                tr.decompose()
-                continue
-            row = _unspan_row(bs, cells, pending)
-            for cell in cells:
-                cell.extract()
-            for cell in row:
-                tr.append(cell)
-            widths.append(len(row))
-        assert not pending, f"{name}: a rowspan runs past the end of its table: {table}"
-        assert len(set(widths)) <= 1, f"{name}: table rows have {widths} cells: {table}"
+        _unspan_table(bs, table, name)
     return str(bs)
 
 

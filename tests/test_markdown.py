@@ -3,6 +3,7 @@
 import importlib
 
 import pytest
+from markdownify import markdownify
 
 import universal.markdown
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
@@ -248,9 +249,41 @@ def test_an_empty_row_is_dropped_and_counts_under_a_rowspan():
     assert _rows(struct) == ["| Bear | Jaws |", "| Bear | Claw |", "| Bull | Horn |"]
 
 
-def test_a_table_without_spans_is_unchanged():
-    from markdownify import markdownify
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        (
+            ('<td rowspan="3">L</td><td>a</td>', "<td>b</td>", "<td>c</td>"),
+            ["| L | a |", "| L | b |", "| L | c |"],
+        ),
+        (('<td>a</td><td rowspan="2">L</td>', "<td>b</td>"), ["| a | L |", "| b | L |"]),
+        (
+            ('<td rowspan="2" colspan="2">X</td><td>a</td>', "<td>b</td>"),
+            ["| X |  | a |", "| X |  | b |"],
+        ),
+    ],
+)
+def test_rowspans_over_full_rows_in_the_last_column_and_with_a_colspan(rows, expected):
+    struct = _table(*rows)
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == expected
 
+
+def test_a_th_colspan_stays_the_header_row():
+    struct = _table('<th colspan="2">H</th>', "<td>1</td><td>2</td>")
+    markdown_pass(struct, "test", "/test")
+    assert struct["text"].splitlines() == ["| H |  |", "| --- | --- |", "| 1 | 2 |"]
+
+
+def test_each_table_in_a_text_is_aligned_on_its_own():
+    one = _table("<td>a</td><td>b</td><td>c</td>")
+    two = _table('<td rowspan="2">d</td><td>e</td>', "<td>f</td>")
+    struct = {"text": one["text"] + two["text"]}
+    markdown_pass(struct, "test", "/test")
+    assert "| a | b | c |" in struct["text"] and "| d | f |" in struct["text"]
+
+
+def test_a_table_without_spans_is_unchanged():
     struct = _table("<th>A</th><th>B</th>", "<td>1</td><td>2</td>")
     expected = markdownify(struct["text"]).strip()
     markdown_pass(struct, "test", "/test")
@@ -263,6 +296,14 @@ def test_a_table_without_spans_is_unchanged():
         (("<td>A</td><td>B</td>", "<td>1</td>"), "rows have"),
         (('<td rowspan="3">A</td><td>B</td>', "<td>1</td>"), "runs past the end"),
         (("<td><table><tr><td>x</td></tr></table></td>",), "nested table"),
+        (
+            ('<td>A</td><td rowspan="2">B</td>', '<td colspan="2">C</td>', "<td>D</td>"),
+            "runs into a rowspan",
+        ),
+        (("<td>A</td>", "LOST", "<td>B</td>"), "without cells has content"),
+        (("<td>A</td>", "<b>T</b>", "<td>B</td>"), "without cells has content"),
+        (("<td>A</td>", "<br/>", "<td>B</td>"), "without cells has content"),
+        (('<td colspan="0">A</td>',), "span below 1"),
     ],
 )
 def test_a_table_that_does_not_line_up_fails(rows, match):
