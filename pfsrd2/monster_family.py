@@ -901,6 +901,7 @@ def _shape_change(struct, sections):
     if rule == "Primal Dragon Spellcasters":
         assert not shape, f"{name} now prints Change Shape"
         return None
+    assert shape, f"{name} no longer prints Shape-Changing Dragons"
     printed = _LEGACY_SHAPE_CHANGERS if rule else _SHAPE_CHANGERS
     assert printed in plain_text(shape["text"]), f"{name}: {shape['text'][:90]!r}"
     abilities = shape["abilities"]

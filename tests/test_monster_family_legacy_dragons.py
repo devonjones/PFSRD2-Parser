@@ -44,10 +44,10 @@ def _page(aonid, kind, rule, text, spells, ages):
     return {"aonid": aonid, "sections": sections, "monster_family": {"name": f"Dragon, {kind}"}}
 
 
-def _brine():
+def _brine(aonid=175, kind="Brine"):
     ages = ("Young", "Adult", "Ancient")
     rule = "Primal Dragon Spellcasters"
-    return _page(175, "Brine", rule, _PRIMAL, "Primal Prepared Spells", ages)
+    return _page(aonid, kind, rule, _PRIMAL, "Primal Prepared Spells", ages)
 
 
 def _imperial(aonid=231, kind="Underworld", spells="Prepared Arcane Spells"):
@@ -80,10 +80,14 @@ def _spells(option):
     return [s["name"] for ranks in block["spell_list"] for s in ranks["spells"]]
 
 
-def test_a_primal_dragon_offers_three_ages_and_an_attribute():
-    casters, attribute = _selections(_brine())
+@pytest.mark.parametrize(
+    ("aonid", "kind"),
+    [(175, "Brine"), (176, "Cloud"), (177, "Crystal"), (178, "Magma"), (179, "Umbral")],
+)
+def test_a_primal_dragon_offers_three_ages_and_an_attribute(aonid, kind):
+    casters, attribute = _selections(_brine(aonid, kind))
     ages = ("Young", "Adult", "Ancient")
-    assert _names(casters) == [f"Spellcaster: {age} Brine Dragon" for age in ages]
+    assert _names(casters) == [f"Spellcaster: {age} {kind} Dragon" for age in ages]
     assert _names(attribute) == ["Wisdom +1", "Wisdom +2", "Charisma +1", "Charisma +2"]
     young, _, ancient = casters["options"]
     assert [e["name"] for e in young["effects"][:2]] == ["Draconic Frenzy", "Draconic Momentum"]
@@ -119,7 +123,8 @@ def test_change_shape_has_the_trait_of_the_dragons_tradition(aonid, kind, spells
     assert [t["name"] for t in traits] == sorted(
         ["concentrate", "polymorph", "transmutation", tradition]
     )
-    assert [t["link"]["aonid"] for t in traits if "link" in t] == [trait]
+    (link,) = [t["link"] for t in traits if "link" in t]
+    assert (link["name"], link["game-obj"], link["aonid"]) == (tradition, "Traits", trait)
     # The page keeps the ability as printed
     assert len(page["sections"][-1]["abilities"][0]["traits"]) == 3
 
@@ -136,6 +141,67 @@ def test_spell_lists_of_two_traditions_fail():
     page["sections"][1]["spells"][0]["name"] = "Occult Prepared Spells"
     with pytest.raises(ValueError, match="too many values"):
         _dragon_options_pass(page)
+
+
+def test_spell_lists_of_no_tradition_fail():
+    with pytest.raises(ValueError, match="not enough values"):
+        _dragon_options_pass(_imperial(spells="Prepared Spells"))
+
+
+def test_an_imperial_dragon_without_change_shape_fails():
+    page = _imperial()
+    page["sections"].pop()
+    with pytest.raises(AssertionError, match="no longer prints Shape-Changing Dragons"):
+        _dragon_options_pass(page)
+
+
+def test_another_rule_for_change_shape_fails():
+    page = _imperial()
+    page["sections"][-1]["text"] = "Though it's uncommon, some dragons can take humanoid forms."
+    with pytest.raises(AssertionError, match="Dragon, Underworld: "):
+        _dragon_options_pass(page)
+
+
+@pytest.mark.parametrize("make", [_brine, _imperial])
+@pytest.mark.parametrize(
+    ("printed", "other", "error"),
+    [
+        ("Draconic Momentum", "Frightful Presence", "new spellcaster wording"),
+        ("for each level", "for each rank", "new spellcaster wording"),
+        ("Charisma modifier", "Luck modifier", "not attributes"),
+        ("by 1 or 2", "by 1", "new spellcaster attribute wording"),
+    ],
+)
+def test_another_rule_for_spellcasters_fails(make, printed, other, error):
+    page = make()
+    (rule,) = [s for s in page["sections"] if printed in s.get("text", "")]
+    rule["text"] = rule["text"].replace(printed, other)
+    with pytest.raises(AssertionError, match=error):
+        _dragon_options_pass(page)
+
+
+def test_an_older_age_has_the_younger_ages_rituals_at_its_own_dc():
+    """As on the Sky Dragon's page: each age prints a Rituals line of its own."""
+    page = _imperial(229, "Sky", "Divine Prepared Spells")
+    for i, name in enumerate(("consecrate", "atone", "legend lore")):
+        ritual = {"name": name, "links": []}
+        page["sections"][i + 1]["spells"].append(
+            {
+                "name": "Rituals",
+                "saving_throw": {"dc": 30 + i},
+                "spell_list": [{"spells": [ritual]}],
+            }
+        )
+    casters = _selections(page)[0]
+    blocks = [option["effects"][-1]["item"]["spells"] for option in casters["options"]]
+    assert {b["name"] for b in blocks} == {"Spellcaster Rituals"}
+    assert [b["saving_throw"]["dc"] for b in blocks] == [30, 31, 32]
+    found = [{s["name"] for s in b["spell_list"][0]["spells"]} for b in blocks]
+    assert found == [
+        {"consecrate"},
+        {"consecrate", "atone"},
+        {"consecrate", "atone", "legend lore"},
+    ]
 
 
 @pytest.mark.parametrize("make", [_brine, _imperial])
