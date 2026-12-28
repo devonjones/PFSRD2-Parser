@@ -228,3 +228,65 @@ def test_rituals_with_no_dc_fail():
     del block["saving_throw"]
     with pytest.raises(AssertionError, match="rituals and no DC"):
         _full_rituals([_age(0, _ritual(28, "atone")), _age(1, block)])
+
+
+def _varied_ages():
+    """Everything the printed ages do differently, on one page."""
+    young, adult, ancient, oldest = (_age(i) for i in range(4))
+    # Rituals start late, stop, are named again with no link, and can be a DC alone
+    adult["spells"].append(_ritual(33, "commune"))
+    ancient["spells"].append(_ritual(42, "commune", "atone", link=False))
+    oldest["spells"].append(_ritual(44))
+    # A rank the younger age has already, other cantrips, and cantrips not at the top rank
+    adult["spells"][0]["spell_list"].append(
+        {"level": 1, "spells": [{"name": "bless", "links": []}]}
+    )
+    cantrips = ancient["spells"][0]["spell_list"][1]
+    cantrips.update(level=9, spells=[{"name": "sigil", "links": []}])
+    # Underworld prints the words the other way round
+    oldest["spells"][0]["name"] = "Prepared Arcane Spells"
+    return [young, adult, ancient, oldest]
+
+
+def test_ages_that_vary_in_every_printed_way_still_get_whole_lists():
+    got = []
+    for option in _selections(_page(650, _varied_ages()))[0][1]["options"]:
+        spells, *rituals = [e["item"]["spells"] for e in option["effects"][2:]]
+        ranks = [(r["level"], [s["name"] for s in r["spells"]]) for r in spells["spell_list"]]
+        ritual = [(r["saving_throw"]["dc"], sorted(_names(r))) for r in rituals]
+        got.append((spells["name"], spells["saving_throw"]["dc"], ranks, ritual))
+    first, more = (1, ["spell 0"]), (1, ["spell 0", "bless"])
+    second, third, fourth = (2, ["spell 1"]), (3, ["spell 2"]), (4, ["spell 3"])
+    both = ["atone", "commune"]
+    divine = "Divine Prepared Spells"
+    assert got == [
+        (divine, 20, [first, (1, ["daze"])], []),
+        (divine, 21, [second, more, (2, ["daze"])], [(33, ["commune"])]),
+        (divine, 22, [third, second, more, (9, ["sigil"])], [(42, both)]),
+        ("Prepared Arcane Spells", 23, [fourth, third, second, more, (4, ["daze"])], [(44, both)]),
+    ]
+
+
+_LOSSES = {
+    "its heading": lambda age: age.update(name="Sky Dragon"),
+    "its spells": lambda age: age.pop("spells"),
+    "its spell list": lambda age: age["spells"].pop(0),
+    "its DC": lambda age: age["spells"][0].pop("saving_throw"),
+    "its cantrips": lambda age: age["spells"][0]["spell_list"].pop(1),
+    "the age it builds on": lambda age: age["spells"][0].pop("notes"),
+    "its ritual DC": lambda age: age["spells"][1].pop("saving_throw"),
+}
+
+
+_NOT_THE_YOUNGEST = ("the age it builds on", "its ritual DC")
+
+
+@pytest.mark.parametrize(
+    ("lost", "age"),
+    [(lost, age) for lost in _LOSSES for age in range(lost in _NOT_THE_YOUNGEST, 4)],
+)
+def test_an_age_that_lost_something_every_age_prints_fails(lost, age):
+    ages = _varied_ages()
+    _LOSSES[lost](ages[age])
+    with pytest.raises((AssertionError, ValueError)):
+        _dragon_options_pass(_page(650, ages))

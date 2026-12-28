@@ -1209,6 +1209,7 @@ def _full_spell_lists(sections):
             if section["name"] == _NO_CANTRIPS:
                 block["spell_list"] += copy.deepcopy([r for r in has if r.get("cantrips")])
             block["spell_list"] = _merge_spells(has, block["spell_list"])
+        assert "saving_throw" in block, f"{section['name']}: spells and no DC"
         cantrips = [r for r in block["spell_list"] if r.get("cantrips")]
         assert len(cantrips) == 1, f"{section['name']}: {len(cantrips)} lists of cantrips"
         full[section["name"]] = block
