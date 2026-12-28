@@ -12,7 +12,7 @@ import sys
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.change_extraction import CITES_TABLE
-from pfsrd2.constants import MAIN_BREATHS, SECOND_BREATHS
+from pfsrd2.constants import DAMAGING_BREATHS
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import fetch_all_creature_types, get_enrichment_db_connection
 from pfsrd2.sql.traits import (
@@ -23,7 +23,7 @@ from pfsrd2.sql.traits import (
 from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 38
+ENRICHMENT_VERSION = 39
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -1451,6 +1451,7 @@ def _build_combat_stat_effects(text, source_name=""):
     # "increase ... die" with the "by 2" of its decrease clause
     m = re.search(r"(increase|decrease)[^.;]*?by (\d+)", t)
     if not m:
+        _fail_on_a_level(t)
         return []
     direction = 1 if m.group(1) == "increase" else -1
     val = int(m.group(2)) * direction
@@ -1558,17 +1559,20 @@ def _build_combat_stat_effects(text, source_name=""):
     return _listed_level_effects(t, m.start(), val) + effects
 
 
+def _fail_on_a_level(text):
+    """Raise if the text names a level, other than to refer to it ("a creature of its level")."""
+    rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", text)
+    if re.search(r"\blevels?\b", rest):
+        raise UnmodelledChangeError(f"level in a combat change: {text!r}")
+
+
 def _listed_level_effects(t, start, value):
     """The level in "increase its level, ac, attack modifiers, ... by 1" (Woodblessed).
 
-    Goes first: what follows reads the new level. A level anywhere else in the text
-    fails, unless it is only referred to ("a creature of its level").
+    Goes first: what follows reads the new level.
     """
     raised = re.compile(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,").match(t, start)
-    rest = t[:start] + t[raised.end() :] if raised else t
-    rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", rest)
-    if re.search(r"\blevels?\b", rest):
-        raise UnmodelledChangeError(f"level in a combat change: {t!r}")
+    _fail_on_a_level(t[:start] + t[raised.end() :] if raised else t)
     if not raised:
         return []
     return [{"target": "$.creature_type.level", "operation": "adjustment", "value": value}]
@@ -1804,7 +1808,7 @@ def _build_damage_effects(text, source_name=""):
 
 
 _EXTRA_DAMAGE = re.compile(
-    r"(?:(?P<melee>melee strikes)|(?P<breath>damaging breath (?:weapon|abilities)))"
+    r"(?:(?P<melee>melee strikes)|damaging breath (?:weapon|abilities))"
     r" deals? an additional (?P<dice>\d+d\d+)"
     r" (?P<persistent>persistent )?(?!persistent)(?P<type>\w+) damage"
 )
@@ -1838,9 +1842,8 @@ def _extra_damage_effects(t, source_name):
                 {"target": f"{_MELEE_ATTACK}.damage", "operation": "add_item", "item": item}
             )
             continue
-        # "Breath Weapon" is the main one; "breath abilities" are all of them
-        names = MAIN_BREATHS + (SECOND_BREATHS if m["breath"].endswith("abilities") else ())
-        for name in names:
+        # We read "Breath Weapon" (Bestiary 2) as every breath too, like "breath abilities"
+        for name in DAMAGING_BREATHS:
             target = f"$.offense.offensive_actions{name_filter(name)}.ability.damage"
             effects.append(
                 {

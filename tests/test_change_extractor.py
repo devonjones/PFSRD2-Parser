@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from pfsrd2 import ability_placement
-from pfsrd2.constants import BREATHS, MAIN_BREATHS, SECOND_BREATHS
+from pfsrd2.constants import BREATHS, DAMAGING_BREATHS
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.change_extractor import (
     GRANTS_ABILITIES,
@@ -741,6 +741,17 @@ class TestBuildCombatStatEffects:
     @pytest.mark.parametrize(
         "text",
         [
+            "It gains fast healing.",
+            "It is leveled to the ground.",
+            "Use the moderate AC for a creature of its level.",
+        ],
+    )
+    def test_a_text_with_no_amount_and_no_level_change_has_no_effect(self, text):
+        assert _build_combat_stat_effects(text) == []
+
+    @pytest.mark.parametrize(
+        "text",
+        [
             "Increase its level and AC by 1.",
             "Increase its AC, level, and DCs by 1.",
             "Increase the level, AC by 1.",
@@ -749,6 +760,7 @@ class TestBuildCombatStatEffects:
             "Increase its AC by 1. Increase its level, saves by 1.",
             "Increase its level, AC by 1 and its level by 1.",
             "Its level changes. Increase its level, AC by 1.",
+            "Increase its level.",
         ],
     )
     def test_a_level_listed_another_way_raises(self, text):
@@ -863,17 +875,13 @@ class TestBuildDamageEffects:
         assert magical[0]["item"]["game-obj"] == "Traits"
 
     @pytest.mark.parametrize(
-        ("breath", "persistent", "names"),
+        ("breath", "persistent"),
         [
-            ("Breath Weapon deals an additional 4d6 persistent void damage", True, MAIN_BREATHS),
-            (
-                "breath abilities deal an additional 4d6 void damage",
-                False,
-                MAIN_BREATHS + SECOND_BREATHS,
-            ),
+            ("Breath Weapon deals an additional 4d6 persistent void damage", True),
+            ("breath abilities deal an additional 4d6 void damage", False),
         ],
     )
-    def test_ravener_melee_and_breath_damage(self, breath, persistent, names):
+    def test_ravener_melee_and_breath_damage(self, breath, persistent):
         text = (
             "- The ravener's melee strikes deal an additional 2d6 void damage, "
             f"and their damaging {breath}."
@@ -901,7 +909,7 @@ class TestBuildDamageEffects:
         breath_item = item | {"formula": "4d6"} | ({"persistent": True} if persistent else {})
         # Each effect has its own item, so changing one leaves the others alone
         assert len({id(e["item"]) for e in breaths}) == len(breaths)
-        for name, effect in zip(names, breaths, strict=True):
+        for name, effect in zip(DAMAGING_BREATHS, breaths, strict=True):
             escaped = name.replace("'", "\\'")
             target = f"$.offense.offensive_actions[?(@.name=='{escaped}')].ability.damage"
             assert effect == {
@@ -918,13 +926,14 @@ class TestBuildDamageEffects:
         assert "notes" not in effect["item"]
 
     def test_breaths_added_for_damage(self):
-        # Bestiary 2's ravener reads the first list only, Monster Core 2's both
-        assert MAIN_BREATHS[len(BREATHS) :] == (
+        assert DAMAGING_BREATHS[len(BREATHS) :] == (
             "Drake Breath",
+            "Explosive Breath",
             "Focused Breath Weapon",
             "Scattershot",
+            "Storm Breath",
         )
-        assert SECOND_BREATHS == ("Dragonstorm Breath", "Explosive Breath", "Storm Breath")
+        assert len(set(DAMAGING_BREATHS)) == len(DAMAGING_BREATHS), "each gets the dice once"
 
     @pytest.mark.parametrize(
         "text",

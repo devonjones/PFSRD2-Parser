@@ -1227,11 +1227,15 @@ def _full_spell_lists(sections):
 def _full_rituals(sections):
     """Age -> ritual block or None. Each age has the younger one's rituals too.
 
-    An age that prints a DC sets it for them all, and the last DC printed holds.
+    An age that prints a ritual DC sets it for them all. One that prints no Rituals line
+    (Ancient Forest Dragon, Forest Archdragon) uses its own spell DC: our reading, not print.
     """
     full, last, rituals = {}, None, {}
     for section in walk_sections(sections):
-        for printed in section.get("spells", []):
+        blocks = section.get("spells", [])
+        if last and blocks:  # a Rituals line in this section replaces it below
+            last = {**last, "saving_throw": blocks[0]["saving_throw"]}
+        for printed in blocks:
             if printed["name"] != "Rituals":
                 continue
             # Named again at an older age, a ritual keeps its first entry: that one has the link
@@ -1249,7 +1253,7 @@ def _full_rituals(sections):
                 "name": "Spellcaster Rituals",
                 "spell_list": [{**spell_list, "spells": list(rituals.values())}],
             }
-        if "spells" in section:
+        if blocks:
             full[section["name"]] = copy.deepcopy(last)
     return full
 

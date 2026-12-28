@@ -818,6 +818,8 @@ def test_the_breath_is_looked_for_by_every_name_and_breath_weapon_first(breath):
     ]
     assert BREATHS[0] == "Breath Weapon"
     assert len(set(BREATHS)) == len(BREATHS)
+    # The Manifestation of Dahak's two: the DC is Dragonstorm Breath's
+    assert "Dragonstorm Breath" in BREATHS and "Focused Breath Weapon" not in BREATHS
 
 
 def test_a_picked_ability_carries_every_breath_fill():
