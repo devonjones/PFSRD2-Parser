@@ -393,3 +393,12 @@ def test_a_number_split_at_its_comma_marks_both_halves():
 
 def test_a_split_half_is_unresolved(resolver):
     assert resolver.resolve(entry("000 gp"), "legacy", split=True)[2] == "bad comma split"
+
+
+def test_a_material_link_is_not_a_second_base(resolver):
+    e = entry(
+        "+1 standard-grade cold iron wakizashi",
+        link("cold iron", "Equipment", 500),
+        link("wakizashi", "Weapons", 6),
+    )
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")

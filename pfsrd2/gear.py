@@ -41,6 +41,7 @@ AMMO_WORDS = {  # anything else, by checked-in name: word -> ammunition record n
 }
 POTENCY = {"weapon": "Weapon Potency", "armor": "Armor Potency"}
 BUNDLES = {"Magic Weapon": "weapon", "Magic Armor": "armor"}
+MATERIAL_GRADES = {"low-grade", "standard-grade", "high-grade"}  # read with the material, step 2
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
 # Energy-Resistant is printed with the energy chosen: "greater fire resistant".
 ENERGY_RESISTANT = re.compile(r"\b(?:acid|cold|electricity|fire|sonic)[- ]resistant\b")
@@ -56,6 +57,9 @@ class Item:
         self.name = record["name"]
         self.edition = record["edition"]
         self.category = sb.get("item_category")
+        self.material = self.category == "Materials" or str(sb.get("item_subcategory")).startswith(
+            "Precious Material"
+        )  # "Cold Iron Weapon (Low-Grade)" is the material too
         self.level = sb.get("level")
         self.price = (sb.get("price") or {}).get("text")
         self.variants = [(v["name"], v.get("level")) for v in sb.get("variants") or []]
@@ -306,11 +310,19 @@ class Resolver:
                 item = self.item(link)
                 if item is None:
                     raise Pending("link")
-                kind = "bundle" if item.name in BUNDLES else "rune" if item.rune_host else "base"
+                kind = (
+                    "bundle"
+                    if item.name in BUNDLES
+                    else "rune"
+                    if item.rune_host
+                    else "material"
+                    if item.material
+                    else "base"
+                )
                 kinds[kind].append((link, item))
             else:
                 kinds[go].append((link, None))
-        other = set(kinds) - {"base", "rune", "bundle", "Spells", "Deities"}
+        other = set(kinds) - {"base", "rune", "bundle", "material", "Spells", "Deities"}
         if other:
             raise Unresolved("link to non-item", ", ".join(sorted(other)))
         if kinds["Spells"]:
@@ -404,7 +416,7 @@ class Resolver:
                     runes.append(self._rune(item, variant))
                     i += n
                     break
-                if phrase in self.materials:
+                if phrase in self.materials or phrase in MATERIAL_GRADES:
                     pending = pending or "material"
                     i += n
                     break
