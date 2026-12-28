@@ -831,12 +831,28 @@ _SPELLCASTER = re.compile(
     r"abilities, and give them the spells outlined in their sidebar\. You can swap out any number "
     r"of these with other spells, provided you keep the same number of spells for each rank\."
 )
+_LEGACY_SPELLCASTER = re.compile(
+    r"To make an? (?:primal|imperial) dragon spellcaster, remove the dragon['’]s (\w+ Frenzy) and "
+    r"(Draconic Momentum) abilities and give (?:it|them) the spells outlined in (?:its|their) "
+    r"sidebar\. You can swap (?:out )?any number of these (?:with other primal spells|spells with "
+    r"others from the same tradition), provided you keep the same number of spells for each level\."
+)
 _SPELLCASTER_ATTRIBUTES = re.compile(
-    r"You might also want to increase the dragon's (\w+), (\w+), or (\w+) modifier "
+    r"You might also want to increase the dragon['’]s ([\w, ]+) modifier "
     r"by (\d) or (\d) to reflect their mastery of magic\."
 )
 _AGES = ("Young {} Dragon", "Adult {} Dragon", "Ancient {} Dragon", "{} Archdragon")
 _SHAPE_CHANGERS = "Though it's uncommon, some dragons can take humanoid forms."
+# Page aonid -> the section with the rule for spellcasters. These have no archdragon.
+_LEGACY_DRAGONS = {
+    **dict.fromkeys(range(175, 180), "Primal Dragon Spellcasters"),
+    **dict.fromkeys(range(227, 232), "Imperial Dragon Spellcasters"),
+}
+_LEGACY_SHAPE_CHANGERS = (
+    "The vast majority of them have the following ability, with the tradition trait matching the "
+    "dragon's innate spells"
+)
+_LEGACY_TRADITIONS = {"Arcane": 11, "Divine": 48, "Occult": 120, "Primal": 134}
 
 
 def _dragon_options_pass(struct):
@@ -845,20 +861,18 @@ def _dragon_options_pass(struct):
     Two options that give up the same ability can't both be taken, so they share a select.
     """
     aonid = struct["aonid"]
-    if aonid not in _SWAPS and aonid not in _NO_SWAP_DRAGONS:
+    if not (aonid in _SWAPS or aonid in _NO_SWAP_DRAGONS or aonid in _LEGACY_DRAGONS):
         return
     sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
-    rules = plain_text(sections["Draconic Spellcasters"]["text"])
+    rules = plain_text(sections[_LEGACY_DRAGONS.get(aonid, "Draconic Spellcasters")]["text"])
     casters = None
     lists = [s["name"] for s in walk_sections(struct["sections"]) if "spells" in s]
     if aonid in _NO_SPELL_LISTS:
         assert not lists, f"{mf['name']} now prints spell lists: {lists}"
     else:
         casters = _spellcasters(rules, struct)
-    shape = sections["Shape-Changing Dragons"]
-    assert _SHAPE_CHANGERS in shape["text"], f"{mf['name']}: {shape['text'][:90]!r}"
-    shapes = _pick_change((0, 1), _SHAPE_CHANGERS, shape["abilities"])
+    shapes = _shape_change(struct, sections)
     given_up = casters["gives_up"] if casters else ()
     changes, groups = [], {}
     for swap in _printed_swaps(struct, sections):
@@ -874,10 +888,43 @@ def _dragon_options_pass(struct):
     if casters and given_up not in groups:
         text = f"{casters['rule']}\n\n{casters['intro']}"
         changes.append(_select_change(text, casters["options"], casters["description"]))
-    changes.append(shapes)
+    if shapes:
+        changes.append(shapes)
     if casters:
         changes.append(_spellcaster_attributes_change(rules))
     mf.setdefault("changes", []).extend(changes)
+
+
+def _shape_change(struct, sections):
+    name, shape = struct["monster_family"]["name"], sections.get("Shape-Changing Dragons")
+    rule = _LEGACY_DRAGONS.get(struct["aonid"])
+    if rule == "Primal Dragon Spellcasters":
+        assert not shape, f"{name} now prints Change Shape"
+        return None
+    assert shape, f"{name} no longer prints Shape-Changing Dragons"
+    printed = _LEGACY_SHAPE_CHANGERS if rule else _SHAPE_CHANGERS
+    assert printed in plain_text(shape["text"]), f"{name}: {shape['text'][:90]!r}"
+    abilities = shape["abilities"]
+    if rule:
+        abilities = [_with_tradition(ability, struct) for ability in abilities]
+    return _pick_change((0, 1), printed, abilities)
+
+
+def _with_tradition(ability, struct):
+    """The spellcaster's lists are of the tradition of the dragon's innate spells."""
+    (tradition,) = {
+        word
+        for section in walk_sections(struct["sections"])
+        for block in section.get("spells", [])
+        for word in block["name"].split()
+        if word in _LEGACY_TRADITIONS
+    }
+    name = tradition.lower()
+    link = {"type": "link", "name": name, "alt": name, "game-obj": "Traits"}
+    trait = build_object("stat_block_section", "trait", name)
+    trait["link"] = {**link, "aonid": _LEGACY_TRADITIONS[tradition]}
+    traits = sorted([*ability["traits"], trait], key=lambda t: t["name"])
+    return {**ability, "traits": traits}
 
 
 def _printed_swaps(struct, sections):
@@ -1341,7 +1388,8 @@ def _select_change(
 
 def _spellcasters(rules, struct):
     """An option for each age, the abilities any of them gives up, and the rule's texts."""
-    match = _SPELLCASTER.search(rules)
+    legacy = struct["aonid"] in _LEGACY_DRAGONS
+    match = (_LEGACY_SPELLCASTER if legacy else _SPELLCASTER).search(rules)
     assert match, f"new spellcaster wording: {rules!r}"
     kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
     printed = match.groups()
@@ -1377,9 +1425,18 @@ def _spellcasters(rules, struct):
 
 
 def _spellcaster_options(struct, kind, given_up, sidebar):
-    full = _full_spell_lists(struct["sections"])
-    rituals = _full_rituals(struct["sections"])
-    ages = [age.format(kind) for age in _AGES]
+    ages, names = [age.format(kind) for age in _AGES], {}
+    if struct["aonid"] in _LEGACY_DRAGONS:
+        ages.pop()
+        # Bestiary 2 heads its lists Young, Adult and Ancient
+        names = {age.split()[0]: age for age in ages}
+    lists = [
+        {"name": names.get(s["name"], s["name"]), "spells": s["spells"]}
+        for s in walk_sections(struct["sections"])
+        if "spells" in s
+    ]
+    full = _full_spell_lists(lists)
+    rituals = _full_rituals(lists)
     assert list(full) == ages, f"spell lists for {list(full)}, not {ages}"
     links = page_links(struct)
     options = []
@@ -1492,7 +1549,8 @@ def _merge_spells(younger, own):
 def _spellcaster_attributes_change(rules):
     match = _SPELLCASTER_ATTRIBUTES.search(rules)
     assert match, f"new spellcaster attribute wording: {rules!r}"
-    *attributes, low, high = match.groups()
+    printed, low, high = match.groups()
+    attributes = re.split(r", or |, | or ", printed)
     assert set(attributes) <= ATTRIBUTES, f"not attributes: {attributes}"
     options = [
         {
