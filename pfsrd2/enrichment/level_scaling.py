@@ -17,6 +17,7 @@ Two shapes:
 import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
+from universal.utils import plain_text
 
 _ORD = r"(\d+)(?:st|nd|rd|th)"
 _DICE = r"(\d+d\d+(?:\s*[+-]\s*\d+)?)"
@@ -310,11 +311,10 @@ def level_scaling_effects(changes):
         placed = _placements(change)
         delta = _level_gained_after(changes, index)
         # _level_weakness_effects reads the level the creature ends with
+        text = plain_text(change.get("text", ""))
         assert not (
-            delta
-            and "weakness" in change.get("text", "")
-            and "based on its level" in change["text"]
-        ), f"the level changes after {change['text']!r}"
+            delta and "weakness" in text and "based on its level" in text
+        ), f"the level changes after {text!r}"
         for name, dmg in _scaled_damage(change.get("abilities", [])):
             assert name in placed, f"scaled ability {name!r} has no add_items placement"
             target, sink = placed[name]

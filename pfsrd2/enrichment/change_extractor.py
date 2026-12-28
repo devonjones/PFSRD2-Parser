@@ -1451,6 +1451,8 @@ def _build_combat_stat_effects(text, source_name=""):
     # "increase ... die" with the "by 2" of its decrease clause
     m = re.search(r"(increase|decrease)[^.;]*?by (\d+)", t)
     if not m:
+        if re.search(r"\blevels?\b", t):
+            raise UnmodelledChangeError(f"level in a combat change: {t!r}")
         return []
     direction = 1 if m.group(1) == "increase" else -1
     val = int(m.group(2)) * direction

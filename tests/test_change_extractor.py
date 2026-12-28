@@ -749,6 +749,7 @@ class TestBuildCombatStatEffects:
             "Increase its AC by 1. Increase its level, saves by 1.",
             "Increase its level, AC by 1 and its level by 1.",
             "Its level changes. Increase its level, AC by 1.",
+            "Increase its level.",
         ],
     )
     def test_a_level_listed_another_way_raises(self, text):
