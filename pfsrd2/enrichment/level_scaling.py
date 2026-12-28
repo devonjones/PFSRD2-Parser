@@ -26,6 +26,10 @@ _COUNT = r"(\d+|" + "|".join(_WORDS) + r")"
 # "2d6 if the cryptid is 9th level or higher" / "is at least 8th level" /
 # "2d4 at 5th level"
 _STEP = re.compile(_DICE + r"\s+(?:if [^,;.]*?(?:at least\s+)?|at\s+)" + _ORD + r" level", re.I)
+# Tap Planar Gate: "an additional 1d4 persistent bleed damage (1d6 for levels 6-12, 1d10 for
+# levels 13+)". The die itself grows here.
+_LEVEL_LIST = re.compile(_DICE + r"[\w ]*? damage \(([^()]*\bfor levels?\b[^()]*)\)", re.I)
+_LEVEL_RANGE = re.compile(_DICE + r" for levels? (\d+)(?:\+|\s*[-\u2013]\s*(\d+))", re.I)
 _STEP_INTRO = re.compile(r"increas\w*\s+to\s+" + _DICE + r"[^.]*", re.I)
 
 # "1d6 at 3rd level and every odd level thereafter" /
@@ -98,6 +102,20 @@ def _steps(text, formula):
     return _section(steps=steps) if steps else None
 
 
+def _level_list(text, formula):
+    m = _LEVEL_LIST.search(text)
+    if not m or _norm(m.group(1)) != formula:
+        return None
+    ranges = [_LEVEL_RANGE.fullmatch(part.strip()) for part in m.group(2).split(",")]
+    assert all(ranges), f"unread level scaling: {m.group(0)!r}"
+    ends = [int(r.group(3)) if r.group(3) else None for r in ranges]
+    nexts = [int(r.group(2)) - 1 for r in ranges[1:]] + [None]
+    assert ends == nexts, f"levels with a gap: {m.group(0)!r}"
+    return _section(
+        steps=[{"min_level": int(r.group(2)), "formula": _norm(r.group(1))} for r in ranges]
+    )
+
+
 def _increment(text, formula):
     m = _THEREAFTER.search(text)
     if m and _norm(m.group(1)) == formula:
@@ -131,7 +149,7 @@ def extract_level_scaling(text, formula):
     """Scaling for the damage `formula` stated in `text`, or None."""
     if not text or not formula or not re.fullmatch(r"\d+d\d+([+-]\d+)?", formula):
         return None
-    return _steps(text, formula) or _increment(text, formula)
+    return _steps(text, formula) or _level_list(text, formula) or _increment(text, formula)
 
 
 def _fmt(n, die, mod):
@@ -221,9 +239,9 @@ def _level_gained_after(changes, index):
     """
     gained = 0
     for change in changes[index + 1 :]:
-        if change.get("change_category") != "level":
-            continue
-        for effect in change["effects"]:
+        for effect in change.get("effects", []):
+            if change.get("change_category") != "level" and effect.get("target") != _LEVEL:
+                continue
             assert (
                 effect["target"] == _LEVEL and effect["operation"] == "adjustment"
             ), f"level change effect this pass cannot count: {effect!r}"

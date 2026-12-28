@@ -713,6 +713,30 @@ class TestBuildCombatStatEffects:
         for eff in effects:
             assert eff["value"] == 2
 
+    @pytest.mark.parametrize("verb, value", [("Increase", 1), ("Decrease", -1)])
+    @pytest.mark.parametrize("whose", ["its", "their", "the creature's", "the creature\u2019s"])
+    def test_a_level_in_the_list_changes_too(self, verb, value, whose):
+        rest = "AC, attack modifiers, DCs, saving throws, and skill modifiers by 1."
+        level, *others = _build_combat_stat_effects(f"- {verb} {whose} level, {rest}")
+        assert level == {
+            "target": "$.creature_type.level",
+            "operation": "adjustment",
+            "value": value,
+        }
+        assert others == _build_combat_stat_effects(f"- {verb} its {rest}")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Increase its AC by 1. Use its level, not the old one.",
+            "Increase its AC by 1 for its level, as the table says.",
+            "Increase its AC, based on its level by 2.",
+        ],
+    )
+    def test_a_level_outside_the_list_does_not_change(self, text):
+        targets = [e["target"] for e in _build_combat_stat_effects(text)]
+        assert targets == ["$.defense.ac.value"]
+
     def test_decrease_negative_values(self):
         text = "Decrease AC, attack modifiers by 2."
         effects = _build_combat_stat_effects(text)

@@ -22,7 +22,7 @@ from pfsrd2.sql.traits import (
 from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 37
+ENRICHMENT_VERSION = 38
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -1376,6 +1376,9 @@ def _build_combat_stat_effects(text, source_name=""):
         return []
     direction = 1 if m.group(1) == "increase" else -1
     val = int(m.group(2)) * direction
+    # Woodblessed: "Increase its level, AC, attack modifiers, ... by 1"
+    if re.search(r"\b(?:its|their|['\u2019]s) level,", m.group(0)):
+        effects.append({"target": "$.creature_type.level", "operation": "adjustment", "value": val})
     # "spell attack roll/modifier" and "spell DCs" are spell-scoped: they
     # must not fan out to melee attack bonuses or non-spell ability DCs
     # (Lich: "Increase spell DCs and spell attack roll by 2"). Strip the
