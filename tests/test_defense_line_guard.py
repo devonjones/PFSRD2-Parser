@@ -173,6 +173,11 @@ def test_a_label_inside_another_defense_fails(label):
         parse_defense_line(f"bleed; {label} fire 5", "immunity")
 
 
+def test_a_label_in_an_entrys_parentheses_fails():
+    with pytest.raises(AssertionError, match="resistance entry.*defense line"):
+        parse_defense_line("fire 5 (Immunities cold)", "resistance")
+
+
 def test_defense_entries_without_a_label_pass():
     entries = parse_defense_line("bleed, cold 5", "resistance")
     assert [e["name"] for e in entries] == ["bleed", "cold"]
