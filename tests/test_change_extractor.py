@@ -1194,6 +1194,60 @@ class TestImmunityTo:
         assert immunity_to_effects("Increase its AC by 1.") == []
 
 
+WOODBLESSED = (
+    "- It gains the wood trait, as well as weakness to fire and mental based on its level."
+)
+
+
+def _holds(conditional, level):
+    return eval(conditional.replace("$.creature_type.level", str(level)).replace("&&", "and"))
+
+
+class TestLevelWeakness:
+    # GM Core 119, levels -1 to 24: halfway between maximum and minimum, rounded
+    # down. 25 is past the table and keeps its last value.
+    VALUES = [1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 10, 11, 12, 13]
+    VALUES += [13, 14, 14, 15, 16, 16, 17, 18, 19, 19, 19]
+
+    @pytest.mark.parametrize("level, value", list(zip(range(-1, 26), VALUES, strict=True)))
+    def test_every_level_has_one_value(self, level, value):
+        effects = change_extractor._level_weakness_effects(WOODBLESSED)
+        assert [e["item"] for e in effects if _holds(e["conditional"], level)] == [
+            {"type": "stat_block_section", "subtype": "weakness", "name": name, "value": value}
+            for name in ("fire", "mental")
+        ]
+        for effect in effects:
+            assert effect["target"] == "$.defense.hitpoints[*].weaknesses"
+            assert effect["operation"] == "add_item"
+
+    def test_the_trait_stays(self):
+        effects = change_extractor._build_effects(WOODBLESSED, "traits", "Woodblessed")
+        weak = change_extractor._level_weakness_effects(WOODBLESSED)
+        assert effects == _build_trait_effects(WOODBLESSED) + weak
+        assert [e["item"]["name"] for e in _badge_adds(effects)] == ["Wood"]
+
+    def test_the_printed_page_reference(self):
+        printed = WOODBLESSED.replace("level.", "level (GM Core 119).")
+        read = change_extractor._level_weakness_effects
+        assert read(printed) == read(WOODBLESSED)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            WOODBLESSED.replace(" and mental", ""),
+            WOODBLESSED.replace("fire and", "fire, cold, and"),
+            WOODBLESSED.replace("based on", "equal to"),
+            WOODBLESSED + " It loses its resistances.",
+        ],
+    )
+    def test_new_wording_raises(self, text):
+        with pytest.raises(UnmodelledChangeError, match="weakness to"):
+            change_extractor._level_weakness_effects(text)
+
+    def test_a_trait_change_without_it_is_left_alone(self):
+        assert change_extractor._level_weakness_effects("It gains the wood trait.") == []
+
+
 class TestBuildAbilityEffects:
     def test_empty_abilities_falls_back_to_blanket_target(self):
         effects = _build_ability_effects(None)

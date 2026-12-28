@@ -5,6 +5,7 @@ in the enrichment DB. This is the code that was formerly inline
 in the monster_template parser pipeline.
 """
 
+import itertools
 import json
 import re
 import sys
@@ -406,7 +407,11 @@ def _build_effects(text, category, source_name, adjustments=None, links=None, ab
     elif category == "languages":
         return _build_language_effects(text)
     elif category == "traits":
-        return _build_trait_effects(text, links) + _gained_language_effects(text)
+        return [
+            *_build_trait_effects(text, links),
+            *_gained_language_effects(text),
+            *_level_weakness_effects(text),
+        ]
     elif category == "size":
         return _build_size_effects(text)
     elif category == "senses":
@@ -649,6 +654,79 @@ def _gained_language_effects(text):
     )
     assert m, f"new language wording {text!r}"
     return [_language_effect(m[1])]
+
+
+# GM Core 119, "Resistances and Weaknesses": level: (maximum, minimum)
+_WEAKNESS_TABLE = {
+    -1: (1, 1),
+    0: (3, 1),
+    1: (3, 2),
+    2: (5, 2),
+    3: (6, 3),
+    4: (7, 4),
+    5: (8, 4),
+    6: (9, 5),
+    7: (10, 5),
+    8: (11, 6),
+    9: (12, 6),
+    10: (13, 7),
+    11: (14, 7),
+    12: (15, 8),
+    13: (16, 8),
+    14: (17, 9),
+    15: (18, 9),
+    16: (19, 9),
+    17: (19, 10),
+    18: (20, 10),
+    19: (21, 11),
+    20: (22, 11),
+    21: (23, 12),
+    22: (24, 12),
+    23: (25, 13),
+    24: (26, 13),
+}
+
+
+def _level_weakness_effects(text):
+    """The weaknesses in "gains the wood trait, as well as weakness to fire and
+    mental based on its level" (Woodblessed, 553).
+
+    The book gives a range for each level, not a value. Halfway, rounded down, is
+    Devon's reading, 2026-12-28: it gives the printed 7 of Ruzadoya's Chosen (7).
+    Unaasi (11), a unique woodblessed, prints 8 where it gives 10. The table ends
+    at level 24; higher levels keep its last value.
+    """
+    # level_scaling imports this module
+    from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional
+
+    plain = plain_text(text)
+    if "weakness to" not in plain:
+        return []
+    match = re.search(
+        r"\btraits?, as well as weakness to (\w+) and (\w+) based on its level"
+        r"(?: \(GM Core 119\))?\.$",
+        plain.strip(),
+    )
+    if not match:
+        raise UnmodelledChangeError(f"weakness to: {plain!r}")
+    bands = [
+        (value, [level for level, _ in rows])
+        for value, rows in itertools.groupby(
+            ((level, sum(ends) // 2) for level, ends in _WEAKNESS_TABLE.items()),
+            key=lambda row: row[1],
+        )
+    ]
+    bands[-1][1].append(MAX_LEVEL)
+    return [
+        {
+            "conditional": level_conditional(levels[0], levels[-1]),
+            "target": "$.defense.hitpoints[*].weaknesses",
+            "operation": "add_item",
+            "item": build_object("stat_block_section", "weakness", name, {"value": value}),
+        }
+        for name in match.groups()
+        for value, levels in bands
+    ]
 
 
 def _build_language_effects(text):
