@@ -306,12 +306,11 @@ _RANGE_PATTERN = re.compile(
 
 
 # Ends just before a distance the text negates, which is no range: "isn't", "can't
-# be", "can't voluntarily come", "unable to approach", "no flat surface",
-# "no animal is" (PFSRD2-Parser-364c). A "not" about something else doesn't count:
-# "a creature that can't breathe water within 30 feet".
+# be", "can't voluntarily come", "unable to approach" (PFSRD2-Parser-364c). A "not"
+# about something else doesn't count: "a creature that can't breathe water within 30
+# feet". Nor does "no animal is within 100 feet", which says how far the ability reaches.
 _NEGATED_DISTANCE = re.compile(
-    r"(?:(?:\bnot|n['’]t|\bunable to)(?: be|(?: voluntarily)? (?:come|approach|end its turn))?"
-    r"|\bno \w+(?: \w+)?)\s+$",
+    r"(?:\bnot|n['’]t|\bunable to)(?: be|(?: voluntarily)? (?:come|approach|end its turn))?\s+$",
     re.IGNORECASE,
 )
 

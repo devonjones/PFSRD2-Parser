@@ -300,9 +300,6 @@ class TestExtractRange:
             "It can't voluntarily come within 10 feet of a mirror",
             "or be unable to approach within 5 feet of it",
             "It is unable to end its turn within 30 feet",
-            "If there is no flat surface within 5 feet, it is destroyed",
-            "or no animal is within 100 feet",
-            "If no creatures are within 1 mile",
         ],
     )
     def test_negated_distance_is_no_range(self, text):
@@ -325,6 +322,9 @@ class TestExtractRange:
             "creatures that don't worship it within 30 feet",
             "Whether or not the Strike hits, all creatures within 30 feet",
             "a ritual that needs no casters, to change the weather within 30 feet",
+            "If no animal is within 30 feet, the spirit is destroyed",
+            "If there is no flat surface within 30 feet, it is destroyed",
+            "as long as the foe remains within 30 feet. Blades not within 50 feet vanish",
         ],
     )
     def test_negation_of_something_else_keeps_the_range(self, text):
