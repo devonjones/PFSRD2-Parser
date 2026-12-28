@@ -212,3 +212,59 @@ def test_forbid_labels_leaves_a_license_alone():
     struct = {"license": {"text": "The <b>OGL</b>"}}
     markdown_pass(struct, "X", "", fxn_valid_tags=forbid_labels)
     assert "**OGL**" in struct["license"]["text"]
+
+
+def _table(*rows):
+    return {"text": "<table>" + "".join(f"<tr>{r}</tr>" for r in rows) + "</table>"}
+
+
+def _rows(struct):
+    return struct["text"].splitlines()[2:]
+
+
+def test_a_rowspan_cell_is_repeated_in_each_row_it_covers():
+    struct = _table(
+        '<td rowspan="2">Light</td><td>Small</td><td>10 gp</td>', "<td>Large</td><td>20 gp</td>"
+    )
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| Light | Small | 10 gp |", "| Light | Large | 20 gp |"]
+
+
+def test_a_colspan_cell_keeps_its_text_in_its_first_column():
+    struct = _table('<td></td><td colspan="2">Climb</td>', "<td>Speed</td><td>S</td><td>CS</td>")
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["|  | Climb |  |", "| Speed | S | CS |"]
+
+
+def test_an_empty_row_is_dropped_and_counts_under_a_rowspan():
+    struct = _table(
+        '<td rowspan="3">Bear</td><td rowspan="2">Jaws</td>',
+        "",
+        "<td>Claw</td>",
+        "<td>Bull</td><td>Horn</td>",
+        "",
+    )
+    markdown_pass(struct, "test", "/test")
+    assert _rows(struct) == ["| Bear | Jaws |", "| Bear | Claw |", "| Bull | Horn |"]
+
+
+def test_a_table_without_spans_is_unchanged():
+    from markdownify import markdownify
+
+    struct = _table("<th>A</th><th>B</th>", "<td>1</td><td>2</td>")
+    expected = markdownify(struct["text"]).strip()
+    markdown_pass(struct, "test", "/test")
+    assert struct["text"] == expected
+
+
+@pytest.mark.parametrize(
+    "rows, match",
+    [
+        (("<td>A</td><td>B</td>", "<td>1</td>"), "rows have"),
+        (('<td rowspan="3">A</td><td>B</td>', "<td>1</td>"), "runs past the end"),
+        (("<td><table><tr><td>x</td></tr></table></td>",), "nested table"),
+    ],
+)
+def test_a_table_that_does_not_line_up_fails(rows, match):
+    with pytest.raises(AssertionError, match=match):
+        markdown_pass(_table(*rows), "test", "/test")

@@ -1,3 +1,4 @@
+import copy
 import html
 import re
 
@@ -97,11 +98,77 @@ def _strip_empty_divs(text):
     return str(bs) if changed else text
 
 
+def _take(pending, column):
+    """One more row of a rowspan cell: the cell, now one row shorter."""
+    cell, left = pending[column]
+    if left == 1:
+        del pending[column]
+    else:
+        pending[column][1] = left - 1
+    return cell
+
+
+def _carry(pending, row):
+    """Repeat the rowspan cells that cover the next columns of `row`."""
+    while len(row) in pending:
+        row.append(copy.copy(_take(pending, len(row))))
+
+
+def _unspan_row(bs, cells, pending):
+    """The row's cells, one per column, with what its rowspans carry into later rows."""
+    row = []
+    for cell in cells:
+        _carry(pending, row)
+        span = int(cell.attrs.pop("colspan", 1))
+        down = int(cell.attrs.pop("rowspan", 1))
+        for part in [cell] + [bs.new_tag(cell.name) for _ in range(span - 1)]:
+            if down > 1:
+                pending[len(row)] = [copy.copy(part), down - 1]
+            row.append(part)
+    _carry(pending, row)
+    return row
+
+
+def _unspan_tables(text, name):
+    """Give every table row one cell per column, as markdown tables need (fxg8).
+
+    A rowspan cell is repeated in each row it covers. A colspan cell keeps its text
+    in its first column and leaves the others empty. An empty <tr> is dropped, and
+    counts as covered by the rowspans over it: AoN pads a rowspan with one, which a
+    browser draws with no height (Bear's Jaws and Claw in the barbarian's animal
+    instinct), so repeating into it would print a row twice.
+    Then every row must be as wide as the first, or the parse fails.
+    """
+    bs = BeautifulSoup(text, "html.parser")
+    for table in bs.find_all("table"):
+        assert not table.find("table"), f"{name}: nested table"
+        pending = {}  # column -> [cell to repeat, rows left]
+        widths = []
+        for tr in table.find_all("tr"):
+            cells = tr.find_all(["td", "th"], recursive=False)
+            if not cells:
+                for column in list(pending):
+                    _take(pending, column)
+                tr.decompose()
+                continue
+            row = _unspan_row(bs, cells, pending)
+            for cell in cells:
+                cell.extract()
+            for cell in row:
+                tr.append(cell)
+            widths.append(len(row))
+        assert not pending, f"{name}: a rowspan runs past the end of its table: {table}"
+        assert len(set(widths)) <= 1, f"{name}: table rows have {widths} cells: {table}"
+    return str(bs)
+
+
 def _markdown_str(text, struct, name, path, key, fxn_valid_tags):
     if "<" not in text:
         return _plain(text, name)
     if "<div" in text:
         text = _strip_empty_divs(text)
+    if "<table" in text:
+        text = _unspan_tables(text, name)
     _validate_acceptable_tags(text, struct, name, path, fxn_valid_tags)
     log_element("markdown.log")("{} : {}".format(f"{path}/{key}", name))
     return md(text).strip()
