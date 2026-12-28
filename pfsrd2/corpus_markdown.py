@@ -454,6 +454,14 @@ _PRINTED_SHAPES = [
     # table **Ritual Flaws and Solutions** below)" (Deeply Flawed Ritual, PZOPFS0101):
     # bold here would read as the name of a new ability
     ("bold-table-reference", r"(\(see (?:the table )?)\*\*([^*]+)\*\*", r"\1\2"),
+    # "**jaws** [one-action] (attack)" -> "**Jaws**": a few zombies print an action's
+    # name in lower case (Zombie Shambler, PZO2102; Mummy Shamblers, PZOPFQ0001).
+    # A Strike's name follows its Melee or Ranged, so it keeps its lower case.
+    (
+        "action-name-case",
+        rf"^\*\*[a-z](?=[^*]*\*\* ?\[(?:{'|'.join(_ACTIONS)})\])",
+        lambda m: m[0].upper(),
+    ),
     # "- **•** **Brave, Bold, and Courteous** ...": the bullet's mark printed bold
     # (Green Knight, PZO12015)
     ("bold-bullet-mark", r"^- \*\*•\*\* ", "- "),

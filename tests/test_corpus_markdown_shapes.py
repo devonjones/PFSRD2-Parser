@@ -212,3 +212,26 @@ def test_a_nested_parenthesis_on_a_stealth_line_stops_the_conversion():
 def test_an_unclosed_or_stray_parenthesis_on_a_stealth_line_stops_the_conversion(stealth):
     with pytest.raises(AssertionError, match="nested or open parenthesis"):
         _hazard(stealth)
+
+
+@pytest.mark.parametrize("glyph", ["one-action", "two-actions", "reaction", "free-action"])
+def test_an_action_s_lower_case_name_is_capitalised(glyph):
+    counts = collections.Counter()
+    line = _printed_to_aon(f"**jaws of doom** [{glyph}] (attack); **Effect** jaws", counts)
+    assert line == f"**Jaws of doom** [{glyph}] (attack); **Effect** jaws"
+    assert counts["action-name-case"] == 1
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**Melee** [one-action] jaws +9 (agile), **Damage** 1d6 piercing",
+        "**Perception** +0; darkvision, scent",
+        "**tactics** The soldiers use [one-action] to Stride.",
+        "**Slam** [one-action] The zombie makes a **jaws** [one-action] Strike.",
+    ],
+)
+def test_no_other_lower_case_name_is_capitalised(line):
+    counts = collections.Counter()
+    assert _printed_to_aon(line, counts) == line
+    assert not counts["action-name-case"]
