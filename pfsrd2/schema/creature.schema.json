@@ -1507,6 +1507,60 @@
       },
       "type": "array"
     },
+    "gear_ammunition": {
+      "additionalProperties": false,
+      "description": "Ammunition carried with a weapon. game_id, pending or neither (never an item); never both (PFSRD2-Parser-ow0r).",
+      "not": {
+        "required": [
+          "game_id",
+          "pending"
+        ]
+      },
+      "properties": {
+        "game_id": {
+          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pending": {
+          "enum": [
+            "ammunition",
+            "material",
+            "rune"
+          ]
+        },
+        "qty": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "qty"
+      ],
+      "type": "object"
+    },
+    "gear_rune": {
+      "additionalProperties": false,
+      "description": "A rune on a gear entry's item: grade is the LEVEL of the rune's variant, omitted for a rune with no variants (PFSRD2-Parser-ow0r).",
+      "properties": {
+        "game_id": {
+          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "grade": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "game_id"
+      ],
+      "type": "object"
+    },
     "graft": {
       "additionalProperties": false,
       "properties": {
@@ -1632,7 +1686,43 @@
     },
     "item": {
       "additionalProperties": false,
+      "dependencies": {
+        "ammunition": [
+          "game_id"
+        ],
+        "game_id": [
+          "qty"
+        ],
+        "qty": [
+          "game_id"
+        ],
+        "runes": [
+          "game_id"
+        ],
+        "variant": [
+          "game_id"
+        ]
+      },
+      "not": {
+        "required": [
+          "game_id",
+          "pending"
+        ]
+      },
       "properties": {
+        "ammunition": {
+          "additionalItems": false,
+          "description": "One object per kind of ammunition printed in a modifier (\"20 arrows\").",
+          "items": {
+            "$ref": "#/definitions/gear_ammunition"
+          },
+          "type": "array"
+        },
+        "game_id": {
+          "description": "The base item's game-id: the record the entry's link points at (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
         "links": {
           "additionalItems": false,
           "items": {
@@ -1646,6 +1736,27 @@
         "name": {
           "type": "string"
         },
+        "pending": {
+          "description": "pfsrd2 expects to describe the whole entry later; consumers wait. Never with game_id, and a pending entry carries no partial fields.",
+          "enum": [
+            "spell",
+            "material",
+            "rune",
+            "link"
+          ]
+        },
+        "qty": {
+          "description": "How many of the item; 1 unless a modifier is only a number.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "runes": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/gear_rune"
+          },
+          "type": "array"
+        },
         "subtype": {
           "enum": [
             "item"
@@ -1655,6 +1766,10 @@
           "enum": [
             "stat_block_section"
           ]
+        },
+        "variant": {
+          "description": "The exact name in the item's stat_block.variants.",
+          "type": "string"
         }
       },
       "required": [
