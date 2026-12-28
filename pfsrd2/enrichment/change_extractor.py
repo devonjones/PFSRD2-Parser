@@ -1451,8 +1451,7 @@ def _build_combat_stat_effects(text, source_name=""):
     # "increase ... die" with the "by 2" of its decrease clause
     m = re.search(r"(increase|decrease)[^.;]*?by (\d+)", t)
     if not m:
-        if re.search(r"\blevels?\b", t):
-            raise UnmodelledChangeError(f"level in a combat change: {t!r}")
+        _fail_on_a_level(t)
         return []
     direction = 1 if m.group(1) == "increase" else -1
     val = int(m.group(2)) * direction
@@ -1560,17 +1559,20 @@ def _build_combat_stat_effects(text, source_name=""):
     return _listed_level_effects(t, m.start(), val) + effects
 
 
+def _fail_on_a_level(text):
+    """Unless the level is only referred to ("a creature of its level")."""
+    rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", text)
+    if re.search(r"\blevels?\b", rest):
+        raise UnmodelledChangeError(f"level in a combat change: {text!r}")
+
+
 def _listed_level_effects(t, start, value):
     """The level in "increase its level, ac, attack modifiers, ... by 1" (Woodblessed).
 
-    Goes first: what follows reads the new level. A level anywhere else in the text
-    fails, unless it is only referred to ("a creature of its level").
+    Goes first: what follows reads the new level. A level anywhere else in the text fails.
     """
     raised = re.compile(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,").match(t, start)
-    rest = t[:start] + t[raised.end() :] if raised else t
-    rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", rest)
-    if re.search(r"\blevels?\b", rest):
-        raise UnmodelledChangeError(f"level in a combat change: {t!r}")
+    _fail_on_a_level(t[:start] + t[raised.end() :] if raised else t)
     if not raised:
         return []
     return [{"target": "$.creature_type.level", "operation": "adjustment", "value": value}]

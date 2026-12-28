@@ -1233,7 +1233,7 @@ def _full_rituals(sections):
     full, last, rituals = {}, None, {}
     for section in walk_sections(sections):
         blocks = section.get("spells", [])
-        if last and blocks and "Rituals" not in [b["name"] for b in blocks]:
+        if last and blocks:  # a Rituals line in this section replaces it below
             last = {**last, "saving_throw": blocks[0]["saving_throw"]}
         for printed in blocks:
             if printed["name"] != "Rituals":

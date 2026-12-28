@@ -741,6 +741,17 @@ class TestBuildCombatStatEffects:
     @pytest.mark.parametrize(
         "text",
         [
+            "It gains fast healing.",
+            "It is leveled to the ground.",
+            "Use the moderate AC for a creature of its level.",
+        ],
+    )
+    def test_a_text_with_no_amount_and_no_level_change_has_no_effect(self, text):
+        assert _build_combat_stat_effects(text) == []
+
+    @pytest.mark.parametrize(
+        "text",
+        [
             "Increase its level and AC by 1.",
             "Increase its AC, level, and DCs by 1.",
             "Increase the level, AC by 1.",

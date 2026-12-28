@@ -394,7 +394,12 @@ def test_minimum_holds_below_the_first_step():
 
 
 def _change(*abilities, effects=None, category="abilities"):
-    return {"change_category": category, "abilities": list(abilities), "effects": effects or []}
+    return {
+        "change_category": category,
+        "text": "It gains this.",
+        "abilities": list(abilities),
+        "effects": effects or [],
+    }
 
 
 def _level_change(value):
@@ -553,6 +558,8 @@ def test_a_weakness_by_level_must_come_after_the_level(level):
     level_scaling_effects([_level_change(1), weak])
     with pytest.raises(AssertionError, match="the level changes after"):
         level_scaling_effects([weak, _level_change(1)])
+    with pytest.raises(KeyError, match="text"):
+        level_scaling_effects([{"effects": []}, _level_change(1)])
     for other in ("weakness to fire 5.", "damage based on its level."):
         level_scaling_effects([{"text": other, "effects": []}, _level_change(1)])
 
