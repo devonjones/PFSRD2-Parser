@@ -21,7 +21,16 @@ from pfsrd2.gear import Items, Resolver, bad_splits, old_page
 
 
 def _item(
-    name, game_obj, aonid, edition, category=None, variants=(), rune=None, ammo=None, price=None
+    name,
+    game_obj,
+    aonid,
+    edition,
+    category=None,
+    variants=(),
+    rune=None,
+    ammo=None,
+    price=None,
+    ranged=False,
 ):
     sb = {"item_category": category}
     if variants:
@@ -30,9 +39,9 @@ def _item(
         sb["rune"] = {"host": rune, "form": "fundamental", "slot": "x"}
     if price:
         sb["price"] = {"text": price}
-    if ammo:
-        links = [{"game-obj": "Weapons", "aonid": ammo, "name": "Arrows"}]
-        sb["offense"] = {"weapon_modes": [{"ammunition": {"links": links}}]}
+    if ammo or ranged:
+        links = [{"game-obj": "Weapons", "aonid": ammo, "name": "Arrows"}] if ammo else []
+        sb["offense"] = {"weapon_modes": [{"subtype": "ranged", "ammunition": {"links": links}}]}
     return {
         "name": name,
         "game-obj": game_obj,
@@ -49,6 +58,10 @@ RECORDS = [
         _item("Composite Longbow", "Weapons", 74, "legacy", ammo=83),
     ),
     ("weapons/crb/arrows.json", _item("Arrows", "Weapons", 83, "legacy")),
+    (
+        "weapons/crb/composite_shortbow.json",
+        _item("Composite Shortbow", "Weapons", 73, "legacy", ranged=True),
+    ),
     ("weapons/crb/dart.json", _item("Dart", "Weapons", 4, "legacy")),
     ("weapons/crb/longsword.json", _item("Longsword", "Weapons", 5, "legacy")),
     ("weapons/gm/bola.json", _item("Bola", "Weapons", 433, "remastered")),
@@ -260,7 +273,7 @@ def test_two_kinds_of_ammunition_are_two_entries(resolver):
     ammo = resolver.resolve(e, "legacy")[0]["ammunition"]
     assert ammo == [
         {"name": "arrows", "qty": 20, "game_id": "arrows/legacy"},
-        {"name": "signal arrows", "qty": 5},
+        {"name": "signal arrows", "qty": 5, "pending": "ammunition"},
     ]
 
 
@@ -528,6 +541,10 @@ def test_a_number_split_at_its_comma_marks_both_halves():
     moved = [entry("000 gp"), entry("bejeweled belt worth 3"), entry("lantern")]
     assert bad_splits(moved) == {0, 1}
     assert bad_splits([entry("fan"), entry("000 gp"), entry("1")]) == {1, 2}
+    # a number in a name that is not a half: real items stay out of it
+    rope = [entry("belt worth 3"), entry("000 gp"), entry("100 feet of rope"), entry("200 arrows")]
+    assert bad_splits(rope) == {0, 1}
+    assert bad_splits([entry("gem 1"), entry("500 gp")]) == {0, 1}  # adjacent halves
 
 
 def test_a_split_half_is_unresolved(resolver):
@@ -737,3 +754,183 @@ def test_a_rerun_keeps_stamped_entry_ids_and_drops_stale_ones(tree):
     assert "entry_id" not in after[2]
     text = path.read_text()
     assert "0 records written" in _run("--write", str(data), web) and path.read_text() == text
+
+
+@pytest.mark.parametrize(
+    "name,links,mods,reason",
+    [
+        (
+            "+1 striking longsword",
+            [link("weapon potency", "Equipment", 2830), STRIKING, link("longsword", "Weapons", 5)],
+            (),
+            "runes of two editions",
+        ),
+        (
+            "longsword dart",
+            [link("longsword", "Weapons", 5), link("dart", "Weapons", 4)],
+            (),
+            "base links: 2",
+        ),
+        (
+            "healing potion",
+            [link("healing potion", "Equipment", 186)],
+            ("minor", "lesser"),
+            "ambiguous grade: lesser, minor",
+        ),
+        (
+            "+3 longsword",
+            [link("longsword", "Weapons", 5)],
+            (),
+            "rune variant: Weapon Potency: Weapon Potency (+3)",
+        ),
+        (
+            "longsword",
+            [link("longsword", "Weapons", 5), link("fireball", "Spells", 1)],
+            (),
+            "spell link: not a scroll or wand of a spell",
+        ),
+        (
+            "healing potion (lesser) (2)",
+            [link("healing potion", "Equipment", 186)],
+            (),
+            "second bracket",
+        ),
+        ("dart", [link("dart", "Weapons", 4)], ("4", "6"), "two quantities"),
+    ],
+)
+def test_what_the_resolver_will_not_guess(resolver, name, links, mods, reason):
+    assert resolver.resolve(entry(name, *links, mods=mods), "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        reason,
+    )
+
+
+def test_ammunition_we_have_no_record_for_is_pending_and_the_weapon_is_not(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["10 thasteron rounds"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved"
+    assert fields["ammunition"] == [
+        {"name": "thasteron rounds", "qty": 10, "pending": "ammunition"}
+    ]
+
+
+def test_a_ranged_weapon_whose_record_names_no_ammunition_still_takes_it(resolver):
+    e = entry("composite shortbow", link("composite shortbow", "Weapons", 73), mods=["20 arrows"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    assert fields["ammunition"] == [{"name": "arrows", "qty": 20, "pending": "ammunition"}]
+
+
+def test_a_count_that_is_not_ammunition_is_shown_as_printed(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["3 charges"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert status == "resolved" and "ammunition" not in fields
+    assert reason == "not ammunition: 3 charges"
+    sword = entry("longsword", link("longsword", "Weapons", 5), mods=["10 bolts"])
+    fields, status, reason = resolver.resolve(sword, "legacy")
+    assert status == "resolved" and "ammunition" not in fields
+    assert reason == "ammunition on an item that takes none: 10 bolts"
+
+
+def test_which_runes_an_item_takes():
+    def host(game_obj, category):
+        return gear.Item("x", _item("X", game_obj, 1, "legacy", category)).host
+
+    assert host("Armor", None) == "armor" and host("Equipment", "Armor") == "armor"
+    assert host("Equipment", "Staves") == "weapon" and host("Equipment", "Worn Items") is None
+
+
+def test_grade_phrases_after_the_name_and_a_wands_spell_level():
+    bracers = _item(
+        "Bracers of Armor", "Equipment", 7, "legacy", variants=[("Bracers of Armor Type II", 11)]
+    )
+    grades = gear.Item("x", bracers).grades()
+    assert grades["type ii"] == grades["ii"] == "Bracers of Armor Type II"
+    wand = _item(
+        "Magic Wand", "Equipment", 9, "legacy", variants=[("Magic Wand (7th-Level Spell)", 13)]
+    )
+    grades = gear.Item("x", wand).grades()
+    assert grades["7th"] == grades["7th level"] == "Magic Wand (7th-Level Spell)"
+
+
+def test_a_page_with_no_title_stops_the_run(tmp_path):
+    os.makedirs(tmp_path / "Weapons")
+    (tmp_path / "Weapons" / "Weapons.aspx.ID_1.html").write_text("<b>Source</b>")
+    with pytest.raises(AssertionError, match="no title"):
+        old_page(str(tmp_path), "Weapons", 1)
+
+
+def test_items_read_from_a_path_with_glob_characters(tmp_path):
+    data = tmp_path / "data [x]"
+    os.makedirs(data / "weapons" / "crb")
+    for sub in ("armor", "equipment", "shields"):
+        os.makedirs(data / sub)
+    (data / "weapons" / "crb" / "dart.json").write_text(
+        json.dumps(dict(RECORDS)["weapons/crb/dart.json"])
+    )
+    assert [i.name for i in Items(str(data)).by_link.values()] == ["Dart"]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1, "pending": "link"},
+        {"name": "x", "pending": "link", "qty": 1},
+        {"name": "x", "pending": "link", "runes": []},
+        {"name": "x", "game_id": "a" * 32, "qty": 1},
+        {"name": "x", "qty": 1},
+        {
+            "name": "x",
+            "game_id": "a" * 32,
+            "entry_type": "weapons",
+            "qty": 1,
+            "ammunition": [
+                {
+                    "name": "a",
+                    "qty": 1,
+                    "game_id": "b" * 32,
+                    "entry_type": "weapons",
+                    "pending": "ammunition",
+                }
+            ],
+        },
+        {
+            "name": "x",
+            "game_id": "a" * 32,
+            "entry_type": "weapons",
+            "qty": 1,
+            "runes": [{"grade": 2}],
+        },
+    ],
+)
+def test_the_schema_refuses_partial_or_mixed_gear(item):
+    from jsonschema import Draft7Validator
+
+    with open(SCHEMA) as fp:
+        definitions = json.load(fp)["definitions"]
+    validator = Draft7Validator({"$ref": "#/definitions/item", "definitions": definitions})
+    printed = {"type": "stat_block_section", "subtype": "item"}
+    ok = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
+    assert not list(validator.iter_errors({**printed, **ok}))
+    assert list(validator.iter_errors({**printed, **item}))
+
+
+def test_write_refuses_a_record_not_in_the_parsers_format(tree):
+    data, path, web = tree
+    path.write_text(json.dumps(json.loads(path.read_text())))  # one line, not indent=2
+    text = path.read_text()
+    out = _run("--write", str(data), web, ok=False)
+    assert "not in the parsers' format" in out and path.read_text() == text
+
+
+def test_report_tsv_lists_what_is_not_resolved_and_all_lists_every_entry(tree, tmp_path):
+    data, path, web = tree
+    tsv, every = tmp_path / "gear.tsv", tmp_path / "all.tsv"
+    _run("--report", str(data), web, "monsters", "--tsv", str(tsv), "--all", str(every))
+    rows = [line.split("\t") for line in tsv.read_text().splitlines()]
+    assert rows[0][-2:] == ["status", "reason"]
+    assert [r[3] for r in rows[1:]] == ["cold iron wakizashi", "hip flask of ale"]
+    rows = [line.split("\t") for line in every.read_text().splitlines()]
+    assert len(rows) == 4 and rows[0][-1] == "link case"
+    assert rows[1][7] == "Composite Longbow [composite longbow/legacy]"

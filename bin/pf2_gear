@@ -36,7 +36,9 @@ TYPES = ("monsters", "npcs")
 
 def records(data_dir, types):
     for type_ in types:
-        for f in sorted(glob.glob(os.path.join(data_dir, type_, "**", "*.json"), recursive=True)):
+        for f in sorted(
+            glob.glob(f"{glob.escape(os.path.join(data_dir, type_))}/**/*.json", recursive=True)
+        ):
             with open(f) as fp:
                 text = fp.read()
             yield f, text, json.loads(text)
@@ -65,7 +67,7 @@ def keep_ids(entry, ids):
 
 
 def resolve_all(args):
-    """(counts, tsv rows, [(path, old text, record with its new fields)]), for every record."""
+    """(resolver, counts, tsv rows, [(path, old text, record with its new fields)])."""
     resolver = Resolver(Items(args.data_dir), args.web_dir)
     counts = collections.Counter()
     rows, out, every = [], [], []
@@ -105,9 +107,7 @@ def resolve_all(args):
                 state = (
                     "game_id"
                     if "game_id" in ammo
-                    else f"pending:{ammo['pending']}"
-                    if "pending" in ammo
-                    else "none"
+                    else f"pending:{ammo['pending']}" if "pending" in ammo else "none"
                 )
                 counts[(side, "ammunition", state)] += 1
             if reason.startswith("remainder"):
