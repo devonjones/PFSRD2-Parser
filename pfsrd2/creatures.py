@@ -118,6 +118,7 @@ from universal.utils import (
     parse_defense_line,
     parse_section_modifiers,
     parse_section_value,
+    plain_text,
     previous_content_sibling,
     rebuilt_split_modifiers,
     split_maintain_parens,
@@ -1323,8 +1324,7 @@ def empty_sidebar_pass(struct):
     """
     for section in walk_sections(struct.get("sections", [])):
         if section.get("subtype") == "sidebar":
-            text = get_text(BeautifulSoup(section.get("text") or "", "html.parser"))
-            assert text.strip() or section.get(
+            assert plain_text(section.get("text") or "") or section.get(
                 "sections"
             ), f"Sidebar {section['name']!r} has no text"
 

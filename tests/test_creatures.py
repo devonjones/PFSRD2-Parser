@@ -129,6 +129,16 @@ def test_a_spoiler_warning_after_body_text_fails():
         creatures._drop_spoiler_warnings(soup.find(id="main"))
 
 
+def test_a_bold_that_only_contains_the_warning_is_kept():
+    html = (
+        f"{_SIDEBAR_HEAD}<b>Variants. Warning - this sidebar contains spoilers"
+        " for the Kingmaker adventure path.</b> text"
+    )
+    soup = BeautifulSoup(f'<div id="main">{html}</div>', "html.parser")
+    creatures._drop_spoiler_warnings(soup.find(id="main"))
+    assert soup.find("b") is not None
+
+
 def test_a_spoiler_warning_anywhere_else_fails():
     soup = BeautifulSoup(
         '<div id="main"><h3 class="title">Lore</h3><b>Warning - this sidebar contains spoilers'
