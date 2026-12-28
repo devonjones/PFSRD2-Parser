@@ -4,11 +4,17 @@ The item records here are small stand-ins written to a temporary pfsrd2-data tre
 test names the printed shape it pins (the 2026-12-25 contract comments on the bead).
 """
 
+import contextlib
+import io
 import json
 import os
+import runpy
+import sys
+from unittest import mock
 
 import pytest
 
+from pfsrd2 import entry_ids as ei
 from pfsrd2.gear import Items, Resolver, bad_splits, old_page
 
 
@@ -186,7 +192,7 @@ def resolver(tmp_path_factory):
 
 
 def link(name, game_obj, aonid):
-    return {"name": name, "game-obj": game_obj, "aonid": aonid, "type": "link"}
+    return {"alt": name, "name": name, "game-obj": game_obj, "aonid": aonid, "type": "link"}
 
 
 def entry(name, *links, mods=()):
@@ -194,7 +200,9 @@ def entry(name, *links, mods=()):
     if links:
         e["links"] = list(links)
     if mods:
-        e["modifiers"] = [{"name": m} for m in mods]
+        e["modifiers"] = [
+            {"name": m, "type": "stat_block_section", "subtype": "modifier"} for m in mods
+        ]
     return e
 
 
@@ -494,3 +502,91 @@ def test_a_number_in_the_link_text_too(resolver):
     assert resolver.resolve(e, "legacy")[0]["qty"] == 2
     rope = entry("100 feet of dart", link("100 feet of dart", "Weapons", 4))
     assert resolver.resolve(rope, "legacy")[0]["qty"] == 1
+
+
+SCRIPT = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_gear")
+SCHEMA = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "schema", "creature.schema.json")
+
+
+def _run(*argv, ok=True):
+    # in-process: a child python would import pfsrd2 from the installed checkout
+    out = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", [SCRIPT, *argv]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(out),
+        pytest.raises(SystemExit) as end,
+    ):
+        runpy.run_path(SCRIPT, run_name="__main__")
+    assert (end.value.code == 0) == ok, out.getvalue()
+    return out.getvalue()
+
+
+@pytest.fixture
+def tree(tmp_path, resolver):
+    data = tmp_path / "data"
+    for path, record in RECORDS:
+        os.makedirs(data / os.path.dirname(path), exist_ok=True)
+        (data / path).write_text(json.dumps(record))
+    with open(SCHEMA) as fp:
+        schema = json.load(fp)
+    schema["properties"]["schema_version"]["enum"] = [1.4]
+    (data / "creature.schema.1.4.json").write_text(json.dumps(schema))
+    gear = [
+        entry("+1 striking composite longbow", STRIKING, LONGBOW, mods=["20 arrows"]),
+        entry("cold iron wakizashi", link("wakizashi", "Weapons", 6)),
+        entry("hip flask of ale"),
+    ]
+    creature = {"name": "Archer", "game-id": "f" * 32, "edition": "legacy"}
+    creature |= {"schema_version": 1.4, "stat_block": {"gear": gear}}
+    os.makedirs(data / "monsters" / "b1")
+    path = data / "monsters" / "b1" / "archer.json"
+    path.write_text(ei.dump(creature))
+    return data, path, resolver.web_dir
+
+
+def test_write_sets_only_its_fields_and_a_rerun_changes_nothing(tree):
+    data, path, web = tree
+    # the stand-in creature isn't a whole record: validate the gear entries only
+    schema = json.loads((data / "creature.schema.1.4.json").read_text())
+    schema = {"$ref": "#/definitions/creature_gear", "definitions": schema["definitions"]}
+    schema["definitions"]["creature_gear"] = {
+        "properties": {"stat_block": {"properties": {"gear": {"$ref": "#/definitions/gear"}}}}
+    }
+    # the stand-ins' game-ids are readable names, not md5s
+    text = json.dumps(schema).replace('"pattern": "^[0-9a-f]{32}$", ', "")
+    (data / "creature.schema.1.4.json").write_text(text)
+    before = json.loads(path.read_text())
+    assert "1 records written" in _run("--write", str(data), web)
+    after = json.loads(path.read_text())
+    gear = after["stat_block"]["gear"]
+    assert gear[0]["game_id"] == "composite longbow/legacy" and gear[0]["qty"] == 1
+    assert gear[1] == {**before["stat_block"]["gear"][1], "pending": "material"}
+    assert gear[2] == before["stat_block"]["gear"][2]
+    for e in gear:
+        for f in ("game_id", "qty", "variant", "runes", "ammunition", "pending"):
+            e.pop(f, None)
+    assert after == before
+    text = path.read_text()
+    assert "0 records written" in _run("--write", str(data), web)
+    assert path.read_text() == text
+    # a stale field of its own is dropped on the next run
+    stale = json.loads(text)
+    stale["stat_block"]["gear"][2]["game_id"] = "e" * 32
+    path.write_text(ei.dump(stale))
+    assert "1 records written" in _run("--write", str(data), web)
+    assert path.read_text() == text
+
+
+def test_write_writes_nothing_when_a_record_fails_its_schema(tree):
+    data, path, web = tree
+    text = path.read_text()
+    out = _run("--write", str(data), web, ok=False)  # the stand-in lacks required fields
+    assert "nothing written" in out and path.read_text() == text
+
+
+def test_report_writes_nothing(tree):
+    data, path, web = tree
+    text = path.read_text()
+    out = _run("--report", str(data), web)
+    assert "pending:material" in out and path.read_text() == text
