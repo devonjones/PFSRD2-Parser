@@ -81,6 +81,120 @@ def test_a_source_marker_after_a_plain_item_name_is_dropped():
     assert counts["item-source-marker"] == 3
 
 
+def test_bold_inside_an_item_is_no_label():
+    # PFSRD2-Parser-eorb
+    counts = collections.Counter()
+    line = "**Items** steel shield (**Hardness** 5, **HP** 20, **BT** 10), key (area **A2**), map at **C10**"
+    out = _printed_to_aon(line, counts)
+    assert out == "**Items** steel shield (Hardness 5, HP 20, BT 10), key (area A2), map at C10"
+    assert counts["item-shield-stat"] == 3 and counts["item-map-area"] == 2
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**Items** steel shield, **HP** 20",  # two printed lines joined
+        "**Items** steel shield, **HP** 20 (30 with rage)",
+        "**Items** club (**AC** 15)",
+        "**Items** club **A10** The Hall",
+        "**Items** key to area **A10b**",
+        "**Items** key to area **A**",
+        "**Items** key to area **AC15**",
+        "**Items** hat **A10**",
+        "**Items** club, **Greased Palms** Money talks.",
+    ],
+)
+def test_any_other_bold_on_an_items_line_fails(line):
+    with pytest.raises(AssertionError, match="bold inside Items"):
+        _printed_to_aon(line, collections.Counter())
+
+
+def test_shield_stats_stay_bold_off_an_items_line():
+    counts = collections.Counter()
+    line = "**HP** 20 (**Hardness** 5)"
+    assert _printed_to_aon(line, counts) == line
+    assert counts["item-shield-stat"] == 0
+
+
+@pytest.mark.parametrize(
+    "line, out",
+    [
+        ("**Site Bound** 120 feet from area **F2**.", "**Site Bound** 120 feet from area F2."),
+        (
+            "**Rejuvenation** in area **D12**, healed (see areas **D12** and **D34**), or not",
+            "**Rejuvenation** in area D12, healed (see areas D12 and D34), or not",
+        ),
+        ("**Trap** areas **A11**, **A12a**, and **B1**", "**Trap** areas A11, A12a, and B1"),
+        ("**Trap** areas **A12**–**A15**", "**Trap** areas A12–A15"),
+        ("**Trap** met at **C2** or **C4**", "**Trap** met at C2 or C4"),
+        ("**Trap** areas **A1**, **A2**, or **A3**", "**Trap** areas A1, A2, or A3"),
+        ("**Trap** areas **A1**-**A3**", "**Trap** areas A1-A3"),
+        (
+            "**Trap** a door leading to **C7**; **Effect** x",
+            "**Trap** a door leading to C7; **Effect** x",
+        ),
+    ],
+)
+def test_a_map_area_in_running_text_loses_its_bold(line, out):
+    # PFSRD2-Parser-mkeu
+    assert _printed_to_aon(line, collections.Counter()) == out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**A10** The Hall",
+        "**Trap** the **A10** lever",
+        "**Trap** a hat **A10**",
+        "**A1a** x",
+        "**Trap** in areas **A1–A3** x",
+        "**Trap** in areas **A1, A2** x",
+        "**Trap** in **area A1** x",
+        "**Trap** in **Areas A1a** x",
+        "**Trap** in area **A1.**",
+    ],
+)
+def test_a_map_area_that_no_area_names_fails(line):
+    with pytest.raises(AssertionError, match="bold map area that no area names"):
+        _printed_to_aon(line, collections.Counter())
+
+
+@pytest.mark.parametrize("kind", ["CREATURE", "HAZARD"])
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("**Quench** [reaction] fire damage in area", "**A1** ends."),
+        ("**Rejuvenation** (see areas **D12** and", "**D34**), or not"),
+        ("**Rejuvenation** (see areas **D12** or", "**D34**), or not"),
+        ("**Trap** areas **A1**, **A2**, and", "**A3** x"),
+        ("**Trap** areas **A1**,", "**A2**, and **A3** x"),
+        ("**Trap** the doors of areas", "**A1** and **A2** close"),
+        ("**Trap** met at", "**C2**; **Effect** x"),
+        ("**Trap** a door leading to", "**C7**; **Effect** x"),
+        ("**Items** club, key (see area", "**G10**), rope"),
+    ],
+)
+def test_a_line_wrapped_before_a_map_area_is_joined(kind, first, second):
+    head = f"TEST {kind} 1"
+    assert join_wrapped([head, first, second]) == [head, f"{first} {second}"]
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "**Speed** 25 feet.",
+        "**Items** club",
+        "---",
+        "a bracer and",
+        "**Trap** walk to the door.",
+        "**Trap** the **lever**, then left.",
+    ],
+)
+def test_a_line_opening_on_a_map_area_that_no_area_names_fails(before):
+    with pytest.raises(AssertionError, match="opens on a map area"):
+        join_wrapped(["TEST CREATURE 1", before, "**A10** The Hall"])
+
+
 def test_a_plain_name_s_marker_stays_off_an_items_line():
     counts = collections.Counter()
     for line in (

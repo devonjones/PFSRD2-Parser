@@ -11,6 +11,7 @@ import sys
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.change_extraction import CITES_TABLE
+from pfsrd2.constants import MAIN_BREATHS, SECOND_BREATHS
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import fetch_all_creature_types, get_enrichment_db_connection
 from pfsrd2.sql.traits import (
@@ -18,9 +19,10 @@ from pfsrd2.sql.traits import (
     fetch_trait_by_name_preferring_edition,
     strip_nested_metadata,
 )
+from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 36
+ENRICHMENT_VERSION = 37
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -188,6 +190,19 @@ def trait_add_effects(name):
     """The effects that give a creature a trait: its badge, and its type list if
     the trait is a creature type."""
     return canonicalize_trait_effects([_trait_effect(name, "add_item")])
+
+
+def tradition_trait_effects(target):
+    """Give the abilities at target the creature's own tradition trait, if it has one."""
+    return [
+        {
+            "conditional": f"$.creature_type.traits{name_filter(name)} != null",
+            "target": f"{target}.traits",
+            "operation": "add_item",
+            "item": _trait_item(name),
+        }
+        for name in ("Arcane", "Divine", "Occult", "Primal")
+    ]
 
 
 def enrich_change(raw_json_str, source_name):
@@ -391,7 +406,7 @@ def _build_effects(text, category, source_name, adjustments=None, links=None, ab
     elif category == "languages":
         return _build_language_effects(text)
     elif category == "traits":
-        return _build_trait_effects(text, links)
+        return _build_trait_effects(text, links) + _gained_language_effects(text)
     elif category == "size":
         return _build_size_effects(text)
     elif category == "senses":
@@ -614,6 +629,28 @@ def _immunity_effect(name):
     }
 
 
+def _language_effect(name):
+    return {
+        "target": "$.statistics.languages.languages",
+        "operation": "add_item",
+        "item": build_object("stat_block_section", "language", name),
+    }
+
+
+def _gained_language_effects(text):
+    """The language in "They gain the undead trait and the Necril language"."""
+    text = plain_text(text)
+    if not re.search(r"\bgains?\b[^.]*\blanguage", text, re.IGNORECASE):
+        return []
+    # The whole change must read this way, so that nothing in it is dropped
+    m = re.fullmatch(
+        r"\W*They gain the \w+(?: and \w+)? traits?,? (?:and|as well as) the (\w+) language\W*",
+        text,
+    )
+    assert m, f"new language wording {text!r}"
+    return [_language_effect(m[1])]
+
+
 def _build_language_effects(text):
     t = text.lower()
     effects = []
@@ -621,31 +658,14 @@ def _build_language_effects(text):
     if m:
         lang_text = m.group(1)
         langs = re.split(r"\s+and\s+|,\s*", lang_text)
-        for lang in langs:
-            lang = lang.strip().title()
-            if lang:
-                effects.append(
-                    {
-                        "target": "$.statistics.languages.languages",
-                        "operation": "add_item",
-                        "item": {"type": "stat_block_section", "subtype": "language", "name": lang},
-                    }
-                )
+        effects = [_language_effect(name) for lang in langs if (name := lang.strip().title())]
     if not effects:
         m = re.search(r"add (\w+)\.", t)
         if m:
             cond = None
             if "if it has any languages" in t:
                 cond = "$.statistics.languages.languages != null"
-            eff = {
-                "target": "$.statistics.languages.languages",
-                "operation": "add_item",
-                "item": {
-                    "type": "stat_block_section",
-                    "subtype": "language",
-                    "name": m.group(1).strip().title(),
-                },
-            }
+            eff = _language_effect(m.group(1).strip().title())
             if cond:
                 eff["conditional"] = cond
             effects.append(eff)
@@ -719,7 +739,8 @@ def _classify_optional_traits(text, trait_names):
 
 
 _STRIKE_TRAIT_TARGET = "$.offense.offensive_actions[*].attack.traits"
-_MELEE_TRAIT_TARGET = "$.offense.offensive_actions[?(@.attack.attack_type=='melee')].attack.traits"
+_MELEE_ATTACK = "$.offense.offensive_actions[?(@.attack.attack_type=='melee')].attack"
+_MELEE_TRAIT_TARGET = f"{_MELEE_ATTACK}.traits"
 
 
 def _build_strike_trait_effects(text):
@@ -1653,24 +1674,9 @@ def _build_damage_effects(text, source_name=""):
             }
         ]
 
-    # "deal an additional 2d6 negative damage"
-    m = re.search(r"deal an additional (\d+d\d+) (\w+) damage", t)
-    if m:
-        item = {
-            "type": "stat_block_section",
-            "subtype": "attack_damage",
-            "formula": m.group(1),
-            "damage_type": m.group(2),
-        }
-        if source_name:
-            item["notes"] = source_name
-        return [
-            {
-                "target": "$.offense.offensive_actions[*].attack.damage",
-                "operation": "add_item",
-                "item": item,
-            }
-        ]
+    extra = _extra_damage_effects(t, source_name)
+    if extra:
+        return extra
 
     # "change one die to fire damage"
     m = re.search(r"change one die to (\w+) damage", t)
@@ -1700,6 +1706,57 @@ def _build_damage_effects(text, source_name=""):
             }
         )
 
+    return effects
+
+
+_EXTRA_DAMAGE = re.compile(
+    r"(?:(?P<melee>melee strikes)|(?P<breath>damaging breath (?:weapon|abilities)))"
+    r" deals? an additional (?P<dice>\d+d\d+)"
+    r" (?P<persistent>persistent )?(?!persistent)(?P<type>\w+) damage"
+)
+
+
+def _extra_damage_effects(t, source_name):
+    """The ravener's: "melee strikes deal an additional 2d6 void damage, and their
+    damaging breath abilities deal an additional 4d6 void damage"."""
+    t = plain_text(t)
+    if not re.search(r"deals? an additional", t):
+        return []
+    # What is left of the text must be only the words that join the two clauses
+    rest = _EXTRA_DAMAGE.sub("", t)
+    assert re.fullmatch(
+        r"\W*the \w+'s\W*(?:and their\W*)?", rest
+    ), f"{source_name}: new wording {t!r}"
+    effects = []
+    for m in _EXTRA_DAMAGE.finditer(t):
+        item = {
+            "type": "stat_block_section",
+            "subtype": "attack_damage",
+            "formula": m["dice"],
+            "damage_type": m["type"],
+        }
+        if m["persistent"]:
+            item["persistent"] = True
+        if source_name:
+            item["notes"] = source_name
+        if m["melee"]:
+            effects.append(
+                {"target": f"{_MELEE_ATTACK}.damage", "operation": "add_item", "item": item}
+            )
+            continue
+        # "Breath Weapon" is the main one; "breath abilities" are all of them
+        names = MAIN_BREATHS + (SECOND_BREATHS if m["breath"].endswith("abilities") else ())
+        for name in names:
+            target = f"$.offense.offensive_actions{name_filter(name)}.ability.damage"
+            effects.append(
+                {
+                    # add_item would make the list on a breath that deals no damage
+                    "conditional": f"{target} != null",
+                    "target": target,
+                    "operation": "add_item",
+                    "item": dict(item),
+                }
+            )
     return effects
 
 
