@@ -620,9 +620,17 @@ def test_only_monsters_and_npcs_get_options():
     assert "options" not in struct
 
 
-def test_built_options_match_the_schema():
+def _structure(item, aonid=None):
+    return co._structure(item, aonid)
+
+
+def _options_schema():
     schema = get_schema("creature.schema.json")
-    options_schema = {**schema["properties"]["options"], "definitions": schema["definitions"]}
+    return {**schema["properties"]["options"], "definitions": schema["definitions"]}
+
+
+def test_built_options_match_the_schema():
+    options_schema = _options_schema()
     struct = _struct([_sidebar("Box", [_ability("A"), _ability("B")])])
     option = _build(
         struct,
@@ -690,10 +698,13 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
         ):
             monkeypatch.setattr(creatures, name, lambda *a, _n=name, **k: calls.append(_n))
     monkeypatch.setattr(co, "options_pass", lambda s: calls.append("options_pass"))
+    monkeypatch.setattr(co, "stash_family_sources", lambda s: calls.append("stash"))
     creatures._finish_creature(
         {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
     )
-    assert calls[-2:] == ["options_pass", "validate_against_schema"]
+    assert calls[-3:] == ["options_pass", "license_consolidation_pass", "validate_against_schema"]
+    # The family's copy is kept before the family pass drops it.
+    assert calls.index("stash") + 1 == calls.index("monster_family_db_pass")
 
 
 def test_each_change_carries_its_category():
@@ -1353,9 +1364,6 @@ def test_an_empty_explicit_choice_id_fails_the_slug_check():
         )
 
 
-# pnrr contract additions (PM 2026-12-28)
-
-
 def test_an_option_may_have_no_changes_only_with_templates():
     struct = _struct([_sidebar("Box")])
     spec = {"id": "opt", "name": "Box", "changes": [], "templates": [co.ELITE_LEGACY]}
@@ -1422,8 +1430,7 @@ def test_a_choice_template_counts_when_two_options_apply_it():
 
 
 def test_choice_templates_and_an_empty_changes_match_the_schema():
-    schema = get_schema("creature.schema.json")
-    options_schema = {**schema["properties"]["options"], "definitions": schema["definitions"]}
+    options_schema = _options_schema()
     struct = _struct([_sidebar("Box", [_ability("A")])])
     option = _build(
         struct,
@@ -1671,7 +1678,6 @@ def test_a_reword_whose_path_misses_its_text_fails(monkeypatch):
         co.change("two", co.reword("Breath", co.OA, "either fire or cold", "fire")),
     ]
     real = co.resolve
-    # As before the fix: the path names the wrapper's .text, which isn't there.
     monkeypatch.setattr(
         co, "resolve", lambda root, path: [] if path.endswith(".ability.text") else real(root, path)
     )
@@ -1680,7 +1686,7 @@ def test_a_reword_whose_path_misses_its_text_fails(monkeypatch):
 
 
 def test_an_option_ability_gets_its_save_and_damage_from_its_text():
-    item = co._structure(
+    item = _structure(
         {
             "name": "Death Blossom",
             "text": "dealing 3d6 poison damage (DC 20 basic Fortitude save). Again in 1d4 rounds.",
@@ -1692,11 +1698,11 @@ def test_an_option_ability_gets_its_save_and_damage_from_its_text():
 
 def test_an_option_ability_with_dice_the_extractor_misses_fails():
     with pytest.raises(AssertionError, match="dice"):
-        co._structure({"name": "Odd", "text": "It rolls 2d6 and keeps the higher."})
+        _structure({"name": "Odd", "text": "It rolls 2d6 and keeps the higher."})
 
 
 def test_a_universal_ability_short_form_uses_its_grammar():
-    item = co._structure(
+    item = _structure(
         {
             "name": "Swallow Whole",
             "text": "Large, 3d10+8 bludgeoning, Rupture 24",
@@ -1729,8 +1735,8 @@ def test_a_prose_label_that_names_a_choice_stays_prose():
 
 def test_inky_substance_dice_are_the_strikes_not_its_own():
     text = "its splatter Strike deals 2d6+4 damage (in addition to splatter)"
-    assert "damage" not in co._structure({"name": "Inky Substance", "text": text})
-    assert co._structure({"name": "Draconic Bite", "text": "deals an extra 4d6 damage"})["damage"]
+    assert "damage" not in _structure({"name": "Inky Substance", "text": text}, 1221)
+    assert _structure({"name": "Draconic Bite", "text": "deals an extra 4d6 damage"})["damage"]
 
 
 def test_a_prose_label_not_printed_fails(monkeypatch):
@@ -1744,7 +1750,7 @@ def test_a_prose_label_not_printed_fails(monkeypatch):
 
 
 def test_an_option_ability_gets_its_area_and_recharge():
-    item = co._structure(
+    item = _structure(
         {
             "name": "Spray",
             "text": "A 30-foot cone, 9d6 acid damage. The chimera can't use Spray again for 1d4 rounds.",
@@ -1756,16 +1762,16 @@ def test_an_option_ability_gets_its_area_and_recharge():
 
 def test_misaligned_gears_takes_its_damage_and_deals_none():
     text = "It loses Rev Up, and if it Strides more than once per round, it takes 1d10 damage."
-    assert "damage" not in co._structure({"name": "Misaligned Gears", "text": text})
+    assert "damage" not in _structure({"name": "Misaligned Gears", "text": text}, 815)
 
 
 def test_a_recharge_wording_it_does_not_know_fails():
     with pytest.raises(AssertionError, match="recharge"):
-        co._structure({"name": "Breath", "text": "It can't use Breath again until it rests."})
+        _structure({"name": "Breath", "text": "It can't use Breath again until it rests."})
 
 
 def test_an_effect_field_is_read_like_text():
-    item = co._structure(
+    item = _structure(
         {
             "name": "Death Throes",
             "trigger": "It dies",
@@ -1777,5 +1783,214 @@ def test_an_effect_field_is_read_like_text():
 
 def test_a_dice_exception_keeps_its_save():
     text = "The spellvoid regains 2d8 Hit Points, and the target must attempt a DC 24 Will save."
-    item = co._structure({"name": "Feed on Magic", "effect": text})
+    item = _structure({"name": "Feed on Magic", "effect": text}, 414)
     assert "damage" not in item and item["saving_throw"][0]["dc"] == 24
+
+
+def test_a_trait_comes_from_the_trait_db_in_the_records_edition(monkeypatch):
+    def _db(holder):
+        (t,) = holder["traits"]
+        t.update(edition="remastered", aonid=5)
+
+    monkeypatch.setattr(co, "trait_db_pass", _db)
+    assert co._db_trait("holy", "remastered")["aonid"] == 5
+    with pytest.raises(AssertionError, match="no legacy row"):
+        co._db_trait("holy", "legacy")
+
+
+def test_an_added_ability_is_structured_from_its_text():
+    printed = _ability("Burst", text="It deals 4d6 fire damage (DC 20 basic Reflex save).")
+    opt = _build(_struct([_sidebar("Box", [printed])]), co.add("Burst", co.OA))
+    item = opt["changes"][0]["effects"][0]["item"]
+    assert item["damage"][0]["formula"] == "4d6" and item["saving_throw"][0]["dc"] == 20
+
+
+def test_what_an_ability_already_has_is_kept():
+    kept = {"damage": ["d"], "saving_throw": ["s"], "area": ["a"], "frequency": "f"}
+    text = "A 30-foot cone deals 9d6 fire damage (DC 20 basic Reflex save)."
+    item = _structure({"name": "P", "text": text, **kept})
+    assert {k: item[k] for k in kept} == kept
+
+
+def test_a_die_printed_twice_must_land_twice_unless_the_page_says_so():
+    with pytest.raises(AssertionError, match="dice"):
+        _structure({"name": "X", "text": "deals 2d6 fire damage and 2d6 splash damage"})
+    wick = "takes 1d4 persistent fire damage; this increases the persistent fire damage by 1d4."
+    assert len(_structure({"name": "Light the Living Wick", "text": wick}, 414)["damage"]) == 1
+    with pytest.raises(AssertionError, match="dice"):
+        _structure({"name": "Light the Living Wick", "text": wick}, 1)
+
+
+def test_a_dice_exception_holds_only_on_its_own_page():
+    item = _structure({"name": "Feed on Magic", "text": "deals 3d6 fire damage"}, 1)
+    assert item["damage"][0]["formula"] == "3d6"
+
+
+def test_a_recharge_is_read_with_cannot_and_an_unread_one_fails():
+    text = "It deals 4d6 fire damage. It cannot use Breath again for 1d4 rounds."
+    assert _structure({"name": "B", "text": text})["frequency"] == "1d4 rounds"
+    for unread in ["It cannot use Breath again until it rests.", "It can again after 1d4 rounds."]:
+        with pytest.raises(AssertionError, match="recharge"):
+            _structure({"name": "B", "text": unread})
+
+
+def test_a_two_digit_duration_is_not_a_die():
+    assert "damage" not in _structure({"name": "B", "text": "It is stunned for 1d10 rounds."})
+
+
+def test_a_universal_ability_reads_its_short_form_in_effect_and_prose_as_any_ability():
+    link = {"game-obj": "MonsterAbilities"}
+    swallow = {"name": "Swallow Whole", "effect": "Large, 3d10+8 bludgeoning, Rupture 24"}
+    assert _structure({**swallow, "link": link})["rupture"] == 24
+    prose = {"name": "Change Shape", "text": "It deals 3d6 fire damage (DC 20 basic Reflex save)."}
+    item = _structure({**prose, "link": link})
+    assert item["damage"][0]["formula"] == "3d6" and item["saving_throw"][0]["dc"] == 20
+
+
+def test_the_spells_adapt_is_applied():
+    struct = _struct([_sidebar("Box", spells=[_spell_block()])])
+    spells = co.spells("Primal Prepared Spells", adapt=lambda b: {**b, "spell_attack": 7})
+    item = _build(struct, spells)["changes"][0]["effects"][0]["item"]
+    assert item["spells"]["spell_attack"] == 7
+
+
+def test_a_spell_list_printed_twice_fails():
+    struct = _struct([_sidebar("Box", spells=[_spell_block(), _spell_block()])])
+    with pytest.raises(AssertionError, match="printed twice"):
+        _build(struct, co.spells("Primal Prepared Spells"))
+
+
+def test_grow_wraps_an_ability_but_not_a_spell_list():
+    struct = _struct([_sidebar("Box", [_ability("A")], spells=[_spell_block()])])
+    builder = co._Builder(struct, _option(sidebars=["Box"]))
+    builder.grow(
+        [builder.effect(co.add("A", co.OA)), builder.effect(co.spells(_spell_block()["name"]))]
+    )
+    a, s = builder.sb["offense"]["offensive_actions"][-2:]
+    assert a["offensive_action_type"] == "ability" and a["ability"]["name"] == "A"
+    assert s["offensive_action_type"] == "spells" and s["spells"] == _spell_block()
+
+
+def test_a_templates_only_choice_may_come_first():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    elite = co.choice("Crimson", templates=[co.ELITE_REMASTERED])
+    effect = _build(struct, co.select("w", 1, 1, [elite, co.choice("A", co.add("A", co.AUTO))]))
+    assert effect["changes"][0]["effects"][0]["target"] == co.AUTO
+    with pytest.raises(AssertionError, match="no choice has an effect"):
+        _build(struct, co.select("w", 1, 1, [elite]))
+
+
+def test_a_template_applies_once_within_an_option():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    elite = [co.ELITE_REMASTERED]
+    pick = co.choice("A", co.add("A", co.AUTO), templates=elite)
+    with pytest.raises(AssertionError, match="twice"):
+        _build(struct, co.select("w", 1, 1, [pick]), templates=elite)
+    other = co.choice("B", templates=elite)
+    with pytest.raises(AssertionError, match="claim"):
+        _build(struct, co.select("w", 1, 2, [pick, other]))
+
+
+def test_a_later_change_can_target_what_a_select_added():
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    struct["sections"][0]["option_strikes"] = [_oa("Melee", "horn")]
+    spec = _option(sidebars=["Box"])
+    horn = f"{co.OA}[?(@.attack.weapon=='horn')].attack.weapon"
+    spec["changes"] = [
+        co.change("one", co.select("h", 1, 1, [co.choice("Horn", co.strike("horn"))])),
+        co.change("two", co.add("A", co.AUTO), co.replace(horn, "great horn")),
+    ]
+    (option,) = co.build_options(struct, [spec])
+    assert option["changes"][1]["effects"][1]["target"] == horn
+
+
+def test_revised_and_a_replace_inside_it_clash():
+    struct = _struct([_sidebar("Box")])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Old.")]
+    revised = co.revised("Smoke", co.AUTO, "Old.", "New.")
+    inside = co.replace(f"{co.AUTO}[?(@.name=='Smoke')].text", "x")
+    for first, second in [(revised, inside), (inside, revised)]:
+        with pytest.raises(AssertionError, match="option changes"):
+            _build(struct, first, second)
+    with pytest.raises(AssertionError, match="not printed once"):
+        _build(struct, co.revised("Smoke", co.AUTO, "Gone.", "New."))
+
+
+def test_two_options_that_adjust_one_number_clash():
+    hp = co.adjust(co.HP, 10)
+    with pytest.raises(AssertionError, match="both change"):
+        _two([co.add("A", co.AUTO), hp], [hp])
+
+
+def test_a_strike_with_its_action_icon_against_the_bold_parses():
+    icon = '<span class="action" title="Single Action">[one-action]</span>'
+    text = f"<b>Melee</b>{icon}flare +12, <b>Damage</b> 2d6 fire<br/><b>Glow</b> It glows."
+    section = {"name": "Candles", "text": text}
+    _take_option_source(section, set())
+    (flare,) = section["option_strikes"]
+    assert flare["attack"]["weapon"] == "flare"
+    assert flare["attack"]["action_type"]["name"] == "One Action"
+
+
+def test_a_family_head_reaches_the_option_and_its_text_goes(monkeypatch):
+    icon = '<span class="action" title="Single Action">[one-action]</span>'
+    parts = [
+        {"name": "<i>Wolf Head</i>", "text": " "},
+        {
+            "name": "Melee",
+            "text": f"{icon} wolf jaws +20, <b>Damage</b> 2d8+10 piercing<br/>"
+            "<b>Howl</b> The head howls.",
+        },
+    ]
+    family = {"name": "Kin", "sections": [{"name": "Kin Heads", "text": "x", "sections": parts}]}
+    struct = _struct([{"name": "Kin Beast", "type": "section", "text": "heads"}, family], 77777)
+    monkeypatch.setitem(co.FAMILY_SOURCES, 77777, ("Kin Beast", "Kin Heads"))
+    spec = _option(co.strike("wolf jaws"), co.add("Howl", co.OA), sidebars=["Kin Beast"])
+    monkeypatch.setitem(co.TABLE, 77777, [spec])
+    co.stash_family_sources(struct)
+    sidebar_abilities_pass(struct)
+    assert all("text" not in b for b in co.family_blocks(struct))
+    strike, howl = co.build_options(struct, [spec])[0]["changes"][0]["effects"]
+    assert strike["item"]["attack"]["weapon"] == "wolf jaws" and howl["item"]["name"] == "Howl"
+
+
+def test_the_chimera_heads_carry_their_head_effects():
+    _, _, phantasmal, _ = co._chimera_head("Phantasmal Beast Head", "jaws", [])
+    assert [e[1] for e in phantasmal[1:]] == [co.RES]
+    assert phantasmal[1][2]["name"] == "all damage" and phantasmal[1][2]["value"] == 5
+    _, _, roc, _ = co._chimera_head("Screeching Roc Head", "beak", [])
+    fly = f"{co.SPEEDS}[?(@.movement_type=='fly')]"
+    assert [e[1:] for e in roc[1:]] == [(f"{fly}.value", 50), (f"{fly}.name", "fly 50 feet")]
+
+
+def test_a_dragon_type_sets_its_energy_on_the_jaws_and_breath():
+    _, _, effects, _ = co._dragon_type("fire")
+    jaws = f"{co.OA}[?(@.attack.weapon=='dragon jaws')].attack"
+    assert effects[0] == (
+        "replace",
+        f"{jaws}.damage[?(@.damage_type=='energy')].damage_type",
+        "fire",
+    )
+    assert [e[2][0]["damage_type"] for e in effects[2:]] == ["fire", "fire"]
+
+
+def test_soulbound_drops_the_master_link_and_sanctified_marks_the_strikes():
+    (change,) = co._soulbound("x")["changes"]
+    assert ("remove", "Master Link", co.IA) in change["effects"]
+    _, _, effects, _ = co._sanctified("holy")
+    assert [e[2] for e in effects] == [
+        co.TRAITS,
+        f"{co._strike_path('jaws')}.traits",
+        f"{co._strike_path('claw')}.traits",
+    ]
+
+
+def test_once_per_round_in_prose_is_not_a_frequency():
+    text = "if it Strides more than once per round, it takes 1d10 damage."
+    assert "frequency" not in _structure({"name": "Misaligned Gears", "text": text}, 815)
+
+
+def test_a_universal_name_without_its_link_is_read_as_any_ability():
+    text = "Large, 3d10+8 bludgeoning, Rupture 24"
+    with pytest.raises(AssertionError, match="dice"):
+        _structure({"name": "Swallow Whole", "text": text})

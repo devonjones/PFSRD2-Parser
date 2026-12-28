@@ -15,14 +15,17 @@ not caught.
 
 import copy
 import re
+from collections import Counter
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.llm_extractor import extract_area_regex
 from pfsrd2.enrichment.pool_coverage import _effects
 from pfsrd2.enrichment.regex_extractor import extract_damage, extract_save_dc
+from pfsrd2.sql.traits import trait_db_pass
 from pfsrd2.uma_usage import _GRAMMARS as UMA_GRAMMARS
 from pfsrd2.uma_usage import parse_usage
-from universal.universal import walk_sections
+from universal.universal import build_object, walk_sections
+from universal.utils import plain_text
 
 OA = "$.offense.offensive_actions"
 AUTO = "$.defense.automatic_abilities"
@@ -126,9 +129,9 @@ def speed(movement_type, feet):
     return ("add_item", SPEEDS, item)
 
 
-def size_up(steps=1):
-    """Grow the creature by `steps` sizes, as the templates' size_increment does."""
-    return ("size_increment", SIZE, steps)
+def size_up():
+    """Grow the creature one size, as the templates' size_increment does."""
+    return ("size_increment", SIZE, 1)
 
 
 def trait(name, target=TRAITS):
@@ -136,10 +139,25 @@ def trait(name, target=TRAITS):
     return ("trait", name, target)
 
 
+def _as_offensive_action(name, kind, body):
+    """An ability or spell list as offensive_actions hold it: wrapped, by kind."""
+    assert kind in ("ability", "spells"), kind
+    return {
+        "type": "stat_block_section",
+        "subtype": "offensive_action",
+        "name": name,
+        "offensive_action_type": kind,
+        kind: body,
+    }
+
+
+def _nested(outer, inner):
+    """`inner` is a path to a field inside what `outer` names."""
+    return inner.startswith(outer) and inner[len(outer) : len(outer) + 1] in (".", "[")
+
+
 def _db_trait(name, edition):
     """The full trait object, resolved the way trait_db_pass resolves the record's own."""
-    from pfsrd2.sql.traits import trait_db_pass
-
     holder = {"edition": edition, "traits": [{"type": "trait", "subtype": "trait", "name": name}]}
     trait_db_pass(holder)
     resolved = holder["traits"][0]
@@ -403,7 +421,8 @@ def _shipboard_legacy(who):
     def adapt(block):
         save = block["saving_throw"]
         assert save["text"] == "DC 24 (DC 18 bosun)" and block["spell_attack"] == 16, block
-        assert block.pop("notes") == ["spell attack (+10 bosun)", "(2nd, 1st for bosun)"], block
+        notes = block.pop("notes")
+        assert notes == ["spell attack (+10 bosun)", "(2nd, 1st for bosun)"], block
         levels = [(sl["level"], bool(sl.get("cantrips"))) for sl in block["spell_list"]]
         assert levels == [(2, False), (1, False), (2, True)], levels
         dc, attack, cantrip = (24, 16, (2, "(2nd)")) if who == "captain" else (18, 10, (1, "(1st)"))
@@ -461,14 +480,7 @@ def _innate(tradition, spell, aonid, rank, per_day):
             }
         ],
     }
-    item = {
-        "type": "stat_block_section",
-        "subtype": "offensive_action",
-        "name": name,
-        "offensive_action_type": "spells",
-        "spells": block,
-    }
-    return add_item(OA, item)
+    return add_item(OA, _as_offensive_action(name, "spells", block))
 
 
 HP = "$.defense.hitpoints[*].hp"
@@ -588,10 +600,9 @@ def _rotbomber_energies():
 
 
 def _named(subtype, name, value=None):
-    item = {"type": "stat_block_section", "subtype": subtype, "name": name}
-    if value is not None:
-        item["value"] = value
-    return item
+    return build_object(
+        "stat_block_section", subtype, name, None if value is None else {"value": value}
+    )
 
 
 # 2705's gray worm. The universal ability as legacy records carry it (Bestiary 2 p. 305).
@@ -746,8 +757,9 @@ def _graffiti_media():
 SENSES = "$.senses.special_senses"
 
 
-def _alternate(lead, name, target, replaceable, *extra):
+def _alternate(page, name, target, *extra):
     """One printed alternate: the ability, and a flat select of the one it replaces (PM Q1)."""
+    lead, sidebar, replaceable = page
     return _option(
         slug(name),
         name,
@@ -763,7 +775,7 @@ def _alternate(lead, name, target, replaceable, *extra):
                 description="Choose the ability it replaces.",
             ),
         ),
-        sidebars=[_ALTERNATES[name]],
+        sidebars=[sidebar],
     )
 
 
@@ -798,23 +810,8 @@ _ULGREM_BASE = [
     ("Territorial Rage", REACT),
     ("Frozen Contemplation", IA),
 ]
-_ALTERNATES = {
-    **dict.fromkeys(
-        ["Careless Block", "Rain Blows", "Rapid Bombardment", "Smash and Grab"],
-        "Kuworsys Alternate Abilities",
-    ),
-    **dict.fromkeys(
-        [
-            "Crocodile Tears",
-            "Befouling Odor",
-            "Ichor Coating",
-            "Crushing Weight",
-            "Fallen Victim",
-            "Ichor Trail",
-        ],
-        "Alternate Abilities",
-    ),
-}
+_KUWORSYS = (_KUWORSYS_LEAD, "Kuworsys Alternate Abilities", _KUWORSYS_BASE)
+_ULGREM = (_ULGREM_LEAD, "Alternate Abilities", _ULGREM_BASE)
 _SLING_RELOAD = f"{OA}[?(@.attack.weapon=='sling')].attack.traits[?(@.name=='Reload')].value"
 
 # 1734: (ability, its list, the replaced (name, list) pairs print names, extra effects).
@@ -942,7 +939,6 @@ def _diet(name, energy):
     return choice(name, replace(piercing, energy))
 
 
-# pnrr: options that are only a template, or a template and a few numbers.
 TABLE.update(
     {
         4026: [
@@ -965,8 +961,7 @@ TABLE.update(
                 templates=[WEAK_REMASTERED],
             )
         ],
-        # Two independent variants (PM Q4). On 584, larger sets jaws to 2d6+3, so Elite
-        # gives the printed 2d6+5; 2880 prints no damage.
+        # Two independent variants (PM Q4).
         584: [
             _option(
                 "winged-chupacabra",
@@ -1018,7 +1013,6 @@ TABLE.update(
                 sidebars=["Winged Chupacabras"],
             ),
         ],
-        # Shipboard Spells, the remastered pages (NPC Core): a block per NPC, as printed.
         3604: [
             _option(
                 "shipboard-spells",
@@ -1197,7 +1191,7 @@ TABLE.update(
             )
         ],
         # One select of 1 (contract: alternatives are one select); the crimson worm's
-        # Elite rides on its choice (choice templates). Its own one-record Data PR.
+        # Elite rides on its choice (choice templates).
         2705: [
             _option(
                 "brood-variance",
@@ -1412,24 +1406,18 @@ TABLE.update(
         1734: [_melfesh(*m) for m in _MELFESH],
         # One option per alternate, each with a flat select of the ability it replaces (PM Q1).
         1733: [
-            _alternate(_KUWORSYS_LEAD, "Careless Block", REACT, _KUWORSYS_BASE),
-            _alternate(_KUWORSYS_LEAD, "Rain Blows", OA, _KUWORSYS_BASE),
-            _alternate(
-                _KUWORSYS_LEAD,
-                "Rapid Bombardment",
-                AUTO,
-                _KUWORSYS_BASE,
-                replace(_SLING_RELOAD, "0"),
-            ),
-            _alternate(_KUWORSYS_LEAD, "Smash and Grab", OA, _KUWORSYS_BASE),
+            _alternate(_KUWORSYS, "Careless Block", REACT),
+            _alternate(_KUWORSYS, "Rain Blows", OA),
+            _alternate(_KUWORSYS, "Rapid Bombardment", AUTO, replace(_SLING_RELOAD, "0")),
+            _alternate(_KUWORSYS, "Smash and Grab", OA),
         ],
         1743: [
-            _alternate(_ULGREM_LEAD, "Crocodile Tears", IA, _ULGREM_BASE),
-            _alternate(_ULGREM_LEAD, "Befouling Odor", AUTO, _ULGREM_BASE),
-            _alternate(_ULGREM_LEAD, "Ichor Coating", AUTO, _ULGREM_BASE),
-            _alternate(_ULGREM_LEAD, "Crushing Weight", OA, _ULGREM_BASE),
-            _alternate(_ULGREM_LEAD, "Fallen Victim", OA, _ULGREM_BASE),
-            _alternate(_ULGREM_LEAD, "Ichor Trail", AUTO, _ULGREM_BASE),
+            _alternate(_ULGREM, "Crocodile Tears", IA),
+            _alternate(_ULGREM, "Befouling Odor", AUTO),
+            _alternate(_ULGREM, "Ichor Coating", AUTO),
+            _alternate(_ULGREM, "Crushing Weight", OA),
+            _alternate(_ULGREM, "Fallen Victim", OA),
+            _alternate(_ULGREM, "Ichor Trail", AUTO),
         ],
         301: [_variant_minotaurs()],
         3099: [_variant_minotaurs()],
@@ -1524,14 +1512,8 @@ NOT_AN_OPTION = {
     2371: "Forgive Foe is an action for the PCs, from the House at the Edge of Time",
 }
 
-# Pages whose options wait for a later bead. The parse check only sees
-# sections with abilities, so text-only sidebars (Brood Variance) are listed
-# here to be remembered, not because the check would catch them.
+# Pages whose options wait for a later bead.
 DEFERRED = {
-    **dict.fromkeys(
-        [],
-        "PFSRD2-Parser-pnrr",
-    ),
     **dict.fromkeys([1258, 4504, 2614, 5042, 1616, 652, 5030, 1735], "PFSRD2-Parser-coo2"),
 }
 
@@ -1599,7 +1581,9 @@ def stash_family_sources(struct):
     if not spec:
         return
     source, heading = spec
-    found = [s for s in walk_sections(struct["sections"]) if _plain(s.get("name", "")) == heading]
+    found = [
+        s for s in walk_sections(struct["sections"]) if plain_text(s.get("name", "")) == heading
+    ]
     assert len(found) == 1, f"family heading {heading!r}: {len(found)} sections match"
     # The page's copy splits each block at its Strike's bold: the head's own section is
     # empty, and a "Melee" or "Ranged" section after it holds the block.
@@ -1610,12 +1594,8 @@ def stash_family_sources(struct):
         assert not head.get("text", "").strip() and not head.get("sections"), head["name"]
         assert body["name"] in ("Melee", "Ranged") and not body.get("sections"), body["name"]
         text = f"<b>{body['name']}</b> {body['text']}"
-        blocks.append({"name": _plain(head["name"]), "text": text, "sections": []})
+        blocks.append({"name": plain_text(head["name"]), "text": text, "sections": []})
     find_source(struct["sections"], source)[FAMILY_BLOCKS] = blocks
-
-
-def _plain(name):
-    return re.sub(r"<[^>]+>", "", name).strip()
 
 
 def family_blocks(struct):
@@ -1698,6 +1678,7 @@ class _Builder:
         # A copy: grow() adds what each change adds, so a later change can target it.
         self.sb = copy.deepcopy(struct["stat_block"])
         self.edition = struct.get("edition")
+        self.aonid = struct.get("aonid")
         self.abilities, self.strikes, self.spell_lists = _pool(struct, option)
         self.removed = set()
         self.claimed = set()
@@ -1708,141 +1689,115 @@ class _Builder:
         for e in effects:
             if e["operation"] == "select":
                 self.grow([x for o in e["selection"]["options"] for x in o["effects"]])
-            elif e["operation"] in ("add_item", "add_items"):
-                item = copy.deepcopy(e["item"])
-                if e["operation"] == "add_items" and e["target"] == OA:
-                    # The engines put an ability into offensive_actions wrapped, as records hold it.
-                    item = {
-                        "type": "stat_block_section",
-                        "subtype": "offensive_action",
-                        "name": item["name"],
-                        "offensive_action_type": "ability",
-                        "ability": item,
-                    }
-                for lst in resolve(self.sb, e["target"]):
-                    lst.append(item)
+                continue
+            if e["operation"] not in ("add_item", "add_items"):
+                continue
+            item = copy.deepcopy(e["item"])
+            # The engines put an ability into offensive_actions wrapped, as records hold it.
+            if e["target"] == OA and item.get("subtype") != "offensive_action":
+                item = _as_offensive_action(item["name"], "ability", item)
+            for lst in resolve(self.sb, e["target"]):
+                lst.append(item)
 
     def effect(self, spec):
-        kind = spec[0]
-        if kind == "add":
-            _, name, target = spec
-            assert name in self.abilities, f"option ability {name!r} not printed"
-            item = _structure(copy.deepcopy(self.abilities[name]))
-            item["ability_category"] = _CATEGORY[target]
-            self._assert_new(name)
-            self.used.add(("ability", name))
-            return {"operation": "add_items", "target": target, "item": item}
-        if kind == "strike":
-            _, weapon, target = spec
-            assert weapon in self.strikes, f"option Strike {weapon!r} not printed"
-            item = copy.deepcopy(self.strikes[weapon])
-            weapons = [
-                i.get("attack", {}).get("weapon")
-                for lst in resolve(self.sb, target)
-                for i in lst
-                if (i.get("name"), target) not in self.removed
-            ]
-            assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
-            self._claim(("strike", weapon))
-            self.used.add(("strike", weapon))
-            return {"operation": "add_item", "target": target, "item": item}
-        if kind == "spells":
-            _, name, target, adapt = spec
-            assert name in self.spell_lists, f"option spells {name!r} not printed"
-            block = copy.deepcopy(self.spell_lists[name])
-            block = adapt(block) if adapt else block
-            self._assert_new(name)
-            self.used.add(("spells", name))
-            item = {
-                "type": "stat_block_section",
-                "subtype": "offensive_action",
-                "name": name,
-                "offensive_action_type": "spells",
-                "spells": block,
-            }
-            return {"operation": "add_items", "target": target, "item": item}
-        if kind == "remove":
-            _, name, target = spec
-            assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
-            assert (name, target) not in self.removed, f"remove_item {name!r} twice"
-            assert ("changed", name, target) not in self.claimed, f"remove_item {name!r}: changed"
-            self.removed.add((name, target))
-            return {"operation": "remove_item", "target": target, "name": name}
-        if kind == "replace":
-            _, target, value = spec
-            assert resolve(self.sb, target), f"replace target {target} finds nothing"
-            self._claim(("replace", target))
-            return {"operation": "replace", "target": target, "value": copy.deepcopy(value)}
-        if kind == "add_item":
-            _, target, item = spec
-            # The engines create a missing list; the path up to it must exist.
-            parent = target.rsplit(".", 1)[0]
-            assert resolve(self.sb, parent), f"add_item target {target}: {parent} finds nothing"
-            name = item.get("name")
-            present = name in _names(self.sb, target) and (name, target) not in self.removed
-            assert not present, f"add_item {name!r} is already in {target}"
-            self._claim(("item", target, name))
-            return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
-        if kind == "adjustment":
-            _, target, delta = spec
-            assert resolve(self.sb, target), f"adjustment target {target} finds nothing"
-            self._claim(("replace", target))
-            return {"operation": "adjustment", "target": target, "value": delta}
-        if kind == "size_increment":
-            _, target, steps = spec
-            assert resolve(self.sb, target), f"size_increment target {target} finds nothing"
-            self._claim(("replace", target))
-            return {"operation": "size_increment", "target": target, "value": steps}
-        if kind == "trait":
-            _, name, target = spec
-            item = _db_trait(name, self.edition)
-            return self.effect(("add_item", target, item))
-        if kind == "reword":
-            _, name, target, old, new = spec
-            assert (name, target) not in self.removed, f"reword {name!r}: removed"
-            self._claim(("changed", name, target))
-            # The same path as an explicit replace, so the two can't both write it.
-            found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
-            assert len(found) == 1, f"reword {name!r}: {len(found)} in {target}"
-            # An offensive action's ability keeps its text inside (records and engines alike).
-            holder, field = (
-                (found[0]["ability"], ".ability.text")
-                if "ability" in found[0]
-                else (found[0], ".text")
-            )
-            path = f"{target}[?(@.name=={name!r})]{field}"
-            self._claim(("replace", path))
-            assert holder["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
-            # The path the engines will follow must find this text (PM 2026-12-28): a wrong
-            # field once made a reword that changed nothing in all three builds.
-            hits = resolve(self.sb, path)
-            assert hits == [
-                holder["text"]
-            ], f"reword {name!r}: {path} finds {len(hits)}, not its text"
-            return {
-                "operation": "replace",
-                "target": path,
-                "value": holder["text"].replace(old, new),
-            }
-        if kind == "revised":
-            _, name, target, old, new, fields = spec
-            assert (name, target) not in self.removed, f"revised {name!r}: removed"
-            found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
-            assert len(found) == 1, f"revised {name!r}: {len(found)} in {target}"
-            item = copy.deepcopy(found[0])
-            assert item["text"].count(old) == 1, f"revised {name!r}: {old!r} not printed once"
-            item["text"] = item["text"].replace(old, new)
-            item.update(copy.deepcopy(fields))
-            path = f"{target}[?(@.name=={name!r})]"
-            self._claim(("changed", name, target))
-            self._claim(("replace", path))
-            self._claim(("replace", f"{path}.text"))
-            return {"operation": "replace", "target": path, "value": item}
-        if kind == "puppets":
-            return self._puppets(*spec[1:])
-        if kind == "select":
-            return self._select(*spec[1:])
-        raise AssertionError(f"unknown option effect {spec!r}")
+        do = getattr(self, f"_do_{spec[0]}", None)
+        assert do, f"unknown option effect {spec!r}"
+        return do(*spec[1:])
+
+    def _do_add(self, name, target):
+        assert name in self.abilities, f"option ability {name!r} not printed"
+        item = _structure(copy.deepcopy(self.abilities[name]), self.aonid)
+        item["ability_category"] = _CATEGORY[target]
+        self._assert_new(name)
+        self.used.add(("ability", name))
+        return {"operation": "add_items", "target": target, "item": item}
+
+    def _do_strike(self, weapon, target):
+        assert weapon in self.strikes, f"option Strike {weapon!r} not printed"
+        weapons = [
+            i.get("attack", {}).get("weapon")
+            for lst in resolve(self.sb, target)
+            for i in lst
+            if (i.get("name"), target) not in self.removed
+        ]
+        assert weapon not in weapons, f"Strike {weapon!r} already on the creature"
+        self._claim(("strike", weapon))
+        self.used.add(("strike", weapon))
+        item = copy.deepcopy(self.strikes[weapon])
+        return {"operation": "add_item", "target": target, "item": item}
+
+    def _do_spells(self, name, target, adapt):
+        assert name in self.spell_lists, f"option spells {name!r} not printed"
+        block = copy.deepcopy(self.spell_lists[name])
+        block = adapt(block) if adapt else block
+        self._assert_new(name)
+        self.used.add(("spells", name))
+        item = _as_offensive_action(name, "spells", block)
+        return {"operation": "add_items", "target": target, "item": item}
+
+    def _do_remove(self, name, target):
+        assert name in _names(self.sb, target), f"remove_item {name!r}: not in {target}"
+        assert (name, target) not in self.removed, f"remove_item {name!r} twice"
+        assert ("changed", name, target) not in self.claimed, f"remove_item {name!r}: changed"
+        self.removed.add((name, target))
+        return {"operation": "remove_item", "target": target, "name": name}
+
+    def _do_replace(self, target, value, operation="replace"):
+        assert resolve(self.sb, target), f"{operation} target {target} finds nothing"
+        self._claim(("replace", target))
+        return {"operation": operation, "target": target, "value": copy.deepcopy(value)}
+
+    def _do_adjustment(self, target, delta):
+        return self._do_replace(target, delta, "adjustment")
+
+    def _do_size_increment(self, target, steps):
+        return self._do_replace(target, steps, "size_increment")
+
+    def _do_add_item(self, target, item):
+        # The engines create a missing list; the path up to it must exist.
+        parent = target.rsplit(".", 1)[0]
+        assert resolve(self.sb, parent), f"add_item target {target}: {parent} finds nothing"
+        name = item.get("name")
+        present = name in _names(self.sb, target) and (name, target) not in self.removed
+        assert not present, f"add_item {name!r} is already in {target}"
+        self._claim(("item", target, name))
+        return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+
+    def _do_trait(self, name, target):
+        return self._do_add_item(target, _db_trait(name, self.edition))
+
+    def _one(self, verb, name, target):
+        """The one printed `name` in `target` that a rewrite changes."""
+        assert (name, target) not in self.removed, f"{verb} {name!r}: removed"
+        found = [i for i in resolve(self.sb, target)[0] if i.get("name") == name]
+        assert len(found) == 1, f"{verb} {name!r}: {len(found)} in {target}"
+        self._claim(("changed", name, target))
+        return found[0]
+
+    def _do_reword(self, name, target, old, new):
+        found = self._one("reword", name, target)
+        # An offensive action's ability keeps its text inside (records and engines alike).
+        holder, field = (
+            (found["ability"], ".ability.text") if "ability" in found else (found, ".text")
+        )
+        # The same path as an explicit replace, so the two can't both write it.
+        path = f"{target}[?(@.name=={name!r})]{field}"
+        self._claim(("replace", path))
+        assert holder["text"].count(old) == 1, f"reword {name!r}: {old!r} not printed once"
+        # The path the engines will follow must find this text (PM 2026-12-28): a wrong
+        # field once made a reword that changed nothing in all three builds.
+        hits = resolve(self.sb, path)
+        assert hits == [holder["text"]], f"reword {name!r}: {path} finds {len(hits)}, not its text"
+        return {"operation": "replace", "target": path, "value": holder["text"].replace(old, new)}
+
+    def _do_revised(self, name, target, old, new, fields):
+        item = copy.deepcopy(self._one("revised", name, target))
+        assert item["text"].count(old) == 1, f"revised {name!r}: {old!r} not printed once"
+        item["text"] = item["text"].replace(old, new)
+        item.update(copy.deepcopy(fields))
+        path = f"{target}[?(@.name=={name!r})]"
+        self._claim(("replace", path))
+        return {"operation": "replace", "target": path, "value": item}
 
     def _assert_new(self, name):
         for lst in _CATEGORY:
@@ -1852,9 +1807,17 @@ class _Builder:
 
     def _claim(self, key):
         assert key not in self.claimed, f"option changes {key[1:]} twice"
+        if key[0] == "replace":
+            # A whole element and a field inside it are one change (a revised and a replace).
+            inside = [
+                k[1]
+                for k in self.claimed
+                if k[0] == "replace" and (_nested(k[1], key[1]) or _nested(key[1], k[1]))
+            ]
+            assert not inside, f"option changes {key[1]} and {inside}"
         self.claimed.add(key)
 
-    def _select(self, id_, min_, max_, choices, description=None):
+    def _do_select(self, id_, min_, max_, choices, description=None):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options, claims = [], []
         removed, claimed = self.removed, self.claimed
@@ -1869,6 +1832,9 @@ class _Builder:
                 self.used.add(("ability", name))
             self.removed, self.claimed = set(removed), set(claimed)
             built = {"id": cid, "name": name, "effects": [self.effect(e) for e in effects]}
+            # A template applies once: not on the option and its choice, nor on two picks.
+            for t in templates or []:
+                self._claim(("template", t["game-obj"], t["aonid"]))
             if templates:
                 built["templates"] = copy.deepcopy(templates)
             options.append(built)
@@ -1886,7 +1852,7 @@ class _Builder:
         assert targets, f"select {id_!r}: no choice has an effect to target"
         return {"operation": "select", "target": targets[0], "selection": selection}
 
-    def _puppets(self, name, puppets):
+    def _do_puppets(self, name, puppets):
         """3577: Manipulate Puppets with the alternate set in place of the base three.
 
         The base text's intro is kept, and each alternate puppet becomes a
@@ -1913,9 +1879,8 @@ class _Builder:
             links.extend(l for l in printed.get("links", []) if l not in links)
         item = {k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text")}
         item["text"] = "\n".join([intro] + bullets)
-        assert _structure(item, every_die=True).get("damage") or not ability.get(
-            "damage"
-        ), f"{name!r}: no damage in the new puppets"
+        _structure(item, self.aonid)
+        assert item.get("damage") or not ability.get("damage"), f"{name!r}: no damage"
         if links:
             item["links"] = links
         item["ability_category"] = "offensive"
@@ -1923,71 +1888,89 @@ class _Builder:
         return {"operation": "add_items", "target": OA, "item": item}
 
 
-# Abilities whose dice are not damage they deal (PM 2026-12-28), so Elite and Weak must
-# not move them. Abilities whose dice are extra damage (Draconic Bite, Sneak Attack, Mighty
-# Swing) keep them, as base records do.
-_DICE_NOT_DEALT = {
-    # 1221: "its splatter Strike deals 2d6+4 damage", the Strike's full damage, which the
-    # option sets on the Strike itself.
-    "Inky Substance",
-    # 533/3093 glitch: "if it Strides more than once per round, it takes 1d10 damage",
-    # damage the creature takes.
-    "Misaligned Gears",
-    # 414 spellvoid: "The spellvoid regains 2d8 Hit Points", healing, not damage.
-    "Feed on Magic",
+# Option abilities whose printed dice are not one damage each (PM 2026-12-28), by page.
+# Abilities whose dice are extra damage (Draconic Bite, Sneak Attack, Mighty Swing) keep
+# them, as base records do.
+_DICE_NOT_DAMAGE = {
+    # "its splatter Strike deals 2d6+4 damage": the Strike's full damage, set on the Strike.
+    (1221, "Inky Substance"): "not dealt",
+    # "if it Strides more than once per round, it takes 1d10 damage": damage it takes.
+    (815, "Misaligned Gears"): "not dealt",
+    (4563, "Misaligned Gears"): "not dealt",
+    # "The spellvoid regains 2d8 Hit Points": healing.
+    (414, "Feed on Magic"): "not dealt",
+    # "taking 1d4 persistent fire damage ... increases the persistent fire damage by 1d4":
+    # one damage, printed twice.
+    (414, "Light the Living Wick"): "printed twice",
 }
 
+# A die followed by a unit of time is a duration ("again for 1d10 rounds"), not damage.
+_DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|days?)\b)")
+# The engines' Elite and Weak give a limited-use ability 4 damage, not 2: a recharge
+# _recharge doesn't read must fail the parse.
+_RECHARGE = re.compile(r"(?:can[’']t|cannot) .{0,60}\bagain\b|again (?:for|after) \d+d\d+")
 
-def _structure(item, every_die=False):
-    """An option's ability gets its saves and damage as the base abilities have them.
 
-    The regex extractor, no model call; every die in the text must land in damage,
-    or the parse fails and the page is decided by hand.
+def _structure(item, aonid):
+    """Saves, damage, area and recharge from the text by regex, no model call.
+
+    A die that doesn't land in damage fails the parse, but for _DICE_NOT_DAMAGE.
     """
     uma = item["name"].lower()
     if uma in UMA_GRAMMARS and item.get("link", {}).get("game-obj") == "MonsterAbilities":
         # A universal ability's short form ("Large, 3d10+8 bludgeoning, Rupture 24"): its
-        # grammar owns the fields, as for the base abilities (uma_usage_pass).
-        parse_usage(item, uma)
-        return item
+        # grammar owns the fields, read where the base's are (uma_usage_pass). A usage in
+        # prose has no short form, and is read as any ability is.
+        before = copy.deepcopy(item)
+        parse_usage(
+            item, uma, field="effect" if "text" not in item and "effect" in item else "text"
+        )
+        if item != before:
+            return item
     # A Trigger/Effect or Requirements/Effect block prints its numbers in effect, and the
     # base records read them there too.
     text = " ".join(t for t in (item.get("text"), item.get("effect")) if t)
-    if "area" not in item:
-        area = extract_area_regex(item["name"], text)
-        if area:
-            item["area"] = area
-    # The engines' Elite and Weak give a limited-use ability 4 damage, not 2, by its
-    # frequency. The base's comes from the model; a recharge has one wording, read here
-    # in the base's own form ("1d4 rounds").
-    recharge = re.search(r"can[’']t use [^.]+? again for (\d+d\d+ rounds?)", text)
-    if "frequency" not in item and recharge:
-        item["frequency"] = recharge.group(1)
-    assert recharge or not re.search(
-        r"can[’']t use .{0,60}\bagain\b", text
-    ), f"{item['name']!r}: a recharge this doesn't read: {text!r}"
-    if "saving_throw" not in item:
-        saves = extract_save_dc(text)
-        if saves:
-            item["saving_throw"] = saves
-    if item["name"] in _DICE_NOT_DEALT:
+    _read_fields(item, text)
+    exception = _DICE_NOT_DAMAGE.get((aonid, item["name"]))
+    if exception == "not dealt":
         # Its saves and area stand; only its dice are not its damage.
         item.pop("damage", None)
     elif "damage" not in item:
-        damage = extract_damage(text)
-        # Dice of time ("again for 1d4 rounds") are not damage.
-        dice = sorted(
-            re.findall(r"\d+d\d+(?:[+-]\d+)?(?! (?:rounds?|minutes?|hours?|days?)\b)", text)
-        )
-        got = sorted(d["formula"] for d in damage)
-        # The extractor keeps one of each die and type, as for the base records ("1d4
-        # persistent fire ... increases the persistent fire damage by 1d4"): every distinct
-        # die must land. The puppets each print their own damage, so every die must.
-        landed = dice == got if every_die else set(dice) == set(got)
-        assert landed, f"{item.get('name')!r}: dice {dice}, damage {got}"
-        if damage:
-            item["damage"] = damage
+        _read_damage(item, text, exception)
     return item
+
+
+def _recharge(text):
+    # Not extract_frequency: it reads Misaligned Gears' "Strides more than once per round"
+    # as a use limit.
+    m = re.search(r"(?:can[’']t|cannot) (?:be )?\w+ [^.]{0,60}?again for (\d+d\d+ rounds?)", text)
+    return m and m.group(1)
+
+
+def _read_fields(item, text):
+    """Area, recharge and saves, where the ability doesn't have them already."""
+    found = {
+        "area": extract_area_regex(item["name"], text),
+        "frequency": _recharge(text),
+        "saving_throw": extract_save_dc(text),
+    }
+    for key, value in found.items():
+        if value and key not in item:
+            item[key] = value
+    assert "frequency" in item or not _RECHARGE.search(
+        text
+    ), f"{item['name']!r}: a recharge this doesn't read: {text!r}"
+
+
+def _read_damage(item, text, exception):
+    damage = extract_damage(text)
+    dice = _DICE.findall(text)
+    if exception == "printed twice":
+        dice = list(dict.fromkeys(dice))
+    got = [d["formula"] for d in damage]
+    assert Counter(dice) == Counter(got), f"{item['name']!r}: dice {dice}, damage {got}"
+    if damage:
+        item["damage"] = damage
 
 
 def _lead_in(struct, option):
@@ -2007,6 +1990,8 @@ def build_options(struct, table):
         # `changes: []` only with templates, and always written (PM 2026-12-28, pnrr).
         assert spec["changes"] or spec.get("templates"), f"option {spec['id']!r} changes nothing"
         builder = _Builder(struct, spec)
+        for t in spec.get("templates", []):
+            builder._claim(("template", t["game-obj"], t["aonid"]))
         option = {
             "type": "stat_block_section",
             "subtype": "creature_option",
@@ -2063,7 +2048,11 @@ def _assert_options_combine(options):
             if e["operation"] == "add_items":
                 name = e["item"]["name"]
                 _claim(("text", name), oid, e["item"].get("text"), f"print {name!r} differently")
-        changed = {e["target"] for e in effects if e["operation"] == "replace"}
+        changed = {
+            e["target"]
+            for e in effects
+            if e["operation"] in ("replace", "adjustment", "size_increment")
+        }
         changed |= {
             (e["target"], e["item"].get("name"), e["item"].get("attack", {}).get("weapon"))
             for e in effects
@@ -2071,12 +2060,12 @@ def _assert_options_combine(options):
         }
         for target in changed:
             _claim(("change", target), oid, oid, f"both change {target}")
-        templates = {(t["game-obj"], t["aonid"]): t["name"] for t in o.get("templates", [])}
-        for e in effects:
-            for c in e.get("selection", {}).get("options", []):
-                templates.update(
-                    {(t["game-obj"], t["aonid"]): t["name"] for t in c.get("templates", [])}
-                )
+        picks = [c for e in effects for c in e.get("selection", {}).get("options", [])]
+        templates = {
+            (t["game-obj"], t["aonid"]): t["name"]
+            for h in [o, *picks]
+            for t in h.get("templates", [])
+        }
         for (obj, aonid), name in templates.items():
             _claim(("template", obj, aonid), oid, oid, f"both apply {name}")
 

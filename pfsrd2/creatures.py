@@ -350,6 +350,8 @@ def _finish_creature(struct, options):
         struct["sections"] = []
     image_clearance_pass(struct, "creature")
     creature_options.options_pass(struct)
+    # An option's trait comes from the trait DB with its license, to merge as the record's.
+    license_consolidation_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
