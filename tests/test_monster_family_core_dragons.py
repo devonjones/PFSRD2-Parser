@@ -360,10 +360,11 @@ def test_a_rune_ability_with_another_change_fails():
         _dragon_options_pass(page)
 
 
-def test_a_rune_ability_whose_area_is_printed_twice_fails():
+@pytest.mark.parametrize("text", ["A 10-foot burst, not a 10-foot burst.", "A burst."])
+def test_a_rune_ability_whose_area_is_not_printed_once_fails(text):
     page = _page(588, sidebar=_KNOWS)
     (jail, _) = page["sections"][1]["abilities"]
-    jail["text"] += " Not a 10-foot burst."
+    jail["text"] = text
     with pytest.raises(AssertionError, match="'10-foot burst' in"):
         _dragon_options_pass(page)
 
