@@ -1,15 +1,16 @@
 """A defense line printed without its bold label fails the parse (PFSRD2-Parser-ia1k)."""
 
 import pytest
+from bs4 import BeautifulSoup
 
 from pfsrd2.creatures import (
-    DEFENSE_LABELS,
-    assert_not_defense_line,
     process_ac,
     process_defensive_ability,
     process_hp,
     process_saves,
 )
+from pfsrd2.hazard import _extract_component_durability, _structure_fields
+from universal.utils import DEFENSE_LABELS, assert_not_defense_line, parse_defense_line
 
 
 def _saves(will):
@@ -70,6 +71,15 @@ def test_real_names_containing_the_word_pass(name):
         "negative healing; Immunities death effects",
         "+1 status vs. magic, Immunities cold",
         "fast healing 2 (Weaknesses fire 2)",
+        "per spider. Immunities cold",
+        "per spiderImmunities cold",
+        "per spider Immunities cold",
+        "(per spider) Immunities cold",
+        "per spider: Immunities cold",
+        "per spider Immunities",
+        "Strigoi Weaknesses fire 2",
+        "Fire; Immunities",
+        "Fire Immunities",
     ],
 )
 def test_label_shapes_fail(name):
@@ -127,3 +137,47 @@ def test_hp_reviewer_shapes_fail(text):
 def test_hp_label_in_a_nested_paren_fails():
     with pytest.raises(AssertionError, match="defense line"):
         process_hp(("HP", " 20, fast healing 2 (Weaknesses fire 2)", None, None), "hitpoints")
+
+
+@pytest.mark.parametrize("label", DEFENSE_LABELS)
+@pytest.mark.parametrize("key", ["ac", "hardness", "hp", "fort", "ref", "will"])
+def test_hazard_stat_with_a_label_fails(key, label):
+    # PZOPFQ0001 p12 Spear Launcher: "HP 32 (BT 16); Immunities critical hits" with no <b>
+    raw = "32 (BT 16)" if key == "hp" else "10"
+    with pytest.raises(AssertionError, match=f"(?i){key} of hazard 'Trap'.*defense line"):
+        _structure_fields({"name": "Trap", key: f"{raw}; {label} critical hits"})
+
+
+def test_hazard_note_without_a_label_passes():
+    hazard = {"name": "Trap", "hp": "88 (BT 44) per spider"}
+    _structure_fields(hazard)
+    assert "per spider" in str(hazard)
+
+
+@pytest.mark.parametrize("gap", ["<br/>", " <br/> ", "\n<br/>\n", " "])
+def test_hazard_label_after_a_gap_fails(gap):
+    hp = f"88 (BT 44) per spider{gap}Immunities cold"
+    with pytest.raises(AssertionError, match="HP of hazard 'Trap'.*defense line"):
+        _structure_fields({"name": "Trap", "hp": hp})
+
+
+def test_hazard_component_with_a_label_fails():
+    bs = BeautifulSoup("<b>Dart Launcher HP</b> 20 (BT 10); Immunities cold", "html.parser")
+    with pytest.raises(AssertionError, match="Dart Launcher HP.*of hazard 'Trap'.*defense line"):
+        _extract_component_durability({"name": "Trap"}, bs)
+
+
+@pytest.mark.parametrize("label", DEFENSE_LABELS)
+def test_a_label_inside_another_defense_fails(label):
+    with pytest.raises(AssertionError, match="immunity entry.*defense line"):
+        parse_defense_line(f"bleed; {label} fire 5", "immunity")
+
+
+def test_a_label_in_an_entrys_parentheses_fails():
+    with pytest.raises(AssertionError, match="resistance entry.*defense line"):
+        parse_defense_line("fire 5 (Immunities cold)", "resistance")
+
+
+def test_defense_entries_without_a_label_pass():
+    entries = parse_defense_line("bleed, cold 5", "resistance")
+    assert [e["name"] for e in entries] == ["bleed", "cold"]

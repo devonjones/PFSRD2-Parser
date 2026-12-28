@@ -64,6 +64,7 @@ from universal.universal import (
     take_stat_block_text,
 )
 from universal.utils import (
+    assert_not_defense_line,
     content_filter,
     flatten_field_links,
     flatten_fields,
@@ -771,7 +772,7 @@ def _extract_component_durability(hazard, bs):
                 node.extract()
             bold.decompose()
             continue
-        value, bt, note = _stat_value(raw)
+        value, bt, note = _stat_value(raw, f"{label} of hazard {hazard.get('name')!r}")
         assert value is not None, (
             f"{label!r} of hazard {hazard.get('name')!r} is {plain_text(raw)!r}, which has "
             "no number in it — the component stat was published but not understood"
@@ -802,7 +803,7 @@ def _first_int(text):
     return int(match.group(0)) if match else None
 
 
-def _stat_value(raw):
+def _stat_value(raw, where):
     """Split a raw stat value into its number, break threshold and qualifier.
 
     "88 (BT 44) per spider" -> (88, 44, "per spider"). What the number is
@@ -816,6 +817,7 @@ def _stat_value(raw):
     # The sign belongs to the number, not to the qualifier ("+11").
     note = re.sub(r"^\s*[+-]?\d+", "", note, count=1)
     note = note.replace("()", "").strip(" ,;")
+    assert_not_defense_line(note, where)
     return value, int(bt.group(1)) if bt else None, note
 
 
@@ -896,7 +898,7 @@ def _structure_fields(hazard):
         raw = hazard.pop(label.lower(), None)
         if raw is None:
             continue
-        value = _first_int(raw)
+        value, _, _ = _stat_value(raw, f"{label} of hazard {hazard.get('name')!r}")
         assert value is not None, (
             f"{label} save of hazard {hazard.get('name')!r} is {raw!r}, which has no "
             "number in it — the save was published but not understood"
@@ -915,7 +917,9 @@ def _structure_fields(hazard):
     for key in ("ac", "hardness", "hp"):
         if key not in hazard:
             continue
-        value, bt, note = _stat_value(hazard[key])
+        value, bt, note = _stat_value(
+            hazard[key], f"{key.upper()} of hazard {hazard.get('name')!r}"
+        )
         if key == "hp":
             break_threshold = bt
         assert value is not None, (
