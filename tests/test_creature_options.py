@@ -196,6 +196,11 @@ def test_a_select_carries_its_ids_and_targets_its_first_effect():
     effect = opt["changes"][0]["effects"][0]
     assert effect["target"] == co.AUTO
     assert effect["selection"]["id"] == "pick"
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("B")]
+    first = co.choice("Drop B", co.remove("B", co.AUTO))
+    second = co.choice("Add Other", co.add("Other", co.OA))
+    mixed = _build(struct, co.select("pick", 1, 1, [first, second]))
+    assert mixed["changes"][0]["effects"][0]["target"] == co.AUTO
     assert [c["id"] for c in effect["selection"]["options"]] == ["other-thing"]
 
 
@@ -1703,7 +1708,7 @@ def test_an_option_ability_gets_its_save_and_damage_from_its_text():
     item = _structure(
         {
             "name": "Death Blossom",
-            "text": "dealing 3d6 poison damage (DC 20 basic Fortitude save). Again in 1d4 rounds.",
+            "text": "dealing 3d6 poison damage (DC 20 basic Fortitude save).",
         }
     )
     assert [(d["formula"], d["damage_type"]) for d in item["damage"]] == [("3d6", "poison")]
@@ -1774,9 +1779,10 @@ def test_an_option_ability_gets_its_area_and_recharge():
     assert [(a["size"], a["shape"]) for a in item["area"]] == [(30, "cone")]
 
 
-def test_misaligned_gears_takes_its_damage_and_deals_none():
+@pytest.mark.parametrize("aonid", [815, 4563])
+def test_misaligned_gears_takes_its_damage_and_deals_none(aonid):
     text = "It loses Rev Up, and if it Strides more than once per round, it takes 1d10 damage."
-    assert "damage" not in _structure({"name": "Misaligned Gears", "text": text}, 815)
+    assert "damage" not in _structure({"name": "Misaligned Gears", "text": text}, aonid)
 
 
 def test_a_recharge_wording_it_does_not_know_fails():
@@ -1843,7 +1849,14 @@ def test_a_dice_exception_holds_only_on_its_own_page():
 def test_a_recharge_is_read_with_cannot_and_an_unread_one_fails():
     text = "It deals 4d6 fire damage. It cannot use Breath again for 1d4 rounds."
     assert _structure({"name": "B", "text": text})["frequency"] == "1d4 rounds"
-    for unread in ["It cannot use Breath again until it rests.", "It can again after 1d4 rounds."]:
+    wordings = [
+        "It cannot use Breath again until it rests.",
+        "It can again after 1d4 rounds.",
+        "It recharges again in 1d4 rounds.",
+        "Usable again for 1d4 rounds.",
+        "Again in 1d4 rounds.",
+    ]
+    for unread in wordings:
         with pytest.raises(AssertionError, match="recharge"):
             _structure({"name": "B", "text": unread})
 
@@ -2113,6 +2126,15 @@ def test_a_duration_in_any_unit_is_not_a_die(unit):
     assert "damage" not in _structure({"name": "B", "text": f"It is stunned for 1d10 {unit}."})
 
 
+def test_a_duration_with_a_modifier_is_not_a_die():
+    assert "damage" not in _structure({"name": "B", "text": "It is stunned for 1d4+1 rounds."})
+
+
+def test_a_recharge_with_a_curly_apostrophe_is_read():
+    text = "It deals 4d6 fire damage. It can’t use Breath for 1d4 rounds."
+    assert _structure({"name": "Breath", "text": text})["frequency"] == "1d4 rounds"
+
+
 def _choices(choices):
     return {name: (effects, templates) for _, name, effects, templates in choices}
 
@@ -2184,6 +2206,40 @@ def test_two_options_that_add_one_effect_ability_must_print_it_alike():
                 {"id": "two", "name": "Two", "changes": [co.change("p", co.add("T", co.AUTO))]},
             ],
         )
+
+
+def test_two_options_that_add_one_trigger_ability_must_print_it_alike():
+    struct = _struct([_sidebar("One", [_ability("T", trigger="It is hit.")])])
+    struct["sections"].append(_sidebar("Two", [_ability("T", trigger="It dies.")]))
+    with pytest.raises(AssertionError, match="differently"):
+        co.build_options(
+            struct,
+            [
+                {"id": "one", "name": "One", "changes": [co.change("p", co.add("T", co.AUTO))]},
+                {"id": "two", "name": "Two", "changes": [co.change("p", co.add("T", co.AUTO))]},
+            ],
+        )
+
+
+@pytest.mark.parametrize("aonid, dc, attack", [(954, 24, 16), (953, 18, 10)])
+def test_each_shipboard_page_takes_its_own_npc_s_numbers(aonid, dc, attack):
+    (option,) = co.TABLE[aonid]
+    (spec,) = [e for c in option["changes"] for e in c["effects"] if e[0] == "spells"]
+    block = spec[3](_gmg_shipboard())
+    assert (block["saving_throw"]["dc"], block["spell_attack"]) == (dc, attack)
+
+
+def test_a_removed_element_s_field_cannot_be_replaced_too():
+    smoke = f"{co.AUTO}[?(@.name=='Smoke')].text"
+    struct = _struct([_sidebar("Box", [_ability("A")])])
+    struct["stat_block"]["defense"]["automatic_abilities"] = [_ability("Smoke", text="Smoke.")]
+    pair = (co.remove("Smoke", co.AUTO), co.replace(smoke, "x"))
+    for effects in (pair, pair[::-1]):
+        with pytest.raises(AssertionError, match="changes"):
+            _build(struct, *effects)
+    picks = [co.choice("R", co.remove("Smoke", co.AUTO)), co.choice("P", co.replace(smoke, "x"))]
+    with pytest.raises(AssertionError, match="two choices"):
+        _build(struct, co.select("s", 2, 2, picks))
 
 
 def test_the_shipboard_split_names_one_of_its_two_npcs_and_leaves_print_alone():

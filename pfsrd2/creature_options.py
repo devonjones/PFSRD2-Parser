@@ -24,6 +24,7 @@ from pfsrd2.enrichment.regex_extractor import extract_damage, extract_save_dc
 from pfsrd2.sql.traits import trait_db_pass
 from pfsrd2.uma_usage import _GRAMMARS as UMA_GRAMMARS
 from pfsrd2.uma_usage import parse_usage
+from universal.creatures import universal_handle_save_dc
 from universal.universal import build_object, walk_sections
 from universal.utils import plain_text
 
@@ -428,12 +429,7 @@ def _shipboard_legacy(who):
         levels = [(sl["level"], bool(sl.get("cantrips"))) for sl in block["spell_list"]]
         assert levels == [(2, False), (1, False), (2, True)], levels
         dc, attack, cantrip = (24, 16, (2, "(2nd)")) if who == "captain" else (18, 10, (1, "(1st)"))
-        block["saving_throw"] = {
-            "type": "stat_block_section",
-            "subtype": "save_dc",
-            "dc": dc,
-            "text": f"DC {dc}",
-        }
+        block["saving_throw"] = universal_handle_save_dc(f"DC {dc}")
         block["spell_attack"] = attack
         if who == "bosun":
             block["spell_list"] = [
@@ -524,15 +520,7 @@ _ROTTEN_JUICE_SHOWER = {
             "text": "5-foot emanation",
         }
     ],
-    "saving_throw": [
-        {
-            "type": "stat_block_section",
-            "subtype": "save_dc",
-            "dc": 27,
-            "save_type": "Fort",
-            "text": "DC 27 Fortitude",
-        }
-    ],
+    "saving_throw": [universal_handle_save_dc("DC 27 Fortitude")],
 }
 
 # 3613's one-handed branch: print names Defensive Advance and says what it does,
@@ -1331,15 +1319,7 @@ TABLE.update(
                         " are concealed to those inside.",
                         "Any creature in the area must attempt a DC 29 Reflex save. On a failure, for"
                         " 1 minute that creature is dazzled and its invisibility is negated.",
-                        saving_throw=[
-                            {
-                                "type": "stat_block_section",
-                                "subtype": "save_dc",
-                                "dc": 29,
-                                "save_type": "Ref",
-                                "text": "DC 29 Reflex",
-                            }
-                        ],
+                        saving_throw=[universal_handle_save_dc("DC 29 Reflex")],
                     ),
                 ),
                 sidebars=["The Radiant Host"],
@@ -1721,6 +1701,8 @@ class _Builder:
         assert (name, target) not in self.removed, f"remove_item {name!r} twice"
         assert ("changed", name, target) not in self.claimed, f"remove_item {name!r}: changed"
         self.removed.add((name, target))
+        # A field of a removed element can't be replaced too, in either order.
+        self._claim(("replace", f"{target}[?(@.name=={name!r})]"))
         return {"operation": "remove_item", "target": target, "name": name}
 
     def _do_replace(self, target, value, operation="replace"):
@@ -1794,7 +1776,7 @@ class _Builder:
             assert not inside, f"option changes {key[1]} and {inside}"
         self.claimed.add(key)
 
-    def _do_select(self, id_, min_, max_, choices, description=None):
+    def _do_select(self, id_, min_, max_, choices, description):
         assert 0 <= min_ <= max_ <= len(choices), f"select {id_!r}: {min_}-{max_} of {len(choices)}"
         options, claims = [], []
         removed, claimed = self.removed, self.claimed
@@ -1894,7 +1876,8 @@ _DICE = re.compile(r"\d+d\d+(?:[+-]\d+)?(?![\d+-]| (?:rounds?|minutes?|hours?|da
 # _recharge doesn't read must fail the parse.
 _RECHARGE = re.compile(
     r"(?:can[’']t|cannot) .{0,60}(?:\bagain\b|\bfor \d+d\d+)|again (?:for|after|in) \d+d\d+"
-    r"|wait \d+d\d+"
+    r"|wait \d+d\d+",
+    re.I,
 )
 
 
@@ -1920,10 +1903,8 @@ def _structure(item, aonid):
     text = " ".join(t for t in (item.get("text"), item.get("effect")) if t)
     _read_fields(item, text)
     exception = _DICE_NOT_DAMAGE.get((aonid, item["name"]))
-    if exception == "not dealt":
-        # Its saves and area stand; only its dice are not its damage.
-        item.pop("damage", None)
-    elif "damage" not in item:
+    # A "not dealt" ability keeps its saves and area; only its dice are not its damage.
+    if exception != "not dealt" and "damage" not in item:
         _read_damage(item, text, exception)
     return item
 
