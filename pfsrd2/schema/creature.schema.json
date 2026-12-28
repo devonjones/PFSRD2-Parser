@@ -1551,9 +1551,7 @@
         },
         "pending": {
           "enum": [
-            "ammunition",
-            "material",
-            "rune"
+            "ammunition"
           ]
         },
         "qty": {
@@ -1787,7 +1785,7 @@
           ]
         },
         "game_id": {
-          "description": "The base item's game-id: the record the entry's link points at (PFSRD2-Parser-ow0r).",
+          "description": "The base item's game-id (PFSRD2-Parser-ow0r).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -1814,7 +1812,7 @@
           ]
         },
         "qty": {
-          "description": "How many of the item; 1 unless a modifier is only a number.",
+          "description": "How many of the item; 1 unless a count is printed.",
           "minimum": 1,
           "type": "integer"
         },

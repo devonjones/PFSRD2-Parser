@@ -233,6 +233,8 @@ RECORDS = [
     ),
     ("equipment/crb/ring.json", _item("Ring of Energy Resistance", "Equipment", 618, "legacy")),
     ("weapons/crb/longbow.json", _item("Longbow", "Weapons", 620, "legacy", ranged=True)),
+    ("weapons/crb/battle_axe.json", _item("Battle Axe", "Weapons", 622, "legacy")),
+    ("equipment/crb/wand_of_widening.json", _item("Wand of Widening", "Equipment", 623, "legacy")),
     (
         "equipment/crb/bracers_of_armor.json",
         _item(
@@ -931,6 +933,9 @@ def test_items_read_from_a_path_with_glob_characters(tmp_path):
     assert [i.name for i in Items(str(data)).by_link.values()] == ["Dart"]
 
 
+GEAR_OK = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
+
+
 @pytest.mark.parametrize(
     "item",
     [
@@ -961,6 +966,33 @@ def test_items_read_from_a_path_with_glob_characters(tmp_path):
             "qty": 1,
             "runes": [{"grade": 2}],
         },
+        # every gear field needs game_id; game_id needs qty and entry_type; qty >= 1
+        {"name": "x", "variant": "V"},
+        {"name": "x", "ammunition": []},
+        {"name": "x", "entry_id": "u"},
+        {"name": "x", "entry_type": "weapons"},
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons"},
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 0},
+        {"name": "x", "game_id": "not-an-id", "entry_type": "weapons", "qty": 1},
+        *[
+            {**GEAR_OK, "runes": [rune]}
+            for rune in (
+                {"game_id": "b" * 32},
+                {"entry_type": "weapons", "entry_id": "u"},
+                {"game_id": "b" * 32, "entry_type": "weapons", "level": 2},
+            )
+        ],
+        *[
+            {**GEAR_OK, "ammunition": [ammo]}
+            for ammo in (
+                {"name": "a"},
+                {"name": "a", "qty": 0},
+                {"name": "a", "qty": 1, "game_id": "b" * 32},
+                {"name": "a", "qty": 1, "entry_id": "u"},
+                {"name": "a", "qty": 1, "kind": "x"},
+                {"name": "a", "qty": 1, "pending": "rune"},
+            )
+        ],
     ],
 )
 def test_the_schema_refuses_partial_or_mixed_gear(item):
@@ -968,8 +1000,7 @@ def test_the_schema_refuses_partial_or_mixed_gear(item):
         definitions = json.load(fp)["definitions"]
     validator = Draft7Validator({"$ref": "#/definitions/item", "definitions": definitions})
     printed = {"type": "stat_block_section", "subtype": "item"}
-    ok = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
-    assert not list(validator.iter_errors({**printed, **ok}))
+    assert not list(validator.iter_errors({**printed, **GEAR_OK}))
     assert list(validator.iter_errors({**printed, **item}))
 
 
@@ -1001,6 +1032,9 @@ ARMOR = link("breastplate", "Armor", 10)
     [
         # checked-in aliases, and the after-runes one only after runes
         ("chainmail", [], (), "legacy", {"game_id": "chain mail/legacy"}),
+        ("battleaxes", [], (), "legacy", {"game_id": "battle axe/legacy"}),
+        # a scroll or wand with a record of its own is that record, not a spell
+        ("wand of widening", [], (), "legacy", {"game_id": "wand of widening/legacy"}),
         ("+1 hide", [], (), "legacy", {"game_id": "hide armor/legacy"}),
         ("hide", [], (), "legacy", None),
         # a link to the other edition's record, printed by its alias: the link stands
@@ -1157,6 +1191,14 @@ ARMOR = link("breastplate", "Armor", 10)
             },
         ),
         ("composite longbow", [LONGBOW], ("20 arrows and some bolts",), "legacy", "pending"),
+        # a generic word naming another record than the weapon's own ammunition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("5 bolts",),
+            "legacy",
+            {"ammunition": [{"name": "bolts", "qty": 5, "game_id": "bolts/legacy"}]},
+        ),
         (
             "composite longbow",
             [LONGBOW],
@@ -1243,6 +1285,8 @@ def test_an_object_with_entry_type_and_no_game_id_is_not_a_link():
 def test_report_sections_on_both_sides(tree, tmp_path):
     data, path, web = tree
     gear_ = [
+        entry("belt worth 3"),
+        entry("000 gp"),
         entry("+1 striking dart", STRIKING, link("longsword", "Weapons", 5)),
         entry("bola", link("bola", "Weapons", 92)),
         entry("rusty dart", link("dart", "Weapons", 4)),
@@ -1253,7 +1297,9 @@ def test_report_sections_on_both_sides(tree, tmp_path):
     (path.parent / "book_archer.json").write_text(ei.dump(corpus))
     tsv, every = tmp_path / "gear.tsv", tmp_path / "all.tsv"
     out = _run("--report", str(data), web, "--tsv", str(tsv), "--all", str(every))
-    assert "== corpus: 4 entries" in out and "== aon: 3 entries" in out
+    assert "== corpus: 6 entries" in out and "== aon: 3 entries" in out
+    for line in ("1  ammunition game_id", "1  unresolved no link", "2  unresolved bad comma split"):
+        assert f"      {line}\n" in out, line
     assert (
         "wrong link | +1 striking dart | striking; longsword | Longsword -> Dart | resolved" in out
     )
@@ -1290,3 +1336,29 @@ def test_the_records_own_name_is_found_whole_and_without_the():
 def test_a_coated_share_is_noted_not_ammunition(resolver):
     e = entry("composite longbow", LONGBOW, mods=["20 arrows, 2 of which are poisoned"])
     assert resolver.resolve(e, "legacy")[2] == "coated share: 20 arrows, 2 of which are poisoned"
+
+
+def test_reprint_copies_of_one_record_still_name_it(tmp_path):
+    dart = _item("Dart", "Weapons", 4, "legacy")
+    data = _tree(tmp_path, [("weapons/a/dart.json", dart), ("weapons/b/dart.json", dart)])
+    assert Items(data).named("dart", "legacy").path == "weapons/a/dart.json"
+
+
+def test_two_records_of_one_name_resolve_neither_by_name_nor_by_old_link(tmp_path, resolver):
+    data = _tree(
+        tmp_path,
+        [
+            ("weapons/a/bola.json", _item("Bola", "Weapons", 400, "legacy")),
+            ("weapons/b/bola.json", {**_item("Bola", "Weapons", 401, "legacy"), "game-id": "b2"}),
+        ],
+    )
+    two = Resolver(Items(data), resolver.web_dir)
+    assert two.resolve(entry("bola"), "legacy", corpus=True)[1] == "pending:link"
+    assert two.resolve(entry("bola", link("bola", "Weapons", 92)), "legacy")[1] == "pending:link"
+
+
+def test_records_are_read_from_a_path_with_glob_characters(tree, tmp_path):
+    data, path, web = tree
+    odd = tmp_path / "d[x]"
+    os.rename(data, odd)
+    assert "== aon: 3 entries" in _run("--report", str(odd), web)

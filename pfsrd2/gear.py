@@ -4,9 +4,9 @@ A pass over a finished pfsrd2-data tree, like pf2_entry_ids --stamp. It reads on
 an entry's printed name, links and modifiers (left exactly as they are) plus the item
 records, and sets beside them:
 
-  game_id     the base item's game-id (the record the link points at; never an edition swap)
+  game_id     the base item's game-id (never an edition swap of its link)
   entry_type  the type of that record, beside every game_id (runes and ammunition too)
-  qty         an integer, 1 unless a modifier is only a number ("dart (4)")
+  qty         an integer, 1 unless a count is printed
   variant     the exact name in the item's stat_block.variants
   runes       [{game_id, grade?}], grade the LEVEL of the rune's variant (+1 weapon potency = 2)
   ammunition  [{name, qty, game_id? | pending?}], one per kind, from a modifier like "20 arrows";
@@ -69,7 +69,6 @@ ALIASES = {
     "robes": "Clothing",
     "studded leather": "Studded Leather Armor",
     "potion of healing": "Healing Potion",
-    "ring of energy resistance": "Ring of Energy Resistance",
     "spellbook": "Spellbook (Blank)",
     "spell book": "Spellbook (Blank)",
     "formula book": "Formula Book (Blank)",
@@ -379,8 +378,9 @@ class Resolver:
     def _record_named(self, text, edition, after_runes=False):
         """The one item record (not a rune, material or bundle) whose name, singular or
         plural, or whose alias, is this text in this edition; else None."""
-        if text in ALIASES:
-            return self.items.named(ALIASES[text], edition)
+        alias = ALIASES.get(text) or ALIASES.get(text.removesuffix("s"))  # "battleaxes"
+        if alias:
+            return self.items.named(alias, edition)
         if after_runes and text in ALIASES_AFTER_RUNES:
             return self.items.named(ALIASES_AFTER_RUNES[text], edition)
         forms = [text, text + "s", "the " + text]
@@ -677,9 +677,10 @@ class Resolver:
         own = self.items.by_link.get(base.ammo[0]) if len(base.ammo) == 1 else None
         item = None
         if word in GENERIC_AMMO or (own and word == own.name.lower()):
-            # the weapon record's own ammunition link ("blowgun darts"), else the record
-            # of that exact name ("arrows" on a legacy bow whose record names none)
-            item = own or self.items.named(word, edition)
+            # the weapon record's own ammunition link ("darts" on a blowgun), unless the
+            # word is the exact name of another record ("bolts" on a longbow is Bolts)
+            named = self.items.named(word, edition)
+            item = named if named and not (own and own.name == named.name) else own
         elif word in AMMO_WORDS:
             item = self.items.named(AMMO_WORDS[word], edition)
         ammo.update(_ref(item) if item else {"pending": "ammunition"})

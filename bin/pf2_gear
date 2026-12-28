@@ -7,7 +7,7 @@
       links; and the remainders. --tsv lists every entry that is not fully resolved
       or has a note; --all lists every entry with what it resolved to, by record
       name, for review.
-  pf2_gear --write DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE]
+  pf2_gear --write DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       The same, then sets the fields in the records. It first drops its own old
       fields, so a rerun leaves nothing stale; it changes nothing else in a record;
       and every record it would write must pass its creature schema, or nothing is
@@ -105,27 +105,23 @@ def resolve_all(args):
                 ] += 1
             counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
             for ammo in fields.get("ammunition") or []:
-                state = (
-                    "game_id"
-                    if "game_id" in ammo
-                    else f"pending:{ammo['pending']}" if "pending" in ammo else "none"
-                )
+                state = "game_id" if "game_id" in ammo else f"pending:{ammo.get('pending')}"
                 counts[(side, "ammunition", state)] += 1
             if reason.startswith("remainder"):
                 counts[("remainder", reason.split(": ", 1)[1], "")] += 1
+            links = "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or [])
+            mods = "; ".join(m["name"] for m in entry.get("modifiers") or [])
+            rel = os.path.relpath(path, args.data_dir)
             if status != "resolved" or reason:
-                links = "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or [])
-                mods = "; ".join(m["name"] for m in entry.get("modifiers") or [])
-                rel = os.path.relpath(path, args.data_dir)
                 rows.append((rel, record["name"], side, entry["name"], mods, links, status, reason))
             every.append(
                 (
-                    os.path.relpath(path, args.data_dir),
+                    rel,
                     record["name"],
-                    "corpus" if corpus else "aon",
+                    side,
                     entry["name"],
-                    "; ".join(m["name"] for m in entry.get("modifiers") or []),
-                    "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or []),
+                    mods,
+                    links,
                     status,
                     named(fields["game_id"]) if "game_id" in fields else "",
                     fields.get("qty", ""),
