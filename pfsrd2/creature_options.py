@@ -26,6 +26,8 @@ AUTO = "$.defense.automatic_abilities"
 REACT = "$.defense.reactive_abilities"
 IA = "$.interaction_abilities"
 RES = "$.defense.hitpoints[*].resistances"
+WEAK = "$.defense.hitpoints[*].weaknesses"
+TRAITS = "$.creature_type.traits"
 
 # An ability added to a list carries its category, as the families' do.
 _CATEGORY = {v: k for k, v in CATEGORY_TARGETS.items() if v in (OA, AUTO, REACT, IA)}
@@ -49,6 +51,8 @@ def _elite(aonid):
 
 ELITE_LEGACY = _elite(1)
 ELITE_REMASTERED = _elite(22)
+WEAK_LEGACY = {**ELITE_LEGACY, "name": "Weak", "alt": "Weak", "aonid": 2}
+WEAK_REMASTERED = {**ELITE_LEGACY, "name": "Weak", "alt": "Weak", "aonid": 23}
 
 
 # Effect specs: tuples the builder turns into effects.
@@ -77,6 +81,22 @@ def reword(name, target, old, new):
 
 def add_item(target, item):
     return ("add_item", target, item)
+
+
+def trait(name):
+    """Add the trait `name`, as the trait DB gives it in the creature's edition."""
+    return ("trait", name, TRAITS)
+
+
+def _db_trait(name, edition):
+    """The full trait object, resolved the way trait_db_pass resolves the record's own."""
+    from pfsrd2.sql.traits import trait_db_pass
+
+    holder = {"edition": edition, "traits": [{"type": "trait", "subtype": "trait", "name": name}]}
+    trait_db_pass(holder)
+    resolved = holder["traits"][0]
+    assert resolved.get("edition") == edition, f"trait {name!r}: no {edition} row"
+    return resolved
 
 
 def select(id_, min_, max_, choices, description=None):
@@ -301,6 +321,56 @@ TABLE = {
     ],
 }
 
+# pnrr: options that are only a template, or a template and a few numbers.
+TABLE.update(
+    {
+        4026: [
+            _option(
+                "ravages-of-revenge",
+                "Ravages Of Revenge",
+                change(
+                    "give it weakness 10 to bludgeoning damage",
+                    add_item(
+                        WEAK,
+                        {
+                            "type": "stat_block_section",
+                            "subtype": "weakness",
+                            "name": "bludgeoning",
+                            "value": 10,
+                        },
+                    ),
+                    category="weaknesses",
+                ),
+                templates=[WEAK_REMASTERED],
+            )
+        ],
+        # "always have elite adjustments": the template is the whole option (Q3).
+        670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
+        # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
+        1334: [_option("diatryma", "Diatryma", templates=[WEAK_LEGACY])],
+        # Coven members are elite (PM 2026-12-28); the source is the creature's own section.
+        2034: [
+            _option(
+                "coven-skull-fairy",
+                "Coven Skull Fairy",
+                templates=[ELITE_LEGACY],
+                sidebars=["Skull Fairy"],
+            )
+        ],
+        # The "such as" abilities are examples, so they stay in the text.
+        2081: [
+            _option(
+                "mutant-shimmernewts",
+                "Mutant Shimmernewts",
+                change(
+                    "These shimmernewts gain the mutant trait", trait("mutant"), category="traits"
+                ),
+                templates=[ELITE_LEGACY],
+            )
+        ],
+    }
+)
+
 # Sections that print abilities but offer nothing to pick, with the reason.
 NOT_AN_OPTION = {
     1926: "Beer and Ale is lore about what the tanks may hold, not a change to the brewer",
@@ -324,15 +394,10 @@ DEFERRED = {
             584,
             2880,
             2683,
-            4026,
-            670,
             3604,
             3613,
             642,
             4374,
-            2081,
-            2034,
-            1334,
             3600,
             953,
             954,
@@ -454,6 +519,7 @@ class _Builder:
 
     def __init__(self, struct, option):
         self.sb = struct["stat_block"]
+        self.edition = struct.get("edition")
         self.abilities, self.strikes = _pool(struct, option)
         self.removed = set()
         self.claimed = set()
@@ -505,6 +571,10 @@ class _Builder:
             assert not present, f"add_item {name!r} is already in {target}"
             self._claim(("item", target, name))
             return {"operation": "add_item", "target": target, "item": copy.deepcopy(item)}
+        if kind == "trait":
+            _, name, target = spec
+            item = _db_trait(name, self.edition)
+            return self.effect(("add_item", target, item))
         if kind == "reword":
             _, name, target, old, new = spec
             assert (name, target) not in self.removed, f"reword {name!r}: removed"

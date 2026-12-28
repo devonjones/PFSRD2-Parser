@@ -1020,6 +1020,11 @@ PINNED_IDS = {
     3577: {
         "alternative-puppets": "Alternative Puppets",
     },
+    4026: {"ravages-of-revenge": "Ravages Of Revenge"},
+    670: {"irnakurse-mockeries": "Irnakurse Mockeries"},
+    1334: {"diatryma": "Diatryma"},
+    2034: {"coven-skull-fairy": "Coven Skull Fairy"},
+    2081: {"mutant-shimmernewts": "Mutant Shimmernewts"},
 }
 
 
@@ -1206,3 +1211,26 @@ def test_choice_templates_and_an_empty_changes_match_the_schema():
         bare, [{"id": "e", "name": "Box", "changes": [], "templates": [co.ELITE_LEGACY]}]
     )
     jsonschema.validate(empty, options_schema)
+
+
+def test_a_trait_is_added_as_the_trait_db_gives_it(monkeypatch):
+    seen = []
+
+    def _fake(name, edition):
+        seen.append((name, edition))
+        return {"type": "trait", "name": "Mutant", "edition": edition}
+
+    monkeypatch.setattr(co, "_db_trait", _fake)
+    struct = _struct([_sidebar("Box")])
+    struct["edition"] = "legacy"
+    struct["stat_block"]["creature_type"] = {"traits": [{"type": "trait", "name": "Rare"}]}
+    effect = _build(struct, co.trait("mutant"))["changes"][0]["effects"][0]
+    assert seen == [("mutant", "legacy")]
+    assert effect == {
+        "operation": "add_item",
+        "target": co.TRAITS,
+        "item": {"type": "trait", "name": "Mutant", "edition": "legacy"},
+    }
+    struct["stat_block"]["creature_type"]["traits"].append({"type": "trait", "name": "Mutant"})
+    with pytest.raises(AssertionError, match="already in"):
+        _build(struct, co.trait("mutant"))
