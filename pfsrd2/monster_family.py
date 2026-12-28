@@ -926,10 +926,10 @@ def _dragon_options_pass(struct, sidebar=()):
     Two options that give up the same ability can't both be taken, so they share a select.
     A sidebar from another page is read like the page's own, and not added to it.
     """
-    struct = {**struct, "sections": [*struct["sections"], *sidebar]}
     aonid = struct["aonid"]
     if not (aonid in _SWAPS or aonid in _NO_SWAP_DRAGONS or aonid in _LEGACY_DRAGONS):
         return
+    struct = {**struct, "sections": [*struct["sections"], *sidebar]}
     sections = {s["name"]: s for s in walk_sections(struct["sections"]) if "name" in s}
     mf = struct["monster_family"]
     rules = plain_text(sections[_LEGACY_DRAGONS.get(aonid, "Draconic Spellcasters")]["text"])
