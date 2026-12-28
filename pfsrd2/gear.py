@@ -203,7 +203,7 @@ class Items:
             self.by_path[item.path] = item
             if seen is item:
                 self.by_name[(item.name.lower(), item.edition)].append(item)
-        for item in self.by_link.values():
+        for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
             if base and not (item.ammo or item.ranged):
                 item.ammo, item.ranged = base.ammo, base.ranged
@@ -362,8 +362,9 @@ class Resolver:
         corpus: the record is corpus-derived, where an entry whose item can't be found
         by name is pending "link" (521-Architect 2026-12-28). On an AoN record it is
         pending "link" too when it carries an item link, else unmarked. split: the
-        entry is half of a number the Items line split at its comma (bad_splits). reason is also set on a resolved
-        entry when part of it is only in the report (a coated share of ammunition)."""
+        entry is half of a number the Items line split at its comma (bad_splits).
+        reason is also set on a resolved entry when part of it is only in the report
+        (a coated share of ammunition)."""
         self.note = ""
         self.case = None
         try:

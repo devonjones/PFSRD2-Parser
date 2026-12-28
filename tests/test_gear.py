@@ -71,6 +71,15 @@ TWIN_BOW["stat_block"]["offense"] = {
     }
 }
 
+
+def _specific(name, aonid, base, **kw):
+    """A specific magic weapon: an Equipment record that prints only its base weapon."""
+    rec = _item(name, "Equipment", aonid, "legacy", category="Weapons", **kw)
+    offense = rec["stat_block"].setdefault("offense", {})
+    offense["base_weapon"] = {"links": [{"game-obj": "Weapons", "aonid": base, "name": "x"}]}
+    return rec
+
+
 RECORDS = [
     (
         "weapons/crb/composite_longbow.json",
@@ -260,6 +269,15 @@ RECORDS = [
     ),
     ("equipment/crb/oathbow.json", OATHBOW),
     ("equipment/crb/twin_bow.json", TWIN_BOW),
+    ("weapons/gg/dueling_pistol.json", _item("Dueling Pistol", "Weapons", 633, "legacy", ammo=634)),
+    (
+        "weapons/gg/firearm_ammunition.json",
+        _item("Firearm Ammunition (10 rounds)", "Weapons", 634, "legacy"),
+    ),
+    ("weapons/gg/arquebus.json", _item("Arquebus", "Weapons", 635, "legacy", ranged=True)),
+    ("equipment/gg/redeemers_pistol.json", _specific("Redeemer's Pistol", 636, 633)),
+    ("equipment/gg/hex_blaster.json", _specific("Hex Blaster", 637, 635)),
+    ("equipment/crb/dart_bow.json", _specific("Dart Bow", 638, 74, ammo=626)),
     ("weapons/crb/hand_crossbow.json", _item("Hand Crossbow", "Weapons", 628, "legacy")),
     (
         "weapons/pc/repeating_hand_crossbow.json",
@@ -1593,3 +1611,25 @@ def test_a_weapon_with_several_base_weapons_notes_a_printed_count(resolver):
     fields, status, reason = resolver.resolve(e, "legacy")
     assert (status, reason) == ("resolved", "ammunition on an item that takes none: 20 arrows")
     assert "ammunition" not in fields
+
+
+@pytest.mark.parametrize(
+    "name,aonid,printed,expected",
+    [
+        # the base's own ammunition record, not only the ranged flag
+        ("redeemer's pistol", 636, "10 rounds", "firearm ammunition (10 rounds)/legacy"),
+        # a ranged base that names no ammunition: pending, not "takes none"
+        ("hex blaster", 637, "10 rounds", None),
+        # the weapon's own modes win over its base weapon's
+        ("dart bow", 638, "10 darts", "blowgun darts/legacy"),
+    ],
+)
+def test_a_specific_weapon_reads_ammunition_through_its_base(
+    resolver, name, aonid, printed, expected
+):
+    e = entry(name, link(name, "Equipment", aonid), mods=[printed])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    [ammo] = fields["ammunition"]
+    assert ammo.get("game_id") == expected
+    assert ammo.get("pending") == (None if expected else "ammunition")
