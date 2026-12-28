@@ -225,17 +225,14 @@ _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
 
 
 def reference_lines(lines):
-    """A block's lines without the traits line, and the rule under it, that
-    some books print between a reference's header and its cite: "CROWD WITH
-    TRASH HAZARD 2 / [COMPLEX] [MECHANICAL] / --- / Page 32" reads as "CROWD
-    WITH TRASH HAZARD 2 / Page 32". The cited base carries the traits."""
-    if (
-        len(lines) > 3
-        and lines[1].startswith("[")
-        and lines[2] == "---"
-        and REF_LINE.match(lines[3])
-    ):
-        return [lines[0], *lines[3:]]
+    """A block's lines without the traits line some books print between a
+    reference's header and its cite, nor the "---" our markdown can hold under
+    it: "CROWD WITH TRASH HAZARD 2 / [COMPLEX] [MECHANICAL] / Page 32" reads as
+    "CROWD WITH TRASH HAZARD 2 / Page 32". The cited base carries the traits."""
+    if len(lines) > 2 and lines[1].startswith("["):
+        rest = lines[3:] if lines[2] == "---" else lines[2:]
+        if rest and REF_LINE.match(rest[0]):
+            return [lines[0], *rest]
     return lines
 
 

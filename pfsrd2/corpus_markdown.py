@@ -827,6 +827,9 @@ def _split_spell_entries(line):
 _OPENS_ABILITY = re.compile(r"\*\*(?!(?:Melee|Ranged)\*\*)[^*]+\*\* [\[(]")
 
 
+_TRAITS = re.compile(r"\[[^\]]+\](?: \[[^\]]+\])*")  # a block's trait line
+
+
 def join_wrapped(lines):
     """Join a field's wrapped tail back onto it ("(see" / "Choose Weakness)")."""
     head = HEAD.match(lines[0])
@@ -885,8 +888,16 @@ def join_wrapped(lines):
                 out[-1]
             ), f"a label with no ability above it: {line[:60]!r} after {out[-1][:60]!r}"
             out[-1] += " " + line
-        elif out and (
-            bare_label or next_rank or granted_defense or not re.match(r"\*\*|---$|- |\||\[", line)
+        elif (
+            out
+            # a rule and the traits don't wrap: below them is a new line ("Male human cultist")
+            and not (out[-1] == "---" or _TRAITS.fullmatch(out[-1]))
+            and (
+                bare_label
+                or next_rank
+                or granted_defense
+                or not re.match(r"\*\*|---$|- |\||\[", line)
+            )
         ):
             out[-1] += " " + line
         else:
@@ -992,6 +1003,7 @@ def statblock_html(
         out.append('<h3 class="title">Legacy Content</h3>')
     rest = lines[1:]
     if rest and rest[0].startswith("["):
+        assert _TRAITS.fullmatch(rest[0]), f"text on the trait line: {rest[0]!r}"
         out.append("".join(_trait(t) for t in re.findall(r"\[([^\]]+)\]", rest[0])))
         out.append("<br>")
         rest = rest[1:]

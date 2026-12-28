@@ -3320,8 +3320,8 @@
       "field": "corpus.printing",
       "page": "31",
       "printings": {
-        "31": "f41580a6bb2d",
-        "27": "2546f94e530a"
+        "31": "98947b9fd1b1",
+        "27": "8015254fff99"
       },
       "evidence": "PZOPFS0103 printed 27 and 31 (Subtier 1–2 and 3–4): the same creature 1. Page 31 misprints 'Kelish' as 'Kellish', prints the Focus Point count after the spell rank, and adds the level to the line 'Male half-orc druid'; page 27 has the better text.",
       "encoding": "One record, from page 31, because that one is published and nothing published changes before phase 2 (PM ruling 2026-12-27, PFSRD2-Parser-9j9k; the move to page 27 is on PFSRD2-Parser-hnky). The block on page 27 is passed over. The md stays as printed, and the book fails if the level or text of either block changes."

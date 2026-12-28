@@ -261,16 +261,19 @@ _CHAMPION = ["SKELETAL CHAMPION CREATURE 1", "[NE] [UNDEAD]", "---", "*Pathfinde
 
 
 def test_the_traits_line_and_rule_before_a_cite_are_dropped():
-    assert reference_lines(_CHAMPION) == [_CHAMPION[0], _CHAMPION[3]]
-    assert is_reference_block(_CHAMPION)
+    unruled = [*_CHAMPION[:2], _CHAMPION[3]]
+    for lines in (_CHAMPION, unruled):
+        assert reference_lines(lines) == [_CHAMPION[0], _CHAMPION[3]]
+        assert is_reference_block(lines)
 
 
 @pytest.mark.parametrize(
     "lines",
     [
         _CHAMPION[:3],  # no cite
+        _CHAMPION[:2],
         [_CHAMPION[0], "NE UNDEAD", *_CHAMPION[2:]],  # no traits line
-        [*_CHAMPION[:2], "Variant skeleton", _CHAMPION[3]],  # no rule
+        [*_CHAMPION[:2], "Variant skeleton", _CHAMPION[3]],  # a line above the cite
         [*_CHAMPION[:3], "**Initiative** Perception +9"],  # a stat, not a cite
     ],
 )

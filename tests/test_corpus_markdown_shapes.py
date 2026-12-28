@@ -6,7 +6,7 @@ import pytest
 
 from pfsrd2.corpus_creatures import ledger_creature_skill_names
 from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
-from pfsrd2.creatures import process_skills
+from pfsrd2.creatures import process_grafts, process_skills
 from universal.creatures import universal_handle_special_senses
 
 _TRAITS = {"agile": 1, "magical": 2, "versatile": 3, "emotion": 4, "mental": 5}
@@ -235,3 +235,36 @@ def test_no_other_lower_case_name_is_capitalised(line):
     counts = collections.Counter()
     assert _printed_to_aon(line, counts) == line
     assert not counts["action-name-case"]
+
+
+@pytest.mark.parametrize("above", ["[LE] [MEDIUM]", "[UNIQUE]", "---"])
+def test_no_line_joins_a_trait_line_or_a_rule(above):
+    lines = ["TEST CREATURE 1", above, "Male human", "cultist", "**Perception** +10"]
+    assert join_wrapped(lines) == [*lines[:2], "Male human cultist", lines[4]]
+
+
+def test_the_subtitle_under_the_traits_is_a_line_of_its_own():
+    html = _html("[LE] [MEDIUM]\nMale human cultist\n**Perception** +10")
+    assert "</a><br>Male human cultist<br><b>Perception</b>" in html
+
+
+def test_text_on_the_trait_line_fails():
+    with pytest.raises(AssertionError, match="text on the trait line"):
+        _html("[LE] [MEDIUM] Male human cultist\n**Perception** +10")
+
+
+def test_a_subtitle_gives_its_words_as_grafts():
+    sb = {"creature_type": {}}
+    process_grafts(sb, [("Graft", "Male human fighter 2", None, None)])
+    grafts = sb["creature_type"]["grafts"]
+    assert [(g["name"], g.get("value")) for g in grafts] == [
+        ("Male", None),
+        ("human", None),
+        ("fighter", 2),
+    ]
+
+
+@pytest.mark.parametrize("text", ["--- Male human", "Perception +6; darkvision", "Male _ human"])
+def test_a_graft_without_a_letter_fails(text):
+    with pytest.raises(AssertionError, match="a graft without a letter"):
+        process_grafts({"creature_type": {}}, [("Graft", text, None, None)])
