@@ -350,6 +350,9 @@ def damage_text(text):
 
 _DICE = r"(\d+d\d+(?:\s*[+\-]\s*\d+)?)"
 _TYPE = r"(\w+)"
+_TYPED_DICE = _DICE + r"\s+(persistent\s+)?" + _TYPE
+_TYPED_DICE_PLAIN = r"\d+d\d+(?:\s*[+\-]\s*\d+)?\s+(?:persistent\s+)?\w+"
+_LIST_SEP = r"(?:,\s*(?:(?:and|plus)\s+)?|\s+(?:and|plus)\s+)"
 
 _DAMAGE_PATTERNS = [
     # Pattern 1: "XdY[+/-Z] [persistent] <type> damage"
@@ -357,10 +360,11 @@ _DAMAGE_PATTERNS = [
         _DICE + r"\s+" r"(persistent\s+)?" r"(\w+(?:\s*,?\s*(?:or|and)\s+\w+)*)" r"\s+damage",
         re.IGNORECASE,
     ),
-    # Pattern 2: "XdY <type> and/plus XdY <type> damage"
-    # Captures the first part that would otherwise be missed
+    # Pattern 2: every amount but the last in "XdY <type>, XdY <type>, and XdY
+    # <type> damage". Pattern 1 takes the last, which has the word "damage".
+    # An "or" list is one amount of several, so it is not read here.
     re.compile(
-        _DICE + r"\s+" + _TYPE + r"\s+(?:and|plus)\s+" + _DICE + r"\s+\w+\s+damage",
+        _TYPED_DICE + r"(?=(?:" + _LIST_SEP + _TYPED_DICE_PLAIN + r")+\s+damage\b)",
         re.IGNORECASE,
     ),
     # Pattern 3: "XdY damage" (untyped — no type word)
@@ -402,6 +406,13 @@ _DAMAGE_PATTERNS = [
     # additional 1d6 persistent damage of a type determined by their aspect".
     re.compile(
         r"(?:extra|additional)\s+" + _DICE + r"\s+(persistent\s+)?damage\b",
+        re.IGNORECASE,
+    ),
+    # Pattern 10: the amount after the word "damage", without the word itself:
+    # "4d12+22 slashing damage plus 1d6 persistent bleed". Splash damage is not
+    # read: the entry has no field that would tell it from ordinary damage.
+    re.compile(
+        r"\bdamage" + _LIST_SEP + _TYPED_DICE + r"\b(?!\s+(?:splash\s+)?damage)",
         re.IGNORECASE,
     ),
 ]
@@ -457,13 +468,12 @@ def extract_damage(text):
         if damage_type:
             _add(formula, damage_type, is_persistent)
 
-    # Pattern 2: "XdY <type> and/plus XdY <type> damage"
-    # Captures the FIRST part before "and/plus"
+    # Pattern 2: the amounts before the last in a list
     for m in _DAMAGE_PATTERNS[1].finditer(text):
         formula = m.group(1).replace(" ", "")
-        damage_type = _resolve_damage_type(m.group(2))
+        damage_type = _resolve_damage_type(m.group(3))
         if damage_type:
-            _add(formula, damage_type)
+            _add(formula, damage_type, m.group(2) is not None)
 
     # Pattern 3: "XdY damage" (untyped)
     for m in _DAMAGE_PATTERNS[2].finditer(text):
@@ -505,6 +515,13 @@ def extract_damage(text):
         for m in pattern.finditer(text):
             formula = m.group(1).replace(" ", "")
             _add(formula, None, m.group(2) is not None)
+
+    # Pattern 10: a typed amount after the word "damage"
+    for m in _DAMAGE_PATTERNS[9].finditer(text):
+        formula = m.group(1).replace(" ", "")
+        damage_type = _resolve_damage_type(m.group(3))
+        if damage_type:
+            _add(formula, damage_type, m.group(2) is not None)
 
     return damages
 

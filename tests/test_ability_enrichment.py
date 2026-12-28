@@ -1,5 +1,6 @@
 """Tests for the ability enrichment pass."""
 
+import copy
 import json
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from pfsrd2 import ability_enrichment as ae
 from pfsrd2.ability_enrichment import (
     _get_creature_metadata,
+    _merge_enrichment,
     _walk_abilities,
     ability_enrichment_pass,
 )
@@ -14,6 +16,7 @@ from pfsrd2.ability_identity import (
     ability_to_raw_json,
     compute_identity_hash,
 )
+from pfsrd2.enrichment.regex_extractor import extract_damage
 from pfsrd2.sql.enrichment import (
     count_ability_records,
     fetch_abilities_for_creature,
@@ -700,3 +703,17 @@ class TestDriftClassification:
             assert 24 not in dcs
         finally:
             conn.close()
+
+
+def test_an_amount_the_parser_already_read_is_not_added_again():
+    # Rezatha's Swallow Whole: the parsed entries have fields the reader's lack (mlki)
+    text = "Large, 2d10+8 bludgeoning damage plus 3d6 fire, Rupture 30"
+    parsed = [
+        {"formula": "2d10+8", "damage_type": "bludgeoning", "damage_word": True},
+        {"formula": "3d6", "damage_type": "fire", "joiner": "plus"},
+    ]
+    read = extract_damage(text)
+    assert [d["formula"] for d in read] == ["2d10+8", "3d6"]
+    ability = {"name": "Swallow Whole", "text": text, "damage": copy.deepcopy(parsed)}
+    _merge_enrichment(ability, json.dumps({"damage": read}))
+    assert ability["damage"] == parsed
