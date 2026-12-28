@@ -1218,6 +1218,24 @@ PINNED_IDS = {
         "ichor-trail/replaces/territorial-rage": "Territorial Rage",
         "ichor-trail/replaces/frozen-contemplation": "Frozen Contemplation",
     },
+    301: {
+        "variant-minotaurs": "Variant Minotaurs",
+        "variant-minotaurs/variant": None,
+        "variant-minotaurs/variant/great-horned": "Great-Horned",
+        "variant-minotaurs/variant/shaggy": "Shaggy",
+    },
+    414: {
+        "dune-candle": "Dune Candle",
+        "groetan-candle": "Groetan Candle",
+        "will-o-the-deep": "Will-o'-the-Deep",
+        "spellvoid": "Spellvoid",
+    },
+    3099: {
+        "variant-minotaurs": "Variant Minotaurs",
+        "variant-minotaurs/variant": None,
+        "variant-minotaurs/variant/great-horned": "Great-Horned",
+        "variant-minotaurs/variant/shaggy": "Shaggy",
+    },
     2705: {
         "brood-variance": "Brood Variance",
         "brood-variance/brood": None,
@@ -1755,3 +1773,9 @@ def test_an_effect_field_is_read_like_text():
         }
     )
     assert item["damage"][0]["formula"] == "3d8" and item["saving_throw"][0]["dc"] == 24
+
+
+def test_a_dice_exception_keeps_its_save():
+    text = "The spellvoid regains 2d8 Hit Points, and the target must attempt a DC 24 Will save."
+    item = co._structure({"name": "Feed on Magic", "effect": text})
+    assert "damage" not in item and item["saving_throw"][0]["dc"] == 24

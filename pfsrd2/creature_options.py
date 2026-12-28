@@ -847,6 +847,78 @@ def _melfesh(name, target, replaced, extra):
     )
 
 
+# 414's Will-o'-the-Deep: the universal ability, linked, with no distance: print lists
+# none, and its trigger distance is "the listed number of feet" (PM 2026-12-28).
+_AQUATIC_AMBUSH = {
+    "type": "stat_block_section",
+    "subtype": "offensive_action",
+    "name": "Aquatic Ambush",
+    "offensive_action_type": "ability",
+    "ability": {
+        "type": "stat_block_section",
+        "subtype": "ability",
+        "name": "Aquatic Ambush",
+        "ability_type": "offensive",
+        "ability_category": "offensive",
+        "action_type": {
+            "type": "stat_block_section",
+            "subtype": "action_type",
+            "name": "One Action",
+        },
+        "links": [
+            {
+                "type": "link",
+                "name": "Aquatic Ambush",
+                "alt": "Aquatic Ambush",
+                "game-obj": "MonsterAbilities",
+                "aonid": 2,
+            }
+        ],
+    },
+}
+
+_IMPALE = " Great-horned minotaurs can impale foes if they critically succeed on a charge."
+_SHAGGY = {
+    "type": "stat_block_section",
+    "subtype": "ability",
+    "name": "Shaggy",
+    "ability_type": "automatic",
+    "ability_category": "automatic",
+    "text": "Shaggy minotaurs are covered in thick hair form head to toe, allowing them to live in"
+    " freezing environments with ease and giving them resistance to cold damage.",
+}
+
+
+def _variant_minotaurs():
+    """301/3099 (PM 2026-12-28): print's own sentences where print gives no numbers."""
+    charged = "Strike's damage is increased to 2d8+10."
+    return _option(
+        "variant-minotaurs",
+        "Variant Minotaurs",
+        change(
+            "Great-horned minotaurs can impale foes if they critically succeed on a charge, but"
+            " they do not have the Hunted Fear ability. Shaggy minotaurs are covered in thick hair"
+            " form head to toe, allowing them to live in freezing environments with ease and giving"
+            " them resistance to cold damage, but their hooves are broad and heavy, making it"
+            " impossible for them to charge.",
+            select(
+                "variant",
+                1,
+                1,
+                [
+                    choice(
+                        "Great-Horned",
+                        remove("Hunted Fear", OA),
+                        reword("Powerful Charge", OA, charged, charged + _IMPALE),
+                    ),
+                    choice("Shaggy", remove("Powerful Charge", OA), add_item(AUTO, _SHAGGY)),
+                ],
+                description="Choose the minotaur's variant.",
+            ),
+        ),
+    )
+
+
 def _strike_path(weapon):
     return f"{OA}[?(@.attack.weapon=={weapon!r})].attack"
 
@@ -1359,6 +1431,62 @@ TABLE.update(
             _alternate(_ULGREM_LEAD, "Fallen Victim", OA, _ULGREM_BASE),
             _alternate(_ULGREM_LEAD, "Ichor Trail", AUTO, _ULGREM_BASE),
         ],
+        301: [_variant_minotaurs()],
+        3099: [_variant_minotaurs()],
+        # Will-o'-Wisp Variants: one option per plain variant section, as print reads.
+        414: [
+            _option(
+                "dune-candle",
+                "Dune Candle",
+                change(
+                    "Dune candles replace the melee Strike, Feed on Fear, and Go Dark abilities with"
+                    " the following abilities.",
+                    remove("Melee", OA),
+                    remove("Feed on Fear", OA),
+                    remove("Go Dark", OA),
+                    strike("flare"),
+                    add("Heat Mirage", OA),
+                    add("Light the Living Wick", OA),
+                ),
+            ),
+            _option(
+                "groetan-candle",
+                "Groetan Candle",
+                change(
+                    "Groetan candles deal cold damage with their melee Strikes and gain the following"
+                    " ability.",
+                    replace(
+                        f"{_strike_path('shock')}.damage[?(@.damage_type=='electricity')].damage_type",
+                        "cold",
+                    ),
+                    # A Strike that deals cold can't keep Electricity (PM 2026-12-28, as 2157).
+                    # The name "shock" and Go Dark's "arc of electricity" stay as printed.
+                    remove("Electricity", f"{_strike_path('shock')}.traits"),
+                    trait("cold", f"{_strike_path('shock')}.traits"),
+                    add("Show the Looming Moon", OA),
+                ),
+            ),
+            _option(
+                "will-o-the-deep",
+                "Will-o'-the-Deep",
+                change(
+                    "These creatures gain the Amphibious trait, a swim Speed of 50 feet, and the"
+                    " Aquatic Ambush ability.",
+                    trait("amphibious"),
+                    speed("swim", 50),
+                    add_item(OA, _AQUATIC_AMBUSH),
+                ),
+            ),
+            _option(
+                "spellvoid",
+                "Spellvoid",
+                change(
+                    "Spellvoids have the following ability instead of Feed on Fear.",
+                    remove("Feed on Fear", OA),
+                    add("Feed on Magic", OA),
+                ),
+            ),
+        ],
         # "always have elite adjustments": the template is the whole option (Q3).
         670: [_option("irnakurse-mockeries", "Irnakurse Mockeries", templates=[ELITE_LEGACY])],
         # "Diatrymas are 1st-level creatures akin to terror birds with the weak adjustment."
@@ -1401,9 +1529,7 @@ NOT_AN_OPTION = {
 # here to be remembered, not because the check would catch them.
 DEFERRED = {
     **dict.fromkeys(
-        [
-            414,
-        ],
+        [],
         "PFSRD2-Parser-pnrr",
     ),
     **dict.fromkeys([1258, 4504, 2614, 5042, 1616, 652, 5030, 1735], "PFSRD2-Parser-coo2"),
@@ -1787,7 +1913,7 @@ class _Builder:
             links.extend(l for l in printed.get("links", []) if l not in links)
         item = {k: copy.deepcopy(v) for k, v in ability.items() if k not in ("damage", "text")}
         item["text"] = "\n".join([intro] + bullets)
-        assert _structure(item).get("damage") or not ability.get(
+        assert _structure(item, every_die=True).get("damage") or not ability.get(
             "damage"
         ), f"{name!r}: no damage in the new puppets"
         if links:
@@ -1807,10 +1933,12 @@ _DICE_NOT_DEALT = {
     # 533/3093 glitch: "if it Strides more than once per round, it takes 1d10 damage",
     # damage the creature takes.
     "Misaligned Gears",
+    # 414 spellvoid: "The spellvoid regains 2d8 Hit Points", healing, not damage.
+    "Feed on Magic",
 }
 
 
-def _structure(item):
+def _structure(item, every_die=False):
     """An option's ability gets its saves and damage as the base abilities have them.
 
     The regex extractor, no model call; every die in the text must land in damage,
@@ -1825,9 +1953,6 @@ def _structure(item):
     # A Trigger/Effect or Requirements/Effect block prints its numbers in effect, and the
     # base records read them there too.
     text = " ".join(t for t in (item.get("text"), item.get("effect")) if t)
-    if item["name"] in _DICE_NOT_DEALT:
-        item.pop("damage", None)
-        return item
     if "area" not in item:
         area = extract_area_regex(item["name"], text)
         if area:
@@ -1845,14 +1970,21 @@ def _structure(item):
         saves = extract_save_dc(text)
         if saves:
             item["saving_throw"] = saves
-    if "damage" not in item:
+    if item["name"] in _DICE_NOT_DEALT:
+        # Its saves and area stand; only its dice are not its damage.
+        item.pop("damage", None)
+    elif "damage" not in item:
         damage = extract_damage(text)
         # Dice of time ("again for 1d4 rounds") are not damage.
         dice = sorted(
             re.findall(r"\d+d\d+(?:[+-]\d+)?(?! (?:rounds?|minutes?|hours?|days?)\b)", text)
         )
         got = sorted(d["formula"] for d in damage)
-        assert dice == got, f"{item.get('name')!r}: dice {dice}, damage {got}"
+        # The extractor keeps one of each die and type, as for the base records ("1d4
+        # persistent fire ... increases the persistent fire damage by 1d4"): every distinct
+        # die must land. The puppets each print their own damage, so every die must.
+        landed = dice == got if every_die else set(dice) == set(got)
+        assert landed, f"{item.get('name')!r}: dice {dice}, damage {got}"
         if damage:
             item["damage"] = damage
     return item

@@ -482,6 +482,9 @@ def _option_strike(b):
         nodes.append(node)
     line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes if getattr(n, "name", None) != "br"))
     line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
+    # An action icon after the bold ("<b>Melee</b><span ...>[one-action]</span> flare"),
+    # spaced as add_map reads a corpus Strike.
+    line = re.sub(r"</b> *(<span[^>]*>[^<]*</span>) *", r"</b> \1 ", line, count=1)
     for n in nodes:
         n.extract()
     # The page's links are already game-obj links; add_map writes an href one.
