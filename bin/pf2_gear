@@ -1,0 +1,275 @@
+#!/usr/bin/env python
+"""Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, ammunition.
+
+  pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
+      Writes no records. Prints counts: resolved, pending per value (on the entry and
+      inside ammunition), unresolved per reason, AoN and corpus apart; the superseded
+      links; and the remainders. --tsv lists every entry that is not fully resolved
+      or has a note; --all lists every entry with what it resolved to, by record
+      name, for review.
+  pf2_gear --write DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
+      The same, then sets the fields in the records. It first drops its own old
+      fields, so a rerun leaves nothing stale; it changes nothing else in a record;
+      and every record it would write must pass its creature schema, or nothing is
+      written.
+
+WEB_DIR is pfsrd2-web's 2e.aonprd.com: a link to an old AoN id is followed through
+that page to the record its reprint wrote (PFSRD2-Parser-ow0r). Run it after
+copy_schema.sh and before pf2_entry_ids --stamp, which ids what it sets.
+"""
+
+import argparse
+import collections
+import csv
+import functools
+import glob
+import json
+import os
+import sys
+
+from jsonschema import Draft7Validator
+
+from pfsrd2 import entry_ids as ei
+from pfsrd2.gear import FIELDS, Items, Resolver, bad_splits
+
+TYPES = ("monsters", "npcs")
+
+
+def records(data_dir, types):
+    for type_ in types:
+        for f in sorted(
+            glob.glob(f"{glob.escape(os.path.join(data_dir, type_))}/**/*.json", recursive=True)
+        ):
+            with open(f) as fp:
+                text = fp.read()
+            yield f, text, json.loads(text)
+
+
+def _refs(entry):
+    return [entry, *entry.get("runes", []), *entry.get("ammunition", [])]
+
+
+def stamped_ids(entry):
+    """{(entry_type, game_id): entry_id} that pf2_entry_ids stamped on an entry's references."""
+    return {
+        (o.get("entry_type"), o.get("game_id")): o["entry_id"]
+        for o in _refs(entry)
+        if "entry_id" in o
+    }
+
+
+def keep_ids(entry, ids):
+    """Put a stamped entry_id back on each reference that names the same record again, so
+    a rerun before --stamp rewrites nothing; --stamp sets the rest."""
+    for o in _refs(entry):
+        key = (o.get("entry_type"), o.get("game_id"))
+        if key[1] and key in ids:
+            o["entry_id"] = ids[key]
+
+
+def resolve_all(args):
+    """(resolver, counts, tsv rows, [(path, old text, record with its new fields)]); writes
+    the --all file when asked."""
+    resolver = Resolver(Items(args.data_dir), args.web_dir)
+    counts = collections.Counter()
+    rows, out, every = [], [], []
+    name = {i.game_id: i.name for i in resolver.items.by_link.values()}
+
+    def named(gid):
+        return f"{name.get(gid, '?')} [{gid}]"
+
+    for path, text, record in records(args.data_dir, args.types or TYPES):
+        corpus = "corpus" in record
+        side = "corpus" if corpus else "aon"
+        gear = record["stat_block"].get("gear") or []
+        split = bad_splits(gear)
+        for i, entry in enumerate(gear):
+            ids = stamped_ids(entry)
+            for field in (*FIELDS, "entry_id"):
+                entry.pop(field, None)
+            fields, status, reason = resolver.resolve(entry, record["edition"], corpus, i in split)
+            entry.update(fields)
+            keep_ids(entry, ids)
+            if resolver.case:  # the print and the link disagree: for the PM's list and a bead
+                kind, linked, named_ = resolver.case
+                links = "; ".join(l["name"] for l in entry.get("links") or [])
+                counts[
+                    (
+                        "case",
+                        kind,
+                        entry["name"].lower(),
+                        links,
+                        linked.name,
+                        named_.name if named_ else "",
+                        status,
+                    )
+                ] += 1
+            counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
+            for ammo in fields.get("ammunition") or []:
+                state = "game_id" if "game_id" in ammo else f"pending:{ammo.get('pending')}"
+                counts[(side, "ammunition", state)] += 1
+            if reason.startswith("remainder"):
+                counts[("remainder", reason.split(": ", 1)[1], "")] += 1
+            links = "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or [])
+            mods = "; ".join(m["name"] for m in entry.get("modifiers") or [])
+            rel = os.path.relpath(path, args.data_dir)
+            if status != "resolved" or reason:
+                rows.append((rel, record["name"], side, entry["name"], mods, links, status, reason))
+            every.append(
+                (
+                    rel,
+                    record["name"],
+                    side,
+                    entry["name"],
+                    mods,
+                    links,
+                    status,
+                    named(fields["game_id"]) if "game_id" in fields else "",
+                    fields.get("qty", ""),
+                    fields.get("variant", ""),
+                    "; ".join(
+                        named(r["game_id"]) + (f" grade {r['grade']}" if "grade" in r else "")
+                        for r in fields.get("runes") or []
+                    ),
+                    "; ".join(
+                        f"{a['qty']} {a['name']}"
+                        + (f" = {named(a['game_id'])}" if "game_id" in a else "")
+                        + (f" pending {a['pending']}" if "pending" in a else "")
+                        for a in fields.get("ammunition") or []
+                    ),
+                    reason,
+                    resolver.case
+                    and f"{resolver.case[0]}: {resolver.case[1].name}"
+                    + (f" -> {resolver.case[2].name}" if resolver.case[2] else "")
+                    or "",
+                )
+            )
+        out.append((path, text, record))
+    if args.all:
+        with open(args.all, "w", newline="") as fp:
+            w = csv.writer(fp, delimiter="\t", lineterminator="\n")
+            w.writerow(
+                (
+                    "file",
+                    "creature",
+                    "side",
+                    "entry",
+                    "modifiers",
+                    "links",
+                    "status",
+                    "game_id",
+                    "qty",
+                    "variant",
+                    "runes",
+                    "ammunition",
+                    "reason",
+                    "link case",
+                )
+            )
+            w.writerows(every)
+    return resolver, counts, rows, out
+
+
+def print_report(resolver, counts, rows, tsv):
+    for side in ("aon", "corpus"):
+        total = sum(v for k, v in counts.items() if k[0] == side and k[1] != "ammunition")
+        print(f"== {side}: {total} entries")
+        for k in sorted(k for k in counts if k[0] == side):
+            print(f"  {counts[k]:5}  {k[1]} {k[2]}".rstrip())
+    priced = [r for r in rows if r[7].startswith("grade not printed, record has its own price")]
+    print(f"== grade not printed on a record with its own price and variants: {len(priced)}")
+    for r in priced:
+        print(f"  {r[0]}: {r[3]}")
+    print(
+        "== the print and the item link disagree: kind | printed | link text | linked record -> record | status"
+    )
+    for k, n in sorted(
+        ((k, v) for k, v in counts.items() if k[0] == "case"),
+        key=lambda kv: (kv[0][1], -kv[1], kv[0][2]),
+    ):
+        _, kind, printed, links, linked, named_, status = k
+        print(f"  {n:4}  {kind} | {printed} | {links} | {linked} -> {named_ or '-'} | {status}")
+    print("== superseded links (old id -> record)")
+    for (go, aonid), (page, item) in sorted(resolver.superseded.items()):
+        old = f"{page['name']} L{page['level']} {page['price']}" if page else "no page"
+        new = (
+            f"{item.name} L{item.level} {item.price} ({item.edition}) {item.path}"
+            if item
+            else "pending:link"
+        )
+        print(f"  {go} {aonid}: {old} -> {new}")
+    print("== remainders")
+    for (_, text, _), n in sorted(
+        ((k, v) for k, v in counts.items() if k[0] == "remainder"), key=lambda kv: -kv[1]
+    ):
+        print(f"  {n:5}  {text}")
+    if tsv:
+        with open(tsv, "w", newline="") as fp:
+            out = csv.writer(fp, delimiter="\t", lineterminator="\n")
+            out.writerow(
+                ("file", "creature", "side", "entry", "modifiers", "links", "status", "reason")
+            )
+            out.writerows(rows)
+        print(f"{len(rows)} rows in {tsv}")
+
+
+def run_report(args):
+    resolver, counts, rows, _ = resolve_all(args)
+    print_report(resolver, counts, rows, args.tsv)
+    return 0
+
+
+@functools.cache
+def validator(data_dir, version):
+    with open(os.path.join(data_dir, f"creature.schema.{version}.json")) as fp:
+        return Draft7Validator(json.load(fp))
+
+
+def run_write(args):
+    resolver, counts, rows, out = resolve_all(args)
+    print_report(resolver, counts, rows, args.tsv)
+    changed, problems = [], []
+    for path, text, record in out:
+        new = ei.dump(record)
+        if new == text:
+            continue
+        if text != ei.dump(json.loads(text)):
+            problems.append(f"{path}: not in the parsers' format, so a write would change more")
+            continue
+        error = next(validator(args.data_dir, record["schema_version"]).iter_errors(record), None)
+        if error:
+            problems.append(f"{path}: {error.message[:300]} at {list(error.absolute_path)}")
+            continue
+        changed.append((path, new))
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        print(f"FAILED: {len(problems)} record(s), nothing written", file=sys.stderr)
+        return 1
+    for path, new in changed:
+        with open(path, "w") as fp:
+            fp.write(new)
+    print(f"{len(changed)} records written")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--report", dest="run", action="store_const", const=run_report)
+    mode.add_argument("--write", dest="run", action="store_const", const=run_write)
+    parser.add_argument("--tsv")
+    parser.add_argument("--all")
+    parser.add_argument("data_dir")
+    parser.add_argument("web_dir")
+    parser.add_argument("types", nargs="*", choices=[[], *TYPES], metavar="TYPE")
+    args = parser.parse_args()
+    if not os.path.isdir(args.web_dir):  # else every old-id link is quietly pending
+        parser.error(f"WEB_DIR is not a directory: {args.web_dir}")
+    with ei.locked(args.data_dir):
+        return args.run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

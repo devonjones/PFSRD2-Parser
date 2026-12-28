@@ -1,0 +1,1561 @@
+"""pfsrd2.gear: a gear entry's printed name, links and modifiers -> the item fields (PFSRD2-Parser-ow0r).
+
+The item records here are small stand-ins written to a temporary pfsrd2-data tree; each
+test names the printed shape it pins (the 2026-12-25 contract comments on the bead).
+"""
+
+import contextlib
+import io
+import json
+import os
+import runpy
+import sys
+import uuid
+from unittest import mock
+
+import pytest
+from jsonschema import Draft7Validator
+
+from pfsrd2 import entry_ids as ei
+from pfsrd2 import gear
+from pfsrd2.gear import FIELDS, Item, Items, Resolver, bad_splits, old_page
+
+
+def _item(
+    name,
+    game_obj,
+    aonid,
+    edition,
+    category=None,
+    variants=(),
+    rune=None,
+    ammo=None,
+    price=None,
+    ranged=False,
+    subcategory=None,
+):
+    sb = {"item_category": category}
+    if subcategory:
+        sb["item_subcategory"] = subcategory
+    if variants:
+        sb["variants"] = [{"name": n, "level": lvl} for n, lvl in variants]
+    if rune:
+        sb["rune"] = {"host": rune, "form": "fundamental", "slot": "x"}
+    if price:
+        sb["price"] = {"text": price}
+    if ammo or ranged:
+        links = [{"game-obj": "Weapons", "aonid": ammo, "name": "Arrows"}] if ammo else []
+        sb["offense"] = {"weapon_modes": [{"subtype": "ranged", "ammunition": {"links": links}}]}
+    return {
+        "name": name,
+        "game-obj": game_obj,
+        "aonid": aonid,
+        "game-id": f"{name}/{edition}".lower(),
+        "edition": edition,
+        "stat_block": sb,
+    }
+
+
+RECORDS = [
+    (
+        "weapons/crb/composite_longbow.json",
+        _item("Composite Longbow", "Weapons", 74, "legacy", ammo=83),
+    ),
+    ("weapons/crb/arrows.json", _item("Arrows", "Weapons", 83, "legacy")),
+    (
+        "weapons/crb/composite_shortbow.json",
+        _item("Composite Shortbow", "Weapons", 73, "legacy", ranged=True),
+    ),
+    ("weapons/crb/dart.json", _item("Dart", "Weapons", 4, "legacy")),
+    ("weapons/crb/longsword.json", _item("Longsword", "Weapons", 5, "legacy")),
+    ("weapons/gm/bola.json", _item("Bola", "Weapons", 433, "remastered")),
+    ("weapons/pc/longsword.json", _item("Longsword", "Weapons", 386, "remastered")),
+    ("weapons/crb/wakizashi.json", _item("Wakizashi", "Weapons", 6, "legacy")),
+    ("armor/crb/breastplate.json", _item("Breastplate", "Armor", 10, "legacy")),
+    ("shields/crb/steel_shield.json", _item("Steel Shield", "Shields", 19, "legacy")),
+    (
+        "equipment/crb/weapon_potency.json",
+        _item(
+            "Weapon Potency",
+            "Equipment",
+            281,
+            "legacy",
+            "Runes",
+            [("Weapon Potency (+1)", 2), ("Weapon Potency (+2)", 10)],
+            "weapon",
+        ),
+    ),
+    (
+        "equipment/gm/weapon_potency.json",
+        _item(
+            "Weapon Potency",
+            "Equipment",
+            2830,
+            "remastered",
+            "Runes",
+            [("Weapon Potency (+1)", 2), ("Weapon Potency (+2)", 10)],
+            "weapon",
+        ),
+    ),
+    (
+        "equipment/crb/striking.json",
+        _item(
+            "Striking",
+            "Equipment",
+            280,
+            "legacy",
+            "Runes",
+            [("Striking", 4), ("Striking (Greater)", 12)],
+            "weapon",
+        ),
+    ),
+    (
+        "equipment/crb/armor_potency.json",
+        _item(
+            "Armor Potency",
+            "Equipment",
+            278,
+            "legacy",
+            "Runes",
+            [("Armor Potency (+1)", 5)],
+            "armor",
+        ),
+    ),
+    (
+        "equipment/crb/returning.json",
+        _item("Returning", "Equipment", 302, "legacy", "Runes", rune="weapon"),
+    ),
+    (
+        "equipment/crb/magic_weapon.json",
+        _item(
+            "Magic Weapon",
+            "Equipment",
+            380,
+            "legacy",
+            "Weapons",
+            [("Magic Weapon (+2 Striking)", 10)],
+        ),
+    ),
+    (
+        "equipment/crb/staff_of_fire.json",
+        _item(
+            "Staff of Fire",
+            "Equipment",
+            356,
+            "legacy",
+            "Staves",
+            [("Staff of Fire", 3), ("Staff of Fire (Greater)", 8)],
+        ),
+    ),
+    (
+        "equipment/crb/flaming.json",
+        _item(
+            "Flaming", "Equipment", 295, "legacy", "Runes", [("Flaming (Greater)", 15)], "weapon"
+        ),
+    ),
+    (
+        "equipment/crb/lantern.json",
+        _item(
+            "Lantern",
+            "Equipment",
+            29,
+            "legacy",
+            "Adventuring Gear",
+            [("Lantern (Hooded)", 0)],
+            price="7 sp",
+        ),
+    ),
+    (
+        "equipment/crb/healing_potion.json",
+        _item(
+            "Healing Potion",
+            "Equipment",
+            186,
+            "legacy",
+            "Consumables",
+            [("Healing Potion (Minor)", 1), ("Healing Potion (Lesser)", 3)],
+        ),
+    ),
+    (
+        "equipment/crb/religious_symbol.json",
+        _item(
+            "Religious Symbol",
+            "Equipment",
+            41,
+            "legacy",
+            "Adventuring Gear",
+            [("Religious Symbol (Wooden)", 0), ("Religious Symbol (Silver)", 0)],
+        ),
+    ),
+    ("equipment/crb/cold_iron.json", _item("Cold Iron", "Equipment", 500, "legacy", "Materials")),
+    ("equipment/crb/scroll.json", _item("Scroll", "Equipment", 40, "legacy", "Consumables")),
+    ("armor/crb/chain_mail.json", _item("Chain Mail", "Armor", 600, "legacy")),
+    ("armor/pc/chain_mail.json", _item("Chain Mail", "Armor", 601, "remastered")),
+    ("armor/crb/hide_armor.json", _item("Hide Armor", "Armor", 602, "legacy")),
+    ("weapons/crb/sling.json", _item("Sling", "Weapons", 603, "legacy", ammo=604, ranged=True)),
+    ("weapons/crb/sling_bullets.json", _item("Sling Bullets", "Weapons", 604, "legacy")),
+    ("weapons/crb/crossbow.json", _item("Crossbow", "Weapons", 608, "legacy", ranged=True)),
+    ("weapons/crb/bolts.json", _item("Bolts", "Weapons", 607, "legacy")),
+    ("weapons/crb/bola.json", _item("Bola", "Weapons", 434, "legacy")),
+    (
+        "equipment/crb/handwraps.json",
+        _item("Handwraps of Mighty Blows", "Equipment", 609, "legacy", "Worn Items"),
+    ),
+    ("equipment/crb/deck.json", _item("The Deck of Destiny", "Equipment", 610, "legacy")),
+    ("equipment/crb/elixir.json", _item("Elixir of Life", "Equipment", 611, "legacy")),
+    ("equipment/crb/torch.json", _item("Torch", "Equipment", 612, "legacy")),
+    ("equipment/crb/jade_cat.json", _item("Jade Cat", "Equipment", 613, "legacy")),
+    (
+        "equipment/crb/manacles.json",
+        _item(
+            "Manacles",
+            "Equipment",
+            615,
+            "legacy",
+            variants=[("Manacles (Simple)", 0), ("Manacles (Average)", 3)],
+        ),
+    ),
+    (
+        "equipment/crb/energy_resistant.json",
+        _item(
+            "Energy-Resistant",
+            "Equipment",
+            616,
+            "legacy",
+            "Runes",
+            [("Energy-Resistant", 8), ("Energy-Resistant (Greater)", 12)],
+            "armor",
+        ),
+    ),
+    (
+        "equipment/crb/silver_weapon.json",
+        _item("Silver Weapon", "Equipment", 617, "legacy", subcategory="Precious Material Items"),
+    ),
+    ("equipment/crb/ring.json", _item("Ring of Energy Resistance", "Equipment", 618, "legacy")),
+    ("weapons/crb/longbow.json", _item("Longbow", "Weapons", 620, "legacy", ranged=True)),
+    ("weapons/crb/battle_axe.json", _item("Battle Axe", "Weapons", 622, "legacy")),
+    ("equipment/crb/wand_of_widening.json", _item("Wand of Widening", "Equipment", 623, "legacy")),
+    ("equipment/crb/toolkit.json", _item("Alchemist's Toolkit", "Equipment", 624, "legacy")),
+    ("weapons/crb/blowgun.json", _item("Blowgun", "Weapons", 625, "legacy", ammo=626)),
+    ("weapons/crb/blowgun_darts.json", _item("Blowgun Darts", "Weapons", 626, "legacy")),
+    ("weapons/pc/arrows.json", _item("Arrows", "Weapons", 627, "remastered")),
+    (
+        "equipment/apg/explosive_ammunition.json",
+        _item("Explosive Ammunition", "Equipment", 630, "legacy"),
+    ),
+    ("weapons/crb/hand_crossbow.json", _item("Hand Crossbow", "Weapons", 628, "legacy")),
+    (
+        "weapons/pc/repeating_hand_crossbow.json",
+        _item("Repeating Hand Crossbow", "Weapons", 629, "remastered"),
+    ),
+    (
+        "equipment/crb/bracers_of_armor.json",
+        _item(
+            "Bracers of Armor",
+            "Equipment",
+            621,
+            "legacy",
+            variants=[("Bracers of Armor I", 8), ("Bracers of Armor II", 14)],
+        ),
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def resolver(tmp_path_factory):
+    data = tmp_path_factory.mktemp("data")
+    for path, record in RECORDS:
+        os.makedirs(data / os.path.dirname(path), exist_ok=True)
+        (data / path).write_text(json.dumps(record))
+    web = tmp_path_factory.mktemp("web")
+    os.makedirs(web / "Weapons")
+    (web / "Weapons" / "Weapons.aspx.ID_92.html").write_text(
+        "<title>Bola - Weapons</title>Weapon 0 <b>Source</b> <a href='x'><i>GM pg. 120</i></a>"
+        "<b>Price</b> 5 sp; "
+    )
+    (web / "Weapons" / "Weapons.aspx.ID_95.html").write_text(
+        "<title>Dart - Weapons</title><b>Source</b> <a href='x'><i>Lost Book pg. 1</i></a>"
+    )
+    return Plain(Items(str(data)), str(web))
+
+
+def _plain(obj):
+    if isinstance(obj, dict):
+        return {k: _plain(v) for k, v in obj.items() if k != "entry_type"}
+    if isinstance(obj, list):
+        return [_plain(v) for v in obj]
+    return obj
+
+
+class Plain(Resolver):
+    """Results without entry_type, so the tests read as the rules; entry_type has its own."""
+
+    def resolve(self, *args, **kwargs):
+        fields, status, reason = super().resolve(*args, **kwargs)
+        return _plain(fields), status, reason
+
+    def typed(self, *args, **kwargs):
+        return super().resolve(*args, **kwargs)
+
+
+def link(name, game_obj, aonid):
+    return {"alt": name, "name": name, "game-obj": game_obj, "aonid": aonid, "type": "link"}
+
+
+def entry(name, *links, mods=()):
+    e = {"name": name, "type": "stat_block_section", "subtype": "item"}
+    if links:
+        e["links"] = list(links)
+    if mods:
+        e["modifiers"] = [
+            {"name": m, "type": "stat_block_section", "subtype": "modifier"} for m in mods
+        ]
+    return e
+
+
+LONGBOW = link("composite longbow", "Weapons", 74)
+STRIKING = link("striking", "Equipment", 280)
+
+
+def test_contract_example_runes_and_ammunition(resolver):
+    e = entry("+1 striking composite longbow", STRIKING, LONGBOW, mods=["20 arrows"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved"
+    assert fields == {
+        "game_id": "composite longbow/legacy",
+        "qty": 1,
+        "runes": [
+            {"game_id": "weapon potency/legacy", "grade": 2},
+            {"game_id": "striking/legacy", "grade": 4},
+        ],
+        "ammunition": [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}],
+    }
+
+
+def test_a_bare_number_is_qty_and_nothing_else_is(resolver):
+    fields, _, _ = resolver.resolve(entry("dart", link("dart", "Weapons", 4), mods=["4"]), "legacy")
+    assert fields["qty"] == 4
+    shield = entry(
+        "steel shield", link("steel shield", "Shields", 19), mods=["Hardness 5", "HP 20"]
+    )
+    assert resolver.resolve(shield, "legacy")[0] == {"game_id": "steel shield/legacy", "qty": 1}
+
+
+def test_two_kinds_of_ammunition_are_two_entries(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["20 arrows and 5 signal arrows"])
+    ammo = resolver.resolve(e, "legacy")[0]["ammunition"]
+    assert ammo == [
+        {"name": "arrows", "qty": 20, "game_id": "arrows/legacy"},
+        {"name": "signal arrows", "qty": 5, "pending": "ammunition"},
+    ]
+
+
+def test_a_coated_share_resolves_the_weapon_and_goes_to_the_report(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["20 arrows, 2 of which are coated with venom"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert status == "resolved" and "ammunition" not in fields and reason.startswith("coated share")
+
+
+def test_unlinked_plus_one_takes_the_creature_edition(resolver):
+    e = entry("+1 longsword", link("longsword", "Weapons", 386))
+    fields = resolver.resolve(e, "remastered")[0]
+    assert fields["runes"] == [{"game_id": "weapon potency/remastered", "grade": 2}]
+    assert fields["game_id"] == "longsword/remastered"
+
+
+def test_a_legacy_link_on_a_remastered_creature_is_not_swapped(resolver):
+    e = entry("longsword", link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "remastered")[0]["game_id"] == "longsword/legacy"
+
+
+def test_a_rune_without_variants_has_no_grade(resolver):
+    e = entry("returning dart", link("dart", "Weapons", 4))
+    assert resolver.resolve(e, "legacy")[0]["runes"] == [{"game_id": "returning/legacy"}]
+
+
+def test_greater_striking_is_the_greater_variant(resolver):
+    e = entry(
+        "+2 greater striking longsword",
+        link("greater striking", "Equipment", 280),
+        link("longsword", "Weapons", 5),
+    )
+    runes = resolver.resolve(e, "legacy")[0]["runes"]
+    assert runes == [
+        {"game_id": "weapon potency/legacy", "grade": 10},
+        {"game_id": "striking/legacy", "grade": 12},
+    ]
+
+
+def test_a_shorter_name_in_the_print_does_not_beat_the_link(resolver):
+    # no legacy Repeating Hand Crossbow, so the name search stops at Hand Crossbow
+    e = entry("repeating hand crossbow", link("repeating hand crossbow", "Weapons", 629))
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (fields["game_id"], status) == ("repeating hand crossbow/remastered", "resolved")
+
+
+def test_bundle_runes_read_in_the_bundle_edition(resolver):
+    e = entry(
+        "+2 striking longsword",
+        link("+2 striking", "Equipment", 380),
+        link("longsword", "Weapons", 5),
+    )
+    runes = resolver.resolve(e, "remastered")[0]["runes"]
+    assert [r["game_id"] for r in runes] == ["weapon potency/legacy", "striking/legacy"]
+
+
+def test_the_magic_weapon_bundle_reads_as_runes(resolver):
+    e = entry(
+        "+2 striking longsword",
+        link("+2 striking", "Equipment", 380),
+        link("longsword", "Weapons", 5),
+    )
+    runes = resolver.resolve(e, "legacy")[0]["runes"]
+    assert runes == [
+        {"game_id": "weapon potency/legacy", "grade": 10},
+        {"game_id": "striking/legacy", "grade": 4},
+    ]
+
+
+def test_armor_takes_armor_potency(resolver):
+    e = entry("+1 breastplate", link("breastplate", "Armor", 10))
+    assert resolver.resolve(e, "legacy")[0]["runes"] == [
+        {"game_id": "armor potency/legacy", "grade": 5}
+    ]
+
+
+def test_a_plus_on_a_shield_is_not_a_rune(resolver):
+    e = entry("+1 steel shield", link("steel shield", "Shields", 19))
+    assert resolver.resolve(e, "legacy")[1:] == (
+        "pending:link",
+        "rune on an item with no rune host: Steel Shield",
+    )
+
+
+def test_a_staff_takes_weapon_runes_and_its_grade_from_a_modifier(resolver):
+    e = entry(
+        "+1 striking staff of fire",
+        STRIKING,
+        link("staff of fire", "Equipment", 356),
+        mods=["greater"],
+    )
+    fields = resolver.resolve(e, "legacy")[0]
+    assert fields["variant"] == "Staff of Fire (Greater)" and len(fields["runes"]) == 2
+
+
+def test_variant_from_the_name(resolver):
+    e = entry("lesser healing potion", link("lesser healing potion", "Equipment", 186), mods=["2"])
+    assert resolver.resolve(e, "legacy")[0] == {
+        "game_id": "healing potion/legacy",
+        "qty": 2,
+        "variant": "Healing Potion (Lesser)",
+    }
+
+
+def test_variant_comes_before_material(resolver):
+    e = entry("silver religious symbol", link("religious symbol", "Equipment", 41))
+    assert resolver.resolve(e, "legacy")[0]["variant"] == "Religious Symbol (Silver)"
+
+
+def test_no_grade_printed_is_the_item_without_a_variant(resolver):
+    e = entry("religious symbol", link("religious symbol", "Equipment", 41))
+    assert resolver.resolve(e, "legacy") == (
+        {"game_id": "religious symbol/legacy", "qty": 1},
+        "resolved",
+        "",
+    )
+
+
+def test_no_grade_printed_on_a_rune_is_not_resolved(resolver):
+    e = entry("flaming longsword", link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "legacy")[1:] == ("pending:link", "remainder: flaming")
+
+
+def test_no_grade_printed_on_a_priced_record_is_reported(resolver):
+    e = entry("lantern", link("lantern", "Equipment", 29))
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "grade not printed, record has its own price: Lantern",
+    )
+
+
+def test_only_of_deity_may_follow_the_item(resolver):
+    deity = link("Pharasma", "Deities", 1)
+    ok = entry(
+        "silver religious symbol of Pharasma", link("religious symbol", "Equipment", 41), deity
+    )
+    assert resolver.resolve(ok, "legacy")[1] == "resolved"
+    other = entry(
+        "religious symbol of Pharasma, defaced", link("religious symbol", "Equipment", 41), deity
+    )
+    assert resolver.resolve(other, "legacy")[1] == "pending:link"
+
+
+def test_material_is_pending_and_carries_nothing_else(resolver):
+    e = entry("cold iron wakizashi", link("wakizashi", "Weapons", 6))
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+
+
+def test_scroll_with_only_a_spell_link_is_pending_spell(resolver):
+    e = entry("scroll of fireball", link("fireball", "Spells", 119))
+    assert resolver.resolve(e, "legacy")[1] == "pending:spell"
+
+
+@pytest.mark.parametrize(
+    "name,links,reason",
+    [
+        ("clan pistol", [link("clan pistol", "Feats", 3281)], "link to non-item: Feats"),
+        ("hip flask of ale", [], "no link"),
+    ],
+)
+def test_never_an_item_gets_no_marker(resolver, name, links, reason):
+    assert resolver.resolve(entry(name, *links), "legacy") == ({}, "unresolved", reason)
+
+
+@pytest.mark.parametrize(
+    "name,links,reason",
+    [
+        ("+1 clan pistol or +1 longsword", [link("longsword", "Weapons", 5)], "alternatives"),
+        (
+            "2 lesser healing potions (2)",
+            [link("healing potions", "Equipment", 186)],
+            "two quantities",
+        ),
+        ("rusty longsword", [link("longsword", "Weapons", 5)], "remainder: rusty"),
+        (
+            "voidglass longsword",
+            [link("longsword", "Weapons", 5)],
+            "unpriced material: voidglass",
+        ),
+    ],
+)
+def test_an_item_link_we_cannot_settle_is_pending_link(resolver, name, links, reason):
+    # unmarked means "never an item"; an item link says it is one (521-Architect 2026-12-28)
+    assert resolver.resolve(entry(name, *links), "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        reason,
+    )
+
+
+def test_a_listed_non_item_stays_unmarked(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "NOT_ITEMS", {"rusty longsword"})
+    e = entry("rusty longsword", link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "remainder: rusty")
+
+
+def test_an_overridden_old_id_follows_its_page_to_the_file(resolver):
+    e = entry("bola", link("bola", "Weapons", 92))
+    assert resolver.resolve(e, "legacy")[0]["game_id"] == "bola/remastered"
+
+
+def test_an_old_id_with_no_file_falls_back_to_one_record_of_its_name(resolver):
+    e = entry("dart", link("dart", "Weapons", 95))
+    assert resolver.resolve(e, "legacy")[0]["game_id"] == "dart/legacy"
+
+
+def test_an_old_id_with_no_page_is_pending_link(resolver):
+    e = entry("lost thing", link("lost thing", "Equipment", 3706))
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", "")
+
+
+def test_old_page_reads_name_path_and_price(resolver):
+    page = old_page(resolver.web_dir, "Weapons", 92)
+    assert page == {"name": "Bola", "path": "weapons/gm/bola.json", "level": "0", "price": "5 sp"}
+
+
+def test_corpus_entry_resolves_only_on_one_exact_name_and_edition(resolver):
+    assert resolver.resolve(entry("Dart", mods=["3"]), "legacy", corpus=True)[0] == {
+        "game_id": "dart/legacy",
+        "qty": 3,
+    }
+    assert resolver.resolve(entry("Longsword"), "remastered", corpus=True)[0]["game_id"] == (
+        "longsword/remastered"
+    )
+    assert resolver.resolve(entry("Dart"), "remastered", corpus=True)[1] == "pending:link"
+    assert resolver.resolve(entry("rusty knife"), "legacy", corpus=True)[1] == "pending:link"
+
+
+def test_runes_before_a_named_item_on_a_corpus_entry(resolver):
+    fields = resolver.resolve(entry("+1 longsword"), "legacy", corpus=True)[0]
+    assert fields["game_id"] == "longsword/legacy" and len(fields["runes"]) == 1
+
+
+def test_aon_entry_without_link_takes_one_exact_name_or_stays_unmarked(resolver):
+    assert resolver.resolve(entry("Dart", mods=["2"]), "legacy")[0] == {
+        "game_id": "dart/legacy",
+        "qty": 2,
+    }
+    assert resolver.resolve(entry("rusty knife"), "legacy") == ({}, "unresolved", "no link")
+
+
+def test_only_a_rune_link_finds_the_item_by_name(resolver):
+    fields, status, _ = resolver.resolve(entry("+1 striking longsword", STRIKING), "legacy")
+    assert status == "resolved" and fields["game_id"] == "longsword/legacy"
+    assert resolver.resolve(entry("+1 striking glaive", STRIKING), "legacy")[2] == "no base link"
+
+
+def test_a_leading_number_is_qty(resolver):
+    e = entry("2 lesser healing potions", link("lesser healing potions", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[0] == {
+        "game_id": "healing potion/legacy",
+        "qty": 2,
+        "variant": "Healing Potion (Lesser)",
+    }
+
+
+def test_a_number_in_a_second_bracket_is_qty(resolver):
+    e = entry("healing potion (2)", link("healing potion", "Equipment", 186), mods=["lesser"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+
+
+def test_scrolls_with_a_number_are_pending_spell(resolver):
+    e = entry("3 scrolls of fireball", link("fireball", "Spells", 119))
+    assert resolver.resolve(e, "legacy")[1] == "pending:spell"
+
+
+def test_unaccounted_text_is_reported_before_an_unprinted_grade(resolver):
+    e = entry("keys to religious symbol", link("religious symbol", "Equipment", 41))
+    assert resolver.resolve(e, "legacy")[2] == "remainder: keys to"
+
+
+def test_a_number_split_at_its_comma_marks_both_halves():
+    gear = [entry("+1 longsword"), entry("pouch worth 1"), entry("000 gp")]
+    assert bad_splits(gear) == {1, 2}
+    # With a "worth N" in the line any three-digit coin entry is suspect; coins are
+    # never items, so flagging a whole "110 gp" too costs nothing.
+    assert bad_splits(gear + [entry("110 gp")]) == {1, 2, 3}
+    assert bad_splits([entry("+1 longsword"), entry("110 gp")]) == set()
+    moved = [entry("000 gp"), entry("bejeweled belt worth 3"), entry("lantern")]
+    assert bad_splits(moved) == {0, 1}
+    assert bad_splits([entry("fan"), entry("000 gp"), entry("1")]) == {1, 2}
+    # a number in a name that is not a half: real items stay out of it
+    rope = [entry("belt worth 3"), entry("000 gp"), entry("100 feet of rope"), entry("200 arrows")]
+    assert bad_splits(rope) == {0, 1}
+    assert bad_splits([entry("gem 1"), entry("500 gp")]) == {0, 1}  # adjacent halves
+    assert bad_splits([entry("jewelry worth 12"), entry("lantern"), entry("000 gp")]) == {0, 2}
+
+
+def test_a_split_half_is_unresolved(resolver):
+    assert resolver.resolve(entry("000 gp"), "legacy", split=True)[2] == "bad comma split"
+
+
+def test_a_material_link_is_not_a_second_base(resolver):
+    e = entry(
+        "+1 standard-grade cold iron wakizashi",
+        link("cold iron", "Equipment", 500),
+        link("wakizashi", "Weapons", 6),
+    )
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+
+
+def test_a_number_in_the_link_text_too(resolver):
+    e = entry("healing potion (2)", link("healing potion (2)", "Equipment", 186), mods=["lesser"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+    rope = entry("100 feet of dart", link("100 feet of dart", "Weapons", 4))
+    assert resolver.resolve(rope, "legacy")[2] == "remainder: 100 feet of"  # not qty 100
+
+
+SCRIPT = os.path.join(os.path.dirname(__file__), "..", "bin", "pf2_gear")
+SCHEMA = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "schema", "creature.schema.json")
+
+
+def _run(*argv, ok=True):
+    # in-process: a child python would import pfsrd2 from the installed checkout
+    out = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", [SCRIPT, *argv]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(out),
+        pytest.raises(SystemExit) as end,
+    ):
+        runpy.run_path(SCRIPT, run_name="__main__")
+    assert (end.value.code == 0) == ok, out.getvalue()
+    return out.getvalue()
+
+
+@pytest.fixture
+def tree(tmp_path, resolver):
+    data = tmp_path / "data"
+    for path, record in RECORDS:
+        os.makedirs(data / os.path.dirname(path), exist_ok=True)
+        (data / path).write_text(json.dumps(record))
+    with open(SCHEMA) as fp:
+        schema = json.load(fp)
+    schema["properties"]["schema_version"]["enum"] = [1.4]
+    (data / "creature.schema.1.4.json").write_text(json.dumps(schema))
+    gear = [
+        entry("+1 striking composite longbow", STRIKING, LONGBOW, mods=["20 arrows"]),
+        entry("cold iron wakizashi", link("wakizashi", "Weapons", 6)),
+        entry("hip flask of ale"),
+    ]
+    creature = {"name": "Archer", "game-id": "f" * 32, "edition": "legacy"}
+    creature |= {"schema_version": 1.4, "stat_block": {"gear": gear}}
+    os.makedirs(data / "monsters" / "b1")
+    path = data / "monsters" / "b1" / "archer.json"
+    path.write_text(ei.dump(creature))
+    return data, path, resolver.web_dir
+
+
+def test_write_sets_only_its_fields_and_a_rerun_changes_nothing(tree):
+    data, path, web = tree
+    # the stand-in creature isn't a whole record: validate the gear entries only
+    schema = json.loads((data / "creature.schema.1.4.json").read_text())
+    schema = {"$ref": "#/definitions/creature_gear", "definitions": schema["definitions"]}
+    schema["definitions"]["creature_gear"] = {
+        "properties": {"stat_block": {"properties": {"gear": {"$ref": "#/definitions/gear"}}}}
+    }
+    # the stand-ins' game-ids are readable names, not md5s
+    text = json.dumps(schema).replace('"pattern": "^[0-9a-f]{32}$", ', "")
+    (data / "creature.schema.1.4.json").write_text(text)
+    before = json.loads(path.read_text())
+    assert "1 records written" in _run("--write", str(data), web)
+    after = json.loads(path.read_text())
+    gear = after["stat_block"]["gear"]
+    assert gear[0]["game_id"] == "composite longbow/legacy" and gear[0]["qty"] == 1
+    assert gear[1] == {**before["stat_block"]["gear"][1], "pending": "material"}
+    assert gear[2] == before["stat_block"]["gear"][2]
+    for e in gear:
+        for f in FIELDS:
+            e.pop(f, None)
+    assert after == before
+    text = path.read_text()
+    assert "0 records written" in _run("--write", str(data), web)
+    assert path.read_text() == text
+    # a stale field of its own is dropped on the next run
+    stale = json.loads(text)
+    stale["stat_block"]["gear"][2]["game_id"] = "e" * 32
+    path.write_text(ei.dump(stale))
+    assert "1 records written" in _run("--write", str(data), web)
+    assert path.read_text() == text
+
+
+def test_write_writes_nothing_when_a_record_fails_its_schema(tree):
+    data, path, web = tree
+    text = path.read_text()
+    out = _run("--write", str(data), web, ok=False)  # the stand-in lacks required fields
+    assert "nothing written" in out and path.read_text() == text
+
+
+def test_report_writes_nothing(tree):
+    data, path, web = tree
+    text = path.read_text()
+    out = _run("--report", str(data), web)
+    assert "pending:material" in out and path.read_text() == text
+
+
+def test_every_game_id_carries_its_entry_type(resolver):
+    e = entry("+1 striking composite longbow", STRIKING, LONGBOW, mods=["20 arrows"])
+    fields = resolver.typed(e, "legacy")[0]
+    assert fields["entry_type"] == "weapons"
+    assert {r["entry_type"] for r in fields["runes"]} == {"equipment"}
+    assert fields["ammunition"][0]["entry_type"] == "weapons"
+
+
+def test_a_wrong_link_takes_the_record_the_print_names(resolver):
+    e = entry("+1 striking dart", STRIKING, link("longsword", "Weapons", 5))
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved" and fields["game_id"] == "dart/legacy"
+    assert resolver.case[0] == "wrong link"
+
+
+def test_link_text_with_extra_words_is_pending_link(resolver):
+    e = entry("dartboard", link("dartboard", "Weapons", 4))
+    assert resolver.resolve(e, "legacy")[1:] == ("pending:link", "link text differs: Dart")
+    assert resolver.case[0] == "link text differs"
+
+
+def test_a_grade_after_the_name(resolver):
+    e = entry("healing potion lesser", link("healing potion lesser", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[0]["variant"] == "Healing Potion (Lesser)"
+
+
+def test_times_n_is_qty(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["×8"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 8
+
+
+def test_a_scroll_linked_to_the_scroll_record_is_pending_spell(resolver):
+    e = entry("scrolls of fireball", link("scrolls of fireball", "Equipment", 186))
+    assert resolver.resolve(e, "legacy")[1] == "pending:spell"
+
+
+def test_a_deity_printed_without_a_link(resolver):
+    e = entry("religious symbol of Gyronna", link("religious symbol of Gyronna", "Equipment", 41))
+    assert resolver.resolve(e, "legacy")[1] == "resolved"
+    worth = entry(
+        "religious symbol of Bokrug worth 150 gp",
+        link("religious symbol of Bokrug worth 150 gp", "Equipment", 41),
+    )
+    assert resolver.resolve(worth, "legacy")[1] == "pending:link"
+
+
+def test_with_n_bolts_is_ammunition(resolver):
+    e = entry("composite longbow with 20 arrows", LONGBOW)
+    assert resolver.resolve(e, "legacy")[0]["ammunition"][0]["qty"] == 20
+
+
+def test_a_joined_modifier_still_gives_qty(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["2; sleep"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 2
+
+
+def test_a_kind_word_after_the_exact_name(resolver):
+    assert resolver.resolve(entry("dart talisman", link("dart", "Weapons", 4)), "legacy")[1] == (
+        "resolved"
+    )
+    arrow = entry("arrow with dart poison", link("dart", "Weapons", 4))
+    assert resolver.resolve(arrow, "legacy")[1] == "pending:link"
+
+
+def test_look_words_are_dropped_and_rules_words_are_not(resolver):
+    battered = entry("battered wooden dart", link("dart", "Weapons", 4))
+    assert resolver.resolve(battered, "legacy")[0]["game_id"] == "dart/legacy"
+    for word in ("broken", "shoddy", "large", "countless"):
+        e = entry(f"{word} dart", link("dart", "Weapons", 4))
+        assert resolver.resolve(e, "legacy")[1] == "pending:link", word
+
+
+def test_keys_are_not_the_item_they_open(resolver):
+    e = entry("keys to manacles", link("dart", "Weapons", 4))
+    assert resolver.resolve(e, "legacy")[:2] == ({}, "unresolved")
+
+
+def test_a_rerun_keeps_stamped_entry_ids_and_drops_stale_ones(tree):
+    data, path, web = tree
+    schema = json.loads((data / "creature.schema.1.4.json").read_text())
+    schema = {"$ref": "#/definitions/creature_gear", "definitions": schema["definitions"]}
+    schema["definitions"]["creature_gear"] = {
+        "properties": {"stat_block": {"properties": {"gear": {"$ref": "#/definitions/gear"}}}}
+    }
+    text = json.dumps(schema).replace('"pattern": "^[0-9a-f]{32}$", ', "")
+    (data / "creature.schema.1.4.json").write_text(text)
+    _run("--write", str(data), web)
+    stamped = json.loads(path.read_text())  # as pf2_entry_ids --stamp leaves it
+    bow, flask = stamped["stat_block"]["gear"][0], stamped["stat_block"]["gear"][2]
+    bow["entry_id"] = bow["runes"][0]["entry_id"] = str(uuid.uuid4())
+    bow["ammunition"][0]["entry_id"] = str(uuid.uuid4())
+    flask["entry_id"] = str(uuid.uuid4())  # a stale id on an entry that names nothing
+    path.write_text(ei.dump(stamped))
+    _run("--write", str(data), web)
+    after = json.loads(path.read_text())["stat_block"]["gear"]
+    assert after[0]["entry_id"] == bow["entry_id"]
+    assert after[0]["runes"][0]["entry_id"] == bow["runes"][0]["entry_id"]
+    assert after[0]["ammunition"][0]["entry_id"] == bow["ammunition"][0]["entry_id"]
+    assert "entry_id" not in after[2]
+    text = path.read_text()
+    assert "0 records written" in _run("--write", str(data), web) and path.read_text() == text
+
+
+@pytest.mark.parametrize(
+    "name,links,mods,reason",
+    [
+        (
+            "+1 striking longsword",
+            [link("weapon potency", "Equipment", 2830), STRIKING, link("longsword", "Weapons", 5)],
+            (),
+            "runes of two editions",
+        ),
+        (
+            "longsword dart",
+            [link("longsword", "Weapons", 5), link("dart", "Weapons", 4)],
+            (),
+            "base links: 2",
+        ),
+        (
+            "healing potion",
+            [link("healing potion", "Equipment", 186)],
+            ("minor", "lesser"),
+            "ambiguous grade: lesser, minor",
+        ),
+        (
+            "+3 longsword",
+            [link("longsword", "Weapons", 5)],
+            (),
+            "rune variant: Weapon Potency: Weapon Potency (+3)",
+        ),
+        (
+            "longsword",
+            [link("longsword", "Weapons", 5), link("fireball", "Spells", 1)],
+            (),
+            "spell link: not a scroll or wand of a spell",
+        ),
+        (
+            "healing potion (lesser) (2)",
+            [link("healing potion", "Equipment", 186)],
+            (),
+            "second bracket",
+        ),
+        ("dart", [link("dart", "Weapons", 4)], ("4", "6"), "two quantities"),
+    ],
+)
+def test_what_the_resolver_will_not_guess(resolver, name, links, mods, reason):
+    assert resolver.resolve(entry(name, *links, mods=mods), "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        reason,
+    )
+
+
+def test_ammunition_we_have_no_record_for_is_pending_and_the_weapon_is_not(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["10 thasteron rounds"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved"
+    assert fields["ammunition"] == [
+        {"name": "thasteron rounds", "qty": 10, "pending": "ammunition"}
+    ]
+
+
+def test_a_ranged_weapon_whose_record_names_no_ammunition_still_takes_it(resolver):
+    e = entry("composite shortbow", link("composite shortbow", "Weapons", 73), mods=["20 arrows"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    assert fields["ammunition"] == [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]
+
+
+def test_a_count_that_is_not_ammunition_is_shown_as_printed(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["3 charges"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert status == "resolved" and "ammunition" not in fields
+    assert reason == "not ammunition: 3 charges"
+    sword = entry("longsword", link("longsword", "Weapons", 5), mods=["10 bolts"])
+    fields, status, reason = resolver.resolve(sword, "legacy")
+    assert status == "resolved" and "ammunition" not in fields
+    assert reason == "ammunition on an item that takes none: 10 bolts"
+
+
+def test_which_runes_an_item_takes():
+    def host(game_obj, category):
+        return gear.Item("x", _item("X", game_obj, 1, "legacy", category)).host
+
+    assert host("Armor", None) == "armor" and host("Equipment", "Armor") == "armor"
+    assert host("Equipment", "Staves") == "weapon" and host("Equipment", "Worn Items") is None
+
+
+def test_grade_phrases_after_the_name_and_a_wands_spell_level():
+    bracers = _item(
+        "Bracers of Armor", "Equipment", 7, "legacy", variants=[("Bracers of Armor Type II", 11)]
+    )
+    grades = gear.Item("x", bracers).grades()
+    assert grades["type ii"] == grades["ii"] == "Bracers of Armor Type II"
+    wand = _item(
+        "Magic Wand", "Equipment", 9, "legacy", variants=[("Magic Wand (7th-Level Spell)", 13)]
+    )
+    grades = gear.Item("x", wand).grades()
+    assert grades["7th"] == grades["7th level"] == "Magic Wand (7th-Level Spell)"
+
+
+def test_a_page_with_no_title_stops_the_run(tmp_path):
+    os.makedirs(tmp_path / "Weapons")
+    (tmp_path / "Weapons" / "Weapons.aspx.ID_1.html").write_text("<b>Source</b>")
+    with pytest.raises(AssertionError, match="no title"):
+        old_page(str(tmp_path), "Weapons", 1)
+
+
+def test_items_read_from_a_path_with_glob_characters(tmp_path):
+    data = tmp_path / "data [x]"
+    os.makedirs(data / "weapons" / "crb")
+    for sub in ("armor", "equipment", "shields"):
+        os.makedirs(data / sub)
+    (data / "weapons" / "crb" / "dart.json").write_text(
+        json.dumps(dict(RECORDS)["weapons/crb/dart.json"])
+    )
+    assert [i.name for i in Items(str(data)).by_link.values()] == ["Dart"]
+
+
+GEAR_OK = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1, "pending": "link"},
+        {"name": "x", "pending": "link", "qty": 1},
+        {"name": "x", "pending": "link", "runes": []},
+        {"name": "x", "game_id": "a" * 32, "qty": 1},
+        {"name": "x", "qty": 1},
+        {
+            "name": "x",
+            "game_id": "a" * 32,
+            "entry_type": "weapons",
+            "qty": 1,
+            "ammunition": [
+                {
+                    "name": "a",
+                    "qty": 1,
+                    "game_id": "b" * 32,
+                    "entry_type": "weapons",
+                    "pending": "ammunition",
+                }
+            ],
+        },
+        {
+            "name": "x",
+            "game_id": "a" * 32,
+            "entry_type": "weapons",
+            "qty": 1,
+            "runes": [{"grade": 2}],
+        },
+        # every gear field needs game_id; game_id needs qty and entry_type; qty >= 1
+        {"name": "x", "variant": "V"},
+        {"name": "x", "ammunition": []},
+        {"name": "x", "entry_id": "u"},
+        {"name": "x", "entry_type": "weapons"},
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons"},
+        {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 0},
+        {"name": "x", "game_id": "not-an-id", "entry_type": "weapons", "qty": 1},
+        {**GEAR_OK, "entry_type": "spells"},
+        {"name": "x", "pending": "ammunition"},
+        *[
+            {**GEAR_OK, "runes": [rune]}
+            for rune in (
+                {"game_id": "b" * 32},
+                {"entry_type": "weapons", "entry_id": "u"},
+                {"game_id": "b" * 32, "entry_type": "weapons", "level": 2},
+                {"game_id": "b" * 32, "entry_type": "spells"},
+                {"game_id": "not-an-id", "entry_type": "equipment"},
+            )
+        ],
+        *[
+            {**GEAR_OK, "ammunition": [ammo]}
+            for ammo in (
+                {"name": "a"},
+                {"name": "a", "qty": 0},
+                {"name": "a", "qty": 1, "game_id": "b" * 32},
+                {"name": "a", "qty": 1, "entry_id": "u"},
+                {"name": "a", "qty": 1, "kind": "x"},
+                {"name": "a", "qty": 1, "pending": "rune"},
+                {"name": "a", "qty": 1, "game_id": "not-an-id", "entry_type": "weapons"},
+                {"name": "a", "qty": 1, "game_id": "b" * 32, "entry_type": "spells"},
+            )
+        ],
+    ],
+)
+def test_the_schema_refuses_partial_or_mixed_gear(item):
+    with open(SCHEMA) as fp:
+        definitions = json.load(fp)["definitions"]
+    validator = Draft7Validator({"$ref": "#/definitions/item", "definitions": definitions})
+    printed = {"type": "stat_block_section", "subtype": "item"}
+    assert not list(validator.iter_errors({**printed, **GEAR_OK}))
+    assert list(validator.iter_errors({**printed, **item}))
+
+
+def test_write_refuses_a_record_not_in_the_parsers_format(tree):
+    data, path, web = tree
+    path.write_text(json.dumps(json.loads(path.read_text())))  # one line, not indent=2
+    text = path.read_text()
+    out = _run("--write", str(data), web, ok=False)
+    assert "not in the parsers' format" in out and path.read_text() == text
+
+
+def test_report_tsv_lists_what_is_not_resolved_and_all_lists_every_entry(tree, tmp_path):
+    data, path, web = tree
+    tsv, every = tmp_path / "gear.tsv", tmp_path / "all.tsv"
+    _run("--report", str(data), web, "monsters", "--tsv", str(tsv), "--all", str(every))
+    rows = [line.split("\t") for line in tsv.read_text().splitlines()]
+    assert rows[0][-2:] == ["status", "reason"]
+    assert [r[3] for r in rows[1:]] == ["cold iron wakizashi", "hip flask of ale"]
+    rows = [line.split("\t") for line in every.read_text().splitlines()]
+    assert len(rows) == 4 and rows[0][-1] == "link case"
+    assert rows[1][7] == "Composite Longbow [composite longbow/legacy]"
+
+
+ARMOR = link("breastplate", "Armor", 10)
+
+
+@pytest.mark.parametrize(
+    "name,links,mods,edition,expect",
+    [
+        # checked-in aliases, and the after-runes one only after runes
+        ("chainmail", [], (), "legacy", {"game_id": "chain mail/legacy"}),
+        ("battleaxes", [], (), "legacy", {"game_id": "battle axe/legacy"}),
+        # a scroll or wand with a record of its own is that record, not a spell
+        ("wand of widening", [], (), "legacy", {"game_id": "wand of widening/legacy"}),
+        # a curly apostrophe in the print is the record's straight one
+        ("alchemist\u2019s toolkit", [], (), "legacy", {"game_id": "alchemist's toolkit/legacy"}),
+        ("+1 hide", [], (), "legacy", {"game_id": "hide armor/legacy"}),
+        ("hide", [], (), "legacy", None),
+        # a link to the other edition's record, printed by its alias: the link stands
+        (
+            "chainmail",
+            [link("chainmail", "Armor", 600)],
+            (),
+            "remastered",
+            {"game_id": "chain mail/legacy"},
+        ),
+        # the record's own name: "the", plural "s"/"es", "X(s) of Y"
+        (
+            "deck of destiny",
+            [link("deck", "Equipment", 610)],
+            (),
+            "legacy",
+            {"game_id": "the deck of destiny/legacy"},
+        ),
+        ("the deck of destiny", [], (), "legacy", {"game_id": "the deck of destiny/legacy"}),
+        ("deck of destiny", [], (), "legacy", {"game_id": "the deck of destiny/legacy"}),
+        # a grade after "type"
+        (
+            "bracers of armor type ii",
+            [link("bracers of armor", "Equipment", 621)],
+            (),
+            "legacy",
+            {"variant": "Bracers of Armor II"},
+        ),
+        # a longer record name around the link's own name wins over the link
+        (
+            "composite longbow",
+            [link("longbow", "Weapons", 620)],
+            (),
+            "legacy",
+            {"game_id": "composite longbow/legacy"},
+        ),
+        # a kind word after something before the name is not dropped
+        (
+            "cold iron dart poison",
+            [link("silver", "Equipment", 617), link("dart", "Weapons", 4)],
+            (),
+            "legacy",
+            "pending",
+        ),
+        ("torches", [link("torch", "Equipment", 612)], (), "legacy", {"game_id": "torch/legacy"}),
+        (
+            "elixirs of life",
+            [link("elixir", "Equipment", 611)],
+            (),
+            "legacy",
+            {"game_id": "elixir of life/legacy"},
+        ),
+        ("darts", [], (), "legacy", {"game_id": "dart/legacy"}),
+        # a rune or material by name is not an item
+        ("cold iron", [], (), "legacy", None),
+        # kind words only with nothing before the name; keys only on manacles
+        (
+            "jade cat talisman",
+            [link("jade cat", "Equipment", 613)],
+            (),
+            "legacy",
+            {"game_id": "jade cat/legacy"},
+        ),
+        ("+1 jade cat talisman", [link("jade cat", "Equipment", 613)], (), "legacy", "pending"),
+        (
+            "simple manacles with keys",
+            [link("manacles", "Equipment", 615)],
+            (),
+            "legacy",
+            {"game_id": "manacles/legacy", "variant": "Manacles (Simple)"},
+        ),
+        (
+            "ring of fire resistance",
+            [link("ring", "Equipment", 618)],
+            (),
+            "legacy",
+            {"game_id": "ring of energy resistance/legacy"},
+        ),
+        # runes: an energy written in, a host by name, the rune link's edition
+        (
+            "greater fire resistant breastplate",
+            [ARMOR],
+            (),
+            "legacy",
+            {
+                "game_id": "breastplate/legacy",
+                "runes": [{"game_id": "energy-resistant/legacy", "grade": 12}],
+            },
+        ),
+        (
+            "greater fire-resistant breastplate",
+            [ARMOR],
+            (),
+            "legacy",
+            {"runes": [{"game_id": "energy-resistant/legacy", "grade": 12}]},
+        ),
+        (
+            "+1 handwraps of mighty blows",
+            [link("handwraps", "Equipment", 609)],
+            (),
+            "legacy",
+            {
+                "game_id": "handwraps of mighty blows/legacy",
+                "runes": [{"game_id": "weapon potency/legacy", "grade": 2}],
+            },
+        ),
+        (
+            "+1 striking longsword",
+            [STRIKING, link("longsword", "Weapons", 386)],
+            (),
+            "remastered",
+            {
+                "game_id": "longsword/remastered",
+                "runes": [
+                    {"game_id": "weapon potency/legacy", "grade": 2},
+                    {"game_id": "striking/legacy", "grade": 4},
+                ],
+            },
+        ),
+        (
+            "staff of fire",
+            [link("staff of fire", "Equipment", 356)],
+            (),
+            "legacy",
+            {"game_id": "staff of fire/legacy", "variant": "Staff of Fire"},
+        ),
+        # ammunition: a checked-in word, an exact record name, both separators
+        (
+            "sling",
+            [link("sling", "Weapons", 603)],
+            ("10 sling bullets",),
+            "legacy",
+            {
+                "game_id": "sling/legacy",
+                "ammunition": [
+                    {"name": "sling bullets", "qty": 10, "game_id": "sling bullets/legacy"}
+                ],
+            },
+        ),
+        (
+            "crossbow",
+            [link("crossbow", "Weapons", 608)],
+            ("10 bolts",),
+            "legacy",
+            {
+                "game_id": "crossbow/legacy",
+                "ammunition": [{"name": "bolts", "qty": 10, "game_id": "bolts/legacy"}],
+            },
+        ),
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 arrows, 5 signal arrows",),
+            "legacy",
+            {
+                "game_id": "composite longbow/legacy",
+                "ammunition": [
+                    {"name": "arrows", "qty": 20, "game_id": "arrows/legacy"},
+                    {"name": "signal arrows", "qty": 5, "pending": "ammunition"},
+                ],
+            },
+        ),
+        ("composite longbow", [LONGBOW], ("20 arrows and some bolts",), "legacy", "pending"),
+        # a generic word the weapon's own ammunition link names, with no record of its own
+        (
+            "blowgun",
+            [link("blowgun", "Weapons", 625)],
+            ("10 darts",),
+            "legacy",
+            {"ammunition": [{"name": "darts", "qty": 10, "game_id": "blowgun darts/legacy"}]},
+        ),
+        # the weapon's own link stands over the same-named record in the creature's edition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 arrows",),
+            "remastered",
+            {"ammunition": [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]},
+        ),
+        # "with" before a count, and a count with words after it
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("with 20 arrows",),
+            "legacy",
+            {"ammunition": [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]},
+        ),
+        ("dart", [link("dart", "Weapons", 4)], ("×5 with blightburn resin",), "legacy", {"qty": 5}),
+        ("composite longbow", [LONGBOW], ("20 arrows", "10 arrows"), "legacy", "pending"),
+        # "<weapon> with N <ammunition>" in the name
+        (
+            "crossbow with 10 bolts",
+            [link("crossbow", "Weapons", 608)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "bolts", "qty": 10, "game_id": "bolts/legacy"}]},
+        ),
+        (
+            "blowgun with 10 darts",
+            [link("blowgun", "Weapons", 625)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "darts", "qty": 10, "game_id": "blowgun darts/legacy"}]},
+        ),
+        (
+            "sling with 20 bullets",
+            [link("sling", "Weapons", 603)],
+            (),
+            "legacy",
+            {"ammunition": [{"name": "bullets", "qty": 20, "game_id": "sling bullets/legacy"}]},
+        ),
+        # a checked-in ammunition name with no generic word in it
+        (
+            "sling",
+            [link("sling", "Weapons", 603)],
+            ("3 explosive ammunition",),
+            "legacy",
+            {
+                "ammunition": [
+                    {
+                        "name": "explosive ammunition",
+                        "qty": 3,
+                        "game_id": "explosive ammunition/legacy",
+                    }
+                ]
+            },
+        ),
+        # the record's longest printed form wins: "the deck of destiny", not "deck of destiny"
+        (
+            "the deck of destiny",
+            [link("the deck of destiny", "Equipment", 610)],
+            (),
+            "legacy",
+            {"game_id": "the deck of destiny/legacy"},
+        ),
+        # a wand of a spell waits for the spell, as a scroll does
+        ("wand of fireball", [], (), "legacy", "pending:spell"),
+        # "of <deity>" is dropped only after an item whose deity is the owner's choice
+        ("torch of gyronna", [link("torch", "Equipment", 612)], (), "legacy", "pending"),
+        # a checked-in ammunition name counts on an item that takes no ammunition
+        (
+            "dart",
+            [link("dart", "Weapons", 4)],
+            ("10 sling bullets",),
+            "legacy",
+            {
+                "ammunition": [
+                    {"name": "sling bullets", "qty": 10, "game_id": "sling bullets/legacy"}
+                ]
+            },
+        ),
+        # a generic word that is neither a record's name nor in the weapon's own ammunition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 darts, 10 rounds",),
+            "legacy",
+            {
+                "ammunition": [
+                    {"name": "darts", "qty": 20, "pending": "ammunition"},
+                    {"name": "rounds", "qty": 10, "pending": "ammunition"},
+                ]
+            },
+        ),
+        # a generic word naming another record than the weapon's own ammunition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("5 bolts",),
+            "legacy",
+            {"ammunition": [{"name": "bolts", "qty": 5, "game_id": "bolts/legacy"}]},
+        ),
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 arrows, 2 of which are poisoned",),
+            "legacy",
+            {"game_id": "composite longbow/legacy"},
+        ),
+        # a precious-material link is not a second base link
+        (
+            "cold iron dart",
+            [link("silver", "Equipment", 617), link("dart", "Weapons", 4)],
+            (),
+            "legacy",
+            {"pending": "material"},
+        ),
+        # a leading number and a bare-number modifier
+        ("2 darts", [link("dart", "Weapons", 4)], ("4",), "legacy", "pending"),
+        # no armor potency record in this edition
+        ("+1 chain mail", [link("chain mail", "Armor", 601)], (), "remastered", "pending"),
+    ],
+)
+def test_printed_shapes(resolver, name, links, mods, edition, expect):
+    fields, status, reason = resolver.resolve(entry(name, *links, mods=mods), edition)
+    if expect is None:
+        assert status == "unresolved", (fields, reason)
+    elif expect == "pending":
+        assert status == "pending:link", (fields, reason)
+    elif expect == "pending:spell":
+        assert status == expect, (fields, reason)
+    else:
+        assert {k: v for k, v in fields.items() if k in expect} == expect, (fields, status, reason)
+
+
+def test_a_split_half_with_an_item_link_is_not_pending(resolver):
+    e = entry("000 gp", link("dart", "Weapons", 4))
+    assert resolver.resolve(e, "legacy", split=True) == ({}, "unresolved", "bad comma split")
+
+
+def test_grade_words_before_the_name():
+    potion = _item(
+        "Healing Potion", "Equipment", 1, "legacy", variants=[("Lesser Healing Potion", 3)]
+    )
+    assert Item("x", potion).grades() == {"lesser": "Lesser Healing Potion"}
+
+
+def _tree(tmp_path, records):
+    for sub in ("armor", "equipment", "shields", "weapons"):
+        os.makedirs(tmp_path / sub, exist_ok=True)
+    for path, record in records:
+        os.makedirs(tmp_path / os.path.dirname(path), exist_ok=True)
+        (tmp_path / path).write_text(json.dumps(record))
+    return str(tmp_path)
+
+
+def test_two_copies_of_one_aonid_must_agree(tmp_path):
+    dart = _item("Dart", "Weapons", 4, "legacy")
+    other = {**dart, "game-id": "another"}
+    data = _tree(tmp_path, [("weapons/a/dart.json", dart), ("weapons/b/dart.json", other)])
+    with pytest.raises(AssertionError, match="differs"):
+        Items(data)
+
+
+def test_two_records_of_one_name_name_neither(tmp_path):
+    data = _tree(
+        tmp_path,
+        [
+            ("weapons/a/dart.json", _item("Dart", "Weapons", 4, "legacy")),
+            ("weapons/b/dart.json", {**_item("Dart", "Weapons", 5, "legacy"), "game-id": "d2"}),
+        ],
+    )
+    assert Items(data).named("dart", "legacy") is None
+
+
+def test_two_runes_printed_alike_stop_the_run(tmp_path):
+    a = _item("Striking", "Equipment", 1, "legacy", "Runes", rune="weapon")
+    b = {**_item("Striking", "Equipment", 2, "legacy", "Runes", rune="weapon"), "game-id": "s2"}
+    data = _tree(tmp_path, [("equipment/a/s.json", a), ("equipment/b/s.json", b)])
+    with pytest.raises(AssertionError, match="both print as 'striking'"):
+        Resolver(Items(data))
+
+
+def test_an_object_with_entry_type_and_no_game_id_is_not_a_link():
+    assert ei._link({"entry_type": "weapons"}, "x") is None
+
+
+def test_report_sections_on_both_sides(tree, tmp_path):
+    data, path, web = tree
+    gear_ = [
+        entry("belt worth 3"),
+        entry("000 gp"),
+        entry("+1 striking dart", STRIKING, link("longsword", "Weapons", 5)),
+        entry("bola", link("bola", "Weapons", 92)),
+        entry("rusty dart", link("dart", "Weapons", 4)),
+        entry("composite longbow", LONGBOW, mods=["20 arrows, 2 of which are coated"]),
+    ]
+    corpus = {"name": "Book Archer", "game-id": "e" * 32, "edition": "legacy", "corpus": {}}
+    corpus |= {"schema_version": 1.4, "stat_block": {"gear": gear_}}
+    (path.parent / "book_archer.json").write_text(ei.dump(corpus))
+    tsv, every = tmp_path / "gear.tsv", tmp_path / "all.tsv"
+    out = _run("--report", str(data), web, "--tsv", str(tsv), "--all", str(every))
+    assert "== corpus: 6 entries" in out and "== aon: 3 entries" in out
+    for line in ("1  ammunition game_id", "1  unresolved no link", "2  unresolved bad comma split"):
+        assert f"      {line}\n" in out, line
+    assert (
+        "wrong link | +1 striking dart | striking; longsword | Longsword -> Dart | resolved" in out
+    )
+    assert "Weapons 92: Bola L0 5 sp -> Bola" in out
+    assert "      1  rusty" in out  # the remainders
+    rows = {r.split("\t")[3]: r.split("\t") for r in tsv.read_text().splitlines()[1:]}
+    assert rows["composite longbow"][2] == "corpus" and rows["composite longbow"][7].startswith(
+        "coated"
+    )
+    assert rows["rusty dart"][6:] == ["pending:link", "remainder: rusty"]
+    every = {r.split("\t")[3]: r.split("\t") for r in every.read_text().splitlines()[1:]}
+    bow = every["+1 striking composite longbow"]
+    assert (
+        bow[10]
+        == "Weapon Potency [weapon potency/legacy] grade 2; Striking [striking/legacy] grade 4"
+    )
+    assert bow[11] == "20 arrows = Arrows [arrows/legacy]"
+    assert bow[5] == "Equipment 280; Weapons 74"
+    assert every["+1 striking dart"][13] == "wrong link: Longsword -> Dart"
+
+
+def test_an_unknown_type_is_refused(tree):
+    data, path, web = tree
+    assert "invalid choice" in _run("--report", str(data), web, "hazards", ok=False)
+
+
+def test_the_records_own_name_is_found_whole_and_without_the():
+    deck = Item("x", _item("The Deck of Destiny", "Equipment", 610, "legacy"))
+    assert Resolver._own_name(deck, "deck of destiny") == ("", "")
+    dart = Item("x", _item("Dart", "Weapons", 4, "legacy"))
+    assert Resolver._own_name(dart, "bigdart") is None
+
+
+def test_a_coated_share_is_noted_not_ammunition(resolver):
+    e = entry("composite longbow", LONGBOW, mods=["20 arrows, 2 of which are poisoned"])
+    assert resolver.resolve(e, "legacy")[2] == "coated share: 20 arrows, 2 of which are poisoned"
+
+
+def test_reprint_copies_of_one_record_still_name_it(tmp_path):
+    dart = _item("Dart", "Weapons", 4, "legacy")
+    data = _tree(tmp_path, [("weapons/a/dart.json", dart), ("weapons/b/dart.json", dart)])
+    assert Items(data).named("dart", "legacy").path == "weapons/a/dart.json"
+
+
+def test_two_records_of_one_name_resolve_neither_by_name_nor_by_old_link(tmp_path, resolver):
+    data = _tree(
+        tmp_path,
+        [
+            ("weapons/a/bola.json", _item("Bola", "Weapons", 400, "legacy")),
+            ("weapons/b/bola.json", {**_item("Bola", "Weapons", 401, "legacy"), "game-id": "b2"}),
+        ],
+    )
+    two = Resolver(Items(data), resolver.web_dir)
+    assert two.resolve(entry("bola"), "legacy", corpus=True)[1] == "pending:link"
+    assert two.resolve(entry("bola", link("bola", "Weapons", 92)), "legacy")[1] == "pending:link"
+
+
+def test_records_are_read_from_a_path_with_glob_characters(tree, tmp_path):
+    data, path, web = tree
+    odd = tmp_path / "d[x]"
+    os.rename(data, odd)
+    assert "== aon: 3 entries" in _run("--report", str(odd), web)
+
+
+def test_fields_are_the_gear_fields_the_schema_adds_but_entry_id():
+    with open(SCHEMA) as fp:
+        item = json.load(fp)["definitions"]["item"]
+    printed = {"type", "subtype", "name", "links", "modifiers"}  # the item before gear
+    assert set(FIELDS) == set(item["properties"]) - printed - {"entry_id"}
+
+
+def test_a_grade_inside_a_longer_grade_is_not_ambiguous(tmp_path):
+    variants = [("Elixir (Greater)", 10), ("Elixir (Greater True)", 18)]
+    elixir = _item("Elixir", "Equipment", 1, "legacy", variants=variants)
+    data = _tree(tmp_path, [("equipment/a/elixir.json", elixir)])
+    e = entry("greater true elixir", link("elixir", "Equipment", 1))
+    fields, status, reason = Resolver(Items(data)).resolve(e, "legacy")
+    assert (status, fields.get("variant")) == ("resolved", "Elixir (Greater True)"), reason
+
+
+def test_old_page_unescapes_the_title(tmp_path):
+    os.makedirs(tmp_path / "Equipment")
+    (tmp_path / "Equipment" / "Equipment.aspx.ID_7.html").write_text(
+        "<title>Thieves&#39; Toolkit - Equipment</title>"
+    )
+    assert old_page(str(tmp_path), "Equipment", 7)["name"] == "Thieves' Toolkit"
+
+
+def test_a_web_dir_that_is_not_there_is_refused(tree):
+    data, path, web = tree
+    assert "WEB_DIR is not a directory" in _run("--report", str(data), web + "-typo", ok=False)
+
+
+def test_words_after_a_count_are_noted(resolver):
+    e = entry("dart", link("dart", "Weapons", 4), mods=["×5 with blightburn resin"])
+    assert resolver.resolve(e, "legacy")[2] == "not read: with blightburn resin"
+
+
+def test_a_type_reads_only_its_own_tree(tree):
+    data, path, web = tree
+    assert "== aon: 3 entries" in _run("--report", str(data), web, "monsters")
+    assert "== aon: 3 entries" not in _run("--report", str(data), web, "npcs")
+
+
+def test_old_page_takes_the_first_source(tmp_path):
+    os.makedirs(tmp_path / "Weapons")
+    (tmp_path / "Weapons" / "Weapons.aspx.ID_7.html").write_text(
+        "<title>Gaff - Weapons</title><b>Source</b> <a href='x'>GM pg. 1</a>"
+        "<b>Source</b> <a href='y'>Lost Book pg. 2</a>"
+    )
+    assert old_page(str(tmp_path), "Weapons", 7)["path"] == "weapons/gm/gaff.json"
