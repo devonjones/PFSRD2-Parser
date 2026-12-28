@@ -241,11 +241,11 @@ def _level_gained_after(changes, index):
     """
     gained = 0
     for change in changes[index + 1 :]:
-        is_level = change.get("change_category") == "level"
-        # a level change that was not read has no effects, and must fail
-        for effect in change["effects"] if is_level else change.get("effects", []):
-            if not is_level and effect.get("target") != _LEVEL:
-                continue
+        if change.get("change_category") == "level":
+            effects = change["effects"]  # one that was not read has none, and must fail
+        else:
+            effects = [e for e in change.get("effects", []) if e.get("target") == _LEVEL]
+        for effect in effects:
             assert (
                 effect["target"] == _LEVEL and effect["operation"] == "adjustment"
             ), f"level change effect this pass cannot count: {effect!r}"
@@ -309,6 +309,12 @@ def level_scaling_effects(changes):
     for index, change in enumerate(changes):
         placed = _placements(change)
         delta = _level_gained_after(changes, index)
+        # _level_weakness_effects reads the level the creature ends with
+        assert not (
+            delta
+            and "weakness" in change.get("text", "")
+            and "based on its level" in change["text"]
+        ), f"the level changes after {change['text']!r}"
         for name, dmg in _scaled_damage(change.get("abilities", [])):
             assert name in placed, f"scaled ability {name!r} has no add_items placement"
             target, sink = placed[name]

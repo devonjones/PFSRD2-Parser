@@ -728,9 +728,10 @@ class TestBuildCombatStatEffects:
     @pytest.mark.parametrize(
         "text",
         [
-            "Increase its AC by 1. Use its level, not the old one.",
+            "Increase its AC by 1. Use the moderate value for a creature of its level.",
             "Increase its AC by 1 for its level, as the table says.",
             "Increase its AC, based on its level by 2.",
+            "Increase their AC, based on their level by 2.",
         ],
     )
     def test_a_level_outside_the_list_does_not_change(self, text):
@@ -744,10 +745,14 @@ class TestBuildCombatStatEffects:
             "Increase its AC, level, and DCs by 1.",
             "Increase the level, AC by 1.",
             "Increase its levels, AC by 1.",
+            "Increase its AC by 1 and its level by 1.",
+            "Increase its AC by 1. Increase its level, saves by 1.",
+            "Increase its level, AC by 1 and its level by 1.",
+            "Its level changes. Increase its level, AC by 1.",
         ],
     )
     def test_a_level_listed_another_way_raises(self, text):
-        with pytest.raises(UnmodelledChangeError, match="level in a list"):
+        with pytest.raises(UnmodelledChangeError, match="level in a combat change"):
             _build_combat_stat_effects(text)
 
     def test_a_level_leaves_single_saves_alone(self):
@@ -1251,6 +1256,7 @@ class TestLevelWeakness:
         printed = f"<li>{WOODBLESSED.replace('level.', 'level (<i>GM Core</i> 119).')}</li>"
         read = change_extractor._level_weakness_effects
         assert read(printed) == read(WOODBLESSED)
+        assert read(WOODBLESSED.replace("wood trait", "wood and plant traits")) == read(WOODBLESSED)
 
     @pytest.mark.parametrize(
         "text",

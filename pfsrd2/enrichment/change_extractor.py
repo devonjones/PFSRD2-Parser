@@ -1555,19 +1555,22 @@ def _build_combat_stat_effects(text, source_name=""):
         )
     effects.extend(_combat_stat_riders(t, source_name))
     effects.extend(_most_appropriate_attack_select(text))
-    return _listed_level_effects(m.group(0), val) + effects
+    return _listed_level_effects(t, m.start(), val) + effects
 
 
-def _listed_level_effects(clause, value):
+def _listed_level_effects(t, start, value):
     """The level in "increase its level, ac, attack modifiers, ... by 1" (Woodblessed).
 
-    Goes first: what follows reads the new level. A level listed any other way fails.
+    Goes first: what follows reads the new level. A level anywhere else in the text
+    fails, unless it is only referred to ("a creature of its level").
     """
-    listed = re.sub(r"\b(?:for|based on) (?:its|their) level\b", "", clause)
-    if not re.search(r"\blevels?\b", listed):
+    raised = re.compile(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,").match(t, start)
+    rest = t[:start] + t[raised.end() :] if raised else t
+    rest = re.sub(r"(?:\b(?:(?:for|of|times|based on) (?:its|their)|per|each)|×) level\b", "", rest)
+    if re.search(r"\blevels?\b", rest):
+        raise UnmodelledChangeError(f"level in a combat change: {t!r}")
+    if not raised:
         return []
-    if not re.match(r"(?:in|de)crease (?:its|their|the \w+['\u2019]s) level,", listed):
-        raise UnmodelledChangeError(f"level in a list: {clause!r}")
     return [{"target": "$.creature_type.level", "operation": "adjustment", "value": value}]
 
 

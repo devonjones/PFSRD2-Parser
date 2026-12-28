@@ -285,6 +285,8 @@ def test_a_list_of_levels_after_the_damage_can_change_the_die():
     assert at == {5: "1d4", 6: "1d6", 12: "1d6", 13: "1d10"}
     assert extract_level_scaling(TAP.replace("\u2013", "-"), "1d4") == got
     assert extract_level_scaling(TAP, "1d6") is None, "not this entry's dice"
+    one = extract_level_scaling(TAP.replace("6\u201312", "12\u201312"), "1d4")
+    assert [step["min_level"] for step in one["steps"]] == [12, 13]
     first = "deals 2d8 fire damage (3d8 for level 9+) and "
     assert extract_level_scaling(first + TAP, "1d4") == got
     assert extract_level_scaling(first + TAP, "2d8")["steps"] == [
@@ -543,6 +545,13 @@ def test_a_level_effect_it_cannot_count_fails(category, operation, target):
     change = _change(_scaled("X", "1d6", POWER), effects=[_add_items("X", "$.a")])
     with pytest.raises(AssertionError, match="cannot count"):
         level_scaling_effects([change, level])
+
+
+def test_a_weakness_by_level_must_come_after_the_level():
+    weak = {"text": "weakness to fire and mental based on its level.", "effects": []}
+    level_scaling_effects([_level_change(1), weak])
+    with pytest.raises(AssertionError, match="the level changes after"):
+        level_scaling_effects([weak, _level_change(1)])
 
 
 def test_an_unread_level_change_fails():
