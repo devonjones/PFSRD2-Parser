@@ -23,6 +23,7 @@ Contract: the 2026-12-25 comments on PFSRD2-Parser-ow0r.
 """
 
 import collections
+import html
 import os
 import re
 
@@ -49,7 +50,6 @@ GENERIC_AMMO = {
 AMMO_WORDS = {  # anything else, by checked-in name: word -> ammunition record name
     "sling bullets": "Sling Bullets",
     "blowgun darts": "Blowgun Darts",
-    "wooden taws": "Wooden Taws",
     "explosive ammunition": "Explosive Ammunition",
     "freezing ammunition": "Freezing Ammunition",
 }
@@ -219,11 +219,11 @@ def old_page(web_dir, game_obj, aonid):
     if not os.path.exists(page):
         return None
     with open(page, encoding="utf-8") as fp:
-        html = fp.read()
-    title = re.search(r"<title>\s*(.*?) - ", html, re.S)
+        text = fp.read()
+    title = re.search(r"<title>\s*(.*?) - ", text, re.S)
     assert title, f"{page}: no title"
-    name = title.group(1).strip()
-    soup = BeautifulSoup(html, "html.parser")
+    name = html.unescape(title.group(1)).strip()
+    soup = BeautifulSoup(text, "html.parser")
     labels = {}
     for b in soup.find_all("b"):
         label = b.get_text(strip=True)
@@ -257,8 +257,7 @@ def bad_splits(gear):
     """Indexes of the entries a number split at its comma left behind: "pouch worth 1"
     and "000 gp" are "worth 1,000 gp". The splitter can also move the halves apart
     ("000 gp" first, "belt worth 3" later), so a three-digit fragment marks every
-    "worth N" entry in the same line, and "0nn" or a bare number is always a half.
-    A bead for the splitter."""
+    "worth N" entry in the same line, and "0nn" or a bare number is always a half."""
     names = [g["name"].strip() for g in gear]
     tails = [i for i, n in enumerate(names) if re.fullmatch(r"\d{3}(?: [cgsp]p)?", n)]
     out = {i for i, n in enumerate(names) if re.match(r"0\d\d\b", n) or re.fullmatch(r"\d+", n)}
@@ -677,10 +676,13 @@ class Resolver:
         own = self.items.by_link.get(base.ammo[0]) if len(base.ammo) == 1 else None
         item = None
         if word in GENERIC_AMMO or (own and word == own.name.lower()):
-            # the weapon record's own ammunition link ("darts" on a blowgun), unless the
-            # word is the exact name of another record ("bolts" on a longbow is Bolts)
+            # the record of that exact name ("bolts" is Bolts, on a longbow too), else the
+            # weapon record's own ammunition link if it names the word ("darts" on a
+            # blowgun is Blowgun Darts); "darts" on a longbow is neither
             named = self.items.named(word, edition)
-            item = named if named and not (own and own.name == named.name) else own
+            if own and (named is None or own.name == named.name):
+                named = own if word.removesuffix("s") in own.name.lower() else None
+            item = named
         elif word in AMMO_WORDS:
             item = self.items.named(AMMO_WORDS[word], edition)
         ammo.update(_ref(item) if item else {"pending": "ammunition"})

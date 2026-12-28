@@ -18,7 +18,7 @@ from jsonschema import Draft7Validator
 
 from pfsrd2 import entry_ids as ei
 from pfsrd2 import gear
-from pfsrd2.gear import Item, Items, Resolver, bad_splits, old_page
+from pfsrd2.gear import FIELDS, Item, Items, Resolver, bad_splits, old_page
 
 
 def _item(
@@ -235,6 +235,7 @@ RECORDS = [
     ("weapons/crb/longbow.json", _item("Longbow", "Weapons", 620, "legacy", ranged=True)),
     ("weapons/crb/battle_axe.json", _item("Battle Axe", "Weapons", 622, "legacy")),
     ("equipment/crb/wand_of_widening.json", _item("Wand of Widening", "Equipment", 623, "legacy")),
+    ("equipment/crb/toolkit.json", _item("Alchemist's Toolkit", "Equipment", 624, "legacy")),
     (
         "equipment/crb/bracers_of_armor.json",
         _item(
@@ -684,9 +685,8 @@ def test_write_sets_only_its_fields_and_a_rerun_changes_nothing(tree):
     assert gear[0]["game_id"] == "composite longbow/legacy" and gear[0]["qty"] == 1
     assert gear[1] == {**before["stat_block"]["gear"][1], "pending": "material"}
     assert gear[2] == before["stat_block"]["gear"][2]
-    gear_fields = ("game_id", "entry_type", "qty", "variant", "runes", "ammunition", "pending")
     for e in gear:
-        for f in gear_fields:
+        for f in FIELDS:
             e.pop(f, None)
     assert after == before
     text = path.read_text()
@@ -974,12 +974,16 @@ GEAR_OK = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
         {"name": "x", "game_id": "a" * 32, "entry_type": "weapons"},
         {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 0},
         {"name": "x", "game_id": "not-an-id", "entry_type": "weapons", "qty": 1},
+        {**GEAR_OK, "entry_type": "spells"},
+        {"name": "x", "pending": "ammunition"},
         *[
             {**GEAR_OK, "runes": [rune]}
             for rune in (
                 {"game_id": "b" * 32},
                 {"entry_type": "weapons", "entry_id": "u"},
                 {"game_id": "b" * 32, "entry_type": "weapons", "level": 2},
+                {"game_id": "b" * 32, "entry_type": "spells"},
+                {"game_id": "not-an-id", "entry_type": "equipment"},
             )
         ],
         *[
@@ -991,6 +995,8 @@ GEAR_OK = {"name": "x", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}
                 {"name": "a", "qty": 1, "entry_id": "u"},
                 {"name": "a", "qty": 1, "kind": "x"},
                 {"name": "a", "qty": 1, "pending": "rune"},
+                {"name": "a", "qty": 1, "game_id": "not-an-id", "entry_type": "weapons"},
+                {"name": "a", "qty": 1, "game_id": "b" * 32, "entry_type": "spells"},
             )
         ],
     ],
@@ -1035,6 +1041,8 @@ ARMOR = link("breastplate", "Armor", 10)
         ("battleaxes", [], (), "legacy", {"game_id": "battle axe/legacy"}),
         # a scroll or wand with a record of its own is that record, not a spell
         ("wand of widening", [], (), "legacy", {"game_id": "wand of widening/legacy"}),
+        # a curly apostrophe in the print is the record's straight one
+        ("alchemist\u2019s toolkit", [], (), "legacy", {"game_id": "alchemist's toolkit/legacy"}),
         ("+1 hide", [], (), "legacy", {"game_id": "hide armor/legacy"}),
         ("hide", [], (), "legacy", None),
         # a link to the other edition's record, printed by its alias: the link stands
@@ -1191,6 +1199,31 @@ ARMOR = link("breastplate", "Armor", 10)
             },
         ),
         ("composite longbow", [LONGBOW], ("20 arrows and some bolts",), "legacy", "pending"),
+        # a checked-in ammunition name counts on an item that takes no ammunition
+        (
+            "dart",
+            [link("dart", "Weapons", 4)],
+            ("10 sling bullets",),
+            "legacy",
+            {
+                "ammunition": [
+                    {"name": "sling bullets", "qty": 10, "game_id": "sling bullets/legacy"}
+                ]
+            },
+        ),
+        # a generic word that is neither a record's name nor in the weapon's own ammunition
+        (
+            "composite longbow",
+            [LONGBOW],
+            ("20 darts, 10 rounds",),
+            "legacy",
+            {
+                "ammunition": [
+                    {"name": "darts", "qty": 20, "pending": "ammunition"},
+                    {"name": "rounds", "qty": 10, "pending": "ammunition"},
+                ]
+            },
+        ),
         # a generic word naming another record than the weapon's own ammunition
         (
             "composite longbow",
@@ -1362,3 +1395,27 @@ def test_records_are_read_from_a_path_with_glob_characters(tree, tmp_path):
     odd = tmp_path / "d[x]"
     os.rename(data, odd)
     assert "== aon: 3 entries" in _run("--report", str(odd), web)
+
+
+def test_fields_are_the_gear_fields_the_schema_adds_but_entry_id():
+    with open(SCHEMA) as fp:
+        item = json.load(fp)["definitions"]["item"]
+    added = set(item["dependencies"]) | {"pending"}
+    assert set(FIELDS) == added - {"entry_id"}
+
+
+def test_a_grade_inside_a_longer_grade_is_not_ambiguous(tmp_path):
+    variants = [("Elixir (Greater)", 10), ("Elixir (Greater True)", 18)]
+    elixir = _item("Elixir", "Equipment", 1, "legacy", variants=variants)
+    data = _tree(tmp_path, [("equipment/a/elixir.json", elixir)])
+    e = entry("greater true elixir", link("elixir", "Equipment", 1))
+    fields, status, reason = Resolver(Items(data)).resolve(e, "legacy")
+    assert (status, fields.get("variant")) == ("resolved", "Elixir (Greater True)"), reason
+
+
+def test_old_page_unescapes_the_title(tmp_path):
+    os.makedirs(tmp_path / "Equipment")
+    (tmp_path / "Equipment" / "Equipment.aspx.ID_7.html").write_text(
+        "<title>Thieves&#39; Toolkit - Equipment</title>"
+    )
+    assert old_page(str(tmp_path), "Equipment", 7)["name"] == "Thieves' Toolkit"

@@ -2,7 +2,7 @@
 """Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, ammunition.
 
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
-      Writes nothing. Prints counts: resolved, pending per value (on the entry and
+      Writes no records. Prints counts: resolved, pending per value (on the entry and
       inside ammunition), unresolved per reason, AoN and corpus apart; the superseded
       links; and the remainders. --tsv lists every entry that is not fully resolved
       or has a note; --all lists every entry with what it resolved to, by record
@@ -15,7 +15,7 @@
 
 WEB_DIR is pfsrd2-web's 2e.aonprd.com: a link to an old AoN id is followed through
 that page to the record its reprint wrote (PFSRD2-Parser-ow0r). Run it after
-copy_schema.sh and pf2_entry_ids --stamp, on the finished tree.
+copy_schema.sh and before pf2_entry_ids --stamp, which ids what it sets.
 """
 
 import argparse
@@ -68,7 +68,8 @@ def keep_ids(entry, ids):
 
 
 def resolve_all(args):
-    """(resolver, counts, tsv rows, [(path, old text, record with its new fields)])."""
+    """(resolver, counts, tsv rows, [(path, old text, record with its new fields)]); writes
+    the --all file when asked."""
     resolver = Resolver(Items(args.data_dir), args.web_dir)
     counts = collections.Counter()
     rows, out, every = [], [], []
