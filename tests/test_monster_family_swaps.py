@@ -294,19 +294,6 @@ def test_an_age_has_the_younger_ages_spells_too():
     assert json.dumps(sections) == printed, "the printed sections must not change"
 
 
-def test_an_age_builds_on_the_age_it_names():
-    third = _age(
-        "Ancient Omen Dragon",
-        39,
-        _rank(7, "warp"),
-        _rank(7, "daze", cantrips=True),
-        notes=["As young omen dragon"],
-    )
-    ranks = _full_spell_lists([_young(), _adult(), third])["Ancient Omen Dragon"]["spell_list"]
-    assert [r["level"] for r in ranks] == [7, 3, 7]
-    assert [s["name"] for s in ranks[1]["spells"]] == ["dream"], "not the adult's"
-
-
 def test_a_section_with_two_spell_blocks_or_no_cantrips_fails():
     two = _young()
     two["spells"] *= 2
@@ -339,8 +326,8 @@ def test_space_between_breaks_is_not_a_paragraph():
     [
         ([_adult()], "after"),
         ([_young(), _young() | {"name": "Adult"}], "after"),
-        ([_young(), _adult("As old omen dragon")], "names none of"),
-        ([_young(), _adult("Like young omen dragon")], "names none of"),
+        ([_young(), _adult("As old omen dragon")], "not Young Omen Dragon"),
+        ([_young(), _adult("Like young omen dragon")], "not Young Omen Dragon"),
     ],
 )
 def test_a_spell_list_it_cannot_complete_fails_loudly(sections, error):

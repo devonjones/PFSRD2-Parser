@@ -245,7 +245,8 @@ def test_rituals_with_a_rank_fail():
 def _varied_ages():
     """What the printed ages do differently, on one page.
 
-    Two things have their own tests: rituals that stop, and Barrage's missing cantrips.
+    Three things have their own tests: rituals that stop, Barrage's missing cantrips
+    and the archdragons that say "As adult".
     """
     young, adult, ancient, oldest = (_age(i) for i in range(4))
     # Rituals start late, are named again with no link, and can be a DC alone
@@ -338,3 +339,52 @@ def test_a_ritual_block_keeps_every_rank_list_and_all_it_prints():
     assert _names(young) == ["consecrate", "atone"]
     assert young["spell_type"] == "Rituals"
     assert [ranks["subtype"] for ranks in young["spell_list"]] == ["spell_list"]
+
+
+def _named(kind, aonid, note):
+    """The page of another dragon, whose archdragon builds on the age the note names."""
+    page = _page(aonid, heading=f"{kind} Dragon Spellcasters")
+    page["monster_family"]["name"] = f"Dragon, {kind}"
+    for age in page["sections"][2:6]:
+        age["name"] = age["name"].replace("Sky", kind)
+        (block,) = age["spells"]
+        block["notes"] = [n.replace("sky", kind.lower()) for n in block.get("notes", [])]
+    page["sections"][5]["spells"][0]["notes"] = [note]
+    return page
+
+
+_SAY_ADULT = [("Delight", 639), ("Time", 655), ("Wish", 661)]
+
+
+@pytest.mark.parametrize(("kind", "aonid"), _SAY_ADULT)
+def test_an_archdragon_that_says_adult_has_the_ancients_spells_and_the_pick_says_so(kind, aonid):
+    page = _named(kind, aonid, f"As adult {kind.lower()} dragon")
+    selection = _selections(page)[0][1]
+    assert selection["description"] == (
+        "Make it a spellcaster, in place of Draconic Frenzy and Draconic Momentum. "
+        f"The {kind} Archdragon's spells include the ancient dragon's (the book says "
+        f'"As adult {kind.lower()} dragon", which we read as a misprint for "ancient").'
+    )
+    spells = selection["options"][3]["effects"][2]["item"]["spells"]
+    assert _names(spells) == ["spell 3", "spell 2", "spell 1", "spell 0", "daze"]
+    assert (spells["saving_throw"]["dc"], spells["spell_list"][-1]["level"]) == (23, 4), "its own"
+    printed = page["sections"][5]["spells"][0]["notes"]
+    assert printed == [f"As adult {kind.lower()} dragon"], "the page text stays as printed"
+
+
+@pytest.mark.parametrize(("kind", "aonid"), _SAY_ADULT)
+def test_a_page_that_no_longer_says_adult_fails(kind, aonid):
+    page = _named(kind, aonid, f"As ancient {kind.lower()} dragon")
+    with pytest.raises(AssertionError, match=f"not Adult {kind} Dragon"):
+        _dragon_options_pass(page)
+
+
+def test_any_other_age_that_skips_one_fails():
+    ages = [_age(i) for i in range(4)]
+    ages[3]["spells"][0]["notes"] = ["As adult sky dragon"]
+    with pytest.raises(AssertionError, match="not Ancient Sky Dragon"):
+        _dragon_options_pass(_page(650, ages))
+    ages = [_age(i) for i in range(4)]
+    ages[2]["spells"][0]["notes"] = ["As young sky dragon"]
+    with pytest.raises(AssertionError, match="not Adult Sky Dragon"):
+        _dragon_options_pass(_page(650, ages))

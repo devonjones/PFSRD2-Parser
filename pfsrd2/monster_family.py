@@ -1166,6 +1166,12 @@ def _add_spellcasters(rules, struct, swaps):
         )
     else:
         description = f"Make it a spellcaster, in place of {' and '.join(given_up)}"
+    oldest = f"{kind} Archdragon"
+    if oldest in _SAYS_ADULT:
+        description += (
+            f". The {oldest}'s spells include the ancient dragon's (the book says "
+            f'"As {_SAYS_ADULT[oldest].lower()}", which we read as a misprint for "ancient").'
+        )
     return [_select_change(f"{match[0]}\n\n{intro}", options, description)]
 
 
@@ -1203,9 +1209,12 @@ def _full_spell_lists(sections):
         notes = block.pop("notes", [])
         assert len(notes) == bool(full), f"{section['name']}: {notes} after {list(full)}"
         for note in notes:
-            younger = [name for name in full if note.lower() == f"as {name.lower()}"]
-            assert younger, f"{section['name']}: {note!r} names none of {list(full)}"
-            has = full[younger[0]]["spell_list"]
+            younger = list(full)[-1]
+            named = _SAYS_ADULT.get(section["name"], younger)
+            assert (
+                note.lower() == f"as {named.lower()}"
+            ), f"{section['name']}: {note!r}, not {named}"
+            has = full[younger]["spell_list"]
             kept = [r for r in has if r.get("cantrips") and section["name"] == _NO_CANTRIPS]
             block["spell_list"] = _merge_spells(has, block["spell_list"] + copy.deepcopy(kept))
         assert "saving_throw" in block, f"{section['name']}: spells and no DC"
@@ -1514,6 +1523,14 @@ _NO_SWAP_DRAGONS = frozenset(range(634, 663)) - {646, 651, 654}
 _NO_SPELL_LISTS = frozenset({640, 662})  # dragonet, wyrmwraith
 # The one age that prints no cantrips: it has the ancient's, and both cast up to 9th rank
 _NO_CANTRIPS = "Barrage Archdragon"
+# Archdragon -> the age its list says it builds on. Read as printed, the archdragon would
+# lack the ancient's highest ranks, and every other age builds on the one just before it.
+# Devon's ruling: read "adult" as "ancient".
+_SAYS_ADULT = {
+    "Delight Archdragon": "Adult Delight Dragon",
+    "Time Archdragon": "Adult Time Dragon",
+    "Wish Archdragon": "Adult Wish Dragon",
+}
 # Forest, sea, sky, sovereign and underworld: the rule that all dragons share names
 # Draconic Frenzy, and these have Coiling Frenzy in its place.
 _COILING_DRAGONS = frozenset({642, 649, 650, 652, 657})
