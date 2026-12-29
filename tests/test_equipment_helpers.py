@@ -2566,6 +2566,7 @@ _AUDITORY = '<a href="Traits.aspx?ID=2" game-obj="Traits">auditory</a>'
         ("command (magical)", ["command"], ["magical"], None),
         (f"command ({_MENTAL}); 1 minute", ["command"], ["mental"], "1 minute"),
         (f"envision, {_AUDITORY}; 1 minute", ["envision"], ["auditory"], "1 minute"),
+        (f"envision, {_MENTAL.replace('mental', 'Mental')}", ["envision"], ["Mental"], None),
         (f"10 minutes (command; {_AUDITORY})", ["command"], ["auditory"], "10 minutes"),
         (f"command ({_MENTAL}) ({_AUDITORY})", ["command"], ["mental", "auditory"], None),
         ("Cast a Spell (add 1 action)", ["cast a spell (add 1 action)"], [], None),
