@@ -89,13 +89,17 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
     assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err
 
 
-def _family_page(aonid, tmp_path, monkeypatch):
+def _parse_page(path, tmp_path, monkeypatch):
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     get_enrichment_db_connection().close()
     options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
-    parse_monster_family(str(_GHOST).replace("ID_418", f"ID_{aonid}"), options)
+    parse_monster_family(str(path), options)
     (path,) = (tmp_path / "monster_families").rglob("*.json")
     return json.loads(path.read_text())
+
+
+def _family_page(aonid, tmp_path, monkeypatch):
+    return _parse_page(str(_GHOST).replace("ID_418", f"ID_{aonid}"), tmp_path, monkeypatch)
 
 
 def _adds_inline(effect):
@@ -312,16 +316,20 @@ def test_a_vampires_lists_stay_in_their_abilities(tmp_path, monkeypatch):
     assert "**Bat**" in shape["text"]
 
 
+def parse_edited_page(aonid, edit, tmp_path, monkeypatch):
+    """The record of a family page's copy, after edit(html)."""
+    page = _GHOST.with_name(_GHOST.name.replace("ID_418", f"ID_{aonid}"))
+    copy = tmp_path / page.name
+    copy.write_text(edit(page.read_text(encoding="utf-8")), encoding="utf-8")
+    return _parse_page(copy, tmp_path, monkeypatch)
+
+
 @needs_site
 def test_a_renamed_harrowkin_section_fails_loudly(tmp_path, monkeypatch):
-    printed, edited = "Harrowkin Abilities</h", "Harrowkin Powers</h"
-    page = _GHOST.with_name(_GHOST.name.replace("ID_418", "ID_339"))
-    html = page.read_text(encoding="utf-8")
-    assert printed in html
-    copy = tmp_path / page.name
-    copy.write_text(html.replace(printed, edited), encoding="utf-8")
-    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
-    get_enrichment_db_connection().close()
-    options = SimpleNamespace(stdout=False, dryrun=False, skip_schema=False, output=str(tmp_path))
+    def rename(html):
+        printed = "Harrowkin Abilities</h"
+        assert printed in html
+        return html.replace(printed, "Harrowkin Powers</h")
+
     with pytest.raises(AssertionError, match="no abilities in a section named"):
-        parse_monster_family(str(copy), options)
+        parse_edited_page(339, rename, tmp_path, monkeypatch)

@@ -44,7 +44,9 @@ from pfsrd2.trait import extract_starting_traits, trait_parse
 from pfsrd2.uma_usage import uma_usage_pass
 from universal.ability import (
     drop_separator,
+    is_ability,
     is_ability_label,
+    label_in_text_pass,
     parse_ability_from_html,
     stat_heading_pass,
 )
@@ -261,13 +263,6 @@ def _name_bold_check(soup, page):
 _ACTION_GLYPH_RE = re.compile(r"\[(reaction|free-action|one-action|two-actions|three-actions)")
 
 
-_ABILITY_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
-
-
-def _is_ability(obj):
-    return isinstance(obj, dict) and obj.get("subtype") in _ABILITY_SUBTYPES
-
-
 def action_glyph_pass(struct):
     """Fail on an ability whose name swallowed an action glyph or whose text is a lone ']'."""
 
@@ -276,7 +271,7 @@ def action_glyph_pass(struct):
         assert not _ACTION_GLYPH_RE.search(name), f"Action glyph in ability name: {name}"
         assert ability.get("text", "").strip() != "]", f"Ability text is a lone ']': {name}"
 
-    walk(struct, _is_ability, _check)
+    walk(struct, is_ability, _check)
 
 
 def label_name_pass(struct):
@@ -287,31 +282,12 @@ def label_name_pass(struct):
         name = ability.get("name", "")
         assert not is_ability_label(name), f"Ability named after a label: {name}"
 
-    walk(struct, _is_ability, _check)
+    walk(struct, is_ability, _check)
 
 
 _ADDON_LEAK_FIELDS = ("trigger", "requirement", "frequency", "prerequisite")
 _UNBOLDED_EFFECT_RE = re.compile(r";\s*Effect\s+")
 _UNBOLDED_LABEL_RE = re.compile(r";\s*(?:Effect|Trigger|Requirements?|Frequency)\s+\w")
-
-
-_OPENS_ON_LABEL_RE = re.compile(r"\W*(Effect|Trigger|Requirements?|Frequency|Cost|Saving Throw)\s")
-
-
-def unbolded_label_pass(struct, page):
-    """Fail on an ability whose text opens on a label (PFSRD2-Parser-pc08).
-
-    AoN printed "Trigger" without its bold, so the fields stay in the text.
-    Fix the HTML: only the page tells a label from a word.
-    """
-
-    def _check(ability, _parent):
-        label = _OPENS_ON_LABEL_RE.match(ability.get("text", ""))
-        assert (
-            not label
-        ), f"{page}: {ability.get('name')!r} text opens on an unbolded {label[1]}: {label.string!r}"
-
-    walk(struct, _is_ability, _check)
 
 
 def unbolded_effect_pass(struct):
@@ -337,7 +313,7 @@ def unbolded_effect_pass(struct):
                 isinstance(value, str) and _UNBOLDED_LABEL_RE.search(value)
             ), f"Unbolded addon label in {ability['name']} {field}: {value}"
 
-    walk(struct, _is_ability, _split)
+    walk(struct, is_ability, _split)
 
 
 def parse_creature(filename, options):
@@ -453,7 +429,7 @@ def _sourced_struct(filename, subtype):
     # assert len(details) == 0, details
     aon_pass(struct, os.path.basename(filename))
     creature_stat_block_pass(struct)
-    unbolded_label_pass(struct, os.path.basename(filename))
+    label_in_text_pass(struct, os.path.basename(filename))
     unbolded_effect_pass(struct)
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)

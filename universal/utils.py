@@ -324,6 +324,11 @@ def remove_empty_fields(obj):
         obj[:] = [item for item in obj if not is_empty(item)]
 
 
+def is_unfilled_template_tag(tag):
+    """True for a template tag AoN never filled in: <spells%6%%>, <action.types#2%%>."""
+    return "%" in tag.name or "#" in tag.name
+
+
 def strip_block_tags(struct, extra_tags=None):
     """Pre-strip block-level HTML tags before markdown validation.
 
@@ -355,11 +360,9 @@ def strip_block_tags(struct, extra_tags=None):
             for span in bs.find_all("span", style=lambda s: s and "margin-left:auto" in s):
                 changed = True
                 span.decompose()
-            # Strip corrupted HTML tags (e.g. <spells%6%%>, <action.types#2%%>)
-            for tag in bs.find_all(True):
-                if "%" in tag.name or "#" in tag.name:
-                    changed = True
-                    tag.unwrap()
+            for tag in bs.find_all(is_unfilled_template_tag):
+                changed = True
+                tag.unwrap()
             if extra_tags:
                 for tag_name in extra_tags:
                     for tag in bs.find_all(tag_name):
