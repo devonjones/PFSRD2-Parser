@@ -588,10 +588,11 @@ def test_a_trait_under_an_h3_ability_an_affliction_swallows_fails(parse_page):
         parse_page(page)
 
 
-def test_a_trait_under_an_h3_ability_a_vehicle_drops_fails(parse_page):
+@pytest.mark.parametrize("heading", [_VANISH, '<h2 class="title">Ram</h2>It rams.'])
+def test_a_heading_after_a_vehicles_stats_fails(parse_page, heading):
     page = _heading("h1", "", "Hollow Cart", "Vehicle 13") + "<hr>A cart.<hr>"
-    page += "<b>Speed</b> 20 feet<hr>" + _VANISH
-    with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
+    page += "<b>Speed</b> 20 feet<hr>" + heading
+    with pytest.raises(AssertionError, match="Hollow Cart: a heading among a vehicle's stats"):
         parse_page(page, "vehicle")
 
 
@@ -1523,3 +1524,36 @@ def test_a_named_ability_keeps_its_text_after_a_line_break(parse_page):
 def test_how_long_a_wand_takes_needs_an_effect_to_go_in(parse_page, end):
     with pytest.raises(AssertionError, match="No Effect to put"):
         _abilities(parse_page, f"<b>Activate</b> Cast a Spell; {_TAKES}{end}")
+
+
+_CART = _heading("h1", "", "Cart", "Vehicle 1") + "<b>Price</b> 1 gp<hr>"
+_CART_STATS = "<b>Space</b> 5 feet<hr><b>AC</b> 10<hr><b>Speed</b> 10 feet<br>"
+_CART_ABILITY = "<b>Sluggish</b> This cart must move twice its length for each turn it makes."
+
+
+@pytest.mark.parametrize("stats", [_CART_STATS, _CART_STATS.replace("<hr>", "<br>")])
+@pytest.mark.parametrize("description", ["An oak cart.", ""], ids=["described", "not described"])
+def test_a_paragraph_after_a_vehicles_abilities_is_in_its_text(parse_page, description, stats):
+    link = '<a href="Skills.aspx?ID=6">Diplomacy</a>'
+    page = _CART + (description and description + "<hr>") + stats + _CART_ABILITY
+    cart = parse_page(page + f"<br> It has a {link} flag.<br> <br> And a bell.", "vehicle")
+    paragraphs = [description, "It has a Diplomacy flag.", "And a bell."]
+    lines = [line.strip() for line in cart["stat_block"]["text"].splitlines()]
+    assert list(filter(None, lines)) == list(filter(None, paragraphs))
+    assert _names(cart["stat_block"]["links"]) == ["Diplomacy"]
+    [ability] = cart["stat_block"]["offense"]["offensive_abilities"]
+    assert ability["text"] == "This cart must move twice its length for each turn it makes."
+
+
+def test_every_defense_a_vehicle_prints_is_in_its_record(parse_page):
+    stats = _CART_STATS.replace(
+        "<b>AC</b> 10",
+        "<b>AC</b> 10<br><b>Hardness</b> 5, <b>HP</b> 40 (BT 20); <b>Immunities</b> poison;"
+        " <b>Weaknesses</b> fire 5; <b>Resistances</b> acid 15, cold 10",
+    )
+    defense = parse_page(_CART + stats, "vehicle")["stat_block"]["defense"]
+    assert defense["hitpoints"]["hardness"] == 5
+    assert _names(defense["hitpoints"]["immunities"]) == ["poison"]
+    assert [(w["name"], w["value"]) for w in defense["weaknesses"]] == [("fire", 5)]
+    resistances = [(r["subtype"], r["name"], r["value"]) for r in defense["resistances"]]
+    assert resistances == [("resistance", "acid", 15), ("resistance", "cold", 10)]

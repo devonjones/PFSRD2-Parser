@@ -4009,27 +4009,21 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             last_section = text
     else:
         # Multiple <hr> tags - find the section that looks like a description
-        # For vehicles: description is in section[1] (after source/price, before stats)
+        # For vehicles: description is every line without a label after section[0]
         # For siege weapons: description is in the LAST section (mixed with actions)
         # For other equipment: use the section with fewest bold stat labels
 
         equipment_type = struct.get("type", "")
 
         if equipment_type == "vehicle" and len(sections) > 1:
-            # Vehicles MAY have description in section[1] (between source/price and stats)
-            # But some vehicles have no description - section[1] is stats
-            # Check if section[1] starts with a stat label
-            section1 = sections[1].strip()
-            section1_soup = BeautifulSoup(section1, "html.parser")
-            first_bold = section1_soup.find("b")
-            vehicle_stat_labels = {"Space", "Crew", "Passengers", "Piloting Check"}
-
-            if first_bold and first_bold.get_text().strip() in vehicle_stat_labels:
-                # Section[1] is stats, not description - vehicle has no description
-                desc_section = ""
-            else:
-                # Section[1] is description
-                desc_section = section1
+            # The stats are out of the soup by now, so what has no label is description:
+            # before the stats, or after the last ability.
+            lines = [line for sec in sections[1:] for line in split_on_tag(sec, "br")]
+            soups = [BeautifulSoup(line, "html.parser") for line in lines]
+            assert not any(
+                s.find(["h2", "h3"]) for s in soups
+            ), f"{struct['name']}: a heading among a vehicle's stats and abilities"
+            desc_section = "<br/>".join(str(s) for s in soups if not s.find("b"))
         else:
             # Combine all content sections after section[0] (stats area).
             # Section[0] contains the stat block (title, traits, source, etc.)
@@ -7022,6 +7016,10 @@ def _build_statistics_bucket(stat_block):
     return None
 
 
+# Hardness and immunities are in the hitpoints by now
+_VEHICLE_DEFENSES = ("weaknesses", "resistances")
+
+
 def _build_defense_bucket(stat_block):
     """
     Build the defense bucket from existing equipment data.
@@ -7109,15 +7107,12 @@ def _build_defense_bucket(stat_block):
         # Vehicles have raw AC value, not a bonus
         if "ac" in vehicle:
             defense["ac"] = vehicle["ac"]
-        if "hardness" in vehicle:
-            defense["hardness"] = vehicle["hardness"]
+        for key in _VEHICLE_DEFENSES:
+            if key in vehicle:
+                defense[key] = vehicle[key]
         if "hp_bt" in vehicle:
             # Parse HP (BT X) into hitpoints structure
             defense["hitpoints"] = vehicle["hp_bt"]
-        if "immunities" in vehicle:
-            defense["immunities"] = vehicle["immunities"]
-        if "weaknesses" in vehicle:
-            defense["weaknesses"] = vehicle["weaknesses"]
 
         # Build saves container for fort (vehicles don't have ref)
         if "fort" in vehicle:
@@ -7388,20 +7383,10 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
         vehicle = stat_block["vehicle"]
         if "ac" in defense:
             assert defense["ac"] == vehicle["ac"], "defense.ac != vehicle.ac"
-        if "hardness" in defense:
-            assert (
-                defense["hardness"] == vehicle["hardness"]
-            ), "defense.hardness != vehicle.hardness"
+        for key in _VEHICLE_DEFENSES:
+            assert defense.get(key) == vehicle.get(key), f"defense.{key} != vehicle.{key}"
         if "hitpoints" in defense and "hp_bt" in vehicle:
             assert defense["hitpoints"] == vehicle["hp_bt"], "defense.hitpoints != vehicle.hp_bt"
-        if "immunities" in defense:
-            assert (
-                defense["immunities"] == vehicle["immunities"]
-            ), "defense.immunities != vehicle.immunities"
-        if "weaknesses" in defense:
-            assert (
-                defense["weaknesses"] == vehicle["weaknesses"]
-            ), "defense.weaknesses != vehicle.weaknesses"
         # Validate fort save
         if "saves" in defense and "fort" in vehicle:
             assert "fort" in defense["saves"], "Missing fort in defense.saves"

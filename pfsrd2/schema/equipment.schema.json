@@ -780,6 +780,9 @@
         "immunities": {
           "$ref": "#/definitions/protections"
         },
+        "resistances": {
+          "$ref": "#/definitions/protections"
+        },
         "saves": {
           "$ref": "#/definitions/equipment_saves"
         },
