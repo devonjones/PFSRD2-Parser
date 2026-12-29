@@ -327,6 +327,7 @@ def test_a_spell_entry_on_the_line_of_another_is_its_own():
         ("\u00d72", 2, "\u00d72"),  # AoN's usual sign (PFSRD2-Parser-b3sf)
         ("\u00d73; self only", 3, "\u00d73; self only"),
         ("self only, \u00d72", 2, "self only, \u00d72"),
+        ("\u00d72, self only", 2, "\u00d72, self only"),
     ],
 )
 def test_a_count_reads_x_and_the_times_sign(printed, count, count_text):
@@ -337,4 +338,17 @@ def test_a_count_reads_x_and_the_times_sign(printed, count, count_text):
 @pytest.mark.parametrize("printed", ["x", "\u00d7", "\u00d7; self only"])
 def test_a_bare_count_sign_fails_naming_the_spell(printed):
     with pytest.raises(AssertionError, match="Failed to parse spell: .*fly"):
+        _parse_spell(f"<i>fly</i> ({printed})")
+
+
+@pytest.mark.parametrize("printed", ["x2, x3", "\u00d72; \u00d73"])
+def test_two_counts_on_one_spell_fail(printed):
+    with pytest.raises(AssertionError, match="Failed to parse spell: .*fly"):
+        _parse_spell(f"<i>fly</i> ({printed})")
+
+
+@pytest.mark.parametrize("printed", ["\u00d76 overwhelming presence", "x3 blink"])
+def test_words_after_a_count_fail(printed):
+    # A spell that lost its comma to the count's bracket (PFSRD2-Parser-qku7)
+    with pytest.raises(AssertionError, match="Words after a spell count: .*fly"):
         _parse_spell(f"<i>fly</i> ({printed})")
