@@ -1033,7 +1033,7 @@ def _parse_variant_section(
     _extract_source(bs, variant_struct)
 
     unlinked = bs.find("b", string=lambda s: s and s.strip() == "Source")
-    assert variant_struct["sources"] or not unlinked, f"{name}: a Source without a link"
+    assert not unlinked, f"{name}: a Source without a link"
 
     # Extract traits from variant (some variants have their own traits like Uncommon)
     _extract_traits(bs, variant_sb)
@@ -4467,7 +4467,7 @@ def _extract_activation_traits_from_parens(text, trait_links):
     # Add any remaining unlinked traits from the parentheses, sorted for determinism
     for unlinked_trait_lower in sorted(paren_trait_map.keys()):
         unlinked_trait_original = paren_trait_map[unlinked_trait_lower]
-        if unlinked_trait_original and not unlinked_trait_original.isdigit():
+        if not unlinked_trait_original.isdigit():
             trait_names.append(unlinked_trait_original)
 
     traits = build_objects("stat_block_section", "trait", trait_names) if trait_names else []
@@ -4836,7 +4836,7 @@ def _take_leftover_text(ability_soup, ability, links):
         assert ")" in html, f"{where}: no closing bracket in {html!r}"
         trait_links = [link for link in links if link.get("game-obj") == "Traits"]
         ability["traits"], _, unmatched, converted = _extract_activation_traits_from_parens(
-            get_text(ability_soup).strip(), trait_links
+            get_text(ability_soup), trait_links
         )
         links = [link for link in links if link not in trait_links] + unmatched
         html = _clean_field_value_html(html.partition(")")[2])
@@ -5139,7 +5139,7 @@ def _read_ability(ability_html, name):
         assert "effect" in ability, f"No Effect to put {takes!r} in"
         ability["effect"] += f" {takes}"
 
-    activate_links = _process_activate_content(ability_soup, ability) if name == "Activate" else 0
+    activate_links = _process_activate_content(ability_soup, ability)
     ability_soup.b.decompose()
 
     links, converted = _take_leftover_text(
@@ -5199,7 +5199,7 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
                 element.extract()
         elements_to_remove.extend(ability_elements)
 
-        abilities[i], converted = _read_ability(ability_html, get_text(ability_bold).strip())
+        abilities[i], converted = _read_ability(ability_html, get_text(ability_bold))
         trait_links_converted += converted
 
     abilities = [abilities[i] for i in sorted(abilities)]

@@ -25,7 +25,7 @@ class TestContinuationLines:
         # single-space join, no doubled spaces
         assert "  " not in abilities[0]["text"]
 
-    @pytest.mark.parametrize("tag", ["{}", "<i>{}</i>"])
+    @pytest.mark.parametrize("tag", ["{}", "<i>{} </i>"])
     def test_lead_in_for_next_ability_does_not_glue_backward(self, tag):
         # Dragon alternates: the lead-in introduces the NEXT ability and
         # already lives in the sections text — never append to the previous

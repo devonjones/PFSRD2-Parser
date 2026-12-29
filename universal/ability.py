@@ -449,7 +449,7 @@ def _split_nodes(nodes, labels=None, consumed=None):
             # (Experimental Cryptid's Power Surge: "...Energy Wave.<br><br>
             # This additional damage increases to 2d6 at 9th level...").
             # Dropping it loses published rules text.
-            if _LEAD_IN_RE.search(nodes_to_text([node]).strip()):
+            if _LEAD_IN_RE.search(nodes_to_text([node])):
                 glue_blocked = True
                 continue
             current = entries.pop()

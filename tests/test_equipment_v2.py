@@ -1013,7 +1013,7 @@ def test_a_variants_unlinked_source_fails(parse_page):
     variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
     page = _SPEAR + "<hr>A spear of coral and black glass." + variant
     with pytest.raises(AssertionError, match="a Source without a link"):
-        parse_page(page + "<b>Source</b> <i>Dark Archive</i> pg. 9<br>Stronger.")
+        parse_page(page + "<b>Source </b> <i>Dark Archive</i> pg. 9<br>Stronger.")
 
 
 def test_a_variant_may_have_no_source(parse_page):
@@ -1146,7 +1146,7 @@ def test_a_raised_word_in_a_value_fails(parse_page):
 
 @pytest.mark.parametrize("html,value", [(False, "9 gp"), (True, "<i>9</i> gp")])
 def test_a_stats_value_is_text_or_html(html, value):
-    soup = BeautifulSoup("<b>Price</b> <i>9</i>\ngp<sup>2</sup>\n<br>Text", "html.parser")
+    soup = BeautifulSoup("<b>Price</b> <i>9</i>\ngp<sup> 2 </sup>;\n<br>Text", "html.parser")
     assert equipment._extract_stat_value(soup.b, preserve_html=html) == value
 
 
@@ -1339,7 +1339,7 @@ def test_a_bold_that_is_part_of_an_effect_stays_in_it(parse_page, bold):
 
 @pytest.mark.parametrize("strike", ["Melee", "Ranged"])
 def test_a_strikes_damage_stays_in_the_effect(parse_page, strike):
-    strike = f"<b>{strike}</b> spear +20, <b>Damage</b> 6d6 piercing"
+    strike = f"<b>{strike} </b> spear +20, <b>Damage</b> 6d6 piercing"
     body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. {strike}"
     [ability] = _abilities(parse_page, body)
     assert ability["effect"].endswith("Damage** 6d6 piercing")
@@ -1456,7 +1456,7 @@ def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
 @pytest.mark.parametrize("strike", ["", "<b>Melee</b> spear, <b>Damage</b> 1d6. "])
 def test_a_sentence_about_the_time_in_the_effect_stays_there(parse_page, strike):
     text = "It glows; this activation takes a day. It fades."
-    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {strike}{text}")
+    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect </b> {strike}{text}")
     assert ability["effect"].endswith(text)
     assert ability["effect"].count("takes a day") == 1
 
@@ -1466,6 +1466,26 @@ def test_a_sentence_about_the_time_behind_a_later_field_goes_to_the_effect(parse
     [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; {fields}")
     assert ability["frequency"] == "once per day"
     assert ability["effect"] == "Go. This activation takes a day."
+
+
+def test_a_plain_ability_has_no_empty_fields():
+    assert equipment._read_ability("<b>Flash</b> (light,) It glows.", "Flash") == (
+        {
+            "type": "stat_block_section",
+            "subtype": "ability",
+            "name": "Flash",
+            "ability_type": "offensive",
+            "traits": universal.build_objects("stat_block_section", "trait", ["light"]),
+            "effect": "It glows.",
+        },
+        0,
+    )
+
+
+def test_a_named_abilitys_name_and_traits_are_trimmed(parse_page):
+    [ability] = _abilities(parse_page, f"<b>Flash </b> {_ONE_ACTION}(light, ) It glows.")
+    assert ability["name"] == "Flash"
+    assert [trait["name"] for trait in ability["traits"]] == ["light"]
 
 
 def test_an_ability_without_an_effect_keeps_its_other_fields(parse_page):
