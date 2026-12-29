@@ -1194,3 +1194,147 @@ def test_a_record_with_an_affliction_the_page_does_not_print_fails(parse_page):
     body = "<hr>A long vial of ink.<br><br><b>Saving Throw</b> DC 9 Will; <b>Stage 2</b> dazed"
     with pytest.raises(AssertionError, match=r"prints 0 affliction\(s\), the record has 1"):
         _affliction(parse_page, body)
+
+
+_ONE_ACTION = '<span class="action" title="Single Action">[one-action]</span> '
+
+
+def _abilities(parse_page, body, name="Wayfinder"):
+    page = _heading("h1", "", name, "Item 1") + "<b>Bulk</b> 1<hr>A brass compass.<br><br>" + body
+    return parse_page(page)["stat_block"]["statistics"]["abilities"]
+
+
+@pytest.mark.parametrize(
+    "label,key,value",
+    [
+        ("Cost", "cost", "Go"),
+        ("Charges", "cost", "Go charges"),
+        ("Requirement", "requirement", "Go"),
+        ("Requirements", "requirement", "Go"),
+        ("Prerequisites", "prerequisite", "Go"),
+        ("Research", "prerequisite", "Research: Go"),
+    ],
+)
+def test_each_printed_label_has_a_field(parse_page, label, key, value):
+    body = f"<b>Activate</b> Interact; <b>{label}</b> Go; <b>Effect</b> It glows."
+    [ability] = _abilities(parse_page, body)
+    assert (ability[key], ability["effect"]) == (value, "It glows.")
+
+
+def test_one_charge_is_not_plural(parse_page):
+    body = "<b>Activate</b> Interact; <b>Charges</b> 1; <b>Effect</b> It glows."
+    assert _abilities(parse_page, body)[0]["cost"] == "1 charge"
+
+
+def test_two_values_for_one_field_fail(parse_page):
+    body = "<b>Activate</b> Interact; <b>Cost</b> 1 gp; <b>Charges</b> 2; <b>Effect</b> Go."
+    with pytest.raises(AssertionError, match="Two values for cost"):
+        _abilities(parse_page, body)
+
+
+@pytest.mark.parametrize(
+    "bold", ["air", "1—Red", "H13", "Mythic Enhancement:", "Arrive", "Depart", "Melee"]
+)
+def test_a_bold_that_is_part_of_an_effect_stays_in_it(parse_page, bold):
+    body = f"<b>Activate</b> Interact; <b>Effect</b> Pick one: <b>{bold}</b> a gust."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"].replace("*", "") == f"Pick one: {bold} a gust."
+
+
+def test_a_strikes_damage_stays_in_the_effect(parse_page):
+    strike = "<b>Melee</b> spear +20, <b>Damage</b> 6d6 piercing"
+    body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. {strike}"
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"].endswith("Damage** 6d6 piercing")
+
+
+@pytest.mark.parametrize("effect", ["Go. <b>Saves</b> None.", "Go. <b>Damage</b> 1d6."])
+def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
+    with pytest.raises(AssertionError, match="unknown label"):
+        _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {effect}")
+
+
+@pytest.mark.parametrize("field", ["Effect", "Frequency"])
+def test_text_an_activation_leaves_over_fails(parse_page, field):
+    body = f"<b>Activate</b> Interact<br>Lost words. <b>{field}</b> Once per day."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        _abilities(parse_page, body)
+
+
+def test_a_named_abilitys_plain_text_is_its_effect(parse_page):
+    link = '<a href="Conditions.aspx?ID=1">blinded</a>'
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}, light) A foe is {link}."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe is blinded."
+    assert [t["name"].lower() for t in ability["traits"]] == ["poison", "light"]
+    assert [link["name"] for link in ability["links"]] == ["blinded"]
+
+
+def test_a_named_abilitys_traits_need_a_closing_bracket(parse_page):
+    with pytest.raises(AssertionError, match="Flash: no closing bracket"):
+        _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}({_POISON} A foe is blind.")
+
+
+def test_a_named_ability_with_two_texts_fails(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}Lost words. <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match="Flash: unread text"):
+        _abilities(parse_page, body)
+
+
+def test_what_an_item_does_for_one_wielder_is_an_ability(parse_page):
+    body = "<b>Paladin Wielder</b> The compass glows."
+    [ability] = _abilities(parse_page, body)
+    assert (ability["name"], ability["text"]) == ("Paladin Wielder", "The compass glows.")
+
+
+def test_an_activation_with_no_fields_is_only_its_line(parse_page):
+    body = "<b>Activate</b> Interact<br>The compass points north."
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>" + body
+    stat_block = parse_page(page)["stat_block"]
+    assert "effect" not in stat_block["statistics"]["abilities"][0]
+    assert stat_block["text"] == "The compass points north."
+
+
+def test_a_drawback_stays_the_items(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> It glows.<br><b>Drawback</b> It is heavy."
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>" + body
+    stat_block = parse_page(page)["stat_block"]
+    assert stat_block["statistics"]["abilities"][0]["effect"] == "It glows."
+    assert "It is heavy." in stat_block["text"]
+
+
+def test_an_activation_in_a_list_is_its_own_and_in_order(parse_page):
+    listed = "<ul><li>Dawn. <b>Activate</b> envision; <b>Effect</b> Sun rises.</li></ul>"
+    body = (
+        f"<b>Activate</b> command; <b>Effect</b> One of these: {listed}"
+        "<b>Activate</b> Interact; <b>Effect</b> It closes."
+    )
+    abilities = _abilities(parse_page, body)
+    assert [a["activation_types"][0]["value"] for a in abilities] == [
+        "command",
+        "envision",
+        "interact",
+    ]
+    assert abilities[1]["effect"] == "Sun rises."
+    assert "Sun rises" not in abilities[0]["effect"]
+
+
+def test_text_after_a_stages_activate_fails(parse_page):
+    stages = (
+        "<b>Stage 1</b> hi<br/><b>Activate</b> Interact; <b>Effect</b> Go."
+        "<hr/>Extra prose here.<hr/><b>Stage 2</b> dead"
+    )
+    with pytest.raises(AssertionError, match="text after the Activate in Stage 1"):
+        _affliction(parse_page, f"<hr>Ink.<br><br><b>Ink</b> ({_POISON}) {_SAVE}{stages}")
+
+
+def test_traits_printed_twice_in_an_activation_fail(parse_page):
+    body = f"<b>Activate</b> Interact ({_POISON})<br>({_POISON}) <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match="traits printed twice"):
+        _abilities(parse_page, body)
+
+
+def test_a_strike_with_an_action_icon_is_part_of_its_effect(parse_page):
+    body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. <b>Melee</b> {_ONE_ACTION}spear"
+    [ability] = _abilities(parse_page, body, "Ancestral Embrace")
+    assert "Melee" in ability["effect"]

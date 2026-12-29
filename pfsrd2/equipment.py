@@ -377,6 +377,7 @@ EQUIPMENT_SPANS_ALLOWED = [
     "Undead Compendium",
     "Ferrofluid Urchin",
     "Horned Hand Rests",
+    "Ancestral Embrace",
 ]
 
 
@@ -585,7 +586,9 @@ def _content_filter_v2(soup):
             if availability:
                 h2["data-pfs"] = availability
     # Reading an icon removes it, so one left here would come out as "Not listed"
-    assert not main.select('img[alt^="PFS"]'), "PFS icon outside the item and variant headings"
+    assert not main.select(
+        'img[alt^="PFS"]'
+    ), "PFS icon outside the item and variant headings"
 
     _remove_supplementary_sections(main)
     _remove_empty_links(main)
@@ -626,7 +629,9 @@ def restructure_equipment_v2_pass(details, equipment_type):
     # Parse metadata prefix
     meta_match = re.match(r"__EQ_META:([\w ]+):(-?\d+)__\s*(.*)", raw_name)
     if not meta_match:
-        raise AssertionError(f"Missing __EQ_META__ prefix in section name. Raw: '{raw_name}'")
+        raise AssertionError(
+            f"Missing __EQ_META__ prefix in section name. Raw: '{raw_name}'"
+        )
 
     name = meta_match.group(3).strip()
     # Remove trailing "Item N" or "Vehicle N" if level span leaked into title
@@ -718,7 +723,9 @@ def parse_equipment_v2(filename, options):
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = _equipment_struct(filename, options)
-    newer = supersede_pass(struct, filename, lambda path: _equipment_struct(path, options))
+    newer = supersede_pass(
+        struct, filename, lambda path: _equipment_struct(path, options)
+    )
     write_unless_superseded(struct, options, basename, newer, config["output_subdir"])
     return struct
 
@@ -775,10 +782,16 @@ def _equipment_struct(filename, options):
     section_pass(struct, config)
 
     for affliction in sidebar_afflictions:
-        assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
+        assert "affliction" not in find_stat_block(
+            struct
+        ), f"{struct['name']}: two afflictions"
         find_stat_block(struct)["affliction"] = affliction
     published = []
-    walk(struct, test_key_is_value("subtype", "affliction"), lambda a, _: published.append(a))
+    walk(
+        struct,
+        test_key_is_value("subtype", "affliction"),
+        lambda a, _: published.append(a),
+    )
     assert len(published) == len(printed_afflictions), (
         f"{struct['name']}: the page prints {len(printed_afflictions)} affliction(s),"
         f" the record has {len(published)}"
@@ -799,7 +812,9 @@ def _equipment_struct(filename, options):
     game_id_pass(struct)
     license_pass(struct)
     staff_list_pass(struct)
-    markdown_pass(struct, struct["name"], "", fxn_valid_tags=equipment_markdown_valid_set)
+    markdown_pass(
+        struct, struct["name"], "", fxn_valid_tags=equipment_markdown_valid_set
+    )
 
     # Enrich traits with database data (must be after edition is set)
     universal_trait_db_pass(struct, pre_process=_equipment_trait_pre_process)
@@ -861,7 +876,9 @@ def section_pass(struct, config, debug=False):
     sb = find_stat_block(struct)
     text = sb["text"]
     if not text:
-        raise ValueError(f"Stat block text is empty for {struct.get('name', 'unknown')}")
+        raise ValueError(
+            f"Stat block text is empty for {struct.get('name', 'unknown')}"
+        )
 
     bs = BeautifulSoup(text, "html.parser")
 
@@ -893,7 +910,9 @@ def section_pass(struct, config, debug=False):
         # Default: generic stat extraction with field_destinations routing
         stats = {}
         group_subtype = (
-            config.get("group_subtype") if "Group" in config["recognized_stats"] else None
+            config.get("group_subtype")
+            if "Group" in config["recognized_stats"]
+            else None
         )
         _extract_stats_to_dict(
             main_bs, stats, config["recognized_stats"], struct["type"], group_subtype
@@ -979,7 +998,12 @@ def _collect_content_until_h2(start_tag):
 
 
 def _parse_variant_section(
-    h2_tag, config, parent_name, equipment_type="equipment", parent_level=None, debug=False
+    h2_tag,
+    config,
+    parent_name,
+    equipment_type="equipment",
+    parent_level=None,
+    debug=False,
 ):
     """Parse a variant section (h2 and its content) into a variant stat block.
 
@@ -1028,7 +1052,9 @@ def _parse_variant_section(
             while current:
                 if isinstance(current, Tag) and current.name in ("b", "br", "hr"):
                     break
-                source_parts.append(get_text(current) if isinstance(current, Tag) else str(current))
+                source_parts.append(
+                    get_text(current) if isinstance(current, Tag) else str(current)
+                )
                 elements_to_remove.append(current)
                 current = current.next_sibling
             source_text = "".join(source_parts).strip()
@@ -1046,7 +1072,9 @@ def _parse_variant_section(
                         }
                     ]
                 else:
-                    variant_struct["sources"] = [{"type": "source", "name": source_text}]
+                    variant_struct["sources"] = [
+                        {"type": "source", "name": source_text}
+                    ]
             for elem in elements_to_remove:
                 if isinstance(elem, Tag):
                     elem.decompose()
@@ -1205,7 +1233,10 @@ def _extract_intelligent_item_section(bs, sb, debug=False):
             first_bold_after_hr = sibling
             break
 
-    if not first_bold_after_hr or first_bold_after_hr.get_text().strip() != "Perception":
+    if (
+        not first_bold_after_hr
+        or first_bold_after_hr.get_text().strip() != "Perception"
+    ):
         return 0
 
     if debug:
@@ -1492,7 +1523,9 @@ def _weapon_section_pass(struct, config, debug=False):
     sb = find_stat_block(struct)
     text = sb["text"]
     if not text:
-        raise ValueError(f"Stat block text is empty for {struct.get('name', 'unknown')}")
+        raise ValueError(
+            f"Stat block text is empty for {struct.get('name', 'unknown')}"
+        )
 
     bs = BeautifulSoup(text, "html.parser")
 
@@ -1500,7 +1533,9 @@ def _weapon_section_pass(struct, config, debug=False):
 
     # Check if this is a combination weapon (has <h2> mode headers for Melee/Ranged)
     h2_tags = bs.find_all("h2", class_="title")
-    mode_headers = [h2 for h2 in h2_tags if get_text(h2).strip().lower() in ["melee", "ranged"]]
+    mode_headers = [
+        h2 for h2 in h2_tags if get_text(h2).strip().lower() in ["melee", "ranged"]
+    ]
 
     if len(mode_headers) > 0:
         _extract_combination_weapon(bs, sb, struct, config)
@@ -1562,7 +1597,9 @@ def _extract_vehicle_stats(bs, stats_dict, recognized_stats, equipment_type):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(
+            bold_tag.next_sibling, stop_tags=("b", "hr", "br")
+        )
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -1633,7 +1670,9 @@ def _extract_siege_weapon_stats(bs, stats_dict, recognized_stats, equipment_type
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(
+            bold_tag.next_sibling, stop_tags=("b", "hr", "br")
+        )
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -1811,7 +1850,11 @@ def _is_ability_bold_tag(
                     break
                 content_preview.append(preview_sib.get_text())
                 char_count += len(preview_sib.get_text().strip())
-            preview_sib = preview_sib.next_sibling if hasattr(preview_sib, "next_sibling") else None
+            preview_sib = (
+                preview_sib.next_sibling
+                if hasattr(preview_sib, "next_sibling")
+                else None
+            )
 
         preview_text = "".join(content_preview).strip()
         if len(preview_text) > min_length:
@@ -1882,7 +1925,9 @@ def _extract_addons_from_soup(desc_soup, addon_names):
             addon_text = str(child)
             if addon_text.strip().endswith(";"):
                 addon_text = addon_text.rstrip()[:-1]
-            addons.setdefault(current_addon.lower().replace(" ", "_"), []).append(addon_text)
+            addons.setdefault(current_addon.lower().replace(" ", "_"), []).append(
+                addon_text
+            )
             nodes_to_remove.append(child)
 
     for node in nodes_to_remove:
@@ -1913,7 +1958,9 @@ def _classify_links(links):
     return trait_links, rules_links, other_links
 
 
-def _parse_trait_parentheses(ability_text, trait_links, rules_links, other_links, all_links):
+def _parse_trait_parentheses(
+    ability_text, trait_links, rules_links, other_links, all_links
+):
     """Parse trait names from opening parentheses in ability text.
 
     If ability_text starts with '(', extracts linked and unlinked trait names
@@ -1931,7 +1978,9 @@ def _parse_trait_parentheses(ability_text, trait_links, rules_links, other_links
 
     if ability_text.startswith("("):
         close_paren = ability_text.find(")")
-        assert close_paren > 0, f"Unclosed parenthesis in ability text: {ability_text[:100]}"
+        assert (
+            close_paren > 0
+        ), f"Unclosed parenthesis in ability text: {ability_text[:100]}"
 
         parens_content = ability_text[1:close_paren].strip()
         remaining = ability_text[close_paren + 1 :].strip()
@@ -1950,7 +1999,9 @@ def _parse_trait_parentheses(ability_text, trait_links, rules_links, other_links
         # Remove Rules links from parentheses content
         for rules_link in rules_links:
             link_text = rules_link["name"]
-            parens_content = re.sub(re.escape(link_text), "", parens_content, flags=re.IGNORECASE)
+            parens_content = re.sub(
+                re.escape(link_text), "", parens_content, flags=re.IGNORECASE
+            )
 
         # Handle non-Traits links in parentheses (e.g., links to MonsterAbilities, Domains)
         for link in all_links:
@@ -2139,7 +2190,9 @@ def _extract_abilities(bs, equipment_type="siege_weapon", recognized_stats=None)
     trait_links_converted_count = 0
 
     stat_labels = (
-        set(recognized_stats.keys()) if recognized_stats and equipment_type == "vehicle" else set()
+        set(recognized_stats.keys())
+        if recognized_stats and equipment_type == "vehicle"
+        else set()
     )
 
     for bold_tag in bs.find_all("b"):
@@ -2159,7 +2212,9 @@ def _extract_abilities(bs, equipment_type="siege_weapon", recognized_stats=None)
             "ability_type": "offensive",
         }
 
-        content_parts, current = _collect_ability_content(bold_tag, addon_names, processed_bolds)
+        content_parts, current = _collect_ability_content(
+            bold_tag, addon_names, processed_bolds
+        )
 
         if content_parts:
             trait_links_converted_count += _parse_ability_description(
@@ -2167,7 +2222,11 @@ def _extract_abilities(bs, equipment_type="siege_weapon", recognized_stats=None)
             )
 
         # For siege weapon Launch actions, parse structured damage, target, and save
-        if equipment_type == "siege_weapon" and ability_name == "Launch" and "text" in ability:
+        if (
+            equipment_type == "siege_weapon"
+            and ability_name == "Launch"
+            and "text" in ability
+        ):
             try:
                 damage, target, save_dc, remaining_text = _parse_siege_weapon_launch(
                     ability["text"]
@@ -2254,7 +2313,11 @@ def _extract_combination_weapon(bs, sb, struct, config):
         # Use trait_class_matcher to match trait, traituncommon, traitrare, etc.
         shared_traits = []
         for span in bs.find_all("span", class_=_trait_class_matcher):
-            if first_h2.sourceline and span.sourceline and span.sourceline < first_h2.sourceline:
+            if (
+                first_h2.sourceline
+                and span.sourceline
+                and span.sourceline < first_h2.sourceline
+            ):
                 # This trait is before the h2, so it's shared
                 shared_traits.append(span)
 
@@ -2262,7 +2325,11 @@ def _extract_combination_weapon(bs, sb, struct, config):
         if shared_traits:
             traits = []
             for span in shared_traits:
-                children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
+                children = [
+                    c
+                    for c in span.children
+                    if hasattr(c, "name") and c.name is not None
+                ]
                 if len(children) == 1 and children[0].name == "a":
                     link = children[0]
                     name = get_text(link).replace(" Trait", "").strip()
@@ -2335,7 +2402,9 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
         # Mark tag and its value siblings for removal
         elements_to_remove.append(tag)
-        _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(
+            tag.next_sibling, stop_tags=("b", "hr", "br")
+        )
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2379,7 +2448,9 @@ def _extract_combination_weapon(bs, sb, struct, config):
             if next_h2 and next_h2.sourceline and span.sourceline >= next_h2.sourceline:
                 continue
 
-            children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
+            children = [
+                c for c in span.children if hasattr(c, "name") and c.name is not None
+            ]
             if len(children) == 1 and children[0].name == "a":
                 link = children[0]
                 name = get_text(link).replace(" Trait", "").strip()
@@ -2421,7 +2492,9 @@ def _extract_combination_weapon(bs, sb, struct, config):
             ), f"Unknown weapon stat label in {mode_name} mode: '{label}'. Add it to EQUIPMENT_TYPES['weapon']['recognized_stats']."
 
             field_name = config["recognized_stats"][label]
-            if field_name is None:  # Intentionally skipped (like Source, Favored Weapon)
+            if (
+                field_name is None
+            ):  # Intentionally skipped (like Source, Favored Weapon)
                 continue
 
             # FAIL FAST: Mode sections should only contain mode-specific fields
@@ -2442,7 +2515,9 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
             # Mark tag and its value siblings for removal
             elements_to_remove.append(tag)
-            _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+            _, nodes = _collect_siblings_until(
+                tag.next_sibling, stop_tags=("b", "hr", "br")
+            )
             elements_to_remove.extend(nodes)
 
         # Remove extracted stat elements from soup
@@ -2524,7 +2599,9 @@ def _extract_weapon_stats(bs, stats, config):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(
+            bold_tag.next_sibling, stop_tags=("b", "hr", "br")
+        )
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2537,7 +2614,9 @@ def _extract_weapon_stats(bs, stats, config):
 
 def _is_h3_ability(h3):
     """An h3.title heading that _extract_h3_abilities turns into an ability."""
-    return bool(h3.find("a", attrs={"game-obj": "Actions"}) or h3.find("span", class_="action"))
+    return bool(
+        h3.find("a", attrs={"game-obj": "Actions"}) or h3.find("span", class_="action")
+    )
 
 
 def _under_h3_ability(span):
@@ -2551,7 +2630,9 @@ def _count_h3_ability_trait_spans(bs):
     """Trait spans that belong to h3 abilities, counted before any extraction
     so _extract_description can fail if a pass on the way loses one."""
     return sum(
-        1 for span in bs.find_all("span", class_=_trait_class_matcher) if _under_h3_ability(span)
+        1
+        for span in bs.find_all("span", class_=_trait_class_matcher)
+        if _under_h3_ability(span)
     )
 
 
@@ -2569,10 +2650,14 @@ def _extract_traits(bs, sb, h3_abilities_read_later=False):
     trait_spans = bs.find_all("span", class_=_trait_class_matcher)
     for span in trait_spans:
         if _under_h3_ability(span):
-            assert h3_abilities_read_later, "Trait span under an h3 ability that nothing reads"
+            assert (
+                h3_abilities_read_later
+            ), "Trait span under an h3 ability that nothing reads"
             continue
         # Filter out whitespace text nodes to get actual element children
-        children = [c for c in span.children if hasattr(c, "name") and c.name is not None]
+        children = [
+            c for c in span.children if hasattr(c, "name") and c.name is not None
+        ]
         if len(children) == 1 and children[0].name == "a":
             link = children[0]
             name = get_text(link).replace(" Trait", "").strip()
@@ -2700,7 +2785,9 @@ def _extract_source(bs, struct):
             current = next_node
 
 
-def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, group_subtype):
+def _extract_stats_to_dict(
+    bs, stats_dict, recognized_stats, equipment_type, group_subtype
+):
     """Extract stats into a dictionary and remove them from the soup.
 
     Works for any equipment type based on configuration.
@@ -2721,7 +2808,9 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
     # find them. Scan specifically for them.
     if hr:
         for tag in bs.find_all("b"):
-            if not (tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline):
+            if not (
+                tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline
+            ):
                 continue
             text = tag.get_text().strip()
             if text in ("Craft Requirements", "Special", "Destruction"):
@@ -2771,7 +2860,10 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
                     unrec_parts = []
                     unrec_current = bold_tag.next_sibling
                     while unrec_current:
-                        if isinstance(unrec_current, Tag) and unrec_current.name in ("b", "hr"):
+                        if isinstance(unrec_current, Tag) and unrec_current.name in (
+                            "b",
+                            "hr",
+                        ):
                             break
                         unrec_parts.append(str(unrec_current))
                         unrec_current = unrec_current.next_sibling
@@ -2839,7 +2931,9 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(
+            bold_tag.next_sibling, stop_tags=("b", "hr", "br")
+        )
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2856,7 +2950,9 @@ def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
     Backward compatibility wrapper that extracts stats and adds them directly to stat_block.
     """
     equipment_stats = {}
-    _extract_stats_to_dict(bs, equipment_stats, recognized_stats, equipment_type, group_subtype)
+    _extract_stats_to_dict(
+        bs, equipment_stats, recognized_stats, equipment_type, group_subtype
+    )
     # Move unrecognized links from stats dict to stat block links
     unrec_links = equipment_stats.pop("_unrecognized_links", None)
     if unrec_links:
@@ -2869,7 +2965,9 @@ def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
 # Maintain backward compatibility - _extract_armor_stats is now an alias
 def _extract_armor_stats(bs, sb):
     """Backward compatibility wrapper for _extract_stats."""
-    _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
+    _extract_stats(
+        bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group"
+    )
 
 
 def _extract_stat_value(label_tag, preserve_html=False):
@@ -2951,7 +3049,11 @@ def _extract_group_value(label_tag, group_subtype):
     next_sibling = label_tag.next_sibling
 
     # Skip whitespace-only text nodes
-    while next_sibling and isinstance(next_sibling, NavigableString) and not next_sibling.strip():
+    while (
+        next_sibling
+        and isinstance(next_sibling, NavigableString)
+        and not next_sibling.strip()
+    ):
         next_sibling = next_sibling.next_sibling
 
     if not next_sibling:
@@ -2992,7 +3094,10 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
 
     # Remove Traits h2 section (we already extracted traits)
     removed = _remove_h2_section(
-        bs, lambda s: s and s.strip() == "Traits", debug=debug, exclude_name=exclude_name
+        bs,
+        lambda s: s and s.strip() == "Traits",
+        debug=debug,
+        exclude_name=exclude_name,
     )
     if debug and removed > 0:
         import sys
@@ -3010,35 +3115,52 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
     if debug and removed > 0:
         import sys
 
-        sys.stderr.write(f"DEBUG:   Armor Specialization Effects section removed {removed} links\n")
+        sys.stderr.write(
+            f"DEBUG:   Armor Specialization Effects section removed {removed} links\n"
+        )
     links_removed += removed
 
     # Remove Specific Magic Armor/Weapon/Shield sections (lists of related items)
     removed = _remove_h2_section(
-        bs, lambda s: s and "Specific Magic Armor" in s, debug=debug, exclude_name=exclude_name
+        bs,
+        lambda s: s and "Specific Magic Armor" in s,
+        debug=debug,
+        exclude_name=exclude_name,
     )
     if debug and removed > 0:
         import sys
 
-        sys.stderr.write(f"DEBUG:   Specific Magic Armor section removed {removed} links\n")
+        sys.stderr.write(
+            f"DEBUG:   Specific Magic Armor section removed {removed} links\n"
+        )
     links_removed += removed
 
     removed = _remove_h2_section(
-        bs, lambda s: s and "Specific Magic Weapon" in s, debug=debug, exclude_name=exclude_name
+        bs,
+        lambda s: s and "Specific Magic Weapon" in s,
+        debug=debug,
+        exclude_name=exclude_name,
     )
     if debug and removed > 0:
         import sys
 
-        sys.stderr.write(f"DEBUG:   Specific Magic Weapon section removed {removed} links\n")
+        sys.stderr.write(
+            f"DEBUG:   Specific Magic Weapon section removed {removed} links\n"
+        )
     links_removed += removed
 
     removed = _remove_h2_section(
-        bs, lambda s: s and "Specific Magic Shield" in s, debug=debug, exclude_name=exclude_name
+        bs,
+        lambda s: s and "Specific Magic Shield" in s,
+        debug=debug,
+        exclude_name=exclude_name,
     )
     if debug and removed > 0:
         import sys
 
-        sys.stderr.write(f"DEBUG:   Specific Magic Shield section removed {removed} links\n")
+        sys.stderr.write(
+            f"DEBUG:   Specific Magic Shield section removed {removed} links\n"
+        )
     links_removed += removed
 
     # Remove Critical Specialization Effects section (weapon groups, redundant)
@@ -3104,7 +3226,11 @@ def _should_exclude_link(link):
                     prev_sibling = prev_sibling.previous_sibling
                 else:
                     break
-            if prev_sibling and isinstance(prev_sibling, Tag) and prev_sibling.name == "b":
+            if (
+                prev_sibling
+                and isinstance(prev_sibling, Tag)
+                and prev_sibling.name == "b"
+            ):
                 label_text = get_text(prev_sibling).strip()
                 if label_text in ["Group", "Armor Group"]:
                     return True
@@ -3116,7 +3242,9 @@ def _should_exclude_link(link):
             div_classes = parent.get("class", [])
             if "siderbarlook" in div_classes:
                 div_text = get_text(parent).strip()
-                return bool("Legacy version" in div_text or "Remastered version" in div_text)
+                return bool(
+                    "Legacy version" in div_text or "Remastered version" in div_text
+                )
         parent = parent.parent
 
     return False
@@ -3171,7 +3299,9 @@ def _remove_h2_section(bs, match_func, debug=False, exclude_name=None):
         for link in all_links:
             excluded = link not in links_to_count
             status = " (EXCLUDED)" if excluded else ""
-            sys.stderr.write(f"DEBUG:       - {get_text(link)} ({link.get('game-obj')}){status}\n")
+            sys.stderr.write(
+                f"DEBUG:       - {get_text(link)} ({link.get('game-obj')}){status}\n"
+            )
 
     # Now remove the section
     current = h2.next_sibling
@@ -3429,7 +3559,11 @@ def _has_affliction_pattern(soup):
         # Classic affliction: Saving Throw + Stages
         for bold in saving_throw_bold.find_all_next("b"):
             text = _normalize_affliction_text(get_text(bold))
-            if text.startswith("Stage") or text == "Maximum Duration" or text == "Onset":
+            if (
+                text.startswith("Stage")
+                or text == "Maximum Duration"
+                or text == "Onset"
+            ):
                 return True
         return bool(_affliction_starts(soup))
     # Stage-only pattern (no Saving Throw)
@@ -3530,11 +3664,15 @@ def _affliction_fields(soup, item_name):
     nested = [get_text(b).strip() for b in soup.find_all("b") if b.parent is not soup]
     assert not nested, f"{item_name}: bold label {nested} inside another tag"
     labels = [_normalize_affliction_text(get_text(bold)) for bold in bolds]
-    assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
+    assert len(set(labels)) == len(
+        labels
+    ), f"{item_name}: repeated affliction label in {labels}"
     for title, bold in zip(labels, bolds, strict=True):
         text = _nodes_text(nodes_after(bold)).rstrip(";")
         plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
-        assert not plain, f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
+        assert (
+            not plain
+        ), f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
         yield title, text
 
 
@@ -3548,12 +3686,16 @@ def _pop_stage_activations(soup, item_name):
             if label.startswith("Stage") or label == "Purging":
                 stage, inside = label, False
             elif label == "Activate":
-                assert stage and stage != "Purging", f"{item_name}: Activate outside a stage"
+                assert (
+                    stage and stage != "Purging"
+                ), f"{item_name}: Activate outside a stage"
                 inside, fields = True, set()
             elif label not in ABILITY_FIELD_NAMES:
                 stage, inside = None, False
             elif inside:
-                assert label not in fields, f"{item_name}: {label} twice in one Activate"
+                assert (
+                    label not in fields
+                ), f"{item_name}: {label} twice in one Activate"
                 fields.add(label)
         if inside:
             activations[stage] = activations.get(stage, "") + str(node.extract())
@@ -3632,13 +3774,20 @@ def _extract_affliction(desc_soup, item_name):
     if not start_bold:
         return None
     # Fields above the start would stay in the description
-    above = {_normalize_affliction_text(get_text(b)) for b in start_bold.find_all_previous("b")}
+    above = {
+        _normalize_affliction_text(get_text(b))
+        for b in start_bold.find_all_previous("b")
+    }
     above &= {"Onset", "Maximum Duration"}
-    assert not above, f"{item_name}: {sorted(above)} above the start (Saving Throw unbolded?)"
+    assert (
+        not above
+    ), f"{item_name}: {sorted(above)} above the start (Saving Throw unbolded?)"
 
     heading = _affliction_heading(start_bold)
     affliction_nodes = heading + _collect_node_and_following(start_bold)
-    nodes_to_remove = _collect_preceding_whitespace(affliction_nodes[0]) + affliction_nodes
+    nodes_to_remove = (
+        _collect_preceding_whitespace(affliction_nodes[0]) + affliction_nodes
+    )
 
     section = _build_affliction(
         "".join(str(n) for n in affliction_nodes[len(heading) :]),
@@ -3663,13 +3812,17 @@ def _add_affliction_heading(affliction, heading):
         text, trait_links, include_unlinked_traits=True
     )
     other_links = [link for link in links if link not in trait_links]
-    _prepend_affliction_text(affliction, text.partition(")")[2], other_links + unmatched)
+    _prepend_affliction_text(
+        affliction, text.partition(")")[2], other_links + unmatched
+    )
 
 
 def _prepend_affliction_text(affliction, text, links):
     text = text.strip("; ")
     if text:
-        assert "text" not in affliction, f"{affliction['name']}: two texts in the affliction"
+        assert (
+            "text" not in affliction
+        ), f"{affliction['name']}: two texts in the affliction"
         affliction["text"] = text
     if links:
         affliction["links"] = links + affliction.get("links", [])
@@ -3697,14 +3850,22 @@ def _build_affliction(affliction_html, item_name):
                     activation_soup, holder, equipment_type="equipment"
                 )
                 stage["abilities"] = holder["statistics"]["abilities"]
+                unread = get_text(activation_soup).strip()
+                assert (
+                    not unread
+                ), f"{item_name}: text after the Activate in {title}: {unread!r}"
             section.setdefault("stages", []).append(stage)
             continue
-        assert title in _AFFLICTION_FIELDS, f"{item_name}: unknown affliction label {title!r}"
+        assert (
+            title in _AFFLICTION_FIELDS
+        ), f"{item_name}: unknown affliction label {title!r}"
         key = _AFFLICTION_FIELDS[title]
         section[key] = _AFFLICTION_VALUES.get(key, str)(text)
     # The books print an Activate in a stage only in an affliction without a save;
     # after any other, it is the item's own and must not end up in the last stage.
-    assert not (activations and "saving_throw" in section), f"{item_name}: Activate in a stage"
+    assert not (
+        activations and "saving_throw" in section
+    ), f"{item_name}: Activate in a stage"
 
     if affliction_links:
         section["links"] = affliction_links
@@ -3720,7 +3881,9 @@ def _sidebar_affliction(sidebar):
     links = get_links(soup, unwrap=True)
     html = "".join(str(n) for n in _collect_node_and_following(first))
     affliction = _build_affliction(html, get_text(heading).strip())
-    _prepend_affliction_text(affliction, _normalize_affliction_text(get_text(soup)), links)
+    _prepend_affliction_text(
+        affliction, _normalize_affliction_text(get_text(soup)), links
+    )
     return affliction
 
 
@@ -3735,7 +3898,9 @@ def _merge_links_dedup(existing_links, new_links, skip_names=None):
     Returns:
         int: Number of links that were duplicates (skipped)
     """
-    existing_keys = {(l.get("name"), l.get("game-obj", l.get("href", ""))) for l in existing_links}
+    existing_keys = {
+        (l.get("name"), l.get("game-obj", l.get("href", ""))) for l in existing_links
+    }
     deduped = 0
     for link in new_links:
         if skip_names and link.get("name") in skip_names:
@@ -3805,7 +3970,11 @@ def _detect_and_remove_actions(desc_soup, debug=False):
         is_known_action = bold_text in known_actions
 
         next_sib = bold.next_sibling
-        while next_sib and isinstance(next_sib, NavigableString) and next_sib.strip() == "":
+        while (
+            next_sib
+            and isinstance(next_sib, NavigableString)
+            and next_sib.strip() == ""
+        ):
             next_sib = next_sib.next_sibling
         has_action_icon = (
             isinstance(next_sib, Tag)
@@ -3827,7 +3996,9 @@ def _detect_and_remove_actions(desc_soup, debug=False):
         for idx, descendant in enumerate(desc_soup.descendants):
             if descendant is elem:
                 return idx
-        raise AssertionError(f"Action candidate {elem!r} not found in desc_soup — DOM mutated?")
+        raise AssertionError(
+            f"Action candidate {elem!r} not found in desc_soup — DOM mutated?"
+        )
 
     first_action_element = min(candidates, key=get_element_index)
 
@@ -4108,9 +4279,13 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     # Debug: show links BEFORE ability extraction
     if debug:
         pre_links = desc_soup.find_all("a")
-        sys.stderr.write(f"DEBUG: Before ability extraction, {len(pre_links)} links in desc_soup\n")
+        sys.stderr.write(
+            f"DEBUG: Before ability extraction, {len(pre_links)} links in desc_soup\n"
+        )
         for rl in pre_links:
-            sys.stderr.write(f"  - {rl.get('href', '')[:60]} text={rl.get_text(strip=True)[:30]}\n")
+            sys.stderr.write(
+                f"  - {rl.get('href', '')[:60]} text={rl.get_text(strip=True)[:30]}\n"
+            )
 
     sb_for_abilities = find_stat_block(struct)
     trait_links_converted = _extract_abilities_from_description(
@@ -4142,7 +4317,9 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             f"DEBUG: After ability extraction, {len(remaining_links)} links remain in desc_soup\n"
         )
         for rl in remaining_links:
-            sys.stderr.write(f"  - {rl.get('href', '')[:60]} text={rl.get_text(strip=True)[:30]}\n")
+            sys.stderr.write(
+                f"  - {rl.get('href', '')[:60]} text={rl.get_text(strip=True)[:30]}\n"
+            )
 
     _detect_and_remove_actions(desc_soup, debug=debug)
 
@@ -4186,9 +4363,13 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
         # 3. Not be just "Item X" level text
         text_without_name = plain_text.replace(item_name, "").strip()
         # Remove "Item X" / "Vehicle X" patterns
-        text_without_name = re.sub(r"(?:Item|Vehicle)\s+-?\d+\+?", "", text_without_name).strip()
+        text_without_name = re.sub(
+            r"(?:Item|Vehicle)\s+-?\d+\+?", "", text_without_name
+        ).strip()
         # Check if there's meaningful content left
-        is_valid_description = len(text_without_name) > 10 and not text_without_name.isdigit()
+        is_valid_description = (
+            len(text_without_name) > 10 and not text_without_name.isdigit()
+        )
 
     if desc_text and is_valid_description:
         sb["text"] = desc_text
@@ -4315,16 +4496,35 @@ def _remove_soup_nodes(nodes):
 # Field names recognized as ability sub-fields
 ABILITY_FIELD_NAMES = [
     "Frequency",
+    "Cost",
+    "Charges",
     "Trigger",
     "Effect",
     "Requirements",
+    "Requirement",
     "Prerequisite",
+    "Prerequisites",
+    "Research",
     "Critical Success",
     "Success",
     "Failure",
     "Critical Failure",
     "Destruction",
 ]
+
+# The labels whose key isn't the label itself.
+_ABILITY_FIELD_KEYS = {
+    "Charges": "cost",
+    "Requirements": "requirement",
+    "Prerequisites": "prerequisite",
+    "Research": "prerequisite",
+}
+
+# Bold words that belong to an Effect: an entry of a list ("air", "1—Red"), a map
+# area ("H13"), or a part with its own name. Any other bold is a label we don't know.
+_BOLD_IN_EFFECT_RE = re.compile(
+    r"[a-z]|\d—|[A-Z]\d+$|(Mythic Enhancement:|Arrive|Depart|Melee|Ranged)$"
+)
 
 
 def _extract_ability_fields(ability_soup, ability):
@@ -4338,8 +4538,18 @@ def _extract_ability_fields(ability_soup, ability):
         ability_soup: BeautifulSoup object containing the ability HTML
         ability: dict to populate with extracted fields
     """
+    effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
+    for bold in effect.find_next_siblings("b") if effect else []:
+        # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
+        if _BOLD_IN_EFFECT_RE.match(get_text(bold).strip()) or (
+            get_text(bold).strip() == "Damage" and bold.find_previous_sibling("strong")
+        ):
+            bold.name = "strong"
+
     for field in ABILITY_FIELD_NAMES:
-        field_bold = ability_soup.find("b", string=lambda s, f=field: s and s.strip() == f)
+        field_bold = ability_soup.find(
+            "b", string=lambda s, f=field: s and s.strip() == f
+        )
         if not field_bold:
             continue
 
@@ -4353,10 +4563,14 @@ def _extract_ability_fields(ability_soup, ability):
             value_text = re.sub(r"<br\s*/?>", "\n", value_text)
             value_text = _normalize_whitespace(value_text)
 
-            field_key = field.lower().replace(" ", "_")
-            if field_key == "requirements":
-                field_key = "requirement"
-
+            field_key = _ABILITY_FIELD_KEYS.get(field, field.lower().replace(" ", "_"))
+            if field == "Charges":
+                value_text += " charge" if value_text == "1" else " charges"
+            elif field == "Research":
+                value_text = f"Research: {value_text}"
+            assert (
+                field_key not in ability
+            ), f"Two values for {field_key}: {value_text!r}"
             ability[field_key] = value_text
 
             if value_links:
@@ -4409,7 +4623,9 @@ def _parse_named_activation(act_current):
     return ability_name, act_current.next_sibling
 
 
-def _extract_activation_traits_from_parens(text, trait_links, include_unlinked_traits=False):
+def _extract_activation_traits_from_parens(
+    text, trait_links, include_unlinked_traits=False
+):
     """Extract trait objects from parenthesized content in activation text.
 
     Given text like "command (manipulate, divine)" and trait links, extracts which
@@ -4442,7 +4658,8 @@ def _extract_activation_traits_from_parens(text, trait_links, include_unlinked_t
 
     # Build a map of lowercased trait names to original names to preserve casing
     paren_trait_map = {
-        name.strip().lower(): name.strip() for name in split_comma_and_semicolon(parens_content)
+        name.strip().lower(): name.strip()
+        for name in split_comma_and_semicolon(parens_content)
     }
     traits_to_convert = []
     other_links = []
@@ -4464,7 +4681,9 @@ def _extract_activation_traits_from_parens(text, trait_links, include_unlinked_t
             if unlinked_trait_original and not unlinked_trait_original.isdigit():
                 trait_names.append(unlinked_trait_original)
 
-    traits = build_objects("stat_block_section", "trait", trait_names) if trait_names else []
+    traits = (
+        build_objects("stat_block_section", "trait", trait_names) if trait_names else []
+    )
     return traits, text_before, other_links, len(traits_to_convert)
 
 
@@ -4522,7 +4741,9 @@ def _extract_traits_from_time_part(time_part, ability):
 
 # Regex pattern for detecting time values in activation content
 _TIME_PATTERN = re.compile(r"\d+\s*(minute|hour|round|day|action)", re.IGNORECASE)
-_TIME_ONLY_PATTERN = re.compile(r"^\d+\s*(minute|hour|round|day|action)s?$", re.IGNORECASE)
+_TIME_ONLY_PATTERN = re.compile(
+    r"^\d+\s*(minute|hour|round|day|action)s?$", re.IGNORECASE
+)
 
 
 def _parse_activation_content(activate_content, ability):
@@ -4551,7 +4772,9 @@ def _parse_activation_content(activate_content, ability):
         if len(parts) > 1:
             time_part = parts[1].strip()
             if _TIME_PATTERN.search(time_part):
-                activation_time, converted = _extract_traits_from_time_part(time_part, ability)
+                activation_time, converted = _extract_traits_from_time_part(
+                    time_part, ability
+                )
                 trait_links_converted += converted
             else:
                 # Non-time part may contain trait links (e.g., "auditory, linguistic)")
@@ -4575,8 +4798,8 @@ def _parse_activation_content(activate_content, ability):
     text = _normalize_whitespace(str(content_soup))
 
     # Extract traits from parentheses (linked traits only — unlinked text is NOT a trait)
-    traits, activation, remaining_trait_links, converted = _extract_activation_traits_from_parens(
-        text, trait_links
+    traits, activation, remaining_trait_links, converted = (
+        _extract_activation_traits_from_parens(text, trait_links)
     )
     trait_links_converted += converted
     other_links.extend(remaining_trait_links)
@@ -4630,7 +4853,9 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
     # <a game-obj="Actions" aonid="X">, so check game-obj attribute.
     # Some h3 abilities have empty <a> tags (decomposed by _content_filter)
     # but still have <span class="action"> — detect those too.
-    h3_abilities = [h3 for h3 in desc_soup.find_all("h3", class_="title") if _is_h3_ability(h3)]
+    h3_abilities = [
+        h3 for h3 in desc_soup.find_all("h3", class_="title") if _is_h3_ability(h3)
+    ]
 
     if not h3_abilities:
         return 0
@@ -4679,7 +4904,9 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         content_html = "".join(str(e) for e in content_elements)
         content_soup = BeautifulSoup(content_html, "html.parser")
         ability_traits = {}
-        trait_spans_read += len(content_soup.find_all("span", class_=_trait_class_matcher))
+        trait_spans_read += len(
+            content_soup.find_all("span", class_=_trait_class_matcher)
+        )
         _extract_traits(content_soup, ability_traits)
         assert not content_soup.find(
             "span", class_=_trait_class_matcher
@@ -4729,33 +4956,19 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         # Handle Source field — extract its link but don't add as a field
         source_bold = field_soup.find("b", string=lambda s: s and s.strip() == "Source")
         if source_bold:
-            src_parts, _ = _collect_siblings_until(source_bold.next_sibling, stop_tags=("b", "br"))
+            src_parts, src_nodes = _collect_siblings_until(
+                source_bold.next_sibling, stop_tags=("b", "br")
+            )
+            _remove_soup_nodes([source_bold, *src_nodes])
             src_html = "".join(src_parts)
             if src_html:
                 src_soup = BeautifulSoup(src_html, "html.parser")
                 ability_links.extend(get_links(src_soup, unwrap=True))
 
-        # Extract standard ability fields (Frequency, Requirements, etc.)
-        for field in ABILITY_FIELD_NAMES:
-            field_bold = field_soup.find("b", string=lambda s, f=field: s and s.strip() == f)
-            if not field_bold:
-                continue
-
-            value_parts, _ = _collect_siblings_until(
-                field_bold.next_sibling, stop_tags=("b", "br", "hr")
-            )
-            value_html = "".join(value_parts).strip()
-
-            if value_html:
-                value_text, value_links = extract_links(value_html)
-                value_text = _normalize_whitespace(value_text)
-
-                field_key = field.lower().replace(" ", "_")
-                if field_key == "requirements":
-                    field_key = "requirement"
-
-                ability[field_key] = value_text
-                ability_links.extend(value_links)
+        _extract_ability_fields(field_soup, ability)
+        ability_links.extend(ability.pop("links", []))
+        unread = get_text(field_soup).strip()
+        assert not unread, f"{ability_name}: unread text {unread!r}"
 
         # Extract effect text and links
         effect_links = get_links(effect_soup, unwrap=True)
@@ -4798,12 +5011,14 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
 def _find_ability_bolds(bs):
     """Find all ability-starting bold tags in the soup.
 
-    Identifies two kinds of ability starters:
+    Identifies three kinds of ability starters:
     1. <b>Activate</b> tags
-    2. Bold tags followed by action icon spans (named abilities like "Divert Lightning [reaction]")
+    2. "Paladin Wielder": what the item does only for one kind of wielder
+    3. Bold tags followed by action icon spans (named abilities like "Divert Lightning [reaction]")
 
-    Skips sub-field bolds (Frequency, Trigger, etc.) and named activation bolds
-    (em-dash prefixed, which follow an Activate).
+    Skips sub-field bolds (Frequency, Trigger, etc.), named activation bolds
+    (em-dash prefixed, which follow an Activate), and the Melee and Ranged Strikes
+    printed in an Effect.
 
     Args:
         bs: BeautifulSoup object to search
@@ -4811,29 +5026,20 @@ def _find_ability_bolds(bs):
     Returns:
         list[Tag]: Bold tags that start new abilities
     """
-    sub_field_names = {
-        "Frequency",
-        "Trigger",
-        "Effect",
-        "Requirements",
-        "Critical Success",
-        "Success",
-        "Failure",
-        "Critical Failure",
-        "Destruction",
-    }
     ability_bolds = []
     for bold in bs.find_all("b"):
         bold_text = bold.get_text().strip()
-        if bold_text == "Activate":
+        if bold_text == "Activate" or bold_text.endswith(" Wielder"):
             ability_bolds.append(bold)
             continue
-        if bold_text in sub_field_names:
+        if bold_text in ABILITY_FIELD_NAMES or bold_text in ("Melee", "Ranged"):
             continue
         if bold_text and (bold_text[0] in "\u2014\u2013-" or ord(bold_text[0]) == 226):
             continue
         next_sib = bold.next_sibling
-        while next_sib and isinstance(next_sib, NavigableString) and not next_sib.strip():
+        while (
+            next_sib and isinstance(next_sib, NavigableString) and not next_sib.strip()
+        ):
             next_sib = next_sib.next_sibling
         if (
             isinstance(next_sib, Tag)
@@ -4848,7 +5054,9 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
     """Collect HTML content for a single equipment ability.
 
     Walks siblings from the ability bold to the next ability bold (or end),
-    collecting all content that belongs to this ability.
+    collecting all content that belongs to this ability. A Drawback is the item's.
+    An Activate with no field after its line is only that line: what follows
+    describes the item.
 
     Args:
         ability_bold: The bold Tag that starts this ability
@@ -4871,11 +5079,59 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
             break
         if isinstance(current, Tag) and current.name == "hr":
             break
+        if (
+            isinstance(current, Tag)
+            and current.name == "b"
+            and get_text(current).strip() == "Drawback"
+        ):
+            break
         ability_parts.append(str(current))
         ability_elements.append(current)
         current = current.next_sibling
 
+    fields = BeautifulSoup("".join(ability_parts), "html.parser").find_all(
+        "b", string=lambda s: s and s.strip() in ABILITY_FIELD_NAMES
+    )
+    breaks = [i for i, n in enumerate(ability_elements) if n.name == "br"]
+    if get_text(ability_bold).strip() == "Activate" and breaks and not fields:
+        ability_parts = ability_parts[: breaks[0]]
+        ability_elements = ability_elements[: breaks[0]]
     return "".join(ability_parts), ability_elements
+
+
+def _take_leftover_text(ability_soup, ability, links):
+    """Put what a named ability prints outside its fields in the record: traits in
+    brackets, then its rules. Any other text is a label or a layout we don't know.
+
+    Returns:
+        (the links that aren't those traits, how many are)
+    """
+    where = f"{ability['name']} {ability.get('activation_name', '')}".strip()
+    unknown = [get_text(bold).strip() for bold in ability_soup.find_all("b")]
+    assert not unknown, f"{where}: unknown label {unknown}"
+    html = _clean_field_value_html(str(ability_soup))
+    converted = 0
+    if html.startswith("("):
+        assert "traits" not in ability, f"{where}: traits printed twice"
+        assert ")" in html, f"{where}: no closing bracket in {html!r}"
+        trait_links = [link for link in links if link.get("game-obj") == "Traits"]
+        ability["traits"], _, unmatched, converted = (
+            _extract_activation_traits_from_parens(
+                get_text(ability_soup).strip(),
+                trait_links,
+                include_unlinked_traits=True,
+            )
+        )
+        links = [link for link in links if link not in trait_links] + unmatched
+        html = _clean_field_value_html(html.partition(")")[2])
+    if not html:
+        return links, converted
+    key = "text" if ability["name"].endswith(" Wielder") else "effect"
+    assert (
+        ability["subtype"] == "ability" and key not in ability
+    ), f"{where}: unread text {html!r}"
+    ability[key] = _normalize_whitespace(html)
+    return links, converted
 
 
 def _collect_front_matter_action_spans(ability_soup, semicolon_pos):
@@ -5009,7 +5265,9 @@ def _extract_action_type_from_spans(ability_soup):
     full_text = ability_soup.get_text()
     semicolon_pos = full_text.find(";")
 
-    action_titles, connector, _ = _collect_front_matter_action_spans(ability_soup, semicolon_pos)
+    action_titles, connector, _ = _collect_front_matter_action_spans(
+        ability_soup, semicolon_pos
+    )
 
     if not action_titles:
         return None
@@ -5017,7 +5275,9 @@ def _extract_action_type_from_spans(ability_soup):
     if len(action_titles) == 1:
         # Check for "or more" text following the decomposed action span
         for child in list(ability_soup.children):
-            if isinstance(child, NavigableString) and child.strip().startswith("or more"):
+            if isinstance(child, NavigableString) and child.strip().startswith(
+                "or more"
+            ):
                 child.replace_with(NavigableString(child.replace("or more", "", 1)))
                 return {
                     "type": "stat_block_section",
@@ -5062,12 +5322,15 @@ def _deduplicate_links_across_abilities(abilities):
         later_links = set()
         for j in range(i + 1, len(abilities)):
             for link in abilities[j].get("links", []):
-                later_links.add((link.get("name"), link.get("game-obj", link.get("href", ""))))
+                later_links.add(
+                    (link.get("name"), link.get("game-obj", link.get("href", "")))
+                )
         original_count = len(abilities[i]["links"])
         unique_links = [
             link
             for link in abilities[i]["links"]
-            if (link.get("name"), link.get("game-obj", link.get("href", ""))) not in later_links
+            if (link.get("name"), link.get("game-obj", link.get("href", "")))
+            not in later_links
         ]
         removed_count += original_count - len(unique_links)
         abilities[i]["links"] = unique_links
@@ -5148,7 +5411,9 @@ def _process_activate_content(ability_soup, ability):
     Returns:
         int: Count of trait links converted (for link accounting)
     """
-    activate_bold = ability_soup.find("b", string=lambda s: s and s.strip() == "Activate")
+    activate_bold = ability_soup.find(
+        "b", string=lambda s: s and s.strip() == "Activate"
+    )
     if not activate_bold:
         return 0
 
@@ -5157,6 +5422,7 @@ def _process_activate_content(ability_soup, ability):
     ability_name, current = _parse_named_activation(current)
     if ability_name:
         ability["ability_name"] = ability_name
+        nodes_to_remove.append(activate_bold.find_next_sibling("b"))
 
     # Collect activation line content until next sub-field bold OR <br>.
     # Stop at <br> to avoid consuming description text that follows the
@@ -5189,7 +5455,9 @@ def _process_activate_content(ability_soup, ability):
     return trait_links_converted
 
 
-def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipment_type=None):
+def _extract_abilities_from_description(
+    bs, sb, struct=None, debug=False, equipment_type=None
+):
     """Extract offensive abilities (Activate, etc.) from content after description.
 
     These appear as bold-labeled lines after the description text:
@@ -5228,10 +5496,14 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
         desc_link_counts[key] = desc_link_counts.get(key, 0) + 1
 
     trait_links_converted = 0
-    abilities = []
+    abilities = {}
     elements_to_remove = []
 
-    for i, ability_bold in enumerate(ability_bolds):
+    # An Activate printed inside another ability's list goes first, and out of the
+    # soup, so that the outer one doesn't read its fields as well.
+    nested = [bold.find_parent("li") is not None for bold in ability_bolds]
+    for i in sorted(range(len(ability_bolds)), key=lambda i: not nested[i]):
+        ability_bold = ability_bolds[i]
         bold_text = ability_bold.get_text().strip()
         is_activate = bold_text == "Activate"
 
@@ -5239,6 +5511,9 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
         ability_html, ability_elements = _collect_equipment_ability_content(
             ability_bold, next_ability, ability_bolds[i + 1 :]
         )
+        if nested[i]:
+            for element in ability_elements:
+                element.extract()
         elements_to_remove.extend(ability_elements)
 
         ability_soup = BeautifulSoup(ability_html, "html.parser")
@@ -5255,17 +5530,18 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
         if is_activate:
             trait_links_converted += _process_activate_content(ability_soup, ability)
 
-        # Sweep remaining links not handled by sub-field or activation parsing
-        for remaining_a in ability_soup.find_all("a"):
-            if "PFS.aspx" in remaining_a.get("href", ""):
-                continue
-            _, link = extract_link(remaining_a)
-            if link:
-                if "links" not in ability:
-                    ability["links"] = []
-                ability["links"].append(link)
+        ability_soup.b.decompose()
 
-        abilities.append(ability)
+        # Sweep remaining links not handled by sub-field or activation parsing
+        links = get_links(ability_soup, unwrap=True)
+        links, converted = _take_leftover_text(ability_soup, ability, links)
+        trait_links_converted += converted
+        if links:
+            ability.setdefault("links", []).extend(links)
+
+        abilities[i] = ability
+
+    abilities = [abilities[i] for i in sorted(abilities)]
 
     if debug:
         for ab_idx, ab in enumerate(abilities):
@@ -5316,7 +5592,10 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
     for elem in elements_to_remove:
         if hasattr(elem, "decompose") and getattr(elem, "parent", None) is not None:
             elem.decompose()
-        elif isinstance(elem, NavigableString) and getattr(elem, "parent", None) is not None:
+        elif (
+            isinstance(elem, NavigableString)
+            and getattr(elem, "parent", None) is not None
+        ):
             elem.extract()
 
     if abilities:
@@ -5432,7 +5711,12 @@ def normalize_numeric_fields_pass(struct, config):
 
     # Universal: extract parenthesized modifiers from usage fields
     # Applies to all equipment types (equipment, siege_weapon, vehicle, etc.)
-    for container in [sb, sb.get("siege_weapon"), sb.get("vehicle"), sb.get("statistics")]:
+    for container in [
+        sb,
+        sb.get("siege_weapon"),
+        sb.get("vehicle"),
+        sb.get("statistics"),
+    ]:
         if container and "usage" in container:
             usage = container["usage"]
             if isinstance(usage, str):
@@ -5577,7 +5861,12 @@ def _normalize_dex_cap(sb):
     # Parse to int
     cap = int(value_str.strip())
     # Create bonus object for dexterity cap (limits dexterity bonus to AC)
-    sb["dex_cap"] = {"type": "bonus", "subtype": "ac", "bonus_type": "dexterity", "bonus_cap": cap}
+    sb["dex_cap"] = {
+        "type": "bonus",
+        "subtype": "ac",
+        "bonus_type": "dexterity",
+        "bonus_cap": cap,
+    }
 
 
 def _normalize_check_penalty(sb):
@@ -5730,10 +6019,16 @@ def _normalize_bulk(sb):
             # Also capture any text after the closing paren
             after_paren = value_str[paren_end + 1 :].strip()
             if after_paren:
-                base_value = base_value + " " + after_paren if base_value else after_paren
+                base_value = (
+                    base_value + " " + after_paren if base_value else after_paren
+                )
             if modifier_text:
                 modifiers.append(
-                    {"type": "stat_block_section", "subtype": "modifier", "name": modifier_text}
+                    {
+                        "type": "stat_block_section",
+                        "subtype": "modifier",
+                        "name": modifier_text,
+                    }
                 )
 
     # Determine the numeric value
@@ -5822,7 +6117,9 @@ def _normalize_price(sb):
         for mod_text in modifier_texts:
             modifier_names.extend(m.strip() for m in mod_text.split(";") if m.strip())
         if modifier_names:
-            price_obj["modifiers"] = build_objects("stat_block_section", "modifier", modifier_names)
+            price_obj["modifiers"] = build_objects(
+                "stat_block_section", "modifier", modifier_names
+            )
 
     sb["price"] = price_obj
 
@@ -5870,7 +6167,11 @@ def _normalize_favored_weapon(weapon_obj):
     text = _normalize_whitespace(str(soup))
 
     # Build structured object
-    favored_weapon = {"type": "stat_block_section", "subtype": "favored_weapon", "text": text}
+    favored_weapon = {
+        "type": "stat_block_section",
+        "subtype": "favored_weapon",
+        "text": text,
+    }
     if links:
         favored_weapon["links"] = links
 
@@ -6029,14 +6330,18 @@ def normalize_vehicle_fields(sb):
             _normalize_text_with_links(vehicle_obj, "piloting_check")
         # Parse weaknesses HTML into protection objects
         if "weaknesses" in vehicle_obj:
-            weaknesses = _parse_immunities(vehicle_obj["weaknesses"], subtype="weakness")
+            weaknesses = _parse_immunities(
+                vehicle_obj["weaknesses"], subtype="weakness"
+            )
             if weaknesses:
                 vehicle_obj["weaknesses"] = weaknesses
             else:
                 del vehicle_obj["weaknesses"]
         # Parse resistances HTML into protection objects
         if "resistances" in vehicle_obj:
-            resistances = _parse_immunities(vehicle_obj["resistances"], subtype="resistance")
+            resistances = _parse_immunities(
+                vehicle_obj["resistances"], subtype="resistance"
+            )
             if resistances:
                 vehicle_obj["resistances"] = resistances
             else:
@@ -6168,14 +6473,18 @@ def normalize_equipment_fields(sb):
                 offense["base_weapon"], "base_weapon"
             )
         if "ammunition" in offense and isinstance(offense["ammunition"], str):
-            offense["ammunition"] = _html_to_stat_block_section(offense["ammunition"], "ammunition")
+            offense["ammunition"] = _html_to_stat_block_section(
+                offense["ammunition"], "ammunition"
+            )
 
     # Convert base_armor and base_shield HTML strings to proper objects
     # These are routed to defense by field_destinations
     if "defense" in sb:
         defense = sb["defense"]
         if "base_armor" in defense and isinstance(defense["base_armor"], str):
-            defense["base_armor"] = _html_to_stat_block_section(defense["base_armor"], "base_armor")
+            defense["base_armor"] = _html_to_stat_block_section(
+                defense["base_armor"], "base_armor"
+            )
         if "base_shield" in defense and isinstance(defense["base_shield"], str):
             defense["base_shield"] = _html_to_stat_block_section(
                 defense["base_shield"], "base_shield"
@@ -6185,9 +6494,18 @@ def normalize_equipment_fields(sb):
     # These are routed to statistics by field_destinations
     if "statistics" in sb:
         statistics = sb["statistics"]
-        for field in ("access", "communication", "languages", "skills", "perception", "usage"):
+        for field in (
+            "access",
+            "communication",
+            "languages",
+            "skills",
+            "perception",
+            "usage",
+        ):
             if field in statistics and isinstance(statistics[field], str):
-                statistics[field] = _html_to_stat_block_section(statistics[field], field)
+                statistics[field] = _html_to_stat_block_section(
+                    statistics[field], field
+                )
         # Hands may contain links (e.g., "1 or 2" linked to Rules) - extract links
         # but keep the text value for integer parsing later
         if (
@@ -6344,7 +6662,11 @@ def _normalize_text_with_links(sb, field_name):
     text = clear_tags(str(bs), ["i"])
 
     # Create a structured object with text and links
-    text_obj = {"type": "stat_block_section", "subtype": field_name, "text": text.strip()}
+    text_obj = {
+        "type": "stat_block_section",
+        "subtype": field_name,
+        "text": text.strip(),
+    }
 
     if links:
         text_obj["links"] = links
@@ -6378,7 +6700,9 @@ def _normalize_vehicle_hitpoints(sb):
 
     # Add hardness as integer if present
     if "hardness" in sb:
-        hardness_str = str(sb["hardness"]).strip().rstrip(",")  # Clean up trailing commas
+        hardness_str = (
+            str(sb["hardness"]).strip().rstrip(",")
+        )  # Clean up trailing commas
         hitpoints["hardness"] = int(hardness_str)
         del sb["hardness"]
 
@@ -6524,7 +6848,10 @@ def _parse_immunities(html_text, subtype="immunity"):
                 for link_text, link_obj in links_in_html:
                     link_text_lower = link_text.lower()
                     # Check if the link text matches or is contained in the modifier text
-                    if link_text_lower == rest_text_lower or link_text_lower in rest_text_lower:
+                    if (
+                        link_text_lower == rest_text_lower
+                        or link_text_lower in rest_text_lower
+                    ):
                         if "links" not in modifier:
                             modifier["links"] = []
                         modifier["links"].append(link_obj)
@@ -6551,7 +6878,10 @@ def _parse_immunities(html_text, subtype="immunity"):
                     for link_text, link_obj in links_in_html:
                         link_text_lower = link_text.lower()
                         # Check if the link text matches or is contained in the modifier text
-                        if link_text_lower == modifier_text or link_text_lower in modifier_text:
+                        if (
+                            link_text_lower == modifier_text
+                            or link_text_lower in modifier_text
+                        ):
                             if "links" not in modifier:
                                 modifier["links"] = []
                             modifier["links"].append(link_obj)
@@ -6606,13 +6936,19 @@ def _normalize_speed(sb):
             # Non-speed text after comma is an additional modifier on the previous speed
             # (e.g., '<a href="...">ignores difficult terrain</a>')
             prev = movement_array[-1]
-            new_mods = link_modifiers(build_objects("stat_block_section", "modifier", [entry]))
+            new_mods = link_modifiers(
+                build_objects("stat_block_section", "modifier", [entry])
+            )
             if "modifiers" not in prev:
                 prev["modifiers"] = []
             prev["modifiers"].extend(new_mods)
 
     # Create speeds container (matching creature schema)
-    speeds_obj = {"type": "stat_block_section", "subtype": "speeds", "movement": movement_array}
+    speeds_obj = {
+        "type": "stat_block_section",
+        "subtype": "speeds",
+        "movement": movement_array,
+    }
 
     sb["speed"] = speeds_obj
 
@@ -6651,7 +6987,9 @@ def _parse_single_speed(entry):
             "type": "stat_block_section",
             "subtype": "speed",
             "name": (
-                f"{movement_type} {value} {unit}" if movement_type != "walk" else f"{value} {unit}"
+                f"{movement_type} {value} {unit}"
+                if movement_type != "walk"
+                else f"{value} {unit}"
             ),
             "movement_type": movement_type,
             "value": value,
@@ -6708,7 +7046,11 @@ def _normalize_damage(sb):
     value_str = value_str.strip()
     if value_str.lower() == "varies":
         sb["damage"] = [
-            {"type": "stat_block_section", "subtype": "attack_damage", "notes": "varies"}
+            {
+                "type": "stat_block_section",
+                "subtype": "attack_damage",
+                "notes": "varies",
+            }
         ]
         return
     if not value_str or value_str == "null":
@@ -6938,7 +7280,9 @@ def equipment_group_pass(struct, config):
         curs = conn.cursor()
 
         # Walk the structure and enrich all equipment groups
-        walk(struct, test_key_is_value("subtype", group_subtype), _check_equipment_group)
+        walk(
+            struct, test_key_is_value("subtype", group_subtype), _check_equipment_group
+        )
 
 
 def _build_statistics_bucket(stat_block):
@@ -7048,7 +7392,9 @@ def _build_defense_bucket(stat_block):
         shield = stat_block["shield"]
         if "ac_bonus" in shield:
             if "ac_bonus" in defense:
-                raise ValueError("Conflicting 'ac_bonus' definitions for hybrid armor/shield item.")
+                raise ValueError(
+                    "Conflicting 'ac_bonus' definitions for hybrid armor/shield item."
+                )
             defense["ac_bonus"] = shield["ac_bonus"]
         if "speed_penalty" in shield:
             if "speed_penalty" in defense:
@@ -7114,7 +7460,11 @@ def _build_defense_bucket(stat_block):
             saves = {
                 "type": "stat_block_section",
                 "subtype": "saves",
-                "fort": {"type": "stat_block_section", "subtype": "save", "value": vehicle["fort"]},
+                "fort": {
+                    "type": "stat_block_section",
+                    "subtype": "save",
+                    "value": vehicle["fort"],
+                },
             }
             defense["saves"] = saves
 
@@ -7228,7 +7578,9 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
                     statistics["category"] == weapon["category"]
                 ), "statistics.category != weapon.category"
             if "hands" in statistics:
-                assert statistics["hands"] == weapon["hands"], "statistics.hands != weapon.hands"
+                assert (
+                    statistics["hands"] == weapon["hands"]
+                ), "statistics.hands != weapon.hands"
             if "favored_weapon" in statistics:
                 assert (
                     statistics["favored_weapon"] == weapon["favored_weapon"]
@@ -7256,7 +7608,9 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
                     defense["ac_bonus"] == armor["ac_bonus"]
                 ), "defense.ac_bonus != armor.ac_bonus"
             if "dex_cap" in defense:
-                assert defense["dex_cap"] == armor["dex_cap"], "defense.dex_cap != armor.dex_cap"
+                assert (
+                    defense["dex_cap"] == armor["dex_cap"]
+                ), "defense.dex_cap != armor.dex_cap"
             if "check_penalty" in defense:
                 assert (
                     defense["check_penalty"] == armor["check_penalty"]
@@ -7296,7 +7650,9 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
                     defense["hitpoints"] == siege["hitpoints"]
                 ), "defense.hitpoints != siege.hitpoints"
             if "speed" in defense:
-                assert defense["speed"] == siege["speed"], "defense.speed != siege.speed"
+                assert (
+                    defense["speed"] == siege["speed"]
+                ), "defense.speed != siege.speed"
             # Validate saves (old structure has integers, new has save objects)
             if "saves" in defense:
                 if "fort" in siege:
@@ -7318,19 +7674,25 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
             if "weapon_modes" in offense:
                 modes_by_subtype = {m["subtype"]: m for m in offense["weapon_modes"]}
                 if "melee" in weapon:
-                    assert "melee" in modes_by_subtype, "Missing melee mode in offense.weapon_modes"
+                    assert (
+                        "melee" in modes_by_subtype
+                    ), "Missing melee mode in offense.weapon_modes"
                     # Mode data should match completely
                     melee_mode = modes_by_subtype["melee"]
                     for key in weapon["melee"]:
                         assert key in melee_mode, f"Missing {key} in melee weapon_mode"
-                        assert melee_mode[key] == weapon["melee"][key], f"melee mode {key} mismatch"
+                        assert (
+                            melee_mode[key] == weapon["melee"][key]
+                        ), f"melee mode {key} mismatch"
                 if "ranged" in weapon:
                     assert (
                         "ranged" in modes_by_subtype
                     ), "Missing ranged mode in offense.weapon_modes"
                     ranged_mode = modes_by_subtype["ranged"]
                     for key in weapon["ranged"]:
-                        assert key in ranged_mode, f"Missing {key} in ranged weapon_mode"
+                        assert (
+                            key in ranged_mode
+                        ), f"Missing {key} in ranged weapon_mode"
                         assert (
                             ranged_mode[key] == weapon["ranged"][key]
                         ), f"ranged mode {key} mismatch"
@@ -7351,7 +7713,9 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
         if "vehicle" in stat_block:
             vehicle = stat_block["vehicle"]
             if "speed" in offense:
-                assert offense["speed"] == vehicle["speed"], "offense.speed != vehicle.speed"
+                assert (
+                    offense["speed"] == vehicle["speed"]
+                ), "offense.speed != vehicle.speed"
             if "collision" in offense:
                 assert (
                     offense["collision"] == vehicle["collision"]
@@ -7361,9 +7725,13 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
     if statistics and "vehicle" in stat_block:
         vehicle = stat_block["vehicle"]
         if "space" in statistics:
-            assert statistics["space"] == vehicle["space"], "statistics.space != vehicle.space"
+            assert (
+                statistics["space"] == vehicle["space"]
+            ), "statistics.space != vehicle.space"
         if "crew" in statistics:
-            assert statistics["crew"] == vehicle["crew"], "statistics.crew != vehicle.crew"
+            assert (
+                statistics["crew"] == vehicle["crew"]
+            ), "statistics.crew != vehicle.crew"
         if "passengers" in statistics:
             assert (
                 statistics["passengers"] == vehicle["passengers"]
@@ -7383,7 +7751,9 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
                 defense["hardness"] == vehicle["hardness"]
             ), "defense.hardness != vehicle.hardness"
         if "hitpoints" in defense and "hp_bt" in vehicle:
-            assert defense["hitpoints"] == vehicle["hp_bt"], "defense.hitpoints != vehicle.hp_bt"
+            assert (
+                defense["hitpoints"] == vehicle["hp_bt"]
+            ), "defense.hitpoints != vehicle.hp_bt"
         if "immunities" in defense:
             assert (
                 defense["immunities"] == vehicle["immunities"]

@@ -245,6 +245,11 @@ class TestExtractH3Abilities:
         source_links = [l for l in ability["links"] if l.get("game-obj") == "Sources"]
         assert len(source_links) == 1
 
+    def test_unread_text_above_the_rule_fails(self):
+        html = '<h3 class="title"><a game-obj="Actions" aonid="1">Strike</a></h3>Lost.<hr/>Hit.'
+        with pytest.raises(AssertionError, match="Strike: unread text 'Lost.'"):
+            _extract_h3_abilities(BeautifulSoup(html, "html.parser"), {})
+
     def test_multiple_abilities_extracted_in_order(self):
         html = (
             '<h3 class="title">'
