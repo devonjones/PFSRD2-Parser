@@ -958,8 +958,239 @@ def test_an_affliction_is_its_own_stat_blocks(parse_page):
 
 def test_the_schema_has_every_affliction_field_the_parser_writes():
     schema = get_schema("equipment.schema.json")["definitions"]
-    fields = {*equipment._AFFLICTION_FIELDS.values(), "stages", "links"}
+    fields = {*equipment._AFFLICTION_FIELDS.values(), "traits", "stages", "links"}
     assert fields <= set(schema["affliction"]["properties"])
     assert schema["affliction"]["properties"]["level"] == {"type": "integer"}
     stage = schema["affliction_stage"]["properties"]
     assert stage["abilities"] == {"$ref": "#/definitions/abilities"}
+
+
+_POISON = '<a href="Traits.aspx?ID=126">poison</a>'
+_SPEAR = _heading("h1", "", "Venom Spear", "Item 11") + "<b>Bulk</b> 1"
+_SPEAR_ACTIVATE = (
+    "<hr>A spear of coral and black glass.<br><br><b>Activate</b>{} "
+    '<span class="action" title="Reaction">[reaction]</span> '
+    "(concentrate); <b>Frequency</b> once per day; <b>Effect</b> The spear injects venom"
+)
+_SAVE = "<b>Saving Throw</b> DC 28 Fortitude; "
+_STAGES = "<b>Maximum Duration</b> 6 rounds; <b>Stage 1</b> 1d6 poison damage (1 round)"
+
+
+def _affliction(parse_page, body):
+    return parse_page(_SPEAR + body)["stat_block"]["affliction"]
+
+
+def test_an_affliction_takes_its_printed_name_and_traits(parse_page):
+    page = _SPEAR + _SPEAR_ACTIVATE.format("") + f".<br><br><b>Asp Venom</b> ({_POISON}, virulent) "
+    stat_block = parse_page(page + _SAVE + _STAGES)["stat_block"]
+    affliction = stat_block["affliction"]
+    assert affliction["name"] == "Asp Venom"
+    assert [t["name"].lower() for t in affliction["traits"]] == ["poison", "virulent"]
+    assert affliction["saving_throw"]["dc"] == 28
+    assert [s["name"] for s in affliction["stages"]] == ["Stage 1"]
+    assert "text" not in affliction and "links" not in affliction
+    [ability] = stat_block["statistics"]["abilities"]
+    assert ability["effect"] == "The spear injects venom."
+    assert "Asp Venom" not in stat_block["text"]
+
+
+def test_a_sentence_after_the_traits_is_the_afflictions_text(parse_page):
+    krakens = '<a href="Monsters.aspx?ID=2">Krakens</a> are immune. '
+    heading = f"<hr>Ink.<br><br><b>Ink</b> ({_POISON}) {krakens}"
+    affliction = _affliction(parse_page, heading + _SAVE + _STAGES)
+    assert affliction["text"] == "Krakens are immune."
+    assert [link["name"] for link in affliction["links"]] == ["Krakens"]
+
+
+def test_an_unnamed_affliction_takes_its_activations_name(parse_page):
+    activate = _SPEAR_ACTIVATE.format(" <b>—Asp Bite</b>")
+    affliction = _affliction(parse_page, activate + "; " + _SAVE + _STAGES)
+    assert affliction["name"] == "Asp Bite"
+    assert "traits" not in affliction
+
+
+def test_an_affliction_without_any_name_takes_the_items(parse_page):
+    affliction = _affliction(parse_page, _SPEAR_ACTIVATE.format("") + ".<br><br>" + _SAVE + _STAGES)
+    assert affliction["name"] == "Venom Spear"
+
+
+def test_a_variants_affliction_is_the_variants(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp<br>"
+    heading = f"Stronger.<br><br><b>Asp Venom</b> ({_POISON}) "
+    stat_block = parse_page(
+        _SPEAR + "<hr>A spear of coral and black glass." + variant + heading + _SAVE + _STAGES
+    )["stat_block"]
+    assert "affliction" not in stat_block
+    assert stat_block["variants"][0]["affliction"]["name"] == "Asp Venom"
+
+
+def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp"
+    heading = f".<br><br><b>Asp Venom</b> ({_POISON}); "
+    page = _SPEAR + "<hr>A spear of coral and black glass." + variant
+    page += _SPEAR_ACTIVATE.format("") + heading + _SAVE + _STAGES
+    greater = parse_page(page)["stat_block"]["variants"][0]
+    assert greater["affliction"]["name"] == "Asp Venom"
+    assert "text" not in greater["affliction"]
+    (activation,) = greater["statistics"]["abilities"]
+    assert activation["effect"] == "The spear injects venom."
+
+
+def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
+    body = "<hr>A book.<br><br><b>Doom</b> (curse, occult) <b>Saving Throw</b> DC 27 Will; "
+    affliction = _affliction(parse_page, body + "<b>Effect</b> You are stupefied 2.")
+    assert (affliction["name"], affliction["effect"]) == ("Doom", "You are stupefied 2.")
+    assert "stages" not in affliction
+
+
+@pytest.mark.parametrize(
+    "heading", ["", "<b>Gaze</b> (visual) ", "<b>Gaze</b> (poisonous) ", "<b>Gaze</b> of poison "]
+)
+def test_any_other_save_with_an_effect_is_not(parse_page, heading):
+    body = f"<hr>A book.<br><br>{heading}<b>Saving Throw</b> DC 27 Will; <b>Effect</b> You blink."
+    assert "affliction" not in parse_page(_SPEAR + body)["stat_block"]
+
+
+_SIDEBAR = (
+    '<div class="sidebar"><h2 class="title">{}</h2>From <a href="Rules.aspx?ID=3">crystal</a>.'
+    "<br><br>{}</div>"
+)
+
+
+def test_a_sidebar_that_prints_an_affliction_is_the_items(parse_page):
+    sidebar = _SIDEBAR.format("Asp Sickness", "<b>Onset</b> 1 day; " + _STAGES)
+    stat_block = parse_page(_SPEAR + "<hr>A spear of coral and black glass." + sidebar)[
+        "stat_block"
+    ]
+    affliction = stat_block["affliction"]
+    assert (affliction["name"], affliction["onset"]) == ("Asp Sickness", "1 day")
+    assert affliction["text"] == "From crystal."
+    assert affliction["links"][0]["aonid"] == 3
+    assert stat_block["text"] == "A spear of coral and black glass."
+
+
+def test_any_other_sidebar_is_dropped(parse_page):
+    page = (
+        _SPEAR
+        + "<hr>A spear of coral and black glass."
+        + _SIDEBAR.format("Lore", "<b>Asps</b> bite.")
+    )
+    assert "affliction" not in parse_page(page)["stat_block"]
+
+
+def test_an_item_with_two_afflictions_fails(parse_page):
+    page = _SPEAR + "<hr>A spear of coral and black glass.<br><br>" + _SAVE + _STAGES
+    with pytest.raises(AssertionError, match="two afflictions"):
+        parse_page(page + _SIDEBAR.format("Asp Sickness", _STAGES))
+
+
+def test_an_affliction_missing_from_the_record_fails(parse_page, monkeypatch):
+    monkeypatch.setattr(equipment, "_has_affliction_pattern", lambda soup: False)
+    with pytest.raises(AssertionError, match=r"prints 1 affliction\(s\), the record has 0"):
+        parse_page(_SPEAR + "<hr>A spear of coral and black glass.<br><br>" + _SAVE + _STAGES)
+
+
+def test_an_activation_after_an_affliction_is_not_a_stages(parse_page):
+    page = (
+        _SPEAR
+        + "<hr>A spear of coral and black glass.<br><br>"
+        + _SAVE
+        + _STAGES
+        + "<br><br><b>Activate</b> Interact"
+    )
+    with pytest.raises(AssertionError, match="Activate in a stage"):
+        parse_page(page)
+
+
+def test_text_and_stage_links_are_both_kept(parse_page):
+    link = '<a href="Conditions.aspx?ID={}">{}</a>'
+    heading = f"<hr>Ink.<br><br><b>Ink</b> ({_POISON}) Not {link.format(1, 'blinded')} foes. "
+    stage = f"<b>Stage 1</b> {link.format(2, 'slowed 1')} (1 round)"
+    affliction = _affliction(parse_page, heading + _SAVE + stage)
+    assert [link["name"] for link in affliction["links"]] == ["blinded", "slowed 1"]
+
+
+@pytest.mark.parametrize("trait", ["curse", "disease", "poison"])
+def test_a_heading_with_an_affliction_trait_starts_one(trait):
+    body = f"<b>Doom</b> ({trait}, occult) <b>Saving Throw</b> DC 27 Will; <b>Effect</b> Doom."
+    assert len(equipment._affliction_starts(BeautifulSoup(body, "html.parser"))) == 1
+
+
+@pytest.mark.parametrize(
+    "body,starts",
+    [
+        (_SAVE + _STAGES, ["Saving Throw"]),
+        (f"<b>Asp Venom</b> (poison) {_SAVE}{_STAGES}", ["Saving Throw"]),
+        ("<b>Stages 1–5</b> 1d6 poison damage", ["Stages 1–5"]),
+        (_SAVE + _STAGES + _STAGES, ["Saving Throw", "Stage 1"]),
+        (_STAGES + _STAGES, ["Stage 1", "Stage 1"]),
+        ("<b>Stage 10</b> dead", []),
+    ],
+)
+def test_each_printed_affliction_is_counted_once(body, starts):
+    bolds = equipment._affliction_starts(BeautifulSoup(body, "html.parser"))
+    assert [b.get_text() for b in bolds] == starts
+
+
+@pytest.mark.parametrize(
+    "bolds,name",
+    [
+        ("<b>Activate</b> <b>—Asp Bite</b> <b>Frequency</b> once; ", "Asp Bite"),
+        ("<b>Activate</b> <b>–Asp Bite</b> ", "Asp Bite"),
+        ("<b>—Asp Bite</b> <b>Activate</b> Interact ", None),
+        ("", None),
+    ],
+)
+def test_only_the_activation_right_above_names_an_affliction(bolds, name):
+    soup = BeautifulSoup(bolds + _SAVE, "html.parser")
+    assert equipment._activation_name(soup.find_all("b")[-1]) == name
+
+
+def test_a_trait_link_after_an_affliction_headings_traits_is_kept(parse_page):
+    mental = '<a href="Traits.aspx?ID=647">mental</a>'
+    heading = f"<hr>A spear.<br><b>Asp Venom</b> ({_POISON}) It ignores {mental} resistance. "
+    affliction = _affliction(parse_page, heading + _SAVE + _STAGES)
+    assert [t["name"].lower() for t in affliction["traits"]] == ["poison"]
+    assert affliction["text"] == "It ignores mental resistance."
+    assert [link["name"] for link in affliction["links"]] == ["mental"]
+
+
+def test_an_affliction_heading_without_a_closing_bracket_fails(parse_page):
+    with pytest.raises(AssertionError, match="Asp Venom: no closing bracket"):
+        _affliction(parse_page, f"<hr>A spear.<br><b>Asp Venom</b> ({_POISON} " + _SAVE + _STAGES)
+
+
+@pytest.mark.parametrize("label", ["Activate", "Frequency"])
+def test_an_activations_own_label_is_no_heading(label):
+    soup = BeautifulSoup(f"<b>{label}</b> (poison) " + _SAVE, "html.parser")
+    assert equipment._affliction_heading(soup.find_all("b")[-1]) == []
+
+
+def test_two_texts_in_an_affliction_fail(parse_page):
+    body = f"<hr>Ink.<br><br><b>Ink</b> ({_POISON}) Dark. {_SAVE}{_STAGES}; <b>Purging</b> Wash."
+    with pytest.raises(AssertionError, match="Ink: two texts"):
+        parse_page(_SPEAR + body)
+
+
+def test_a_line_break_in_a_label_hides_no_affliction():
+    body = "<b>Saving\nThrow</b> DC 28 Fortitude; <b>Maximum\nDuration</b> 1 hour"
+    assert equipment._has_affliction_pattern(BeautifulSoup(body, "html.parser"))
+
+
+@pytest.mark.parametrize(
+    "heading, found",
+    [
+        ("(curse, magical)", 1),
+        ("(Curse, Magical)", 1),
+        ("(mental) It feels like a curse.", 0),
+    ],
+)
+def test_a_save_without_stages_is_an_affliction_by_its_traits(heading, found):
+    body = f"<b>Doom</b> {heading} <b>Saving\nThrow</b> DC 28 Will; <b>Effect</b> You fall."
+    assert len(equipment._affliction_starts(BeautifulSoup(body, "html.parser"))) == found
+
+
+def test_a_record_with_an_affliction_the_page_does_not_print_fails(parse_page):
+    body = "<hr>A long vial of ink.<br><br><b>Saving Throw</b> DC 9 Will; <b>Stage 2</b> dazed"
+    with pytest.raises(AssertionError, match=r"prints 0 affliction\(s\), the record has 1"):
+        _affliction(parse_page, body)
