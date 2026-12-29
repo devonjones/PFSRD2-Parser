@@ -1,9 +1,14 @@
 """The picks of the lich, the graveknight and the ghost (PFSRD2-Parser-oomf)."""
 
-import pytest
+import json
+from importlib.resources import files
 
-from pfsrd2 import family_picks, family_undead
+import pytest
+from jsonschema import Draft7Validator
+
+from pfsrd2 import family_picks, family_undead, monster_family
 from pfsrd2.enrichment import change_extractor
+from pfsrd2.family_effects import family_effects
 from pfsrd2.family_picks import _PICKS
 from pfsrd2.family_undead import (
     ghostly_hand_pass,
@@ -117,11 +122,12 @@ def test_a_dreamwalker_is_level_6_or_higher(family):  # noqa: F811
     assert list(_options(dreamwalker)) == ["Dreamwalker"]
 
 
-def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast():
-    option = family_undead._energy_option(_graveknight(), "Fire")
+@pytest.mark.parametrize("edition, aonid", [("legacy", 291), ("remastered", 423)])
+def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, aonid):
+    option = family_undead._energy_option(_graveknight(edition), "Fire")
     immunity, damage, trait, blast, blast_trait = option["effects"]
     assert immunity["item"]["name"] == "fire"
-    assert immunity["item"]["link"]["aonid"] == 291
+    assert immunity["item"]["link"]["aonid"] == aonid
     assert immunity["conditional"] == (
         f"{_BETRAYED} == null && $.defense.hitpoints[?(@.hp>0)].immunities_replaced == null"
     )
@@ -177,6 +183,74 @@ def test_a_replaced_ability_goes_only_if_the_family_gave_it(name, target, given)
     # An ability in a creature's own record has no category
     conditional = f"{given}.ability_category != null"
     assert option["effects"] == [_named(target, name, conditional=conditional)]
+
+
+@pytest.mark.parametrize(
+    "holder, key",
+    [
+        ("senses", "special_senses"),
+        ("hp", "automatic_abilities"),
+        ("defense", "automatic_abilities"),
+        ("offensive_action", "ability"),
+    ],
+)
+def test_a_creatures_own_ability_cannot_have_a_category(holder, key):
+    """The condition above tells the family's abilities from the creature's own by it."""
+    schema = json.loads(files("pfsrd2.schema").joinpath("creature.schema.json").read_text())
+    held = {"$ref": "#/definitions/" + holder, "definitions": schema["definitions"]}
+
+    def errors(**more):
+        ability = {
+            "type": "stat_block_section",
+            "subtype": "ability",
+            "name": "Darkvision",
+            "ability_type": "automatic",
+            **more,
+        }
+        value = ability if key == "ability" else [ability]
+        found = Draft7Validator(held).iter_errors({key: value})
+        return [e.message for e in found if key in e.path]
+
+    assert errors() == []
+    (message,) = errors(ability_category="automatic")
+    assert "'ability_category' was unexpected" in message
+
+
+def test_a_graveknight_that_gives_other_immunities_fails():
+    struct = _graveknight()
+    del struct["monster_family"]["changes"][1]["effects"][1]
+    with pytest.raises(AssertionError, match="gives the immunities"):
+        family_undead._replaced_option(struct, "Immunities")
+
+
+def test_an_immunity_with_a_link_already_fails():
+    struct = _graveknight()
+    struct["monster_family"]["changes"][1]["effects"][0]["item"]["link"] = {"aonid": 1}
+    with pytest.raises(AssertionError, match="poison"):
+        marked_immunities_pass(struct)
+
+
+@needs_site
+def test_a_parsed_graveknights_blast_has_the_limited_use_dice(family):  # noqa: F811
+    added = [e for e in family_effects(family(423)) if e["target"] == f"{_BLAST}.damage"]
+    assert _formulas(added, 10) == ["11d6"]
+
+
+@needs_site
+def test_a_parsed_graveknights_immunities_are_marked(family):  # noqa: F811
+    effects = family_effects(family(291))
+    immunities = [e["item"] for e in effects if e["target"] == "$.defense.hitpoints[*].immunities"]
+    assert len(immunities) == 6
+    assert {i["link"]["aonid"] for i in immunities} == {291}
+
+
+@needs_site
+def test_a_parsed_ghost_goes_through_the_hand_pass(family, monkeypatch):  # noqa: F811
+    """The pass itself has nothing to fill here: the test store has not read the change."""
+    seen = []
+    monkeypatch.setattr(monster_family, "ghostly_hand_pass", lambda s: seen.append(s["aonid"]))
+    family(51)
+    assert seen == [51]
 
 
 def test_replaced_immunities_leave_the_creatures_own():
@@ -286,7 +360,7 @@ def test_the_older_blast_keeps_its_own_dice():
 _PRINTED = "Increase the most appropriate melee attack modifier by 4 to become ghostly hand."
 
 
-def _ghost(**selection):
+def _ghost(aonid=51, **selection):
     select = {
         "target": f"{_OFFENSE}[*].attack.bonus.bonuses",
         "operation": "select",
@@ -294,11 +368,12 @@ def _ghost(**selection):
     }
     effects = [{"operation": "adjustment"}, select]
     changes = [{"text": "Level."}, {"text": _PRINTED, "effects": effects}]
-    return {"name": "Ghost", "aonid": 51, "monster_family": {"changes": changes}}
+    return {"name": "Ghost", "aonid": aonid, "monster_family": {"changes": changes}}
 
 
-def test_the_ghostly_hand_fills_the_empty_pick_in_its_place():
-    struct = _ghost()
+@pytest.mark.parametrize("aonid, damage_type", [(51, "negative"), (418, "void")])
+def test_the_ghostly_hand_fills_the_empty_pick_in_its_place(aonid, damage_type):
+    struct = _ghost(aonid)
     ghostly_hand_pass(struct)
     first, pick = struct["monster_family"]["changes"][1]["effects"]
     assert first == {"operation": "adjustment"}
@@ -308,6 +383,7 @@ def test_the_ghostly_hand_fills_the_empty_pick_in_its_place():
     assert selection["description"].startswith(_PRINTED)
     (option,) = selection["options"]
     assert option["name"] == "Ghostly Hand"
+    assert option["effects"][0]["item"]["damage_type"] == damage_type
     assert "default" not in option
 
 
@@ -324,7 +400,6 @@ def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
         "operation": "replace",
         "value": "ghostly hand",
     }
-    # It is agile
     assert (bonus["target"], bonus["value"]["bonuses"]) == (f"{strike}.bonus", [0, -4, -8])
     melee = f"{_OFFENSE}[?(@.attack.attack_type=='melee')].attack.bonus.bonuses[*] | max"
     # The family has given 2 of the 4 already

@@ -2,7 +2,7 @@
 
 The app applies the picks in the order they are clicked, so every pick here must
 give the same creature before or after the others: it reads what the others have
-left on the creature.
+left on the creature. One case falls short, see _loses_runes.
 """
 
 from pfsrd2.enrichment.change_extractor import name_filter, trait_item
@@ -15,13 +15,13 @@ from pfsrd2.family_effects import (
     build_select,
     by_level,
     damage,
+    family_effects,
     loses,
     own_abilities,
     protection,
     removes,
     strike_damage,
 )
-from universal.universal import build_object
 
 _BLAST = f"{OFFENSE}{name_filter('Devastating Blast')}.ability"
 _BLAST_TYPE = f"{_BLAST}.damage[*].damage_type"
@@ -54,6 +54,10 @@ _ALTERNATES = (
     "Eager for Battle",
     "Empty Save for Dust",
 )
+_LIMIT = (
+    "Eager for Battle, Empty Save for Dust and Portentous Glare, from Book of the Dead, can't "
+    "replace Darkvision, Negative Healing or Immunities."
+)
 _BETRAYED = (
     "With Betrayed Revivification, an energy type gives no immunity and Devastating Blast deals "
     "mental damage, but the weapons keep their energy rune. The Blast's save is then Will, "
@@ -71,8 +75,8 @@ _ENERGY = (
     "Devastating Blast. Until one is chosen, print's one energy immunity is missing and the "
     "Blast's damage has no type. Every Strike, unarmed ones too, deals 1d6 more damage of this "
     "type. The +1 striking rune and, from level 14, the greater runes are not added: they are in "
-    "the text of Ruinous Weapons. If Ruinous Weapons is replaced, the Strikes get nothing: replace it before you choose "
-    "the energy, or a Strike that had that energy's trait itself loses it. "
+    "the text of Ruinous Weapons. If Ruinous Weapons is replaced, the Strikes get nothing: "
+    "replace it before you choose the energy, or a Strike that had that energy's trait itself loses it. "
 )
 _GHOST_COUNT = (
     "Select one or two of the following abilities, or potentially three if the ghost is 9th level "
@@ -111,7 +115,7 @@ def _replaced_option(struct, name):
     if name == "Immunities":
         return {"name": name, "effects": _loses_immunities(struct)}
     target, _ = own_abilities(struct)[name]
-    # What a family gives has a category; an ability in a creature's own record has none
+    # What a family gives has a category; creature.schema.json allows none in a creature's record
     given = target.replace(HP, _EACH_HP) + name_filter(name)
     given += ".ability" if target == OFFENSE else ""
     effects = [{**removes(target, name), "conditional": f"{given}.ability_category != null"}]
@@ -130,12 +134,7 @@ def _loses_immunities(struct):
 
 
 def _given_immunities(struct):
-    return [
-        e
-        for c in struct["monster_family"]["changes"]
-        for e in c.get("effects", [])
-        if e["target"] == f"{HP}.immunities"
-    ]
+    return [e for e in family_effects(struct) if e["target"] == f"{HP}.immunities"]
 
 
 def marked_immunities_pass(struct):
@@ -302,17 +301,15 @@ UNDEAD_PICKS = {
             (*_ALTERNATES, "Graveknight's Shield", "Portentous Glare"),
             "Each of these takes the place of an ability that every graveknight has: choose as "
             "many in the next pick as you add here. One is usual, and Pathfinder #172 allows more. "
-            "Eager for Battle, Empty Save for Dust and Portentous Glare, from Book of the Dead, "
-            f"can't replace Darkvision, Negative Healing or Immunities. {_SWAP} {_BETRAYED}",
+            f"{_LIMIT} {_SWAP} {_BETRAYED}",
             most=8,
         ),
         Pick(
             "even swap out more than one power",
             (*_SUBSTITUTED, "Darkvision", "Negative Healing", "Immunities"),
             "The abilities that the new ones take the place of: as many as you add, and one is "
-            "usual. Each is removed; what the creature had itself stays. Eager for Battle, Empty "
-            "Save for Dust and Portentous Glare, from Book of the Dead, can't replace Darkvision, "
-            "Negative Healing or Immunities. Without Immunities, an energy type gives no immunity.",
+            "usual. Each is removed; what the creature had itself stays. "
+            f"{_LIMIT} Without Immunities, an energy type gives no immunity.",
             option=_replaced_option,
         ),
         Pick(
@@ -446,9 +443,7 @@ def _ghostly_hand(damage_type):
     strike = f"{OFFENSE}{name_filter(new, 'attack.weapon')}.attack"
     # The family has added 2 by now
     best = f"{OFFENSE}{name_filter('melee', 'attack.attack_type')}.attack.bonus.bonuses[*] | max"
-    keys = {"bonuses": [0, -4, -8]}
-    bonus = build_object("stat_block_section", "attack_bonus", "", keys)
-    del bonus["name"]
+    bonus = {"type": "stat_block_section", "subtype": "attack_bonus", "bonuses": [0, -4, -8]}
     traits = [trait_item(name) for name in ("Agile", "Finesse", "Magical")]
     item = {
         "weapon": new,

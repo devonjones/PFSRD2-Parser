@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pfsrd2 import family_picks
+from pfsrd2 import family_picks, family_undead
 from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
@@ -358,7 +358,8 @@ def no_stores(monkeypatch, stub_trait_items):
         holder["ability"]["universal_monster_ability"] = {"name": "Rule", "license": {}}
 
     monkeypatch.setattr(family_picks, "monster_ability_db_pass", rule)
-    monkeypatch.setattr(family_picks, "trait_item", change_extractor.trait_item)
+    for module in (family_picks, family_undead):
+        monkeypatch.setattr(module, "trait_item", change_extractor.trait_item)
     monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.interaction_abilities")
 
 

@@ -6,7 +6,7 @@ import inspect
 
 import pytest
 
-from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass
+from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass, level_dc_text
 from pfsrd2.creatures import _finish_creature
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.monster_template import _parse_monster_template
@@ -1052,3 +1052,19 @@ def test_an_escape_dc_is_not_a_save():
     ability = _ability("Grasping Waves", text)
     assert len(_run(_family(_grant(ability)))) == 1
     assert "saving_throw" not in ability
+
+
+def test_the_text_of_a_dc_names_the_spell_dc_table_only_for_its_columns():
+    texts = [level_dc_text(c) for c in ("high", "moderate", "standard", "hard")]
+    assert texts == [
+        "high spell DC for its level",
+        "moderate spell DC for its level",
+        "standard DC for its level",
+        "hard DC for its level",
+    ]
+
+
+@pytest.mark.parametrize("column", ["hihg", None])
+def test_an_unknown_dc_fails(column):
+    with pytest.raises(AssertionError, match="no such DC"):
+        level_dc_text(column)

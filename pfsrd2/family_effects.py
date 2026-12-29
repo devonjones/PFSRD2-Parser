@@ -78,7 +78,8 @@ class Pick(NamedTuple):
     """One select. `text` is the page's own sentence, which must be on it."""
 
     text: str
-    offered: tuple  # the abilities, or (option name, ability, DC column) for a named variant
+    # The abilities, or (option name, ability, DC column) for a named variant, or what `option` takes
+    offered: tuple
     notes: str = ""
     most: int | None = None  # None: as many as are offered
     conditional: str = ""
@@ -129,12 +130,16 @@ def adjust(target, value):
     return {"target": target, "operation": "adjustment", "value": value}
 
 
+def family_effects(struct):
+    """Every effect of every change."""
+    return [e for c in struct["monster_family"]["changes"] for e in c.get("effects", [])]
+
+
 def own_abilities(struct):
     """name -> (target, ability) of what the family always gives."""
     return {
         e["item"]["name"]: (e["target"], e["item"])
-        for c in struct["monster_family"]["changes"]
-        for e in c.get("effects", [])
+        for e in family_effects(struct)
         if e["operation"] == "add_items" and "item" in e
     }
 
