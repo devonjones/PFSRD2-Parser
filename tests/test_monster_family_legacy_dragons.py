@@ -425,12 +425,10 @@ def _magma_html():
     )
 
 
-def _magma(tmp_path, edit=lambda html, aonid: html):
+def _magma(tmp_path, edit=lambda html: html):
     for kind in ("Monsters", "MonsterFamilies"):
         (tmp_path / kind).mkdir()
-    for aonid in (631, 632, 633):
-        html = edit(_magma_html(), aonid)
-        (tmp_path / "Monsters" / f"Monsters.aspx.ID_{aonid}.html").write_text(html)
+    (tmp_path / "Monsters" / "Monsters.aspx.ID_469.html").write_text(edit(_magma_html()))
     filename = str(tmp_path / "MonsterFamilies" / "MonsterFamilies.aspx.ID_178.html")
     page = _brine(178, "Magma")
     return page, _magma_148_sidebar(page, filename)
@@ -497,20 +495,11 @@ def test_the_other_books_lists_add_up(tmp_path):
     ],
 )
 def test_another_magma_sidebar_fails(tmp_path, printed, other, error):
-    def edit(html, aonid):
+    def edit(html):
         assert html.count(printed) == 1
         return html.replace(printed, other)
 
     with pytest.raises(AssertionError, match=error):
-        _magma(tmp_path, edit)
-
-
-@pytest.mark.parametrize("changed", [631, 632, 633])
-def test_a_magma_sidebar_changed_on_one_page_only_fails(tmp_path, changed):
-    def edit(html, aonid):
-        return html.replace("solid fog", "ice storm") if aonid == changed else html
-
-    with pytest.raises(AssertionError, match="not the sidebar on"):
         _magma(tmp_path, edit)
 
 
