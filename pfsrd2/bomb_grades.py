@@ -1,0 +1,144 @@
+"""Structured attack bonus and damage on alchemical bomb grades (PFSRD2-Parser-1qo4).
+
+A bomb prints each grade's numbers only in prose: "You gain a +1 item bonus to attack
+rolls. The bomb deals 2d8 fire damage, 2 persistent fire damage, and 2 fire splash
+damage." This reads that prose into `attack_bonus` and `damage` on each variant. What
+print doesn't say is never filled in: damage printed with no type gets no damage_type.
+A grade that prints an amount this can't read fails the parse.
+"""
+
+import re
+
+from pfsrd2.enrichment.regex_extractor import DAMAGE_TYPES
+
+_BONUS = re.compile(
+    r"^You gain a \+(?P<v>\d) (?:item )?bonus to attack rolls(?:\.$|, (?:and )?)|"
+    r"^The item bonus is \+(?P<w>\d)\.$"
+)
+# "The bomb deals", "It deals", "The ampoule deals", "the target takes"
+_DEALS = re.compile(r"^(?:[Tt]he (?:bomb|ampoule) deals|It deals|[Tt]he target takes) (?=\d)")
+_ENTRY = re.compile(
+    r"(?P<amount>\d+d\d+|\d+) (?:points of )?"
+    r"(?P<words>(?:(?:persistent|nonlethal|additional|[a-z]+) )*?)"
+    r"(?P<splash>splash )?damage"
+    r"(?: to (?P<against>nindorus|applicable targets))?"
+    r"(?: that (?P<note>ignores up to \d+ hardness from metal))?"
+)
+_JOIN = re.compile(r"^(?:, and |, as well as |, | and | plus )")
+# What may follow the damage list in the same sentence: no amount of damage in any of them.
+_TAIL = re.compile(
+    r"^(?:, and (?:the DC is \d+|the target takes a \u2013\d+-foot penalty"
+    r"|the target is (?:enfeebled \d+ until the start of your next turn|stupefied \d+)"
+    r"|fascinates the target while the persistent damage lasts))?\.$"
+)
+# Sentences that mention damage without dealing any. A closed list: anything else that
+# says "damage" must read as damage, or the parse fails.
+_NOT_DEALT = [
+    re.compile(
+        r"^The target gains weakness \d+ to [a-z, ]+ damage, and the ?Medicine DC is \d+\.$"
+    ),
+    re.compile(
+        r"^Undead with a particular vulnerability to sunlight \(such as vampires or wraiths\) take"
+        r" the maximum amount of positive damage from bottled sunlight \(\d+ instead of \d+d\d+\)\.$"
+    ),
+    re.compile(r"^Medium or smaller creatures who take splash damage are pushed \d+ feet away"),
+    re.compile(r"^A creature that takes splash damage from the bomb (?:and fails|is dazzled)"),
+    re.compile(
+        r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
+    ),
+]
+# Said of one entry, kept on it word for word (PM 2026-12-29).
+_ENTRY_NOTES = {
+    "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
+    " the positive damage dice.": "additional",
+}
+
+
+def bomb_grade_pass(struct):
+    """Set attack_bonus and damage on each grade of a Bomb-trait item."""
+    sb = struct.get("stat_block") or {}
+    if not any(t.get("name") == "Bomb" for t in sb.get("traits") or []):
+        return
+    for variant in sb.get("variants") or []:
+        bonus, damage = read_grade(variant.get("text") or "")
+        if bonus is not None:
+            variant["attack_bonus"] = {
+                "type": "bonus",
+                "subtype": "attack",
+                "bonus_type": "item",
+                "bonus_value": bonus,
+            }
+        if damage:
+            variant["damage"] = damage
+
+
+def read_grade(text):
+    """(attack bonus or None, [attack_damage]) from one grade's text."""
+    bonus, damage, notes = None, [], []
+    for sentence in re.split(r"(?<=\.)\s+", text.strip()):
+        m = _BONUS.match(sentence)
+        if m:
+            bonus = int(m.group("v") or m.group("w"))
+            sentence = sentence[m.end() :]
+            if not sentence:
+                continue
+            sentence = sentence[0].upper() + sentence[1:]
+        if sentence in _ENTRY_NOTES:
+            notes.append(sentence)
+            continue
+        m = _DEALS.match(sentence)
+        if m:
+            damage.extend(_entries(sentence[m.end() :], sentence))
+            continue
+        if any(p.match(sentence) for p in _NOT_DEALT):
+            continue
+        assert not re.search(r"\d+d\d+|\bdamage\b", sentence), f"Unread bomb damage: {sentence!r}"
+    for note in notes:
+        marked = [d for d in damage if d.pop("_additional", False)]
+        assert len(marked) == 1, f"No one entry for the note: {note!r}"
+        marked[0]["notes"] = note
+    for d in damage:
+        d.pop("_additional", None)
+    return bonus, damage
+
+
+def _entries(rest, sentence):
+    out = []
+    while True:
+        m = _ENTRY.match(rest)
+        assert m, f"Unread bomb damage: {sentence!r}"
+        out.append(_entry(m, sentence))
+        rest = rest[m.end() :]
+        tail = _TAIL.match(rest)
+        if tail:
+            return out
+        j = _JOIN.match(rest)
+        assert j, f"Unread bomb damage: {sentence!r}"
+        rest = rest[j.end() :]
+
+
+def _entry(m, sentence):
+    entry = {"type": "stat_block_section", "subtype": "attack_damage", "formula": m["amount"]}
+    dice = re.fullmatch(r"(\d+)d(\d+)", m["amount"])
+    if dice:
+        entry["dice_count"], entry["die_size"] = int(dice[1]), int(dice[2])
+    words = m["words"].split()
+    for flag in ("persistent", "nonlethal"):
+        if flag in words:
+            words.remove(flag)
+            entry[flag] = True
+    if "additional" in words:
+        words.remove("additional")
+        entry["_additional"] = True
+    assert len(words) <= 1 and all(
+        w in DAMAGE_TYPES for w in words
+    ), f"Unread bomb damage type {words}: {sentence!r}"
+    if words:
+        entry["damage_type"] = words[0]
+    if m["splash"]:
+        entry["splash"] = True
+    if m["against"]:
+        entry["against"] = m["against"]
+    if m["note"]:
+        entry["notes"] = m["note"]
+    return entry

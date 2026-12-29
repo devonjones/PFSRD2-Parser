@@ -1,0 +1,152 @@
+"""Bomb grades read their printed attack bonus and damage (PFSRD2-Parser-1qo4)."""
+
+import pytest
+
+from pfsrd2.bomb_grades import bomb_grade_pass, read_grade
+
+
+def _d(formula, **kw):
+    entry = {"type": "stat_block_section", "subtype": "attack_damage", "formula": formula}
+    if "d" in formula:
+        count, size = formula.split("d")
+        entry.update(dice_count=int(count), die_size=int(size))
+    entry.update(kw)
+    return entry
+
+
+def test_alchemists_fire():
+    assert read_grade(
+        "You gain a +1 item bonus to attack rolls. The bomb deals 2d8 fire damage,"
+        " 2 persistent fire damage, and 2 fire splash damage."
+    ) == (
+        1,
+        [
+            _d("2d8", damage_type="fire"),
+            _d("2", damage_type="fire", persistent=True),
+            _d("2", damage_type="fire", splash=True),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The item bonus is +2. The bomb deals 3d4 piercing damage and 5 piercing splash damage.",
+        # Necrotic Bomb prints no "item"; it is one (PM ruling on 1qo4)
+        "You gain a +2 bonus to attack rolls. The bomb deals 3d4 piercing damage and 5 piercing"
+        " splash damage.",
+        "You gain a +2 item bonus to attack rolls, and the bomb deals 3d4 piercing damage plus"
+        " 5 piercing splash damage.",
+    ],
+)
+def test_the_bonus_in_each_printed_form(text):
+    bonus, damage = read_grade(text)
+    assert bonus == 2 and [d["formula"] for d in damage] == ["3d4", "5"]
+
+
+def test_damage_with_no_type_gets_none():
+    # Star grenade, alignment ampoule: print gives no type, so none is filled in
+    assert read_grade("The bomb deals 1d8 fire damage and 1 splash damage.")[1] == [
+        _d("1d8", damage_type="fire"),
+        _d("1", splash=True),
+    ]
+    assert read_grade("The ampoule deals 1 damage and 1 splash damage.")[1] == [
+        _d("1"),
+        _d("1", splash=True),
+    ]
+
+
+def test_nonlethal_keeps_its_type():
+    assert read_grade(
+        "The bomb deals 1d4 nonlethal bludgeoning damage and 2 nonlethal bludgeoning splash damage."
+    )[1] == [
+        _d("1d4", damage_type="bludgeoning", nonlethal=True),
+        _d("2", damage_type="bludgeoning", nonlethal=True, splash=True),
+    ]
+
+
+@pytest.mark.parametrize(
+    "printed, against",
+    [
+        ("1d6 persistent mental damage to nindorus", "nindorus"),
+        ("2d4 persistent force damage to applicable targets", "applicable targets"),
+    ],
+)
+def test_damage_to_some_targets_names_them(printed, against):
+    damage = read_grade(
+        f"The bomb deals 2d4 mental damage, {printed}, and 2 mental splash damage."
+    )[1]
+    assert damage[1]["against"] == against and damage[1]["persistent"]
+
+
+def test_steelscour_keeps_its_hardness_rule():
+    assert read_grade(
+        "It deals 2d8 persistent acid damage that ignores up to 5 hardness from metal."
+    )[1] == [
+        _d("2d8", damage_type="acid", persistent=True, notes="ignores up to 5 hardness from metal")
+    ]
+
+
+def test_bottled_sunlights_dice_rule_goes_on_the_fire_entry():
+    damage = read_grade(
+        "The bomb deals 1d4 positive damage and 1 positive splash damage, as well as 1d4"
+        " additional fire damage. As normal, positive damage harms only undead and other creatures"
+        " with negative healing. Undead with a particular vulnerability to sunlight (such as"
+        " vampires or wraiths) take the maximum amount of positive damage from bottled sunlight"
+        " (4 instead of 1d4). For any ability that depends on the number of weapon dice bottled"
+        " sunlight has, count only the positive damage dice."
+    )[1]
+    assert [d.get("notes") for d in damage] == [
+        None,
+        None,
+        "For any ability that depends on the number of weapon dice bottled sunlight has, count"
+        " only the positive damage dice.",
+    ]
+    assert "additional" not in str(damage)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The target gains weakness 5 to acid, fire, and slashing damage, and the Medicine DC is 20.",
+        "A creature that takes splash damage from the bomb and fails a DC 17 Fortitude save is"
+        " dazzled for 1 round.",
+        "Medium or smaller creatures who take splash damage are pushed 10 feet away from the target.",
+        "The target takes a \u201310-foot penalty, and the Escape DC is 17.",
+    ],
+)
+def test_sentences_that_deal_no_damage(text):
+    assert read_grade(text)[1] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bomb deals 2d6 fire damage to undead.",  # a target not on the list
+        "The bomb deals 2d6 fire damage, and the target catches fire.",  # an unread tail
+        "The bomb deals 2d6 strange damage.",  # not a damage type
+        "Creatures in the area take 2d6 fire damage.",  # an amount in an unread sentence
+        "The bomb deals 2d6 persisten acid damage.",  # Steelscour's old typo
+    ],
+)
+def test_a_printed_amount_that_cannot_be_read_fails(text):
+    with pytest.raises(AssertionError, match="Unread bomb damage"):
+        read_grade(text)
+
+
+def test_the_pass_sets_fields_on_bomb_grades_only():
+    grade = {"text": "You gain a +1 item bonus to attack rolls. The bomb deals 2d6 acid damage."}
+    glue = {"text": "The target takes a \u201310-foot penalty, and the Escape DC is 17."}
+    struct = {"stat_block": {"traits": [{"name": "Bomb"}], "variants": [grade, glue]}}
+    bomb_grade_pass(struct)
+    assert grade["attack_bonus"] == {
+        "type": "bonus",
+        "subtype": "attack",
+        "bonus_type": "item",
+        "bonus_value": 1,
+    }
+    assert grade["damage"] == [_d("2d6", damage_type="acid")]
+    assert "damage" not in glue and "attack_bonus" not in glue
+    potion = {"text": "The bomb deals 2d6 acid damage."}
+    bomb_grade_pass({"stat_block": {"traits": [{"name": "Potion"}], "variants": [potion]}})
+    assert "damage" not in potion
