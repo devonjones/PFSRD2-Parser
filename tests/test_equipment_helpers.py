@@ -1327,7 +1327,7 @@ class TestNormalizeActivateToAbility:
         assert result == 2  # Two trait links converted
 
     def test_activate_with_unlinked_traits(self):
-        """Should include unlinked traits (legacy activate uses include_unlinked_traits=True)."""
+        """Should include unlinked traits."""
         statistics = {
             "activate": (
                 '<span class="action" title="Single Action">[one-action]</span> command (magical)'

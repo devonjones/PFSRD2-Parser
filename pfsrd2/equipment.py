@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+from itertools import pairwise
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -66,6 +67,7 @@ from universal.utils import (
     handle_trait_value,
     has_name,
     is_tag_named,
+    next_content_sibling,
     nodes_after,
     nodes_to_text,
     normalize_pfs_to_object,
@@ -2876,38 +2878,28 @@ _STAT_VALUE_STOP_TAGS = ("b", "hr", "br")
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 
+def _stat_value_part(node, preserve_html):
+    """What one node adds to a stat's value: its HTML, for the links, or its text."""
+    if isinstance(node, NavigableString):
+        return str(node)
+    if node.name == "sup":
+        assert get_text(node).strip().isdigit(), f"Not a footnote marker: {node}"
+        return ""
+    return re.sub(r"<br\s*/?>", " ", str(node)) if preserve_html else get_text(node)
+
+
 def _extract_stat_value(label_tag, preserve_html=False, stop_tags=_STAT_VALUE_STOP_TAGS):
-    """Extract the value after a bold label tag, handling em dashes as None.
+    """Extract the value after a bold label tag. An em dash is returned as it is.
 
     Args:
         label_tag: The <b> tag containing the field label
         preserve_html: If True, return HTML string with links intact. If False, return plain text.
-        stop_tags: The tags that end the value. A <br> that doesn't is a space,
-            but the value has to start before it.
+        stop_tags: The tags that end the value. The value has to start on the label's line.
     """
-    # Collect all content between this label and the next stop tag or semicolon
-    # This handles cases like: "+2 (+4<sup>2</sup>)" where content spans multiple siblings
-    value_parts = []
-    current = label_tag.next_sibling
-
-    while current:
-        if isinstance(current, Tag) and current.name in stop_tags:
-            break
-
-        if isinstance(current, NavigableString):
-            value_parts.append(str(current))
-        elif current.name == "br":
-            if not "".join(value_parts).strip():
-                break
-            value_parts.append(" ")
-        elif current.name != "sup":  # a footnote marker
-            # Keep the HTML structure for links
-            value_parts.append(str(current) if preserve_html else get_text(current))
-
-        current = current.next_sibling
-
-    # Combine collected parts and clean up
-    value_text = "".join(value_parts).strip()
+    if is_tag_named(next_content_sibling(label_tag), ["br"]):
+        raise ValueError("Empty value for stat label")
+    _, nodes = _collect_siblings_until(label_tag.next_sibling, stop_tags)
+    value_text = "".join(_stat_value_part(node, preserve_html) for node in nodes).strip()
     # Strip newlines: HTML5 format adds \n after tags but they carry no semantic value
     value_text = value_text.replace("\n", "")
     # Strip trailing semicolons - they are field separators in the HTML, not part of the value
@@ -2927,13 +2919,12 @@ def _extract_stat_value(label_tag, preserve_html=False, stop_tags=_STAT_VALUE_ST
             # If we're dropping parts, they should be empty or start with a stat
             # label (bold tag text) that will be parsed by the next iteration.
             # Non-empty dropped parts that aren't stat labels indicate lost text.
-            for dropped in parts[1:]:
-                dropped = dropped.strip()
-                if dropped:
-                    raise ValueError(
-                        f"Semicolon split dropped non-empty text: '{dropped}' "
-                        f"(full value was: '{value_text}')"
-                    )
+            dropped = "; ".join(part.strip() for part in parts[1:] if part.strip())
+            if dropped:
+                raise ValueError(
+                    f"Semicolon split dropped non-empty text: '{dropped}' "
+                    f"(full value was: '{value_text}')"
+                )
 
     # Return em dash as-is (let field-specific normalizers handle it)
     # E.g., bulk with "—" should become {value: null, text: "—"}
@@ -4360,15 +4351,15 @@ _BOLD_IN_EFFECT_RE = re.compile(
 def _keep_bolds_in_effect(ability_soup):
     """Rename to <strong> each bold after "Effect" that is a word of its text, not a label."""
     effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
-    in_strike = False
-    for bold in effect.find_next_siblings("b") if effect else []:
+    bolds = [effect, *effect.find_next_siblings("b")] if effect else []
+    for previous, bold in pairwise(bolds):
         label = get_text(bold).strip()
         if label.title() in ABILITY_FIELD_NAMES:
             continue
         # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
-        if _BOLD_IN_EFFECT_RE.match(label) or (label == "Damage" and in_strike):
+        is_strikes = label == "Damage" and get_text(previous).strip() in ("Melee", "Ranged")
+        if is_strikes or _BOLD_IN_EFFECT_RE.match(label):
             bold.name = "strong"
-        in_strike = in_strike or label in ("Melee", "Ranged")
 
 
 def _extract_ability_fields(ability_soup, ability):
@@ -4525,7 +4516,7 @@ def _activation_words(text):
     """(word, is it in brackets) for each part of an activation line."""
     for plain, bracketed in re.findall(r"([^()]+)|\(([^()]*)\)", text):
         for word in split_comma_and_semicolon(plain or bracketed):
-            yield word.strip(), bool(bracketed)
+            yield word, bool(bracketed)
 
 
 def _parse_activation_content(activate_content, ability):
@@ -4845,11 +4836,14 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
 def _split_activation_takes(ability_html):
     """Cut "This activation takes [two-actions] if the spell normally takes ..." out of
     the field it is printed behind; a rule, not a frequency or a type of activation.
-    One printed in the Effect is where it belongs."""
+    One in the Effect is where it belongs."""
     match = re.search(
         r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>|<br|$)", ability_html, re.I | re.S
     )
-    if not match or "<b>Effect" in ability_html[: match.start()]:
+    if not match:
+        return ability_html, None
+    labels = BeautifulSoup(ability_html[: match.start()], "html.parser").find_all("b")
+    if get_text(labels[-1]).strip() == "Effect":
         return ability_html, None
     takes = _normalize_whitespace(match[1])
     rest = ability_html[: match.start()] + "; " + ability_html[match.end() :]
@@ -6210,7 +6204,7 @@ def _normalize_activate_to_ability(statistics, sb):
         trait_links = [link for link in all_links if link.get("game-obj") == "Traits"]
         other_links = [link for link in all_links if link.get("game-obj") != "Traits"]
 
-        # Extract traits from parentheses (include unlinked traits for legacy activate field)
+        # Extract traits from parentheses
         traits, activation, remaining_trait_links, converted = (
             _extract_activation_traits_from_parens(clean_text, trait_links)
         )

@@ -6,8 +6,10 @@ narrowed to a numeric DC, which universal_handle_save_dc never required.
 """
 
 import pytest
+from bs4 import BeautifulSoup
 
 from universal.creatures import parse_save_dc
+from universal.utils import nodes_to_text
 
 
 class TestNumericDC:
@@ -79,8 +81,6 @@ class TestSharedHelpers:
     """
 
     def test_sidebar_filter_unwraps_without_dropping_content(self):
-        from bs4 import BeautifulSoup
-
         from universal.utils import sidebar_filter
 
         soup = BeautifulSoup('<div class="sidebar-nofloat"><b>Keep</b> me</div>', "html.parser")
@@ -94,8 +94,6 @@ class TestSharedHelpers:
         assert plain_text('<a href="x">Thievery</a> DC 12') == "Thievery DC 12"
 
     def test_nodes_after_stops_at_the_next_bold(self):
-        from bs4 import BeautifulSoup
-
         from universal.utils import nodes_after
 
         soup = BeautifulSoup("<b>A</b> one <b>B</b> two", "html.parser")
@@ -103,10 +101,6 @@ class TestSharedHelpers:
         assert run.strip() == "one"
 
     def test_nodes_to_text_reads_tags_and_strings(self):
-        from bs4 import BeautifulSoup
-
-        from universal.utils import nodes_to_text
-
         soup = BeautifulSoup("one <b>t<i>w</i>o</b> three", "html.parser")
         assert nodes_to_text(soup.contents) == "one two three"
 

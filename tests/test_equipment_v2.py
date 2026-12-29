@@ -1,5 +1,6 @@
 """Tests for equipment.py parse_universal rebuild functions."""
 
+import json
 import os
 from types import SimpleNamespace
 
@@ -1009,14 +1010,16 @@ def test_a_variants_affliction_is_the_variants(parse_page):
     assert stat_block["variants"][0]["affliction"]["name"] == "Asp Venom"
 
 
-def test_a_variants_unlinked_source_is_read_and_leaves_its_text(parse_page):
+@pytest.mark.parametrize("after", ["<br>", "<b>Price</b> 9 gp<hr>", "<hr>"])
+def test_a_variants_unlinked_source_is_read_and_leaves_its_text(parse_page, after):
     variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
-    variant += "<b>Source</b> <i>Dark Archive</i> pg. 9<br>Stronger."
+    variant += f"<b>Source</b> <i>Dark Archive</i> pg. 9{after}Stronger."
     page = _SPEAR + "<hr>A spear of coral and black glass." + variant
     (greater,) = parse_page(page)["stat_block"]["variants"]
     [source] = greater["sources"]
     assert (source["name"], source["page"]) == ("Dark Archive", 9)
     assert greater["text"] == "Stronger."
+    assert ("price" in json.dumps(greater).lower()) == ("Price" in after)
 
 
 def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
@@ -1128,6 +1131,29 @@ def test_a_destruction_ends_at_a_heading(parse_page, tag):
 def test_a_destruction_has_no_footnote_marker_and_keeps_its_spaces(parse_page):
     page = _SPEAR + "<hr><b>Destruction</b> Feed<sup>1</sup> <i>it</i> <i>all</i>."
     assert parse_page(page)["stat_block"]["destruction"] == "Feed *it* *all*."
+
+
+def test_a_destructions_nested_break_is_a_space(parse_page):
+    page = _SPEAR + "<hr><b>Destruction</b> <i>Feed<br>it</i>."
+    assert parse_page(page)["stat_block"]["destruction"] == "*Feed it*."
+
+
+def test_a_raised_word_in_a_value_fails(parse_page):
+    page = _SPEAR + "<hr><b>Destruction</b> Cast a 10<sup>th</sup>-rank spell."
+    with pytest.raises(AssertionError, match="Not a footnote marker: <sup>th</sup>"):
+        parse_page(page)
+
+
+@pytest.mark.parametrize("html,value", [(False, "9 gp"), (True, "<i>9</i> gp")])
+def test_a_stats_value_is_text_or_html(html, value):
+    soup = BeautifulSoup("<b>Price</b> <i>9</i> gp<sup>2</sup><br>Text", "html.parser")
+    assert equipment._extract_stat_value(soup.b, preserve_html=html) == value
+
+
+def test_text_after_a_stats_semicolon_fails():
+    soup = BeautifulSoup("<b>Price</b> 9 gp; or a favor", "html.parser")
+    with pytest.raises(ValueError, match="dropped non-empty text: 'or a favor'"):
+        equipment._extract_stat_value(soup.b)
 
 
 def test_an_empty_destruction_fails(parse_page):
@@ -1332,6 +1358,7 @@ def test_a_strikes_damage_stays_in_the_effect(parse_page, strike):
         "Go. <b>Melees</b> No.",
         "Go. <i><strong>Spear</strong></i> <b>Damage</b> 1d6.",
         "Go. <b>air</b> a gust, <b>Damage</b> 1d6.",
+        "Go. <b>Melee</b> spear, <b>Damage</b> 1d6, <b>Damage</b> 1d6.",
     ],
 )
 def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
@@ -1430,6 +1457,19 @@ def test_a_sentence_about_the_time_in_the_effect_stays_there(parse_page):
     text = "It glows; this activation takes a day. It fades."
     [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {text}")
     assert ability["effect"] == text
+
+
+def test_a_sentence_about_the_time_behind_a_later_field_goes_to_the_effect(parse_page):
+    fields = "<b>Effect</b> Go. <b>Frequency</b> once per day; this activation takes a day"
+    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; {fields}")
+    assert ability["frequency"] == "once per day"
+    assert ability["effect"] == "Go. This activation takes a day."
+
+
+def test_an_ability_without_an_effect_keeps_its_other_fields(parse_page):
+    [ability] = _abilities(parse_page, "<b>Activate</b> Interact; <b>Frequency</b> once per day")
+    assert ability["frequency"] == "once per day"
+    assert "effect" not in ability
 
 
 def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
@@ -1655,6 +1695,7 @@ def test_a_defense_missing_from_a_vehicles_record_fails(key):
         ("<br><b>Will</b> +3", "Will"),
         ("<br><b>Type</b> cart", "Type"),
         (" <b>Note</b> short.", "Note"),
+        ("<br><b>Requirements</b> A driver.", "'requirement'"),
         ("<br><b>Failure</b> It stops.<br><b>Failure</b> It burns.", "'failure', 'failure'"),
     ],
 )
