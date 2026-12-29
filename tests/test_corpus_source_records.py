@@ -50,7 +50,8 @@ def _license_store(request, tmp_path, monkeypatch):
     path = tmp_path / "open_game_license_version_10a.json"
     path.write_text(json.dumps(store))
     monkeypatch.setattr("pfsrd2.license.get_db_path", lambda _name: str(path))
-    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
+    # a corpus book not on AoN: book_meta passes orc=False
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
 
 
 _TITLE = "Pathfinder Society Scenario #9–99: The Invented Vault"
@@ -242,12 +243,12 @@ _POR_TEXT = (
 )
 
 
-@pytest.mark.parametrize("edition", ["legacy", "remastered"])
-def test_an_aon_source_record_is_attributed_to_us_only_under_the_ogl(edition):
-    struct = {"name": "Core Rulebook", "edition": edition}
+@pytest.mark.parametrize("name, ogl", [("Core Rulebook", True), ("Player Core", False)])
+def test_an_aon_source_record_is_attributed_to_us_only_under_the_ogl(name, ogl):
+    struct = {"name": name, "edition": "remastered"}
     license_pass_source(struct)
     por = [s for s in struct["license"]["sections"] if s["name"] == "Pathfinder Open Reference"]
-    if edition == "legacy":
+    if ogl:
         assert struct["license"]["name"] == "OPEN GAME LICENSE Version 1.0a"
         assert [s["text"] for s in por] == [_POR_TEXT]
     else:
@@ -298,14 +299,14 @@ def test_license_pass_hands_a_printed_entry_to_the_ogl():
 def test_a_printed_section_15_never_licenses_a_remastered_page():
     struct = {"edition": "remastered", "sources": [{"name": _TITLE}]}
     with pytest.raises(AssertionError, match="OGL only"):
-        license_pass(struct, fallback=[_ENTRY])
+        license_pass(struct, fallback=[_ENTRY], orc=True)
 
 
 def test_a_remastered_license_keeps_nothing_added_to_an_earlier_one():
     # PFSRD2-Parser-kjcd: a corpus book parses every block in one process
     def page(**extra):
         struct = {"edition": "remastered", "sources": [{"name": "Core Rulebook"}], **extra}
-        license_pass(struct)
+        license_pass(struct, orc=True)
         license_consolidation_pass(struct)
         return [section["name"] for section in struct["license"]["sections"]]
 

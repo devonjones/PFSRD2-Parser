@@ -117,7 +117,7 @@ def _page(body, sidebar=""):
     body = re.sub(r'aonid="(\d+)" game-obj="(\w+)"', r'href="\2.aspx?ID=\1"', sidebar + "{}" + body)
     return (
         '<html><body><div id="main"><span><h1><a href="Languages.aspx">Languages</a></h1></span><hr>'
-        f'<span>{body.format("<h1 class=title>Hallit</h1>")}</span></div></body></html>'
+        f"<span>{body.format('<h1 class=title>Hallit</h1>')}</span></div></body></html>"
     )
 
 
@@ -130,7 +130,7 @@ def run(tmp_path, monkeypatch):
             struct["edition"] = "legacy"
 
     monkeypatch.setattr(language_module, "set_edition_from_db_pass", set_edition)
-    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     for kind in ("ogl", "orc"):
         monkeypatch.setattr(
             f"pfsrd2.license.get_{kind}_license",

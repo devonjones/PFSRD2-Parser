@@ -1239,13 +1239,12 @@ class TestPromoteFeatFields:
 
 
 class TestLicensedBooks:
-    @pytest.mark.parametrize("edition", ["legacy", "remastered"])
-    def test_a_called_action_from_another_book_joins_the_license(self, edition, monkeypatch):
+    @pytest.mark.parametrize("orc", [False, True])
+    def test_a_called_action_from_another_book_joins_the_license(self, orc, monkeypatch):
         # Undead Master Dedication, Feats 3492 (PFSRD2-Parser-4cac)
         call = {"name": "Call Companion", "sources": [{"name": "Advanced Player's Guide"}]}
         struct = {
             "name": "Undead Master Dedication",
-            "edition": edition,
             "sources": [{"name": "Book of the Dead"}],
             "feat": {"abilities": [call, dict(call, name="Call Again"), {"name": "No Source"}]},
         }
@@ -1253,17 +1252,18 @@ class TestLicensedBooks:
         for kind in ("ogl", "orc"):
             monkeypatch.setattr(
                 f"pfsrd2.license.get_{kind}_license",
-                lambda sources, fallback=None, kind=kind: built.setdefault(
-                    kind, [s["name"] for s in sources]
-                )
-                and {"sections": []},
+                lambda sources, fallback=None, kind=kind: (
+                    built.setdefault(kind, [s["name"] for s in sources]) and {"sections": []}
+                ),
             )
         looked_up = []
-        monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda sources: looked_up.extend(sources))
+        monkeypatch.setattr(
+            "pfsrd2.license.book_is_orc", lambda sources: looked_up.extend(sources) or orc
+        )
         consolidated = []
         monkeypatch.setattr("pfsrd2.feat.license_consolidation_pass", consolidated.append)
         feat_license_pass(struct)
-        kind = "orc" if edition == "remastered" else "ogl"
+        kind = "orc" if orc else "ogl"
         assert built == {kind: ["Book of the Dead", "Advanced Player's Guide"]}
         assert [s["name"] for s in looked_up] == ["Book of the Dead", "Advanced Player's Guide"]
         assert consolidated == [struct]
@@ -1282,7 +1282,7 @@ class TestLicensedBooks:
 )
 def test_license_pass_licenses(args, licensed, monkeypatch):
     seen = []
-    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license", lambda sources, fallback=None: seen.append(sources)
     )

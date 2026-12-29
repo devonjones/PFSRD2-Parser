@@ -6,7 +6,7 @@ from hashlib import md5
 from bs4 import BeautifulSoup
 from dateutil import parser as dateparser
 
-from pfsrd2.license import get_orc_license, ogl_source_license
+from pfsrd2.license import get_orc_license, ogl_source_license, source_is_orc
 from pfsrd2.schema import validate_against_schema
 from universal.files import char_replace, makedirs
 from universal.universal import (
@@ -271,11 +271,12 @@ def create_source_filename(jsondir, struct):
 
 
 def license_pass_source(struct):
-    """OGL plus our attribution for a legacy source, ORC for a remastered one."""
-    if struct.get("edition") == "legacy":
-        struct["license"] = ogl_source_license(struct)
-    else:
+    """The source's license from overrides/source_licenses.json, not its
+    edition (vzq2): OGL plus our attribution, or the ORC."""
+    if source_is_orc(struct["name"]):
         struct["license"] = get_orc_license([struct])
+    else:
+        struct["license"] = ogl_source_license(struct)
 
 
 def convert_entities_pass(struct):

@@ -1,4 +1,5 @@
 import copy
+import functools
 import json
 import os
 import sys
@@ -8,7 +9,6 @@ from bs4 import BeautifulSoup
 from pfsrd2.constants import ORC_LICENSE
 from pfsrd2.data import get_data
 from pfsrd2.sql import get_db_path
-from pfsrd2.sql.sources import book_is_orc
 from universal.files import char_replace, makedirs
 from universal.universal import entity_pass, parse_universal, remove_empty_sections_pass
 
@@ -99,6 +99,44 @@ def get_license(license, attribution_section, sec_8, sources):
     return license
 
 
+SOURCE_LICENSES = os.path.join(os.path.dirname(__file__), "..", "overrides", "source_licenses.json")
+
+
+@functools.cache
+def source_licenses():
+    """overrides/source_licenses.json: each AoN source's license, as its own
+    printing shows it (vzq2). AoN marks pages by rules edition, not license:
+    Guns & Gears pages lack Legacy Content though the book is OGL, and
+    Pathfinder #193-#200 carry it though they print the OGL too."""
+    with open(SOURCE_LICENSES, encoding="utf-8") as f:
+        table = json.load(f)
+    for name, entry in table.items():
+        assert entry.get("license") in ("OGL", "ORC") and entry.get("evidence"), (
+            f"{name}: source_licenses.json needs license OGL or ORC, and evidence"
+        )
+    return table
+
+
+def source_is_orc(name):
+    """Whether the AoN source `name` is published under the ORC; fails on a
+    source the table lacks, as its license is then unknown."""
+    entry = source_licenses().get(name)
+    assert entry, (
+        f"{name!r} is not in overrides/source_licenses.json: add it, with the"
+        " evidence its printing gives for its license"
+    )
+    return entry["license"] == "ORC"
+
+
+def book_is_orc(sources):
+    """Whether the first of `sources` the table holds is ORC; None if it holds
+    none of them (a corpus book not on AoN)."""
+    for source in sources:
+        if source["name"] in source_licenses():
+            return source_is_orc(source["name"])
+    return None
+
+
 ORC_CREDITS = os.path.join(os.path.dirname(__file__), "..", "overrides", "orc_credits.json")
 
 
@@ -171,14 +209,16 @@ def license_pass(struct, sources=None, fallback=None, orc=None):
     """The license for struct's sources, or for the given books when content
     printed in other books (a feat's called actions) shares struct's page.
     `fallback` is get_ogl_license's: a book's printed section 15 entries.
-    `orc` overrides the sources store: a remastered printing that AoN carries
-    as its legacy source record (qnmf)."""
+    `orc` overrides the table: a remastered printing that AoN carries as its
+    legacy source record (qnmf), or a corpus book not on AoN (always OGL)."""
     if sources is None:
         sources = struct["sources"]
     if orc is None:
         orc = book_is_orc(sources)
-    if orc is None:
-        orc = struct.get("edition") == "remastered"
+    assert orc is not None, (
+        f"no license for {[s['name'] for s in sources]}: none of them is in"
+        " overrides/source_licenses.json"
+    )
     if orc:
         assert fallback is None, "a printed section 15 is OGL only"
         license = get_orc_license(sources)

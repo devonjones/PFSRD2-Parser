@@ -1,28 +1,27 @@
-"""A page's license is its book's, from the sources store (PFSRD2-Parser-e7b1)."""
+"""A page's license is its book's, from overrides/source_licenses.json (PFSRD2-Parser-e7b1, vzq2)."""
 
-from contextlib import closing
+import json
 
 import pytest
 
 import pfsrd2.license as lic
-from pfsrd2.constants import ORC_LICENSE
-from pfsrd2.sql import get_db_connection
-from pfsrd2.sql.sources import book_is_orc, insert_source
-
-_OGL = {"name": "OPEN GAME LICENSE Version 1.0a", "license": "OPEN GAME LICENSE Version 1.0a"}
+from pfsrd2.source import license_pass_source
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    db = str(tmp_path / "pfsrd2.db")
-    monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda _name: db)
+def table(tmp_path, monkeypatch):
+    def use(entries):
+        path = tmp_path / "source_licenses.json"
+        path.write_text(json.dumps(entries))
+        monkeypatch.setattr(lic, "SOURCE_LICENSES", str(path))
+        lic.source_licenses.cache_clear()
 
-    def add(name, license):
-        with closing(get_db_connection(db)) as conn:
-            insert_source(conn.cursor(), {"game-id": name, "name": name, "license": license})
-            conn.commit()
+    yield use
+    lic.source_licenses.cache_clear()
 
-    return add
+
+def _entry(license):
+    return {"license": license, "evidence": {"kind": "print", "ref": "PZO0000"}}
 
 
 @pytest.fixture
@@ -40,38 +39,72 @@ def built(monkeypatch):
 @pytest.mark.parametrize(
     "book, license, edition, kind",
     [
-        ("Guns & Gears", _OGL, "remastered", "ogl"),
-        ("Pathfinder #200: Seven Dooms for Sandpoint", ORC_LICENSE, "legacy", "orc"),
+        ("Guns & Gears", "OGL", "remastered", "ogl"),
+        ("Pathfinder #200: Seven Dooms for Sandpoint", "OGL", "remastered", "ogl"),
+        ("Player Core", "ORC", "legacy", "orc"),
     ],
 )
-def test_the_book_decides_over_the_edition(store, built, book, license, edition, kind):
-    store(book, license)
+def test_the_book_decides_over_the_edition(table, built, book, license, edition, kind):
+    table({book: _entry(license)})
     lic.license_pass({"edition": edition, "sources": [{"name": book}]})
     assert built == [kind]
 
 
-@pytest.mark.parametrize("edition, kind", [("remastered", "orc"), ("legacy", "ogl")])
-def test_a_book_the_store_lacks_falls_back_to_the_edition(store, built, edition, kind):
-    store("Guns & Gears", _OGL)
-    lic.license_pass({"edition": edition, "sources": [{"name": "Feybound"}]})
-    assert built == [kind]
+@pytest.mark.parametrize("edition", ["remastered", "legacy"])
+def test_a_book_the_table_lacks_is_an_error_not_an_edition_guess(table, built, edition):
+    table({"Guns & Gears": _entry("OGL")})
+    with pytest.raises(AssertionError, match="Feybound"):
+        lic.license_pass({"edition": edition, "sources": [{"name": "Feybound"}]})
+    assert built == []
 
 
-def test_the_first_book_the_store_holds_decides(store):
-    store("Treasure Vault (Remastered)", ORC_LICENSE)
-    store("Secrets of Magic", _OGL)
+def test_an_orc_override_skips_the_table(table, built):
+    table({})
+    lic.license_pass({"sources": [{"name": "Corpus Only"}]}, orc=False)
+    assert built == ["ogl"]
+
+
+def test_the_first_book_the_table_holds_decides(table):
+    table({"Treasure Vault (Remastered)": _entry("ORC"), "Secrets of Magic": _entry("OGL")})
     books = ["Feybound", "Treasure Vault (Remastered)", "Secrets of Magic"]
-    assert book_is_orc([{"name": b} for b in books]) is True
-    assert book_is_orc([{"name": b} for b in reversed(books)]) is False
+    assert lic.book_is_orc([{"name": b} for b in books]) is True
+    assert lic.book_is_orc([{"name": b} for b in reversed(books)]) is False
+    assert lic.book_is_orc([{"name": "Feybound"}]) is None
 
 
-def test_an_unknown_license_kind_is_an_error(store):
-    store("Odd Book", {"name": "Odd", "license": "Some Other License"})
-    with pytest.raises(AssertionError, match="Some Other License"):
-        book_is_orc([{"name": "Odd Book"}])
+@pytest.mark.parametrize(
+    "entry", [{"license": "CC-BY", "evidence": {"kind": "print"}}, {"license": "OGL"}]
+)
+def test_a_table_entry_needs_a_known_license_and_evidence(table, entry):
+    table({"Odd Book": entry})
+    with pytest.raises(AssertionError, match="Odd Book"):
+        lic.source_is_orc("Odd Book")
 
 
-def test_an_empty_store_is_an_error(tmp_path, monkeypatch):
-    monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda _name: str(tmp_path / "pfsrd2.db"))
-    with pytest.raises(AssertionError, match="sources store is empty"):
-        book_is_orc([{"name": "Guns & Gears"}])
+@pytest.mark.parametrize("license, name", [("OGL", "OPEN GAME LICENSE"), ("ORC", "ORC")])
+def test_a_source_record_takes_the_table_license_whatever_its_edition(table, license, name):
+    table({"Rage of Elements": _entry(license)})
+    struct = {"name": "Rage of Elements", "edition": "remastered"}
+    license_pass_source(struct)
+    assert struct["license"]["name"].startswith(name)
+
+
+def test_a_source_record_the_table_lacks_fails_naming_it(table):
+    table({})
+    with pytest.raises(AssertionError, match="Brand New Book"):
+        license_pass_source({"name": "Brand New Book", "edition": "remastered"})
+
+
+def test_the_ten_books_and_the_two_2023_players_guides_are_ogl():
+    # vzq2: each prints the OGL, though AoN marks their pages remastered
+    lic.source_licenses.cache_clear()
+    table = lic.source_licenses()
+    books = [n for n in table if n.startswith(tuple(f"Pathfinder #{i}:" for i in range(193, 201)))]
+    assert len(books) == 8
+    books += [
+        "Rusthenge",
+        "Rage of Elements",
+        "Season of Ghosts Player's Guide",
+        "Pathfinder Seven Dooms for Sandpoint Player’s Guide",
+    ]
+    assert {table[b]["license"] for b in books} == {"OGL"}

@@ -79,7 +79,8 @@ def book_meta(code, corpus_dir, data_dir):
             "slug": char_replace(record["name"]),
             "record": record,
             "license_sections": sections,
-            "orc": None,
+            # its record is OGL from its printed section 15 (corpus_source)
+            "orc": False,
         }
     with open(os.path.join(data_dir, "sources", row["aon_source"] + ".json")) as fp:
         source = json.load(fp)
@@ -978,9 +979,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 struct = spec.parse(html, options)
                 struct["name"] = corpus_name(struct["name"], names) + suffix
                 identity_pass(struct, aliases, counts)
-            except (
-                Exception
-            ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
+            except Exception as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
                 failures.append((name, _traceback(e)))
                 continue
             slug = _slug(struct["name"])

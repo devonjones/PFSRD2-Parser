@@ -1,0 +1,1327 @@
+{
+  "A Few Flowers More": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9500-24"
+    },
+    "license": "OGL"
+  },
+  "Abomination Vaults Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-28"
+    },
+    "license": "OGL"
+  },
+  "Absalom, City of Lost Omens": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9304"
+    },
+    "license": "OGL"
+  },
+  "Advanced Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2105"
+    },
+    "license": "OGL"
+  },
+  "Age of Ashes Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-25"
+    },
+    "license": "OGL"
+  },
+  "Agents of Edgewatch Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-27"
+    },
+    "license": "OGL"
+  },
+  "Ancestry Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9308"
+    },
+    "license": "OGL"
+  },
+  "Battlecry!": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12008"
+    },
+    "license": "ORC"
+  },
+  "Bestiary": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2102"
+    },
+    "license": "OGL"
+  },
+  "Bestiary 2": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2104"
+    },
+    "license": "OGL"
+  },
+  "Bestiary 3": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2107"
+    },
+    "license": "OGL"
+  },
+  "Blood Lords Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-33"
+    },
+    "license": "OGL"
+  },
+  "Book of the Dead": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2110"
+    },
+    "license": "OGL"
+  },
+  "Character Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9302"
+    },
+    "license": "OGL"
+  },
+  "Claws of the Tyrant": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO14003"
+    },
+    "license": "ORC"
+  },
+  "Core Rulebook": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2101"
+    },
+    "license": "OGL"
+  },
+  "Crown of the Kobold King": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9562"
+    },
+    "license": "OGL"
+  },
+  "Curtain Call Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/CurtainCall_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "Dark Archive": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2111"
+    },
+    "license": "OGL"
+  },
+  "Divine Mysteries": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13003"
+    },
+    "license": "ORC"
+  },
+  "Divine Mysteries Web Supplement": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/PZO13003_SupplementalGodTable.pdf"
+    },
+    "license": "ORC"
+  },
+  "Draconic Codex": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13007"
+    },
+    "license": "ORC"
+  },
+  "Extinction Curse Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-26"
+    },
+    "license": "OGL"
+  },
+  "Feybound": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12015"
+    },
+    "license": "ORC"
+  },
+  "Firebrands": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9315"
+    },
+    "license": "OGL"
+  },
+  "Fists of the Ruby Phoenix Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-29"
+    },
+    "license": "OGL"
+  },
+  "GM Core": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12002"
+    },
+    "license": "ORC"
+  },
+  "Gamemastery Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2103"
+    },
+    "license": "OGL"
+  },
+  "Gatewalkers (Hardcover)": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO14005"
+    },
+    "license": "ORC"
+  },
+  "Gatewalkers Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/GatewalkersPlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Gatewalkers Player's Guide (Remastered)": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/Gatewalkers_PlayersGuideRemaster.pdf"
+    },
+    "license": "ORC"
+  },
+  "Gods & Magic": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9303"
+    },
+    "license": "OGL"
+  },
+  "Grand Bazaar": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9310"
+    },
+    "license": "OGL"
+  },
+  "Guns & Gears": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2109"
+    },
+    "license": "OGL"
+  },
+  "Highhelm": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9316"
+    },
+    "license": "OGL"
+  },
+  "Howl of the Wild": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12005"
+    },
+    "license": "ORC"
+  },
+  "Impossible Lands": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9314"
+    },
+    "license": "OGL"
+  },
+  "Impossible Magic": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12014"
+    },
+    "license": "ORC"
+  },
+  "Kingmaker Adventure Path": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2020"
+    },
+    "license": "OGL"
+  },
+  "Kingmaker Companion Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2023"
+    },
+    "license": "OGL"
+  },
+  "Knights of Lastwall": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9312"
+    },
+    "license": "OGL"
+  },
+  "Legends": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9306"
+    },
+    "license": "OGL"
+  },
+  "Malevolence": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9559"
+    },
+    "license": "OGL"
+  },
+  "Monster Core": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12003"
+    },
+    "license": "ORC"
+  },
+  "Monster Core 2": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12009"
+    },
+    "license": "ORC"
+  },
+  "Monsters of Myth": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9311"
+    },
+    "license": "OGL"
+  },
+  "Myth-Speakers Players Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/Myth-Speaker_Players-Guide.pdf"
+    },
+    "license": "ORC"
+  },
+  "NPC Core": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12007"
+    },
+    "license": "ORC"
+  },
+  "Night of the Gray Death": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9560"
+    },
+    "license": "OGL"
+  },
+  "Outlaws of Alkenstar Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-32"
+    },
+    "license": "OGL"
+  },
+  "PFS Quest #2: Unforgiving Fire": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0002"
+    },
+    "license": "OGL"
+  },
+  "PFS Scenario #1-03: Escaping the Grave": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0103"
+    },
+    "license": "OGL"
+  },
+  "PFS Scenario #1-15: The Blooming Catastrophe": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0115"
+    },
+    "license": "OGL"
+  },
+  "PFS Scenario #1-17: The Perennial Crown Part 2, The Thorned Monarch": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0117"
+    },
+    "license": "OGL"
+  },
+  "PFS Scenario #1-19: Iolite Squad Alpha": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0119"
+    },
+    "license": "OGL"
+  },
+  "PFS Scenario #1-24: Lightning Strikes, Stars Fall": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0124"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #145: Hellknight Hill": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90145"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #146: Cult of Cinders": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90146"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #147: Tomorrow Must Burn": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90147"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #148: Fires of the Haunted City": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90148"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #149: Against the Scarlet Triad": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90149"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #150: Broken Promises": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90150"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #151: The Show Must Go On": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90151"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #152: Legacy of the Lost God": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90152"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #153: Life's Long Shadows": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90153"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #154: Siege of the Dinosaurs": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90154"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #155: Lord of the Black Sands": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90155"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #156: The Apocalypse Prophet": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90156"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #157: Devil at the Dreaming Palace": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90157"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #158: Sixty Feet Under": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90158"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #159: All or Nothing": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90159"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #160: Assault on Hunting Lodge Seven": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90160"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #161: Belly of the Black Whale": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90161"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #162: Ruins of the Radiant Siege": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90162"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #163: Ruins of Gauntlight": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90163"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #164: Hands of the Devil": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90164"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #165: Eyes of Empty Death": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90165"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #166: Despair on Danger Island": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90166"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #167: Ready? Fight!": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90167"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #168: King of the Mountain": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90168"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #169: Kindled Magic": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90169"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #170: Spoken on the Song Wind": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90170"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #171: Hurricane's Howl": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90171"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #172: Secrets of the Temple City": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90172"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #173: Doorway to the Red Star": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90173"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #174: Shadows of the Ancients": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90174"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #175: Broken Tusk Moon": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90175"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #176: Lost Mammoth Valley": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90176"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #177: Burning Tundra": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90177"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #178: Punks in a Powderkeg": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90178"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #179: Cradle of Quartz": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90179"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #180: The Smoking Gun": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90180"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #181: Zombie Feast": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90181"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #182: Graveclaw": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90182"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #183: Field of Maidens": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90183"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #184: The Ghouls Hunger": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90184"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #185: A Taste of Ashes": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90185"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #186: Ghost King's Rage": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90186"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #187: The Seventh Arch": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90187"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #188: They Watched the Stars": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90188"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #189: Dreamers of the Nameless Spires": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90189"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #190: The Choosing": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90190"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #191: The Destiny War": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90191"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #192: Worst of All Possible Worlds": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90192"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #193: Mantle of Gold": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90193"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #194: Cult of the Cave Worm": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90194"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #195: Heavy is the Crown": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90195"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #196: The Summer That Never Was": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90196"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #197: Let the Leaves Fall": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90197"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #198: No Breath to Cry": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90198"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #199: To Bloom Below the Web": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90199"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #200: Seven Dooms for Sandpoint": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO90200"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder #201: Pactbreaker": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15201"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #202: Severed at the Root": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15202"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #203 Shepherd of Decay": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15203"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #204: Stage Fright": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15204"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #205: Singer, Stalker, Skinsaw Man": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15205"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #206: Bring the House Down": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15206"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #207: Resurrection Flood": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15207"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #208: Hoof, Cinder, and Storm": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15208"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #209: Destroyer's Doom": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15209"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #210: Whispers in the Dirt": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15210"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #211: The Secret of Deathstalk Tower": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15211"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #212: A Voice in the Blight": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15212"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #213: Thirst for Blood": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15213"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #214: The Broken Palace": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15214"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #215: To Blot Out the Sun": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15215"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #216: The Acropolis Pyre": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15216"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #217: Death Sails a Wine-Dark Sea": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15217"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder #218: Titanbane": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15218"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder Adventure Path #219: Lord of the Trinity Star": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15219"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder Adventure Path #220: Crypt of Runes": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO15220"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder Bounty #10: Hillcross Roundup": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0010"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #11: Forged Facade": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0011"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #1: The Whitefang Wyrm": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0001"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #2: Blood of the Beautiful": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0002"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #4: Cat’s Cradle": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0004"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #6: The Road from Otari": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0006"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bounty #9: Fishing in Anthusis": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFB0009"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Game Night: Dawn of the Frogs (Deluxe Adventure)": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO14006"
+    },
+    "license": "ORC"
+  },
+  "Pathfinder Seven Dooms for Sandpoint Player’s Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/SevenDoomsforSandpoint_PlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #10: The Broken Scales": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0010"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #11: A Parchment Tree": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0011"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #13: Falcon’s Descent": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0013"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #3: Grehunde’s Gorget": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0003"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #4: Port Peril Pub Crawl": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0004"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #5: The Dragon Who Stole Evoking Day": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0005"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #6: Archaeology in Aspenthar": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0006"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #7: A Curious Claim": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0007"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #8: Shadows of the Black Sovereign": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0008"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #9: Wayfinder Origins": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFQ0009"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1-02: The Mosquito Witch": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0102"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1–00: Origin of the Open Road": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0100"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1–01: The Absalom Initiation": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0101"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1–04: Bandits of Immenwood": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0104"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1–05: Trailblazer’s Bounty": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0105"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Scenario #1–06: Lost on the Spirit Road": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZOPFS0106"
+    },
+    "license": "OGL"
+  },
+  "Player Core": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12001"
+    },
+    "license": "ORC"
+  },
+  "Player Core 2": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12004"
+    },
+    "license": "ORC"
+  },
+  "Prey for Death": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO14002"
+    },
+    "license": "ORC"
+  },
+  "Rage of Elements": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2113"
+    },
+    "license": "OGL"
+  },
+  "Revenge of the Runelords Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/RevengeoftheRunelord_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "Rival Academies": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13004"
+    },
+    "license": "ORC"
+  },
+  "Rusthenge": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9564"
+    },
+    "license": "OGL"
+  },
+  "Season of Ghosts Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "note": "2023 guide; the 2026 remastered guide (2026SeasonofGhosts_PlayersGuide.pdf) prints the ORC",
+      "ref": "https://downloads.paizo.com/SeasonofGhosts_PlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Secrets of Magic": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2108"
+    },
+    "license": "OGL"
+  },
+  "Shades of Blood Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/ShadesOfBlood_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "Shadows at Sundown": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9561"
+    },
+    "license": "OGL"
+  },
+  "Shining Kingdoms": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13005"
+    },
+    "license": "ORC"
+  },
+  "Sky King's Tomb Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/SkyKingsTombPlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Spore War Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/SporeWar_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "Stolen Fate Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/StolenFatePlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Strength of Thousands Player's Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9000-30"
+    },
+    "license": "OGL"
+  },
+  "The Enmity Cycle": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9563"
+    },
+    "license": "OGL"
+  },
+  "The Fall of Plaguestone": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9555"
+    },
+    "license": "OGL"
+  },
+  "The Mwangi Expanse": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9309"
+    },
+    "license": "OGL"
+  },
+  "The Slithering": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9557"
+    },
+    "license": "OGL"
+  },
+  "Threshold of Knowledge": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9500-20"
+    },
+    "license": "OGL"
+  },
+  "Tian Xia Character Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13002"
+    },
+    "license": "ORC"
+  },
+  "Tian Xia World Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13001"
+    },
+    "license": "ORC"
+  },
+  "Travel Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9313"
+    },
+    "license": "OGL"
+  },
+  "Treasure Vault": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO2112"
+    },
+    "license": "OGL"
+  },
+  "Treasure Vault (Remastered)": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12011"
+    },
+    "license": "ORC"
+  },
+  "Triumph of the Tusk Player's Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/TriumphOfTheTusk_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "Troubles in Otari": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9558"
+    },
+    "license": "OGL"
+  },
+  "War of Immortals": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12006"
+    },
+    "license": "ORC"
+  },
+  "War of Immortals Alternate Mythic Rules": {
+    "evidence": {
+      "kind": "paizo_page",
+      "note": "Paizo blog, 2024-10-17: 'we've also made sure to attach the ORC license to this product'",
+      "ref": "https://paizo.com/blog/alternate-mythic-rules"
+    },
+    "license": "ORC"
+  },
+  "Wardens of Wildwood Players Guide": {
+    "evidence": {
+      "kind": "pdf",
+      "ref": "https://downloads.paizo.com/WardensofWildwood_PlayersGuide.pdf"
+    },
+    "license": "ORC"
+  },
+  "World Guide": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO9301"
+    },
+    "license": "OGL"
+  }
+}
