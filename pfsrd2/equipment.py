@@ -63,6 +63,7 @@ from universal.utils import (
     handle_trait_value,
     has_name,
     is_tag_named,
+    nodes_after,
     normalize_pfs_to_object,
     parse_section_modifiers,
     rebuilt_split_modifiers,
@@ -1068,8 +1069,7 @@ def _parse_variant_section(
     # Extract affliction from variant content (if present)
     affliction = None
     if _has_affliction_pattern(bs):
-        affliction, converted = _extract_affliction(bs, name)
-        trait_links_converted += converted
+        affliction = _extract_affliction(bs, name)
     if affliction:
         variant_sb["affliction"] = affliction
 
@@ -3499,24 +3499,20 @@ _AFFLICTION_FIELDS = {
 }
 _AFFLICTION_VALUES = {"saving_throw": universal_handle_save_dc, "level": int}
 _PLAIN_AFFLICTION_LABEL_RE = re.compile(
-    r"[;)]\s*(Stages?\s\d|Onset\s|Maximum Duration\s|Saving Throw\s)"
+    r"[;.)]\s*(Stages?\s\d|Onset\s|Maximum Duration\s|Saving Throw\s)"
 )
 
 
 def _affliction_fields(soup, item_name):
     """(label, text) for each bold label. A field runs to the next label, not to
     the next ";": the books print that inside a stage too."""
-    fields = []
-    for node in soup.children:
-        if isinstance(node, Tag) and node.name == "b":
-            fields.append((_normalize_affliction_text(get_text(node)), []))
-        else:
-            is_tag = isinstance(node, Tag)
-            text = get_text(node) if is_tag else str(node)
-            fields[-1][1].append(" " if is_tag and node.name == "br" else text)
-    labels = [title for title, _ in fields]
+    for br in soup.find_all("br"):
+        br.replace_with(" ")
+    bolds = soup.find_all("b", recursive=False)
+    labels = [_normalize_affliction_text(get_text(bold)) for bold in bolds]
     assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
-    for title, parts in fields:
+    for title, bold in zip(labels, bolds, strict=True):
+        parts = [get_text(n) if isinstance(n, Tag) else str(n) for n in nodes_after(bold)]
         text = _normalize_affliction_text("".join(parts)).rstrip("; ")
         plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
         assert not plain, f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
@@ -3535,6 +3531,8 @@ def _pop_stage_activations(soup, item_name):
             elif label == "Activate":
                 assert stage and stage != "Purging", f"{item_name}: Activate outside a stage"
                 inside = True
+            elif label not in ABILITY_FIELD_NAMES:
+                inside = False
         if inside:
             activations[stage] = activations.get(stage, "") + str(node.extract())
     return activations
@@ -3551,7 +3549,7 @@ def _extract_affliction(desc_soup, item_name):
         item_name: Name of the equipment item (used as affliction name)
 
     Returns:
-        Tuple of (affliction_dict, trait links converted) or (None, 0) if no affliction found.
+        The affliction dict, or None if no affliction found.
     """
     # Find the start tag: <b>Saving Throw</b> or first <b>Stage ...</b>
     start_bold = None
@@ -3563,7 +3561,7 @@ def _extract_affliction(desc_soup, item_name):
         if text.startswith("Stage") and start_bold is None:
             start_bold = bold
     if not start_bold:
-        return None, 0
+        return None
     # An unbolded Saving Throw would leave the fields before Stage 1 in the description
     above = {get_text(b).strip() for b in start_bold.find_all_previous("b")}
     above &= {"Onset", "Maximum Duration"}
@@ -3591,14 +3589,13 @@ def _extract_affliction(desc_soup, item_name):
         "subtype": "affliction",
         "name": item_name,
     }
-    trait_links_converted = 0
     for title, text in _affliction_fields(affliction_soup, item_name):
         if title.startswith("Stage"):
             stage = _create_affliction_stage(title, text)
             if title in activations:
                 activation_soup = BeautifulSoup(activations[title], "html.parser")
                 holder = {}
-                trait_links_converted += _extract_abilities_from_description(
+                _extract_abilities_from_description(
                     activation_soup, holder, equipment_type="equipment"
                 )
                 stage["abilities"] = holder["statistics"]["abilities"]
@@ -3612,7 +3609,7 @@ def _extract_affliction(desc_soup, item_name):
         section["links"] = affliction_links
 
     _remove_soup_nodes(nodes_to_remove)
-    return section, trait_links_converted
+    return section
 
 
 def _merge_links_dedup(existing_links, new_links, skip_names=None):
@@ -3993,10 +3990,9 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     # because they're typically inside an Activate block and the action detection
     # removes the Activate content first.
     affliction = None
-    affliction_trait_links = 0
     has_saving_throw = desc_soup.find("b", string=lambda s: s and s.strip() == "Saving Throw")
     if not has_saving_throw and _has_affliction_pattern(desc_soup):
-        affliction, affliction_trait_links = _extract_affliction(desc_soup, struct["name"])
+        affliction = _extract_affliction(desc_soup, struct["name"])
 
     # Extract abilities (Activate, etc.) from desc_soup BEFORE action detection.
     # This properly handles combined sections: abilities are extracted with their links,
@@ -4046,7 +4042,7 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
 
     # Extract normal afflictions (with Saving Throw) AFTER action detection
     if not affliction and _has_affliction_pattern(desc_soup):
-        affliction, affliction_trait_links = _extract_affliction(desc_soup, struct["name"])
+        affliction = _extract_affliction(desc_soup, struct["name"])
 
     save_outcomes, save_outcome_links = _extract_save_outcomes(desc_soup)
     _collapse_br_runs(desc_soup)
@@ -4127,7 +4123,7 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             f"DEBUG _extract_description returning: trait_links_converted={trait_links_converted}, links_deduped={links_deduped}\n"
         )
 
-    return trait_links_converted + affliction_trait_links + links_deduped
+    return trait_links_converted + links_deduped
 
 
 def _parse_activation_types(activation_string):

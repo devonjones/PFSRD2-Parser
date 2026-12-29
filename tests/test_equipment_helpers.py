@@ -474,17 +474,16 @@ class TestExtractAffliction:
         html = "<b>Effect</b> something happens"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, converted = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction is None
-        assert converted == 0
 
     def test_parses_saving_throw(self):
         """Should parse saving throw DC and type."""
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> effect (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction["saving_throw"]["dc"] == 20
         assert affliction["saving_throw"]["save_type"] == "Fort"
@@ -498,7 +497,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction["maximum_duration"] == "8 hours"
 
@@ -512,7 +511,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction["onset"] == "1 minute"
 
@@ -521,7 +520,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> stupefied 1 (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert len(affliction["stages"]) == 1
         assert affliction["stages"][0]["name"] == "Stage 1"
@@ -539,7 +538,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert len(affliction["stages"]) == 4
         assert affliction["stages"][0]["name"] == "Stage 1"
@@ -550,7 +549,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> effect (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         stage = affliction["stages"][0]
         assert stage["type"] == "stat_block_section"
@@ -561,7 +560,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> effect (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Demon Dust")
+        affliction = _extract_affliction(soup, "Demon Dust")
 
         assert affliction["type"] == "stat_block_section"
         assert affliction["subtype"] == "affliction"
@@ -575,7 +574,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert [link["name"] for link in affliction["links"]] == ["stupefied 1"]
 
@@ -584,7 +583,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> stupefied 1 (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert "links" not in affliction
 
@@ -622,7 +621,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; " "<b>Stage 1</b> stupefied\n1 (1\nhour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction["stages"][0]["text"] == "stupefied 1 (1 hour)"
 
@@ -631,7 +630,7 @@ class TestExtractAffliction:
         html = "<b>Saving Throw</b> DC 20 Fortitude; " "<b>Effect</b> The target is dazed"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Test Item")
+        affliction = _extract_affliction(soup, "Test Item")
 
         assert affliction["effect"] == "The target is dazed"
 
@@ -647,7 +646,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, _ = _extract_affliction(soup, "Spectral Nightshade")
+        affliction = _extract_affliction(soup, "Spectral Nightshade")
 
         assert affliction["name"] == "Spectral Nightshade"
         assert affliction["saving_throw"]["dc"] == 33
@@ -660,7 +659,7 @@ class TestExtractAffliction:
 
     @staticmethod
     def _parse(html):
-        return _extract_affliction(BeautifulSoup(html, "html.parser"), "Test Item")[0]
+        return _extract_affliction(BeautifulSoup(html, "html.parser"), "Test Item")
 
     def test_semicolon_inside_a_stage_stays_in_it(self):
         affliction = self._parse(
@@ -710,6 +709,11 @@ class TestExtractAffliction:
             ("<b>; Stage 2</b> slowed 1", "unknown affliction label '; Stage 2'"),
             ("; <b>Onset</b> 1 hour; <b>Onset</b> 1 day", "repeated affliction label"),
             ("; <b>Stage 1</b> slowed 2 (1 round)", "repeated affliction label"),
+            (". Stage 2 slowed 2", "unbolded 'Stage 2'"),
+            (
+                " <b>Activate</b> Interact; <b>Effect</b> Go.<br/><b>Craft Requirements</b> a fang",
+                "unknown affliction label 'Craft Requirements'",
+            ),
         ],
     )
     def test_misprinted_label_fails(self, after, message):
@@ -742,7 +746,7 @@ class TestExtractAffliction:
             "<b>Stage 2</b> You die."
         )
 
-        affliction, converted = _extract_affliction(BeautifulSoup(html, "html.parser"), "Wisp")
+        affliction = _extract_affliction(BeautifulSoup(html, "html.parser"), "Wisp")
 
         first, second = affliction["stages"]
         assert first["text"] == "You have the following activation."
@@ -751,7 +755,6 @@ class TestExtractAffliction:
         assert activation["frequency"] == "once per hour"
         assert activation["effect"] == "You teleport up to 30 feet; with 2 actions, 60 feet."
         assert [t["name"].lower() for t in activation["traits"]] == ["concentrate"]
-        assert converted == 1
         assert (second["name"], second["text"]) == ("Stage 2", "You die.")
         assert "abilities" not in second
         assert "links" not in affliction
