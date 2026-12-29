@@ -318,3 +318,23 @@ def test_a_spell_entry_on_the_line_of_another_is_its_own():
     block = f"BARBAZU CREATURE 5\n**Speed** 35 feet\n{innate} {rituals}"
     page = statblock_html(block, "Lionlodge", 1, 5, "legacy", lambda name: None)
     assert '(at will)</span><span class="hanging-indent"><b>Rituals</b> DC 19' in page
+
+
+@pytest.mark.parametrize(
+    "printed, count, count_text",
+    [
+        ("x2", 2, "x2"),
+        ("\u00d72", 2, "\u00d72"),  # AoN's usual sign (PFSRD2-Parser-b3sf)
+        ("\u00d73; self only", 3, "\u00d73; self only"),
+        ("self only, \u00d72", 2, "self only, \u00d72"),
+    ],
+)
+def test_a_count_reads_x_and_the_times_sign(printed, count, count_text):
+    spell = _parse_spell(f'<a href="Spells.aspx?ID=1"><i>fly</i></a> ({printed})')
+    assert (spell["count"], spell["count_text"]) == (count, count_text)
+
+
+@pytest.mark.parametrize("printed", ["x", "\u00d7", "\u00d7; self only"])
+def test_a_bare_count_sign_fails_naming_the_spell(printed):
+    with pytest.raises(AssertionError, match="Failed to parse spell: .*fly"):
+        _parse_spell(f"<i>fly</i> ({printed})")
