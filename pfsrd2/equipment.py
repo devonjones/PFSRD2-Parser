@@ -3636,7 +3636,6 @@ def _extract_affliction(desc_soup, item_name):
     above &= {"Onset", "Maximum Duration"}
     assert not above, f"{item_name}: {sorted(above)} above the start (Saving Throw unbolded?)"
 
-    # Collect nodes to remove: preceding whitespace + affliction content
     heading = _affliction_heading(start_bold)
     affliction_nodes = heading + _collect_node_and_following(start_bold)
     nodes_to_remove = _collect_preceding_whitespace(affliction_nodes[0]) + affliction_nodes
@@ -3658,6 +3657,7 @@ def _add_affliction_heading(affliction, heading):
     soup = BeautifulSoup("".join(str(n) for n in heading[1:]), "html.parser")
     links = get_links(soup, unwrap=True)
     text = _normalize_affliction_text(get_text(soup))
+    assert ")" in text, f"{affliction['name']}: no closing bracket in {text!r}"
     trait_links = [link for link in links if link.get("game-obj") == "Traits"]
     affliction["traits"], _, _, _ = _extract_activation_traits_from_parens(
         text, trait_links, include_unlinked_traits=True

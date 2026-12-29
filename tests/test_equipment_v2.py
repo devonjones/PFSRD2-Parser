@@ -1144,8 +1144,14 @@ def test_only_the_activation_right_above_names_an_affliction(bolds, name):
     assert equipment._activation_name(soup.find_all("b")[-1]) == name
 
 
-def test_an_activations_own_label_is_no_heading():
-    soup = BeautifulSoup("<b>Activate</b> (poison) " + _SAVE, "html.parser")
+def test_an_affliction_heading_without_a_closing_bracket_fails(parse_page):
+    with pytest.raises(AssertionError, match="Asp Venom: no closing bracket"):
+        _affliction(parse_page, f"<hr>A spear.<br><b>Asp Venom</b> ({_POISON} " + _SAVE + _STAGES)
+
+
+@pytest.mark.parametrize("label", ["Activate", "Frequency"])
+def test_an_activations_own_label_is_no_heading(label):
+    soup = BeautifulSoup(f"<b>{label}</b> (poison) " + _SAVE, "html.parser")
     assert equipment._affliction_heading(soup.find_all("b")[-1]) == []
 
 
