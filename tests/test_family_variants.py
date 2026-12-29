@@ -173,6 +173,7 @@ def _strike_line(item):
     assert (item["type"], item["subtype"]) == ("stat_block_section", "offensive_action")
     assert item["offensive_action_type"] == "attack"
     attack = item["attack"]
+    assert attack["attack_type"] == item["name"].lower()
     traits = [" ".join(filter(None, (t["name"], t.get("value")))) for t in attack.get("traits", [])]
     damage = " plus ".join(
         d.get("effect") or f"{d['formula']} {d['damage_type']}" for d in attack["damage"]
@@ -355,6 +356,8 @@ def test_a_subtype_does_what_its_option_does():
     options = _options(_selects(struct)[0])
     subtypes = _effects_of_subtypes(struct)
     assert {head: subtypes[head] for head in _HEADS} == options
+    # Later passes edit an effect in place, so the two may not share one
+    assert subtypes["Wolf Head"][0]["item"] is not options["Wolf Head"][0]["item"]
 
 
 def test_the_familys_other_changes_stay_before_the_picks():
@@ -499,6 +502,13 @@ def test_a_strikes_line_is_taken_out_and_the_abilities_after_it_stay():
     (strike,) = take_strikes(bs)
     assert strike["attack"]["weapon"] == "claw"
     assert bs.get_text() == "Rend claw"
+
+
+def test_every_strike_of_a_section_is_taken():
+    claw = _strike("Melee", "claw", 9, [], "1d6 slashing")
+    spit = _strike("Ranged", "spit", 7, [], "1d6 acid")
+    strikes = take_strikes(BeautifulSoup(f"{claw}<br/>{spit}", "html.parser"))
+    assert [_strike_line(s)[:3] for s in strikes] == [("Melee", "claw", 9), ("Ranged", "spit", 7)]
 
 
 @pytest.mark.parametrize("name", ["versatile", "reload", "precious", "attached", "modular"])

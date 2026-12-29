@@ -198,7 +198,7 @@ def _sinspawn(struct, sections, strikes):
 
 def _skill(section, linked):
     """ "An envyspawn has Deception +7": print's number, whether or not it has the skill."""
-    (found,) = re.findall(r"spawn has (\w+) \+(\d+) and ", plain_text(section["text"]))
+    (found,) = re.findall(r"spawn has (\w+) \+(\d+) and ", section["text"])
     name, value = found[0], int(found[1])
     keys = {"value": value}
     if linked:
@@ -229,5 +229,5 @@ def _change(text, options, description, conditional, most=None):
 
 
 def _sentence(struct, words):
-    texts = [s.get("text", "") for s in (struct, *walk_sections(struct["sections"]))]
+    texts = [s.get("text", "") for s in (struct, *struct["sections"])]
     return sentence_with(words, map(plain_text, texts), struct["name"])

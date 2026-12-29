@@ -29,9 +29,9 @@ def _take_strike(b):
     nodes = [b, *nodes_after(b, stop=lambda _: False, stop_at_br=True)]
     line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes))
     line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
-    # An action icon after the bold ("<b>Melee</b><span ...>[one-action]</span> flare"),
+    # An action icon after the Strike's bold ("<b>Melee</b><span ...>[one-action]</span> flare"),
     # spaced as add_map reads a corpus Strike.
-    line = re.sub(r"</b> *(<span[^>]*>[^<]*</span>) *", r"</b> \1 ", line)
+    line = re.sub(r"<b>(Melee|Ranged)</b> *(<span[^>]*>[^<]*</span>) *", r"<b>\1</b> \2 ", line)
     for n in nodes:
         n.extract()
     # The page's links are already game-obj links; add_map writes an href one.
