@@ -329,7 +329,7 @@ def is_unfilled_template_tag(tag):
     return "%" in tag.name
 
 
-def strip_block_tags(struct, extra_tags=None):
+def strip_block_tags(struct, extra_tags=()):
     """Pre-strip block-level HTML tags before markdown validation.
 
     Always strips: div, p, nethys-search, margin-left spans.
@@ -343,33 +343,29 @@ def strip_block_tags(struct, extra_tags=None):
             for item in v:
                 if isinstance(item, dict):
                     strip_block_tags(item, extra_tags)
-        elif isinstance(v, str) and ("<" in v):
-            bs = BeautifulSoup(v, "html.parser")
-            broken = bs.find(is_unfilled_template_tag)
-            assert not broken, f"Unfilled AoN template tag <{broken.name}>: fix the HTML: {v!r}"
-            changed = False
-            for div in bs.find_all("div"):
-                changed = True
-                if not div.get_text(strip=True):
-                    div.decompose()
-                else:
-                    div.unwrap()
-            for p in bs.find_all("p"):
-                changed = True
-                p.unwrap()
-            for ns in bs.find_all("nethys-search"):
-                changed = True
-                ns.decompose()
-            for span in bs.find_all("span", style=lambda s: s and "margin-left:auto" in s):
-                changed = True
-                span.decompose()
-            if extra_tags:
-                for tag_name in extra_tags:
-                    for tag in bs.find_all(tag_name):
-                        changed = True
-                        tag.unwrap()
-            if changed:
-                struct[k] = str(bs)
+        elif isinstance(v, str) and "<" in v:
+            struct[k] = _without_block_tags(v, extra_tags)
+
+
+def _without_block_tags(html, extra_tags):
+    bs = BeautifulSoup(html, "html.parser")
+    broken = bs.find(is_unfilled_template_tag)
+    assert not broken, f"Unfilled AoN template tag <{broken.name}>: fix the HTML: {html!r}"
+    divs = bs.find_all("div")
+    for div in divs:
+        if div.get_text(strip=True):
+            div.unwrap()
+        else:
+            div.decompose()
+    unwrapped = bs.find_all(["p", *extra_tags])
+    for tag in unwrapped:
+        tag.unwrap()
+    dropped = bs.find_all("nethys-search")
+    dropped += bs.find_all("span", style=lambda s: s and "margin-left:auto" in s)
+    for tag in dropped:
+        tag.decompose()
+    # str(bs) also rewrites entities, so a text without these tags stays as it was
+    return str(bs) if divs or unwrapped or dropped else html
 
 
 def extract_modifier(text):
