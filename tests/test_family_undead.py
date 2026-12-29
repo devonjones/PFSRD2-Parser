@@ -229,6 +229,20 @@ def test_the_damage_of_a_betrayed_graveknight_goes_on_its_strikes(monkeypatch):
     assert "damage" not in add["item"]
 
 
+def test_a_creature_without_languages_can_have_a_grave_squire(monkeypatch):
+    target = "$.statistics.languages.communication_abilities"
+    monkeypatch.setattr(family_picks, "ability_target", lambda _: target)
+    name = "Create Grave Squire"
+    ability = {"name": name, "text": "It gifts a piece of its armor."}
+    languages, add = family_picks._option(_graveknight(), {name: ability}, name)["effects"]
+    assert languages == {
+        "target": "$.statistics.languages",
+        "operation": "fill",
+        "value": {"type": "stat_block_section", "subtype": "languages"},
+    }
+    assert add["target"] == target
+
+
 @pytest.mark.parametrize("edition, against", [("legacy", "positive"), ("remastered", "vitality")])
 def test_dark_deliverance_resists_as_much_as_the_level(edition, against):
     (resistance,) = family_undead.UNDEAD_EFFECTS["Dark Deliverance"](edition)

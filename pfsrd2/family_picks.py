@@ -34,6 +34,7 @@ from universal.creatures import universal_handle_range
 from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object, walk_sections
 
+_LANGUAGES = "$.statistics.languages"
 _SPEEDS = "$.offense.speed.movement"
 _SIZES = ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan")
 
@@ -344,6 +345,10 @@ def _option(struct, abilities, offered):
     target = ability_target(ability)
     fills = save_fills(ability, target, column)
     effects = [add_ability(ability, target), *fills]
+    if target == CATEGORY_TARGETS["communication"]:
+        # A creature without languages lacks what holds the list, and the engine does not make it
+        languages = {"type": "stat_block_section", "subtype": "languages"}
+        effects.insert(0, {"target": _LANGUAGES, "operation": "fill", "value": languages})
     scale_added(effects, 0)
     if name in _STATISTIC_EFFECTS:
         changed = _STATISTIC_EFFECTS[name](struct["edition"])
