@@ -29,7 +29,7 @@ from universal.universal import (
     test_key_is_value,
     walk,
 )
-from universal.utils import get_text, nodes_after, split_maintain_parens, trim_breaks
+from universal.utils import get_text, nodes_after, nodes_to_text, split_maintain_parens, trim_breaks
 
 # Default set of bold-labeled fields recognized across all parsers.
 # Parsers can pass a custom set to restrict or extend.
@@ -449,8 +449,7 @@ def _split_nodes(nodes, labels=None, consumed=None):
             # (Experimental Cryptid's Power Surge: "...Energy Wave.<br><br>
             # This additional damage increases to 2d6 at 9th level...").
             # Dropping it loses published rules text.
-            text = get_text(node) if isinstance(node, Tag) else str(node)
-            if _LEAD_IN_RE.search(text.strip()):
+            if _LEAD_IN_RE.search(nodes_to_text([node]).strip()):
                 glue_blocked = True
                 continue
             current = entries.pop()

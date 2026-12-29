@@ -102,6 +102,14 @@ class TestSharedHelpers:
         run = "".join(str(n) for n in nodes_after(soup.find("b")))
         assert run.strip() == "one"
 
+    def test_nodes_to_text_reads_tags_and_strings(self):
+        from bs4 import BeautifulSoup
+
+        from universal.utils import nodes_to_text
+
+        soup = BeautifulSoup("one <b>t<i>w</i>o</b> three", "html.parser")
+        assert nodes_to_text(soup.contents) == "one two three"
+
     def test_flatten_fields_keeps_links_and_leaves_plain_values(self):
         from universal.utils import flatten_fields
 

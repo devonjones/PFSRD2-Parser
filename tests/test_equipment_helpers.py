@@ -832,20 +832,9 @@ class TestExtractActivationTraitsFromParens:
         assert text_before == "command"
         assert count == 2
 
-    def test_unlinked_text_ignored_by_default(self):
-        """Should not treat unlinked text as traits by default."""
+    def test_unlinked_text_is_a_trait(self):
         traits, text_before, other_links, count = _extract_activation_traits_from_parens(
             "command (magical)", []
-        )
-
-        assert traits == []
-        assert text_before == "command"
-        assert count == 0
-
-    def test_unlinked_text_included_when_flag_set(self):
-        """Should include unlinked text as traits when include_unlinked_traits=True."""
-        traits, text_before, other_links, count = _extract_activation_traits_from_parens(
-            "command (magical)", [], include_unlinked_traits=True
         )
 
         assert len(traits) == 1
@@ -1477,20 +1466,12 @@ class TestExtractActivationTraitsDigitFiltering:
     def test_digit_only_text_excluded_from_unlinked_traits(self):
         """Digit-only text in parens should not become a trait."""
         traits, text_before, other_links, count = _extract_activation_traits_from_parens(
-            "command (2, magical)", [], include_unlinked_traits=True
+            "command (2, magical)", []
         )
 
         trait_names = [t["name"] for t in traits]
         assert "magical" in trait_names
         assert "2" not in trait_names
-
-    def test_digit_only_text_ignored_by_default(self):
-        """Without include_unlinked_traits, digit text is irrelevant (no traits at all)."""
-        traits, text_before, other_links, count = _extract_activation_traits_from_parens(
-            "command (2, magical)", []
-        )
-
-        assert traits == []
 
 
 class TestDefaultFieldDestinations:
@@ -2516,6 +2497,7 @@ def test_each_word_of_an_activation_line_has_its_place(line, types, traits, time
         ("command (mental", "Unpaired bracket"),
         ("1 minute (command); 2 hours", "Two activation times"),
         ("(mental) (mental)", "A trait twice"),
+        ("Interact; Some stray prose here.", "A sentence in the activation line"),
     ],
 )
 def test_an_activation_line_we_cannot_read_fails(line, error):

@@ -67,6 +67,7 @@ from universal.utils import (
     has_name,
     is_tag_named,
     nodes_after,
+    nodes_to_text,
     normalize_pfs_to_object,
     parse_section_modifiers,
     rebuilt_split_modifiers,
@@ -1035,17 +1036,8 @@ def _parse_variant_section(
     if not variant_struct["sources"]:
         source_tag = bs.find("b", string=lambda s: s and s.strip() == "Source")
         if source_tag:
-            # Collect text until next <b> or <br>
-            source_parts = []
-            elements_to_remove = [source_tag]
-            current = source_tag.next_sibling
-            while current:
-                if isinstance(current, Tag) and current.name in ("b", "br", "hr"):
-                    break
-                source_parts.append(get_text(current) if isinstance(current, Tag) else str(current))
-                elements_to_remove.append(current)
-                current = current.next_sibling
-            source_text = "".join(source_parts).strip()
+            _, source_nodes = _collect_siblings_until(source_tag.next_sibling, ("b", "br", "hr"))
+            source_text = nodes_to_text(source_nodes).strip()
             if source_text:
                 # Parse "Book Name pg. NNN" format
                 page_match = re.match(r"(.+?)\s+pg\.\s+(\d+)", source_text)
@@ -1061,11 +1053,7 @@ def _parse_variant_section(
                     ]
                 else:
                     variant_struct["sources"] = [{"type": "source", "name": source_text}]
-            for elem in elements_to_remove:
-                if isinstance(elem, Tag):
-                    elem.decompose()
-                elif isinstance(elem, NavigableString):
-                    elem.extract()
+            _remove_soup_nodes([source_tag, *source_nodes])
 
     # Extract traits from variant (some variants have their own traits like Uncommon)
     _extract_traits(bs, variant_sb)
@@ -2821,6 +2809,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             continue
 
         # Extract the value (special handling for Group, Activate, and fields with links)
+        stop_tags = _DESTRUCTION_STOP_TAGS if label == "Destruction" else _STAT_VALUE_STOP_TAGS
         if label == "Group":
             value = _extract_group_value(bold_tag, group_subtype)
         elif label in (
@@ -2841,11 +2830,11 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             "Usage",
         ):
             # Preserve HTML for fields that may contain links or action icons
-            value = _extract_stat_value(bold_tag, preserve_html=True)
+            value = _extract_stat_value(bold_tag, preserve_html=True, stop_tags=stop_tags)
         else:
             value = _extract_stat_value(bold_tag)
 
-        value, nodes = _collect_value_nodes(bold_tag, label, value)
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags)
         if value:
             stats_dict[field_name] = value
 
@@ -2859,14 +2848,6 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             elem.decompose()
         elif isinstance(elem, NavigableString):
             elem.extract()
-
-
-def _collect_value_nodes(bold_tag, label, value):
-    """The value, and its nodes up to the first break. A Destruction can have a second paragraph."""
-    if label != "Destruction":
-        return value, _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "br"))[1]
-    parts, nodes = _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "h2", "h3"))
-    return re.sub(r"<br\s*/?>", " ", "".join(parts)), nodes
 
 
 def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
@@ -2891,38 +2872,37 @@ def _extract_armor_stats(bs, sb):
     _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
 
 
-def _extract_stat_value(label_tag, preserve_html=False):
+_STAT_VALUE_STOP_TAGS = ("b", "hr", "br")
+_DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
+
+
+def _extract_stat_value(label_tag, preserve_html=False, stop_tags=_STAT_VALUE_STOP_TAGS):
     """Extract the value after a bold label tag, handling em dashes as None.
 
     Args:
         label_tag: The <b> tag containing the field label
         preserve_html: If True, return HTML string with links intact. If False, return plain text.
+        stop_tags: The tags that end the value. A <br> that doesn't is a space,
+            but the value has to start before it.
     """
-    # Collect all content between this label and the next <b> tag, <hr> tag, or semicolon
+    # Collect all content between this label and the next stop tag or semicolon
     # This handles cases like: "+2 (+4<sup>2</sup>)" where content spans multiple siblings
     value_parts = []
     current = label_tag.next_sibling
 
     while current:
-        # Stop at next <b> tag (next field label) or <hr> tag (end of stats section)
-        if isinstance(current, Tag) and current.name in ("b", "hr", "br"):
+        if isinstance(current, Tag) and current.name in stop_tags:
             break
 
         if isinstance(current, NavigableString):
-            text = str(current)
-            if text.strip():
-                value_parts.append(text)
-        elif isinstance(current, Tag):
-            # Skip <sup> tags (footnote markers)
-            if current.name != "sup":
-                if preserve_html:
-                    # Keep the HTML structure for links
-                    value_parts.append(str(current))
-                else:
-                    # For other tags, get the text content
-                    tag_text = get_text(current)
-                    if tag_text.strip():
-                        value_parts.append(tag_text)
+            value_parts.append(str(current))
+        elif current.name == "br":
+            if not "".join(value_parts).strip():
+                break
+            value_parts.append(" ")
+        elif current.name != "sup":  # a footnote marker
+            # Keep the HTML structure for links
+            value_parts.append(str(current) if preserve_html else get_text(current))
 
         current = current.next_sibling
 
@@ -3551,7 +3531,7 @@ def _affliction_fields(soup, item_name):
     labels = [_normalize_affliction_text(get_text(bold)) for bold in bolds]
     assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
     for title, bold in zip(labels, bolds, strict=True):
-        text = _nodes_text(nodes_after(bold)).rstrip(";")
+        text = _affliction_text(nodes_after(bold)).rstrip(";")
         plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
         assert not plain, f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
         yield title, text
@@ -3579,9 +3559,8 @@ def _pop_stage_activations(soup, item_name):
     return activations
 
 
-def _nodes_text(nodes):
-    text = "".join(get_text(n) if isinstance(n, Tag) else str(n) for n in nodes)
-    return _normalize_affliction_text(text)
+def _affliction_text(nodes):
+    return _normalize_affliction_text(nodes_to_text(nodes))
 
 
 def _affliction_heading(start_bold):
@@ -3591,7 +3570,7 @@ def _affliction_heading(start_bold):
     if not bold or get_text(bold).strip() in ("Activate", *ABILITY_FIELD_NAMES):
         return []
     nodes = nodes_after(bold)
-    return [bold, *nodes] if _nodes_text(nodes).startswith("(") else []
+    return [bold, *nodes] if _affliction_text(nodes).startswith("(") else []
 
 
 def _activation_name(start_bold):
@@ -3613,7 +3592,7 @@ def _affliction_starts(soup):
         text = _normalize_affliction_text(get_text(bold))
         if text == "Saving Throw":
             save = bold
-            traits = _nodes_text(_affliction_heading(bold)[1:]).partition(")")[0]
+            traits = _affliction_text(_affliction_heading(bold)[1:]).partition(")")[0]
             if re.search(r"\b(curse|disease|poison)\b", traits, re.I):
                 starts.append(bold)
         elif re.match(r"Stages?\s1\b", text):
@@ -3679,7 +3658,7 @@ def _add_affliction_heading(affliction, heading):
     assert ")" in text, f"{affliction['name']}: no closing bracket in {text!r}"
     trait_links = [link for link in links if link.get("game-obj") == "Traits"]
     affliction["traits"], _, unmatched, _ = _extract_activation_traits_from_parens(
-        text, trait_links, include_unlinked_traits=True
+        text, trait_links
     )
     other_links = [link for link in links if link not in trait_links]
     _prepend_affliction_text(affliction, text.partition(")")[2], other_links + unmatched)
@@ -3981,20 +3960,17 @@ def _clean_description_newlines(soup):
 
 def _assert_labels_read(lines, struct):
     """Every bold label in a vehicle's lines is, in page order, one its abilities have read."""
-    fields = {
-        name.lower().replace(" ", "_"): name for name in constants.CREATURE_ABILITY_ADDON_NAMES
-    }
-    fields["requirement"] = "Requirements"
+    keys = {name: _ability_field_key(name) for name in constants.CREATURE_ABILITY_ADDON_NAMES}
     read = []
     for ability in find_stat_block(struct).get("abilities", []):
-        read += [ability["name"], *(fields[key] for key in ability if key in fields)]
+        read += [ability["name"], *(key for key in ability if key in keys.values())]
     labels = []
     for line in lines:
         bolds = [get_text(b).strip() for b in line.find_all("b")]
         text = get_text(line).strip()
         if bolds:
             assert text.startswith(bolds[0]), f"{struct['name']}: text before a label: {text!r}"
-        labels += bolds
+        labels += [keys.get(bold, bold) for bold in bolds]
     assert labels == read, f"{struct['name']}: labels {labels}, but its abilities read {read}"
 
 
@@ -4365,6 +4341,11 @@ _ABILITY_FIELD_KEYS = {
     "Research": "prerequisite",
 }
 
+
+def _ability_field_key(label):
+    return _ABILITY_FIELD_KEYS.get(label, label.lower().replace(" ", "_"))
+
+
 _PLAIN_ABILITY_LABEL_RE = re.compile(
     r"[;.] *(Trigger|Frequency|Requirements?|Effect|Cost|Prerequisites?) (?=\w)"
 )
@@ -4374,6 +4355,20 @@ _PLAIN_ABILITY_LABEL_RE = re.compile(
 _BOLD_IN_EFFECT_RE = re.compile(
     r"[a-z]|\d—|[A-Z]\d+$|(Mythic Enhancement:|Arrive|Depart|Melee|Ranged)$"
 )
+
+
+def _keep_bolds_in_effect(ability_soup):
+    """Rename to <strong> each bold after "Effect" that is a word of its text, not a label."""
+    effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
+    in_strike = False
+    for bold in effect.find_next_siblings("b") if effect else []:
+        label = get_text(bold).strip()
+        if label.title() in ABILITY_FIELD_NAMES:
+            continue
+        # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
+        if _BOLD_IN_EFFECT_RE.match(label) or (label == "Damage" and in_strike):
+            bold.name = "strong"
+        in_strike = in_strike or label in ("Melee", "Ranged")
 
 
 def _extract_ability_fields(ability_soup, ability):
@@ -4387,17 +4382,7 @@ def _extract_ability_fields(ability_soup, ability):
         ability_soup: BeautifulSoup object containing the ability HTML
         ability: dict to populate with extracted fields
     """
-    effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
-    for bold in effect.find_next_siblings("b") if effect else []:
-        label = get_text(bold).strip()
-        if label.title() in ABILITY_FIELD_NAMES:
-            continue
-        # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
-        if _BOLD_IN_EFFECT_RE.match(label) or (
-            label == "Damage" and bold.find_previous_sibling("strong")
-        ):
-            bold.name = "strong"
-
+    _keep_bolds_in_effect(ability_soup)
     for field in ABILITY_FIELD_NAMES:
         field_bold = ability_soup.find("b", string=lambda s, f=field: s and s.strip() == f)
         if not field_bold:
@@ -4415,8 +4400,9 @@ def _extract_ability_fields(ability_soup, ability):
 
             plain = _PLAIN_ABILITY_LABEL_RE.search(value_text)
             assert not plain, f"Unbolded {plain[1]!r} in {field}: {value_text!r}"
-            field_key = _ABILITY_FIELD_KEYS.get(field, field.lower().replace(" ", "_"))
+            field_key = _ability_field_key(field)
             if field == "Charges":
+                assert value_text.isdigit(), f"Charges isn't a number: {value_text!r}"
                 value_text += " charge" if value_text == "1" else " charges"
             elif field == "Research":
                 value_text = f"Research: {value_text}"
@@ -4473,18 +4459,16 @@ def _parse_named_activation(act_current):
     return ability_name, act_current.next_sibling
 
 
-def _extract_activation_traits_from_parens(text, trait_links, include_unlinked_traits=False):
+def _extract_activation_traits_from_parens(text, trait_links):
     """Extract trait objects from parenthesized content in activation text.
 
-    Given text like "command (manipulate, divine)" and trait links, extracts which
-    trait links match names inside parentheses, builds trait objects, and returns
-    the text before parens as the activation text.
+    Given text like "command (manipulate, divine)" and trait links, builds a trait
+    object for each name inside the parentheses, linked or not, and returns the text
+    before them as the activation text.
 
     Args:
         text: Clean text (links already unwrapped), e.g. "command (manipulate, divine)"
         trait_links: List of trait link dicts (game-obj == "Traits")
-        include_unlinked_traits: If True, unlinked text in parens also becomes traits
-            (used by legacy activate field). Default False (only linked traits).
 
     Returns:
         tuple: (traits, text_before, other_links, converted_count) where:
@@ -4521,12 +4505,11 @@ def _extract_activation_traits_from_parens(text, trait_links, include_unlinked_t
 
     trait_names = [tl["name"] for tl in traits_to_convert]
 
-    if include_unlinked_traits:
-        # Add any remaining unlinked traits from the parentheses, sorted for determinism
-        for unlinked_trait_lower in sorted(paren_trait_map.keys()):
-            unlinked_trait_original = paren_trait_map[unlinked_trait_lower]
-            if unlinked_trait_original and not unlinked_trait_original.isdigit():
-                trait_names.append(unlinked_trait_original)
+    # Add any remaining unlinked traits from the parentheses, sorted for determinism
+    for unlinked_trait_lower in sorted(paren_trait_map.keys()):
+        unlinked_trait_original = paren_trait_map[unlinked_trait_lower]
+        if unlinked_trait_original and not unlinked_trait_original.isdigit():
+            trait_names.append(unlinked_trait_original)
 
     traits = build_objects("stat_block_section", "trait", trait_names) if trait_names else []
     return traits, text_before, other_links, len(traits_to_convert)
@@ -4536,6 +4519,13 @@ _ACTIVATION_COMPONENTS = ("command", "envision", "focus", "interact")
 _ACTIVATION_TIME_RE = re.compile(
     r"\d+\s*(minute|hour|round|day|action)s?$|daily preparations$", re.IGNORECASE
 )
+
+
+def _activation_words(text):
+    """(word, is it in brackets) for each part of an activation line."""
+    for plain, bracketed in re.findall(r"([^()]+)|\(([^()]*)\)", text):
+        for word in split_comma_and_semicolon(plain or bracketed):
+            yield word.strip(), bool(bracketed)
 
 
 def _parse_activation_content(activate_content, ability):
@@ -4563,19 +4553,19 @@ def _parse_activation_content(activate_content, ability):
     assert not re.search(r"[()]", re.sub(r"\([^()]*\)", "", text)), f"Unpaired bracket: {line!r}"
 
     types, traits, times = [], [], second_way
-    for plain, bracketed in re.findall(r"([^()]+)|\(([^()]*)\)", text):
-        for word in map(str.strip, split_comma_and_semicolon(plain or bracketed)):
-            if _ACTIVATION_TIME_RE.match(word):
-                times.append(word)
-            elif re.match(r"add (1|one) action$", word):
-                assert types, f"No activation for {word!r} to add to: {line!r}"
-                types[-1] += f" ({word})"
-            elif word.lower() not in _ACTIVATION_COMPONENTS and (
-                bracketed or word.lower() in trait_links
-            ):
-                traits.append(word)
-            else:
-                types.append(word)
+    for word, bracketed in _activation_words(text):
+        if _ACTIVATION_TIME_RE.match(word):
+            times.append(word)
+        elif re.match(r"add (1|one) action$", word):
+            assert types, f"No activation for {word!r} to add to: {line!r}"
+            types[-1] += f" ({word})"
+        elif word.lower() not in _ACTIVATION_COMPONENTS and (
+            bracketed or word.lower() in trait_links
+        ):
+            traits.append(word)
+        else:
+            assert not word.endswith("."), f"A sentence in the activation line: {line!r}"
+            types.append(word)
     assert len(times) < 2, f"Two activation times in {line!r}"
     assert len(set(traits)) == len(traits), f"A trait twice in {line!r}"
 
@@ -4777,8 +4767,7 @@ def _find_ability_bolds(bs):
     3. Bold tags followed by action icon spans (named abilities like "Divert Lightning [reaction]")
 
     Skips sub-field bolds (Frequency, Trigger, etc.), named activation bolds
-    (em-dash prefixed, which follow an Activate), and the Melee and Ranged Strikes
-    printed in an Effect.
+    (em-dash prefixed, which follow an Activate), and the Melee and Ranged of a Strike.
 
     Args:
         bs: BeautifulSoup object to search
@@ -4813,7 +4802,7 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
 
     Walks siblings from the ability bold to the next ability bold (or end),
     collecting all content that belongs to this ability. A Drawback is the item's.
-    An Activate with no field after its line is only that line: what follows
+    An Activate with no fields is only its line: what follows
     describes the item.
 
     Args:
@@ -4855,11 +4844,12 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
 
 def _split_activation_takes(ability_html):
     """Cut "This activation takes [two-actions] if the spell normally takes ..." out of
-    the field it is printed behind; a rule, not a frequency or a type of activation."""
+    the field it is printed behind; a rule, not a frequency or a type of activation.
+    One printed in the Effect is where it belongs."""
     match = re.search(
         r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>|<br|$)", ability_html, re.I | re.S
     )
-    if not match:
+    if not match or "<b>Effect" in ability_html[: match.start()]:
         return ability_html, None
     takes = _normalize_whitespace(match[1])
     rest = ability_html[: match.start()] + "; " + ability_html[match.end() :]
@@ -4867,7 +4857,7 @@ def _split_activation_takes(ability_html):
 
 
 def _take_leftover_text(ability_soup, ability, links):
-    """Put what a named ability prints outside its fields in the record: traits in
+    """Put what an ability prints outside its fields in the record: traits in
     brackets, then its rules. Any other text is a label or a layout we don't know.
 
     Returns:
@@ -4883,9 +4873,7 @@ def _take_leftover_text(ability_soup, ability, links):
         assert ")" in html, f"{where}: no closing bracket in {html!r}"
         trait_links = [link for link in links if link.get("game-obj") == "Traits"]
         ability["traits"], _, unmatched, converted = _extract_activation_traits_from_parens(
-            get_text(ability_soup).strip(),
-            trait_links,
-            include_unlinked_traits=True,
+            get_text(ability_soup).strip(), trait_links
         )
         links = [link for link in links if link not in trait_links] + unmatched
         html = _clean_field_value_html(html.partition(")")[2])
@@ -5171,6 +5159,34 @@ def _process_activate_content(ability_soup, ability):
     return trait_links_converted
 
 
+def _read_ability(ability_html, name):
+    """The ability that one bold name and what follows it print, and how many of its
+    links became traits."""
+    ability_html, takes = _split_activation_takes(ability_html)
+    ability_soup = BeautifulSoup(ability_html, "html.parser")
+    ability = build_object("stat_block_section", "ability", name)
+    ability["ability_type"] = "offensive"
+
+    action_type = _extract_action_type_from_spans(ability_soup)
+    if action_type:
+        ability["action_type"] = action_type
+
+    _extract_ability_fields(ability_soup, ability)
+    if takes:
+        assert "effect" in ability, f"No Effect to put {takes!r} in"
+        ability["effect"] += f" {takes}"
+
+    activate_links = _process_activate_content(ability_soup, ability) if name == "Activate" else 0
+    ability_soup.b.decompose()
+
+    links, converted = _take_leftover_text(
+        ability_soup, ability, get_links(ability_soup, unwrap=True)
+    )
+    if links:
+        ability.setdefault("links", []).extend(links)
+    return ability, activate_links + converted
+
+
 def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipment_type=None):
     """Extract offensive abilities (Activate, etc.) from content after description.
 
@@ -5211,9 +5227,6 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
     nested = [bold.find_parent("li") is not None for bold in ability_bolds]
     for i in sorted(range(len(ability_bolds)), key=lambda i: not nested[i]):
         ability_bold = ability_bolds[i]
-        bold_text = ability_bold.get_text().strip()
-        is_activate = bold_text == "Activate"
-
         next_ability = ability_bolds[i + 1] if i + 1 < len(ability_bolds) else None
         ability_html, ability_elements = _collect_equipment_ability_content(
             ability_bold, next_ability, ability_bolds[i + 1 :]
@@ -5223,33 +5236,8 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
                 element.extract()
         elements_to_remove.extend(ability_elements)
 
-        ability_html, takes = _split_activation_takes(ability_html)
-        ability_soup = BeautifulSoup(ability_html, "html.parser")
-
-        ability = build_object("stat_block_section", "ability", bold_text)
-        ability["ability_type"] = "offensive"
-
-        action_type = _extract_action_type_from_spans(ability_soup)
-        if action_type:
-            ability["action_type"] = action_type
-
-        _extract_ability_fields(ability_soup, ability)
-        if takes:
-            assert "effect" in ability, f"No Effect to put {takes!r} in"
-            ability["effect"] += f" {takes}"
-
-        if is_activate:
-            trait_links_converted += _process_activate_content(ability_soup, ability)
-
-        ability_soup.b.decompose()
-
-        links = get_links(ability_soup, unwrap=True)
-        links, converted = _take_leftover_text(ability_soup, ability, links)
+        abilities[i], converted = _read_ability(ability_html, get_text(ability_bold).strip())
         trait_links_converted += converted
-        if links:
-            ability.setdefault("links", []).extend(links)
-
-        abilities[i] = ability
 
     abilities = [abilities[i] for i in sorted(abilities)]
 
@@ -6224,9 +6212,7 @@ def _normalize_activate_to_ability(statistics, sb):
 
         # Extract traits from parentheses (include unlinked traits for legacy activate field)
         traits, activation, remaining_trait_links, converted = (
-            _extract_activation_traits_from_parens(
-                clean_text, trait_links, include_unlinked_traits=True
-            )
+            _extract_activation_traits_from_parens(clean_text, trait_links)
         )
         trait_links_converted = converted
         other_links.extend(remaining_trait_links)
