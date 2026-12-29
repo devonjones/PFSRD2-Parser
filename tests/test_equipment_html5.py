@@ -189,6 +189,15 @@ class TestExtractH3Abilities:
         assert ability["requirement"] == "a blinded foe"
         assert "blinded" in [link["name"] for link in ability["links"]]
 
+    def test_an_effect_on_both_sides_of_the_rule_fails(self):
+        html = (
+            '<h3 class="title"><a game-obj="Actions" aonid="72">Gaze</a> '
+            '<span class="action" title="Single Action">[one-action]</span></h3>'
+            "<b>Effect</b> First part.<hr/>Second part."
+        )
+        with pytest.raises(AssertionError, match="Gaze: Effect above the rule"):
+            _extract_h3_abilities(BeautifulSoup(html, "html.parser"), {})
+
     def test_single_ability_with_action_link(self):
         html = (
             '<h3 class="title">'

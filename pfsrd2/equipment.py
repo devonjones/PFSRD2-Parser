@@ -4544,7 +4544,7 @@ def _parse_activation_content(activate_content, ability):
         for word in map(str.strip, split_comma_and_semicolon(plain or bracketed)):
             if _ACTIVATION_TIME_RE.match(word):
                 times.append(word)
-            elif bracketed and re.match(r"add (1|one) action$", word):
+            elif re.match(r"add (1|one) action$", word):
                 assert types, f"No activation for {word!r} to add to: {line!r}"
                 types[-1] += f" ({word})"
             elif word.lower() not in _ACTIVATION_COMPONENTS and (
@@ -4711,6 +4711,7 @@ def _extract_h3_abilities(desc_soup, sb, debug=False):
         ability_links.extend(effect_links)
         effect_text = _normalize_whitespace(effect_soup.get_text())
         if effect_text:
+            assert "effect" not in ability, f"{ability_name}: Effect above the rule and text below"
             ability["effect"] = effect_text
 
         if ability_links:
