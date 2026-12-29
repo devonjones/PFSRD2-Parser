@@ -263,6 +263,7 @@ EQUIPMENT_TYPES = {
             "Piloting Check": "piloting_check",
             "AC": "ac",
             "Fort": "fort",
+            "Ref": "ref",
             "Hardness": "hardness",
             "HP": "hp_bt",  # HTML has just "HP" (value includes "(BT 20)" part)
             "Immunities": "immunities",
@@ -282,6 +283,7 @@ EQUIPMENT_TYPES = {
             "piloting_check",
             "ac",
             "fort",
+            "ref",
             "hardness",
             "hp_bt",
             "immunities",
@@ -3963,13 +3965,30 @@ def _clean_description_newlines(soup):
                 text_node.extract()
 
 
+def _assert_labels_read(lines, struct):
+    """Every bold label in a vehicle's lines is, in page order, one its abilities have read."""
+    fields = {
+        name.lower().replace(" ", "_"): name for name in constants.CREATURE_ABILITY_ADDON_NAMES
+    }
+    fields["requirement"] = "Requirements"
+    read = []
+    for ability in find_stat_block(struct).get("abilities", []):
+        read += [ability["name"], *(fields[key] for key in ability if key in fields)]
+    labels = []
+    for line in lines:
+        bolds = [get_text(b).strip() for b in line.find_all("b")]
+        text = get_text(line).strip()
+        if bolds:
+            assert text.startswith(bolds[0]), f"{struct['name']}: text before a label: {text!r}"
+        labels += bolds
+    assert labels == read, f"{struct['name']}: labels {labels}, but its abilities read {read}"
+
+
 def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     """Extract description text and links, adding them to the stat_block.
 
-    For equipment with multiple <hr> separators (siege weapons, vehicles), splits by <hr>
-    and finds the section with the fewest bold stat labels - this is the description.
-    The description is typically pure text with few/no bold tags, while stat sections
-    have many bold stat labels.
+    With <hr> separators, splits by <hr>: a vehicle's description is every line without
+    a label after the first section, any other item's is everything after it.
 
     For equipment without <hr> separators (armor, weapons), extracts all remaining
     text in the stat block as description.
@@ -4008,28 +4027,18 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             desc_soup = bs
             last_section = text
     else:
-        # Multiple <hr> tags - find the section that looks like a description
-        # For vehicles: description is in section[1] (after source/price, before stats)
-        # For siege weapons: description is in the LAST section (mixed with actions)
-        # For other equipment: use the section with fewest bold stat labels
-
         equipment_type = struct.get("type", "")
 
         if equipment_type == "vehicle" and len(sections) > 1:
-            # Vehicles MAY have description in section[1] (between source/price and stats)
-            # But some vehicles have no description - section[1] is stats
-            # Check if section[1] starts with a stat label
-            section1 = sections[1].strip()
-            section1_soup = BeautifulSoup(section1, "html.parser")
-            first_bold = section1_soup.find("b")
-            vehicle_stat_labels = {"Space", "Crew", "Passengers", "Piloting Check"}
-
-            if first_bold and first_bold.get_text().strip() in vehicle_stat_labels:
-                # Section[1] is stats, not description - vehicle has no description
-                desc_section = ""
-            else:
-                # Section[1] is description
-                desc_section = section1
+            # The stats are out of the soup by now, so what has no label is description:
+            # before the stats, or after the last ability.
+            lines = [line for sec in sections[1:] for line in split_on_tag(sec, "br")]
+            soups = [BeautifulSoup(line, "html.parser") for line in lines]
+            assert not any(
+                s.find(["h2", "h3"]) for s in soups
+            ), f"{struct['name']}: a heading among a vehicle's stats and abilities"
+            _assert_labels_read(soups, struct)
+            desc_section = "<br/>".join(str(s) for s in soups if not s.find("b"))
         else:
             # Combine all content sections after section[0] (stats area).
             # Section[0] contains the stat block (title, traits, source, etc.)
@@ -6027,9 +6036,9 @@ def normalize_vehicle_fields(sb):
     # Normalize vehicle-specific fields within vehicle object
     if "vehicle" in sb:
         vehicle_obj = sb["vehicle"]
-        # Normalize defensive stats (AC, Fort) - vehicles don't have Ref
+        # Normalize defensive stats
         # Must come before hitpoints
-        for field in ["ac", "fort"]:
+        for field in ["ac", "fort", "ref"]:
             if field in vehicle_obj:
                 _normalize_int_field(vehicle_obj, field)
         # Normalize speed field if present
@@ -7022,6 +7031,20 @@ def _build_statistics_bucket(stat_block):
     return None
 
 
+def _build_saves(item):
+    """The saves of a siege weapon or vehicle, printed as plain numbers; None without any."""
+    saves = {
+        key: {"type": "stat_block_section", "subtype": "save", "value": item[key]}
+        for key in ("fort", "ref")
+        if key in item
+    }
+    return {"type": "stat_block_section", "subtype": "saves", **saves} if saves else None
+
+
+# Hardness and immunities are in the hitpoints by now
+_VEHICLE_DEFENSES = ("weaknesses", "resistances")
+
+
 def _build_defense_bucket(stat_block):
     """
     Build the defense bucket from existing equipment data.
@@ -7084,19 +7107,7 @@ def _build_defense_bucket(stat_block):
             if key in siege:
                 defense[key] = siege[key]
 
-        # Build saves container if fort or ref exist
-        # Note: old structure has fort/ref as raw integers, need to wrap in save objects
-        saves = None
-        save_keys = ["fort", "ref"]
-        if any(key in siege for key in save_keys):
-            saves = {"type": "stat_block_section", "subtype": "saves"}
-            for key in save_keys:
-                if key in siege:
-                    saves[key] = {
-                        "type": "stat_block_section",
-                        "subtype": "save",
-                        "value": siege[key],
-                    }
+        saves = _build_saves(siege)
         if saves:
             defense["saves"] = saves
 
@@ -7109,23 +7120,15 @@ def _build_defense_bucket(stat_block):
         # Vehicles have raw AC value, not a bonus
         if "ac" in vehicle:
             defense["ac"] = vehicle["ac"]
-        if "hardness" in vehicle:
-            defense["hardness"] = vehicle["hardness"]
+        for key in _VEHICLE_DEFENSES:
+            if key in vehicle:
+                defense[key] = vehicle[key]
         if "hp_bt" in vehicle:
             # Parse HP (BT X) into hitpoints structure
             defense["hitpoints"] = vehicle["hp_bt"]
-        if "immunities" in vehicle:
-            defense["immunities"] = vehicle["immunities"]
-        if "weaknesses" in vehicle:
-            defense["weaknesses"] = vehicle["weaknesses"]
 
-        # Build saves container for fort (vehicles don't have ref)
-        if "fort" in vehicle:
-            saves = {
-                "type": "stat_block_section",
-                "subtype": "saves",
-                "fort": {"type": "stat_block_section", "subtype": "save", "value": vehicle["fort"]},
-            }
+        saves = _build_saves(vehicle)
+        if saves:
             defense["saves"] = saves
 
     # Only return defense if it has fields beyond type/subtype
@@ -7388,26 +7391,13 @@ def _validate_bucket_data(stat_block, statistics, defense, offense):
         vehicle = stat_block["vehicle"]
         if "ac" in defense:
             assert defense["ac"] == vehicle["ac"], "defense.ac != vehicle.ac"
-        if "hardness" in defense:
-            assert (
-                defense["hardness"] == vehicle["hardness"]
-            ), "defense.hardness != vehicle.hardness"
+        for key in _VEHICLE_DEFENSES:
+            assert defense.get(key) == vehicle.get(key), f"defense.{key} != vehicle.{key}"
         if "hitpoints" in defense and "hp_bt" in vehicle:
             assert defense["hitpoints"] == vehicle["hp_bt"], "defense.hitpoints != vehicle.hp_bt"
-        if "immunities" in defense:
-            assert (
-                defense["immunities"] == vehicle["immunities"]
-            ), "defense.immunities != vehicle.immunities"
-        if "weaknesses" in defense:
-            assert (
-                defense["weaknesses"] == vehicle["weaknesses"]
-            ), "defense.weaknesses != vehicle.weaknesses"
-        # Validate fort save
-        if "saves" in defense and "fort" in vehicle:
-            assert "fort" in defense["saves"], "Missing fort in defense.saves"
-            assert (
-                defense["saves"]["fort"]["value"] == vehicle["fort"]
-            ), "defense.saves.fort.value != vehicle.fort"
+        for key in ("fort", "ref"):
+            save = defense.get("saves", {}).get(key, {})
+            assert save.get("value") == vehicle.get(key), f"defense.saves.{key} != vehicle.{key}"
 
 
 def populate_equipment_buckets_pass(struct):
