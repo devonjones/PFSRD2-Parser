@@ -1,16 +1,19 @@
 """The effects and selects that a monster family's changes are built from."""
 
 import copy
+from collections import Counter
 from collections.abc import Callable
 from typing import NamedTuple
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.level_scaling import level_conditional, level_runs
+from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object
 
 LEVEL = "$.creature_type.level"
 OFFENSE = CATEGORY_TARGETS["offensive"]
 HP = "$.defense.hitpoints[*]"
+BEFORE_ELITE = "Pick this before Elite or Weak, because it brings print's numbers."
 
 
 def add_ability(ability, target):
@@ -85,6 +88,8 @@ class Pick(NamedTuple):
     conditional: str = ""
     # (struct, name) -> the option, for a pick that does not offer abilities to add
     option: Callable[[dict, str], dict] | None = None
+    # A slug that this pick shares with the one other pick that must have as many picks
+    same_count: str = ""
 
 
 def by_level(effect, value):
@@ -137,6 +142,32 @@ def fill(target, value):
 
 def replace(target, value, **more):
     return {"target": target, "operation": "replace", "value": value, **more}
+
+
+def bare_ability(name, ability_type, **keys):
+    keys = {"ability_type": ability_type, **keys}
+    return build_object("stat_block_section", "ability", name, keys)
+
+
+def universal_ability(name, ability_type, edition, **keys):
+    """An ability that its page only names, with its universal rule."""
+    ability = bare_ability(name, ability_type, **keys)
+    holder = {"ability": ability}
+    monster_ability_db_pass(holder, edition)
+    # The family's own license covers it: the licenses are merged by now
+    ability["universal_monster_ability"].pop("license", None)
+    return ability
+
+
+def same_count_pass(struct):
+    """Check that each same_count slug is on two selects: alone it would limit nothing."""
+    slugs = Counter(
+        e["selection"]["same_count"]
+        for c in struct["monster_family"].get("changes", [])
+        for e in c.get("effects", [])
+        if "same_count" in e.get("selection", {})
+    )
+    assert set(slugs.values()) <= {2}, f"{struct['name']}: same_count is not a pair: {dict(slugs)}"
 
 
 def family_effects(struct):

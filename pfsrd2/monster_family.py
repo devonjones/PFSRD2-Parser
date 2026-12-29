@@ -46,6 +46,7 @@ from pfsrd2.family_effects import (
     build_select,
     removes,
     replace,
+    same_count_pass,
     select_change,
 )
 from pfsrd2.family_forms import family_forms_pass
@@ -177,6 +178,7 @@ def _parse_monster_family(filename, options):
     marked_immunities_pass(struct)
     family_picks_pass(struct)
     family_variants_pass(struct)
+    same_count_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)

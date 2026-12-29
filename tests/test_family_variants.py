@@ -83,7 +83,6 @@ _SINS = {
     "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm", "reach 10 feet"], "1d10+4 piercing"),
 }
 _EACH_SIN = "Each sin grants the sinspawn benefits."
-# What a bite gives, where it is not clumsy 1 and enfeebled 1
 _CONDITIONS = {"Gluttonyspawn": ("drained 1", "stupefied 2")}
 _BITTEN = "Creatures that critically fail their saves are {} by an {}."
 
@@ -105,7 +104,7 @@ def no_trait_db(monkeypatch):
 def _family(aonid, name, text, sections, parent=""):
     """A family page as the parser holds it when the pass runs.
 
-    One section, with the text of parent, holds the others, as on the real pages.
+    One section, with the text of parent, holds the others. The real chimera page has two such sections.
     """
     struct = {"aonid": aonid, "name": name, "edition": "remastered", "text": text}
     struct["license"] = {"sections": [{"name": "Family"}]}
@@ -270,6 +269,7 @@ def test_up_to_three_heads_and_none_by_default():
         assert (select["selection"]["min"], select["selection"]["max"]) == (0, 3)
         assert not any("default" in o for o in select["selection"]["options"])
         assert "head" in select["selection"]["description"]
+        assert select["selection"]["same_count"] == "heads"
 
 
 def test_the_limit_is_on_the_select_and_not_on_what_a_pick_does():

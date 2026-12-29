@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pfsrd2 import family_picks, family_undead
+from pfsrd2 import family_effects, family_picks, family_undead
 from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
@@ -357,7 +357,7 @@ def no_stores(monkeypatch, stub_trait_items):
     def rule(holder, _edition):
         holder["ability"]["universal_monster_ability"] = {"name": "Rule", "license": {}}
 
-    monkeypatch.setattr(family_picks, "monster_ability_db_pass", rule)
+    monkeypatch.setattr(family_effects, "monster_ability_db_pass", rule)
     for module in (family_picks, family_undead):
         monkeypatch.setattr(module, "trait_item", change_extractor.trait_item)
     monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.interaction_abilities")
@@ -596,6 +596,15 @@ def test_each_variant_of_an_ability_is_an_option_of_its_own(no_store, monkeypatc
     assert list(_options(effect)) == ["Once", "Twice"]
     assert (effect["selection"]["min"], effect["selection"]["max"]) == (0, 2)
     assert "conditional" not in effect
+    assert "same_count" not in effect["selection"]
+
+
+def test_a_picks_slug_is_on_its_selection(no_store, monkeypatch):
+    monkeypatch.setitem(_PICKS, 421, (_PICKS[421][0]._replace(same_count="tricks"),))
+    struct = _page()
+    family_picks_pass(struct)
+    (effect,) = struct["monster_family"]["changes"][0]["effects"]
+    assert effect["selection"]["same_count"] == "tricks"
 
 
 def test_a_pick_goes_after_the_changes_a_family_has(no_store):

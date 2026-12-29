@@ -786,6 +786,13 @@
           ]
         },
         "selection": {
+          "properties": {
+            "same_count": {
+              "description": "The two selects of the record that have the same slug must have the same number of picks: one adds, the other says what is replaced. Print's limit, not enforced.",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          },
           "type": "object"
         },
         "source": {

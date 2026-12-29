@@ -420,6 +420,11 @@ All choice/selection operations use a single `select` type with `min`/`max` card
 | Choose any number | 0 | *(omit)* | "any number of the creature's Strikes" |
 | Required, unbounded | 1 | *(omit)* | "add drain life to at least one Strike" |
 
+**Pairs:** `same_count` on a `selection` is a slug. The two selects of a record that share it must
+have the same number of picks, as when one adds a chimera's new heads and the other says which heads
+they replace. The parser fails on a slug that is not on exactly two selects. The engines don't
+enforce it: uneven picks still apply.
+
 **Options are full objects**, not strings. Each option is either:
 - A complete effect object (with `target`, `operation`, `name`) for the consumer to apply directly
 - A complete data object (with `type`, `subtype`, `name`) to insert at the target

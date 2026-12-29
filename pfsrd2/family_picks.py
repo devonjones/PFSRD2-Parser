@@ -22,6 +22,7 @@ from pfsrd2.family_effects import (
     add_item,
     add_spells,
     adjust,
+    bare_ability,
     by_level,
     damage,
     fill,
@@ -30,10 +31,11 @@ from pfsrd2.family_effects import (
     replace,
     select_change,
     strike_damage,
+    universal_ability,
 )
+from pfsrd2.family_replacements import REPLACEMENT_PICKS
 from pfsrd2.family_undead import UNDEAD_EFFECTS, UNDEAD_NOT_OFFERED, UNDEAD_PICKS
 from universal.creatures import universal_handle_range
-from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object, walk_sections
 
 _LANGUAGES = "$.statistics.languages"
@@ -45,7 +47,7 @@ _SIZES = ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan")
 UNARMED = ("claw", "fangs", "foot", "hoof", "horns", "jaws", "mandible", "tail", "talon")
 
 # Sections whose abilities are printed as "**Backfire:** The clockwork ..."
-NAMES_WITH_COLONS = {"Malfunction!"}
+NAMES_WITH_COLONS = {"Malfunction!", "Variant Bore Worms"}
 
 
 _MOST_SKELETONS = "you might want to increase its level and adjust its statistics"
@@ -243,6 +245,7 @@ _PICKS = {
         ),
     ),
     **UNDEAD_PICKS,
+    **REPLACEMENT_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -287,6 +290,8 @@ def family_picks_pass(struct):
         )
         if pick.conditional:
             change["effects"][0]["conditional"] = pick.conditional
+        if pick.same_count:
+            change["effects"][0]["selection"]["same_count"] = pick.same_count
         changes.append(change)
 
 
@@ -366,27 +371,12 @@ def _speed(movement_type, feet):
     return add_item(_SPEEDS, speed)
 
 
-def _ability(name, ability_type, **keys):
-    keys = {"ability_type": ability_type, **keys}
-    return build_object("stat_block_section", "ability", name, keys)
-
-
-def _universal(name, ability_type, edition, **keys):
-    """An ability that its page only names, with its universal rule."""
-    ability = _ability(name, ability_type, **keys)
-    holder = {"ability": ability}
-    monster_ability_db_pass(holder, edition)
-    # The family's own license covers it: the licenses are merged by now
-    ability["universal_monster_ability"].pop("license", None)
-    return ability
-
-
 def _action(name):
     return build_object("stat_block_section", "action_type", name)
 
 
 def _bloody(edition):
-    healing = _universal("fast healing", "automatic", edition)
+    healing = universal_ability("fast healing", "automatic", edition)
     target = CATEGORY_TARGETS["hp_automatic"]
     return [
         add_item(target, healing, value_from=LEVEL, conditional=level_conditional(1, MAX_LEVEL))
@@ -413,7 +403,9 @@ def _skeleton_of_roses(_edition):
 
 
 def _aquatic_bones(edition):
-    ambush = _universal("Aquatic Ambush", "offensive", edition, action_type=_action("One Action"))
+    ambush = universal_ability(
+        "Aquatic Ambush", "offensive", edition, action_type=_action("One Action")
+    )
     return [
         _speed("swim", 20),
         *trait_add_effects("Aquatic"),
@@ -451,7 +443,7 @@ def _lacquered(_edition):
 
 def _nimble(_edition):
     """The rogue's feat, worded as creatures print it (Core Rulebook p. 183, Player Core p. 169)."""
-    dodge = _ability(
+    dodge = bare_ability(
         "Nimble Dodge",
         "reactive",
         action_type=_action("Reaction"),
