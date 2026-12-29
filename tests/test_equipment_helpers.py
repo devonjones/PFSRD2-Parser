@@ -14,7 +14,6 @@ from pfsrd2.equipment import (
     _collect_equipment_ability_content,
     _collect_front_matter_action_spans,
     _collect_siblings_until,
-    _deduplicate_links_across_abilities,
     _detect_and_remove_actions,
     _extract_ability_fields,
     _extract_action_type_from_spans,
@@ -597,7 +596,7 @@ class TestExtractAffliction:
 
     def test_normalizes_whitespace_in_stages(self):
         """Should collapse whitespace and fix spaces before punctuation."""
-        html = "<b>Saving Throw</b> DC 20 Fortitude; " "<b>Stage 1</b> stupefied\n1 (1\nhour)"
+        html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> stupefied\n1 (1\nhour)"
         soup = BeautifulSoup(html, "html.parser")
 
         affliction = _extract_affliction(soup, "Test Item")
@@ -606,7 +605,7 @@ class TestExtractAffliction:
 
     def test_parses_effect_field(self):
         """Should parse Effect field."""
-        html = "<b>Saving Throw</b> DC 20 Fortitude; " "<b>Effect</b> The target is dazed"
+        html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Effect</b> The target is dazed"
         soup = BeautifulSoup(html, "html.parser")
 
         affliction = _extract_affliction(soup, "Test Item")
@@ -978,7 +977,7 @@ class TestFindAbilityBolds:
 
     def test_finds_multiple_abilities(self):
         """Should find multiple ability bolds."""
-        html = "<b>Activate</b> command; <b>Frequency</b> once per day; " "<b>Activate</b> Interact"
+        html = "<b>Activate</b> command; <b>Frequency</b> once per day; <b>Activate</b> Interact"
         soup = BeautifulSoup(html, "html.parser")
 
         result = _find_ability_bolds(soup)
@@ -1120,64 +1119,6 @@ class TestExtractActionTypeFromSpans:
         _extract_action_type_from_spans(soup)
 
         assert soup.find("span", class_="action") is None
-
-
-class TestDeduplicateLinksAcrossAbilities:
-    """Tests for _deduplicate_links_across_abilities helper."""
-
-    def test_removes_duplicate_from_earlier_ability(self):
-        """Should remove links from earlier abilities that appear in later ones."""
-        abilities = [
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-        ]
-
-        _deduplicate_links_across_abilities(abilities)
-
-        assert "links" not in abilities[0]
-        assert len(abilities[1]["links"]) == 1
-
-    def test_keeps_unique_links(self):
-        """Should keep links that are unique to each ability."""
-        abilities = [
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-            {"links": [{"name": "Lightning Bolt", "game-obj": "Spells", "aonid": "2"}]},
-        ]
-
-        _deduplicate_links_across_abilities(abilities)
-
-        assert len(abilities[0]["links"]) == 1
-        assert len(abilities[1]["links"]) == 1
-
-    def test_handles_single_ability(self):
-        """Should do nothing for single ability."""
-        abilities = [
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-        ]
-
-        _deduplicate_links_across_abilities(abilities)
-
-        assert len(abilities[0]["links"]) == 1
-
-    def test_handles_abilities_without_links(self):
-        """Should handle abilities without links key."""
-        abilities = [
-            {"name": "Activate"},
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-        ]
-
-        _deduplicate_links_across_abilities(abilities)
-
-        assert "links" not in abilities[0]
-        assert len(abilities[1]["links"]) == 1
-
-    def test_handles_empty_list(self):
-        """Should handle empty abilities list."""
-        abilities = []
-
-        _deduplicate_links_across_abilities(abilities)
-
-        assert abilities == []
 
 
 class TestCleanActivationCruftFromText:
@@ -1400,8 +1341,7 @@ class TestNormalizeActivateToAbility:
         """Should include unlinked traits (legacy activate uses include_unlinked_traits=True)."""
         statistics = {
             "activate": (
-                '<span class="action" title="Single Action">[one-action]</span> '
-                "command (magical)"
+                '<span class="action" title="Single Action">[one-action]</span> command (magical)'
             )
         }
         sb = {}
@@ -1723,38 +1663,6 @@ class TestExtractActionTypeFromSpansSemicolon:
         assert result["name"] == "Reaction"
 
 
-class TestDeduplicateLinksReturnValue:
-    """Tests for _deduplicate_links_across_abilities return value."""
-
-    def test_returns_removed_count(self):
-        """Should return the count of removed duplicate links."""
-        abilities = [
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-        ]
-
-        removed = _deduplicate_links_across_abilities(abilities)
-
-        assert removed == 1
-
-    def test_returns_zero_when_no_duplicates(self):
-        """Should return 0 when no duplicates found."""
-        abilities = [
-            {"links": [{"name": "Fireball", "game-obj": "Spells", "aonid": "1"}]},
-            {"links": [{"name": "Lightning", "game-obj": "Spells", "aonid": "2"}]},
-        ]
-
-        removed = _deduplicate_links_across_abilities(abilities)
-
-        assert removed == 0
-
-    def test_returns_zero_for_empty_list(self):
-        """Should return 0 for empty abilities list."""
-        removed = _deduplicate_links_across_abilities([])
-
-        assert removed == 0
-
-
 class TestCountLinksInHtmlNoAfflictionFalsePositive:
     """Regression test: ensure _has_affliction_pattern returns False for non-affliction content."""
 
@@ -1953,13 +1861,7 @@ class TestExtractInlineIntelligentItem:
 
     def test_non_intelligent_bold_stops_collection(self):
         """Should stop collecting at non-intelligent-item bold like Activate."""
-        html = (
-            "<b>Perception</b> +30"
-            "<br>"
-            "<b>Communication</b> speech"
-            "<br>"
-            "<b>Activate</b> command"
-        )
+        html = "<b>Perception</b> +30<br><b>Communication</b> speech<br><b>Activate</b> command"
         bs = BeautifulSoup(html, "html.parser")
         sb = {}
         _extract_inline_intelligent_item(bs, sb)
@@ -2050,7 +1952,7 @@ class TestCollectBoldFieldValues:
 
     def test_collects_matching_fields(self):
         """Should collect fields matching the given field names."""
-        html = "<b>Perception</b> +30" "<br>" "<b>Skills</b> Diplomacy +28"
+        html = "<b>Perception</b> +30<br><b>Skills</b> Diplomacy +28"
         bs = BeautifulSoup(html, "html.parser")
         fields, elements = _collect_bold_field_values(
             bs, {"Perception", "Skills", "Communication"}, "Perception"
@@ -2062,7 +1964,7 @@ class TestCollectBoldFieldValues:
 
     def test_stops_at_non_matching_bold(self):
         """Should stop collecting at a bold not in field_names."""
-        html = "<b>Perception</b> +30" "<br>" "<b>Activate</b> command"
+        html = "<b>Perception</b> +30<br><b>Activate</b> command"
         bs = BeautifulSoup(html, "html.parser")
         fields, elements = _collect_bold_field_values(bs, {"Perception", "Skills"}, "Perception")
         assert "Perception" in fields
