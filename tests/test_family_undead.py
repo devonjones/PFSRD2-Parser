@@ -28,6 +28,7 @@ _BLAST = f"{_OFFENSE}[?(@.name=='Devastating Blast')].ability"
 _BETRAYED = "$.defense.automatic_abilities[?(@.name=='Betrayed Revivification')]"
 _IMMUNITIES = "$.defense.hitpoints[?(@.hp>0)].immunities"
 _ENERGIES = ("acid", "cold", "electricity", "fire")
+_RUNES = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
 
 
 @pytest.fixture(autouse=True)
@@ -133,19 +134,16 @@ def test_a_dreamwalker_is_level_6_or_higher(family):  # noqa: F811
     assert list(_options(dreamwalker)) == ["Dreamwalker"]
 
 
-def test_each_energy_has_its_rune():
-    runes = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
-    for energy, rune in runes.items():
-        _, damage, *_ = family_undead._energy_option(_graveknight(), energy)["effects"]
-        assert (damage["item"]["damage_type"], damage["item"]["name"]) == (energy.lower(), rune)
-
-
 @pytest.mark.parametrize("edition, aonid", [("legacy", 291), ("remastered", 423)])
-def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, aonid):
-    option = family_undead._energy_option(_graveknight(edition), "Fire")
+@pytest.mark.parametrize("energy, rune", _RUNES.items())
+def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(
+    edition, aonid, energy, rune
+):
+    option = family_undead._energy_option(_graveknight(edition), energy)
+    kind = energy.lower()
     immunity, damage, trait, blast, blast_trait = option["effects"]
     assert immunity["target"] == "$.defense.hitpoints[*].immunities"
-    assert (immunity["item"]["subtype"], immunity["item"]["name"]) == ("immunity", "fire")
+    assert (immunity["item"]["subtype"], immunity["item"]["name"]) == ("immunity", kind)
     assert immunity["item"]["link"]["aonid"] == aonid
     assert immunity["conditional"] == (
         f"{_BETRAYED} == null && $.defense.hitpoints[?(@.hp>0)].immunities_replaced == null"
@@ -153,16 +151,16 @@ def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, 
     ruinous = f"{_OFFENSE}[?(@.name=='Ruinous Weapons')] != null"
     assert (damage["target"], damage["conditional"]) == (f"{_OFFENSE}[*].attack.damage", ruinous)
     assert damage["item"]["formula"] == "1d6"
-    assert (damage["item"]["damage_type"], damage["item"]["name"]) == ("fire", "flaming")
+    assert (damage["item"]["damage_type"], damage["item"]["name"]) == (kind, rune)
     assert (trait["target"], trait["conditional"]) == (f"{_OFFENSE}[*].attack.traits", ruinous)
-    assert trait["item"]["name"] == "Fire"
+    assert trait["item"]["name"] == energy
     # A fill, so it does not replace the mental damage of Betrayed Revivification
     assert blast == {
         "target": f"{_BLAST}.damage[*].damage_type",
         "operation": "fill",
-        "value": "fire",
+        "value": kind,
     }
-    assert blast_trait["item"]["name"] == "Fire"
+    assert blast_trait["item"]["name"] == energy
     assert {k: v for k, v in blast_trait.items() if k != "item"} == {
         "target": f"{_BLAST}.traits",
         "operation": "add_item",
@@ -174,13 +172,15 @@ def test_replaced_ruinous_weapons_take_the_runes_with_them():
     first, *rest = family_undead._replaced_option(_graveknight(), "Ruinous Weapons")["effects"]
     assert (first["name"], first["target"]) == ("Ruinous Weapons", _OFFENSE)
     strikes = f"{_OFFENSE}[?(@.offensive_action_type=='attack')].attack.damage"
-    fire = {"conditional": f"{strikes}[?(@.name=='flaming')] != null"}
-    # The trait goes first: its condition reads the damage
-    assert rest[-2:] == [
-        _named(f"{_OFFENSE}[*].attack.traits", "Fire", **fire),
-        _named(f"{_OFFENSE}[*].attack.damage", "flaming", **fire),
-    ]
-    assert len(rest) == 8
+    expected = []
+    for energy, rune in _RUNES.items():
+        chosen = {"conditional": f"{strikes}[?(@.name=='{rune}')] != null"}
+        # The trait goes first: its condition reads the damage
+        expected += [
+            _named(f"{_OFFENSE}[*].attack.traits", energy, **chosen),
+            _named(f"{_OFFENSE}[*].attack.damage", rune, **chosen),
+        ]
+    assert rest == expected
 
 
 @pytest.mark.parametrize(
@@ -402,7 +402,7 @@ def test_the_remastered_blast_has_the_limited_use_dice():
     first, *dice = struct["monster_family"]["changes"][0]["effects"]
     assert first is fill
     assert {e["target"] for e in dice} == {f"{_BLAST}.damage"}
-    assert not any("damage_type" in e["item"] for e in dice)
+    assert all(e["item"].keys() == {"type", "subtype", "formula"} for e in dice)
     # GM Core p. 124; the sample graveknight is level 10
     table = {-1: "1d6", 0: "1d10", 1: "2d6", 10: "11d6", 24: "25d6"}
     assert {level: _formulas(dice, level) for level in table} == {k: [v] for k, v in table.items()}

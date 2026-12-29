@@ -84,7 +84,7 @@ class Pick(NamedTuple):
     most: int | None = None  # None: as many as are offered
     conditional: str = ""
     # (struct, name) -> the option, for a pick that does not offer abilities to add
-    option: Callable | None = None
+    option: Callable[[dict, str], dict] | None = None
 
 
 def by_level(effect, value):

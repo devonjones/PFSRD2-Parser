@@ -16,6 +16,7 @@ from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_
 from pfsrd2.family_effects import (
     add_ability,
     add_item,
+    family_effects,
     own_abilities,
     removes,
     replace,
@@ -212,8 +213,7 @@ def _resistance_effects(struct, form, printed):
     name, old, new = form.resists
     given = [
         m["name"]
-        for c in struct["monster_family"]["changes"]
-        for e in c.get("effects", [])
+        for e in family_effects(struct)
         if e["target"] == _RESISTANCES and e["item"]["name"] == name
         for m in e["item"]["modifiers"]
     ]
