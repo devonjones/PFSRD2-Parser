@@ -378,6 +378,8 @@ EQUIPMENT_SPANS_ALLOWED = [
     "Ferrofluid Urchin",
     "Horned Hand Rests",
     "Ancestral Embrace",
+    "Wand of Hybrid Form",
+    "Wand of Mercy",
 ]
 
 

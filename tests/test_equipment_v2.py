@@ -1256,6 +1256,10 @@ def test_a_strikes_damage_stays_in_the_effect(parse_page):
         "Go. <b>trigger</b> No.",
         "Go. <b>critical success</b> Yes.",
         "Go. <b>Melee</b> spear, <b>Saves</b> No.",
+        "Go. <b>1 Red</b> No.",
+        "Go. <b>H13a</b> No.",
+        "Go. <b>Melees</b> No.",
+        "Go. <i><strong>Spear</strong></i> <b>Damage</b> 1d6.",
     ],
 )
 def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
@@ -1284,6 +1288,26 @@ def test_a_named_abilitys_linked_traits_are_counted():
     fire = '<a href="Traits.aspx?ID=72" game-obj="Traits">fire</a>'
     page = BeautifulSoup(f"<b>Flash</b> {_ONE_ACTION}({fire}) A foe is blind.", "html.parser")
     assert equipment._extract_abilities_from_description(page, {}) == 1
+
+
+def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}) A foe (or ally) is blind."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe (or ally) is blind."
+
+
+@pytest.mark.parametrize(
+    "sentence,takes",
+    [
+        (";this activation takes a day", "This activation takes a day"),
+        ("; the activation takes a <a>long</a> day; ", "The activation takes a <a>long</a> day"),
+        ("; this gem is red", None),
+    ],
+)
+def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
+    line, found = equipment._split_activation_takes(f"<b>Activate</b> Interact{sentence}")
+    assert (found or None) == (takes and f"{takes}.")
+    assert line.startswith("<b>Activate</b> Interact")
 
 
 def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
@@ -1334,11 +1358,11 @@ def test_what_an_item_does_for_one_wielder_is_an_ability(parse_page):
 
 
 def test_an_activation_with_no_fields_is_only_its_line(parse_page):
-    body = "<b>Activate</b> Interact<br>The compass points north."
+    body = "<b>Activate</b> Interact<br>The compass points north.<br>It is brass."
     page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>" + body
     stat_block = parse_page(page)["stat_block"]
     assert "effect" not in stat_block["statistics"]["abilities"][0]
-    assert stat_block["text"] == "The compass points north."
+    assert " ".join(stat_block["text"].split()) == "The compass points north. It is brass."
 
 
 def test_a_drawback_stays_the_items(parse_page):
@@ -1424,6 +1448,16 @@ def test_an_unbolded_label_in_a_field_fails(parse_page, label, mark):
     body = f"<b>Activate</b> Interact; <b>Frequency</b> once per day{mark} {label} You win; "
     with pytest.raises(AssertionError, match=f"Unbolded '{label}' in Frequency"):
         _abilities(parse_page, body + "<b>Effect</b> It glows.")
+
+
+def test_a_label_word_right_after_a_mark_fails(parse_page):
+    with pytest.raises(AssertionError, match="Unbolded 'Cost'"):
+        _abilities(parse_page, "<b>Activate</b> Interact; <b>Effect</b> It glows;Cost ten coins.")
+
+
+def test_a_label_word_inside_a_sentence_is_text(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> The Cost is yours."
+    assert _abilities(parse_page, body)[0]["effect"] == "The Cost is yours."
 
 
 def test_how_long_a_wand_takes_ends_at_the_line_break(parse_page):
