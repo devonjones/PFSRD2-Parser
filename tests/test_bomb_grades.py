@@ -2,7 +2,7 @@
 
 import pytest
 
-from pfsrd2.bomb_grades import bomb_grade_pass, read_grade
+from pfsrd2.bomb_grades import bomb_grade_pass, read_grade, read_main
 
 
 def _d(formula, **kw):
@@ -150,3 +150,84 @@ def test_the_pass_sets_fields_on_bomb_grades_only():
     potion = {"text": "The bomb deals 2d6 acid damage."}
     bomb_grade_pass({"stat_block": {"traits": [{"name": "Potion"}], "variants": [potion]}})
     assert "damage" not in potion
+
+
+def _bomb(main, *grades):
+    variants = [{"text": g} for g in grades]
+    bomb_grade_pass(
+        {"stat_block": {"traits": [{"name": "Bomb"}], "text": main, "variants": variants}}
+    )
+    return [v.get("damage") for v in variants]
+
+
+def test_acid_flasks_fixed_amount_comes_first():
+    # "deals 1 acid damage, the listed ...": the fixed amount is the main damage, so it leads
+    assert _bomb(
+        "This flask filled with corrosive acid deals 1 acid damage, the listed persistent acid"
+        " damage, and the listed acid splash damage.",
+        "The bomb deals 1d6 persistent acid damage and 1 acid splash damage.",
+        "You gain a +1 item bonus to attack rolls. The bomb deals 2d6 persistent acid damage"
+        " and 2 acid splash damage.",
+    ) == [
+        [
+            _d("1", damage_type="acid"),
+            _d("1d6", damage_type="acid", persistent=True),
+            _d("1", damage_type="acid", splash=True),
+        ],
+        [
+            _d("1", damage_type="acid"),
+            _d("2d6", damage_type="acid", persistent=True),
+            _d("2", damage_type="acid", splash=True),
+        ],
+    ]
+
+
+def test_crystal_shards_bleed_on_a_hit_comes_last():
+    # An extra effect on a hit goes after the grade's own damage
+    assert _bomb(
+        "When the bomb explodes, it deals the listed piercing damage and piercing splash damage."
+        "\n\nOn a hit, the target takes 1 persistent bleed damage from the crystals embedded in"
+        " its flesh. As long as the bleed damage persists, the target also takes a \u20135-foot"
+        " penalty to its speed.",
+        "The item bonus is +1. The bomb deals 2d4 piercing damage and 4 piercing splash damage.",
+    ) == [
+        [
+            _d("2d4", damage_type="piercing"),
+            _d("4", damage_type="piercing", splash=True),
+            _d("1", damage_type="bleed", persistent=True),
+        ]
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A blight bomb deals the listed poison damage, persistent poison damage, and splash damage.",
+        # numbers near "damage" that are not an amount of it
+        "On a critical hit, a living creature taking persistent fire damage from a tallow bomb is"
+        " sickened 1 from the stench of burning fat.",
+        "Creatures other than the target within these two lines take splash damage (typically 8"
+        " squares take splash damage for a Medium creature).",
+        # a listed sentence that deals none
+        "As normal, positive damage harms only undead and other creatures with negative healing.",
+    ],
+)
+def test_main_text_that_adds_nothing(text):
+    assert read_main(text) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bomb also deals 2 fire damage to anyone adjacent.",
+        "On a hit, the target takes 1 persistent bleed damage and is frightened 1.",
+    ],
+)
+def test_an_unknown_main_text_amount_fails(text):
+    with pytest.raises(AssertionError, match="Unread bomb damage"):
+        read_main(text)
+
+
+def test_fixed_damage_with_no_grades_fails():
+    with pytest.raises(AssertionError, match="no grades"):
+        _bomb("It deals 1 slashing damage, the listed persistent bleed damage.")

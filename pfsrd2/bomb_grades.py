@@ -7,6 +7,7 @@ print doesn't say is never filled in: damage printed with no type gets no damage
 A grade that prints an amount this can't read fails the parse.
 """
 
+import copy
 import re
 
 from pfsrd2.enrichment.regex_extractor import DAMAGE_TYPES
@@ -47,6 +48,15 @@ _NOT_DEALT = [
         r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
     ),
 ]
+# A fixed amount in the item's main text applies to every grade (PM, 1qo4 rules-ruling).
+# Order matters: consumers read the first entry that is neither persistent nor splash as the
+# main damage. "deals 1 acid damage, the listed ..." puts the fixed amount first; an extra
+# effect on a hit ("On a hit, the target takes 1 persistent bleed damage") goes last.
+_MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
+_MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
+_MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
+_DAMAGE_WORD = "|".join(["persistent", "nonlethal", "additional", "splash", *sorted(DAMAGE_TYPES)])
+_AMOUNT = re.compile(rf"\b\d+(?:d\d+)? (?:points of )?(?:(?:{_DAMAGE_WORD}) )*damage\b")
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
@@ -59,8 +69,12 @@ def bomb_grade_pass(struct):
     sb = struct.get("stat_block") or {}
     if not any(t.get("name") == "Bomb" for t in sb.get("traits") or []):
         return
-    for variant in sb.get("variants") or []:
+    first, last = read_main(sb.get("text") or "")
+    variants = sb.get("variants") or []
+    assert variants or not (first or last), f"Fixed bomb damage but no grades: {sb.get('name')!r}"
+    for variant in variants:
         bonus, damage = read_grade(variant.get("text") or "")
+        damage = copy.deepcopy(first) + damage + copy.deepcopy(last)
         if bonus is not None:
             variant["attack_bonus"] = {
                 "type": "bonus",
@@ -72,10 +86,41 @@ def bomb_grade_pass(struct):
             variant["damage"] = damage
 
 
+def read_main(text):
+    """([entries first], [entries last]): the fixed amounts in an item's main text.
+
+    "The listed ..." adds nothing. A sentence that prints an amount of damage must be one
+    of the two read forms or a listed sentence that deals none, or the parse fails.
+    """
+    first, last = [], []
+    for sentence in _sentences(text):
+        if not _AMOUNT.search(sentence):
+            continue
+        m = _MAIN_FIRST.search(sentence) or _MAIN_LAST.match(sentence)
+        if m:
+            rest = sentence[m.end() :]
+            e = _ENTRY.match(rest)
+            assert e, f"Unread bomb damage: {sentence!r}"
+            entry = _entry(e, sentence)
+            assert not entry.pop("_additional", False), f"Unread bomb damage: {sentence!r}"
+            if m.re is _MAIN_FIRST:
+                first.append(entry)
+            else:
+                assert _MAIN_LAST_TAIL.match(rest[e.end() :]), f"Unread bomb damage: {sentence!r}"
+                last.append(entry)
+            continue
+        assert any(p.match(sentence) for p in _NOT_DEALT), f"Unread bomb damage: {sentence!r}"
+    return first, last
+
+
+def _sentences(text):
+    return [s for s in re.split(r"(?<=\.)\s+", " ".join(text.split())) if s]
+
+
 def read_grade(text):
     """(attack bonus or None, [attack_damage]) from one grade's text."""
     bonus, damage, notes = None, [], []
-    for sentence in re.split(r"(?<=\.)\s+", text.strip()):
+    for sentence in _sentences(text):
         m = _BONUS.match(sentence)
         if m:
             bonus = int(m.group("v") or m.group("w"))
@@ -130,9 +175,9 @@ def _entry(m, sentence):
     if "additional" in words:
         words.remove("additional")
         entry["_additional"] = True
-    assert len(words) <= 1 and all(
-        w in DAMAGE_TYPES for w in words
-    ), f"Unread bomb damage type {words}: {sentence!r}"
+    assert len(words) <= 1 and all(w in DAMAGE_TYPES for w in words), (
+        f"Unread bomb damage type {words}: {sentence!r}"
+    )
     if words:
         entry["damage_type"] = words[0]
     if m["splash"]:

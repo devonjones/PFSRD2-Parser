@@ -956,7 +956,7 @@
         },
         "damage": {
           "additionalItems": false,
-          "description": "A bomb grade's damage as printed; absent when print gives no amount (PFSRD2-Parser-1qo4).",
+          "description": "A bomb grade's damage as printed; absent when print gives no amount (PFSRD2-Parser-1qo4). In print order: the first entry that is neither persistent nor splash is the main damage, and a fixed amount from the item's own text comes first or, as an extra effect on a hit, last.",
           "items": {
             "$ref": "#/definitions/attack_damage"
           },
