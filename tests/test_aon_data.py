@@ -1,7 +1,9 @@
 """The AoN view cleans up after killed test runs (PFSRD2-Parser-lsuc)."""
 
+import functools
 import multiprocessing
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,8 +25,10 @@ def _killed_run(tmp_path):
         "print(aon_data.aon_data(), flush=True)\n"
         "os.kill(os.getpid(), signal.SIGKILL)\n"
     )
-    env = {**os.environ, "TMPDIR": str(tmp_path), "PYTHONPATH": _ROOT}
-    run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    env = {**os.environ, "TMPDIR": str(tmp_path)}
+    run = subprocess.run(
+        [sys.executable, "-c", code], cwd=_ROOT, env=env, capture_output=True, text=True
+    )
     assert run.returncode == -signal.SIGKILL, run.stderr
     return run.stdout.strip()
 
@@ -43,13 +47,13 @@ def test_next_run_removes_the_view_of_a_killed_one(tmp_path):
 
 @pytest.fixture
 def small_view(tmp_path, monkeypatch):
-    """aon_data() on a one-file checkout, with its views under tmp_path."""
+    """aon_data() on an empty checkout, with its views under tmp_path."""
     (tmp_path / "checkout").mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     monkeypatch.setattr(aon_data, "_checkout", lambda: str(tmp_path / "checkout"))
-    aon_data.aon_data.cache_clear()
-    yield tmp_path
-    aon_data.aon_data.cache_clear()
+    # a cache of its own: the other test modules keep the real view
+    monkeypatch.setattr(aon_data, "aon_data", functools.cache(aon_data.aon_data.__wrapped__))
+    return tmp_path
 
 
 def _in_forked_worker(fxn):
@@ -88,12 +92,30 @@ def test_keeps_live_and_unknown_folders(tmp_path, monkeypatch, name):
     assert (tmp_path / name).exists()
 
 
-def test_keeps_another_users_view(tmp_path, monkeypatch):
-    def not_ours(pid, sig):
-        raise PermissionError
+def test_goes_on_past_another_users_view(tmp_path, monkeypatch):
+    answers = iter([PermissionError, ProcessLookupError])
+
+    def kill(pid, sig):
+        raise next(answers)
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(os, "kill", not_ours)
+    monkeypatch.setattr(os, "kill", kill)
     (tmp_path / "aon-data-1-x").mkdir()
+    (tmp_path / "aon-data-2-x").mkdir()
     aon_data._remove_dead_views()
-    assert (tmp_path / "aon-data-1-x").exists()
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_another_run_may_remove_the_same_views(tmp_path, monkeypatch):
+    rmtree = shutil.rmtree
+
+    def second_to_remove(path, **kwargs):
+        rmtree(path)
+        rmtree(path, **kwargs)
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(shutil, "rmtree", second_to_remove)
+    (tmp_path / "aon-data-99999999-x").mkdir()
+    (tmp_path / "aon-data-99999999-y").mkdir()
+    aon_data._remove_dead_views()
+    assert not list(tmp_path.iterdir())
