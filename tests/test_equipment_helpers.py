@@ -21,7 +21,6 @@ from pfsrd2.equipment import (
     _extract_affliction,
     _extract_inline_intelligent_item,
     _extract_save_outcomes,
-    _extract_traits_from_time_part,
     _extract_usage_modifiers,
     _find_ability_bolds,
     _has_affliction_pattern,
@@ -294,27 +293,6 @@ class TestParseActivationContent:
         count = _parse_activation_content(html, ability)
 
         assert count == 1
-
-    def test_unlinked_text_in_parentheses_not_treated_as_traits(self):
-        """Plain text in parentheses is NOT a trait - only Traits.aspx links become traits."""
-        # Per code comment: "Plain text in parentheses (like "Treat Disease") is NOT a trait"
-        html = "command (magical)"
-        ability = {}
-
-        _parse_activation_content(html, ability)
-
-        # Unlinked text should NOT become traits
-        assert "traits" not in ability
-
-    def test_filters_known_activations_from_traits(self):
-        """Should not treat known activation methods as traits."""
-        html = "command (Interact)"
-        ability = {}
-
-        _parse_activation_content(html, ability)
-
-        # Interact should not be treated as a trait (it's not a linked trait anyway)
-        assert "traits" not in ability or len(ability.get("traits", [])) == 0
 
     def test_activation_type_objects_have_correct_structure(self):
         """Should create activation_type objects with correct structure."""
@@ -1786,57 +1764,6 @@ class TestDeduplicateLinksReturnValue:
         assert removed == 0
 
 
-class TestExtractTraitsFromTimePart:
-    """Tests for _extract_traits_from_time_part - non-parenthesized trait handling."""
-
-    def test_parenthesized_traits_extracted(self):
-        """Should extract traits from parentheses in time part."""
-        ability = {}
-        html = '10 minutes (<a href="Traits.aspx?ID=1" game-obj="Traits">fortune</a>)'
-        time_text, count = _extract_traits_from_time_part(html, ability)
-
-        assert time_text == "10 minutes"
-        assert "traits" in ability
-        assert len(ability["traits"]) == 1
-        assert ability["traits"][0]["name"] == "fortune"
-        assert count == 1
-
-    def test_non_parenthesized_traits_with_semicolon(self):
-        """Should extract non-parenthesized traits and return just the time portion."""
-        ability = {}
-        html = (
-            '<a href="Traits.aspx?ID=1" game-obj="Traits">auditory</a>, '
-            '<a href="Traits.aspx?ID=2" game-obj="Traits">linguistic</a>; 10 minutes'
-        )
-        time_text, count = _extract_traits_from_time_part(html, ability)
-
-        assert "traits" in ability
-        assert len(ability["traits"]) == 2
-        assert time_text == "10 minutes"
-        assert count == 2
-
-    def test_no_traits_returns_time_text(self):
-        """Should return time text unchanged when no trait links provided."""
-        ability = {}
-        time_text, count = _extract_traits_from_time_part("1 minute", ability)
-
-        assert time_text == "1 minute"
-        assert count == 0
-
-    def test_multiple_parenthesized_traits(self):
-        """Should extract multiple parenthesized traits."""
-        ability = {}
-        html = (
-            '10 minutes (<a href="Traits.aspx?ID=1" game-obj="Traits">fortune</a>, '
-            '<a href="Traits.aspx?ID=2" game-obj="Traits">mental</a>)'
-        )
-        time_text, count = _extract_traits_from_time_part(html, ability)
-
-        assert time_text == "10 minutes"
-        assert len(ability["traits"]) == 2
-        assert count == 2
-
-
 class TestCountLinksInHtmlNoAfflictionFalsePositive:
     """Regression test: ensure _has_affliction_pattern returns False for non-affliction content."""
 
@@ -2634,3 +2561,64 @@ class TestDefenseWithoutHitPoints:
     def test_anything_else_that_is_not_a_number_fails(self, field, junk, error):
         with pytest.raises(error):
             self._defense(**self.PRINTED | {field: junk})
+
+
+_MENTAL = '<a href="Traits.aspx?ID=1" game-obj="Traits">mental</a>'
+_AUDITORY = '<a href="Traits.aspx?ID=2" game-obj="Traits">auditory</a>'
+
+
+@pytest.mark.parametrize(
+    "line,types,traits,time",
+    [
+        ("1 minute (envision, Interact)", ["envision", "interact"], [], "1 minute"),
+        ("command (focus)", ["command", "focus"], [], None),
+        ("command (magical)", ["command"], ["magical"], None),
+        (f"command ({_MENTAL}); 1 minute", ["command"], ["mental"], "1 minute"),
+        (f"envision, {_AUDITORY}; 1 minute", ["envision"], ["auditory"], "1 minute"),
+        (f"10 minutes (command; {_AUDITORY})", ["command"], ["auditory"], "10 minutes"),
+        (f"command ({_MENTAL}) ({_AUDITORY})", ["command"], ["mental", "auditory"], None),
+        ("Cast a Spell (add 1 action)", ["cast a spell (add 1 action)"], [], None),
+        ("Cast a Spell (add one action)", ["cast a spell (add one action)"], [], None),
+        ("envision (daily preparations)", ["envision"], [], "daily preparations"),
+        (
+            "Interact or 10 minutes (concentrate, Interact)",
+            ["interact"],
+            [],
+            "or 10 minutes (concentrate, Interact)",
+        ),
+        ("(manipulate); ", None, ["manipulate"], None),
+    ],
+)
+def test_each_word_of_an_activation_line_has_its_place(line, types, traits, time):
+    ability = {}
+    _parse_activation_content(line, ability)
+    found = ability.get("activation_types")
+    assert (found and [t["value"] for t in found]) == types
+    assert [t["name"] for t in ability.get("traits", [])] == traits
+    assert ability.get("activation_time") == time
+
+
+@pytest.mark.parametrize(
+    "line,error",
+    [
+        ("envision, linguistic)", "Unpaired bracket"),
+        ("command (mental", "Unpaired bracket"),
+        ("1 minute (command); 2 hours", "Two activation times"),
+        ("(mental) (mental)", "A trait twice"),
+    ],
+)
+def test_an_activation_line_we_cannot_read_fails(line, error):
+    with pytest.raises(AssertionError, match=error):
+        _parse_activation_content(line, {})
+
+
+def test_a_line_break_in_an_activation_line_is_a_space():
+    ability = {}
+    _parse_activation_content("Cast\na Spell", ability)
+    assert ability["activation_types"][0]["value"] == "cast a spell"
+
+
+def test_a_trait_link_is_not_kept_as_a_link_too():
+    ability = {}
+    assert _parse_activation_content(f"command ({_MENTAL})", ability) == 1
+    assert "links" not in ability

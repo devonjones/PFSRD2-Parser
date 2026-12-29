@@ -1338,3 +1338,31 @@ def test_a_strike_with_an_action_icon_is_part_of_its_effect(parse_page):
     body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. <b>Melee</b> {_ONE_ACTION}spear"
     [ability] = _abilities(parse_page, body, "Ancestral Embrace")
     assert "Melee" in ability["effect"]
+
+
+_TAKES = "This activation takes [two-actions] if the spell normally takes [one-action]"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Cast a Spell; {_TAKES}; <b>Frequency</b> once per day; ",
+        f"Cast a Spell; <b>Frequency</b> once per day; {_TAKES}; ",
+        f"Cast a Spell; <b>Frequency</b> once per day; {_TAKES.replace('This', 'the')} ",
+    ],
+)
+def test_how_long_a_wand_takes_is_a_rule(parse_page, line):
+    [wand] = _abilities(parse_page, f"<b>Activate</b> {line}<b>Effect</b> You Cast the Spell.")
+    assert [t["value"] for t in wand["activation_types"]] == ["cast a spell"]
+    assert wand["frequency"] == "once per day"
+    takes = _TAKES.replace("This", "The") if "the activation" in line else _TAKES
+    assert wand["effect"] == f"You Cast the Spell. {takes}."
+
+
+@pytest.mark.parametrize(
+    "label", ["Trigger", "Frequency", "Requirement", "Requirements", "Effect", "Cost"]
+)
+def test_an_unbolded_label_in_a_field_fails(parse_page, label):
+    body = f"<b>Activate</b> Interact; <b>Frequency</b> once per day; {label} You win; "
+    with pytest.raises(AssertionError, match=f"Unbolded '{label}' in Frequency"):
+        _abilities(parse_page, body + "<b>Effect</b> It glows.")
