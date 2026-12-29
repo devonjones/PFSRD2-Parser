@@ -8,6 +8,7 @@ import pytest
 
 import pfsrd2.creatures as creatures
 from pfsrd2 import creature_options as co
+from pfsrd2 import printed_strikes
 from pfsrd2.creatures import _take_option_source, sidebar_abilities_pass
 from pfsrd2.schema import get_schema
 
@@ -740,7 +741,9 @@ def test_a_replace_publishes_its_value():
 
 
 def test_a_strike_link_add_map_leaves_unrewritten_fails(monkeypatch):
-    monkeypatch.setattr(creatures, "add_map", lambda line: line + '<a href="Rules.aspx?ID=9">x</a>')
+    monkeypatch.setattr(
+        printed_strikes, "add_map", lambda line: line + '<a href="Rules.aspx?ID=9">x</a>'
+    )
     section = {"name": "Tails", "text": "Pick.<br/><b>Melee</b> stinger +17, <b>Damage</b> 1d8"}
     with pytest.raises(AssertionError, match="was not rewritten"):
         _take_option_source(section, set())

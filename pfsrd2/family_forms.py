@@ -174,7 +174,7 @@ def family_forms_pass(struct):
 def _form_change(struct, form):
     (section,) = (s for s in walk_sections(struct["sections"]) if s.get("name") == form.section)
     printed = plain_text(section["text"])
-    sentence = _sentence_with(form.printed, [printed], struct["name"])
+    sentence = sentence_with(form.printed, [printed], struct["name"])
     own = own_abilities(struct)
     abilities = {a["name"]: a for a in section["abilities"]}
     says_typical = {n for n, a in abilities.items() if n in own}
@@ -255,7 +255,7 @@ def _may_become_change(struct, becomes, printed):
     effects = [becomes_evil_effect()] if evil else trait_add_effects(becomes)
     changes = struct["monster_family"]["changes"]
     texts = [s["text"] for s in (*walk_sections(struct["sections"]), *changes) if "text" in s]
-    sentence = _sentence_with(printed, map(plain_text, texts), struct["name"])
+    sentence = sentence_with(printed, map(plain_text, texts), struct["name"])
     # The extractor reads "usually the unholy trait" as always: the pick takes that over
     for change in changes:
         if "effects" in change and plain_text(change["text"]).endswith(printed):
@@ -272,7 +272,7 @@ def _may_become_change(struct, becomes, printed):
     )
 
 
-def _sentence_with(words, texts, name):
+def sentence_with(words, texts, name):
     # Not split_sentences: the vetalarana's sentence has a semicolon
     found = [s.strip(" -") for t in texts for s in re.split(r"(?<=\.)\s+", t) if words in s]
     assert found, f"{name}: no longer says {words!r}"
