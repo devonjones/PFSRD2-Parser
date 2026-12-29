@@ -579,7 +579,10 @@ class Resolver:
                     "ambiguous grade", ", ".join(sorted({phrase} | {f[1] for f in rest}))
                 )
             if where == "prefix":
-                prefix = re.sub(r"(^|\s)" + re.escape(phrase) + r"($|\s)", " ", prefix).strip()
+                # Only the grade word nearest the item: "+3 major striking major staff"
+                # keeps the first "major" for the rune.
+                last = list(re.finditer(r"(^|\s)" + re.escape(phrase) + r"($|\s)", prefix))[-1]
+                prefix = (prefix[: last.start()] + " " + prefix[last.end() :]).strip()
             return prefix, variant, None
         own = [n for n, _ in base.variants if n.lower() == base.name.lower()]
         if len(own) == 1:
