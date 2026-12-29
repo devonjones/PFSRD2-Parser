@@ -6,8 +6,9 @@ import json
 import pytest
 from bs4 import BeautifulSoup
 
-from pfsrd2 import family_variants
+from pfsrd2 import family_variants, printed_strikes
 from pfsrd2.ability_placement import CATEGORY_TARGETS
+from pfsrd2.corpus_markdown import add_map
 from pfsrd2.creature_options import CHIMERA_HEADS
 from pfsrd2.family_effects import OFFENSE
 from pfsrd2.family_variants import family_variants_pass
@@ -82,6 +83,8 @@ _SINS = {
     "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm", "reach 10 feet"], "1d10+4 piercing"),
 }
 _EACH_SIN = "Each sin grants the sinspawn benefits."
+# What a bite gives, where it is not clumsy 1 and enfeebled 1
+_CONDITIONS = {"Gluttonyspawn": ("drained 1", "stupefied 2")}
 _BITTEN = "Creatures that critically fail their saves are {} by an {}."
 
 
@@ -137,18 +140,24 @@ def _chimera_page():
     return _family(489, "Chimera", _INTRO, sections)
 
 
+def _conditions(sin):
+    return _CONDITIONS.get(sin, ("clumsy 1", "enfeebled 1"))
+
+
 def _sinspawn_page(aonid):
     def link(kind, name):
         """Only Monster Core's page has links."""
         return name if aonid == 91 else f'<a game-obj="{kind}" aonid="9">{name}</a>'
 
-    weak = f"{link('Conditions', 'clumsy 1')} and {link('Conditions', 'enfeebled 1')}"
+    def weak(sin):
+        return " and ".join(link("Conditions", c) for c in _conditions(sin))
+
     sections = {
         # The Bestiary's headings are in capitals
         (sin.upper() if aonid == 91 else sin): (
             f"An {sin.lower()} has {link('Skills', skill)} +{bonus} and carries one. "
             + _strike("Melee", weapon, 10, traits, damage)
-            + f"<br/><b>Sinful Bite</b> {_BITTEN.format(weak, sin)}"
+            + f"<br/><b>Sinful Bite</b> {_BITTEN.format(weak(sin), sin)}"
         )
         for sin, (skill, bonus, weapon, traits, damage) in _SINS.items()
     }
@@ -313,7 +322,7 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
         assert _strike_line(strike["item"]) == ("Melee", weapon, 10, traits, damage)
         assert gear["target"] == "$.gear[?(@.name=='one weapon determined by its sin')].name"
         assert gear["value"] == weapon
-        printed = [] if aonid == 91 else ["clumsy 1", "enfeebled 1"]
+        printed = [] if aonid == 91 else list(_conditions(sin))
         assert [link["item"]["name"] for link in links] == printed
         for link in links:
             assert link["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.links"
@@ -395,8 +404,28 @@ def test_a_head_that_prints_another_strike_or_ability_fails_loudly():
     with pytest.raises(AssertionError, match="Ankhrav Head"):
         _parsed(struct)
     struct = _chimera_page()
+    abilities = _inner(struct)[0]["abilities"]
+    abilities.append({**abilities[0], "name": "Burrowing Bite"})
+    with pytest.raises(AssertionError, match="Ankhrav Head"):
+        _parsed(struct)
+    struct = _chimera_page()
     _inner(struct)[1]["_strikes"][0]["attack"]["weapon"] = "beak"
     with pytest.raises(AssertionError, match="Hippogriff Head"):
+        _parsed(struct)
+
+
+@pytest.mark.parametrize("page", [_chimera_page, lambda: _sinspawn_page(471)])
+def test_a_section_with_two_strikes_fails_loudly(page):
+    struct = page()
+    _inner(struct)[0]["_strikes"] *= 2
+    with pytest.raises(ValueError, match="too many values"):
+        _parsed(struct)
+
+
+def test_a_sin_with_two_skills_fails_loudly():
+    struct = _sinspawn_page(91)
+    _inner(struct)[0]["text"] += " An envyspawn has Stealth +7 and hides."
+    with pytest.raises(ValueError, match="too many values"):
         _parsed(struct)
 
 
@@ -509,6 +538,16 @@ def test_every_strike_of_a_section_is_taken():
     spit = _strike("Ranged", "spit", 7, [], "1d6 acid")
     strikes = take_strikes(BeautifulSoup(f"{claw}<br/>{spit}", "html.parser"))
     assert [_strike_line(s)[:3] for s in strikes] == [("Melee", "claw", 9), ("Ranged", "spit", 7)]
+
+
+def test_only_the_icon_after_the_strikes_label_is_spaced(monkeypatch):
+    lines = []
+    monkeypatch.setattr(
+        printed_strikes, "add_map", lambda line: lines.append(line) or add_map(line)
+    )
+    page = f"<b>Melee</b>{_ONE}claw +9, <b>Damage</b>{_ONE}1d6 slashing"
+    take_strikes(BeautifulSoup(page, "html.parser"))
+    assert lines == [f"<b>Melee</b> {_ONE} claw +9, <b>Damage</b>{_ONE}1d6 slashing"]
 
 
 @pytest.mark.parametrize("name", ["versatile", "reload", "precious", "attached", "modular"])
