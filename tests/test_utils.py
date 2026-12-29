@@ -233,6 +233,21 @@ class TestStripBlockTagsExtraTags:
         assert "<u>" not in struct["text"]
         assert "underlined" in struct["text"]
 
+    def test_a_div_or_p_with_text_is_unwrapped_and_an_empty_div_dropped(self):
+        struct = {"div": "<div>a</div><div><img/> </div>", "p": "<p>b</p>"}
+        strip_block_tags(struct)
+        assert struct == {"div": "a", "p": "b"}
+
+    def test_reaches_nested_dicts_and_lists_with_the_extra_tags(self):
+        struct = {"a": {"text": "<u>x</u>"}, "b": ["<u>kept</u>", {"text": "<u>y</u>"}]}
+        strip_block_tags(struct, extra_tags=["u"])
+        assert struct == {"a": {"text": "x"}, "b": ["<u>kept</u>", {"text": "y"}]}
+
+    def test_a_text_with_nothing_to_strip_stays_as_written(self):
+        struct = {"text": '<i>5 > 4&nbsp;</i><span style="float:left">x</span>'}
+        strip_block_tags(struct)
+        assert struct["text"] == '<i>5 > 4&nbsp;</i><span style="float:left">x</span>'
+
     def test_strips_nethys_search(self):
         struct = {"text": "before<nethys-search>search</nethys-search>after"}
         strip_block_tags(struct)
