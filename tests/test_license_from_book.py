@@ -84,6 +84,9 @@ def test_an_unknown_first_book_fails_though_a_later_one_is_known(table):
         {"license": "CC-BY", "evidence": {"kind": "print"}},
         {"license": "OGL"},
         {"license": "OGL", "evidence": {"kind": "decision"}, "decided_by": "Devon"},
+        {"license": "OGL", "evidence": {"kind": "decision"}, "date": "2026-12-29"},
+        {"license": "OGL", "evidence": {"kind": "decison"}},
+        {"license": "OGL", "evidence": {"ref": "PZO0000"}},
     ],
 )
 def test_a_table_entry_needs_a_known_license_and_evidence(table, entry):
@@ -93,7 +96,14 @@ def test_a_table_entry_needs_a_known_license_and_evidence(table, entry):
 
 
 @pytest.mark.parametrize("license, name", [("OGL", "OPEN GAME LICENSE"), ("ORC", "ORC")])
-def test_a_source_record_takes_the_table_license_whatever_its_edition(table, license, name):
+def test_a_source_record_takes_the_table_license_whatever_its_edition(
+    table, tmp_path, monkeypatch, license, name
+):
+    store = {"name": "OPEN GAME LICENSE Version 1.0a", "text": "ogl", "sections": []}
+    store["sections"].append({"name": "Rage of Elements", "type": "section", "text": "x"})
+    path = tmp_path / "open_game_license_version_10a.json"
+    path.write_text(json.dumps(store))
+    monkeypatch.setattr(lic, "get_db_path", lambda _name: str(path))
     table({"Rage of Elements": _entry(license)})
     struct = {"name": "Rage of Elements", "edition": "remastered"}
     license_pass_source(struct)

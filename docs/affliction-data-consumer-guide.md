@@ -215,7 +215,7 @@ Same machinery as hazards and equipment: 54 legacy, 45 remastered, with
 remastered one).
 
 **The book drives the licence.** A document is OGL or ORC as its book was
-published (edition decides only for a book the sources store lacks), and
+printed it (`overrides/source_licenses.json`, never the edition), and
 `doc.license` reflects it. If you display or export licence text, it must come
 from the document rather than a per-repo constant.
 

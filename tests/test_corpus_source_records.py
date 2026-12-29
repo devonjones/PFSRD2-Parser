@@ -50,7 +50,6 @@ def _license_store(request, tmp_path, monkeypatch):
     path = tmp_path / "open_game_license_version_10a.json"
     path.write_text(json.dumps(store))
     monkeypatch.setattr("pfsrd2.license.get_db_path", lambda _name: str(path))
-    # a corpus book not on AoN: book_meta passes orc=False
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
 
 
@@ -213,6 +212,8 @@ def test_a_book_not_on_aon_that_prints_the_orc_fails_and_is_not_made_ogl(tmp_pat
 def test_a_book_marked_not_on_aon_gets_a_source_record_too(tmp_path):
     meta = book_meta("PZOPFS9999", _corpus(tmp_path, aon_source="not on AoN"), _DATA)
     assert meta["record"]["corpus"]["book"] == "PZOPFS9999"
+    # its record is OGL, and its pages must not look the book up in the table
+    assert meta["orc"] is False
 
 
 def test_a_source_record_has_exactly_one_of_aonid_and_corpus(tmp_path):

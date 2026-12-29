@@ -104,17 +104,19 @@ SOURCE_LICENSES = os.path.join(os.path.dirname(__file__), "..", "overrides", "so
 
 @functools.cache
 def source_licenses():
-    """overrides/source_licenses.json: each AoN source's license, as its own
-    printing shows it (vzq2). AoN marks pages by rules edition, not license:
-    Guns & Gears pages lack Legacy Content though the book is OGL, and
-    Pathfinder #193-#200 carry it though they print the OGL too."""
+    """overrides/source_licenses.json: each AoN source's license and the
+    evidence for it (vzq2). AoN marks pages by rules edition, not license:
+    Guns & Gears and Pathfinder #193-#200 pages lack Legacy Content though
+    the books print the OGL."""
     with open(SOURCE_LICENSES, encoding="utf-8") as f:
         table = json.load(f)
     for name, entry in table.items():
         assert entry.get("license") in ("OGL", "ORC") and entry.get(
             "evidence"
         ), f"{name}: source_licenses.json needs license OGL or ORC, and evidence"
-        if entry["evidence"].get("kind") == "decision":
+        kind = entry["evidence"].get("kind")
+        assert kind in ("print", "pdf", "paizo_page", "decision"), (name, kind)
+        if kind == "decision":
             assert entry.get("decided_by") and entry.get(
                 "date"
             ), f"{name}: a license decision needs decided_by and date"
@@ -200,7 +202,7 @@ POR_SECTION = {
 
 
 def ogl_source_license(source, fallback=None):
-    """A legacy source record's own license: its OGL entry, then ours."""
+    """An OGL source record's own license: its OGL entry, then ours."""
     license = get_ogl_license([source], fallback)
     license["sections"].append(dict(POR_SECTION))
     return license
