@@ -640,13 +640,18 @@ def _parse_spell(html):
         for split in [";", ","]:
             remainder = []
             for part in count_text.split(split):
-                m = re.match(r"^x\d*$", part.strip())
+                # AoN writes "(x2)" and "(\u00d72)"; a bare sign is a broken count
+                m = re.match(r"^[x\u00d7](\d*)$", part.strip())
                 if m:
-                    assert count is None, f"Failed to parse spell: {html}"
-                    count = int(part.strip()[1:])
+                    assert count is None and m.group(1), f"Failed to parse spell: {html}"
+                    count = int(m.group(1))
                 else:
                     remainder.append(part)
                 count_text = split.join(remainder)
+        # "(\u00d76 overwhelming presence)": a spell lost its comma (qku7)
+        assert not any(
+            re.match(r"^[x\u00d7]\d", part.strip()) for part in re.split(r"[;,]", count_text)
+        ), f"Words after a spell count: {html}"
         if count:
             spell["count"] = count
     else:
