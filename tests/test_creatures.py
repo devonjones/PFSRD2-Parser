@@ -27,6 +27,7 @@ from pfsrd2.creatures import (
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
+    unbolded_label_pass,
 )
 from pfsrd2.schema import get_schema
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
@@ -481,6 +482,98 @@ def _with(name, **fields):
     ability = _ability(name)
     ability.update(fields)
     return ability
+
+
+class TestUnboldedLabelPass:
+    """PFSRD2-Parser-pc08: an ability's text that opens on a label must fail."""
+
+    @pytest.mark.parametrize(
+        "text, label",
+        [
+            ("Trigger The minchgorm Grabs a creature", "Trigger"),  # Fast Swallow, ID_1011
+            ("Requirements The rage rider has a hand free", "Requirements"),  # ID_3371
+            ("Requirement It has a hand free", "Requirement"),
+            ("Frequency once per day; Effect The lich taps", "Frequency"),  # ID_2561
+            ("Cost 1 Mythic Point; Effect It ends one condition", "Cost"),  # ID_4264
+            ("Effect Tokainen screams in rage", "Effect"),  # NPCs ID_3884
+            ("; Effect Corrosive fluid sprays the attacker", "Effect"),  # ID_2407
+            ("Saving Throw DC 17 Fortitude", "Saving Throw"),  # ID_3323
+        ],
+    )
+    def test_label_first_fails(self, text, label):
+        with pytest.raises(AssertionError) as error:
+            unbolded_label_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
+        assert str(error.value).startswith(
+            f"Monsters.aspx.ID_1.html: 'Rip' text opens on an unbolded {label}:"
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Effects of this ability end at dawn.",
+            "Costly gems feed it.",
+            "Triggering it takes one action.",
+            "The Trigger is a loud noise.",
+            "effect as the lich's.",
+        ],
+    )
+    def test_other_text_passes(self, text):
+        unbolded_label_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
+
+    def test_ability_without_text_passes(self):
+        unbolded_label_pass(_creature(_with("Rip", trigger="It is hit")), "Monsters.aspx.ID_1.html")
+
+    @pytest.mark.parametrize("subtype", ["mythic_ability", "mythic_activation"])
+    def test_mythic_text_is_checked(self, subtype):
+        with pytest.raises(AssertionError, match="unbolded Effect"):
+            unbolded_label_pass(
+                _creature(_with("Rip", text="Effect It rips", subtype=subtype)),
+                "Monsters.aspx.ID_1.html",
+            )
+
+    @needs_site
+    @pytest.mark.usefixtures("store")
+    def test_parse_creature_runs_it(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(creatures, "unbolded_label_pass", lambda *args: seen.append(args[1]))
+        creatures.parse_creature(str(_CREATURE), _options(True))
+        assert seen == [_CREATURE.name]
+
+
+class TestMythicActivationParts:
+    """PFSRD2-Parser-pc08: a ";" part must not replace what an earlier part set."""
+
+    @staticmethod
+    def _activation(body):
+        section = {
+            "name": "Mythic Power",
+            "text": f"3 Mythic Points <ul><li><b>Recharge</b> {body}</li></ul>",
+            "sections": [],
+        }
+        process_offensive_action(section, 1)
+        return section["mythic_ability"]["mythic_activations"][0]
+
+    @pytest.mark.parametrize(
+        "body, field",
+        [
+            # Pre-fix Pyroclastic Mukradi ID_4268: the cost was lost
+            ("Cost 1 Mythic Point; Effect It gains one use", "text"),
+            ("<b>Cost</b> 1 Mythic Point; <b>Cost</b> 2 Mythic Points", "cost"),
+        ],
+    )
+    def test_overwrite_fails(self, body, field):
+        with pytest.raises(AssertionError, match=f"Recharge: {field} would overwrite"):
+            self._activation(body)
+
+    def test_bold_labels_pass(self):
+        activation = self._activation("<b>Cost</b> 1 Mythic Point; <b>Effect</b> It gains one use")
+        assert (activation["cost"], activation["effect"]) == ("1 Mythic Point", "It gains one use")
+        assert "text" not in activation
+
+    def test_one_plain_part_passes(self):
+        # Eylthia NPCs ID_3992
+        activation = self._activation("<b>Cost</b> 1 Mythic Point; Acrobatics")
+        assert (activation["cost"], activation["text"]) == ("1 Mythic Point", "Acrobatics")
 
 
 _GLYPH = '<span class="action" title="Reaction">[reaction]</span>'
