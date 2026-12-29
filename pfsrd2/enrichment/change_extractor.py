@@ -135,7 +135,7 @@ _RARITY_TRAITS = frozenset({"common", "uncommon", "rare", "unique"})
 _ALIGNMENT_TRAITS = frozenset({"good", "evil", "lawful", "chaotic"})
 
 
-def _trait_item(name):
+def trait_item(name):
     """Full canonical trait object for a trait add, badge array or attack.
 
     The badge array ($.creature_type.traits) holds full trait objects and
@@ -180,10 +180,10 @@ def _trait_effect(name, operation):
     """Effect dict for a trait add/remove at the right target and shape.
 
     Removes match by name everywhere. Adds to the badge array must carry
-    the full canonical trait object (see _trait_item)."""
+    the full canonical trait object (see trait_item)."""
     tgt = _trait_target(name)
     if operation == "add_item" and tgt == _BADGE:
-        return {"target": tgt, "operation": "add_item", "item": _trait_item(name)}
+        return {"target": tgt, "operation": "add_item", "item": trait_item(name)}
     return {"target": tgt, "operation": operation, "name": name}
 
 
@@ -200,7 +200,7 @@ def tradition_trait_effects(target):
             "conditional": f"$.creature_type.traits{name_filter(name)} != null",
             "target": f"{target}.traits",
             "operation": "add_item",
-            "item": _trait_item(name),
+            "item": trait_item(name),
         }
         for name in ("Arcane", "Divine", "Occult", "Primal")
     ]
@@ -846,7 +846,7 @@ def _build_strike_trait_effects(text):
                 {
                     "target": _MELEE_TRAIT_TARGET if in_melee(m.start()) else _STRIKE_TRAIT_TARGET,
                     "operation": "add_item",
-                    "item": _trait_item(name),
+                    "item": trait_item(name),
                 }
             )
     return effects
@@ -903,7 +903,7 @@ def _trait_gate(t, name):
     gate = gate.title()
     tgt = _trait_target(gate)
     if tgt == _BADGE:
-        _trait_item(gate)  # TraitLookupError when it is no trait at all
+        trait_item(gate)  # TraitLookupError when it is no trait at all
     # creature_types holds strings; the badge array holds trait objects
     match = "@" if tgt.endswith("creature_types") else "@.name"
     return False, f"{tgt}[?({match}=='{gate}')] != null"
@@ -1106,7 +1106,7 @@ def _moral_axis_effects(t):
         raise UnmodelledChangeError(f"alignment change: {' '.join(sentences)}")
     if m["hedge"]:
         return []
-    evil = _trait_item("Evil")
+    evil = trait_item("Evil")
     return [
         {
             "operation": "set_moral_axis",
@@ -1138,7 +1138,7 @@ def _set_rarity(rarity):
         {
             "operation": "replace",
             "target": f"{_BADGE}[?(@.name=='{lower}')]",
-            "value": _trait_item(rarity),
+            "value": trait_item(rarity),
         }
         for lower in _RARITY_ORDER[:rank]
     ]
@@ -1150,7 +1150,7 @@ def _set_rarity(rarity):
             # target+operation groups run
             "conditional": _NO_RARITY_BADGE,
             "target": _BADGE,
-            "item": _trait_item(rarity),
+            "item": trait_item(rarity),
         }
     )
     effects.append(
@@ -1173,13 +1173,13 @@ def _raise_rarity():
         {
             "operation": "replace",
             "target": f"{_BADGE}[?(@.name=='Uncommon')]",
-            "value": _trait_item("Rare"),
+            "value": trait_item("Rare"),
         },
         {
             "operation": "add_item",
             "conditional": _NO_RARITY_BADGE,
             "target": _BADGE,
-            "item": _trait_item("Uncommon"),
+            "item": trait_item("Uncommon"),
         },
         {
             "operation": "replace",
@@ -1231,7 +1231,7 @@ def canonicalize_trait_effects(effects):
     - Every remove_item on the type list gets a mirrored badge removal
       (delegates to _mirror_creature_type_removals).
     - Every add_item on the type list gets a mirrored badge ADD carrying the
-      full canonical trait object (_trait_item) — parsed creatures keep the
+      full canonical trait object (trait_item) — parsed creatures keep the
       two arrays in lockstep, and the badge row is what the display renders:
       without the mirror, Catfolk/Amphibious/Athamaru adds were invisible.
     - A badge-array add_item written with only a name (hand-written
@@ -1249,7 +1249,7 @@ def canonicalize_trait_effects(effects):
             and not eff.get("item")
         ):
             eff = dict(eff)
-            eff["item"] = _trait_item(eff.pop("name"))
+            eff["item"] = trait_item(eff.pop("name"))
         upgraded.append(eff)
 
     mirrored = []
@@ -1269,7 +1269,7 @@ def canonicalize_trait_effects(effects):
             mirror = {
                 "target": _BADGE,
                 "operation": "add_item",
-                "item": _trait_item(eff["name"]),
+                "item": trait_item(eff["name"]),
             }
             if "conditional" in eff:
                 mirror["conditional"] = eff["conditional"]
@@ -1741,7 +1741,7 @@ def _build_damage_effects(text, source_name=""):
                 {
                     "target": _STRIKE_TRAIT_TARGET,
                     "operation": "add_item",
-                    "item": _trait_item("magical"),
+                    "item": trait_item("magical"),
                 }
             )
         return effects

@@ -14,6 +14,7 @@ Two shapes:
   levels thereafter"); a bare "for every 3 levels" starts at 3.
 """
 
+import itertools
 import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
@@ -41,13 +42,13 @@ _THEREAFTER = re.compile(
     re.I,
 )
 # "1d8 negative damage for every 3 levels" / "1d6 damage per level" /
-# "plus an additional 1d6 for every 6 levels" / "+ 1d6 per 2 levels"
+# "plus an additional 1d6 for every 6 levels" / "+ 1d6 per 2 levels" / "plus 1d6 damage for each level"
 _RATE = re.compile(
     r"(plus (?:an )?(?:additional )?|increases by |\+ )?"
     + _DICE
-    + r"(?:\s+[\w ]{0,25}?damage)?\s+(?:per (?:"
+    + r"(?:\s+[\w ]{0,25}?damage)?\s+(?:(?:per (?:"
     + _COUNT
-    + r" )?levels?(?! of the (?:\w+ )?(?:spell|ability|ritual)\b)|for every "
+    + r" )?levels?|for each level)(?! of the (?:\w+ )?(?:spell|ability|ritual)\b)|for every "
     + _COUNT
     + r" levels)",
     re.I,
@@ -256,14 +257,15 @@ def _level_gained_after(changes, index):
 
 def _bands(formula, scaling, delta):
     """[lo, hi, formula] runs of starting level, base-formula runs dropped."""
-    bands = []
-    for level in range(MIN_LEVEL, MAX_LEVEL + 1):
-        at = formula_at_level(formula, scaling, level + delta)
-        if bands and bands[-1][2] == at:
-            bands[-1][1] = level
-        else:
-            bands.append([level, level, at])
-    return [band for band in bands if band[2] != formula]
+    runs = level_runs(lambda level: formula_at_level(formula, scaling, level + delta))
+    return [[lo, hi, at] for lo, hi, at in runs if at != formula]
+
+
+def level_runs(value):
+    """(lo, hi, value) for each run of levels, lo to hi, with the same value(level)."""
+    for result, run in itertools.groupby(range(MIN_LEVEL, MAX_LEVEL + 1), value):
+        run = list(run)
+        yield run[0], run[-1], result
 
 
 def level_conditional(lo, hi):
@@ -336,11 +338,12 @@ def _scale_inline_items(change, delta):
     effects = change.get("effects", [])
     for effect in effects:
         for option in effect.get("selection", {}).get("options", []):
-            _scale_added(option.get("effects", []), 0)
-    _scale_added(effects, delta)
+            scale_added(option.get("effects", []), 0)
+    scale_added(effects, delta)
 
 
-def _scale_added(effects, delta):
+def scale_added(effects, delta):
+    """Append to `effects` the replacements that scale the damage of the abilities they add."""
     for add in [e for e in effects if e["operation"] == "add_items" and "item" in e]:
         for name, dmg in _scaled_damage([add["item"]]):
             effects += _replaces(add["target"], name, dmg["formula"], dmg["level_scaling"], delta)

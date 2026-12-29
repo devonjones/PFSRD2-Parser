@@ -22,7 +22,7 @@ def isolated_stores(tmp_path, monkeypatch):
 def stub_trait_items(monkeypatch):
     """Keep unit tests off the real traits DB (empty in CI).
 
-    _trait_item resolves full canonical trait objects from ~/.pfsrd2's
+    trait_item resolves full canonical trait objects from ~/.pfsrd2's
     traits table; unit tests get a deterministic stub instead. The real
     lookup is covered by TestTraitItem, which monkeypatches the fetch
     layer directly.
@@ -37,7 +37,7 @@ def stub_trait_items(monkeypatch):
             "type": "trait",
         }
 
-    monkeypatch.setattr(change_extractor, "_trait_item", fake_trait_item)
+    monkeypatch.setattr(change_extractor, "trait_item", fake_trait_item)
 
 
 @pytest.fixture(autouse=True)
