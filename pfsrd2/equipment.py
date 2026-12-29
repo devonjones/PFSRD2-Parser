@@ -3659,12 +3659,11 @@ def _add_affliction_heading(affliction, heading):
     text = _normalize_affliction_text(get_text(soup))
     assert ")" in text, f"{affliction['name']}: no closing bracket in {text!r}"
     trait_links = [link for link in links if link.get("game-obj") == "Traits"]
-    affliction["traits"], _, _, _ = _extract_activation_traits_from_parens(
+    affliction["traits"], _, unmatched, _ = _extract_activation_traits_from_parens(
         text, trait_links, include_unlinked_traits=True
     )
-    _prepend_affliction_text(
-        affliction, text.partition(")")[2], [link for link in links if link not in trait_links]
-    )
+    other_links = [link for link in links if link not in trait_links]
+    _prepend_affliction_text(affliction, text.partition(")")[2], other_links + unmatched)
 
 
 def _prepend_affliction_text(affliction, text, links):

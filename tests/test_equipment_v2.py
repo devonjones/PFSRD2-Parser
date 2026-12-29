@@ -1043,7 +1043,9 @@ def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
     assert "stages" not in affliction
 
 
-@pytest.mark.parametrize("heading", ["", "<b>Gaze</b> (visual) ", "<b>Gaze</b> of poison "])
+@pytest.mark.parametrize(
+    "heading", ["", "<b>Gaze</b> (visual) ", "<b>Gaze</b> (poisonous) ", "<b>Gaze</b> of poison "]
+)
 def test_any_other_save_with_an_effect_is_not(parse_page, heading):
     body = f"<hr>A book.<br><br>{heading}<b>Saving Throw</b> DC 27 Will; <b>Effect</b> You blink."
     assert "affliction" not in parse_page(_SPEAR + body)["stat_block"]
@@ -1142,6 +1144,15 @@ def test_each_printed_affliction_is_counted_once(body, starts):
 def test_only_the_activation_right_above_names_an_affliction(bolds, name):
     soup = BeautifulSoup(bolds + _SAVE, "html.parser")
     assert equipment._activation_name(soup.find_all("b")[-1]) == name
+
+
+def test_a_trait_link_after_an_affliction_headings_traits_is_kept(parse_page):
+    mental = '<a href="Traits.aspx?ID=647">mental</a>'
+    heading = f"<hr>A spear.<br><b>Asp Venom</b> ({_POISON}) It ignores {mental} resistance. "
+    affliction = _affliction(parse_page, heading + _SAVE + _STAGES)
+    assert [t["name"].lower() for t in affliction["traits"]] == ["poison"]
+    assert affliction["text"] == "It ignores mental resistance."
+    assert [link["name"] for link in affliction["links"]] == ["mental"]
 
 
 def test_an_affliction_heading_without_a_closing_bracket_fails(parse_page):
