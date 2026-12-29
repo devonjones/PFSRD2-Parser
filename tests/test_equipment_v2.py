@@ -1146,7 +1146,7 @@ def test_a_raised_word_in_a_value_fails(parse_page):
 
 @pytest.mark.parametrize("html,value", [(False, "9 gp"), (True, "<i>9</i> gp")])
 def test_a_stats_value_is_text_or_html(html, value):
-    soup = BeautifulSoup("<b>Price</b> <i>9</i> gp<sup>2</sup><br>Text", "html.parser")
+    soup = BeautifulSoup("<b>Price</b> <i>9</i>\ngp<sup>2</sup>\n<br>Text", "html.parser")
     assert equipment._extract_stat_value(soup.b, preserve_html=html) == value
 
 

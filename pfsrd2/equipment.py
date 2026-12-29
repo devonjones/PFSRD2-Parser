@@ -2878,15 +2878,11 @@ def _extract_stat_value(label_tag, preserve_html=False, stop_tags=_STAT_VALUE_ST
         raise ValueError("Empty value for stat label")
     _, nodes = _collect_siblings_until(label_tag.next_sibling, stop_tags)
     value_text = "".join(_stat_value_part(node, preserve_html) for node in nodes).strip()
-    # Strip newlines: HTML5 format adds \n after tags but they carry no semantic value
-    value_text = value_text.replace("\n", "")
+    value_text = value_text.replace("\n", " ")
     # Strip trailing semicolons - they are field separators in the HTML, not part of the value
     value_text = value_text.rstrip(";").strip()
 
-    # Split by semicolon while respecting parentheses (modifiers)
-    # e.g., "swim 20 feet (alchemical; underwater only); Collision 2d8" splits to
-    # ["swim 20 feet (alchemical; underwater only)", "Collision 2d8"]
-    # We only want the first value for this stat
+    # A stat has one value: text after a semicolon outside parentheses would be lost.
     # Skip for preserve_html fields - they need their full value for link extraction
     # (e.g., Perception: "+25; precise vision 60 feet, imprecise hearing 30 feet")
 
