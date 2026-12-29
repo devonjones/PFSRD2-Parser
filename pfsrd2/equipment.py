@@ -779,11 +779,7 @@ def _equipment_struct(filename, options):
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
         find_stat_block(struct)["affliction"] = affliction
     published = []
-    walk(
-        struct,
-        test_key_is_value("subtype", "affliction"),
-        lambda a, _: published.append(a),
-    )
+    walk(struct, test_key_is_value("subtype", "affliction"), lambda a, _: published.append(a))
     assert len(published) == len(printed_afflictions), (
         f"{struct['name']}: the page prints {len(printed_afflictions)} affliction(s),"
         f" the record has {len(published)}"
@@ -984,12 +980,7 @@ def _collect_content_until_h2(start_tag):
 
 
 def _parse_variant_section(
-    h2_tag,
-    config,
-    parent_name,
-    equipment_type="equipment",
-    parent_level=None,
-    debug=False,
+    h2_tag, config, parent_name, equipment_type="equipment", parent_level=None, debug=False
 ):
     """Parse a variant section (h2 and its content) into a variant stat block.
 
@@ -2781,10 +2772,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
                     unrec_parts = []
                     unrec_current = bold_tag.next_sibling
                     while unrec_current:
-                        if isinstance(unrec_current, Tag) and unrec_current.name in (
-                            "b",
-                            "hr",
-                        ):
+                        if isinstance(unrec_current, Tag) and unrec_current.name in ("b", "hr"):
                             break
                         unrec_parts.append(str(unrec_current))
                         unrec_current = unrec_current.next_sibling
@@ -3005,10 +2993,7 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
 
     # Remove Traits h2 section (we already extracted traits)
     removed = _remove_h2_section(
-        bs,
-        lambda s: s and s.strip() == "Traits",
-        debug=debug,
-        exclude_name=exclude_name,
+        bs, lambda s: s and s.strip() == "Traits", debug=debug, exclude_name=exclude_name
     )
     if debug and removed > 0:
         import sys
@@ -3031,10 +3016,7 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
 
     # Remove Specific Magic Armor/Weapon/Shield sections (lists of related items)
     removed = _remove_h2_section(
-        bs,
-        lambda s: s and "Specific Magic Armor" in s,
-        debug=debug,
-        exclude_name=exclude_name,
+        bs, lambda s: s and "Specific Magic Armor" in s, debug=debug, exclude_name=exclude_name
     )
     if debug and removed > 0:
         import sys
@@ -3043,10 +3025,7 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
     links_removed += removed
 
     removed = _remove_h2_section(
-        bs,
-        lambda s: s and "Specific Magic Weapon" in s,
-        debug=debug,
-        exclude_name=exclude_name,
+        bs, lambda s: s and "Specific Magic Weapon" in s, debug=debug, exclude_name=exclude_name
     )
     if debug and removed > 0:
         import sys
@@ -3055,10 +3034,7 @@ def _remove_redundant_sections(bs, exclude_name="", debug=False):
     links_removed += removed
 
     removed = _remove_h2_section(
-        bs,
-        lambda s: s and "Specific Magic Shield" in s,
-        debug=debug,
-        exclude_name=exclude_name,
+        bs, lambda s: s and "Specific Magic Shield" in s, debug=debug, exclude_name=exclude_name
     )
     if debug and removed > 0:
         import sys
@@ -5463,12 +5439,7 @@ def normalize_numeric_fields_pass(struct, config):
 
     # Universal: extract parenthesized modifiers from usage fields
     # Applies to all equipment types (equipment, siege_weapon, vehicle, etc.)
-    for container in [
-        sb,
-        sb.get("siege_weapon"),
-        sb.get("vehicle"),
-        sb.get("statistics"),
-    ]:
+    for container in [sb, sb.get("siege_weapon"), sb.get("vehicle"), sb.get("statistics")]:
         if container and "usage" in container:
             usage = container["usage"]
             if isinstance(usage, str):
@@ -5613,12 +5584,7 @@ def _normalize_dex_cap(sb):
     # Parse to int
     cap = int(value_str.strip())
     # Create bonus object for dexterity cap (limits dexterity bonus to AC)
-    sb["dex_cap"] = {
-        "type": "bonus",
-        "subtype": "ac",
-        "bonus_type": "dexterity",
-        "bonus_cap": cap,
-    }
+    sb["dex_cap"] = {"type": "bonus", "subtype": "ac", "bonus_type": "dexterity", "bonus_cap": cap}
 
 
 def _normalize_check_penalty(sb):
@@ -5774,11 +5740,7 @@ def _normalize_bulk(sb):
                 base_value = base_value + " " + after_paren if base_value else after_paren
             if modifier_text:
                 modifiers.append(
-                    {
-                        "type": "stat_block_section",
-                        "subtype": "modifier",
-                        "name": modifier_text,
-                    }
+                    {"type": "stat_block_section", "subtype": "modifier", "name": modifier_text}
                 )
 
     # Determine the numeric value
@@ -5915,11 +5877,7 @@ def _normalize_favored_weapon(weapon_obj):
     text = _normalize_whitespace(str(soup))
 
     # Build structured object
-    favored_weapon = {
-        "type": "stat_block_section",
-        "subtype": "favored_weapon",
-        "text": text,
-    }
+    favored_weapon = {"type": "stat_block_section", "subtype": "favored_weapon", "text": text}
     if links:
         favored_weapon["links"] = links
 
@@ -6234,14 +6192,7 @@ def normalize_equipment_fields(sb):
     # These are routed to statistics by field_destinations
     if "statistics" in sb:
         statistics = sb["statistics"]
-        for field in (
-            "access",
-            "communication",
-            "languages",
-            "skills",
-            "perception",
-            "usage",
-        ):
+        for field in ("access", "communication", "languages", "skills", "perception", "usage"):
             if field in statistics and isinstance(statistics[field], str):
                 statistics[field] = _html_to_stat_block_section(statistics[field], field)
         # Hands may contain links (e.g., "1 or 2" linked to Rules) - extract links
@@ -6400,11 +6351,7 @@ def _normalize_text_with_links(sb, field_name):
     text = clear_tags(str(bs), ["i"])
 
     # Create a structured object with text and links
-    text_obj = {
-        "type": "stat_block_section",
-        "subtype": field_name,
-        "text": text.strip(),
-    }
+    text_obj = {"type": "stat_block_section", "subtype": field_name, "text": text.strip()}
 
     if links:
         text_obj["links"] = links
@@ -6672,11 +6619,7 @@ def _normalize_speed(sb):
             prev["modifiers"].extend(new_mods)
 
     # Create speeds container (matching creature schema)
-    speeds_obj = {
-        "type": "stat_block_section",
-        "subtype": "speeds",
-        "movement": movement_array,
-    }
+    speeds_obj = {"type": "stat_block_section", "subtype": "speeds", "movement": movement_array}
 
     sb["speed"] = speeds_obj
 
@@ -6772,11 +6715,7 @@ def _normalize_damage(sb):
     value_str = value_str.strip()
     if value_str.lower() == "varies":
         sb["damage"] = [
-            {
-                "type": "stat_block_section",
-                "subtype": "attack_damage",
-                "notes": "varies",
-            }
+            {"type": "stat_block_section", "subtype": "attack_damage", "notes": "varies"}
         ]
         return
     if not value_str or value_str == "null":
@@ -7182,11 +7121,7 @@ def _build_defense_bucket(stat_block):
             saves = {
                 "type": "stat_block_section",
                 "subtype": "saves",
-                "fort": {
-                    "type": "stat_block_section",
-                    "subtype": "save",
-                    "value": vehicle["fort"],
-                },
+                "fort": {"type": "stat_block_section", "subtype": "save", "value": vehicle["fort"]},
             }
             defense["saves"] = saves
 
