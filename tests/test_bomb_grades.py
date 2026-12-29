@@ -110,8 +110,13 @@ def test_bottled_sunlights_dice_rule_goes_on_the_fire_entry():
     [
         "The target gains weakness 5 to acid, fire, and slashing damage, and the Medicine DC is 20.",
         "A creature that takes splash damage from the bomb and fails a DC 17 Fortitude save is"
-        " dazzled for 1 round.",
-        "Medium or smaller creatures who take splash damage are pushed 10 feet away from the target.",
+        " dazzled for 1 round as glowing silver particles cling to its face.",
+        "A creature that takes splash damage from the bomb and fails a DC 28 Fortitude save is"
+        " blinded for 1 round and then dazzled for 1 round thereafter.",
+        "A creature that takes splash damage from the bomb is dazzled for 1 round unless it fails"
+        " a DC 37 Fortitude save, in which case it's permanently blinded.",
+        "Medium or smaller creatures who take splash damage are pushed 5 feet away from the target,"
+        " and then, if the target is Large or smaller, it is pushed 5 feet away from you.",
         "The target takes a \u201310-foot penalty, and the Escape DC is 17.",
     ],
 )
@@ -128,6 +133,12 @@ def test_sentences_that_deal_no_damage(text):
         "Creatures in the area take 2d6 fire damage.",  # an amount in an unread sentence
         "The bomb deals 2d6 persisten acid damage.",  # Steelscour's old typo
         "The bomb deals 2d6 fire acid damage.",  # two types on one amount
+        # a no-damage sentence with damage after it
+        "A creature that takes splash damage from the bomb is dazzled for 1 round unless it fails"
+        " a DC 37 Fortitude save, in which case it's permanently blinded and takes 2d6 fire damage.",
+        "Medium or smaller creatures who take splash damage are pushed 5 feet away from the target,"
+        " and then, if the target is Large or smaller, it is pushed 5 feet away from you and takes"
+        " 2d6 fire damage.",
     ],
 )
 def test_a_printed_amount_that_cannot_be_read_fails(text):
@@ -226,6 +237,9 @@ def test_main_text_that_adds_nothing(text):
         "It deals 1 fire or cold damage, the listed persistent acid damage.",
         "It deals 1 acid damage, the listed persistent acid damage, and 5 fire damage.",
         "It deals 1 acid damage, the listed persistent acid damage, and 2d6 fire splash damage.",
+        "It deals 5 fire damage to undead, and it deals 1 acid damage, the listed persistent acid"
+        " damage.",
+        "The bomb also deals 2 points of fire damage to anyone adjacent.",
     ],
 )
 def test_an_unknown_main_text_amount_fails(text):

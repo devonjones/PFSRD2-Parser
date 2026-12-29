@@ -17,7 +17,7 @@ _BONUS = re.compile(
     r"^The item bonus is \+(?P<w>\d)\.$"
 )
 # "The bomb deals", "It deals", "The ampoule deals", "the target takes"
-_DEALS = re.compile(r"^(?:[Tt]he (?:bomb|ampoule) deals|It deals|[Tt]he target takes) (?=\d)")
+_DEALS = re.compile(r"^(?:The (?:bomb|ampoule) deals|It deals|The target takes) (?=\d)")
 _ENTRY = re.compile(
     r"(?P<amount>\d+d\d+|\d+) (?:points of )?"
     r"(?P<words>(?:(?:persistent|nonlethal|additional|[a-z]+) )*?)"
@@ -42,8 +42,17 @@ _NOT_DEALT = [
         r"^Undead with a particular vulnerability to sunlight \(such as vampires or wraiths\) take"
         r" the maximum amount of positive damage from bottled sunlight \(\d+ instead of \d+d\d+\)\.$"
     ),
-    re.compile(r"^Medium or smaller creatures who take splash damage are pushed \d+ feet away"),
-    re.compile(r"^A creature that takes splash damage from the bomb (?:and fails|is dazzled)"),
+    re.compile(
+        r"^Medium or smaller creatures who take splash damage are pushed \d+ feet away from the"
+        r" target, and then, if the target is Large or smaller, it is pushed \d+ feet away from"
+        r" you\.$"
+    ),
+    re.compile(
+        r"^A creature that takes splash damage from the bomb (?:and fails a DC \d+ Fortitude save"
+        r" is (?:dazzled for 1 round as glowing silver particles cling to its face|blinded for 1"
+        r" round and then dazzled for 1 round thereafter)|is dazzled for 1 round unless it fails"
+        r" a DC \d+ Fortitude save, in which case it's permanently blinded)\.$"
+    ),
     re.compile(
         r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
     ),
@@ -102,6 +111,7 @@ def read_main(text):
             continue
         m = _MAIN_FIRST.search(sentence) or _MAIN_LAST.match(sentence)
         if m:
+            assert len(_AMOUNT.findall(sentence)) == 1, f"Unread bomb damage: {sentence!r}"
             rest = sentence[m.end() :]
             e = _ENTRY.match(rest)
             assert e, f"Unread bomb damage: {sentence!r}"
