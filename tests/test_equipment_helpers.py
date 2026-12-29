@@ -722,11 +722,18 @@ class TestExtractAffliction:
                 f"<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> slowed 1 (1 round){after}"
             )
 
-    def test_unbolded_saving_throw_fails(self):
-        with pytest.raises(AssertionError, match="Test Item: .*without a bold Saving Throw above"):
+    @pytest.mark.parametrize("label", ["Onset", "Maximum Duration"])
+    def test_unbolded_saving_throw_fails(self, label):
+        with pytest.raises(AssertionError, match=f"'{label}'.*without a bold Saving Throw above"):
             self._parse(
-                "Toxin.<br/> Saving Throw DC 18 Fortitude; <b>Onset</b> 10 minutes; "
-                "<b>Maximum Duration</b> 5 minutes; <b>Stage 1</b> sickened 1 (1 minute)"
+                f"Toxin.<br/> Saving Throw DC 18 Fortitude; <b>{label}</b> 5 minutes; "
+                "<b>Stage 1</b> sickened 1 (1 minute)"
+            )
+
+    def test_label_inside_another_tag_fails(self):
+        with pytest.raises(AssertionError, match="Test Item: bold label .'Stage 2'. inside"):
+            self._parse(
+                "<b>Saving Throw</b> DC 20 Will; <b>Stage 1</b> slowed 1; <i><b>Stage 2</b></i> dead"
             )
 
     def test_level_is_a_number(self):

@@ -3505,10 +3505,12 @@ _PLAIN_AFFLICTION_LABEL_RE = re.compile(
 
 def _affliction_fields(soup, item_name):
     """(label, text) for each bold label. A field runs to the next label, not to
-    the next ";": the books print that inside a stage too."""
+    the next ";": the books print that inside a stage too. Changes the soup."""
     for br in soup.find_all("br"):
         br.replace_with(" ")
     bolds = soup.find_all("b", recursive=False)
+    nested = [get_text(b).strip() for b in soup.find_all("b") if b.parent is not soup]
+    assert not nested, f"{item_name}: bold label {nested} inside another tag"
     labels = [_normalize_affliction_text(get_text(bold)) for bold in bolds]
     assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
     for title, bold in zip(labels, bolds, strict=True):
@@ -3541,8 +3543,9 @@ def _pop_stage_activations(soup, item_name):
 def _extract_affliction(desc_soup, item_name):
     """Extract affliction data from description soup into a structured object.
 
-    Finds the <b>Saving Throw</b> tag and collects all subsequent content as
-    affliction data. Removes the affliction nodes from desc_soup.
+    Starts at the <b>Saving Throw</b> tag, or at the first stage if there is none,
+    and takes all following content. Removes the affliction nodes from desc_soup.
+    Raises AssertionError on a misprinted, unknown or repeated label.
 
     Args:
         desc_soup: BeautifulSoup object containing the description HTML
@@ -3575,7 +3578,6 @@ def _extract_affliction(desc_soup, item_name):
     # Build HTML string from affliction nodes (not the preceding brs)
     affliction_html = "".join(str(n) for n in affliction_nodes)
 
-    # Parse affliction HTML to extract links
     affliction_soup = BeautifulSoup(affliction_html, "html.parser")
 
     activations = _pop_stage_activations(affliction_soup, item_name)
