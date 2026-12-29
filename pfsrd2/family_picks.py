@@ -21,6 +21,7 @@ from pfsrd2.enrichment.level_scaling import (
     scale_added,
 )
 from pfsrd2.family_effects import add_ability, add_protection, add_spells, select_change
+from universal.creatures import universal_handle_range
 from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object, walk_sections
 
@@ -352,7 +353,7 @@ def _option(struct, abilities, offered):
 
 
 def _by_level(effect, value):
-    """The effect with value(level), once for each span of levels it is the same for."""
+    """effect(value(level)) for each span of levels with one value; none where that is None."""
     for low, high, result in level_runs(value):
         if result is not None:
             yield {**effect(result), "conditional": level_conditional(low, high)}
@@ -589,13 +590,7 @@ def _lifesense(ability):
     keys = {
         "ability_type": "special_sense",
         "modifiers": [build_object("stat_block_section", "modifier", "imprecise")],
-        "range": {
-            "type": "stat_block_section",
-            "subtype": "range",
-            "range": 60,
-            "text": "60 feet",
-            "unit": "feet",
-        },
+        "range": universal_handle_range("60 feet"),
         "universal_monster_ability": ability["universal_monster_ability"],
     }
     sense = build_object("stat_block_section", "ability", "lifesense", keys)

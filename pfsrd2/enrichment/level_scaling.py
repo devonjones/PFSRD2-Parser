@@ -343,6 +343,7 @@ def _scale_inline_items(change, delta):
 
 
 def scale_added(effects, delta):
+    """Append to `effects` the replacements that scale the damage of the abilities they add."""
     for add in [e for e in effects if e["operation"] == "add_items" and "item" in e]:
         for name, dmg in _scaled_damage([add["item"]]):
             effects += _replaces(add["target"], name, dmg["formula"], dmg["level_scaling"], delta)

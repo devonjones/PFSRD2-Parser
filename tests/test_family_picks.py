@@ -476,22 +476,38 @@ def test_the_damage_of_an_option_grows_with_the_level(no_stores):
     assert at_3 == ["4d6"]
 
 
-def test_a_bone_storm_keeps_no_damage_of_its_own(no_stores):
+@pytest.mark.parametrize("aonid, name", [(92, "Bone Storm"), (103, "Spitting Zombie")])
+def test_damage_that_is_added_by_level_is_not_added_twice(no_stores, aonid, name):
     damage = {"formula": "1d6", "damage_type": "slashing"}
-    add, *_ = _option(92, "Bone Storm", "It spins.", damage=[damage])
+    add, *_ = _option(aonid, name, "It spins.", damage=[damage])
     assert "damage" not in add["item"]
+
+
+def test_every_statistic_change_comes_with_its_option(no_stores):
+    for name, changes in family_picks._STATISTIC_EFFECTS.items():
+        effects = _option(0, name, "It has a gift.")
+        assert [e for e in changes("legacy") if e not in effects] == [], name
+
+
+def test_the_lifesense_option_adds_a_sense(no_stores):
+    text = "The beheaded has imprecise lifesense out to 60 feet."
+    (add,) = _option(220, "Lifesense", text, universal_monster_ability={"name": "Rule"})
+    assert add["target"] == "$.senses.special_senses"
+    assert add["item"]["name"] == "lifesense"
 
 
 def test_the_level_is_raised_before_the_ability_is_added(no_stores):
     for aonid, name in ((103, "Unkillable"), (220, "Giant")):
-        first, second, *_ = _option(aonid, name, "It is hard to kill.")
-        assert first["target"] == "$.creature_type.level"
-        assert second["item"]["name"] == name
+        effects = _option(aonid, name, "It is hard to kill.")
+        assert [e["target"] == _LEVEL for e in effects] == [True] + [False] * (len(effects) - 1)
+        assert effects[1]["item"]["name"] == name
 
 
 def test_the_tar_rules_go_on_the_tar_zombies_abilities_only(no_stores):
     text = "It eats."
     assert _option(303, "Feast", text)[0]["item"]["text"].startswith("It eats. The tar zombie")
+    limbs = _option(303, "Persistent Limbs", text)[0]["item"]["text"]
+    assert limbs.startswith("It eats. The persistent limb is attached to the tar zombie")
     assert _option(103, "Feast", text)[0]["item"]["text"] == text
 
 
@@ -568,6 +584,17 @@ def _page(**changes):
 @pytest.fixture
 def no_store(monkeypatch):
     monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.interaction_abilities")
+
+
+def test_each_variant_of_an_ability_is_an_option_of_its_own(no_store, monkeypatch):
+    variants = (("Once", "Unflappable", None), ("Twice", "Unflappable", None))
+    monkeypatch.setitem(_PICKS, 421, (_PICKS[421][0]._replace(offered=variants),))
+    struct = _page()
+    family_picks_pass(struct)
+    (effect,) = struct["monster_family"]["changes"][0]["effects"]
+    assert list(_options(effect)) == ["Once", "Twice"]
+    assert (effect["selection"]["min"], effect["selection"]["max"]) == (0, 2)
+    assert "conditional" not in effect
 
 
 def test_a_pick_goes_after_the_changes_a_family_has(no_store):
