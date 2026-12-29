@@ -592,9 +592,7 @@ def _content_filter_v2(soup):
 
 
 def _sidebar_filter(soup):
-    """Pre-filter for parse_universal: remove sidebar divs (supplementary info).
-
-    Returns those that print an affliction."""
+    """Take the sidebars out of the soup. Returns those that print an affliction."""
     sidebars = [div.extract() for div in soup.find_all("div", class_="sidebar")]
     return [div for div in sidebars if _affliction_starts(div)]
 
@@ -779,10 +777,11 @@ def _equipment_struct(filename, options):
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
         find_stat_block(struct)["affliction"] = affliction
-    published = _count_afflictions(struct)
-    assert published == len(printed_afflictions), (
+    published = []
+    walk(struct, test_key_is_value("subtype", "affliction"), lambda a, _: published.append(a))
+    assert len(published) == len(printed_afflictions), (
         f"{struct['name']}: the page prints {len(printed_afflictions)} affliction(s),"
-        f" the record has {published}"
+        f" the record has {len(published)}"
     )
 
     # Normalize pfs to object form (section_pass may have already converted it
@@ -832,14 +831,6 @@ def _equipment_struct(filename, options):
         struct["schema_version"] = 1.0
         validate_against_schema(struct, config["schema_file"])
     return struct
-
-
-def _count_afflictions(node):
-    if isinstance(node, list):
-        return sum(map(_count_afflictions, node))
-    if not isinstance(node, dict):
-        return 0
-    return (node.get("subtype") == "affliction") + sum(map(_count_afflictions, node.values()))
 
 
 def find_stat_block(struct):
@@ -3618,7 +3609,8 @@ def _extract_affliction(desc_soup, item_name):
     """Extract affliction data from description soup into a structured object.
 
     Starts at the <b>Saving Throw</b> tag, or at the first stage if there is none,
-    and takes all following content. Removes the affliction nodes from desc_soup.
+    and takes all following content, and the affliction's printed heading above it.
+    Removes the affliction nodes from desc_soup.
     Raises AssertionError on a label it can't place.
 
     Args:

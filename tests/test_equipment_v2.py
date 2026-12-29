@@ -1024,6 +1024,18 @@ def test_a_variants_affliction_is_the_variants(parse_page):
     assert stat_block["variants"][0]["affliction"]["name"] == "Asp Venom"
 
 
+def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp"
+    heading = f".<br><br><b>Asp Venom</b> ({_POISON}); "
+    page = _SPEAR + "<hr>A spear of coral and black glass." + variant
+    page += _SPEAR_ACTIVATE.format("") + heading + _SAVE + _STAGES
+    greater = parse_page(page)["stat_block"]["variants"][0]
+    assert greater["affliction"]["name"] == "Asp Venom"
+    assert "text" not in greater["affliction"]
+    (activation,) = greater["statistics"]["abilities"]
+    assert activation["effect"] == "The spear injects venom."
+
+
 def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
     body = "<hr>A book.<br><br><b>Doom</b> (curse, occult) <b>Saving Throw</b> DC 27 Will; "
     affliction = _affliction(parse_page, body + "<b>Effect</b> You are stupefied 2.")
