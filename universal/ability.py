@@ -74,6 +74,35 @@ def is_ability_label(name):
     return name.lower() in _NEVER_A_NAME or bool(_STAGE_RE.match(name))
 
 
+_ABILITY_SUBTYPES = {"ability", "mythic_ability", "mythic_activation"}
+
+
+def is_ability(obj):
+    return isinstance(obj, dict) and obj.get("subtype") in _ABILITY_SUBTYPES
+
+
+_OPENS_ON_LABEL_RE = re.compile(
+    r"\W*(Effect|Trigger|Requirements?|Frequency|Cost|Saving Throw)(?:\*\*)?\s"
+)
+
+
+def label_in_text_pass(struct, page):
+    """Fail on an ability whose text opens on a label, so its fields stayed in
+    the text (PFSRD2-Parser-pc08, -dnzg).
+
+    AoN printed the label without its bold, or a broken tag hid it. Fix the
+    HTML: only the page tells a label from a word.
+    """
+
+    def _check(ability, _parent):
+        label = _OPENS_ON_LABEL_RE.match(ability.get("text", ""))
+        assert (
+            not label
+        ), f"{page}: {ability.get('name')!r} text opens on the label {label[1]}: {label.string!r}"
+
+    walk(struct, is_ability, _check)
+
+
 _STAT_HEADING_RE = re.compile(
     r"^(?:(?:Cantrips?|Constant)(?: \(?\d.*)?|\(?\d+(?:st|nd|rd|th)\)?(?: (?:rank|level))?"
     r"|Weakness(?:es)?|Resist(?:ances?)?|Immun(?:e|ity|ities))\W*$",

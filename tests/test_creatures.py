@@ -19,6 +19,7 @@ from pfsrd2.creatures import (
     action_glyph_pass,
     empty_sidebar_pass,
     get_attacks,
+    label_in_text_pass,
     process_defense,
     process_items,
     process_offensive_action,
@@ -27,7 +28,6 @@ from pfsrd2.creatures import (
     split_stat_block_line,
     stub_body_pass,
     unbolded_effect_pass,
-    unbolded_label_pass,
 )
 from pfsrd2.schema import get_schema
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
@@ -484,7 +484,7 @@ def _with(name, **fields):
     return ability
 
 
-class TestUnboldedLabelPass:
+class TestLabelInTextPass:
     """PFSRD2-Parser-pc08: an ability's text that opens on a label must fail."""
 
     @pytest.mark.parametrize(
@@ -498,13 +498,14 @@ class TestUnboldedLabelPass:
             ("Effect Tokainen screams in rage", "Effect"),  # NPCs ID_3884
             ("; Effect Corrosive fluid sprays the attacker", "Effect"),  # ID_2407
             ("Saving Throw DC 17 Fortitude", "Saving Throw"),  # ID_3323
+            ("**Frequency** once per round", "Frequency"),  # MonsterFamilies ID_220
         ],
     )
     def test_label_first_fails(self, text, label):
         with pytest.raises(AssertionError) as error:
-            unbolded_label_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
+            label_in_text_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
         assert str(error.value).startswith(
-            f"Monsters.aspx.ID_1.html: 'Rip' text opens on an unbolded {label}:"
+            f"Monsters.aspx.ID_1.html: 'Rip' text opens on the label {label}:"
         )
 
     @pytest.mark.parametrize(
@@ -515,18 +516,19 @@ class TestUnboldedLabelPass:
             "Triggering it takes one action.",
             "The Trigger is a loud noise.",
             "effect as the lich's.",
+            "**Effective** bites hurt.",
         ],
     )
     def test_other_text_passes(self, text):
-        unbolded_label_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
+        label_in_text_pass(_creature(_ability("Rip", text)), "Monsters.aspx.ID_1.html")
 
     def test_ability_without_text_passes(self):
-        unbolded_label_pass(_creature(_with("Rip", trigger="It is hit")), "Monsters.aspx.ID_1.html")
+        label_in_text_pass(_creature(_with("Rip", trigger="It is hit")), "Monsters.aspx.ID_1.html")
 
     @pytest.mark.parametrize("subtype", ["mythic_ability", "mythic_activation"])
     def test_mythic_text_is_checked(self, subtype):
-        with pytest.raises(AssertionError, match="unbolded Effect"):
-            unbolded_label_pass(
+        with pytest.raises(AssertionError, match="the label Effect"):
+            label_in_text_pass(
                 _creature(_with("Rip", text="Effect It rips", subtype=subtype)),
                 "Monsters.aspx.ID_1.html",
             )
@@ -535,7 +537,7 @@ class TestUnboldedLabelPass:
     @pytest.mark.usefixtures("store")
     def test_parse_creature_runs_it(self, monkeypatch):
         seen = []
-        monkeypatch.setattr(creatures, "unbolded_label_pass", lambda *args: seen.append(args[1]))
+        monkeypatch.setattr(creatures, "label_in_text_pass", lambda *args: seen.append(args[1]))
         creatures.parse_creature(str(_CREATURE), _options(True))
         assert seen == [_CREATURE.name]
 
@@ -722,7 +724,7 @@ def _abilities(struct, name):
         if ability["name"].startswith(name):
             found.append(ability)
 
-    creatures.walk(struct, creatures._is_ability, _keep)
+    creatures.walk(struct, creatures.is_ability, _keep)
     return found
 
 
