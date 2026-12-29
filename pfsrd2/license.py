@@ -102,6 +102,13 @@ def get_license(license, attribution_section, sec_8, sources):
 SOURCE_LICENSES = os.path.join(os.path.dirname(__file__), "..", "overrides", "source_licenses.json")
 
 
+def _unique_keys(pairs):
+    keys = [k for k, _ in pairs]
+    dupes = {k for k in keys if keys.count(k) > 1}
+    assert not dupes, f"source_licenses.json repeats {sorted(dupes)}"
+    return dict(pairs)
+
+
 @functools.cache
 def source_licenses():
     """overrides/source_licenses.json: each AoN source's license and the
@@ -109,7 +116,7 @@ def source_licenses():
     Guns & Gears and Pathfinder #193-#200 pages lack Legacy Content though
     the books print the OGL."""
     with open(SOURCE_LICENSES, encoding="utf-8") as f:
-        table = json.load(f)
+        table = json.load(f, object_pairs_hook=_unique_keys)
     for name, entry in table.items():
         assert entry.get("license") in ("OGL", "ORC") and entry.get(
             "evidence"

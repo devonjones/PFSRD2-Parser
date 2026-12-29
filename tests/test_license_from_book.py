@@ -95,6 +95,14 @@ def test_a_table_entry_needs_a_known_license_and_evidence(table, entry):
         lic.source_is_orc("Odd Book")
 
 
+def test_a_source_listed_twice_fails(table, tmp_path):
+    table({})
+    entry = json.dumps(_entry("OGL"))
+    (tmp_path / "source_licenses.json").write_text(f'{{"Odd Book": {entry}, "Odd Book": {entry}}}')
+    with pytest.raises(AssertionError, match="Odd Book"):
+        lic.source_is_orc("Odd Book")
+
+
 @pytest.mark.parametrize("license, name", [("OGL", "OPEN GAME LICENSE"), ("ORC", "ORC")])
 def test_a_source_record_takes_the_table_license_whatever_its_edition(
     table, tmp_path, monkeypatch, license, name
