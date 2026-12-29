@@ -108,8 +108,10 @@ def ability_dcs_pass(struct, key):
 
 
 def level_dc_text(column):
-    """The text of a save whose column of the spell DC table is not in the ability's own text."""
-    return f"{column} spell DC for its level"
+    """The text of a save whose printed DC column is not in the ability's own text."""
+    assert column and column in _OPERATORS, f"no such DC: {column}"
+    kind = "spell DC" if column in ("high", "moderate") else "DC"
+    return f"{column} {kind} for its level"
 
 
 def save_fills(ability, target, column=None):

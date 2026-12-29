@@ -1,4 +1,4 @@
-"""The picks of the 14 families that print a list of abilities to give a member (PFSRD2-Parser-qgrz)."""
+"""The picks of the families that print a list of abilities to give a member (PFSRD2-Parser-qgrz, -oomf)."""
 
 import json
 import re
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pfsrd2 import family_picks
+from pfsrd2 import family_picks, family_undead
 from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
@@ -358,7 +358,8 @@ def no_stores(monkeypatch, stub_trait_items):
         holder["ability"]["universal_monster_ability"] = {"name": "Rule", "license": {}}
 
     monkeypatch.setattr(family_picks, "monster_ability_db_pass", rule)
-    monkeypatch.setattr(family_picks, "trait_item", change_extractor.trait_item)
+    for module in (family_picks, family_undead):
+        monkeypatch.setattr(module, "trait_item", change_extractor.trait_item)
     monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.interaction_abilities")
 
 
@@ -653,9 +654,9 @@ def test_an_ability_that_every_member_has_is_not_offered(no_store, monkeypatch):
 
 
 def test_a_family_without_picks_is_left_alone():
-    struct = {"aonid": 418, "monster_family": {"name": "Ghost"}}
+    struct = {"aonid": 419, "monster_family": {"name": "Ghast"}}
     family_picks_pass(struct)
-    assert struct["monster_family"] == {"name": "Ghost"}
+    assert struct["monster_family"] == {"name": "Ghast"}
 
 
 def test_a_named_column_needs_one_save_without_a_dc():

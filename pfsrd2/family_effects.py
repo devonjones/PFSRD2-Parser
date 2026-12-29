@@ -1,9 +1,16 @@
 """The effects and selects that a monster family's changes are built from."""
 
 import copy
+from collections.abc import Callable
+from typing import NamedTuple
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
+from pfsrd2.enrichment.level_scaling import level_conditional, level_runs
 from universal.universal import build_object
+
+LEVEL = "$.creature_type.level"
+OFFENSE = CATEGORY_TARGETS["offensive"]
+HP = "$.defense.hitpoints[*]"
 
 
 def add_ability(ability, target):
@@ -65,3 +72,86 @@ def add_protection(item, category, span=""):
     if span:
         effect["conditional"] = span
     return effect
+
+
+class Pick(NamedTuple):
+    """One select. `text` is the page's own sentence, which must be on it."""
+
+    text: str
+    # The abilities, or (option name, ability, DC column) for a named variant, or what `option` takes
+    offered: tuple
+    notes: str = ""
+    most: int | None = None  # None: as many as are offered
+    conditional: str = ""
+    # (struct, name) -> the option, for a pick that does not offer abilities to add
+    option: Callable[[dict, str], dict] | None = None
+
+
+def by_level(effect, value):
+    """effect(value(level)) for each span of levels with one value; none where that is None."""
+    for low, high, result in level_runs(value):
+        if result is not None:
+            yield {**effect(result), "conditional": level_conditional(low, high)}
+
+
+def damage(formula, damage_type, **more):
+    return {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "formula": str(formula),
+        "damage_type": damage_type,
+        **more,
+    }
+
+
+def add_item(target, item, **more):
+    return {"target": target, "operation": "add_item", "item": item, **more}
+
+
+def strike_damage(strikes, damage_type, value, **more):
+    """Extra damage on every Strike that `strikes`, a filter, leaves."""
+    target = f"{OFFENSE}{strikes}.attack.damage"
+    return list(by_level(lambda v: add_item(target, damage(v, damage_type, **more)), value))
+
+
+def protection(subtype, name, value=None):
+    keys = {} if value is None else {"value": value}
+    category = {"immunity": "immunities", "weakness": "weaknesses", "resistance": "resistances"}
+    return add_protection(
+        build_object("stat_block_section", subtype, name, keys), category[subtype]
+    )
+
+
+def loses(category, *names):
+    return {"target": f"{HP}.{category}", "operation": "remove_item", "names": list(names)}
+
+
+def adjust(target, value):
+    return {"target": target, "operation": "adjustment", "value": value}
+
+
+def fill(target, value):
+    """Set what is not there yet."""
+    return {"target": target, "operation": "fill", "value": value}
+
+
+def replace(target, value, **more):
+    return {"target": target, "operation": "replace", "value": value, **more}
+
+
+def family_effects(struct):
+    """Every effect of every change."""
+    return [e for c in struct["monster_family"]["changes"] for e in c.get("effects", [])]
+
+
+def own_abilities(struct):
+    """name -> (target, ability) of what the family always gives."""
+    return {
+        e["item"]["name"]: (e["target"], e["item"])
+        for e in family_effects(struct)
+        if e["operation"] == "add_items" and "item" in e
+    }
+
+
+def removes(target, name):
+    return {"target": target, "operation": "remove_item", "name": name}

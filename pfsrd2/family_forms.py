@@ -13,7 +13,15 @@ from pfsrd2.ability_dcs import save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import becomes_evil_effect, name_filter, trait_add_effects
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
-from pfsrd2.family_effects import add_ability, select_change
+from pfsrd2.family_effects import (
+    add_ability,
+    add_item,
+    family_effects,
+    own_abilities,
+    removes,
+    replace,
+    select_change,
+)
 from universal.universal import build_object, walk_sections
 from universal.utils import plain_text
 
@@ -167,7 +175,7 @@ def _form_change(struct, form):
     (section,) = (s for s in walk_sections(struct["sections"]) if s.get("name") == form.section)
     printed = plain_text(section["text"])
     sentence = _sentence_with(form.printed, [printed], struct["name"])
-    own = _own_abilities(struct)
+    own = own_abilities(struct)
     abilities = {a["name"]: a for a in section["abilities"]}
     says_typical = {n for n, a in abilities.items() if n in own}
     assert says_typical == set(form.replaced), f"{struct['name']}: also has {says_typical}"
@@ -179,7 +187,7 @@ def _form_change(struct, form):
         if name in own:
             target, typical = own[name]
             ability = form.replaced[name](typical, ability)
-            effects.append(_removes(target, name))
+            effects.append(removes(target, name))
         fills = save_fills(ability, target, dict(form.dcs).get(name))
         effects += [add_ability(ability, target), *fills]
         if name in _ALSO:
@@ -195,20 +203,6 @@ def _form_change(struct, form):
     return change
 
 
-def _own_abilities(struct):
-    """name -> (target, ability) of what the family always gives."""
-    return {
-        e["item"]["name"]: (e["target"], e["item"])
-        for c in struct["monster_family"]["changes"]
-        for e in c.get("effects", [])
-        if e["operation"] == "add_items" and "item" in e
-    }
-
-
-def _removes(target, name):
-    return {"target": target, "operation": "remove_item", "name": name}
-
-
 def _resistance_effects(struct, form, printed):
     """The form keeps the family's resistance, with a narrower exception."""
     assert bool(form.resists) == (
@@ -219,15 +213,14 @@ def _resistance_effects(struct, form, printed):
     name, old, new = form.resists
     given = [
         m["name"]
-        for c in struct["monster_family"]["changes"]
-        for e in c.get("effects", [])
+        for e in family_effects(struct)
         if e["target"] == _RESISTANCES and e["item"]["name"] == name
         for m in e["item"]["modifiers"]
     ]
     # None are given while the store has no effects for the family's change yet
     assert set(given) <= {old}, f"{struct['name']}: the {name} resistance is {set(given)}"
     target = f"{_RESISTANCES}{name_filter(name)}.modifiers{name_filter(old)}.name"
-    return [{"target": target, "operation": "replace", "value": new}]
+    return [replace(target, new)]
 
 
 def _flies(own):
@@ -238,8 +231,8 @@ def _flies(own):
         "stat_block_section", "speed", "fly", {"movement_type": "fly", "unit": "feet"}
     )
     return [
-        _removes(target, "Levitation"),
-        {"target": _SPEEDS, "operation": "add_item", "item": fly, "value_from": walk},
+        removes(target, "Levitation"),
+        add_item(_SPEEDS, fly, value_from=walk),
     ]
 
 
@@ -250,7 +243,7 @@ def _no_revulsion(own):
     kept = [v for v in vulnerabilities if not v.startswith("**Revulsion**")]
     assert len(kept) == len(vulnerabilities) - 1, f"No Revulsion in {ability['text']!r}"
     text = "\n* ".join([lead, *kept])
-    return [_removes(target, ability["name"]), add_ability({**ability, "text": text}, target)]
+    return [removes(target, ability["name"]), add_ability({**ability, "text": text}, target)]
 
 
 # What an ability of a form changes besides adding itself

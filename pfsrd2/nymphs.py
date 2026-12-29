@@ -4,6 +4,7 @@ import re
 
 from pfsrd2.ability_enrichment import _walk_abilities
 from pfsrd2.ability_placement import CATEGORY_TARGETS
+from pfsrd2.family_effects import removes
 
 # The ability that binds each printed nymph to her ward, and the list it is in
 WARD_ABILITIES = {
@@ -20,10 +21,7 @@ _WARD_NAME = re.compile(r"\bDependen(?:t|cy|ce)$")
 
 def ward_removals():
     """One effect for each name: an engine that does not read "names" ignores it."""
-    return [
-        {"target": CATEGORY_TARGETS[category], "operation": "remove_item", "name": name}
-        for name, category in WARD_ABILITIES.items()
-    ]
+    return [removes(CATEGORY_TARGETS[category], name) for name, category in WARD_ABILITIES.items()]
 
 
 def ward_abilities_pass(struct):

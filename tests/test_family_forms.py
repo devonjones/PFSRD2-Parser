@@ -8,6 +8,7 @@ from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.change_extractor import becomes_evil_effect, trait_add_effects
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
 from pfsrd2.family_forms import _FORMS, _MAY_BECOME, family_forms_pass
+from pfsrd2.family_picks import _PICKS
 from tests.test_family_picks import family  # noqa: F401 (a fixture)
 from tests.test_monster_family_grants_pipeline import needs_site, no_model  # noqa: F401
 
@@ -58,7 +59,7 @@ _PAGES[480], _PAGES[630] = _PAGES[97], _PAGES[273]
 
 def _ability(name, text, key="text"):
     ability = {"type": "stat_block_section", "subtype": "ability", "name": name, key: text}
-    # Without a category of its own, an ability's place is looked up by name
+    # Its own category places it, so the test needs no store
     return {**ability, "ability_type": "ability", "ability_category": "offensive"}
 
 
@@ -395,6 +396,8 @@ def test_any_other_family_is_left_alone():
 @pytest.mark.parametrize("aonid", sorted({*_FORMS, *_MAY_BECOME}))
 def test_the_real_page_offers_its_picks_last(family, aonid):  # noqa: F811
     changes = family(aonid)["monster_family"]["changes"]
+    # Those of family_picks come after
+    changes = changes[: len(changes) - len(_PICKS.get(aonid, ()))]
     wanted = [_FORMS[aonid].option] if aonid in _FORMS else []
     wanted += [_MAY_BECOME[aonid][0]] if aonid in _MAY_BECOME else []
     offered = [c["effects"][0]["selection"]["options"] for c in changes[-len(wanted) :]]

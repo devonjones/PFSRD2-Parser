@@ -9,26 +9,35 @@ and a new pick after its family's others.
 """
 
 import copy
-from typing import NamedTuple
 
 from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
-from pfsrd2.enrichment.level_scaling import (
-    MAX_LEVEL,
-    level_conditional,
-    level_runs,
-    scale_added,
+from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
+from pfsrd2.family_effects import (
+    LEVEL,
+    OFFENSE,
+    Pick,
+    add_ability,
+    add_item,
+    add_spells,
+    adjust,
+    by_level,
+    damage,
+    fill,
+    loses,
+    protection,
+    replace,
+    select_change,
+    strike_damage,
 )
-from pfsrd2.family_effects import add_ability, add_protection, add_spells, select_change
+from pfsrd2.family_undead import UNDEAD_EFFECTS, UNDEAD_NOT_OFFERED, UNDEAD_PICKS
 from universal.creatures import universal_handle_range
 from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object, walk_sections
 
-_LEVEL = "$.creature_type.level"
-_OFFENSE = CATEGORY_TARGETS["offensive"]
+_LANGUAGES = "$.statistics.languages"
 _SPEEDS = "$.offense.speed.movement"
-_HP = "$.defense.hitpoints[*]"
 _SIZES = ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan")
 
 # The unarmed Strikes of the skeletons, whose stat blocks do not give them the
@@ -37,16 +46,6 @@ UNARMED = ("claw", "fangs", "foot", "hoof", "horns", "jaws", "mandible", "tail",
 
 # Sections whose abilities are printed as "**Backfire:** The clockwork ..."
 NAMES_WITH_COLONS = {"Malfunction!"}
-
-
-class _Pick(NamedTuple):
-    """One select. `text` is the page's own sentence, which must be on it."""
-
-    text: str
-    offered: tuple  # the abilities, or (option name, ability, DC column) for a named variant
-    notes: str = ""
-    most: int | None = None  # None: as many as are offered
-    conditional: str = ""
 
 
 _MOST_SKELETONS = "you might want to increase its level and adjust its statistics"
@@ -105,7 +104,7 @@ _BEHEADED_NOTES = (
     "too. Print gives no DC for Bleeding or Fiendish."
 )
 _MALFUNCTION = "You might want to introduce one of the malfunctions listed"
-_MALFUNCTIONS = _Pick(
+_MALFUNCTIONS = Pick(
     _MALFUNCTION,
     ("Backfire", "Damaged Propulsion", "Loose Screws"),
     "For a clockwork that is in disrepair or gets damaged heavily in battle.",
@@ -121,7 +120,7 @@ def _has(path, name):
 _PICKS = {
     # Bestiary p. 298, Bestiary 3 p. 236, Book of the Dead p. 146
     92: (
-        _Pick(
+        Pick(
             _MOST_SKELETONS,
             _SKELETON,
             f"{_SKELETON_NOTES} Explosive Death uses the moderate spell DC, from its reprint in "
@@ -129,10 +128,10 @@ _PICKS = {
         ),
     ),
     # Monster Core p. 312, Monster Core 2 p. 288
-    472: (_Pick(_MOST_SKELETONS, _SKELETON, _SKELETON_NOTES),),
+    472: (Pick(_MOST_SKELETONS, _SKELETON, _SKELETON_NOTES),),
     # Bestiary p. 340, Bestiary 3 p. 302, Book of the Dead p. 170
     103: (
-        _Pick(
+        Pick(
             _MOST_ZOMBIES,
             (*_ZOMBIE, "Infested", "Spitting Zombie", "Tearing Grapple"),
             f"{_ZOMBIE_NOTES} The Bestiary names no DC: Disgusting Pustules uses the moderate "
@@ -140,7 +139,7 @@ _PICKS = {
             "Spitting Zombie adds a ranged Strike with the highest attack bonus among the "
             "zombie's Strikes, so a zombie without Strikes gets only the text.",
         ),
-        _Pick(
+        Pick(
             _MOST_ZOMBIES,
             _PUTRID_STENCH,
             "Putrid Stench, with one of two DCs. Bestiary 3 gives none: its reprint in Monster "
@@ -150,8 +149,8 @@ _PICKS = {
     ),
     # Monster Core p. 356, Monster Core 2 p. 358
     487: (
-        _Pick(_MOST_ZOMBIES, _ZOMBIE, _ZOMBIE_NOTES),
-        _Pick(
+        Pick(_MOST_ZOMBIES, _ZOMBIE, _ZOMBIE_NOTES),
+        Pick(
             _MOST_ZOMBIES,
             _PUTRID_STENCH,
             "Putrid Stench, with a moderate or high DC for the zombie's level.",
@@ -160,7 +159,7 @@ _PICKS = {
     ),
     # Pathfinder #177 p. 84. AoN repeats the zombie page's nine abilities; print names three
     303: (
-        _Pick(
+        Pick(
             "Tar zombies typically have the feast, persistent limbs, or unkillable zombie abilities",
             ("Unkillable", "Feast", "Persistent Limbs"),
             f"Tar zombies typically have one of these zombie abilities. {_STATISTICS}",
@@ -168,17 +167,17 @@ _PICKS = {
     ),
     # Bestiary 3 p. 30, Book of the Dead p. 74
     220: (
-        _Pick(
+        Pick(
             _VARIETY,
             (*_BEHEADED, "Lifesense", "Whispering", "Furious Headbutt"),
             _BEHEADED_NOTES,
         ),
     ),
     # Monster Core 2 p. 56
-    574: (_Pick(_VARIETY, _BEHEADED, _BEHEADED_NOTES),),
+    574: (Pick(_VARIETY, _BEHEADED, _BEHEADED_NOTES),),
     # Pathfinder #152 p. 82
     119: (
-        _Pick(
+        Pick(
             "Most visitants have one of these abilities, but more powerful visitants might have more",
             ("Noxious Breath", "Roar", "Vengeful Presence", "Wrestle", "Visitant Spells"),
             "Most visitants have one of these abilities. More powerful visitants might have more, "
@@ -189,7 +188,7 @@ _PICKS = {
     ),
     # Pathfinder #182 p. 86
     318: (
-        _Pick(
+        Pick(
             "Virulaks usually have one of the following additional abilities",
             (
                 "Envenomed Weapons",
@@ -204,20 +203,20 @@ _PICKS = {
     ),
     # Pathfinder #183 p. 73
     89: (
-        _Pick(
+        Pick(
             "some variant shadows have the following alternate rules",
             ("Shadow Hop", "Shadow Touch"),
             "A darting shadow has Shadow Hop. A shadow thief has Shadow Touch, and can't use "
             "Slink in Shadows or Steal Shadow while using it. Neither changes the shadow's level.",
         ),
         # A condition cannot read a creature's name. The greater shadow is the one with spells.
-        _Pick(
+        Pick(
             "Only greater shadows can become possessing shadows",
             ("Inhabit",),
             "Only a greater shadow can become a possessing shadow. It can't use Slink in Shadows "
             "or Steal Shadow while using Inhabit. This doesn't change the shadow's level.",
-            conditional=f"{_has(_OFFENSE, 'Slink in Shadows')} && "
-            f"{_has(_OFFENSE, 'Divine Innate Spells')}",
+            conditional=f"{_has(OFFENSE, 'Slink in Shadows')} && "
+            f"{_has(OFFENSE, 'Divine Innate Spells')}",
         ),
     ),
     # Bestiary 3 p. 48, Monster Core 2 p. 70
@@ -225,7 +224,7 @@ _PICKS = {
     575: (_MALFUNCTIONS,),
     # NPC Core p. 182
     421: (
-        _Pick(
+        Pick(
             "You can add the following ability to any gnome stat block",
             ("Unflappable",),
             "For a bleachling, a gnome who survived the Bleaching.",
@@ -234,15 +233,16 @@ _PICKS = {
     # Rage of Elements p. 181. The three it names are the Cold ones; Ledalusca, no
     # member of this family, is the one other Cold and Water creature
     45: (
-        _Pick(
+        Pick(
             "Add the following optional reaction to the",
             ("Vent Steam",),
             "An optional reaction for the icicle snake, blizzardborn and icewyrm of Bestiary 2.",
             conditional=f"{_has('$.creature_type.traits', 'Cold')} && "
             f"{_has('$.creature_type.traits', 'Water')} && "
-            f"{_OFFENSE}{name_filter('Freeze Shell')} == null",
+            f"{OFFENSE}{name_filter('Freeze Shell')} == null",
         ),
     ),
+    **UNDEAD_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -274,7 +274,10 @@ def family_picks_pass(struct):
         assert any(
             pick.text in s.get("text", "") for s in sections
         ), f"{struct['name']}: no longer says {pick.text!r}"
-        options = [_option(struct, abilities, offered) for offered in pick.offered]
+        options = [
+            pick.option(struct, offered) if pick.option else _option(struct, abilities, offered)
+            for offered in pick.offered
+        ]
         change = select_change(
             pick.text,
             options,
@@ -316,11 +319,12 @@ _NOT_OFFERED = {
         "Putrid Stench",
         "Unholy Speed",
     },
+    **UNDEAD_NOT_OFFERED,
 }
 
 
-# Their _STATISTIC_EFFECTS add the damage for the creature's level
-_DAMAGE_BY_LEVEL = {"Bone Storm", "Spitting Zombie"}
+# Their _STATISTIC_EFFECTS add the damage, by level or to the Strikes
+_DAMAGE_APART = {"Bone Storm", "Spitting Zombie", "Betrayed Revivification"}
 
 
 def _option(struct, abilities, offered):
@@ -338,67 +342,28 @@ def _option(struct, abilities, offered):
     ability = copy.deepcopy(abilities[name])
     if aonid == 303 and name in _TAR:
         ability["text"] = f"{ability['text']} {_TAR[name]}"
-    if name in _DAMAGE_BY_LEVEL:
+    if name in _DAMAGE_APART:
         ability.pop("damage", None)
     target = ability_target(ability)
     fills = save_fills(ability, target, column)
     effects = [add_ability(ability, target), *fills]
+    if target == CATEGORY_TARGETS["communication"]:
+        # A creature without languages lacks what holds the list, and the engine does not make it
+        languages = {"type": "stat_block_section", "subtype": "languages"}
+        effects.insert(0, fill(_LANGUAGES, languages))
     scale_added(effects, 0)
     if name in _STATISTIC_EFFECTS:
         changed = _STATISTIC_EFFECTS[name](struct["edition"])
         # The level first: every other effect reads it
-        first = [e for e in changed if e["target"] == _LEVEL]
-        effects = first + effects + [e for e in changed if e["target"] != _LEVEL]
+        first = [e for e in changed if e["target"] == LEVEL]
+        effects = first + effects + [e for e in changed if e["target"] != LEVEL]
     return {"name": label, "effects": effects}
-
-
-def _by_level(effect, value):
-    """effect(value(level)) for each span of levels with one value; none where that is None."""
-    for low, high, result in level_runs(value):
-        if result is not None:
-            yield {**effect(result), "conditional": level_conditional(low, high)}
-
-
-def _damage(formula, damage_type, **more):
-    return {
-        "type": "stat_block_section",
-        "subtype": "attack_damage",
-        "formula": str(formula),
-        "damage_type": damage_type,
-        **more,
-    }
-
-
-def _add_item(target, item, **more):
-    return {"target": target, "operation": "add_item", "item": item, **more}
-
-
-def _strike_damage(strikes, damage_type, value, **more):
-    """Extra damage on every Strike that `strikes`, a filter, leaves."""
-    target = f"{_OFFENSE}{strikes}.attack.damage"
-    return list(_by_level(lambda v: _add_item(target, _damage(v, damage_type, **more)), value))
-
-
-def _protection(subtype, name, value=None):
-    keys = {} if value is None else {"value": value}
-    category = {"immunity": "immunities", "weakness": "weaknesses", "resistance": "resistances"}
-    return add_protection(
-        build_object("stat_block_section", subtype, name, keys), category[subtype]
-    )
-
-
-def _loses(category, *names):
-    return {"target": f"{_HP}.{category}", "operation": "remove_item", "names": list(names)}
-
-
-def _adjust(target, value):
-    return {"target": target, "operation": "adjustment", "value": value}
 
 
 def _speed(movement_type, feet):
     keys = {"movement_type": movement_type, "value": feet, "unit": "feet"}
     speed = build_object("stat_block_section", "speed", f"{movement_type} {feet} feet", keys)
-    return _add_item(_SPEEDS, speed)
+    return add_item(_SPEEDS, speed)
 
 
 def _ability(name, ability_type, **keys):
@@ -424,16 +389,16 @@ def _bloody(edition):
     healing = _universal("fast healing", "automatic", edition)
     target = CATEGORY_TARGETS["hp_automatic"]
     return [
-        _add_item(target, healing, value_from=_LEVEL, conditional=level_conditional(1, MAX_LEVEL))
+        add_item(target, healing, value_from=LEVEL, conditional=level_conditional(1, MAX_LEVEL))
     ]
 
 
 def _blaze(_edition):
     return [
-        _protection("immunity", "fire"),
-        _protection("weakness", "cold", 5),
-        _loses("resistances", "cold"),
-        *_strike_damage("[*]", "fire", lambda level: max(1, level // 2), persistent=True),
+        protection("immunity", "fire"),
+        protection("weakness", "cold", 5),
+        loses("resistances", "cold"),
+        *strike_damage("[*]", "fire", lambda level: max(1, level // 2), persistent=True),
     ]
 
 
@@ -441,7 +406,7 @@ def _skeleton_of_roses(_edition):
     return [
         effect
         for weapon in UNARMED
-        for effect in _strike_damage(
+        for effect in strike_damage(
             name_filter(weapon, "attack.weapon"), "piercing", lambda level: max(1, level // 3)
         )
     ]
@@ -452,16 +417,16 @@ def _aquatic_bones(edition):
     return [
         _speed("swim", 20),
         *trait_add_effects("Aquatic"),
-        add_ability(ambush, _OFFENSE),
+        add_ability(ambush, OFFENSE),
     ]
 
 
 def _bone_storm(_edition):
     """1d6 for every 2 levels, but "a level 1 or lower skeleton ... doesn't deal damage"."""
-    target = f"{_OFFENSE}{name_filter('Bone Storm')}.ability.damage"
+    target = f"{OFFENSE}{name_filter('Bone Storm')}.ability.damage"
     return list(
-        _by_level(
-            lambda formula: _add_item(target, _damage(formula, "slashing")),
+        by_level(
+            lambda formula: add_item(target, damage(formula, "slashing")),
             lambda level: f"{level // 2}d6" if level >= 2 else None,
         )
     )
@@ -469,9 +434,9 @@ def _bone_storm(_edition):
 
 def _frozen(_edition):
     return [
-        _protection("immunity", "cold"),
-        _protection("weakness", "fire", 5),
-        _loses("resistances", "fire"),
+        protection("immunity", "cold"),
+        protection("weakness", "fire", 5),
+        loses("resistances", "fire"),
     ]
 
 
@@ -481,7 +446,7 @@ def _lacquered(_edition):
         "modifier",
         "+2 status bonus vs. effects that age or erode the target",
     )
-    return [_protection("resistance", "acid", 5), _add_item("$.defense.saves.modifiers", against)]
+    return [protection("resistance", "acid", 5), add_item("$.defense.saves.modifiers", against)]
 
 
 def _nimble(_edition):
@@ -496,36 +461,36 @@ def _nimble(_edition):
         effect="The skeleton gains a +2 circumstance bonus to AC against the triggering attack.",
     )
     return [
-        _adjust(f"{_SPEEDS}{name_filter('walk', 'movement_type')}.value", 10),
+        adjust(f"{_SPEEDS}{name_filter('walk', 'movement_type')}.value", 10),
         _speed("climb", 20),
         add_ability(dodge, CATEGORY_TARGETS["reactive"]),
     ]
 
 
 def _rotten(_edition):
-    return [_loses("resistances", "piercing", "slashing")]
+    return [loses("resistances", "piercing", "slashing")]
 
 
 def _unkillable(_edition):
-    weakness = _by_level(
-        lambda v: _protection("weakness", "critical hits", v), lambda level: max(6, 2 * level)
+    weakness = by_level(
+        lambda v: protection("weakness", "critical hits", v), lambda level: max(6, 2 * level)
     )
-    resistance = {**_protection("resistance", "all damage"), "value_from": _LEVEL, "minimum": 3}
+    resistance = {**protection("resistance", "all damage"), "value_from": LEVEL, "minimum": 3}
     # Putrid Stench is a pick of its own, so it may have been added before the level changed
     stench = f"{CATEGORY_TARGETS['automatic']}{name_filter('Putrid Stench')}.saving_throw"
     dcs = [
         {
             "target": f"{stench}{name_filter(level_dc_text(column), 'text')}.dc",
             "operation": "replace",
-            "value_from": f"{_LEVEL} | {column}_spell_dc_for_level",
+            "value_from": f"{LEVEL} | {column}_spell_dc_for_level",
         }
         for _, _, column in _PUTRID_STENCH
     ]
-    return [_adjust(_LEVEL, 1), _loses("weaknesses", "slashing"), resistance, *weakness, *dcs]
+    return [adjust(LEVEL, 1), loses("weaknesses", "slashing"), resistance, *weakness, *dcs]
 
 
 def _unholy_speed(_edition):
-    return [_adjust(f"{_SPEEDS}[*].value", 10)]
+    return [adjust(f"{_SPEEDS}[*].value", 10)]
 
 
 def _spitting_zombie(_edition):
@@ -548,19 +513,19 @@ def _spitting_zombie(_edition):
         },
     )
     spit = name_filter("spit", "attack.weapon")
-    bonus = f"{_OFFENSE}[*].attack.bonus.bonuses[0] | max"
+    bonus = f"{OFFENSE}[*].attack.bonus.bonuses[0] | max"
     return [
-        _add_item(_OFFENSE, action, conditional=f"{_OFFENSE}[*].attack != null"),
+        add_item(OFFENSE, action, conditional=f"{OFFENSE}[*].attack != null"),
         *(
             {
-                "target": f"{_OFFENSE}{spit}.attack.bonus.bonuses[{i}]",
+                "target": f"{OFFENSE}{spit}.attack.bonus.bonuses[{i}]",
                 "operation": "replace",
                 "value_from": bonus + less,
             }
             for i, less in enumerate(("", " - 5", " - 10"))
         ),
-        *_strike_damage(spit, "acid", lambda level: f"{level // 3}d12" if level >= 3 else "1d6"),
-        *_strike_damage(
+        *strike_damage(spit, "acid", lambda level: f"{level // 3}d12" if level >= 3 else "1d6"),
+        *strike_damage(
             spit,
             "acid",
             lambda level: f"{level // 3}d4" if level >= 3 else None,
@@ -571,15 +536,15 @@ def _spitting_zombie(_edition):
 
 
 def _giant(_edition):
-    size = {"target": "$.creature_type.size", "operation": "replace", "value": "Medium"}
+    size = replace("$.creature_type.size", "Medium")
     others = [s for s in _SIZES if s != "Medium"]
     traits = {"target": "$.creature_type.traits", "operation": "remove_item", "names": others}
-    return [_adjust(_LEVEL, 2), size, traits, *trait_add_effects("Medium")]
+    return [adjust(LEVEL, 2), size, traits, *trait_add_effects("Medium")]
 
 
 def _entangling(_edition):
     grab = {"type": "stat_block_section", "subtype": "attack_damage", "effect": "Grab"}
-    return [_add_item(f"{_OFFENSE}[*].attack.damage", grab)]
+    return [add_item(f"{OFFENSE}[*].attack.damage", grab)]
 
 
 def _lifesense(ability):
@@ -613,4 +578,5 @@ _STATISTIC_EFFECTS = {
     "Spitting Zombie": _spitting_zombie,
     "Giant": _giant,
     "Entangling": _entangling,
+    **UNDEAD_EFFECTS,
 }

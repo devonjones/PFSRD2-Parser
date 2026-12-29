@@ -39,13 +39,18 @@ from pfsrd2.enrichment.level_scaling import (
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.family_effects import (
     add_ability,
+    add_item,
     add_protection,
     add_spells,
+    adjust,
     build_select,
+    removes,
+    replace,
     select_change,
 )
 from pfsrd2.family_forms import family_forms_pass
 from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
+from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass, marked_immunities_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
 from pfsrd2.nymphs import ward_removals
@@ -164,8 +169,11 @@ def _parse_monster_family(filename, options):
     _tradition_trait_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     ability_dcs_pass(struct, "monster_family")
-    family_picks_pass(struct)
     family_forms_pass(struct)
+    limited_use_damage_pass(struct)
+    ghostly_hand_pass(struct)
+    marked_immunities_pass(struct)
+    family_picks_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)
@@ -1147,11 +1155,8 @@ def _written_out(ability, sections):
 
 
 def _remove_innate_spell(block, spell):
-    return {
-        "target": f"{CATEGORY_TARGETS['offensive']}{name_filter(block)}.spells.spell_list[*].spells",
-        "operation": "remove_item",
-        "name": spell,
-    }
+    lists = f"{CATEGORY_TARGETS['offensive']}{name_filter(block)}.spells.spell_list[*]"
+    return removes(f"{lists}.spells", spell)
 
 
 def _ritual_action(section, name, saving_throw=None):
@@ -1467,12 +1472,7 @@ def _remove_traits(names):
     # Human and Humanoid look redundant beside "names", but an engine that does
     # not read "names" yet ignores it without a word, and must still remove them.
     single = ("Human", "Humanoid")
-    effects = [
-        {"target": target, "operation": "remove_item", "name": name}
-        for name in single
-        if name in names
-        for target in _TRAIT_LISTS
-    ]
+    effects = [removes(target, name) for name in single if name in names for target in _TRAIT_LISTS]
     rest = sorted(names.difference(single))
     return effects + [
         {"target": target, "operation": "remove_item", "names": rest} for target in _TRAIT_LISTS
@@ -1481,17 +1481,13 @@ def _remove_traits(names):
 
 def _remove_languages():
     """Languages, telepathy and notes such as "can't speak any language" at once."""
-    return {
-        "target": "$.statistics.languages",
-        "operation": "replace",
-        "value": {"type": "stat_block_section", "subtype": "languages"},
-        "conditional": "$.statistics.languages != null",
-    }
+    languages = "$.statistics.languages"
+    none = {"type": "stat_block_section", "subtype": "languages"}
+    return replace(languages, none, conditional=f"{languages} != null")
 
 
 def _remove_action(name):
-    target = CATEGORY_TARGETS[_REPLACED[name]]
-    return {"target": target, "operation": "remove_item", "name": name}
+    return removes(CATEGORY_TARGETS[_REPLACED[name]], name)
 
 
 def _spellcasters(rules, struct):
@@ -1664,11 +1660,7 @@ def _spellcaster_attributes_change(rules):
         {
             "name": f"{attribute} +{value}",
             "effects": [
-                {
-                    "target": f"$.statistics.{attribute[:3].lower()}",
-                    "operation": "adjustment",
-                    "value": int(value),
-                }
+                adjust(f"$.statistics.{attribute[:3].lower()}", int(value)),
             ],
         }
         for attribute in attributes
@@ -2371,11 +2363,8 @@ def _level_values(base, steps, text):
 
 def _save_bonus_effect(text):
     assert _SAVE_BONUS.fullmatch(text), f"Saving Throws: new wording {text!r}"
-    return {
-        "target": "$.defense.saves.modifiers",
-        "operation": "add_item",
-        "item": build_object("stat_block_section", "modifier", text),
-    }
+    item = build_object("stat_block_section", "modifier", text)
+    return add_item("$.defense.saves.modifiers", item)
 
 
 def _sanctification_effect(text):
