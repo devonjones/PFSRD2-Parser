@@ -184,7 +184,7 @@ def run(tmp_path, monkeypatch):
 
     monkeypatch.setattr(plane_module, "trait_db_pass", add_trait_data)
     monkeypatch.setattr(plane_module, "set_edition_from_db_pass", set_edition)
-    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     for kind in ("ogl", "orc"):
         monkeypatch.setattr(
             f"pfsrd2.license.get_{kind}_license",

@@ -907,7 +907,7 @@ def _parse_page(tmp_path, monkeypatch, *, extra="", traits=True, skip_schema=Fal
 
     monkeypatch.setattr(background_module, "set_edition_from_db_pass", confirm_edition)
     monkeypatch.setattr(background_module, "trait_db_pass", add_traits)
-    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: None)
+    monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     monkeypatch.setattr(
         "pfsrd2.license.get_ogl_license",
         lambda sources, _: {"name": "OGL", "sections": [{"name": s["name"]} for s in sources]},
