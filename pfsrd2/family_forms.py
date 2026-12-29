@@ -13,7 +13,14 @@ from pfsrd2.ability_dcs import save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import becomes_evil_effect, name_filter, trait_add_effects
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
-from pfsrd2.family_effects import add_ability, add_item, own_abilities, removes, select_change
+from pfsrd2.family_effects import (
+    add_ability,
+    add_item,
+    own_abilities,
+    removes,
+    replace,
+    select_change,
+)
 from universal.universal import build_object, walk_sections
 from universal.utils import plain_text
 
@@ -213,7 +220,7 @@ def _resistance_effects(struct, form, printed):
     # None are given while the store has no effects for the family's change yet
     assert set(given) <= {old}, f"{struct['name']}: the {name} resistance is {set(given)}"
     target = f"{_RESISTANCES}{name_filter(name)}.modifiers{name_filter(old)}.name"
-    return [{"target": target, "operation": "replace", "value": new}]
+    return [replace(target, new)]
 
 
 def _flies(own):

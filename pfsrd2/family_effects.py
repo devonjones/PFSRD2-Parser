@@ -130,6 +130,15 @@ def adjust(target, value):
     return {"target": target, "operation": "adjustment", "value": value}
 
 
+def fill(target, value):
+    """Set what is not there yet."""
+    return {"target": target, "operation": "fill", "value": value}
+
+
+def replace(target, value, **more):
+    return {"target": target, "operation": "replace", "value": value, **more}
+
+
 def family_effects(struct):
     """Every effect of every change."""
     return [e for c in struct["monster_family"]["changes"] for e in c.get("effects", [])]

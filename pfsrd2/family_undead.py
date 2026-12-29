@@ -16,10 +16,12 @@ from pfsrd2.family_effects import (
     by_level,
     damage,
     family_effects,
+    fill,
     loses,
     own_abilities,
     protection,
     removes,
+    replace,
     strike_damage,
 )
 
@@ -33,7 +35,6 @@ _IMMUNITIES = f"{_EACH_HP}.immunities"
 # Set when Immunities is replaced. No immunity tells: the creature may have the same ones itself
 _NOT_IMMUNE = "immunities_replaced"
 _GRAVEKNIGHTS = {"legacy": 291, "remastered": 423}
-# Energy -> the rune of ruinous weapons that has it
 _RUNES = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
 
 _SWAP = "An ability that changes statistics changes them here, and adds its printed text."
@@ -128,7 +129,7 @@ def _loses_immunities(struct):
     given = _given_immunities(struct)
     names = [e["item"]["name"] for e in given]
     assert "unconscious" in names, f"{struct['name']}: gives the immunities {names}"
-    flag = {"target": f"{HP}.{_NOT_IMMUNE}", "operation": "fill", "value": True}
+    flag = fill(f"{HP}.{_NOT_IMMUNE}", True)
     energies = [energy.lower() for energy in _RUNES]
     return [flag, *_loses_marked(struct["edition"], names + energies)]
 
@@ -194,7 +195,7 @@ def _energy_option(struct, energy):
         add_item(f"{OFFENSE}[*].attack.damage", rune, **ruinous),
         add_item(f"{OFFENSE}[*].attack.traits", trait_item(energy), **ruinous),
         # Not over the mental damage of Betrayed Revivification
-        {"target": _BLAST_TYPE, "operation": "fill", "value": kind},
+        fill(_BLAST_TYPE, kind),
         add_item(f"{_BLAST}.traits", trait_item(energy), conditional=betrayed),
     ]
     return {"name": energy, "effects": effects}
@@ -209,8 +210,8 @@ def _betrayed_revivification(edition):
         *_loses_marked(edition, [energy.lower() for energy in _RUNES]),
         *strike_damage("[*]", "mental", lambda _level: "1d6"),
         add_item(f"{OFFENSE}[*].attack.traits", trait_item("Mental")),
-        {"target": _BLAST_TYPE, "operation": "fill", "value": "mental"},
-        {"target": _BLAST_TYPE, "operation": "replace", "value": "mental"},
+        fill(_BLAST_TYPE, "mental"),
+        replace(_BLAST_TYPE, "mental"),
         *(
             {
                 **removes(blast_traits, energy),
@@ -220,11 +221,7 @@ def _betrayed_revivification(edition):
         ),
         add_item(blast_traits, trait_item("Mental")),
         # The Bestiary's Blast has its save in the text only
-        *(
-            [{"target": save, "operation": "replace", "value": "Will"}]
-            if edition != "legacy"
-            else []
-        ),
+        *([replace(save, "Will")] if edition != "legacy" else []),
     ]
 
 
@@ -234,7 +231,7 @@ def _dark_deliverance(edition):
 
 
 def _hand_deals(damage_type):
-    return lambda _edition: [{"target": _HAND, "operation": "replace", "value": damage_type}]
+    return lambda _edition: [replace(_HAND, damage_type)]
 
 
 # What an ability changes besides adding itself: name -> effects(edition)
@@ -406,7 +403,6 @@ def limited_use_damage_pass(struct):
     change["effects"] += by_level(added, lambda level: dice.get(level, f"{level + 1}d6"))
 
 
-# Ghost aonid -> the damage type of its hand
 _GHOSTLY_HANDS = {51: "negative", 418: "void"}
 
 
@@ -453,12 +449,12 @@ def _ghostly_hand(damage_type):
     }
     return [
         {"target": OFFENSE, "operation": "add_strike", "item": item},
-        {"target": f"{strike}.bonus", "operation": "replace", "value": bonus},
+        replace(f"{strike}.bonus", bonus),
         # No index in a target: the Go engine in production does not resolve one
         {
             "target": f"{strike}.bonus.bonuses",
             "operation": "adjustment",
             "value_from": f"{best} + 2",
         },
-        {"target": f"{strike}.weapon", "operation": "replace", "value": "ghostly hand"},
+        replace(f"{strike}.weapon", "ghostly hand"),
     ]

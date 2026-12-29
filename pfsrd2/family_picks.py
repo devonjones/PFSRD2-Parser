@@ -24,8 +24,10 @@ from pfsrd2.family_effects import (
     adjust,
     by_level,
     damage,
+    fill,
     loses,
     protection,
+    replace,
     select_change,
     strike_damage,
 )
@@ -348,7 +350,7 @@ def _option(struct, abilities, offered):
     if target == CATEGORY_TARGETS["communication"]:
         # A creature without languages lacks what holds the list, and the engine does not make it
         languages = {"type": "stat_block_section", "subtype": "languages"}
-        effects.insert(0, {"target": _LANGUAGES, "operation": "fill", "value": languages})
+        effects.insert(0, fill(_LANGUAGES, languages))
     scale_added(effects, 0)
     if name in _STATISTIC_EFFECTS:
         changed = _STATISTIC_EFFECTS[name](struct["edition"])
@@ -534,7 +536,7 @@ def _spitting_zombie(_edition):
 
 
 def _giant(_edition):
-    size = {"target": "$.creature_type.size", "operation": "replace", "value": "Medium"}
+    size = replace("$.creature_type.size", "Medium")
     others = [s for s in _SIZES if s != "Medium"]
     traits = {"target": "$.creature_type.traits", "operation": "remove_item", "names": others}
     return [adjust(LEVEL, 2), size, traits, *trait_add_effects("Medium")]

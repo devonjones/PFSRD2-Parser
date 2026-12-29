@@ -1,8 +1,5 @@
 """The picks of the lich, the graveknight and the ghost (PFSRD2-Parser-oomf)."""
 
-import json
-from importlib.resources import files
-
 import pytest
 from jsonschema import Draft7Validator
 
@@ -15,6 +12,7 @@ from pfsrd2.family_undead import (
     limited_use_damage_pass,
     marked_immunities_pass,
 )
+from pfsrd2.schema import get_schema
 from tests.test_family_picks import (  # noqa: F401 (family is a fixture)
     _formulas,
     _options,
@@ -130,6 +128,13 @@ def test_a_dreamwalker_is_level_6_or_higher(family):  # noqa: F811
     assert list(_options(dreamwalker)) == ["Dreamwalker"]
 
 
+def test_each_energy_has_its_rune():
+    runes = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
+    for energy, rune in runes.items():
+        _, damage, *_ = family_undead._energy_option(_graveknight(), energy)["effects"]
+        assert (damage["item"]["damage_type"], damage["item"]["name"]) == (energy.lower(), rune)
+
+
 @pytest.mark.parametrize("edition, aonid", [("legacy", 291), ("remastered", 423)])
 def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, aonid):
     option = family_undead._energy_option(_graveknight(edition), "Fire")
@@ -204,7 +209,7 @@ def test_a_replaced_ability_goes_only_if_the_family_gave_it(name, target, given)
 )
 def test_a_creatures_own_ability_cannot_have_a_category(holder, key):
     """_replaced_option's condition tells the family's abilities from the creature's own by it."""
-    schema = json.loads(files("pfsrd2.schema").joinpath("creature.schema.json").read_text())
+    schema = get_schema("creature.schema.json")
     held = {"$ref": "#/definitions/" + holder, "definitions": schema["definitions"]}
 
     def errors(**more):
@@ -280,15 +285,31 @@ def test_only_immunities_that_may_be_replaced_are_marked(edition, marked):
     struct = _graveknight(edition)
     marked_immunities_pass(struct)
     items = [e["item"] for e in struct["monster_family"]["changes"][1]["effects"]]
-    assert {i["link"]["aonid"] for i in items if "link" in i} == marked
+    links = [i["link"] for i in items if "link" in i]
+    assert {link["aonid"] for link in links} == marked
+    for link in links:
+        assert link == {
+            "type": "link",
+            "name": "Graveknight",
+            "alt": "Graveknight",
+            "game-obj": "MonsterFamilies",
+            "aonid": 291,
+        }
 
 
-@pytest.mark.parametrize("edition, saves", [("legacy", []), ("remastered", ["Will"])])
-def test_a_betrayed_graveknight_is_mental(edition, saves):
-    effects = family_undead._betrayed_revivification(edition)
+@pytest.mark.parametrize(
+    "edition, aonid, saves", [("legacy", 291, []), ("remastered", 423, ["Will"])]
+)
+def test_a_betrayed_graveknight_is_mental(edition, aonid, saves):
+    effects = family_undead.UNDEAD_EFFECTS["Betrayed Revivification"](edition)
     assert effects[0]["item"]["name"] == "mental"
-    assert [e["names"] for e in effects[1:5]] == [[name] for name in _ENERGIES]
+    assert {e["target"] for e in effects[1:5]} == {"$.defense.hitpoints[*].immunities"}
+    # Only the immunity that the energy pick gave
+    assert [(e["names"], e["conditional"]) for e in effects[1:5]] == [
+        ([name], f"{_IMMUNITIES}[?(@.name=='{name}')].link.aonid == {aonid}") for name in _ENERGIES
+    ]
     strikes = effects[5]
+    assert strikes["target"] == f"{_OFFENSE}[*].attack.damage"
     assert (strikes["item"]["formula"], strikes["item"]["damage_type"]) == ("1d6", "mental")
     assert effects[6]["target"] == f"{_OFFENSE}[*].attack.traits"
     assert effects[6]["item"]["name"] == "Mental"
@@ -298,7 +319,11 @@ def test_a_betrayed_graveknight_is_mental(edition, saves):
         ("replace", "mental"),
     ]
     traits = [e for e in effects if e["target"] == f"{_BLAST}.traits"]
-    assert [e.get("name") for e in traits] == ["Acid", "Cold", "Electricity", "Fire", None]
+    energies = ["Acid", "Cold", "Electricity", "Fire"]
+    assert [(e.get("name"), e.get("conditional")) for e in traits] == [
+        *((name, f"{_BLAST}.traits[?(@.name=='{name}')] != null") for name in energies),
+        (None, None),
+    ]
     assert traits[-1]["item"]["name"] == "Mental"
     assert [e["value"] for e in effects if e["target"].endswith("save_type")] == saves
 
@@ -397,7 +422,7 @@ def test_the_ghostly_hand_fills_the_empty_pick_in_its_place(aonid, damage_type):
 
 def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
     add, bonus, attack, weapon = family_undead._ghostly_hand("void")
-    assert add["operation"] == "add_strike"
+    assert (add["target"], add["operation"]) == (_OFFENSE, "add_strike")
     assert add["item"]["damage_type"] == "void"
     assert [t["name"] for t in add["item"]["traits"]] == ["Agile", "Finesse", "Magical"]
     assert add["item"]["skip_if_weapons"] == ["ghostly hand"]
@@ -409,7 +434,12 @@ def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
         "operation": "replace",
         "value": "ghostly hand",
     }
-    assert (bonus["target"], bonus["value"]["bonuses"]) == (f"{strike}.bonus", [0, -4, -8])
+    assert bonus["target"] == f"{strike}.bonus"
+    assert bonus["value"] == {
+        "type": "stat_block_section",
+        "subtype": "attack_bonus",
+        "bonuses": [0, -4, -8],
+    }
     melee = f"{_OFFENSE}[?(@.attack.attack_type=='melee')].attack.bonus.bonuses[*] | max"
     # The family has given 2 of the 4 already
     assert attack == {

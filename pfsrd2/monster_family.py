@@ -45,6 +45,7 @@ from pfsrd2.family_effects import (
     adjust,
     build_select,
     removes,
+    replace,
     select_change,
 )
 from pfsrd2.family_forms import family_forms_pass
@@ -1480,12 +1481,9 @@ def _remove_traits(names):
 
 def _remove_languages():
     """Languages, telepathy and notes such as "can't speak any language" at once."""
-    return {
-        "target": "$.statistics.languages",
-        "operation": "replace",
-        "value": {"type": "stat_block_section", "subtype": "languages"},
-        "conditional": "$.statistics.languages != null",
-    }
+    languages = "$.statistics.languages"
+    none = {"type": "stat_block_section", "subtype": "languages"}
+    return replace(languages, none, conditional=f"{languages} != null")
 
 
 def _remove_action(name):
