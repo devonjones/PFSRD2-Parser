@@ -3514,6 +3514,8 @@ def _affliction_fields(soup, item_name):
             is_tag = isinstance(node, Tag)
             text = get_text(node) if is_tag else str(node)
             fields[-1][1].append(" " if is_tag and node.name == "br" else text)
+    labels = [title for title, _ in fields]
+    assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
     for title, parts in fields:
         text = _normalize_affliction_text("".join(parts)).rstrip("; ")
         plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
@@ -3604,7 +3606,6 @@ def _extract_affliction(desc_soup, item_name):
             continue
         assert title in _AFFLICTION_FIELDS, f"{item_name}: unknown affliction label {title!r}"
         key = _AFFLICTION_FIELDS[title]
-        assert key not in section, f"{item_name}: second {title!r} in the affliction"
         section[key] = _AFFLICTION_VALUES.get(key, str)(text)
 
     if affliction_links:

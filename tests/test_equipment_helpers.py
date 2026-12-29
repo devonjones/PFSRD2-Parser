@@ -708,7 +708,8 @@ class TestExtractAffliction:
             ("; Saving Throw DC 20 Will", "unbolded 'Saving Throw' in Stage 1"),
             ("; <b>Onset 1</b> hour", "unknown affliction label 'Onset 1'"),
             ("<b>; Stage 2</b> slowed 1", "unknown affliction label '; Stage 2'"),
-            ("; <b>Onset</b> 1 hour; <b>Onset</b> 1 day", "second 'Onset'"),
+            ("; <b>Onset</b> 1 hour; <b>Onset</b> 1 day", "repeated affliction label"),
+            ("; <b>Stage 1</b> slowed 2 (1 round)", "repeated affliction label"),
         ],
     )
     def test_misprinted_label_fails(self, after, message):
