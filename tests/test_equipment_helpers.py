@@ -27,6 +27,7 @@ from pfsrd2.equipment import (
     _merge_links_dedup,
     _normalize_activate_to_ability,
     _normalize_bulk,
+    _normalize_price,
     _parse_activation_content,
     _parse_activation_types,
     _parse_named_activation,
@@ -1350,6 +1351,51 @@ class TestNormalizeActivateToAbility:
         result = _normalize_activate_to_ability(statistics, sb)
 
         assert result == 0
+
+
+class TestNormalizePrice:
+    @pytest.mark.parametrize(
+        "raw, value, currency, text, notes",
+        [
+            ("400 gp", 400, "gp", "400 gp", []),
+            ("1 gp, 4 sp", 14, "sp", "1 gp, 4 sp", []),  # Weapons 529, Fauchard
+            ("1 pp, 2 gp, 3 sp, 4 cp", 1234, "cp", "1 pp, 2 gp, 3 sp, 4 cp", []),
+            ("12,500 gp, 5 sp", 125005, "sp", "12,500 gp, 5 sp", []),
+            ("1,234,567 gp", 1234567, "gp", "1,234,567 gp", []),
+            ("5 sp+ (see text)", 5, "sp", "5 sp+", ["see text"]),
+            ("1 sp (price for 10)", 1, "sp", "1 sp", ["price for 10"]),
+            ("9 gp (a; b) (c)", 9, "gp", "9 gp", ["a", "b", "c"]),
+            ("varies", None, None, "varies", []),
+            ("— (Varies)", None, None, "-", ["Varies"]),
+            ("0", None, None, "0", []),
+        ],
+    )
+    def test_reads_whole_price(self, raw, value, currency, text, notes):
+        sb = {"price": raw}
+        _normalize_price(sb)
+        price = sb["price"]
+        assert (price["value"], price.get("currency"), price["text"]) == (value, currency, text)
+        assert [m["name"] for m in price.get("modifiers", [])] == notes
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "600 gp ((200 gp when nonmagical))",
+            "600 gp (200 gp",
+            "600 gp ((200 gp)",
+            "600 gp)",
+            "1 gp, 5 xp",
+            "1 gp 5 sp",
+            "5 sp-5 gp",
+            "15,00 gp",
+            "gp",
+            "+",
+            "(see text)",
+        ],
+    )
+    def test_unreadable_price_stops_the_parse(self, raw):
+        with pytest.raises(AssertionError, match="Can't read price"):
+            _normalize_price({"price": raw})
 
 
 class TestExtractActionTypeFromSpansEdgeCases:

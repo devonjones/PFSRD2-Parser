@@ -195,6 +195,12 @@ Fundamental runes never consume capacity; only `form: "property"` does.
 
 ---
 
+## Prices
+
+`price.text` is for display; `price.value` and `price.currency` are for sums, and may use a smaller coin than the text starts with ("1 gp, 4 sp" is 14, `sp`).
+
+---
+
 ## Rules that are not fields
 
 Deliberately derived rather than stored, because storing them on ~1,800 base

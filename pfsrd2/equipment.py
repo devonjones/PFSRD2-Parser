@@ -5661,20 +5661,28 @@ def _normalize_bulk(sb):
     sb["bulk"] = bulk_obj
 
 
+COPPER = {"cp": 1, "sp": 10, "gp": 100, "pp": 1000}
+PRICE_COIN = r"\d+(?:,\d{3})* (?:cp|sp|gp|pp)"
+
+
 def _normalize_price(sb):
     """Convert price string to structured price object.
 
     Parses price strings like:
     - "3,000 gp"
     - "3,000 gp (can't be crafted)"
+    - "1 gp, 4 sp": 14, sp
+    - "5 sp+"
     - "varies"
     - "—"
+
+    Any other text, an unpaired bracket included, stops the parse.
 
     Returns object with:
     - type: "stat_block_section"
     - subtype: "price"
-    - value: integer price value (or null if not parseable)
-    - currency: "gp", "sp", "cp", or "pp" (if found)
+    - value: the whole price in its smallest printed coin, null for "0", "—" and "varies"
+    - currency: that coin: "gp", "sp", "cp", or "pp"
     - text: the price text without modifiers
     - modifiers: list of modifier objects (if parentheses found)
     """
@@ -5697,23 +5705,24 @@ def _normalize_price(sb):
     }
 
     # Extract modifiers from parentheses
-    modifier_texts = re.findall(r"\(([^)]+)\)", value_str)
-    main_text = re.sub(r"\s*\([^)]+\)", "", value_str).strip()
+    modifier_texts = re.findall(r"\(([^()]+)\)", value_str)
+    main_text = re.sub(r"\s*\([^()]+\)", "", value_str).strip()
 
     # Store the main text (without modifiers)
     price_obj["text"] = main_text
 
-    # Parse currency and value
-    # Pattern: optional number with commas, followed by currency code
-    currency_match = re.search(r"^([\d,]+)\s*(gp|sp|cp|pp)\b", main_text, re.IGNORECASE)
-    if currency_match:
-        # Extract numeric value (remove commas)
-        value_with_commas = currency_match.group(1)
-        price_obj["value"] = int(value_with_commas.replace(",", ""))
-        price_obj["currency"] = currency_match.group(2).lower()
-    else:
-        # No parseable price (e.g., "varies", "—", or complex text)
+    if main_text in ("0", "-", "varies"):
         price_obj["value"] = None
+    else:
+        assert re.fullmatch(
+            rf"{PRICE_COIN}(?:, {PRICE_COIN})*\+?", main_text
+        ), f"Can't read price: {value_str!r}"
+        coins = re.findall(r"(\d[\d,]*) ([a-z]+)", main_text)
+        currency = min((coin for _, coin in coins), key=COPPER.get)
+        price_obj["value"] = sum(
+            int(n.replace(",", "")) * COPPER[coin] // COPPER[currency] for n, coin in coins
+        )
+        price_obj["currency"] = currency
 
     # Add modifiers if present
     if modifier_texts:
