@@ -287,7 +287,7 @@ def family_picks_pass(struct):
 
 
 def _abilities(struct, sections):
-    """{name: ability}, for every ability of the page: each must be offered."""
+    """{name: ability}, or spell blocks. The page's every ability must be offered or _NOT_OFFERED."""
     found = [a for s in sections for a in s.get("abilities", [])]
     names = [a["name"] for a in found]
     assert len(set(names)) == len(names), f"{struct['name']}: one name twice in {names}"

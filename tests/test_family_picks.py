@@ -19,6 +19,7 @@ from tests.test_monster_family_grants_pipeline import (  # noqa: F401 (no_model 
 )
 from tests.test_monster_family_labels import _beheaded
 
+_LEVEL = "$.creature_type.level"
 _LEVEL_TERM = re.compile(r"\$\.creature_type\.level (>=|<=) (-?\d+)")
 
 
@@ -170,18 +171,132 @@ def test_the_spit_keeps_its_printed_text(family):
     assert effects[1]["item"]["attack"]["weapon"] == "spit"
 
 
-def test_the_spit_reads_its_numbers_from_the_zombie(no_stores):
+def _part(subtype, **keys):
+    return {"type": "stat_block_section", "subtype": subtype, **keys}
+
+
+def _dice(formula, damage_type, **keys):
+    return _part("attack_damage", formula=formula, damage_type=damage_type, **keys)
+
+
+def _extra(target, item, conditional=""):
+    return {"target": target, "operation": "add_item", "item": item, "conditional": conditional}
+
+
+_ATTACKS = "$.offense.offensive_actions"
+
+
+def test_the_spit_is_a_strike_with_the_zombies_highest_attack_bonus(no_stores):
     strike, *rest = family_picks._spitting_zombie("legacy")
-    assert strike["conditional"] == "$.offense.offensive_actions[*].attack != null"
-    attack = strike["item"]["attack"]
-    assert (attack["attack_type"], attack["traits"][0]["value"]) == ("ranged", "30 feet")
-    highest = "$.offense.offensive_actions[*].attack.bonus.bonuses[0] | max"
-    assert [e["value_from"] for e in rest[:3]] == [highest, f"{highest} - 5", f"{highest} - 10"]
+    attack = _part(
+        "attack",
+        name="Ranged",
+        attack_type="ranged",
+        weapon="spit",
+        action_type=_part("action_type", name="One Action"),
+        bonus=_part("attack_bonus", bonuses=[0, -5, -10]),
+        traits=[{**change_extractor.trait_item("Range"), "value": "30 feet"}],
+        damage=[],
+    )
+    action = _part("offensive_action", name="Ranged", offensive_action_type="attack", attack=attack)
+    assert strike == _extra(_ATTACKS, action, f"{_ATTACKS}[*].attack != null")
+    spit = f"{_ATTACKS}[?(@.attack.weapon=='spit')].attack"
+    highest = f"{_ATTACKS}[*].attack.bonus.bonuses[0] | max"
+    assert rest[:3] == [
+        {"target": f"{spit}.bonus.bonuses[{i}]", "operation": "replace", "value_from": value}
+        for i, value in enumerate((highest, f"{highest} - 5", f"{highest} - 10"))
+    ]
+    first, second, *_ = rest[3:]
+    assert first == _extra(f"{spit}.damage", _dice("1d6", "acid"), f"{_LEVEL} <= 2")
+    assert second == _extra(
+        f"{spit}.damage", _dice("1d12", "acid"), f"{_LEVEL} >= 3 && {_LEVEL} <= 5"
+    )
+    critical = [e for e in rest[3:] if "persistent" in e["item"]]
+    notes = {"persistent": True, "notes": "on a critical hit"}
+    assert critical[0] == _extra(
+        f"{spit}.damage", _dice("1d4", "acid", **notes), f"{_LEVEL} >= 3 && {_LEVEL} <= 5"
+    )
     assert _formulas(rest[3:], 2) == ["1d6"]
     assert _formulas(rest[3:], 3) == ["1d12", "1d4"]
     assert _formulas(rest[3:], 9) == ["3d12", "3d4"]
-    critical = [e["item"] for e in rest[3:] if e["item"].get("persistent")]
-    assert {d["notes"] for d in critical} == {"on a critical hit"}
+
+
+def test_the_extra_damage_of_a_skeleton_is_of_its_printed_type():
+    fire = family_picks._blaze("legacy")[3]
+    assert fire == _extra(
+        f"{_ATTACKS}[*].attack.damage", _dice("1", "fire", persistent=True), f"{_LEVEL} <= 3"
+    )
+    thorns = family_picks._skeleton_of_roses("legacy")[0]
+    target = f"{_ATTACKS}[?(@.attack.weapon=='claw')].attack.damage"
+    assert thorns == _extra(target, _dice("1", "piercing"), f"{_LEVEL} <= 5")
+    storm = family_picks._bone_storm("legacy")[0]
+    target = f"{_ATTACKS}[?(@.name=='Bone Storm')].ability.damage"
+    assert storm == _extra(target, _dice("1d6", "slashing"), f"{_LEVEL} >= 2 && {_LEVEL} <= 3")
+
+
+def test_the_beheadeds_strikes_also_grab():
+    assert family_picks._entangling("legacy") == [
+        {
+            "target": f"{_ATTACKS}[*].attack.damage",
+            "operation": "add_item",
+            "item": _part("attack_damage", effect="Grab"),
+        }
+    ]
+
+
+def test_nimble_dodge_is_worded_as_creatures_print_it():
+    dodge = family_picks._nimble("legacy")[-1]["item"]
+    assert dodge == _part(
+        "ability",
+        name="Nimble Dodge",
+        ability_type="reactive",
+        action_type=_part("action_type", name="Reaction"),
+        trigger="A creature targets the skeleton with an attack and the skeleton can see the "
+        "attacker.",
+        requirement="The skeleton is not encumbered.",
+        effect="The skeleton gains a +2 circumstance bonus to AC against the triggering attack.",
+    )
+
+
+def test_a_speed_a_resistance_and_a_modifier_are_whole_objects():
+    (fly,) = family_picks._STATISTIC_EFFECTS["Crumbling Bones"]("legacy")
+    assert fly == {
+        "target": "$.offense.speed.movement",
+        "operation": "add_item",
+        "item": _part("speed", name="fly 20 feet", movement_type="fly", value=20, unit="feet"),
+    }
+    acid, ages = family_picks._lacquered("legacy")
+    assert acid["item"] == _part("resistance", name="acid", value=5)
+    assert ages["target"] == "$.defense.saves.modifiers"
+    assert (ages["item"]["type"], ages["item"]["subtype"]) == ("stat_block_section", "modifier")
+
+
+def test_an_aquatic_skeletons_ambush_costs_one_action(no_stores):
+    ambush = family_picks._aquatic_bones("legacy")[-1]["item"]
+    assert ambush["ability_type"] == "offensive"
+    assert ambush["action_type"] == _part("action_type", name="One Action")
+
+
+def test_unkillable_reads_the_new_level(no_stores):
+    level, _, resistance, *rest = family_picks._unkillable("legacy")
+    assert level == {"target": _LEVEL, "operation": "adjustment", "value": 1}
+    assert resistance["value_from"] == _LEVEL
+    stench = "$.defense.automatic_abilities[?(@.name=='Putrid Stench')].saving_throw"
+    assert rest[-2:] == [
+        {
+            "target": f"{stench}[?(@.text=='{level_dc_text(column)}')].dc",
+            "operation": "replace",
+            "value_from": f"{_LEVEL} | {column}_spell_dc_for_level",
+        }
+        for column in ("moderate", "high")
+    ]
+
+
+def test_every_statistic_change_belongs_to_an_offered_ability():
+    offered = {
+        o if isinstance(o, str) else o[1] for ps in _PICKS.values() for p in ps for o in p.offered
+    }
+    assert set(family_picks._STATISTIC_EFFECTS) <= offered
 
 
 def test_strike_damage_follows_the_level():
@@ -221,11 +336,6 @@ def test_unkillable_has_its_printed_minimums():
     }
     assert effects[1]["target"] == "$.defense.hitpoints[*].weaknesses"
     assert (effects[1]["operation"], effects[1]["names"]) == ("remove_item", ["slashing"])
-    dcs = [e["value_from"] for e in effects if e["target"].endswith(".dc")]
-    assert [d.split(" | ")[1] for d in dcs] == [
-        "moderate_spell_dc_for_level",
-        "high_spell_dc_for_level",
-    ]
     (resistance,) = [e for e in effects if e.get("item", {}).get("name") == "all damage"]
     assert resistance["minimum"] == 3
 
@@ -339,6 +449,7 @@ def test_a_blazing_skeleton_trades_its_cold_resistance_for_a_weakness():
 
 def test_fast_healing_starts_at_level_1_and_keeps_no_license(no_stores):
     (healing,) = family_picks._bloody("legacy")
+    assert healing["item"]["ability_type"] == "automatic"
     assert healing["conditional"] == "$.creature_type.level >= 1"
     assert healing["value_from"] == "$.creature_type.level"
     assert "license" not in healing["item"]["universal_monster_ability"]
@@ -388,19 +499,29 @@ def test_a_reprinted_dc_goes_to_the_older_page(no_stores):
     text = "Creatures nearby must succeed at a Fortitude save."
     fills = [
         e["value_from"]
-        for name in ("Disgusting Pustules", "Plague-Ridden")
-        for e in _option(103, name, text)
+        for aonid, name in (
+            (92, "Explosive Death"),
+            (103, "Disgusting Pustules"),
+            (103, "Plague-Ridden"),
+        )
+        for e in _option(aonid, name, text)
         if e["operation"] == "fill"
     ]
-    assert [f.split(" | ")[1].split("_")[0] for f in fills] == ["moderate", "high"]
+    assert [f.split(" | ")[1].split("_")[0] for f in fills] == ["moderate", "moderate", "high"]
 
 
-def test_the_lifesense_has_its_printed_range():
+def test_the_lifesense_is_a_sense_with_its_range():
     text = "The beheaded has imprecise lifesense out to 60 feet."
-    add = family_picks._lifesense({"text": text, "universal_monster_ability": {}})
+    add = family_picks._lifesense({"text": text, "universal_monster_ability": {"name": "Rule"}})
     assert add["target"] == "$.senses.special_senses"
-    assert add["item"]["range"]["range"] == 60
-    assert [m["name"] for m in add["item"]["modifiers"]] == ["imprecise"]
+    assert add["item"] == _part(
+        "ability",
+        name="lifesense",
+        ability_type="special_sense",
+        modifiers=[_part("modifier", name="imprecise")],
+        range=_part("range", range=60, text="60 feet", unit="feet"),
+        universal_monster_ability={"name": "Rule"},
+    )
 
 
 def test_the_lifesense_must_be_the_printed_one():
@@ -482,6 +603,26 @@ def test_a_pick_has_its_limit_and_its_condition(no_store, monkeypatch):
     (effect,) = change["effects"]
     assert effect["selection"]["max"] == 1
     assert effect["conditional"] == "$.creature_type.level >= 1"
+
+
+def test_the_visitants_spells_are_an_option(monkeypatch):
+    spells = {"name": "Divine Innate Spells", "spell_list": []}
+    pick = _PICKS[119][0]._replace(offered=("Visitant Spells",))
+    monkeypatch.setitem(_PICKS, 119, (pick,))
+    sections = [{"name": "Visitant Spells", "text": pick.text, "spells": [spells]}]
+    struct = {**_page(), "aonid": 119, "sections": sections}
+    family_picks_pass(struct)
+    (add,) = _options(struct["monster_family"]["changes"][0]["effects"][0])["Visitant Spells"]
+    assert add["target"] == _ATTACKS
+    assert add["item"]["spells"] == spells
+
+
+def test_an_ability_that_every_member_has_is_not_offered(no_store, monkeypatch):
+    monkeypatch.setitem(family_picks._NOT_OFFERED, 421, {"Pallid"})
+    names = ("Unflappable", "Pallid")
+    struct = _page(abilities=[{"name": n, "text": "They do."} for n in names])
+    family_picks_pass(struct)
+    assert list(_options(struct["monster_family"]["changes"][0]["effects"][0])) == ["Unflappable"]
 
 
 def test_a_family_without_picks_is_left_alone():

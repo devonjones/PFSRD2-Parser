@@ -111,8 +111,8 @@ def save_fills(ability, target, column=None):
     """The fill effects for the save of an ability that an option adds at `target`.
 
     The DC is the one the ability's own text states as a rule. With `column`, it
-    is that column of the spell DC table, whatever the text says. An ability
-    whose save has no DC in print gets none.
+    is that column of the spell DC table, whatever the text says, and the ability
+    is given the save it lacks. An ability whose save has no DC in print gets none.
     """
     name = ability["name"]
     if column is None:
