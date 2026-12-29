@@ -4354,9 +4354,9 @@ _BOLD_IN_EFFECT_RE = re.compile(
 
 
 def _extract_ability_fields(ability_soup, ability):
-    """Extract sub-fields (Frequency, Trigger, Effect, Requirements) from ability soup.
+    """Extract the ABILITY_FIELD_NAMES sub-fields from ability soup.
 
-    Modifies ability dict in place, adding fields like 'frequency', 'trigger', etc.
+    Modifies ability dict in place.
     Also adds any links found in field values to ability['links'].
     Removes the extracted fields from ability_soup.
 
@@ -4366,9 +4366,12 @@ def _extract_ability_fields(ability_soup, ability):
     """
     effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
     for bold in effect.find_next_siblings("b") if effect else []:
+        label = get_text(bold).strip()
+        if label.capitalize() in ABILITY_FIELD_NAMES:
+            continue
         # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
-        if _BOLD_IN_EFFECT_RE.match(get_text(bold).strip()) or (
-            get_text(bold).strip() == "Damage" and bold.find_previous_sibling("strong")
+        if _BOLD_IN_EFFECT_RE.match(label) or (
+            label == "Damage" and bold.find_previous_sibling("strong")
         ):
             bold.name = "strong"
 
@@ -4809,11 +4812,7 @@ def _collect_equipment_ability_content(ability_bold, next_ability, remaining_bol
             break
         if isinstance(current, Tag) and current.name == "hr":
             break
-        if (
-            isinstance(current, Tag)
-            and current.name == "b"
-            and get_text(current).strip() == "Drawback"
-        ):
+        if is_tag_named(current, ["b"]) and get_text(current).strip() == "Drawback":
             break
         ability_parts.append(str(current))
         ability_elements.append(current)
@@ -4833,7 +4832,7 @@ def _split_activation_takes(ability_html):
     """Cut "This activation takes [two-actions] if the spell normally takes ..." out of
     the field it is printed behind; a rule, not a frequency or a type of activation."""
     match = re.search(
-        r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>)", ability_html, re.I | re.S
+        r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>|$)", ability_html, re.I | re.S
     )
     if not match:
         return ability_html, None
@@ -5256,6 +5255,7 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
 
         _extract_ability_fields(ability_soup, ability)
         if takes:
+            assert "effect" in ability, f"No Effect to put {takes!r} in"
             ability["effect"] += f" {takes}"
 
         if is_activate:
@@ -5263,7 +5263,6 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
 
         ability_soup.b.decompose()
 
-        # Sweep remaining links not handled by sub-field or activation parsing
         links = get_links(ability_soup, unwrap=True)
         links, converted = _take_leftover_text(ability_soup, ability, links)
         trait_links_converted += converted
