@@ -100,7 +100,7 @@ _NOT_DEALT = [
 _MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
 _MAIN_FIRST_TAIL = re.compile(r"^(?:,(?: and)? the listed [a-z ]+ damage)+\.$")
 _MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
-_MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
+_MAIN_LAST_TAIL = re.compile(r"^(?: from the crystals embedded in its flesh)?\.$")
 # A number anywhere and "damage" in any case or form: the sentence deals damage unless a
 # read form reads it whole or a _NOT_DEALT sentence says not.
 _NUMBER = re.compile(r"\d+(?:d\d+)?")
@@ -108,7 +108,7 @@ _DAMAGE = re.compile(r"damag", re.I)
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
-    " the positive damage dice.": "additional",
+    " the positive damage dice.",
 }
 
 
@@ -119,7 +119,6 @@ def bomb_grade_pass(struct):
         return
     first, last = read_main(sb.get("text") or "")
     variants = sb.get("variants") or []
-    assert variants or not (first or last), f"Fixed bomb damage but no grades: {sb.get('name')!r}"
     for variant in variants:
         bonus, damage = read_grade(variant["text"])
         if bonus is None and not damage:
@@ -134,6 +133,9 @@ def bomb_grade_pass(struct):
             }
         if damage:
             variant["damage"] = damage
+    assert not (first or last) or any(
+        "damage" in v for v in variants
+    ), f"Fixed bomb damage but no grades: {sb.get('name')!r}"
 
 
 def read_main(text):

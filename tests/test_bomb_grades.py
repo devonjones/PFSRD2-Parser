@@ -283,6 +283,8 @@ def test_main_text_that_adds_nothing(text):
         "The bomb is damaging, for 2 fire, to anyone adjacent.",
         # an effect after the damage on a hit
         "On a hit, the target takes 1 persistent bleed damage and is knocked prone.",
+        "On a hit, the target takes 1 persistent bleed damage from the crystals and is knocked"
+        " prone.",
         "The bomb also DAMAGES anyone adjacent for 2.",
         # an amount the read form cannot read
         "On a hit, the target takes 1d4+2 persistent bleed damage.",
@@ -293,9 +295,18 @@ def test_an_unknown_main_text_amount_fails(text):
         read_main(text)
 
 
-def test_fixed_damage_with_no_grades_fails():
+@pytest.mark.parametrize(
+    "main",
+    [
+        "It deals 1 slashing damage, the listed persistent bleed damage.",
+        "On a hit, the target takes 1 persistent bleed damage.",
+    ],
+)
+def test_fixed_damage_with_no_grade_that_reads_fails(main):
     with pytest.raises(AssertionError, match="no grades"):
-        _bomb("It deals 1 slashing damage, the listed persistent bleed damage.")
+        _bomb(main)
+    with pytest.raises(AssertionError, match="no grades"):
+        _bomb(main, "The target takes a \u201310-foot penalty, and the Escape DC is 17.")
 
 
 def test_fixed_main_damage_skips_a_variant_that_is_not_a_grade():
@@ -330,6 +341,8 @@ def test_a_bonus_clause_joined_by_a_comma_alone():
         "You gain a +1 item bonus to attack rolls with this bomb.",
         "You gain a +2 Item Bonus to attack rolls.",
         "The item bonus is +1 on a hit.",
+        "This grade grants a bonus to attack rolls.",  # "bonus" alone
+        "Attack rolls with it are made at +1.",  # "+N" alone
     ],
 )
 def test_a_printed_bonus_that_cannot_be_read_fails(text):
