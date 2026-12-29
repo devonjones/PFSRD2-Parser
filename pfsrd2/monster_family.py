@@ -42,6 +42,7 @@ from pfsrd2.family_effects import (
     add_protection,
     add_spells,
     build_select,
+    removes,
     select_change,
 )
 from pfsrd2.family_forms import family_forms_pass
@@ -1494,8 +1495,7 @@ def _remove_languages():
 
 
 def _remove_action(name):
-    target = CATEGORY_TARGETS[_REPLACED[name]]
-    return {"target": target, "operation": "remove_item", "name": name}
+    return removes(CATEGORY_TARGETS[_REPLACED[name]], name)
 
 
 def _spellcasters(rules, struct):

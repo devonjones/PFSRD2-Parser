@@ -82,6 +82,14 @@ def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, boun
 
 
 @needs_site
+@pytest.mark.parametrize("aonid, pick, most", [(51, 0, 3), (418, 0, 3), (291, 2, 1), (423, 2, 1)])
+def test_a_ghost_has_up_to_three_abilities_and_a_graveknight_one_energy(
+    family, aonid, pick, most  # noqa: F811
+):
+    assert _selects(family(aonid))[pick]["selection"]["max"] == most
+
+
+@needs_site
 def test_the_page_gives_what_the_picks_say(family):  # noqa: F811
     _, replaced, energy = _selects(family(291))
     assert list(_options(replaced))[-3:] == ["Darkvision", "Negative Healing", "Immunities"]
@@ -195,7 +203,7 @@ def test_a_replaced_ability_goes_only_if_the_family_gave_it(name, target, given)
     ],
 )
 def test_a_creatures_own_ability_cannot_have_a_category(holder, key):
-    """The condition above tells the family's abilities from the creature's own by it."""
+    """_replaced_option's condition tells the family's abilities from the creature's own by it."""
     schema = json.loads(files("pfsrd2.schema").joinpath("creature.schema.json").read_text())
     held = {"$ref": "#/definitions/" + holder, "definitions": schema["definitions"]}
 
