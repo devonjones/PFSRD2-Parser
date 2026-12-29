@@ -5,7 +5,11 @@ import pytest
 from pfsrd2 import family_picks, family_undead
 from pfsrd2.enrichment import change_extractor
 from pfsrd2.family_picks import _PICKS
-from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass
+from pfsrd2.family_undead import (
+    ghostly_hand_pass,
+    limited_use_damage_pass,
+    marked_immunities_pass,
+)
 from tests.test_family_picks import (  # noqa: F401 (family is a fixture)
     _formulas,
     _options,
@@ -35,6 +39,7 @@ def _graveknight(edition="legacy"):
         "Devastating Blast": _OFFENSE,
         "Ruinous Weapons": _OFFENSE,
         "Darkvision": "$.senses.special_senses",
+        "Negative Healing": "$.defense.hitpoints[*].automatic_abilities",
     }
     effects = [
         {"target": target, "operation": "add_items", "item": {"name": name}}
@@ -64,9 +69,11 @@ def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, boun
     new, replaced, *_ = _selects(family(aonid))
     assert (new["selection"]["max"], replaced["selection"]["max"]) == bounds
     for name, effects in _options(replaced).items():
+        if name == "Immunities":
+            continue
         first = effects[0]
         assert first["operation"] == "remove_item"
-        assert first.get("name") == name or name == "Immunities"
+        assert first["name"] == name
 
 
 @needs_site
@@ -116,7 +123,7 @@ def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast():
     assert immunity["item"]["name"] == "fire"
     assert immunity["item"]["link"]["aonid"] == 291
     assert immunity["conditional"] == (
-        f"{_BETRAYED} == null && {_IMMUNITIES}[?(@.name=='unconscious')] != null"
+        f"{_BETRAYED} == null && $.defense.hitpoints[?(@.hp>0)].immunities_replaced == null"
     )
     ruinous = f"{_OFFENSE}[?(@.name=='Ruinous Weapons')] != null"
     assert (damage["target"], damage["conditional"]) == (f"{_OFFENSE}[*].attack.damage", ruinous)
@@ -138,7 +145,7 @@ def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast():
 
 def test_replaced_ruinous_weapons_take_the_runes_with_them():
     first, *rest = family_undead._replaced_option(_graveknight(), "Ruinous Weapons")["effects"]
-    assert first == _named(_OFFENSE, "Ruinous Weapons")
+    assert (first["name"], first["target"]) == ("Ruinous Weapons", _OFFENSE)
     strikes = f"{_OFFENSE}[?(@.offensive_action_type=='attack')].attack.damage"
     fire = {"conditional": f"{strikes}[?(@.name=='flaming')] != null"}
     # The trait goes first: its condition reads the damage
@@ -149,21 +156,49 @@ def test_replaced_ruinous_weapons_take_the_runes_with_them():
     assert len(rest) == 8
 
 
-def test_another_replaced_ability_is_only_removed():
-    option = family_undead._replaced_option(_graveknight(), "Darkvision")
-    assert option["effects"] == [_named("$.senses.special_senses", "Darkvision")]
+@pytest.mark.parametrize(
+    "name, target, given",
+    [
+        (
+            "Darkvision",
+            "$.senses.special_senses",
+            "$.senses.special_senses[?(@.name=='Darkvision')]",
+        ),
+        ("Devastating Blast", _OFFENSE, _BLAST),
+        (
+            "Negative Healing",
+            "$.defense.hitpoints[*].automatic_abilities",
+            "$.defense.hitpoints[?(@.hp>0)].automatic_abilities[?(@.name=='Negative Healing')]",
+        ),
+    ],
+)
+def test_a_replaced_ability_goes_only_if_the_family_gave_it(name, target, given):
+    option = family_undead._replaced_option(_graveknight(), name)
+    # An ability in a creature's own record has no category
+    conditional = f"{given}.ability_category != null"
+    assert option["effects"] == [_named(target, name, conditional=conditional)]
 
 
-@pytest.mark.parametrize("edition, aonid", [("legacy", 291), ("remastered", 423)])
-def test_replaced_immunities_leave_the_creatures_own_energy_immunity(edition, aonid):
-    listed, *energies = family_undead._replaced_option(_graveknight(edition), "Immunities")[
-        "effects"
+def test_replaced_immunities_leave_the_creatures_own():
+    flag, *rest = family_undead._replaced_option(_graveknight(), "Immunities")["effects"]
+    # The energy pick reads the flag: the creature may have every one of these itself
+    assert flag == {
+        "target": "$.defense.hitpoints[*].immunities_replaced",
+        "operation": "fill",
+        "value": True,
+    }
+    assert [(e["names"], e["conditional"]) for e in rest] == [
+        ([name], f"{_IMMUNITIES}[?(@.name=='{name}')].link.aonid == 291")
+        for name in ("poison", "unconscious", *_ENERGIES)
     ]
-    assert listed["names"] == ["poison", "unconscious"]
-    assert "conditional" not in listed
-    assert [(e["names"], e["conditional"]) for e in energies] == [
-        ([name], f"{_IMMUNITIES}[?(@.name=='{name}')].link.aonid == {aonid}") for name in _ENERGIES
-    ]
+
+
+@pytest.mark.parametrize("edition, marked", [("legacy", {291}), ("remastered", set())])
+def test_only_immunities_that_may_be_replaced_are_marked(edition, marked):
+    struct = _graveknight(edition)
+    marked_immunities_pass(struct)
+    items = [e["item"] for e in struct["monster_family"]["changes"][1]["effects"]]
+    assert {i["link"]["aonid"] for i in items if "link" in i} == marked
 
 
 @pytest.mark.parametrize("edition, saves", [("legacy", []), ("remastered", ["Will"])])
@@ -173,6 +208,8 @@ def test_a_betrayed_graveknight_is_mental(edition, saves):
     assert [e["names"] for e in effects[1:5]] == [[name] for name in _ENERGIES]
     strikes = effects[5]
     assert (strikes["item"]["formula"], strikes["item"]["damage_type"]) == ("1d6", "mental")
+    assert effects[6]["target"] == f"{_OFFENSE}[*].attack.traits"
+    assert effects[6]["item"]["name"] == "Mental"
     typed = [e for e in effects if e["target"] == f"{_BLAST}.damage[*].damage_type"]
     assert [(e["operation"], e["value"]) for e in typed] == [
         ("fill", "mental"),

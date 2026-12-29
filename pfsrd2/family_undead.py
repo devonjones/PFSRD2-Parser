@@ -28,7 +28,10 @@ _BLAST_TYPE = f"{_BLAST}.damage[*].damage_type"
 _HAND = f"{OFFENSE}{name_filter('Hand of the Lich')}.ability.damage[*].damage_type"
 _STRIKES = f"{OFFENSE}[?(@.offensive_action_type=='attack')].attack"
 # A condition on a [*] target cannot hold a filter and a [*] both
-_IMMUNITIES = "$.defense.hitpoints[?(@.hp>0)].immunities"
+_EACH_HP = "$.defense.hitpoints[?(@.hp>0)]"
+_IMMUNITIES = f"{_EACH_HP}.immunities"
+# Set when Immunities is replaced. No immunity tells: the creature may have the same ones itself
+_NOT_IMMUNE = "immunities_replaced"
 _GRAVEKNIGHTS = {"legacy": 291, "remastered": 423}
 # Energy -> the rune of ruinous weapons that has it
 _RUNES = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
@@ -39,8 +42,8 @@ _LICH_SWAP = (
     f"pick. {_SWAP}"
 )
 _REPLACED = (
-    "The ability that the new one takes the place of. It is removed, and so is one of the same "
-    "name that the creature had itself."
+    "The ability that the new one takes the place of. It is removed; one of the same name that "
+    "the creature had itself stays."
 )
 _ALTERNATES = (
     "Betrayed Revivification",
@@ -53,7 +56,8 @@ _ALTERNATES = (
 )
 _BETRAYED = (
     "With Betrayed Revivification, an energy type gives no immunity and Devastating Blast deals "
-    "mental damage, but the weapons keep their energy rune."
+    "mental damage, but the weapons keep their energy rune. The Blast's save is then Will, "
+    "although its text still says Reflex."
 )
 _SUBSTITUTED = (
     "Sacrilegious Aura",
@@ -67,7 +71,8 @@ _ENERGY = (
     "Devastating Blast. Until one is chosen, print's one energy immunity is missing and the "
     "Blast's damage has no type. Every Strike, unarmed ones too, deals 1d6 more damage of this "
     "type. The +1 striking rune and, from level 14, the greater runes are not added: they are in "
-    "the text of Ruinous Weapons. If Ruinous Weapons is replaced, the Strikes get nothing. "
+    "the text of Ruinous Weapons. If Ruinous Weapons is replaced, the Strikes get nothing: replace it before you choose "
+    "the energy, or a Strike that had that energy's trait itself loses it. "
 )
 _GHOST_COUNT = (
     "Select one or two of the following abilities, or potentially three if the ghost is 9th level "
@@ -106,32 +111,60 @@ def _replaced_option(struct, name):
     if name == "Immunities":
         return {"name": name, "effects": _loses_immunities(struct)}
     target, _ = own_abilities(struct)[name]
-    effects = [removes(target, name)]
+    # What a family gives has a category; an ability in a creature's own record has none
+    given = target.replace(HP, _EACH_HP) + name_filter(name)
+    given += ".ability" if target == OFFENSE else ""
+    effects = [{**removes(target, name), "conditional": f"{given}.ability_category != null"}]
     if name == "Ruinous Weapons":
         effects += _loses_runes()
     return {"name": name, "effects": effects}
 
 
 def _loses_immunities(struct):
-    given = [
-        e["item"]["name"]
+    given = _given_immunities(struct)
+    names = [e["item"]["name"] for e in given]
+    assert "unconscious" in names, f"{struct['name']}: gives the immunities {names}"
+    flag = {"target": f"{HP}.{_NOT_IMMUNE}", "operation": "fill", "value": True}
+    energies = [energy.lower() for energy in _RUNES]
+    return [flag, *_loses_marked(struct["edition"], names + energies)]
+
+
+def _given_immunities(struct):
+    return [
+        e
         for c in struct["monster_family"]["changes"]
         for e in c.get("effects", [])
         if e["target"] == f"{HP}.immunities"
     ]
-    assert "unconscious" in given, f"{struct['name']}: gives the immunities {given}"
-    return [loses("immunities", *given), *_loses_energy_immunity(struct["edition"])]
 
 
-def _loses_energy_immunity(edition):
-    """Only one that the energy pick gave: the link to the graveknight tells it from the creature's own."""
+def marked_immunities_pass(struct):
+    """Mark the immunities of a graveknight whose Immunities may be replaced."""
+    if struct["aonid"] == _GRAVEKNIGHTS["legacy"]:
+        for effect in _given_immunities(struct):
+            assert "link" not in effect["item"], f"{struct['name']}: {effect['item']}"
+            effect["item"]["link"] = _mark(struct["edition"])
+
+
+def _mark(edition):
+    """The link that tells an immunity of the graveknight's from one the creature had itself."""
+    return {
+        "type": "link",
+        "name": "Graveknight",
+        "alt": "Graveknight",
+        "game-obj": "MonsterFamilies",
+        "aonid": _GRAVEKNIGHTS[edition],
+    }
+
+
+def _loses_marked(edition, names):
     return [
         {
-            **loses("immunities", energy.lower()),
-            "conditional": f"{_IMMUNITIES}{name_filter(energy.lower())}.link.aonid"
+            **loses("immunities", name),
+            "conditional": f"{_IMMUNITIES}{name_filter(name)}.link.aonid"
             f" == {_GRAVEKNIGHTS[edition]}",
         }
-        for energy in _RUNES
+        for name in names
     ]
 
 
@@ -140,7 +173,7 @@ def _loses_runes():
     effects = []
     for energy, rune in _RUNES.items():
         chosen = {"conditional": f"{_STRIKES}.damage{name_filter(rune)} != null"}
-        # ponytail: a Strike that had the trait itself loses it too. A trait cannot be marked
+        # ponytail: a Strike that had the trait itself loses it too (PFSRD2-Parser-tr6x)
         effects += [
             {**removes(f"{OFFENSE}[*].attack.traits", energy), **chosen},
             {**removes(f"{OFFENSE}[*].attack.damage", rune), **chosen},
@@ -153,15 +186,8 @@ def _energy_option(struct, energy):
     betrayed = "$.defense.automatic_abilities[?(@.name=='Betrayed Revivification')] == null"
     ruinous = {"conditional": f"{OFFENSE}{name_filter('Ruinous Weapons')} != null"}
     immunity = protection("immunity", kind)
-    immunity["item"]["link"] = {
-        "type": "link",
-        "name": "Graveknight",
-        "alt": "Graveknight",
-        "game-obj": "MonsterFamilies",
-        "aonid": _GRAVEKNIGHTS[struct["edition"]],
-    }
-    # The family gives this one always, so without it Immunities has been replaced
-    listed = f"{_IMMUNITIES}{name_filter('unconscious')} != null"
+    immunity["item"]["link"] = _mark(struct["edition"])
+    listed = f"{_EACH_HP}.{_NOT_IMMUNE} == null"
     # The name lets _loses_runes find the damage
     rune = damage("1d6", kind, name=_RUNES[energy])
     effects = [
@@ -181,8 +207,9 @@ def _betrayed_revivification(edition):
     save = f"{_BLAST}.saving_throw[*].save_type"
     return [
         protection("immunity", "mental"),
-        *_loses_energy_immunity(edition),
+        *_loses_marked(edition, [energy.lower() for energy in _RUNES]),
         *strike_damage("[*]", "mental", lambda _level: "1d6"),
+        add_item(f"{OFFENSE}[*].attack.traits", trait_item("Mental")),
         {"target": _BLAST_TYPE, "operation": "fill", "value": "mental"},
         {"target": _BLAST_TYPE, "operation": "replace", "value": "mental"},
         *(
@@ -275,19 +302,17 @@ UNDEAD_PICKS = {
             (*_ALTERNATES, "Graveknight's Shield", "Portentous Glare"),
             "Each of these takes the place of an ability that every graveknight has: choose as "
             "many in the next pick as you add here. One is usual, and Pathfinder #172 allows more. "
-            "Those from Book of the Dead (Clutching Armor, Eager for Battle, Empty Save for Dust, "
-            "Graveknight's Shield and Portentous Glare) can't replace Darkvision, Negative Healing "
-            f"or Immunities. {_SWAP} {_BETRAYED}",
+            "Eager for Battle, Empty Save for Dust and Portentous Glare, from Book of the Dead, "
+            f"can't replace Darkvision, Negative Healing or Immunities. {_SWAP} {_BETRAYED}",
             most=8,
         ),
         Pick(
             "even swap out more than one power",
             (*_SUBSTITUTED, "Darkvision", "Negative Healing", "Immunities"),
             "The abilities that the new ones take the place of: as many as you add, and one is "
-            "usual. Each is removed, and so is one of the same name that the creature had itself. "
-            "Book of the Dead's abilities (Clutching Armor, Eager for Battle, Empty Save for Dust, "
-            "Graveknight's Shield and Portentous Glare) can't replace Darkvision, Negative Healing "
-            "or Immunities. Without Immunities, an energy type gives no immunity.",
+            "usual. Each is removed; what the creature had itself stays. Eager for Battle, Empty "
+            "Save for Dust and Portentous Glare, from Book of the Dead, can't replace Darkvision, "
+            "Negative Healing or Immunities. Without Immunities, an energy type gives no immunity.",
             option=_replaced_option,
         ),
         Pick(

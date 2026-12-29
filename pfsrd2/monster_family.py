@@ -46,7 +46,7 @@ from pfsrd2.family_effects import (
 )
 from pfsrd2.family_forms import family_forms_pass
 from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
-from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass
+from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass, marked_immunities_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
 from pfsrd2.nymphs import ward_removals
@@ -168,6 +168,7 @@ def _parse_monster_family(filename, options):
     family_forms_pass(struct)
     limited_use_damage_pass(struct)
     ghostly_hand_pass(struct)
+    marked_immunities_pass(struct)
     family_picks_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
