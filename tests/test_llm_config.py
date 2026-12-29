@@ -125,7 +125,7 @@ class TestStructuredDamageExtraction:
                 " ".join(
                     e["formula"] for e in (payload or {}).get("damage", []) if e.get("formula")
                 )
-                or "some text"
+                or "deals 2d6 damage"
             )
         monkeypatch.setattr(llm_extractor, "_query_ollama_structured", lambda *a, **k: payload)
         return llm_extractor.extract_damage_structured("X", text)
@@ -207,9 +207,23 @@ class TestStructuredDamageExtraction:
         got = self._extract(
             monkeypatch,
             {"damage": [{"formula": "30d6"}]},
-            text="a 30-foot cone of poison",
+            text="a 30-foot cone dealing 9d6 poison damage",
         )
         assert got is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "the zombie deals damage equal to its jaws, fist, or claw damage.",  # Feast
+            "regains 2d8 Hit Points and deals damage equal to its level",
+        ],
+    )
+    def test_a_text_without_damage_dice_is_never_asked_about(self, monkeypatch, text):
+        from pfsrd2.enrichment import llm_extractor
+
+        monkeypatch.setattr(llm_extractor, "_structured", lambda *a: pytest.fail("asked"))
+        monkeypatch.setattr(llm_extractor, "_critique", lambda *a: pytest.fail("asked"))
+        assert llm_extractor.extract_damage_structured("X", text) is None
 
     def test_an_empty_list_is_not_an_error(self, monkeypatch):
         # "no damage here" and "the request failed" must stay distinguishable:
