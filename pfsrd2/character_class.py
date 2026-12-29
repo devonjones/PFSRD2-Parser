@@ -3,7 +3,7 @@ from functools import partial
 
 from bs4 import BeautifulSoup
 
-from pfsrd2.feature import read_entries, read_text, split_heading
+from pfsrd2.feature import read_sidebar, read_text, split_heading
 from pfsrd2.lore import finish_page, read_introduction, read_lore, start_page
 from universal.action_block import box_action_filter
 from universal.supersede import parse_and_write
@@ -117,7 +117,7 @@ def _read_opening(struct):
     extract_bold_fields(page, bs, {"Access"}, decompose=True, stop_at_br=True)
     if "access" in page:
         page["access"] = page["access"].removeprefix(":").strip()
-    sidebars = [_read_sidebar(div.extract()) for div in bs.select("div.sidebar-nofloat")]
+    sidebars = [read_sidebar(div.extract()) for div in bs.select("div.sidebar-nofloat")]
     page["key_terms"] = next((box for box in sidebars if box["name"] == "Key Terms"), None)
     page["sidebars"] = [box for box in sidebars if box is not page["key_terms"]]
     match, text = _take_statistic(bs, KEY_ATTRIBUTE)
@@ -146,13 +146,6 @@ def _take_statistic(bs, pattern):
     bold.decompose()
     assert text and "<" not in text, f"Unknown text under {match[0]}: {text}"
     return match, text
-
-
-def _read_sidebar(div):
-    name = get_text(div.find("h2").extract()).strip()
-    section = {"type": "section", "name": name, "text": div.decode_contents()}
-    read_entries(section)
-    return section
 
 
 # Proficiencies and tables

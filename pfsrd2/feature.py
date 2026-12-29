@@ -1,5 +1,5 @@
 """What the class and subclass parsers share: reading the headings, actions, named entries and
-items of a feature."""
+items of a feature. The equipment parser reads its sidebars with it."""
 
 import re
 
@@ -104,6 +104,14 @@ def read_entries(section):
             tag.replace_with(bs.new_tag("br"), bs.new_tag("br"))
     section["text"] = str(bs)
     extract_field_links(section, "text")
+
+
+def read_sidebar(div):
+    """A sidebar as a section: its name in the h2, prose, then any named entries."""
+    name = get_text(div.find("h2").extract()).strip()
+    section = {"type": "section", "name": name, "text": div.decode_contents()}
+    read_entries(section)
+    return section
 
 
 def _read_item(section, bs):

@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 import pfsrd2.constants as constants
 from pfsrd2.action import extract_action_type
 from pfsrd2.bomb_grades import bomb_grade_pass
+from pfsrd2.feature import read_sidebar
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.material import material_pass
 from pfsrd2.rune import rune_pass
@@ -597,10 +598,16 @@ def _content_filter_v2(soup):
     _remove_empty_links(main)
 
 
-def _sidebar_filter(soup):
-    """Take the sidebars out of the soup. Returns those that print an affliction."""
-    sidebars = [div.extract() for div in soup.find_all("div", class_="sidebar")]
-    return [div for div in sidebars if _affliction_starts(div)]
+def _sidebar_filter(soup, afflictions, sections):
+    """Move the sidebars out of the soup: into afflictions if they print one, else into sections."""
+    for sidebar in soup.find_all("div", class_="sidebar"):
+        sidebar.extract()
+        href_filter(sidebar)
+        if _affliction_starts(sidebar):
+            afflictions.append(_sidebar_affliction(sidebar))
+        else:
+            sidebar.div.unwrap()
+            sections.append(read_sidebar(sidebar) | {"subtype": "sidebar"})
 
 
 def restructure_equipment_v2_pass(details, equipment_type):
@@ -745,12 +752,11 @@ def _equipment_struct(filename, options):
 
     printed_afflictions = []
     sidebar_afflictions = []
+    sidebar_sections = []
 
     def _affliction_filter(soup):
         printed_afflictions.extend(_affliction_starts(soup.find(id="main")))
-        for sidebar in _sidebar_filter(soup):
-            href_filter(sidebar)
-            sidebar_afflictions.append(_sidebar_affliction(sidebar))
+        _sidebar_filter(soup, sidebar_afflictions, sidebar_sections)
 
     details = parse_universal(
         filename,
@@ -783,6 +789,7 @@ def _equipment_struct(filename, options):
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
         find_stat_block(struct)["affliction"] = affliction
+    find_stat_block(struct)["sections"].extend(sidebar_sections)
     published = []
     walk(struct, test_key_is_value("subtype", "affliction"), lambda a, _: published.append(a))
     assert len(published) == len(printed_afflictions), (
@@ -2743,10 +2750,6 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
         if bold_tag.find_parent(["table", "td", "th"]):
             continue
 
-        # Skip bold tags inside sidebar divs (supplementary info, not stat labels)
-        if bold_tag.find_parent("div", class_="sidebar"):
-            continue
-
         label = bold_tag.get_text().strip()
 
         # Skip empty labels
@@ -2841,12 +2844,13 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             value = _extract_stat_value(bold_tag, preserve_html=True)
         else:
             value = _extract_stat_value(bold_tag)
+
+        value, nodes = _collect_value_nodes(bold_tag, label, value)
         if value:
             stats_dict[field_name] = value
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2855,6 +2859,14 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             elem.decompose()
         elif isinstance(elem, NavigableString):
             elem.extract()
+
+
+def _collect_value_nodes(bold_tag, label, value):
+    """The value, and its nodes up to the first break. A Destruction can have a second paragraph."""
+    if label != "Destruction":
+        return value, _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "br"))[1]
+    parts, nodes = _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "h2", "h3"))
+    return re.sub(r"<br\s*/?>", " ", "".join(parts)), nodes
 
 
 def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
@@ -4087,7 +4099,7 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
                 f"DEBUG: section[0] has {len(sec0_links)} links, sections[1:] combined has {len(desc_soup.find_all('a'))} links, total sections={len(sections)}\n"
             )
 
-        # Rescue non-sidebar links from section[0] (stat area remnants).
+        # Rescue links from section[0] (stat area remnants).
         # After stat extraction and Activate content move, section[0] may still
         # have stray links (e.g., from unrecognized stat content). Rescue them
         # into stat_block.links so they aren't lost.
@@ -4096,8 +4108,6 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             assert not sec0_soup.find(
                 "span", class_=_trait_class_matcher
             ), "Unread trait span in the stats area"
-            for sidebar in sec0_soup.find_all("div", class_="sidebar"):
-                sidebar.decompose()
             sec0_remaining_links = get_links(sec0_soup, unwrap=True)
             if sec0_remaining_links:
                 sb = find_stat_block(struct)
@@ -5047,44 +5057,6 @@ def _extract_action_type_from_spans(ability_soup):
     }
 
 
-def _deduplicate_links_across_abilities(abilities):
-    """Remove duplicate links across abilities, keeping the later (more specific) copy.
-
-    When a nested Activate is inside a <ul><li> that's a sibling of an earlier ability,
-    sibling traversal includes the <ul> in the earlier ability's content, causing links
-    from the nested ability to appear in both. This removes such duplicates from earlier
-    abilities. Does NOT deduplicate within a single ability (same spell can appear at
-    multiple levels in staves).
-
-    Args:
-        abilities: List of ability dicts to deduplicate. Modified in place.
-
-    Returns:
-        int: Count of links removed (for link accounting).
-    """
-    removed_count = 0
-    if len(abilities) <= 1:
-        return 0
-    for i in range(len(abilities) - 1):
-        if "links" not in abilities[i]:
-            continue
-        later_links = set()
-        for j in range(i + 1, len(abilities)):
-            for link in abilities[j].get("links", []):
-                later_links.add((link.get("name"), link.get("game-obj", link.get("href", ""))))
-        original_count = len(abilities[i]["links"])
-        unique_links = [
-            link
-            for link in abilities[i]["links"]
-            if (link.get("name"), link.get("game-obj", link.get("href", ""))) not in later_links
-        ]
-        removed_count += original_count - len(unique_links)
-        abilities[i]["links"] = unique_links
-        if not abilities[i]["links"]:
-            del abilities[i]["links"]
-    return removed_count
-
-
 def _clean_activation_cruft_from_text(sb):
     """Remove activation patterns from stat block text after abilities are extracted.
 
@@ -5230,13 +5202,6 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
     if not ability_bolds:
         return 0
 
-    # Count per-(name, game-obj) link occurrences in desc soup BEFORE extraction.
-    # Used after dedup to distinguish genuine HTML duplicates from sibling artifacts.
-    desc_link_counts = {}
-    for link in get_links(bs, unwrap=False):
-        key = (link.get("name"), link.get("game-obj", link.get("href", "")))
-        desc_link_counts[key] = desc_link_counts.get(key, 0) + 1
-
     trait_links_converted = 0
     abilities = {}
     elements_to_remove = []
@@ -5289,47 +5254,9 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
     abilities = [abilities[i] for i in sorted(abilities)]
 
     if debug:
-        for ab_idx, ab in enumerate(abilities):
-            ab_links = ab.get("links", [])
-            sys.stderr.write(
-                f"DEBUG PRE-DEDUP ability[{ab_idx}] '{ab.get('name', '?')}': {len(ab_links)} links: {[(l.get('name'), l.get('game-obj')) for l in ab_links]}\n"
-            )
-    # Count pre-dedup per-pair occurrences across abilities
-    pre_dedup_pairs = {}
-    for ab in abilities:
-        for l in ab.get("links", []):
-            key = (l.get("name"), l.get("game-obj", l.get("href", "")))
-            pre_dedup_pairs[key] = pre_dedup_pairs.get(key, 0) + 1
-
-    dedup_removed = _deduplicate_links_across_abilities(abilities)
-
-    # Compute genuine_dedup: how many of the deduped removals correspond to
-    # genuinely different HTML <a> tags (vs sibling traversal artifacts that
-    # collected the same <a> tag into multiple ability soups).
-    # For each deduped pair: genuine = min(times_deduped, html_occurrences - 1)
-    genuine_dedup = 0
-    if dedup_removed > 0:
-        post_dedup_pairs = {}
         for ab in abilities:
-            for l in ab.get("links", []):
-                key = (l.get("name"), l.get("game-obj", l.get("href", "")))
-                post_dedup_pairs[key] = post_dedup_pairs.get(key, 0) + 1
-        for key, pre_count in pre_dedup_pairs.items():
-            post_count = post_dedup_pairs.get(key, 0)
-            if pre_count > post_count:
-                html_count = desc_link_counts.get(key, 1)
-                genuine_dedup += min(pre_count - post_count, max(0, html_count - 1))
-    trait_links_converted += genuine_dedup
-
-    if debug:
-        sys.stderr.write(
-            f"DEBUG _extract_abilities: trait_links_converted={trait_links_converted}, dedup_removed={dedup_removed}, genuine_dedup={genuine_dedup}, n_abilities={len(abilities)}\n"
-        )
-        for ab in abilities:
-            ab_links = ab.get("links", [])
-            sys.stderr.write(
-                f"  ability '{ab.get('name', '?')}': {len(ab_links)} links: {[(l.get('name'), l.get('game-obj')) for l in ab_links]}\n"
-            )
+            ab_links = [(l.get("name"), l.get("game-obj")) for l in ab.get("links", [])]
+            sys.stderr.write(f"DEBUG ability '{ab['name']}': {len(ab_links)} links: {ab_links}\n")
 
     # Remove all ability elements from original soup
     # Use getattr for .parent — decompose() on a parent tag destroys descendants,

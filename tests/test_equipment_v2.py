@@ -13,7 +13,6 @@ from pfsrd2.equipment import (
     _extract_traits,
     _remove_supplementary_sections,
     _restructure_h1_title,
-    _sidebar_filter,
     _strip_equipment_nav,
     restructure_equipment_v2_pass,
 )
@@ -409,21 +408,6 @@ class TestRemoveSupplementarySections:
         _remove_supplementary_sections(main)
         assert "Item 3" in main.get_text()
         assert "10 gp" in main.get_text()
-
-
-# ---------------------------------------------------------------------------
-# _sidebar_filter
-# ---------------------------------------------------------------------------
-class TestSidebarFilter:
-    def test_removes_sidebar_divs(self):
-        html = """<div id="main">
-        <div class="sidebar">Sidebar content</div>
-        <p>Real content</p>
-        </div>"""
-        soup = BeautifulSoup(html, "html.parser")
-        _sidebar_filter(soup)
-        assert "Sidebar" not in soup.get_text()
-        assert "Real content" in soup.get_text()
 
 
 # ---------------------------------------------------------------------------
@@ -1053,8 +1037,8 @@ def test_any_other_save_with_an_effect_is_not(parse_page, heading):
 
 
 _SIDEBAR = (
-    '<div class="sidebar"><h2 class="title">{}</h2>From <a href="Rules.aspx?ID=3">crystal</a>.'
-    "<br><br>{}</div>"
+    '<div class="sidebar"><div><h2>{}</h2>From <a href="Rules.aspx?ID=3">crystal</a>.'
+    "<br><br>{}</div></div>"
 )
 
 
@@ -1070,13 +1054,77 @@ def test_a_sidebar_that_prints_an_affliction_is_the_items(parse_page):
     assert stat_block["text"] == "A spear of coral and black glass."
 
 
-def test_any_other_sidebar_is_dropped(parse_page):
+def test_any_other_sidebar_is_a_section(parse_page):
+    entries = (
+        '<b>Asps</b>: They <a href="Conditions.aspx?ID=4">blind</a>.<br><br>'
+        "<b>Adders:</b> They bite: <ul><li>Fast</li></ul>"
+    )
+    sidebar = _SIDEBAR.format("Snake Rules", entries)
+    sidebar = sidebar.replace("<div><h2>", "Read this. <div><h2>")
+    page = _SPEAR + sidebar + "<hr>A spear of glass.<h2>Lore</h2>It is old."
+    stat_block = parse_page(page)["stat_block"]
+    assert "affliction" not in stat_block
+    assert stat_block["text"] == "A spear of glass."
+    lore, rules = stat_block["sections"]
+    assert (lore["name"], rules["name"], rules["subtype"]) == ("Lore", "Snake Rules", "sidebar")
+    assert (rules["text"], rules["links"][0]["aonid"]) == ("Read this. From crystal.", 3)
+    asps, adders = rules["sections"]
+    assert (asps["name"], asps["text"], asps["links"][0]["aonid"]) == ("Asps", "They blind.", 4)
+    assert (adders["name"], adders["text"]) == ("Adders", "They bite: \n* Fast")
+
+
+def test_two_sidebars_on_an_item_with_no_other_section(parse_page):
+    sidebars = _SIDEBAR.format("One", "") + _SIDEBAR.format("Two", "")
+    stat_block = parse_page(_SPEAR + sidebars + "<hr>A spear of glass.")["stat_block"]
+    assert [section["name"] for section in stat_block["sections"]] == ["One", "Two"]
+
+
+def test_abilities_with_the_same_link_each_keep_it(parse_page):
+    activate = (
+        '<b>Activate</b> Interact; <b>Effect</b> Roll <a href="Skills.aspx?ID=11">Occultism</a>.'
+    )
+    page = _SPEAR + f"<hr>A spear of glass.<br><br>{activate}<br><br>{activate}"
+    abilities = parse_page(page)["stat_block"]["statistics"]["abilities"]
+    assert [[link["aonid"] for link in a["links"]] for a in abilities] == [[11], [11]]
+
+
+@pytest.mark.parametrize(
+    "after",
+    ["", "<b>Craft Requirements</b> a fang", "<hr>"],
+)
+def test_a_destruction_runs_to_the_next_label(parse_page, after):
     page = (
         _SPEAR
-        + "<hr>A spear of coral and black glass."
-        + _SIDEBAR.format("Lore", "<b>Asps</b> bite.")
+        + _SPEAR_ACTIVATE.format("")
+        + ".<br><br><b>Destruction</b> Feed it to an asp; it melts.<br><br>"
+        + f'Or <a href="Planes.aspx?ID=15">bury</a> it.<br><br>{after}'
     )
-    assert "affliction" not in parse_page(page)["stat_block"]
+    stat_block = parse_page(page)["stat_block"]
+    assert stat_block["destruction"] == "Feed it to an asp; it melts. Or bury it."
+    assert 15 in [link["aonid"] for link in stat_block["links"]]
+    (activation,) = stat_block["statistics"]["abilities"]
+    assert activation["effect"] == "The spear injects venom."
+    assert stat_block.get("craft_requirements") == ("a fang" if "Craft" in after else None)
+
+
+@pytest.mark.parametrize("tag", ["h2", "h3"])
+def test_a_destruction_ends_at_a_heading(parse_page, tag):
+    page = _SPEAR + f"<hr><b>Destruction</b> Feed it.<br><br><{tag}>Lore</{tag}>It is old."
+    stat_block = parse_page(page)["stat_block"]
+    assert stat_block["destruction"] == "Feed it."
+    assert [(s["name"], s["text"]) for s in stat_block["sections"]] == [("Lore", "It is old.")]
+
+
+def test_an_empty_destruction_fails(parse_page):
+    with pytest.raises(ValueError, match="Empty value"):
+        parse_page(_SPEAR + "<hr><b>Destruction</b><br><br>A spear of glass.")
+
+
+def test_any_other_label_ends_at_a_break(parse_page):
+    stat_block = parse_page(_SPEAR + "<hr><b>Special</b> It hisses.<br><br>A spear of glass.")[
+        "stat_block"
+    ]
+    assert (stat_block["special"], stat_block["text"]) == ("It hisses.", "A spear of glass.")
 
 
 def test_an_item_with_two_afflictions_fails(parse_page):
