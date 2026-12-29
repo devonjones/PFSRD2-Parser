@@ -3515,7 +3515,7 @@ def _affliction_fields(soup, item_name):
     assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
     for title, bold in zip(labels, bolds, strict=True):
         parts = [get_text(n) if isinstance(n, Tag) else str(n) for n in nodes_after(bold)]
-        text = _normalize_affliction_text("".join(parts)).rstrip("; ")
+        text = _normalize_affliction_text("".join(parts)).rstrip(";")
         plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
         assert not plain, f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
         yield title, text

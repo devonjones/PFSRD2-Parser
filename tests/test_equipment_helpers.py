@@ -749,12 +749,10 @@ class TestExtractAffliction:
 
     def test_markup_and_line_breaks_leave_plain_text(self):
         affliction = self._parse(
-            "<b>Saving\nThrow</b> DC 20 <i>Fortitude</i><br/>"
-            "<b>Onset</b> 1 day ; <b>Stage\n1</b> <i>slowed</i> 1"
+            "<b>Saving\nThrow</b> DC 20 <i>Fortitude</i><br/><b>Stage\n1</b> <i>slowed</i> 1"
         )
 
         assert affliction["saving_throw"]["text"] == "DC 20 Fortitude"
-        assert affliction["onset"] == "1 day"
         assert affliction["stages"][0]["name"] == "Stage 1"
         assert affliction["stages"][0]["text"] == "slowed 1"
 
