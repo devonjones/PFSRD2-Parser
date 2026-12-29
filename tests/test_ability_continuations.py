@@ -25,14 +25,16 @@ class TestContinuationLines:
         # single-space join, no doubled spaces
         assert "  " not in abilities[0]["text"]
 
-    def test_lead_in_for_next_ability_does_not_glue_backward(self):
+    @pytest.mark.parametrize("tag", ["{}", "<i>{} </i>"])
+    def test_lead_in_for_next_ability_does_not_glue_backward(self, tag):
         # Dragon alternates: the lead-in introduces the NEXT ability and
         # already lives in the sections text — never append to the previous
         html = (
             "<b>Old Power</b> Does a thing.<br/><br/>"
-            "To make a dragon with this ability, replace Old Power with "
-            "the following.<br/>"
-            "<b>New Power</b> Does a new thing."
+            + tag.format(
+                "To make a dragon with this ability, replace Old Power with the following."
+            )
+            + "<br/><b>New Power</b> Does a new thing."
         )
         abilities = parse_abilities_from_nodes(_nodes(html))
         names = [a["name"] for a in abilities]

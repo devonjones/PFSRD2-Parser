@@ -218,6 +218,11 @@ def get_text(detail):
     return "".join(detail.findAll(text=True))
 
 
+def nodes_to_text(nodes):
+    """The text of a run of nodes, tags and strings alike."""
+    return "".join(get_text(node) if isinstance(node, Tag) else str(node) for node in nodes)
+
+
 def bs_pop_spaces(children):
     clean = False
     while not clean:

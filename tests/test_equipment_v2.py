@@ -1009,6 +1009,19 @@ def test_a_variants_affliction_is_the_variants(parse_page):
     assert stat_block["variants"][0]["affliction"]["name"] == "Asp Venom"
 
 
+def test_a_variants_unlinked_source_fails(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
+    page = _SPEAR + "<hr>A spear of coral and black glass." + variant
+    with pytest.raises(AssertionError, match="a Source without a link"):
+        parse_page(page + "<b>Source </b> <i>Dark Archive</i> pg. 9<br>Stronger.")
+
+
+def test_a_variant_may_have_no_source(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
+    page = _SPEAR + "<hr>A spear of coral and black glass." + variant + "<b>Price</b> 9 gp"
+    assert parse_page(page)["name"] == "Venom Spear"
+
+
 def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
     variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp"
     heading = f".<br><br><b>Asp Venom</b> ({_POISON}); "
@@ -1113,6 +1126,34 @@ def test_a_destruction_ends_at_a_heading(parse_page, tag):
     stat_block = parse_page(page)["stat_block"]
     assert stat_block["destruction"] == "Feed it."
     assert [(s["name"], s["text"]) for s in stat_block["sections"]] == [("Lore", "It is old.")]
+
+
+def test_a_destruction_has_no_footnote_marker_and_keeps_its_spaces(parse_page):
+    page = _SPEAR + "<hr><b>Destruction</b> Feed<sup>1</sup> <i>it</i> <i>all</i>."
+    assert parse_page(page)["stat_block"]["destruction"] == "Feed *it* *all*."
+
+
+def test_a_destructions_nested_break_is_a_space(parse_page):
+    page = _SPEAR + "<hr><b>Destruction</b> <i>Feed<br>it</i>."
+    assert parse_page(page)["stat_block"]["destruction"] == "*Feed it*."
+
+
+def test_a_raised_word_in_a_value_fails(parse_page):
+    page = _SPEAR + "<hr><b>Destruction</b> Cast a 10<sup>th</sup>-rank spell."
+    with pytest.raises(AssertionError, match="Not a footnote marker: <sup>th</sup>"):
+        parse_page(page)
+
+
+@pytest.mark.parametrize("html,value", [(False, "9 gp"), (True, "<i>9</i> gp")])
+def test_a_stats_value_is_text_or_html(html, value):
+    soup = BeautifulSoup("<b>Price</b> <i>9</i>\ngp<sup> 2 </sup>;\n<br>Text", "html.parser")
+    assert equipment._extract_stat_value(soup.b, preserve_html=html) == value
+
+
+def test_text_after_a_stats_semicolon_fails():
+    soup = BeautifulSoup("<b>Price</b> 9 gp; or a favor;; or two", "html.parser")
+    with pytest.raises(ValueError, match="text: 'or a favor; or two' \\(after '9 gp'\\)"):
+        equipment._extract_stat_value(soup.b)
 
 
 def test_an_empty_destruction_fails(parse_page):
@@ -1257,7 +1298,6 @@ def _abilities(parse_page, body, name="Wayfinder"):
     "label,key,value",
     [
         ("Cost", "cost", "Go"),
-        ("Charges", "cost", "Go charges"),
         ("Requirement", "requirement", "Go"),
         ("Requirements", "requirement", "Go"),
         ("Prerequisites", "prerequisite", "Go"),
@@ -1270,9 +1310,16 @@ def test_each_printed_label_has_a_field(parse_page, label, key, value):
     assert (ability[key], ability["effect"]) == (value, "It glows.")
 
 
-def test_one_charge_is_not_plural(parse_page):
-    body = "<b>Activate</b> Interact; <b>Charges</b> 1; <b>Effect</b> It glows."
-    assert _abilities(parse_page, body)[0]["cost"] == "1 charge"
+@pytest.mark.parametrize("printed,cost", [("1", "1 charge"), ("2", "2 charges")])
+def test_only_one_charge_is_singular(parse_page, printed, cost):
+    body = f"<b>Activate</b> Interact; <b>Charges</b> {printed}; <b>Effect</b> It glows."
+    assert _abilities(parse_page, body)[0]["cost"] == cost
+
+
+def test_charges_that_are_not_a_number_fail(parse_page):
+    body = "<b>Activate</b> Interact; <b>Charges</b> 3 per day; <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match="Charges isn't a number: '3 per day'"):
+        _abilities(parse_page, body)
 
 
 def test_two_values_for_one_field_fail(parse_page):
@@ -1290,8 +1337,9 @@ def test_a_bold_that_is_part_of_an_effect_stays_in_it(parse_page, bold):
     assert ability["effect"].replace("*", "") == f"Pick one: {bold} a gust."
 
 
-def test_a_strikes_damage_stays_in_the_effect(parse_page):
-    strike = "<b>Melee</b> spear +20, <b>Damage</b> 6d6 piercing"
+@pytest.mark.parametrize("strike", ["Melee", "Ranged"])
+def test_a_strikes_damage_stays_in_the_effect(parse_page, strike):
+    strike = f"<b>{strike} </b> spear +20, <b>Damage</b> 6d6 piercing"
     body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. {strike}"
     [ability] = _abilities(parse_page, body)
     assert ability["effect"].endswith("Damage** 6d6 piercing")
@@ -1309,6 +1357,8 @@ def test_a_strikes_damage_stays_in_the_effect(parse_page):
         "Go. <b>H13a</b> No.",
         "Go. <b>Melees</b> No.",
         "Go. <i><strong>Spear</strong></i> <b>Damage</b> 1d6.",
+        "Go. <b>air</b> a gust, <b>Damage</b> 1d6.",
+        "Go. <b>Melee</b> spear, <b>Damage</b> 1d6, <b>Damage</b> 1d6.",
     ],
 )
 def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
@@ -1384,6 +1434,7 @@ def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
     body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}) A foe (or ally) is blind."
     [ability] = _abilities(parse_page, body)
     assert ability["effect"] == "A foe (or ally) is blind."
+    assert ability["ability_type"] == "offensive"
 
 
 @pytest.mark.parametrize(
@@ -1402,8 +1453,50 @@ def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
     assert line == start + ("; " if takes else sentence) + effect
 
 
-def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
-    body = "<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust; <b>Effect</b> It glows."
+@pytest.mark.parametrize("strike", ["", "<b>Melee</b> spear, <b>Damage</b> 1d6. "])
+def test_a_sentence_about_the_time_in_the_effect_stays_there(parse_page, strike):
+    text = "It glows; this activation takes a day. It fades."
+    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect </b> {strike}{text}")
+    assert ability["effect"].endswith(text)
+    assert ability["effect"].count("takes a day") == 1
+
+
+def test_a_sentence_about_the_time_behind_a_later_field_goes_to_the_effect(parse_page):
+    fields = "<b>Effect</b> Go. <b>Frequency</b> once per day; this activation takes a day"
+    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; {fields}")
+    assert ability["frequency"] == "once per day"
+    assert ability["effect"] == "Go. This activation takes a day."
+
+
+def test_a_plain_ability_has_no_empty_fields():
+    assert equipment._read_ability("<b>Flash</b> (light,) It glows.", "Flash") == (
+        {
+            "type": "stat_block_section",
+            "subtype": "ability",
+            "name": "Flash",
+            "ability_type": "offensive",
+            "traits": universal.build_objects("stat_block_section", "trait", ["light"]),
+            "effect": "It glows.",
+        },
+        0,
+    )
+
+
+def test_a_named_abilitys_name_and_traits_are_trimmed(parse_page):
+    [ability] = _abilities(parse_page, f"<b>Flash </b> {_ONE_ACTION}(light, ) It glows.")
+    assert ability["name"] == "Flash"
+    assert [trait["name"] for trait in ability["traits"]] == ["light"]
+
+
+def test_an_ability_without_an_effect_keeps_its_other_fields(parse_page):
+    [ability] = _abilities(parse_page, "<b>Activate</b> Interact; <b>Frequency</b> once per day")
+    assert ability["frequency"] == "once per day"
+    assert "effect" not in ability
+
+
+@pytest.mark.parametrize("effect", ["; <b>Effect</b> It glows.", ""])
+def test_a_label_before_the_effect_is_not_part_of_it(parse_page, effect):
+    body = f"<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust{effect}"
     with pytest.raises(AssertionError, match=r"unknown label \['air'\]"):
         _abilities(parse_page, body)
 
@@ -1625,12 +1718,21 @@ def test_a_defense_missing_from_a_vehicles_record_fails(key):
         ("<br><b>Will</b> +3", "Will"),
         ("<br><b>Type</b> cart", "Type"),
         (" <b>Note</b> short.", "Note"),
-        ("<br><b>Failure</b> It stops.<br><b>Failure</b> It burns.", "'Failure', 'Failure'"),
+        ("<br><b>Requirements</b> A driver.", "'requirement'"),
+        ("<br><b>Failure</b> It stops.<br><b>Failure</b> It burns.", "'failure', 'failure'"),
     ],
 )
 def test_a_vehicles_bold_label_that_no_ability_has_read_fails(parse_page, line, error):
     with pytest.raises(AssertionError, match=f"Cart: .*{error}"):
         parse_page(_CART + _CART_STATS + _CART_ABILITY + line, "vehicle")
+
+
+@pytest.mark.parametrize("label", ["Requirement", "Requirements"])
+def test_a_vehicles_requirement_is_read_in_both_spellings(parse_page, label):
+    line = f" <b>{label}</b> A driver."
+    cart = parse_page(_CART + _CART_STATS + _CART_ABILITY + line, "vehicle")["stat_block"]
+    [ability] = cart["offense"]["offensive_abilities"]
+    assert (ability["name"], ability["requirement"]) == ("Sluggish", "A driver.")
 
 
 def test_an_unread_label_fails_on_a_vehicle_without_abilities(parse_page):
