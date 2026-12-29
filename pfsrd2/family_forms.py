@@ -157,11 +157,10 @@ _MAY_BECOME = {
 def family_forms_pass(struct):
     """Add the stronger form, and "usually evil" or "unholy", after the family's other changes."""
     aonid = struct["aonid"]
-    changes = struct["monster_family"].get("changes", [])
     if aonid in _FORMS:
-        changes.append(_form_change(struct, _FORMS[aonid]))
+        struct["monster_family"]["changes"].append(_form_change(struct, _FORMS[aonid]))
     if aonid in _MAY_BECOME:
-        changes.append(_may_become_change(struct, *_MAY_BECOME[aonid]))
+        struct["monster_family"]["changes"].append(_may_become_change(struct, *_MAY_BECOME[aonid]))
 
 
 def _form_change(struct, form):
@@ -268,6 +267,8 @@ def _may_become_change(struct, becomes, printed):
     for change in changes:
         if "effects" in change and plain_text(change["text"]).endswith(printed):
             change["effects"] = [e for e in change["effects"] if e not in effects]
+    always = [c["text"] for c in changes if any(e in effects for e in c.get("effects", []))]
+    assert not always, f"{struct['name']}: also becomes {becomes} without the pick: {always}"
     notes = f'Print says "{sentence}" Pick {becomes} to follow that.'
     return select_change(
         sentence,

@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
-from pfsrd2.enrichment.change_extractor import trait_add_effects
+from pfsrd2.enrichment.change_extractor import becomes_evil_effect, trait_add_effects
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
 from pfsrd2.family_forms import _FORMS, _MAY_BECOME, family_forms_pass
 from tests.test_family_picks import family  # noqa: F401 (a fixture)
@@ -319,7 +319,7 @@ def test_vulnerabilities_without_revulsion_fail():
 def _becoming(aonid, where):
     """A page that says what its members may become, in its text or in a change."""
     text = f"A creature gains a trait, and {_MAY_BECOME[aonid][1]}"
-    change = {"text": "Other.", "effects": trait_add_effects("Unholy")}
+    change = {"text": "Other.", "effects": trait_add_effects("Shadow")}
     struct = {
         "name": "Ghoul",
         "aonid": aonid,
@@ -362,9 +362,17 @@ def test_unholy_is_a_pick_and_no_longer_given_outright(aonid):
     assert effects == trait_add_effects("Unholy")
     changes = {c["text"]: c["effects"] for c in struct["monster_family"]["changes"][:-1]}
     assert changes[f"- {text}"] == trait_add_effects("Undead")
-    # A change with other wording keeps its own
-    assert changes["Other."] == trait_add_effects("Unholy")
+    assert changes["Other."] == trait_add_effects("Shadow")
     assert text in select["selection"]["description"]
+
+
+@pytest.mark.parametrize("becomes, aonid", [("Unholy", 438), ("Evil", 51)])
+def test_a_change_that_still_gives_it_outright_fails(becomes, aonid):
+    struct, _text = _becoming(aonid, "section")
+    outright = [becomes_evil_effect()] if becomes == "Evil" else trait_add_effects(becomes)
+    struct["monster_family"]["changes"].append({"text": "It becomes so.", "effects": outright})
+    with pytest.raises(AssertionError, match=f"also becomes {becomes} without the pick"):
+        family_forms_pass(struct)
 
 
 def test_a_page_that_no_longer_says_usually_fails():
