@@ -231,3 +231,47 @@ def test_an_unknown_main_text_amount_fails(text):
 def test_fixed_damage_with_no_grades_fails():
     with pytest.raises(AssertionError, match="no grades"):
         _bomb("It deals 1 slashing damage, the listed persistent bleed damage.")
+
+
+def test_fixed_main_damage_skips_a_variant_that_is_not_a_grade():
+    assert _bomb(
+        "It deals 1 acid damage, the listed persistent acid damage.",
+        "The bomb deals 1d6 persistent acid damage.",
+        "The target takes a \u201310-foot penalty, and the Escape DC is 17.",
+    ) == [[_d("1", damage_type="acid"), _d("1d6", damage_type="acid", persistent=True)], None]
+
+
+def test_a_variant_with_no_text_fails():
+    with pytest.raises(KeyError):
+        bomb_grade_pass({"stat_block": {"traits": [{"name": "Bomb"}], "variants": [{}]}})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bomb deals 1d4 fire damage, and the DC is 17.",
+        "The bomb deals 1d4 fire damage, and the target takes a \u201310-foot penalty.",
+        "The bomb deals 1d4 fire damage, and the target is enfeebled 1 until the start of your"
+        " next turn.",
+        "The bomb deals 1d4 fire damage, and the target is stupefied 1.",
+        "The bomb deals 1d4 fire damage, and fascinates the target while the persistent damage"
+        " lasts.",
+        "The target takes 1d4 fire damage.",
+        "The bomb deals 1d4 points of fire damage.",
+    ],
+)
+def test_each_read_form_after_the_damage(text):
+    assert read_grade(text) == (None, [_d("1d4", damage_type="fire")])
+
+
+def test_a_note_with_no_additional_entry_fails():
+    with pytest.raises(AssertionError, match="No one entry for the note"):
+        read_grade(
+            "The bomb deals 2d6 fire damage. For any ability that depends on the number of"
+            " weapon dice bottled sunlight has, count only the positive damage dice."
+        )
+
+
+def test_additional_in_main_text_fails():
+    with pytest.raises(AssertionError, match="Unread bomb damage"):
+        read_main("It deals 1 additional acid damage, the listed persistent acid damage.")

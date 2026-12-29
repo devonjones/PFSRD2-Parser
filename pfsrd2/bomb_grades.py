@@ -73,7 +73,9 @@ def bomb_grade_pass(struct):
     variants = sb.get("variants") or []
     assert variants or not (first or last), f"Fixed bomb damage but no grades: {sb.get('name')!r}"
     for variant in variants:
-        bonus, damage = read_grade(variant.get("text") or "")
+        bonus, damage = read_grade(variant["text"])
+        if bonus is None and not damage:
+            continue
         damage = copy.deepcopy(first) + damage + copy.deepcopy(last)
         if bonus is not None:
             variant["attack_bonus"] = {
