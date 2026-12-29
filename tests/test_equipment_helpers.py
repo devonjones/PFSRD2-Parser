@@ -4,6 +4,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2.equipment import (
+    ABILITY_FIELD_NAMES,
     DEFAULT_FIELD_DESTINATIONS,
     EQUIPMENT_TYPES,
     _clean_activation_cruft_from_text,
@@ -1517,21 +1518,11 @@ class TestFindAbilityBoldsEdgeCases:
         assert result[0].get_text().strip() == "Activate"
 
     def test_skips_all_sub_field_names(self):
-        """Should skip all 9 sub-field bolds."""
-        sub_fields = [
-            "Frequency",
-            "Trigger",
-            "Effect",
-            "Requirements",
-            "Critical Success",
-            "Success",
-            "Failure",
-            "Critical Failure",
-            "Destruction",
-        ]
+        """A field label isn't an ability, even with an action icon after it."""
+        icon = '<span class="action">[one-action]</span>'
         html = "<b>Activate</b> command"
-        for sf in sub_fields:
-            html += f" <b>{sf}</b> text"
+        for label in ABILITY_FIELD_NAMES:
+            html += f" <b>{label}</b> {icon} text"
         soup = BeautifulSoup(html, "html.parser")
 
         result = _find_ability_bolds(soup)
