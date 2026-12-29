@@ -1,6 +1,5 @@
 """Tests for equipment.py parse_universal rebuild functions."""
 
-import json
 import os
 from types import SimpleNamespace
 
@@ -1010,16 +1009,11 @@ def test_a_variants_affliction_is_the_variants(parse_page):
     assert stat_block["variants"][0]["affliction"]["name"] == "Asp Venom"
 
 
-@pytest.mark.parametrize("after", ["<br>", "<b>Price</b> 9 gp<hr>", "<hr>"])
-def test_a_variants_unlinked_source_is_read_and_leaves_its_text(parse_page, after):
+def test_a_variants_unlinked_source_fails(parse_page):
     variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
-    variant += f"<b>Source</b> <i>Dark Archive</i> pg. 9{after}Stronger."
     page = _SPEAR + "<hr>A spear of coral and black glass." + variant
-    (greater,) = parse_page(page)["stat_block"]["variants"]
-    [source] = greater["sources"]
-    assert (source["name"], source["page"]) == ("Dark Archive", 9)
-    assert greater["text"] == "Stronger."
-    assert ("price" in json.dumps(greater).lower()) == ("Price" in after)
+    with pytest.raises(AssertionError, match="a Source without a link"):
+        parse_page(page + "<b>Source</b> <i>Dark Archive</i> pg. 9<br>Stronger.")
 
 
 def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):

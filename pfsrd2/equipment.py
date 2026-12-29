@@ -1032,30 +1032,8 @@ def _parse_variant_section(
     # Extract source from variant (has its own source links)
     _extract_source(bs, variant_struct)
 
-    # Fallback: some variant sources lack <a> links (just <b>Source</b> <i>text</i>).
-    # _extract_source won't find these. Extract the bare source text and remove it
-    # so it doesn't leak into the description.
-    if not variant_struct["sources"]:
-        source_tag = bs.find("b", string=lambda s: s and s.strip() == "Source")
-        if source_tag:
-            _, source_nodes = _collect_siblings_until(source_tag.next_sibling, ("b", "br", "hr"))
-            source_text = nodes_to_text(source_nodes).strip()
-            if source_text:
-                # Parse "Book Name pg. NNN" format
-                page_match = re.match(r"(.+?)\s+pg\.\s+(\d+)", source_text)
-                if page_match:
-                    source_name = page_match.group(1).strip()
-                    source_page = int(page_match.group(2))
-                    variant_struct["sources"] = [
-                        {
-                            "type": "source",
-                            "name": source_name,
-                            "page": source_page,
-                        }
-                    ]
-                else:
-                    variant_struct["sources"] = [{"type": "source", "name": source_text}]
-            _remove_soup_nodes([source_tag, *source_nodes])
+    unlinked = bs.find("b", string=lambda s: s and s.strip() == "Source")
+    assert variant_struct["sources"] or not unlinked, f"{name}: a Source without a link"
 
     # Extract traits from variant (some variants have their own traits like Uncommon)
     _extract_traits(bs, variant_sb)
