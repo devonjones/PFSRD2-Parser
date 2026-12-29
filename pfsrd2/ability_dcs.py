@@ -73,8 +73,9 @@ _SAVE = re.compile(
 )
 _MAY_BE_SAVE = re.compile(r"\bsav(?:e|ing throw)s?\b", re.I)
 _SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
-# The dominate spell's save, which the ability's text does not repeat
-_SPELL_SAVES = {"Dominate": "Will"}
+# The save of the dominate spell, and of the plague zombie's zombie rot, which
+# the ability's text does not repeat
+_SPELL_SAVES = {"Dominate": "Will", "Plague-Ridden": "Fort"}
 # A rule DC that is no save's: a spell list printed as text, and a Perception check
 _NOT_A_SAVE = {"Divine Innate Spells", "Operational Flaw"}
 # Print gives only the DC, here and on the sample siabrae
@@ -99,6 +100,31 @@ def ability_dcs_pass(struct, key):
     )
     for part in walk_sections([rules], "subtypes"):
         _fill_changes(part, family_rule, printed)
+
+
+def level_dc_text(column):
+    """The text of a save whose column of the spell DC table is not in the ability's own text."""
+    return f"{column} spell DC for its level"
+
+
+def save_fills(ability, target, column=None):
+    """The fill effects for the save of an ability that an option adds at `target`.
+
+    The DC is the one the ability's own text states as a rule. With `column`, it
+    is that column of the spell DC table, whatever the text says. An ability
+    whose save has no DC in print gets none.
+    """
+    name = ability["name"]
+    if column is None:
+        sentence = _supply_save(ability, None)
+    else:
+        sentences = [s for t in _texts(ability) for s in split_sentences(t)]
+        saves = _printed_saves(name, sentences, [])
+        assert len(saves) == 1, f"{name}: which save has the DC? {sorted(saves)}"
+        assert "saving_throw" not in ability, f"{name}: has a save already"
+        sentence = level_dc_text(column)
+        ability["saving_throw"] = [_save(*saves.pop(), sentence)]
+    return _fills(target, name, sentence) if sentence else []
 
 
 def breath_dc_pass(struct):

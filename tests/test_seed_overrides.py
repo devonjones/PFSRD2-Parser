@@ -93,7 +93,7 @@ class TestSeedChangeOverrides:
         def unknown(name):
             raise change_extractor.TraitLookupError(name)
 
-        monkeypatch.setattr(change_extractor, "_trait_item", unknown)
+        monkeypatch.setattr(change_extractor, "trait_item", unknown)
         monkeypatch.setattr(overrides, "_traits_db_empty", lambda: db_empty)
         curs = db.cursor()
         override = self._trait_override(

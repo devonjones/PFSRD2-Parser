@@ -32,7 +32,7 @@ def test_two_abilities_gain_the_dragons_tradition():
             "target": f"$.defense.reactive_abilities[?(@.name=='{ability}')].traits",
             "operation": "add_item",
             # The canonical trait object, not a name-only stub
-            "item": change_extractor._trait_item(tradition),
+            "item": change_extractor.trait_item(tradition),
         }
         for ability in ("Consume Soul", "Discorporate")
         for tradition in ("Arcane", "Divine", "Occult", "Primal")

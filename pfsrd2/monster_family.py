@@ -37,6 +37,14 @@ from pfsrd2.enrichment.level_scaling import (
     level_scaling_effects_pass,
 )
 from pfsrd2.equivalents import equivalent_link_pass
+from pfsrd2.family_effects import (
+    add_ability,
+    add_protection,
+    add_spells,
+    build_select,
+    select_change,
+)
+from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
 from pfsrd2.nymphs import ward_removals
@@ -155,6 +163,7 @@ def _parse_monster_family(filename, options):
     _tradition_trait_pass(struct)
     level_scaling_effects_pass(struct["monster_family"])
     ability_dcs_pass(struct, "monster_family")
+    family_picks_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)
@@ -716,7 +725,7 @@ def _inline_grants(family, sections, effect):
     ]
     names = [a["name"] for a in section["abilities"]]
     assert len(set(names)) == len(names), f"{family}: one name twice in {section['name']}: {names}"
-    return [_add_ability(a, _grant_target(family, a)) for a in section["abilities"]]
+    return [add_ability(a, _grant_target(family, a)) for a in section["abilities"]]
 
 
 def _grant_target(family, ability):
@@ -731,19 +740,16 @@ def _grant_target(family, ability):
     return CATEGORY_TARGETS["automatic"]
 
 
-def _add_ability(ability, target):
-    # add_items, not add_item: it wraps an offensive ability
-    return {"target": target, "operation": "add_items", "item": copy.deepcopy(ability)}
-
-
 def _drop_pick_colons(struct):
     """Print's "Bookworm:" is the ability Bookworm. Only where a pick names it:
     PFSRD2-Parser-h6gm has the other families."""
-    picks = {name for _, name in _SECTION_PICKS}
+    picks = {name for _, name in _SECTION_PICKS} | NAMES_WITH_COLONS
     for section in walk_sections(struct.get("sections", [])):
         if section.get("name") in picks:
             for ability in section.get("abilities", []):
                 ability["name"] = filter_name(ability["name"])
+                if "text" in ability:
+                    ability["text"] = ability["text"].removeprefix(":").lstrip()
 
 
 def _borne_curse_pass(struct, filename):
@@ -770,7 +776,7 @@ def _borne_curse_pass(struct, filename):
         "subtype": "change",
         "text": _BEARS_BLACKFROST,
         "change_category": "abilities",
-        "effects": [_add_ability(_curse_ability(curse), CATEGORY_TARGETS["offensive"])],
+        "effects": [add_ability(_curse_ability(curse), CATEGORY_TARGETS["offensive"])],
     }
     subtype.setdefault("changes", []).append(change)
     mf["changes"].append(copy.deepcopy(change))
@@ -832,11 +838,11 @@ def _pick_change(bounds, sentence, abilities):
     options = [
         {
             "name": ability["name"],
-            "effects": [_add_ability(ability, ability_target(ability))],
+            "effects": [add_ability(ability, ability_target(ability))],
         }
         for ability in abilities
     ]
-    return _select_change(
+    return select_change(
         sentence, options, sentence, target=CATEGORY_TARGETS["automatic"], bounds=bounds
     )
 
@@ -1006,7 +1012,7 @@ def _dragon_options_pass(struct, sidebar=(), magma_148=None):
         changes.append(_swap_change(swaps, casters if key == given_up else None, aonid))
     if casters and given_up not in groups:
         text = f"{casters['rule']}\n\n{casters['intro']}"
-        changes.append(_select_change(text, casters["options"], casters["description"]))
+        changes.append(select_change(text, casters["options"], casters["description"]))
     if shapes:
         changes.append(shapes)
     if casters:
@@ -1092,7 +1098,7 @@ def _printed_swap(struct, sections, section, lead, swap):
             "name": " and ".join(a["name"] for a in bundle),
             "effects": [
                 *base,
-                *(_add_ability(a, _grant_target(family, a)) for a in bundle),
+                *(add_ability(a, _grant_target(family, a)) for a in bundle),
                 *extra,
             ],
         }
@@ -1166,18 +1172,7 @@ def _ritual_action(section, name, saving_throw=None):
     )
     if saving_throw:
         rituals["saving_throw"] = saving_throw
-    return _add_spells(rituals)
-
-
-def _add_spells(spells):
-    # As a creature holds it: the engine makes a bare spell block an ability
-    action = build_object(
-        "stat_block_section",
-        "offensive_action",
-        spells["name"],
-        {"offensive_action_type": "spells", "spells": spells},
-    )
-    return _add_ability(action, CATEGORY_TARGETS["offensive"])
+    return add_spells(rituals)
 
 
 def _any_one_change(swap):
@@ -1189,13 +1184,13 @@ def _any_one_change(swap):
         {**o, "effects": [e for e in o["effects"] if e["operation"] != "remove_item"]}
         for o in swap["options"]
     ]
-    offered = _select(CATEGORY_TARGETS["offensive"], gains, "Choose the ability it gains.")
+    offered = build_select(CATEGORY_TARGETS["offensive"], gains, "Choose the ability it gains.")
     replaced = [{"name": n, "effects": [_remove_action(n)]} for n in swap["gives_up"]]
     description = (
         "Choose the ability it replaces. A spellcaster has already given up Draconic Frenzy, "
         "so for one, choose another."
     )
-    change = _select_change(swap["text"], replaced, description)
+    change = select_change(swap["text"], replaced, description)
     change["effects"].insert(0, offered)
     return change
 
@@ -1240,10 +1235,12 @@ def _swap_change(swaps, casters, aonid):
         if casters:
             options += casters["options"][first:last]
         if options:
-            select = _select(CATEGORY_TARGETS["offensive"], copy.deepcopy(options), description)
+            select = build_select(
+                CATEGORY_TARGETS["offensive"], copy.deepcopy(options), description
+            )
             condition = _age_conditional(aonid, first, last)
             effects.append(select | ({"conditional": condition} if condition else {}))
-    change = _select_change("\n\n".join(texts), [], "")
+    change = select_change("\n\n".join(texts), [], "")
     change["effects"] = effects
     return change
 
@@ -1347,7 +1344,7 @@ def _nymph_queen_pass(struct):
             "subtype": "change",
             "text": _DRUID_SPELLS,
             "change_category": "abilities",
-            "effects": [_add_ability(ability, CATEGORY_TARGETS["offensive"])],
+            "effects": [add_ability(ability, CATEGORY_TARGETS["offensive"])],
         }
     )
 
@@ -1436,7 +1433,7 @@ def _animal_senses_pass(mf):
                 "text": _ANIMAL_SENSES,
             },
         )
-        change["effects"] = [_add_ability(ability, CATEGORY_TARGETS["special_sense"])]
+        change["effects"] = [add_ability(ability, CATEGORY_TARGETS["special_sense"])]
 
 
 def _prints_life_trait_loss(o):
@@ -1498,24 +1495,6 @@ def _remove_action(name):
     return {"target": target, "operation": "remove_item", "name": name}
 
 
-def _select_change(
-    text,
-    options,
-    description,
-    *,
-    target=CATEGORY_TARGETS["offensive"],
-    category="abilities",
-    bounds=(0, 1),
-):
-    return {
-        "type": "stat_block_section",
-        "subtype": "change",
-        "text": text,
-        "change_category": category,
-        "effects": [_select(target, options, description, bounds)],
-    }
-
-
 def _spellcasters(rules, struct):
     """An option for each age, the abilities any of them gives up, and the rule's texts."""
     legacy = struct["aonid"] in _LEGACY_DRAGONS
@@ -1575,7 +1554,7 @@ def _spellcaster_options(struct, kind, given_up, sidebar):
         _link_spells(block, links)
         if block["name"].endswith(" Innate Spells"):
             block["name"] = f"Spellcaster {block['name']}"
-        effects += [_add_spells(spells) for spells in (block, rituals[age]) if spells]
+        effects += [add_spells(spells) for spells in (block, rituals[age]) if spells]
         if kind in _SIDEBAR_RITUALS:
             ritual = _SIDEBAR_RITUALS[kind]
             printed = f"spellcasters know the {ritual} ritual"
@@ -1696,25 +1675,9 @@ def _spellcaster_attributes_change(rules):
         for attribute in attributes
         for value in (low, high)
     ]
-    return _select_change(
+    return select_change(
         match[0], options, "For a spellcaster", target="$.statistics", category="attributes"
     )
-
-
-def _select(target, options, description, bounds=(0, 1)):
-    """No option is a default: with no answer, the engine must add nothing."""
-    low, high = bounds
-    return {
-        "target": target,
-        "operation": "select",
-        "selection": {
-            "type": "select",
-            "min": low,
-            "max": high,
-            "options": options,
-            "description": description,
-        },
-    }
 
 
 def _markdown_pass(struct):
@@ -2351,7 +2314,7 @@ def _protection_effects(text, subtype, category):
         text = match[1]
     elif _PROSE.search(text):
         return None
-    return [_add_protection(e, category) for e in _protection_entries(text, subtype)]
+    return [add_protection(e, category) for e in _protection_entries(text, subtype)]
 
 
 def _protection_entries(text, subtype):
@@ -2366,17 +2329,6 @@ def _protection_entries(text, subtype):
     return entries
 
 
-def _add_protection(item, category, span=""):
-    effect = {
-        "target": f"$.defense.hitpoints[*].{category}",
-        "operation": "add_item",
-        "item": item,
-    }
-    if span:
-        effect["conditional"] = span
-    return effect
-
-
 def _banded_effects(text, subtype, category):
     """One add_item for each protection in each span of creature levels."""
     match = _BANDS.fullmatch(text)
@@ -2384,7 +2336,7 @@ def _banded_effects(text, subtype, category):
     names = match[3].split(" and ")
     assert not any(_NOT_A_NAME.search(name) for name in names), f"{category}: new wording {text!r}"
     return [
-        _add_protection(
+        add_protection(
             build_object("stat_block_section", subtype, name, {"value": value}), category, span
         )
         for name in names
@@ -2399,7 +2351,7 @@ def _growing_list_effects(text, subtype, category):
     entries = _protection_entries(match[1], subtype)
     assert (match[2].lower() == "this") == (len(entries) == 1), f"{category}: which grow? {text!r}"
     return [
-        _add_protection({**copy.deepcopy(entry), "value": value}, category, span)
+        add_protection({**copy.deepcopy(entry), "value": value}, category, span)
         for entry in entries
         for span, value in _level_values(entry["value"], match[4], text)
     ]
@@ -2432,7 +2384,7 @@ def _sanctification_effect(text):
     plain = plain_text(text)
     assert "gaining the holy or unholy traits" in plain, f"Sanctification: new wording {plain!r}"
     options = [{"name": n, "effects": trait_add_effects(n)} for n in ("Holy", "Unholy")]
-    return _select("$.creature_type.traits", options, plain)
+    return build_select("$.creature_type.traits", options, plain)
 
 
 def _attach_grant_changes(struct):

@@ -532,7 +532,7 @@ class TestBuildTraitEffects:
         def unknown(name):
             raise change_extractor.TraitLookupError(name)
 
-        monkeypatch.setattr(change_extractor, "_trait_item", unknown)
+        monkeypatch.setattr(change_extractor, "trait_item", unknown)
         with pytest.raises(change_extractor.TraitLookupError):
             change_extractor._trait_gate(
                 "if the creature has the shiny trait, it gains the water trait.", "water"
@@ -556,7 +556,7 @@ class TestBuildTraitEffects:
             {
                 "operation": "replace",
                 "target": "$.creature_type.traits[?(@.name=='Uncommon')]",
-                "value": change_extractor._trait_item("Rare"),
+                "value": change_extractor.trait_item("Rare"),
             },
             {
                 "operation": "add_item",
@@ -564,7 +564,7 @@ class TestBuildTraitEffects:
                 " && $.creature_type.traits[?(@.name=='Rare')] == null"
                 " && $.creature_type.traits[?(@.name=='Unique')] == null",
                 "target": "$.creature_type.traits",
-                "item": change_extractor._trait_item("Uncommon"),
+                "item": change_extractor.trait_item("Uncommon"),
             },
             {
                 "operation": "replace",
@@ -1527,7 +1527,7 @@ class TestMoralAxis:
             "operation": "set_moral_axis",
             "target": "$.creature_type.alignment",
             "value": "Evil",
-            "item": change_extractor._trait_item("Evil"),
+            "item": change_extractor.trait_item("Evil"),
         }
         assert "Undead" in {e["name"] for e in _type_adds(others)}
         assert all(e["operation"] == "add_item" for e in others)
@@ -1607,7 +1607,7 @@ class TestMoralAxis:
 
 # Bound at import time, before the autouse stub_trait_items fixture patches
 # the module attribute — these tests exercise the real lookup.
-_REAL_TRAIT_ITEM = change_extractor._trait_item
+_REAL_TRAIT_ITEM = change_extractor.trait_item
 
 
 class TestTraitItem:
@@ -1909,7 +1909,7 @@ class TestStrikeTraitRouting:
         def unknown(name):
             raise change_extractor.TraitLookupError(name)
 
-        monkeypatch.setattr(change_extractor, "_trait_item", unknown)
+        monkeypatch.setattr(change_extractor, "trait_item", unknown)
         with pytest.raises(change_extractor.TraitLookupError):
             _build_trait_effects("Their Strikes gain the shiny trait.")
 
@@ -2305,7 +2305,7 @@ class TestCombatStatRiders:
 )
 def test_trait_add_effects_adds_the_badge_and_a_type_to_both_lists(monkeypatch, is_type, targets):
     monkeypatch.setattr(change_extractor, "_CREATURE_TYPES_CACHE", {"holy"} if is_type else {"x"})
-    monkeypatch.setattr(change_extractor, "_trait_item", lambda name: {"name": name})
+    monkeypatch.setattr(change_extractor, "trait_item", lambda name: {"name": name})
     effects = change_extractor.trait_add_effects("Holy")
     assert [e["target"] for e in effects] == [f"$.creature_type.{t}" for t in targets]
     assert {e["operation"] for e in effects} == {"add_item"}
