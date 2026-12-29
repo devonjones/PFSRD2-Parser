@@ -630,7 +630,6 @@ def _brood_variance():
 
 
 # 3257's heads, as printed (Howl of the Wild p. 132): (head, Strike, [(ability, list)]).
-# The Chimera family's page prints them too (family_variants).
 CHIMERA_HEADS = [
     ("Adult Dragon Head", "dragon jaws", [("Draconic Bite", OA), ("Dragon Breath", OA)]),
     ("Cave Worm Head", "worm jaws", [("Swallow Whole", OA)]),

@@ -6,6 +6,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from pfsrd2 import family_variants
+from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.creature_options import CHIMERA_HEADS
 from pfsrd2.family_effects import OFFENSE
 from pfsrd2.family_variants import family_variants_pass
@@ -18,7 +19,6 @@ _INTERACTION = "$.interaction_abilities"
 _SKILLS = "$.statistics.skills"
 _THREE_HEADED = f"{_AUTOMATIC}[?(@.name=='Three Headed')] != null"
 _ONE = '<span class="action" title="Single Action">[one-action]</span>'
-_CONSTRICT = '<a href="#" game-obj="MonsterAbilities" aonid="57">Constrict</a>'
 
 
 def _traits(*names):
@@ -114,13 +114,15 @@ def _chimera_page():
 
 
 def _sinspawn_page(aonid):
+    def skill_link(skill):
+        """Only Monster Core's page links the skills."""
+        return skill if aonid == 91 else f'<a game-obj="Skills" aonid="9">{skill}</a>'
+
     weak = '<a game-obj="Conditions" aonid="71">enfeebled 2</a>'
     sections = {
         # The Bestiary's headings are in capitals
         (sin.upper() if aonid == 91 else sin): (
-            f'It has <a game-obj="Skills" aonid="9">{skill}</a> +{bonus} and carries one. '.replace(
-                "It", f"An {sin.lower()}"
-            )
+            f"An {sin.lower()} has {skill_link(skill)} +{bonus} and carries one. "
             + _strike("Melee", weapon, 10, traits, damage)
             + f"<br/><b>Sinful Bite</b> {_BITTEN.format(weak, sin)}"
         )
@@ -180,12 +182,19 @@ def test_a_strikes_traits_are_split_into_name_and_value():
 
 
 def test_deep_breath_is_an_interaction_ability_and_the_others_are_offensive():
-    options = _options(_selects(_parsed(_chimera_page()))[0])
+    struct = _chimera_page()
+    for section in struct["sections"]:
+        for ability in section["abilities"]:
+            ability["ability_category"] = "reactive"
+    options = _options(_selects(_parsed(struct))[0])
     targets = {e["item"]["name"]: e["target"] for o in options.values() for e in o[1:]}
     assert targets.pop("Deep Breath") == _INTERACTION
     assert set(targets.values()) == {OFFENSE}
-    (_, breath) = options["Snapping Turtle Head"]
-    assert breath["item"]["ability_category"] == "interaction"
+    # Whatever the page's own guess was, an ability's category is that of its list
+    for subtype in struct["monster_family"]["subtypes"]:
+        for effect in subtype["changes"][0]["effects"]:
+            if effect["operation"] == "add_items":
+                assert effect["target"] == CATEGORY_TARGETS[effect["item"]["ability_category"]]
 
 
 def test_a_replaced_head_loses_its_own_strike_and_the_dragon_its_breath():
@@ -194,7 +203,6 @@ def test_a_replaced_head_loses_its_own_strike_and_the_dragon_its_breath():
     assert list(options) == ["Dragon Head", "Lion Head", "Goat Head"]
     weapons = {"Dragon Head": "dragon jaws", "Lion Head": "lion jaws", "Goat Head": "goat horns"}
     for head, (rename, remove, *others) in options.items():
-        # Every Strike is named Melee, and remove_item goes by name
         assert rename["target"] == f"{OFFENSE}[?(@.attack.weapon=='{weapons[head]}')].name"
         assert (rename["operation"], remove["operation"]) == ("replace", "remove_item")
         assert remove["name"] == rename["value"] != "Melee"
@@ -265,7 +273,7 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
         assert new["conditional"] == f"{held} == null"
         assert (new["item"]["name"], new["item"]["value"]) == (skill, bonus)
         assert (new["item"]["type"], new["item"]["subtype"]) == ("stat_block_section", "skill")
-        assert new["item"]["link"]["name"] == skill
+        assert new["item"].get("link", {}).get("name") == (None if aonid == 91 else skill)
         assert _strike_line(strike["item"]) == ("Melee", weapon, 10, traits, damage)
         assert gear["target"] == "$.gear[?(@.name=='one weapon determined by its sin')].name"
         assert gear["value"] == weapon
@@ -340,6 +348,14 @@ def test_creature_trait_value_splits_a_printed_value():
     trait = {"name": "reach 10 feet"}
     creature_trait_value(trait)
     assert trait == {"name": "reach", "value": "10 feet"}
+
+
+def test_a_chimera_head_that_no_list_names_fails_loudly():
+    struct = _chimera_page()
+    owl = copy.deepcopy(struct["sections"][0])
+    struct["sections"].append({**owl, "name": "Owl Head"})
+    with pytest.raises(AssertionError, match="Owl Head"):
+        _parsed(struct)
 
 
 def _without(name):

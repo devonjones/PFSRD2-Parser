@@ -8,7 +8,7 @@ from pfsrd2.action import extract_action_type
 from pfsrd2.corpus_markdown import add_map
 from universal.attack import parse_attack_action
 from universal.universal import build_object
-from universal.utils import get_text, handle_trait_value
+from universal.utils import get_text, handle_trait_value, nodes_after
 
 _PREFIX_TRAITS = ["versatile", "reload", "precious", "attached", "modular"]
 
@@ -26,11 +26,7 @@ def take_strikes(bs):
 def _take_strike(b):
     """Print gives no multiple attack penalty here, so it is added as for a corpus Strike
     (Core Rulebook, Multiple Attack Penalty)."""
-    nodes = [b]
-    node = b.next_sibling
-    while node is not None and getattr(node, "name", None) != "br":
-        nodes.append(node)
-        node = node.next_sibling
+    nodes = [b, *nodes_after(b, stop=lambda _: False, stop_at_br=True)]
     line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes))
     line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
     # An action icon after the bold ("<b>Melee</b><span ...>[one-action]</span> flare"),

@@ -86,7 +86,7 @@ def family_variants_pass(struct):
         pre_process=lambda trait, _parent, _curs: creature_trait_value(trait),
     )
     sections = {s["name"]: s for s in walk_sections(struct["sections"])}
-    changes = _chimera(struct, sections, strikes) if aonid == 489 else _sinspawn(struct, strikes)
+    changes = (_chimera if aonid == 489 else _sinspawn)(struct, sections, strikes)
     struct["monster_family"].setdefault("changes", []).extend(changes)
 
 
@@ -103,6 +103,7 @@ def _chimera(struct, sections, strikes):
             ability = {**printed[name], "ability_category": _CATEGORIES[target]}
             heads[head].append(add_ability(ability, target))
         heads[head] += _as_effects(chimera_head_statistics(head))
+    assert heads.keys() == strikes.keys(), sorted(heads.keys() ^ strikes.keys())
     _set_subtypes(struct, heads)
     offered = [{"name": head, "effects": heads[head]} for head, _, _ in _HEADS]
     replaced = []
@@ -142,11 +143,10 @@ def _removes_strike(weapon):
     return [replace(f"{strike}.name", gone), removes(OFFENSE, gone)]
 
 
-def _sinspawn(struct, strikes):
+def _sinspawn(struct, sections, strikes):
     printed_failure, holds_sin = _SINSPAWN[struct["aonid"]]
     is_sinspawn = f"{holds_sin}{name_filter('Sin')} != null"
     sins = {}
-    sections = {s["name"]: s for s in walk_sections(struct["sections"])}
     for name, (strike,) in strikes.items():
         section = sections[name]
         (bite,) = section["abilities"]
@@ -175,7 +175,7 @@ def _sinspawn(struct, strikes):
 
 
 def _skill(section):
-    """ "An envyspawn has Deception +7": a new skill, or a higher number for one it has."""
+    """ "An envyspawn has Deception +7": print's number, whether or not it has the skill."""
     (found,) = re.findall(r"spawn has (\w+) \+(\d+) and ", plain_text(section["text"]))
     name, value = found[0], int(found[1])
     links = {link["name"]: link for link in section.get("links", [])}
