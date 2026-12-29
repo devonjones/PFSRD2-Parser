@@ -75,7 +75,7 @@ def test_a_label_that_heads_something_else_is_not_an_owner(before):
 
 
 def test_a_rank_that_ends_a_list_is_not_the_next_lists_owner():
-    # Magma dragons (Monsters 631, PZO90148 p. 80)
+    # Magma dragons (Monsters 469, PZO90148 p. 80)
     first = f"{ARCANE.replace('; <b>', '; As young dragon, plus <b>')}; <b>Cantrips (7th)</b>"
     section = _sidebar(f"{first}<br/><br/>{DIVINE}")
     assert section["sections"] == []

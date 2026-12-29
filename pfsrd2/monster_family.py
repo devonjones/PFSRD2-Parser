@@ -874,9 +874,9 @@ _LEGACY_DRAGONS = {
 }
 # Page aonid -> the Young dragon's page. The Adult's and the Ancient's come right after it.
 _SIDEBAR_PAGES = {165 + i: 127 + 3 * i for i in range(10)}
-# Pathfinder #148 prints other lists for its magma dragons. AoN has them on Bestiary 2's.
+# Pathfinder #148 prints other lists for its magma dragons. They are on its Young dragon's page.
 _MAGMA = 178
-_MAGMA_148_PAGES = (631, 632, 633)
+_MAGMA_148_PAGE = 469
 _MAGMA_148 = (
     "To make a magma dragon spellcaster, remove the dragon’s Draconic Frenzy and draconic momentum "
     "abilities and give it the following spells. You can swap out any number of these with other "
@@ -930,19 +930,17 @@ def _magma_148_sidebar(struct, filename):
     """
     if struct["aonid"] != _MAGMA:
         return None
-    pages = [sibling_page(filename, "Monsters", aonid) for aonid in _MAGMA_148_PAGES]
-    sidebar, *others = [_read_spellcaster_sidebar(page, "Magma", _MAGMA_148) for page in pages]
-    for page, other in zip(pages[1:], others, strict=True):
-        assert other == sidebar, f"{page}: not the sidebar on {pages[0]}"
+    page = sibling_page(filename, "Monsters", _MAGMA_148_PAGE)
+    sidebar = _read_spellcaster_sidebar(page, "Magma", _MAGMA_148)
     young, *older = [
         rank
         for age in sidebar["sections"]
         for rank in age["spells"][0]["spell_list"]
         if rank.get("cantrips")
     ]
-    assert len(older) == 2, f"{pages[0]}: cantrips for {1 + len(older)} ages"
+    assert len(older) == 2, f"{page}: cantrips for {1 + len(older)} ages"
     for rank in older:
-        assert not rank["spells"], f"{pages[0]}: an older age now names its cantrips: {rank}"
+        assert not rank["spells"], f"{page}: an older age now names its cantrips: {rank}"
         rank["spells"] = young["spells"]
     return sidebar
 
