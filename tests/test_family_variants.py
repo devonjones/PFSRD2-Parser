@@ -272,6 +272,10 @@ def test_the_subtypes_have_the_strike_and_the_statistics_of_a_greater_head():
         assert [(e["item"]["name"], e["target"]) for e in others[: len(abilities)]] == abilities
     resistance = effects["Phantasmal Beast Head"][-1]
     assert (resistance["item"]["name"], resistance["item"]["value"]) == ("all damage", 5)
+    # Howl of the Wild p. 133
+    assert [m["name"] for m in resistance["item"]["modifiers"]] == [
+        "except force, spirit, and damage from Strikes with the ghost touch property rune"
+    ]
     fly = "$.offense.speed.movement[?(@.movement_type=='fly')]"
     assert [(e["target"], e["value"]) for e in effects["Screeching Roc Head"][-2:]] == [
         (f"{fly}.value", 50),

@@ -130,7 +130,7 @@ def _chimera(struct, sections, strikes):
             _sentence(struct, _IN_PLACE_OF),
             replaced,
             "The heads that the new ones replace: choose as many as you add. The dragon head "
-            "takes Dragon Breath and Draconic Bite with it.",
+            "takes its breath and Draconic Bite with it.",
             _THREE_HEADED,
         ),
     ]
