@@ -78,6 +78,7 @@ from universal.utils import (
     clean_html_fields,
     get_text,
     has_name,
+    is_unfilled_template_tag,
     normalize_dashes,
     parse_defense_line,
     plain_text,
@@ -196,8 +197,8 @@ def _content_filter(soup):
     """
     main = soup.find(id="main")
     assert main, "No #main div found in HTML"
-    # AoN left it unfilled; it never closes, so it takes in the rest of the page
-    broken = main.find(lambda tag: "%%" in tag.name)
+    # Such a tag never closes, so it takes in the rest of the page
+    broken = main.find(is_unfilled_template_tag)
     assert not broken, f"Unfilled AoN template tag <{broken.name}>: fix the HTML"
     # Strip nav before first top-level <hr>
     hr = main.find("hr", recursive=False)
