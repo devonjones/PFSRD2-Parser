@@ -129,7 +129,7 @@ RECORDS = [
             280,
             "legacy",
             "Runes",
-            [("Striking", 4), ("Striking (Greater)", 12)],
+            [("Striking", 4), ("Striking (Greater)", 12), ("Striking (Major)", 19)],
             "weapon",
         ),
     ),
@@ -168,7 +168,7 @@ RECORDS = [
             356,
             "legacy",
             "Staves",
-            [("Staff of Fire", 3), ("Staff of Fire (Greater)", 8)],
+            [("Staff of Fire", 3), ("Staff of Fire (Greater)", 8), ("Staff of Fire (Major)", 12)],
         ),
     ),
     (
@@ -475,6 +475,25 @@ def test_a_staff_takes_weapon_runes_and_its_grade_from_a_modifier(resolver):
     )
     fields = resolver.resolve(e, "legacy")[0]
     assert fields["variant"] == "Staff of Fire (Greater)" and len(fields["runes"]) == 2
+
+
+@pytest.mark.parametrize(
+    "printed, staff, striking",
+    [
+        # Unshadowed Koride (PZO90174, "+3 major striking major staff of nature's vengeance")
+        # prints "major" twice: one for the rune, one for the staff
+        ("+2 major striking major staff of fire", "Staff of Fire (Major)", 19),
+        # Imeckus Stroon prints it once; it goes to the staff (PM ruling, ow0r 2026-12-29)
+        ("+1 major striking staff of fire", "Staff of Fire (Major)", 4),
+    ],
+)
+def test_a_grade_word_goes_to_the_staff_once(resolver, printed, staff, striking):
+    e = entry(printed, STRIKING, link("staff of fire", "Equipment", 356))
+    fields = resolver.resolve(e, "legacy")[0]
+    assert fields["variant"] == staff
+    assert [r.get("grade") for r in fields["runes"] if r["game_id"] == "striking/legacy"] == [
+        striking
+    ]
 
 
 def test_variant_from_the_name(resolver):
