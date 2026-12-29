@@ -13,10 +13,9 @@ import re
 from pfsrd2.enrichment.regex_extractor import DAMAGE_TYPES
 
 _BONUS = re.compile(
-    r"^You gain a \+(?P<v>\d) (?:item )?bonus to attack rolls(?:\.$|, (?:and )?)|"
-    r"^The item bonus is \+(?P<w>\d)\.$"
+    r"^You gain a \+(?P<v>\d+) (?:item )?bonus to attack rolls(?:\.$|, (?:and )?)|"
+    r"^The item bonus is \+(?P<w>\d+)\.$"
 )
-# "The bomb deals", "It deals", "The ampoule deals", "the target takes"
 _DEALS = re.compile(r"^(?:The (?:bomb|ampoule) deals|It deals|The target takes) (?=\d)")
 _ENTRY = re.compile(
     r"(?P<amount>\d+d\d+|\d+) (?:points of )?"
@@ -54,6 +53,20 @@ _NOT_DEALT = [
         r" a DC \d+ Fortitude save, in which case it's permanently blinded)\.$"
     ),
     re.compile(
+        r"^On a critical hit, a living creature taking persistent fire damage from a tallow bomb is"
+        r" sickened \d+ from the stench of burning fat and can't reduce its sickened value below \d+"
+        r" while the persistent fire damage lasts\.$"
+    ),
+    re.compile(
+        r"^Creatures other than the target within these two lines take splash damage \(typically"
+        r" \d+ squares take splash damage for a Medium creature\)\.$"
+    ),
+    re.compile(
+        r"^In addition, a target made of metal, wearing metal armor, or using metal weapons takes"
+        r" persistent force damage and is clumsy \d+ and enfeebled \d+ while taking the persistent"
+        r" damage\.$"
+    ),
+    re.compile(
         r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
     ),
 ]
@@ -64,10 +77,8 @@ _MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
 _MAIN_FIRST_TAIL = re.compile(r"^(?:,(?: and)? the listed [a-z ]+ damage)+\.$")
 _MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
 _MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
-_DAMAGE_WORD = "|".join(["persistent", "nonlethal", "additional", "splash", *sorted(DAMAGE_TYPES)])
-_AMOUNT = re.compile(
-    rf"\b\d+(?:d\d+)? (?:points of )?(?:(?:{_DAMAGE_WORD})(?: (?:and|or))? )*damage\b"
-)
+# Any number followed by words and "damage": an amount unless a _NOT_DEALT sentence says not.
+_AMOUNT = re.compile(r"\b\d+(?:d\d+)? (?:[a-z]+ )*?damage\b")
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"

@@ -44,6 +44,13 @@ def test_the_bonus_in_each_printed_form(text):
     assert bonus == 2 and [d["formula"] for d in damage] == ["3d4", "5"]
 
 
+@pytest.mark.parametrize(
+    "text", ["The item bonus is +10.", "You gain a +10 item bonus to attack rolls."]
+)
+def test_a_two_digit_bonus(text):
+    assert read_grade(text)[0] == 10
+
+
 def test_damage_with_no_type_gets_none():
     # Star grenade, alignment ampoule: print gives no type, so none is filled in
     assert read_grade("The bomb deals 1d8 fire damage and 1 splash damage.")[1] == [
@@ -133,6 +140,8 @@ def test_sentences_that_deal_no_damage(text):
         "Creatures in the area take 2d6 fire damage.",  # an amount in an unread sentence
         "The bomb deals 2d6 persisten acid damage.",  # Steelscour's old typo
         "The bomb deals 2d6 fire acid damage.",  # two types on one amount
+        "Creatures in the area take 5 fire damage.",  # no dice
+        "Creatures in the area take 2d6.",  # no "damage"
         # a no-damage sentence with damage after it
         "A creature that takes splash damage from the bomb is dazzled for 1 round unless it fails"
         " a DC 37 Fortitude save, in which case it's permanently blinded and takes 2d6 fire damage.",
@@ -217,7 +226,11 @@ def test_crystal_shards_bleed_on_a_hit_comes_last():
         "A blight bomb deals the listed poison damage, persistent poison damage, and splash damage.",
         # numbers near "damage" that are not an amount of it
         "On a critical hit, a living creature taking persistent fire damage from a tallow bomb is"
-        " sickened 1 from the stench of burning fat.",
+        " sickened 1 from the stench of burning fat and can't reduce its sickened value below 1"
+        " while the persistent fire damage lasts.",
+        "In addition, a target made of metal, wearing metal armor, or using metal weapons takes"
+        " persistent force damage and is clumsy 1 and enfeebled 1 while taking the persistent"
+        " damage.",
         "Creatures other than the target within these two lines take splash damage (typically 8"
         " squares take splash damage for a Medium creature).",
         # a listed sentence that deals none
@@ -240,6 +253,12 @@ def test_main_text_that_adds_nothing(text):
         "It deals 5 fire damage to undead, and it deals 1 acid damage, the listed persistent acid"
         " damage.",
         "The bomb also deals 2 points of fire damage to anyone adjacent.",
+        # a damage word the reader does not know
+        "On a hit, the target takes 1 persistent strange damage.",
+        "It deals 1 fire damage, the listed persistent acid damage. The target also takes 2 strange"
+        " damage.",
+        # an effect after the listed damage
+        "It deals 1 acid damage, the listed persistent acid damage, and the target catches fire.",
     ],
 )
 def test_an_unknown_main_text_amount_fails(text):
@@ -343,3 +362,9 @@ def test_a_grade_with_a_bonus_and_no_damage_gets_the_bonus_only():
     bomb_grade_pass({"stat_block": {"traits": [{"name": "Bomb"}], "variants": variants}})
     assert variants[0]["attack_bonus"]["bonus_value"] == 1
     assert "damage" not in variants[0]
+
+
+def test_a_grade_with_no_bonus_gets_no_attack_bonus():
+    variants = [{"text": "The bomb deals 1d6 acid damage."}]
+    bomb_grade_pass({"stat_block": {"traits": [{"name": "Bomb"}], "variants": variants}})
+    assert "attack_bonus" not in variants[0]
