@@ -3557,7 +3557,7 @@ def _extract_affliction(desc_soup, item_name):
     # Find the start tag: <b>Saving Throw</b> or first <b>Stage ...</b>
     start_bold = None
     for bold in desc_soup.find_all("b"):
-        text = get_text(bold).strip()
+        text = _normalize_affliction_text(get_text(bold))
         if text == "Saving Throw":
             start_bold = bold
             break

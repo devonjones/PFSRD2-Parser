@@ -743,6 +743,15 @@ class TestExtractAffliction:
 
         assert affliction["stages"][0]["text"] == "slowed 1 You may rest."
 
+    def test_markup_and_line_breaks_leave_plain_text(self):
+        affliction = self._parse(
+            "<b>Saving\nThrow</b> DC 20 <i>Fortitude</i><br/><b>Stage\n1</b> <i>slowed</i> 1"
+        )
+
+        assert affliction["saving_throw"]["text"] == "DC 20 Fortitude"
+        assert affliction["stages"][0]["name"] == "Stage 1"
+        assert affliction["stages"][0]["text"] == "slowed 1"
+
     def test_level_is_a_number(self):
         affliction = self._parse(
             "<b>Saving Throw</b> DC 30 Fortitude; <b>Level</b> 11; <b>Stage 1</b> enfeebled 2"
