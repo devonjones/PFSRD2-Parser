@@ -1307,9 +1307,28 @@ def test_the_links_of_a_field_and_of_the_text_are_both_kept(parse_page):
     assert {link["name"] for link in ability["links"]} == {"blinded", "dazzled"}
 
 
+def test_text_after_the_source_of_an_h3_ability_is_not_lost(parse_page):
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>A brass compass."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        parse_page(page + _ABILITY_H3 + "<br>" + _SOURCE + "Lost words.<hr>You vanish.")
+
+
 def test_a_label_of_two_words_is_one_key(parse_page):
     body = "<b>Activate</b> Interact; <b>Effect</b> Go. <b>Critical Success</b> You win."
     assert _abilities(parse_page, body)[0]["critical_success"] == "You win."
+
+
+def test_a_named_abilitys_text_is_one_line_and_starts_with_a_word(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}); A foe  is blind."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe is blind."
+    assert "links" not in ability
+
+
+def test_a_bracket_inside_the_text_is_not_a_trait_list(parse_page):
+    [ability] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}A foe (or ally) is blind.")
+    assert ability["effect"] == "A foe (or ally) is blind."
+    assert "traits" not in ability
 
 
 def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
@@ -1323,13 +1342,15 @@ def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
     [
         (";this activation takes a day", "This activation takes a day"),
         ("; the activation takes a <a>long</a> day; ", "The activation takes a <a>long</a> day"),
+        ("; this activation takes a\nday", "This activation takes a day"),
         ("; this gem is red", None),
     ],
 )
 def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
-    line, found = equipment._split_activation_takes(f"<b>Activate</b> Interact{sentence}")
+    start, effect = "<b>Activate</b> Interact", "<b>Effect</b> Go."
+    line, found = equipment._split_activation_takes(f"{start}{sentence}{effect}")
     assert (found or None) == (takes and f"{takes}.")
-    assert line.startswith("<b>Activate</b> Interact")
+    assert line == start + ("; " if takes else sentence) + effect
 
 
 def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
