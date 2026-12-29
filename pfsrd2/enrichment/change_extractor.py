@@ -1104,17 +1104,18 @@ def _moral_axis_effects(t):
     m = _BECOMES_EVIL.fullmatch(sentences[0])
     if not m or len(sentences) > 1:
         raise UnmodelledChangeError(f"alignment change: {' '.join(sentences)}")
-    if m["hedge"]:
-        return []
+    return [] if m["hedge"] else [becomes_evil_effect()]
+
+
+def becomes_evil_effect():
+    """Sets the good or evil part of the alignment and keeps the lawful or chaotic part."""
     evil = trait_item("Evil")
-    return [
-        {
-            "operation": "set_moral_axis",
-            "target": "$.creature_type.alignment",
-            "value": evil["name"],
-            "item": evil,
-        }
-    ]
+    return {
+        "operation": "set_moral_axis",
+        "target": "$.creature_type.alignment",
+        "value": evil["name"],
+        "item": evil,
+    }
 
 
 _RARITY_ORDER = ("Uncommon", "Rare", "Unique")

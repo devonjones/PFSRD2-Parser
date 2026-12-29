@@ -89,6 +89,12 @@ def _save(save_type, text, **fields):
             "dc_for_level",
         ),
         (
+            "Each takes damage (basic Fortitude save against the DC of the strigoi's level).",
+            "Fort",
+            True,
+            "dc_for_level",
+        ),
+        (
             "It must attempt a Will save with a hard DC for its level.",
             "Will",
             False,
@@ -197,12 +203,21 @@ def test_the_family_sentence_covers_saves_without_their_own_rule(rule, operator)
     assert stench["saving_throw"][0]["save_type"] == "Fort"
 
 
-def test_dominate_has_the_spells_save():
-    ability = _ability(
-        "Dominate", "The save DC uses a high DC for the nosferatu's level, and so on."
-    )
+@pytest.mark.parametrize("name", ["Dominate", "Dominate Animal"])
+def test_dominate_has_the_spells_save(name):
+    ability = _ability(name, "The save DC uses a high DC for the nosferatu's level, and so on.")
     _run(_family(_grant(ability)))
     assert ability["saving_throw"][0]["save_type"] == "Will"
+
+
+def test_a_spawns_own_save_to_break_free_is_not_the_abilitys():
+    ability = _ability(
+        "Create Spawn",
+        "Strong-willed spawn can free themselves by succeeding at a Will saving throw against the "
+        "vampire's Will DC.",
+    )
+    _run(_family(_grant(ability)))
+    assert "saving_throw" not in ability
 
 
 def test_a_printed_save_wins_over_the_spells():
