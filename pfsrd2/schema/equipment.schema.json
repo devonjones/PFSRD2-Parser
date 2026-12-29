@@ -364,6 +364,9 @@
         "text": {
           "type": "string"
         },
+        "traits": {
+          "$ref": "#/definitions/traits"
+        },
         "type": {
           "enum": [
             "stat_block_section"
