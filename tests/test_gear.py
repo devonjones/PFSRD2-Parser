@@ -293,6 +293,73 @@ RECORDS = [
             variants=[("Bracers of Armor I", 8), ("Bracers of Armor II", 14)],
         ),
     ),
+    # PFSRD2-Parser-jnvc tables
+    ("equipment/crb/sack.json", _item("Sack", "Equipment", 700, "legacy", price="1 cp")),
+    (
+        "equipment/crb/tool.json",
+        _item(
+            "Tool", "Equipment", 701, "legacy", variants=[("Tool (Long)", 0), ("Tool (Short)", 0)]
+        ),
+    ),
+    (
+        "equipment/pc/alchemists_toolkit.json",
+        _item("Alchemist's Toolkit", "Equipment", 702, "remastered"),
+    ),
+    ("weapons/gm/war_razor.json", _item("War Razor", "Weapons", 703, "remastered")),
+    (
+        "equipment/crb/potion_of_resistance.json",
+        _item(
+            "Potion of Resistance",
+            "Equipment",
+            704,
+            "legacy",
+            variants=[
+                ("Potion of Resistance (Lesser)", 6),
+                ("Potion of Resistance (Moderate)", 10),
+            ],
+        ),
+    ),
+    (
+        "equipment/crb/silver.json",
+        _item("Silver", "Equipment", 705, "legacy", "Materials", [("Silver Chunk", 0)]),
+    ),
+    (
+        "equipment/sm/fulcrum_lenses.json",
+        _item("Fulcrum Lenses", "Equipment", 706, "legacy", variants=[("Emerald Fulcrum Lens", 9)]),
+    ),
+    ("armor/pc/mantis_shell.json", _item("Mantis Shell", "Armor", 707, "remastered")),
+    (
+        "equipment/pc/thieves_toolkit.json",
+        _item(
+            "Thieves' Toolkit",
+            "Equipment",
+            708,
+            "remastered",
+            variants=[("Thieves' Toolkit", 0), ("Thieves' Toolkit (Infiltrator)", 3)],
+        ),
+    ),
+    (
+        "equipment/gb/astrolabe.json",
+        _item("Astrolabe", "Equipment", 709, "legacy", variants=[("Astrolabe (Standard)", 1)]),
+    ),
+    ("equipment/pc/astrolabe.json", _item("Astrolabe", "Equipment", 710, "remastered")),
+    ("equipment/crb/dragonhide.json", _item("Dragonhide", "Equipment", 711, "legacy", "Materials")),
+    (
+        "equipment/crb/elven_chain.json",
+        _item(
+            "Elven Chain",
+            "Equipment",
+            712,
+            "legacy",
+            "Armor",
+            subcategory="Precious Material Armor",
+        ),
+    ),
+    ("equipment/crb/chain.json", _item("Chain", "Equipment", 713, "legacy")),
+    ("equipment/crb/rod_of_wonder.json", _item("Rod of Wonder", "Equipment", 714, "legacy")),
+    ("armor/crb/leather_armor.json", _item("Leather Armor", "Armor", 715, "legacy")),
+    ("equipment/crb/rope.json", _item("Rope", "Equipment", 717, "legacy", price="5 sp")),
+    ("equipment/crb/hourglass.json", _item("Hourglass", "Equipment", 716, "legacy", price="3 gp")),
 ]
 
 
@@ -595,7 +662,7 @@ def test_an_item_link_we_cannot_settle_is_pending_link(resolver, name, links, re
 def test_a_listed_non_item_stays_unmarked(resolver, monkeypatch):
     monkeypatch.setattr(gear, "NOT_ITEMS", {"rusty longsword"})
     e = entry("rusty longsword", link("longsword", "Weapons", 5))
-    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "remainder: rusty")
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "not an item")
 
 
 def test_an_overridden_old_id_follows_its_page_to_the_file(resolver):
@@ -841,7 +908,8 @@ def test_a_deity_printed_without_a_link(resolver):
         "religious symbol of Bokrug worth 150 gp",
         link("religious symbol of Bokrug worth 150 gp", "Equipment", 41),
     )
-    assert resolver.resolve(worth, "legacy")[1] == "pending:link"
+    # a printed value is valuables, not the record's item (G1, PFSRD2-Parser-jnvc)
+    assert resolver.resolve(worth, "legacy")[1:] == ("unresolved", "valuables")
 
 
 def test_with_n_bolts_is_ammunition(resolver):
@@ -1662,3 +1730,149 @@ def test_a_reprint_copy_of_a_specific_weapon_takes_its_base_weapon_too(tmp_path)
     data = _tree(tmp_path, [("weapons/a/bow.json", bow), *((p, oathbow) for p in paths)])
     items = Items(data)
     assert [items.by_path[p].ammo for p in paths] == [[("Weapons", 83)]] * 2
+
+
+# --- PFSRD2-Parser-jnvc: the PM's readings of the pending "link" entries ---
+
+
+def test_a_listed_non_item_is_unmarked_on_a_corpus_record_too(resolver):
+    """NOT_ITEMS is read before anything else, so a corpus entry is not pending "link"."""
+    assert resolver.resolve(entry("journal"), "legacy", corpus=True) == (
+        {},
+        "unresolved",
+        "not an item",
+    )
+
+
+def test_valuables_are_never_an_item_even_with_an_item_link(resolver):
+    """G1: "hourglass worth 10 gp" prints a value the record's 3 gp contradicts."""
+    e = entry("hourglass worth 10 gp", link("hourglass", "Equipment", 716))
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "valuables")
+    e = entry("hourglass", link("hourglass", "Equipment", 716), mods=["worth 10 gp"])
+    assert resolver.resolve(e, "legacy")[1] == "unresolved"
+
+
+def test_a_rewrite_reads_the_print_as_the_pm_read_it(resolver):
+    """'sack with 5 rocks': the rocks are not items, and get no piece of their own."""
+    fields, status, _ = resolver.resolve(entry("sack with 5 rocks"), "legacy")
+    assert (fields, status) == ({"game_id": "sack/legacy", "qty": 1}, "resolved")
+
+
+def test_a_rewrite_never_answers_for_a_printed_stand_in(resolver):
+    """'shovel (functions as pick)' is not the Tool the bare 'shovel' rewrites to."""
+    assert resolver.resolve(entry("shovel"), "legacy")[0] == {
+        "game_id": "tool/legacy",
+        "qty": 1,
+        "variant": "Tool (Long)",
+    }
+    fields = resolver.resolve(entry("shovel", mods=["functions as pick"]), "legacy")[0]
+    assert fields.get("game_id") != "tool/legacy"
+
+
+def test_a_count_in_a_rewrite_is_the_qty(resolver):
+    """'100 feet of erinys-hair rope' is two 50-foot ropes (Rope, qty 2)."""
+    fields = resolver.resolve(entry("100 feet of erinys-hair rope"), "legacy")[0]
+    assert fields.get("qty") == 2
+
+
+def test_an_alias_takes_the_record_of_the_creatures_edition(resolver):
+    """Alchemist's Tools were renamed Alchemist's Toolkit in the remaster."""
+    assert resolver.resolve(entry("alchemical tools"), "remastered")[0] == {
+        "game_id": "alchemist's toolkit/remastered",
+        "qty": 1,
+    }
+
+
+def test_a_remastered_only_item_on_a_legacy_creature(resolver):
+    """G5: war razor, printed on a legacy creature; only the remaster has a record."""
+    assert resolver.resolve(entry("war razor"), "legacy")[0] == {
+        "game_id": "war razor/remastered",
+        "qty": 1,
+    }
+    assert resolver.resolve(entry("war razor"), "legacy")[1] == "resolved"
+
+
+def test_a_resistance_item_printed_with_its_energy(resolver):
+    assert resolver.resolve(entry("lesser potion of fire resistance"), "legacy")[0] == {
+        "game_id": "potion of resistance/legacy",
+        "qty": 1,
+        "variant": "Potion of Resistance (Lesser)",
+    }
+
+
+def test_a_deity_printed_with_no_link(resolver):
+    """'religious symbol of angazhan' on a corpus record: the deity is the owner's choice."""
+    fields, status, _ = resolver.resolve(
+        entry("silver religious symbol of Angazhan"), "legacy", corpus=True
+    )
+    assert (status, fields["variant"]) == ("resolved", "Religious Symbol (Silver)")
+
+
+def test_a_chunk_of_raw_material(resolver):
+    assert resolver.resolve(entry("chunk of silver"), "legacy")[0] == {
+        "game_id": "silver/legacy",
+        "qty": 1,
+        "variant": "Silver Chunk",
+    }
+
+
+def test_the_printed_name_of_one_of_the_records_variants(resolver):
+    e = entry("emerald fulcrum lens", link("emerald fulcrum lens", "Equipment", 706))
+    assert resolver.resolve(e, "legacy")[0] == {
+        "game_id": "fulcrum lenses/legacy",
+        "qty": 1,
+        "variant": "Emerald Fulcrum Lens",
+    }
+
+
+def test_the_grade_word_next_to_the_item_is_its_grade(resolver):
+    """'+2 greater striking major staff of fire': greater is the rune's, major the staff's."""
+    fields, status, _ = resolver.resolve(entry("+2 greater striking major staff of fire"), "legacy")
+    assert status == "resolved"
+    assert fields["variant"] == "Staff of Fire (Major)"
+    assert fields["runes"] == [
+        {"game_id": "weapon potency/legacy", "grade": 10},
+        {"game_id": "striking/legacy", "grade": 12},
+    ]
+
+
+def test_armor_printed_after_an_armor_records_name(resolver):
+    e = entry("mantis shell armor", link("mantis shell", "Armor", 707))
+    assert resolver.resolve(e, "remastered")[0] == {"game_id": "mantis shell/remastered", "qty": 1}
+
+
+def test_a_grade_the_record_lacks_gives_no_variant(resolver):
+    """G2: 'sterling thieves' toolkit' is the toolkit, not its base variant."""
+    assert resolver.resolve(entry("sterling thieves' toolkit"), "remastered")[0] == {
+        "game_id": "thieves' toolkit/remastered",
+        "qty": 1,
+    }
+    # where the record has the grade, it is still read
+    assert resolver.resolve(entry("standard astrolabe"), "legacy")[0]["variant"] == (
+        "Astrolabe (Standard)"
+    )
+    assert "variant" not in resolver.resolve(entry("standard astrolabe"), "remastered")[0]
+
+
+def test_a_material_anywhere_leaves_the_entry_pending_material(resolver):
+    """'+2 resilient white dragonhide breastplate': it waits for step 2 as a whole."""
+    e = entry("+2 resilient white dragonhide breastplate")
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+
+
+def test_a_precious_material_item_is_pending_material_not_a_shorter_record(resolver):
+    """'elven chain' is not the Chain record."""
+    e = entry("+2 greater resilient standard-grade elven chain", link("chain", "Equipment", 713))
+    assert resolver.resolve(e, "legacy")[1] == "pending:material"
+
+
+def test_runes_on_one_printed_entry_only(resolver):
+    """Thiarvo's rod of wonder takes fundamental runes; the record is no rune host."""
+    fields, status, _ = resolver.resolve(entry("+1 striking rod of wonder"), "legacy")
+    assert status == "resolved" and len(fields["runes"]) == 2
+    assert resolver.resolve(entry("+1 rod of wonder"), "legacy")[1] == "unresolved"
+
+
+def test_lightning_resistant_is_the_energy_resistant_rune(resolver):
+    fields = resolver.resolve(entry("+1 lightning-resistant leather armor"), "legacy")[0]
+    assert fields["runes"][1] == {"game_id": "energy-resistant/legacy", "grade": 8}
