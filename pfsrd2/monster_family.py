@@ -932,7 +932,7 @@ def _magma_148_sidebar(struct, filename):
     assert len(older) == 2, f"{pages[0]}: cantrips for {1 + len(older)} ages"
     for rank in older:
         assert not rank["spells"], f"{pages[0]}: an older age now names its cantrips: {rank}"
-        rank["spells"] = copy.deepcopy(young["spells"])
+        rank["spells"] = young["spells"]
     return sidebar
 
 
@@ -984,11 +984,7 @@ def _dragon_options_pass(struct, sidebar=(), magma_148=None):
         assert not lists, f"{mf['name']} now prints spell lists: {lists}"
     else:
         casters = _spellcasters(rules, struct)
-    if magma_148:
-        lists = {"aonid": aonid, "sections": [magma_148]}
-        for option in _spellcaster_options(lists, "Magma", casters["gives_up"], magma_148):
-            option["name"] += " (Pathfinder #148)"
-            casters["options"].append(option)
+        _add_magma_148_options(casters, magma_148)
     shapes = _shape_change(struct, sections)
     given_up = casters["gives_up"] if casters else ()
     changes, groups = [], {}
@@ -1010,6 +1006,17 @@ def _dragon_options_pass(struct, sidebar=(), magma_148=None):
     if casters:
         changes.append(_spellcaster_attributes_change(rules))
     mf.setdefault("changes", []).extend(changes)
+
+
+def _add_magma_148_options(casters, sidebar):
+    if sidebar is None:
+        return
+    for name in casters["gives_up"]:
+        assert name.lower() in sidebar["text"].lower(), f"Pathfinder #148 doesn't remove {name}"
+    lists = {"aonid": _MAGMA, "sections": [sidebar]}
+    for option in _spellcaster_options(lists, "Magma", casters["gives_up"], sidebar):
+        option["name"] += " (Pathfinder #148)"
+        casters["options"].append(option)
 
 
 def _shape_change(struct, sections):

@@ -514,5 +514,12 @@ def test_a_magma_sidebar_changed_on_one_page_only_fails(tmp_path, changed):
         _magma(tmp_path, edit)
 
 
+def test_both_books_must_remove_the_same_abilities(tmp_path):
+    page, sidebar = _magma(tmp_path)
+    page["sections"][-1]["text"] = _PRIMAL.replace("Draconic Frenzy", "Coiling Frenzy")
+    with pytest.raises(AssertionError, match="#148 doesn't remove Coiling Frenzy"):
+        _dragon_options_pass(page, magma_148=sidebar)
+
+
 def test_no_other_dragon_has_another_books_lists():
     assert _magma_148_sidebar(_brine(177, "Crystal"), "no such file") is None
