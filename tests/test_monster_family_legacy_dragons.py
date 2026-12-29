@@ -1,8 +1,8 @@
-"""Bestiary 1 to 3 dragons: spellcasters and Change Shape (PFSRD2-Parser-7m5a, -znpz)."""
+"""Bestiary 1 to 3 dragons: spellcasters and Change Shape (PFSRD2-Parser-7m5a, -znpz, -b0af)."""
 
 import pytest
 
-from pfsrd2.monster_family import _dragon_options_pass, _spellcaster_sidebar
+from pfsrd2.monster_family import _dragon_options_pass, _magma_148_sidebar, _spellcaster_sidebar
 
 _PRIMAL = (
     "To make a primal dragon spellcaster, remove the dragon\u2019s Draconic Frenzy and Draconic "
@@ -384,3 +384,142 @@ def test_a_bestiary_dragon_with_another_rule_for_change_shape_fails(tmp_path):
 
 def test_a_page_without_a_sidebar_elsewhere_reads_no_other_page():
     assert _spellcaster_sidebar(_brine(), "no such file") == []
+
+
+_MAGMA_RULE = (
+    "To make a magma dragon spellcaster, remove the dragon&rsquo;s Draconic Frenzy and draconic "
+    "momentum abilities and give it the following spells. You can swap out any number of these "
+    "with other primal spells, provided you keep the same number of spells for each level. You "
+    "might also want to increase the dragon&rsquo;s Wisdom or Charisma modifier by 1 or 2 to "
+    "reflect its mastery of magic."
+)
+# As printed: rank -> spells. The older two ages' cantrips have a rank and no names.
+_MAGMA_LISTS = {
+    "Young": ("DC 28, attack +20; ", {"4th": ["stoneskin", "wall of fire"], "5th": ["light"]}),
+    "Adult": (
+        "DC 33, attack +25; As young magma dragon, plus ",
+        {"6th": ["chain lightning", "true seeing"], "4th": ["solid fog"], "7th": []},
+    ),
+    "Ancient": (
+        "DC 42, attack +34; As adult magma dragon, plus ",
+        {"8th": ["wind walk"], "6th": ["flesh to stone"], "9th": []},
+    ),
+}
+
+
+def _magma_html():
+    html = f'<div><h3 class="title"><img> Magma Dragon Spellcasters</h3>{_MAGMA_RULE} <br><br>'
+    for age, (start, ranks) in _MAGMA_LISTS.items():
+        html += f" <b>{age} Magma Dragon</b> <br> <b>Primal Prepared Spells</b> {start}"
+        *_, cantrips = ranks
+        html += "; ".join(
+            f"<b>{f'Cantrips ({rank})' if rank == cantrips else rank}</b> "
+            + ", ".join(f'<a href="Spells.aspx?ID=9"><i>{spell}</i></a>' for spell in spells)
+            for rank, spells in ranks.items()
+        )
+        html += " <br><br>"
+    # The page goes on with a copy of the family page, which has the other book's lists
+    return html + (
+        '<h2 class="title">All Monsters in "<a>Dragon, Magma</a>"</h2><h2>Dragon, Primal</h2>'
+        "<h3>Magma Dragon Spellcasters</h3>Magma dragon spellcasters tend to cast these.</div>"
+    )
+
+
+def _magma(tmp_path, edit=lambda html, aonid: html):
+    for kind in ("Monsters", "MonsterFamilies"):
+        (tmp_path / kind).mkdir()
+    for aonid in (631, 632, 633):
+        html = edit(_magma_html(), aonid)
+        (tmp_path / "Monsters" / f"Monsters.aspx.ID_{aonid}.html").write_text(html)
+    filename = str(tmp_path / "MonsterFamilies" / "MonsterFamilies.aspx.ID_178.html")
+    page = _brine(178, "Magma")
+    return page, _magma_148_sidebar(page, filename)
+
+
+def test_a_magma_dragon_offers_the_lists_of_both_books(tmp_path):
+    alone = _selections(_brine(178, "Magma"))
+    page, sidebar = _magma(tmp_path)
+    sections = [s["name"] for s in page["sections"]]
+    _dragon_options_pass(page, magma_148=sidebar)
+    casters, attribute = [c["effects"][0]["selection"] for c in page["monster_family"]["changes"]]
+    # Bestiary 2's come first and are as before, so a saved pick still finds its option
+    assert casters["options"][:3] == alone[0]["options"]
+    assert attribute == alone[1]
+    young, adult, ancient = casters["options"][3:]
+    assert [option["name"] for option in (young, adult, ancient)] == [
+        f"Spellcaster: {age} Magma Dragon (Pathfinder #148)"
+        for age in ("Young", "Adult", "Ancient")
+    ]
+    for option in (young, adult, ancient):
+        assert [e["name"] for e in option["effects"][:2]] == [
+            "Draconic Frenzy",
+            "Draconic Momentum",
+        ]
+    assert [s["name"] for s in page["sections"]] == sections
+
+
+def test_the_other_books_lists_add_up(tmp_path):
+    page, sidebar = _magma(tmp_path)
+    _dragon_options_pass(page, magma_148=sidebar)
+    casters = page["monster_family"]["changes"][0]["effects"][0]["selection"]
+    lists = []
+    for option in casters["options"][3:]:
+        block = option["effects"][-1]["item"]["spells"]
+        ranks = [(r["level_text"], [s["name"] for s in r["spells"]]) for r in block["spell_list"]]
+        lists.append((block["saving_throw"]["dc"], block["spell_attack"], dict(ranks)))
+        assert len(dict(ranks)) == len(ranks)
+    fourth = ["stoneskin", "wall of fire", "solid fog"]
+    assert lists == [
+        (28, 20, {"4th": fourth[:2], "(5th)": ["light"]}),
+        (33, 25, {"6th": ["chain lightning", "true seeing"], "4th": fourth, "(7th)": ["light"]}),
+        (
+            42,
+            34,
+            {
+                "8th": ["wind walk"],
+                "6th": ["chain lightning", "true seeing", "flesh to stone"],
+                "4th": fourth,
+                "(9th)": ["light"],
+            },
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("printed", "other", "error"),
+    [
+        ("Wisdom or Charisma", "Charisma", "the sidebar says"),
+        ("<b>Cantrips (7th)</b> ", "<b>Cantrips (7th)</b> <i>daze</i>", "now names its cantrips"),
+        ("; <b>Cantrips (9th)</b> ", "", "cantrips for 2 ages"),
+        ("<h3 ", "<h3>Magma Dragon Spellcasters</h3>x<h3 ", "2 sidebars named"),
+        ("All Monsters in", "Monsters in", "2 sidebars named"),
+        ('<h3 class="title"><img> Magma', "<h3>Lava", "0 sidebars named"),
+    ],
+)
+def test_another_magma_sidebar_fails(tmp_path, printed, other, error):
+    def edit(html, aonid):
+        assert html.count(printed) == 1
+        return html.replace(printed, other)
+
+    with pytest.raises(AssertionError, match=error):
+        _magma(tmp_path, edit)
+
+
+@pytest.mark.parametrize("changed", [631, 632, 633])
+def test_a_magma_sidebar_changed_on_one_page_only_fails(tmp_path, changed):
+    def edit(html, aonid):
+        return html.replace("solid fog", "ice storm") if aonid == changed else html
+
+    with pytest.raises(AssertionError, match="not the sidebar on"):
+        _magma(tmp_path, edit)
+
+
+def test_both_books_must_remove_the_same_abilities(tmp_path):
+    page, sidebar = _magma(tmp_path)
+    page["sections"][-1]["text"] = _PRIMAL.replace("Draconic Frenzy", "Coiling Frenzy")
+    with pytest.raises(AssertionError, match="#148 doesn't remove Coiling Frenzy"):
+        _dragon_options_pass(page, magma_148=sidebar)
+
+
+def test_no_other_dragon_has_another_books_lists():
+    assert _magma_148_sidebar(_brine(177, "Crystal"), "no such file") is None
