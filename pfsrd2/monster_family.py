@@ -143,7 +143,9 @@ def _parse_monster_family(filename, options):
     _inline_grants_pass(struct)
     _borne_curse_pass(struct, filename)
     _section_picks_pass(struct)
-    _dragon_options_pass(struct, _spellcaster_sidebar(struct, filename))
+    _dragon_options_pass(
+        struct, _spellcaster_sidebar(struct, filename), _magma_148_sidebar(struct, filename)
+    )
     _life_traits_pass(struct["monster_family"])
     _nymph_queen_pass(struct)
     _uncited_hp_column_pass(struct["monster_family"])
@@ -861,6 +863,16 @@ _LEGACY_DRAGONS = {
 }
 # Page aonid -> the Young dragon's page. The Adult's and the Ancient's come right after it.
 _SIDEBAR_PAGES = {165 + i: 127 + 3 * i for i in range(10)}
+# Pathfinder #148 prints other lists for its magma dragons. AoN has them on Bestiary 2's.
+_MAGMA = 178
+_MAGMA_148_PAGES = (631, 632, 633)
+_MAGMA_148 = (
+    "To make a magma dragon spellcaster, remove the dragon’s Draconic Frenzy and draconic momentum "
+    "abilities and give it the following spells. You can swap out any number of these with other "
+    "primal spells, provided you keep the same number of spells for each level. You might also "
+    "want to increase the dragon’s Wisdom or Charisma modifier by 1 or 2 to reflect its mastery "
+    "of magic."
+)
 _BESTIARY_SHAPE_CHANGERS = (
     "Some dragons can take humanoid form, allowing them to infiltrate settlements or influence "
     "others without revealing their true nature."
@@ -887,8 +899,11 @@ def _spellcaster_sidebar(struct, filename):
     if young is None:
         return []
     kind = struct["monster_family"]["name"].removeprefix("Dragon, ")
+    printed = f"{kind} dragon spellcasters tend to cast the following spells."
+    if kind in _SPELLCASTER_NOTES:
+        printed += f" {_SPELLCASTER_NOTES[kind]}"
     pages = [sibling_page(filename, "Monsters", young + i) for i in range(3)]
-    sidebars = [_read_spellcaster_sidebar(page, kind) for page in pages]
+    sidebars = [_read_spellcaster_sidebar(page, kind, printed) for page in pages]
     whole = sidebars[-1]
     for i, (page, sidebar) in enumerate(zip(pages, sidebars, strict=True), 1):
         start = {**whole, "sections": whole["sections"][:i]}
@@ -896,12 +911,44 @@ def _spellcaster_sidebar(struct, filename):
     return [whole]
 
 
-def _read_spellcaster_sidebar(filename, kind):
+def _magma_148_sidebar(struct, filename):
+    """The sidebar with Pathfinder #148's spell lists, or None for any other dragon.
+
+    It gives the older two lists' cantrips a rank and no names. We read that as the Young's
+    cantrips at that rank (ruling on PFSRD2-Parser-b0af).
+    """
+    if struct["aonid"] != _MAGMA:
+        return None
+    pages = [sibling_page(filename, "Monsters", aonid) for aonid in _MAGMA_148_PAGES]
+    sidebar, *others = [_read_spellcaster_sidebar(page, "Magma", _MAGMA_148) for page in pages]
+    for page, other in zip(pages[1:], others, strict=True):
+        assert other == sidebar, f"{page}: not the sidebar on {pages[0]}"
+    young, *older = [
+        rank
+        for age in sidebar["sections"]
+        for rank in age["spells"][0]["spell_list"]
+        if rank.get("cantrips")
+    ]
+    assert len(older) == 2, f"{pages[0]}: cantrips for {1 + len(older)} ages"
+    for rank in older:
+        assert not rank["spells"], f"{pages[0]}: an older age now names its cantrips: {rank}"
+        rank["spells"] = copy.deepcopy(young["spells"])
+    return sidebar
+
+
+def _read_spellcaster_sidebar(filename, kind, printed):
+    """The sidebar in the creature's own part. A copy of the family page follows that part."""
     with open(filename) as fp:
         page = BeautifulSoup(fp.read().replace("\n", ""), "html.parser")
     href_filter(page)
     name = f"{kind} Dragon Spellcasters"
-    headings = [h for h in page.find_all("h3") if get_text(h).strip() == name]
+    headings = []
+    for heading in page.find_all(["h2", "h3"]):
+        text = get_text(heading).strip()
+        if heading.name == "h2" and text.startswith("All Monsters in"):
+            break
+        if text == name:
+            headings.append(heading)
     assert len(headings) == 1, f"{filename}: {len(headings)} sidebars named {name}"
     bs = BeautifulSoup("", "html.parser")
     for node in list(headings[0].next_siblings):
@@ -913,18 +960,16 @@ def _read_spellcaster_sidebar(filename, kind):
         ages.append({"name": age, "spells": take_spell_blocks(soup)})
         assert not plain_text(str(soup)), f"{filename}: {age} also says {soup}"
     text = plain_text(str(bs))
-    printed = f"{kind} dragon spellcasters tend to cast the following spells."
-    if kind in _SPELLCASTER_NOTES:
-        printed += f" {_SPELLCASTER_NOTES[kind]}"
     assert text == printed, f"{filename}: the sidebar says {text!r}"
     return {"name": name, "text": text, "sections": ages}
 
 
-def _dragon_options_pass(struct, sidebar=()):
+def _dragon_options_pass(struct, sidebar=(), magma_148=None):
     """Offer what a dragon page prints as options: swaps, spellcasters, Change Shape.
 
     Two options that give up the same ability can't both be taken, so they share a select.
-    A sidebar from another page is read like the page's own, and not added to it.
+    A sidebar from another page is read like the page's own, and not added to it. Another
+    book's lists come after the page's, so that no saved pick moves.
     """
     aonid = struct["aonid"]
     if not (aonid in _SWAPS or aonid in _NO_SWAP_DRAGONS or aonid in _LEGACY_DRAGONS):
@@ -939,6 +984,11 @@ def _dragon_options_pass(struct, sidebar=()):
         assert not lists, f"{mf['name']} now prints spell lists: {lists}"
     else:
         casters = _spellcasters(rules, struct)
+    if magma_148:
+        lists = {"aonid": aonid, "sections": [magma_148]}
+        for option in _spellcaster_options(lists, "Magma", casters["gives_up"], magma_148):
+            option["name"] += " (Pathfinder #148)"
+            casters["options"].append(option)
     shapes = _shape_change(struct, sections)
     given_up = casters["gives_up"] if casters else ()
     changes, groups = [], {}
