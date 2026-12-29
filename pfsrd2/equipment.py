@@ -3499,7 +3499,7 @@ _AFFLICTION_FIELDS = {
 }
 _AFFLICTION_VALUES = {"saving_throw": universal_handle_save_dc, "level": int}
 _PLAIN_AFFLICTION_LABEL_RE = re.compile(
-    r"[;.)]\s*(Stages?\s\d|Onset\s|Maximum Duration\s|Saving Throw\s)"
+    r"[;.)]\s*(Stages?\s\d|Level\s\d|(?:Onset|Maximum Duration|Saving Throw|Effect|Purging)\s)"
 )
 
 
@@ -3566,7 +3566,7 @@ def _extract_affliction(desc_soup, item_name):
     if not start_bold:
         return None
     # An unbolded Saving Throw would leave the fields before Stage 1 in the description
-    above = {get_text(b).strip() for b in start_bold.find_all_previous("b")}
+    above = {_normalize_affliction_text(get_text(b)) for b in start_bold.find_all_previous("b")}
     above &= {"Onset", "Maximum Duration"}
     assert not above, f"{item_name}: {sorted(above)} without a bold Saving Throw above"
 

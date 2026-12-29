@@ -711,6 +711,9 @@ class TestExtractAffliction:
             ("; <b>Stage 1</b> slowed 2 (1 round)", "repeated affliction label"),
             (". Stage 2 slowed 2", "unbolded 'Stage 2'"),
             ("; Stages 2–5 slowed 2", "unbolded 'Stages 2'"),
+            ("; Level 11", "unbolded 'Level 1'"),
+            ("; Effect You sleep.", "unbolded 'Effect'"),
+            ("; Purging You can eat", "unbolded 'Purging'"),
             (
                 " <b>Activate</b> Interact; <b>Effect</b> Go.<br/><b>Craft Requirements</b> a fang",
                 "unknown affliction label 'Craft Requirements'",
@@ -727,7 +730,8 @@ class TestExtractAffliction:
     def test_unbolded_saving_throw_fails(self, label):
         with pytest.raises(AssertionError, match=f"'{label}'.*without a bold Saving Throw above"):
             self._parse(
-                f"Toxin.<br/> Saving Throw DC 18 Fortitude; <b>{label}</b> 5 minutes; "
+                "Toxin.<br/> Saving Throw DC 18 Fortitude; "
+                f"<b>{label.replace(' ', chr(10))}</b> 5 minutes; "
                 "<b>Stage 1</b> sickened 1 (1 minute)"
             )
 
@@ -745,10 +749,12 @@ class TestExtractAffliction:
 
     def test_markup_and_line_breaks_leave_plain_text(self):
         affliction = self._parse(
-            "<b>Saving\nThrow</b> DC 20 <i>Fortitude</i><br/><b>Stage\n1</b> <i>slowed</i> 1"
+            "<b>Saving\nThrow</b> DC 20 <i>Fortitude</i><br/>"
+            "<b>Onset</b> 1 day ; <b>Stage\n1</b> <i>slowed</i> 1"
         )
 
         assert affliction["saving_throw"]["text"] == "DC 20 Fortitude"
+        assert affliction["onset"] == "1 day"
         assert affliction["stages"][0]["name"] == "Stage 1"
         assert affliction["stages"][0]["text"] == "slowed 1"
 

@@ -936,3 +936,21 @@ class TestRestructureEquipmentV2Pass:
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]
         with pytest.raises(AssertionError, match="__EQ_META__"):
             restructure_equipment_v2_pass(details, "armor")
+
+
+_VENOM = "<br><br><b>Saving Throw</b> DC 28 Fortitude; <b>Stage 1</b> slowed 1 (1 round)"
+
+
+def _venom(stat_block):
+    affliction = stat_block.get("affliction")
+    return affliction and (affliction["name"], affliction["saving_throw"]["dc"])
+
+
+def test_an_affliction_is_its_own_stat_blocks(parse_page):
+    item = _heading("h1", "", "Venom Spear", "Item 11") + "<hr>A spear of coral and glass."
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "Sharper glass."
+    on_item = parse_page(item + _VENOM)["stat_block"]
+    assert _venom(on_item) == ("Venom Spear", 28)
+    on_variant = parse_page(item + variant + _VENOM)["stat_block"]
+    assert _venom(on_variant) is None
+    assert _venom(on_variant["variants"][0]) == ("Venom Spear (Greater)", 28)
