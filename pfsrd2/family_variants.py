@@ -19,10 +19,12 @@ from pfsrd2.family_effects import (
     replace,
     select_change,
 )
+from pfsrd2.family_forms import sentence_with
+from pfsrd2.license import license_consolidation_pass
 from pfsrd2.printed_strikes import creature_trait_value
 from pfsrd2.sql.traits import trait_db_pass
 from universal.universal import build_object, walk_sections
-from universal.utils import plain_text, split_sentences
+from universal.utils import plain_text
 
 _AUTOMATIC = CATEGORY_TARGETS["automatic"]
 _INTERACTION = CATEGORY_TARGETS["interaction"]
@@ -71,11 +73,13 @@ _ANY_WEAPON = "one weapon determined by its sin"
 
 def family_variants_pass(struct):
     """Add the variants after the family's other changes, and to its subtypes."""
-    strikes = {
-        s["name"]: s.pop("_strikes")
+    printed = [
+        (s["name"], s.pop("_strikes"))
         for s in walk_sections(struct.get("sections", []))
         if "_strikes" in s
-    }
+    ]
+    strikes = dict(printed)
+    assert len(strikes) == len(printed), f"{struct['name']}: two sections have one name"
     aonid = struct["aonid"]
     known = aonid == 489 or aonid in _SINSPAWN
     assert known == bool(strikes), f"{struct['name']} ({aonid}): Strikes in {sorted(strikes)}"
@@ -88,6 +92,8 @@ def family_variants_pass(struct):
     sections = {s["name"]: s for s in walk_sections(struct["sections"])}
     changes = (_chimera if aonid == 489 else _sinspawn)(struct, sections, strikes)
     struct["monster_family"].setdefault("changes", []).extend(changes)
+    # The traits come from the database with their own licenses
+    license_consolidation_pass(struct)
 
 
 def _chimera(struct, sections, strikes):
@@ -152,7 +158,7 @@ def _sinspawn(struct, sections, strikes):
         (bite,) = section["abilities"]
         assert bite["name"] == "Sinful Bite", f"{name}: {bite['name']}"
         sins[name] = [
-            *_skill(section),
+            *_skill(section, linked=struct["aonid"] != 91),
             add_item(OFFENSE, strike),
             replace(f"{_BITE}.critical_failure", f"{printed_failure} {bite['text']}"),
             *(add_item(f"{_BITE}.links", link) for link in bite.get("links", [])),
@@ -174,12 +180,13 @@ def _sinspawn(struct, sections, strikes):
     ]
 
 
-def _skill(section):
+def _skill(section, linked):
     """ "An envyspawn has Deception +7": print's number, whether or not it has the skill."""
     (found,) = re.findall(r"spawn has (\w+) \+(\d+) and ", plain_text(section["text"]))
     name, value = found[0], int(found[1])
-    links = {link["name"]: link for link in section.get("links", [])}
-    keys = {"value": value, **({"link": links[name]} if name in links else {})}
+    keys = {"value": value}
+    if linked:  # The Bestiary's page links no skill
+        (keys["link"],) = (link for link in section.get("links", []) if link["name"] == name)
     held = f"{_SKILLS}{name_filter(name)}"
     skill = build_object("stat_block_section", "skill", name, keys)
     return [
@@ -204,10 +211,5 @@ def _change(text, options, description, conditional, most=None):
 
 
 def _sentence(struct, words):
-    texts = [
-        struct.get("text", ""),
-        *(s.get("text", "") for s in walk_sections(struct["sections"])),
-    ]
-    sentences = [s for t in texts for s in split_sentences(plain_text(t)) if words in s]
-    assert len(sentences) == 1, f"{struct['name']}: {words!r} is in {sentences}"
-    return sentences[0]
+    texts = [s.get("text", "") for s in (struct, *walk_sections(struct["sections"]))]
+    return sentence_with(words, map(plain_text, texts), struct["name"])

@@ -1,6 +1,7 @@
 """The chimera's heads and the sinspawn's sins as picks (PFSRD2-Parser-plug, -x8pk)."""
 
 import copy
+import json
 
 import pytest
 from bs4 import BeautifulSoup
@@ -64,7 +65,7 @@ _INTRO = (
     "head, you must remove the creature's Dragon Breath ability."
 )
 
-# Bestiary p. 296, Monster Core p. 310: sin -> (skill, its bonus, the Strike, the bite's penalty)
+# Bestiary p. 296, Monster Core p. 310: sin -> (skill, its bonus, the Strike's weapon, traits, damage)
 _SINS = {
     "Envyspawn": ("Deception", 7, "halberd", ["reach 10 feet", "versatile S"], "1d10+4 piercing"),
     "Gluttonyspawn": ("Survival", 10, "scythe", ["deadly d10", "trip"], "1d10+4 slashing"),
@@ -74,6 +75,7 @@ _SINS = {
     "Slothspawn": ("Society", 6, "longspear", ["reach 10 feet"], "1d8+4 piercing"),
     "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm"], "1d10+4 piercing"),
 }
+_EACH_SIN = "Each sin grants the sinspawn benefits."
 _BITTEN = "Creatures that critically fail their saves are {} by an {}."
 
 
@@ -81,11 +83,12 @@ _BITTEN = "Creatures that critically fail their saves are {} by an {}."
 def no_trait_db(monkeypatch):
     def split_values(struct, pre_process):
         assert struct["edition"] == "remastered"
-        universal.walk(
-            struct,
-            universal.test_key_is_value("subtype", "trait"),
-            lambda t, p: pre_process(t, p, None),
-        )
+
+        def fill(trait, parent):
+            pre_process(trait, parent, None)
+            trait["license"] = {"sections": [{"name": "Trait"}]}
+
+        universal.walk(struct, universal.test_key_is_value("subtype", "trait"), fill)
 
     monkeypatch.setattr(family_variants, "trait_db_pass", split_values)
 
@@ -93,6 +96,7 @@ def no_trait_db(monkeypatch):
 def _family(aonid, name, text, sections):
     """A family page as the parser holds it when the pass runs."""
     struct = {"aonid": aonid, "name": name, "edition": "remastered", "text": text}
+    struct["license"] = {"sections": [{"name": "Family"}]}
     struct["sections"] = [{"name": n, "text": t, "sections": []} for n, t in sections.items()]
     _extract_section_abilities(struct)
     universal.link_pass(struct)
@@ -128,7 +132,10 @@ def _sinspawn_page(aonid):
         )
         for sin, (skill, bonus, weapon, traits, damage) in _SINS.items()
     }
-    return _family(aonid, "Sinspawn", "Each sin grants the sinspawn benefits.", sections)
+    struct = _family(aonid, "Sinspawn", "Sinspawn are born of sin.", sections)
+    # Print has the sentence in the section that holds the sins
+    struct["sections"].append({"name": "Sinspawn Sins", "text": _EACH_SIN, "sections": []})
+    return struct
 
 
 def _parsed(struct):
@@ -214,7 +221,9 @@ def test_each_pick_quotes_the_sentence_it_comes_from():
     struct = _parsed(_chimera_page())
     new, replaced = (c["text"] for c in struct["monster_family"]["changes"])
     assert new.startswith("The chimera heads presented below can replace one or more")
+    # The whole sentence, its semicolon included
     assert replaced.startswith("To do so, use the Strike entry listed in the replacement head")
+    assert replaced.endswith("you must remove the creature's Dragon Breath ability.")
 
 
 def test_a_section_without_a_strike_is_left_alone():
@@ -316,10 +325,12 @@ def test_a_sins_subtype_does_what_its_option_does():
 
 def test_no_strike_is_left_in_a_section():
     for struct in (_chimera_page(), _sinspawn_page(471)):
-        assert all("_strikes" in s for s in struct["sections"])
+        assert [s for s in struct["sections"] if "_strikes" in s]
         _parsed(struct)
         assert not [s for s in struct["sections"] if "_strikes" in s]
-        assert not [a for s in struct["sections"] for a in s["abilities"] if a["name"] == "Melee"]
+        assert not [
+            a for s in struct["sections"] for a in s.get("abilities", []) if a["name"] == "Melee"
+        ]
 
 
 def test_a_family_page_without_sections_is_left_alone():
@@ -373,12 +384,21 @@ def _drop_subtype(struct):
     struct["monster_family"]["subtypes"].pop()
 
 
+def _unlink_skills(struct):
+    struct["sections"][0]["links"] = []
+
+
+def _repeat_section(struct):
+    struct["sections"].append(copy.deepcopy(struct["sections"][0]))
+
+
+def _drop_strikes(struct):
+    for section in struct["sections"]:
+        section.pop("_strikes", None)
+
+
 def _drop_intro(struct):
-    struct["text"] = ""
-
-
-def _print_intro_twice(struct):
-    struct["sections"][0]["text"] += struct["text"]
+    struct["sections"][-1]["text"] = ""
 
 
 @pytest.mark.parametrize(
@@ -387,8 +407,9 @@ def _print_intro_twice(struct):
         (_without("Envyspawn"), "Sinspawn: "),
         (_rename_bite, "Envyspawn: Bite"),
         (_drop_subtype, "Wrathspawn"),
-        (_drop_intro, "'Each sin grants' is in "),
-        (_print_intro_twice, "'Each sin grants' is in "),
+        (_drop_intro, "no longer says 'Each sin grants'"),
+        (_repeat_section, "two sections have one name"),
+        (_drop_strikes, "Strikes in"),
     ],
 )
 def test_a_changed_sinspawn_page_fails_loudly(edit, message):
@@ -396,6 +417,27 @@ def test_a_changed_sinspawn_page_fails_loudly(edit, message):
     edit(struct)
     with pytest.raises(AssertionError, match=message):
         _parsed(struct)
+
+
+def test_a_monster_core_skill_without_its_link_fails_loudly():
+    struct = _sinspawn_page(471)
+    _unlink_skills(struct)
+    with pytest.raises(ValueError, match="not enough values"):
+        _parsed(struct)
+
+
+def test_the_traits_licenses_go_to_the_familys_license():
+    for struct in (_parsed(_chimera_page()), _parsed(_sinspawn_page(91))):
+        assert [s["name"] for s in struct.pop("license")["sections"]] == ["Family", "Trait"]
+        assert '"license"' not in json.dumps(struct)
+
+
+def test_the_descriptions_say_what_a_pick_cannot_do():
+    new, _ = _selects(_parsed(_chimera_page()))
+    (sin,) = _selects(_parsed(_sinspawn_page(91)))
+    assert "takes the old one's place in Three-Headed Strike" in new["selection"]["description"]
+    for select in (new, sin):
+        assert "before Elite or Weak" in select["selection"]["description"]
 
 
 def test_a_strikes_line_is_taken_out_and_the_abilities_after_it_stay():

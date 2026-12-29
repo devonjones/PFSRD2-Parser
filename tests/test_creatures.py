@@ -206,7 +206,7 @@ class TestBreakOutMovementStrip:
         assert result[0] == "fly 30 feet"
 
 
-class TestCreatureHandleValue:
+class TestCreatureTraitValue:
     def _make_trait(self, name):
         return {"name": name, "type": "trait"}
 
