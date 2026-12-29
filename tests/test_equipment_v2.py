@@ -1570,19 +1570,32 @@ def test_a_defense_missing_from_a_vehicles_record_fails(key):
 
 
 @pytest.mark.parametrize(
-    "line",
-    ["It has a <b>bold</b> word.", "<b>Will</b> +3", "The <b>Sluggish</b> cart."],
-    ids=["inside", "unknown label", "an ability's name inside"],
+    "line, error",
+    [
+        ("<br>It has a <b>bold</b> word.", "text before a label"),
+        ("<br>The <b>Creaky</b> cart makes a loud and awful noise.", "text before a label"),
+        ("<br><b>Will</b> +3", "Will"),
+        ("<br><b>Type</b> cart", "Type"),
+        (" <b>Note</b> short.", "Note"),
+        ("<br><b>Failure</b> It stops.<br><b>Failure</b> It burns.", "'Failure', 'Failure'"),
+    ],
 )
-@pytest.mark.parametrize("before", ["", _CART_STATS + _CART_ABILITY + "<br>"])
-def test_a_vehicles_line_with_an_unread_bold_fails(parse_page, before, line):
-    with pytest.raises(AssertionError, match="Cart: bold in a line no ability has read"):
-        parse_page(_CART + before + line, "vehicle")
+def test_a_vehicles_bold_label_that_no_ability_has_read_fails(parse_page, line, error):
+    with pytest.raises(AssertionError, match=f"Cart: .*{error}"):
+        parse_page(_CART + _CART_STATS + _CART_ABILITY + line, "vehicle")
+
+
+def test_an_unread_label_fails_on_a_vehicle_without_abilities(parse_page):
+    with pytest.raises(AssertionError, match="Cart: labels .'Will'., but its abilities read .."):
+        parse_page(_CART + "<b>Will</b> +3", "vehicle")
 
 
 def test_an_abilitys_results_are_not_in_a_vehicles_text(parse_page):
-    results = "<br><b>Critical Success</b> It flies.<br><b>Failure</b> It stops."
-    cart = parse_page(_CART + _CART_STATS + _CART_ABILITY + results, "vehicle")["stat_block"]
+    results = " <b>Requirements</b> A horse.<br><b>Critical Success</b> It flies.<br><b>Failure</b> It stops."
+    creaky = "<br><b>Creaky</b> The cart makes a loud and awful noise."
+    cart = parse_page(_CART + _CART_STATS + _CART_ABILITY + results + creaky, "vehicle")[
+        "stat_block"
+    ]
     assert "text" not in cart
-    [ability] = cart["offense"]["offensive_abilities"]
+    [ability, _] = cart["offense"]["offensive_abilities"]
     assert (ability["critical_success"], ability["failure"]) == ("It flies.", "It stops.")

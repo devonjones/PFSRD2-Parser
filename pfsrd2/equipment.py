@@ -3965,6 +3965,25 @@ def _clean_description_newlines(soup):
                 text_node.extract()
 
 
+def _assert_labels_read(lines, struct):
+    """Every bold label in a vehicle's lines is, in page order, one its abilities have read."""
+    fields = {
+        name.lower().replace(" ", "_"): name for name in constants.CREATURE_ABILITY_ADDON_NAMES
+    }
+    fields["requirement"] = "Requirements"
+    read = []
+    for ability in find_stat_block(struct).get("abilities", []):
+        read += [ability["name"], *(fields[key] for key in ability if key in fields)]
+    labels = []
+    for line in lines:
+        bolds = [get_text(b).strip() for b in line.find_all("b")]
+        text = get_text(line).strip()
+        if bolds:
+            assert text.startswith(bolds[0]), f"{struct['name']}: text before a label: {text!r}"
+        labels += bolds
+    assert labels == read, f"{struct['name']}: labels {labels}, but its abilities read {read}"
+
+
 def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     """Extract description text and links, adding them to the stat_block.
 
@@ -4018,15 +4037,7 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
             assert not any(
                 s.find(["h2", "h3"]) for s in soups
             ), f"{struct['name']}: a heading among a vehicle's stats and abilities"
-            abilities = find_stat_block(struct).get("abilities", [])
-            for soup in soups:
-                if soup.find("b"):
-                    label = get_text(soup.find("b")).strip()
-                    key = label.lower().replace(" ", "_")
-                    line = get_text(soup).strip()
-                    assert line.startswith(label) and any(
-                        label == ability["name"] or key in ability for ability in abilities
-                    ), f"{struct['name']}: bold in a line no ability has read: {line!r}"
+            _assert_labels_read(soups, struct)
             desc_section = "<br/>".join(str(s) for s in soups if not s.find("b"))
         else:
             # Combine all content sections after section[0] (stats area).
