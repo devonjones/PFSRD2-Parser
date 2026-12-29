@@ -177,9 +177,9 @@ def _entry(m, sentence):
     if "additional" in words:
         words.remove("additional")
         entry["_additional"] = True
-    assert len(words) <= 1 and all(w in DAMAGE_TYPES for w in words), (
-        f"Unread bomb damage type {words}: {sentence!r}"
-    )
+    assert len(words) <= 1 and all(
+        w in DAMAGE_TYPES for w in words
+    ), f"Unread bomb damage type {words}: {sentence!r}"
     if words:
         entry["damage_type"] = words[0]
     if m["splash"]:
