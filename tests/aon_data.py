@@ -30,7 +30,8 @@ def _checkout():
 
 
 def _remove_dead_views():
-    """Remove the views of test runs that were killed before their atexit ran.
+    """Remove the views of processes that ended without running atexit: killed
+    test runs, and forked workers, which leave through os._exit.
 
     162 of them once used up every inode of /tmp (PFSRD2-Parser-lsuc). pytest's
     own temp folder is no help: it keeps a killed run's files for three days.

@@ -1,5 +1,6 @@
 """The AoN view cleans up after killed test runs (PFSRD2-Parser-lsuc)."""
 
+import multiprocessing
 import os
 import signal
 import subprocess
@@ -40,7 +41,46 @@ def test_next_run_removes_the_view_of_a_killed_one(tmp_path):
     assert record.exists(), "only the links go, not the records"
 
 
-@pytest.mark.parametrize("name", [f"aon-data-{os.getpid()}-x", "aon-data-99999999ab_x9", "other-1-x"])
+@pytest.fixture
+def small_view(tmp_path, monkeypatch):
+    """aon_data() on a one-file checkout, with its views under tmp_path."""
+    (tmp_path / "checkout").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(aon_data, "_checkout", lambda: str(tmp_path / "checkout"))
+    aon_data.aon_data.cache_clear()
+    yield tmp_path
+    aon_data.aon_data.cache_clear()
+
+
+def _in_forked_worker(fxn):
+    worker = multiprocessing.get_context("fork").Process(target=fxn)
+    worker.start()
+    worker.join()
+    assert worker.exitcode == 0
+
+
+def test_removes_the_view_a_forked_worker_built(small_view):
+    _in_forked_worker(aon_data.aon_data)
+    (left,) = small_view.glob("aon-data-*")
+    view = aon_data.aon_data()
+    assert not left.exists(), "a forked worker never runs atexit"
+    assert os.path.isdir(view)
+
+
+def test_forked_worker_keeps_its_parents_view(small_view):
+    view = aon_data.aon_data()
+
+    def worker():
+        assert aon_data.aon_data() == view
+        aon_data._remove_dead_views()
+
+    _in_forked_worker(worker)
+    assert os.path.isdir(view)
+
+
+@pytest.mark.parametrize(
+    "name", [f"aon-data-{os.getpid()}-x", "aon-data-99999999ab_x9", "other-1-x"]
+)
 def test_keeps_live_and_unknown_folders(tmp_path, monkeypatch, name):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     (tmp_path / name).mkdir()
