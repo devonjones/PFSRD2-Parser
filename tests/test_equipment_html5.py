@@ -176,6 +176,19 @@ class TestExtractH3Abilities:
         _extract_h3_abilities(soup, sb)
         assert "statistics" not in sb
 
+    def test_a_link_in_a_field_is_kept(self):
+        html = (
+            '<h3 class="title"><a game-obj="Actions" aonid="72">Gaze</a> '
+            '<span class="action" title="Single Action">[one-action]</span></h3>'
+            '<b>Requirements</b> a <a game-obj="Conditions" aonid="1">blinded</a> foe'
+            "<hr/>It sees."
+        )
+        sb = {}
+        _extract_h3_abilities(BeautifulSoup(html, "html.parser"), sb)
+        [ability] = sb["statistics"]["abilities"]
+        assert ability["requirement"] == "a blinded foe"
+        assert "blinded" in [link["name"] for link in ability["links"]]
+
     def test_single_ability_with_action_link(self):
         html = (
             '<h3 class="title">'

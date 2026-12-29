@@ -4367,7 +4367,7 @@ def _extract_ability_fields(ability_soup, ability):
     effect = ability_soup.find("b", string=lambda s: s and s.strip() == "Effect")
     for bold in effect.find_next_siblings("b") if effect else []:
         label = get_text(bold).strip()
-        if label.capitalize() in ABILITY_FIELD_NAMES:
+        if label.title() in ABILITY_FIELD_NAMES:
             continue
         # In "Effect ..., Melee spear ..., Damage 6d6+6 piercing" Damage is the Strike's.
         if _BOLD_IN_EFFECT_RE.match(label) or (
@@ -4545,6 +4545,7 @@ def _parse_activation_content(activate_content, ability):
             if _ACTIVATION_TIME_RE.match(word):
                 times.append(word)
             elif bracketed and re.match(r"add (1|one) action$", word):
+                assert types, f"No activation for {word!r} to add to: {line!r}"
                 types[-1] += f" ({word})"
             elif word.lower() not in _ACTIVATION_COMPONENTS and (
                 bracketed or word.lower() in trait_links
@@ -4832,7 +4833,7 @@ def _split_activation_takes(ability_html):
     """Cut "This activation takes [two-actions] if the spell normally takes ..." out of
     the field it is printed behind; a rule, not a frequency or a type of activation."""
     match = re.search(
-        r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>|$)", ability_html, re.I | re.S
+        r";\s*(th(?:is|e) activation takes .*?)[\s;]*(?=<b>|<br|$)", ability_html, re.I | re.S
     )
     if not match:
         return ability_html, None
@@ -5226,7 +5227,7 @@ def _extract_abilities_from_description(bs, sb, struct=None, debug=False, equipm
     abilities = {}
     elements_to_remove = []
 
-    # An Activate printed inside another ability's list goes first, and out of the
+    # An ability printed inside another ability's list goes first, and out of the
     # soup, so that the outer one doesn't read its fields as well.
     nested = [bold.find_parent("li") is not None for bold in ability_bolds]
     for i in sorted(range(len(ability_bolds)), key=lambda i: not nested[i]):

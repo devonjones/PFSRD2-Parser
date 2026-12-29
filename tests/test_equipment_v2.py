@@ -1249,7 +1249,13 @@ def test_a_strikes_damage_stays_in_the_effect(parse_page):
 
 
 @pytest.mark.parametrize(
-    "effect", ["Go. <b>Saves</b> No.", "Go. <b>Damage</b> 1d6.", "Go. <b>trigger</b> No."]
+    "effect",
+    [
+        "Go. <b>Saves</b> No.",
+        "Go. <b>Damage</b> 1d6.",
+        "Go. <b>trigger</b> No.",
+        "Go. <b>critical success</b> Yes.",
+    ],
 )
 def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
     with pytest.raises(AssertionError, match="unknown label"):
@@ -1364,12 +1370,39 @@ def test_how_long_a_wand_takes_is_a_rule(parse_page, line):
 
 
 @pytest.mark.parametrize(
-    "label", ["Trigger", "Frequency", "Requirement", "Requirements", "Effect", "Cost"]
+    "label",
+    [
+        "Trigger",
+        "Frequency",
+        "Requirement",
+        "Requirements",
+        "Effect",
+        "Cost",
+        "Prerequisite",
+        "Prerequisites",
+    ],
 )
-def test_an_unbolded_label_in_a_field_fails(parse_page, label):
-    body = f"<b>Activate</b> Interact; <b>Frequency</b> once per day; {label} You win; "
+@pytest.mark.parametrize("mark", [";", "."])
+def test_an_unbolded_label_in_a_field_fails(parse_page, label, mark):
+    body = f"<b>Activate</b> Interact; <b>Frequency</b> once per day{mark} {label} You win; "
     with pytest.raises(AssertionError, match=f"Unbolded '{label}' in Frequency"):
         _abilities(parse_page, body + "<b>Effect</b> It glows.")
+
+
+def test_how_long_a_wand_takes_ends_at_the_line_break(parse_page):
+    body = f"<b>Activate</b> Cast a Spell; {_TAKES}<br>Lost words. <b>Effect</b> You win."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        _abilities(parse_page, body)
+
+
+def test_an_added_action_needs_an_activation_to_add_to(parse_page):
+    with pytest.raises(AssertionError, match="No activation for 'add 1 action'"):
+        _abilities(parse_page, "<b>Activate</b> (add 1 action); <b>Effect</b> You win.")
+
+
+def test_a_named_ability_keeps_its_text_after_a_line_break(parse_page):
+    [flash] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}It glows.<br>It dims.")
+    assert "It glows." in flash["effect"] and "It dims." in flash["effect"]
 
 
 @pytest.mark.parametrize("end", ["", "; <b>Frequency</b> once per day"])
