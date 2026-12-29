@@ -2599,7 +2599,8 @@ _AUDITORY = '<a href="Traits.aspx?ID=2" game-obj="Traits">auditory</a>'
 )
 def test_each_word_of_an_activation_line_has_its_place(line, types, traits, time):
     ability = {}
-    _parse_activation_content(line, ability)
+    assert _parse_activation_content(line, ability) == line.count("<a ")
+    assert "links" not in ability
     found = ability.get("activation_types")
     assert (found and [t["value"] for t in found]) == types
     assert [t["name"] for t in ability.get("traits", [])] == traits
@@ -2626,8 +2627,17 @@ def test_a_line_break_in_an_activation_line_is_a_space():
     assert ability["activation_types"][0]["value"] == "cast a spell"
 
 
+def test_a_second_way_keeps_its_trait_as_a_link():
+    ability = {"links": ["an earlier link"]}
+    assert _parse_activation_content(f"Interact or 1 minute ({_MENTAL})", ability) == 0
+    earlier, mental = ability["links"]
+    assert (earlier, mental["name"]) == ("an earlier link", "mental")
+
+
 @pytest.mark.parametrize("trait", [_MENTAL, _MENTAL.replace("mental", "Mental")])
 def test_a_trait_link_is_not_kept_as_a_link_too(trait):
     ability = {}
     assert _parse_activation_content(f"command ({trait})", ability) == 1
+    [built] = ability["traits"]
+    assert (built["type"], built["subtype"]) == ("stat_block_section", "trait")
     assert "links" not in ability

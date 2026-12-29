@@ -1290,6 +1290,28 @@ def test_a_named_abilitys_linked_traits_are_counted():
     assert equipment._extract_abilities_from_description(page, {}) == 1
 
 
+def test_the_linked_traits_of_every_ability_are_counted():
+    fire = '<a href="Traits.aspx?ID=72" game-obj="Traits">fire</a>'
+    body = f"<b>Activate</b> Interact ({fire}); <b>Effect</b> Go.<br>"
+    named = f"<b>Flash</b> {_ONE_ACTION}({fire}) A foe is blind.<br><b>Flare</b> {_ONE_ACTION}Go."
+    page = BeautifulSoup(body + named, "html.parser")
+    assert equipment._extract_abilities_from_description(page, {}) == 2
+
+
+def test_the_links_of_a_field_and_of_the_text_are_both_kept(parse_page):
+    link = '<a href="Conditions.aspx?ID={}">{}</a>'
+    text = (
+        f"You are {link.format(1, 'blinded')}. <b>Trigger</b> You are {link.format(2, 'dazzled')}"
+    )
+    [ability] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}{text}")
+    assert {link["name"] for link in ability["links"]} == {"blinded", "dazzled"}
+
+
+def test_a_label_of_two_words_is_one_key(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> Go. <b>Critical Success</b> You win."
+    assert _abilities(parse_page, body)[0]["critical_success"] == "You win."
+
+
 def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
     body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}) A foe (or ally) is blind."
     [ability] = _abilities(parse_page, body)
