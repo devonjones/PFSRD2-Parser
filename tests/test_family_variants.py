@@ -1,0 +1,397 @@
+"""The chimera's heads and the sinspawn's sins as picks (PFSRD2-Parser-plug, -x8pk)."""
+
+import copy
+
+import pytest
+from bs4 import BeautifulSoup
+
+from pfsrd2 import family_variants
+from pfsrd2.creature_options import CHIMERA_HEADS
+from pfsrd2.family_effects import OFFENSE
+from pfsrd2.family_variants import family_variants_pass
+from pfsrd2.monster_family import _extract_section_abilities
+from pfsrd2.printed_strikes import creature_trait_value, take_strikes
+from universal import universal
+
+_AUTOMATIC = "$.defense.automatic_abilities"
+_INTERACTION = "$.interaction_abilities"
+_SKILLS = "$.statistics.skills"
+_THREE_HEADED = f"{_AUTOMATIC}[?(@.name=='Three Headed')] != null"
+_ONE = '<span class="action" title="Single Action">[one-action]</span>'
+_CONSTRICT = '<a href="#" game-obj="MonsterAbilities" aonid="57">Constrict</a>'
+
+
+def _traits(*names):
+    return ", ".join(f'<a game-obj="Traits" aonid="1">{n}</a>' for n in names)
+
+
+def _strike(kind, weapon, bonus, traits, damage):
+    listed = f" ({_traits(*traits)})" if traits else ""
+    return f"<b>{kind}</b> {_ONE} {weapon} +{bonus}{listed}, <b>Damage</b> {damage}"
+
+
+# Howl of the Wild p. 132-133: head -> (its Strike, [(ability, its text)])
+_HEADS = {
+    "Ankhrav Head": (
+        ("Ranged", "acid spit", 20, ["range increment 30 feet"], "2d10+9 acid"),
+        [("Spray Acid", "The chimera spews acid.")],
+    ),
+    "Hippogriff Head": (
+        ("Melee", "hippogriff beak", 22, ["fatal d10"], "2d6+9 piercing"),
+        [("Rend", "hippogriff beak")],
+    ),
+    "Rotting Animal Head": (
+        ("Ranged", "virulent spit", 18, ["poison"], "3d8+4 poison plus chimeric rot"),
+        [("Chimeric Rot", "When the chimera hits a creature with virulent spit.")],
+    ),
+    "Snake Head": (
+        ("Melee", "snake fangs", 20, ["agile", "reach 10 feet"], "2d8+7 piercing plus Grab"),
+        [("Constrict", "2d8 bludgeoning, DC 24")],
+    ),
+    "Snapping Turtle Head": (
+        ("Melee", "snapping jaws", 20, [], "2d10+9 piercing"),
+        [("Deep Breath", "The chimera can hold its breath for 1 hour.")],
+    ),
+    "Wolf Head": (
+        ("Melee", "wolf jaws", 20, [], "2d8+9 piercing plus Knockdown"),
+        [("Leader of the Pack", "The chimera's wolf jaws attacks deal 1d6 extra damage.")],
+    ),
+}
+_INTRO = (
+    "The chimera heads presented below can replace one or more of the heads in the chimera stat "
+    "block presented in <i>Monster Core</i>. To do so, use the Strike entry listed in the "
+    "replacement head instead of the one in the original stat block; if you replace the dragon "
+    "head, you must remove the creature's Dragon Breath ability."
+)
+
+# Bestiary p. 296, Monster Core p. 310: sin -> (skill, its bonus, the Strike, the bite's penalty)
+_SINS = {
+    "Envyspawn": ("Deception", 7, "halberd", ["reach 10 feet", "versatile S"], "1d10+4 piercing"),
+    "Gluttonyspawn": ("Survival", 10, "scythe", ["deadly d10", "trip"], "1d10+4 slashing"),
+    "Greedspawn": ("Thievery", 9, "glaive", ["forceful"], "1d8+4 slashing"),
+    "Lustspawn": ("Diplomacy", 7, "guisarme", ["trip"], "1d10+4 slashing"),
+    "Pridespawn": ("Intimidation", 7, "maul", ["shove"], "1d12+4 bludgeoning"),
+    "Slothspawn": ("Society", 6, "longspear", ["reach 10 feet"], "1d8+4 piercing"),
+    "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm"], "1d10+4 piercing"),
+}
+_BITTEN = "Creatures that critically fail their saves are {} by an {}."
+
+
+@pytest.fixture(autouse=True)
+def no_trait_db(monkeypatch):
+    def split_values(struct, pre_process):
+        assert struct["edition"] == "remastered"
+        universal.walk(
+            struct,
+            universal.test_key_is_value("subtype", "trait"),
+            lambda t, p: pre_process(t, p, None),
+        )
+
+    monkeypatch.setattr(family_variants, "trait_db_pass", split_values)
+
+
+def _family(aonid, name, text, sections):
+    """A family page as the parser holds it when the pass runs."""
+    struct = {"aonid": aonid, "name": name, "edition": "remastered", "text": text}
+    struct["sections"] = [{"name": n, "text": t, "sections": []} for n, t in sections.items()]
+    _extract_section_abilities(struct)
+    universal.link_pass(struct)
+    subtypes = [{"name": n, "changes": [{"text": n, "effects": []}]} for n in sections]
+    struct["monster_family"] = {"subtypes": subtypes}
+    return struct
+
+
+def _chimera_page():
+    sections = {
+        head: "<br/>".join([_strike(*strike), *(f"<b>{n}</b> {t}" for n, t in abilities)])
+        for head, (strike, abilities) in _HEADS.items()
+    }
+    for head, weapon, abilities in CHIMERA_HEADS:
+        printed = [f"<b>{name}</b> The greater chimera has it." for name, _ in abilities]
+        strike = _strike("Melee", weapon, 27, [], "3d8+8 void")
+        sections[head] = "<br/>".join([strike, *printed])
+    return _family(489, "Chimera", _INTRO, sections)
+
+
+def _sinspawn_page(aonid):
+    weak = '<a game-obj="Conditions" aonid="71">enfeebled 2</a>'
+    sections = {
+        # The Bestiary's headings are in capitals
+        (sin.upper() if aonid == 91 else sin): (
+            f'It has <a game-obj="Skills" aonid="9">{skill}</a> +{bonus} and carries one. '.replace(
+                "It", f"An {sin.lower()}"
+            )
+            + _strike("Melee", weapon, 10, traits, damage)
+            + f"<br/><b>Sinful Bite</b> {_BITTEN.format(weak, sin)}"
+        )
+        for sin, (skill, bonus, weapon, traits, damage) in _SINS.items()
+    }
+    return _family(aonid, "Sinspawn", "Each sin grants the sinspawn benefits.", sections)
+
+
+def _parsed(struct):
+    family_variants_pass(struct)
+    return struct
+
+
+def _selects(struct):
+    return [e for c in struct["monster_family"]["changes"] for e in c["effects"]]
+
+
+def _options(select):
+    return {o["name"]: o["effects"] for o in select["selection"]["options"]}
+
+
+def _strike_line(item):
+    """An added Strike, as print gives it."""
+    assert (item["type"], item["subtype"]) == ("stat_block_section", "offensive_action")
+    assert item["offensive_action_type"] == "attack"
+    attack = item["attack"]
+    traits = [" ".join(filter(None, (t["name"], t.get("value")))) for t in attack.get("traits", [])]
+    damage = " plus ".join(
+        d.get("effect") or f"{d['formula']} {d['damage_type']}" for d in attack["damage"]
+    )
+    return (item["name"], attack["weapon"], attack["bonus"]["bonuses"][0], traits, damage)
+
+
+def test_each_new_head_brings_its_strike_and_abilities_as_printed():
+    heads, _ = _selects(_parsed(_chimera_page()))
+    options = _options(heads)
+    assert list(options) == list(_HEADS)
+    for head, (strike, abilities) in _HEADS.items():
+        add_strike, *others = options[head]
+        assert (add_strike["operation"], add_strike["target"]) == ("add_item", OFFENSE)
+        assert _strike_line(add_strike["item"]) == strike
+        assert [
+            (e["item"]["name"], e["item"].get("ability", e["item"])["text"]) for e in others
+        ] == (abilities)
+
+
+def test_an_agile_head_has_the_agile_attack_penalty():
+    options = _options(_selects(_parsed(_chimera_page()))[0])
+    assert options["Snake Head"][0]["item"]["attack"]["bonus"]["bonuses"] == [20, 16, 12]
+    assert options["Wolf Head"][0]["item"]["attack"]["bonus"]["bonuses"] == [20, 15, 10]
+
+
+def test_a_strikes_traits_are_split_into_name_and_value():
+    options = _options(_selects(_parsed(_chimera_page()))[0])
+    traits = options["Snake Head"][0]["item"]["attack"]["traits"]
+    assert [(t["name"], t.get("value")) for t in traits] == [("agile", None), ("reach", "10 feet")]
+
+
+def test_deep_breath_is_an_interaction_ability_and_the_others_are_offensive():
+    options = _options(_selects(_parsed(_chimera_page()))[0])
+    targets = {e["item"]["name"]: e["target"] for o in options.values() for e in o[1:]}
+    assert targets.pop("Deep Breath") == _INTERACTION
+    assert set(targets.values()) == {OFFENSE}
+    (_, breath) = options["Snapping Turtle Head"]
+    assert breath["item"]["ability_category"] == "interaction"
+
+
+def test_a_replaced_head_loses_its_own_strike_and_the_dragon_its_breath():
+    _, replaced = _selects(_parsed(_chimera_page()))
+    options = _options(replaced)
+    assert list(options) == ["Dragon Head", "Lion Head", "Goat Head"]
+    weapons = {"Dragon Head": "dragon jaws", "Lion Head": "lion jaws", "Goat Head": "goat horns"}
+    for head, (rename, remove, *others) in options.items():
+        # Every Strike is named Melee, and remove_item goes by name
+        assert rename["target"] == f"{OFFENSE}[?(@.attack.weapon=='{weapons[head]}')].name"
+        assert (rename["operation"], remove["operation"]) == ("replace", "remove_item")
+        assert remove["name"] == rename["value"] != "Melee"
+        lost = ["Draconic Bite", "Dragon Breath"] if head == "Dragon Head" else []
+        assert [(e["operation"], e["name"]) for e in others] == [("remove_item", n) for n in lost]
+
+
+def test_each_pick_quotes_the_sentence_it_comes_from():
+    struct = _parsed(_chimera_page())
+    new, replaced = (c["text"] for c in struct["monster_family"]["changes"])
+    assert new.startswith("The chimera heads presented below can replace one or more")
+    assert replaced.startswith("To do so, use the Strike entry listed in the replacement head")
+
+
+def test_a_section_without_a_strike_is_left_alone():
+    struct = _chimera_page()
+    lore = {"name": "Lore", "text": "Chimeras are wild.", "sections": []}
+    struct["sections"].append(copy.deepcopy(lore))
+    assert _parsed(struct)["sections"][-1] == lore
+
+
+def test_up_to_three_heads_and_none_by_default():
+    for select in _selects(_parsed(_chimera_page())):
+        assert (select["selection"]["min"], select["selection"]["max"]) == (0, 3)
+        assert not any("default" in o for o in select["selection"]["options"])
+        assert "head" in select["selection"]["description"]
+
+
+def test_the_limit_is_on_the_select_and_not_on_what_a_pick_does():
+    """A pick outside its limit applies and is marked, so no effect may repeat the limit."""
+    for select in _selects(_parsed(_chimera_page())):
+        assert select["conditional"] == _THREE_HEADED
+        assert not [e for o in _options(select).values() for e in o if "conditional" in e]
+
+
+def test_the_subtypes_have_the_strike_and_the_statistics_of_a_greater_head():
+    subtypes = _parsed(_chimera_page())["monster_family"]["subtypes"]
+    effects = {s["name"]: s["changes"][0]["effects"] for s in subtypes}
+    assert list(effects) == [*_HEADS, *(head for head, _, _ in CHIMERA_HEADS)]
+    for head, weapon, abilities in CHIMERA_HEADS:
+        strike, *others = effects[head]
+        assert strike["item"]["attack"]["weapon"] == weapon
+        assert [(e["item"]["name"], e["target"]) for e in others[: len(abilities)]] == abilities
+    resistance = effects["Phantasmal Beast Head"][-1]
+    assert (resistance["item"]["name"], resistance["item"]["value"]) == ("all damage", 5)
+    fly = "$.offense.speed.movement[?(@.movement_type=='fly')]"
+    assert [(e["target"], e["value"]) for e in effects["Screeching Roc Head"][-2:]] == [
+        (f"{fly}.value", 50),
+        (f"{fly}.name", "fly 50 feet"),
+    ]
+
+
+@pytest.mark.parametrize("aonid, holds_sin", [(91, OFFENSE), (471, _INTERACTION)])
+def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
+    (select,) = _selects(_parsed(_sinspawn_page(aonid)))
+    assert (select["selection"]["min"], select["selection"]["max"]) == (0, 1)
+    assert select["conditional"] == f"{holds_sin}[?(@.name=='Sin')] != null"
+    options = _options(select)
+    assert list(options) == list(_SINS)
+    for sin, (skill, bonus, weapon, traits, damage) in _SINS.items():
+        higher, new, strike, bite, link, gear = options[sin]
+        held = f"{_SKILLS}[?(@.name=='{skill}')]"
+        assert (higher["target"], higher["operation"], higher["value"]) == (
+            f"{held}.value",
+            "replace",
+            bonus,
+        )
+        assert new["conditional"] == f"{held} == null"
+        assert (new["item"]["name"], new["item"]["value"]) == (skill, bonus)
+        assert (new["item"]["type"], new["item"]["subtype"]) == ("stat_block_section", "skill")
+        assert new["item"]["link"]["name"] == skill
+        assert _strike_line(strike["item"]) == ("Melee", weapon, 10, traits, damage)
+        assert gear["target"] == "$.gear[?(@.name=='one weapon determined by its sin')].name"
+        assert gear["value"] == weapon
+        assert link["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.links"
+        assert link["item"]["name"] == "enfeebled 2"
+        assert not [e for e in (higher, strike, bite, link, gear) if "conditional" in e]
+
+
+@pytest.mark.parametrize(
+    "aonid, printed",
+    [
+        (
+            91,
+            "Sickened 2 plus an additional penalty, determined by the sinspawn’s sin, while it "
+            "remains sickened.",
+        ),
+        (
+            471,
+            "The creature is sickened 2 and takes an additional effect determined by the "
+            "sinspawn's sin.",
+        ),
+    ],
+)
+def test_the_bite_keeps_its_printed_sentence_before_the_sins(aonid, printed):
+    (select,) = _selects(_parsed(_sinspawn_page(aonid)))
+    bite = _options(select)["Envyspawn"][3]
+    assert bite["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.critical_failure"
+    assert bite["value"] == f"{printed} {_BITTEN.format('enfeebled 2', 'Envyspawn')}"
+
+
+def test_a_sins_subtype_does_what_its_option_does():
+    struct = _parsed(_sinspawn_page(91))
+    options = _options(_selects(struct)[0])
+    for subtype in struct["monster_family"]["subtypes"]:
+        effects = subtype["changes"][0]["effects"]
+        assert [e["target"] for e in effects] == [
+            e["target"] for e in options[subtype["name"].capitalize()]
+        ]
+
+
+def test_no_strike_is_left_in_a_section():
+    for struct in (_chimera_page(), _sinspawn_page(471)):
+        assert all("_strikes" in s for s in struct["sections"])
+        _parsed(struct)
+        assert not [s for s in struct["sections"] if "_strikes" in s]
+        assert not [a for s in struct["sections"] for a in s["abilities"] if a["name"] == "Melee"]
+
+
+def test_a_family_page_without_sections_is_left_alone():
+    struct = {"aonid": 1, "name": "Aeon", "monster_family": {"subtypes": []}}
+    assert _parsed(copy.deepcopy(struct)) == struct
+
+
+def test_a_strike_on_another_familys_page_fails_loudly():
+    page = {"Claws": _strike("Melee", "claw", 9, [], "1d6 slashing")}
+    with pytest.raises(AssertionError, match="Strikes in"):
+        _parsed(_family(52, "Ghoul", "", page))
+
+
+def test_a_head_that_prints_another_strike_or_ability_fails_loudly():
+    struct = _chimera_page()
+    struct["sections"][0]["abilities"][0]["name"] = "Acid Spray"
+    with pytest.raises(AssertionError, match="Ankhrav Head"):
+        _parsed(struct)
+    struct = _chimera_page()
+    struct["sections"][1]["_strikes"][0]["attack"]["weapon"] = "beak"
+    with pytest.raises(AssertionError, match="Hippogriff Head"):
+        _parsed(struct)
+
+
+def test_creature_trait_value_splits_a_printed_value():
+    trait = {"name": "reach 10 feet"}
+    creature_trait_value(trait)
+    assert trait == {"name": "reach", "value": "10 feet"}
+
+
+def _without(name):
+    def edit(struct):
+        struct["sections"] = [s for s in struct["sections"] if s["name"] != name]
+
+    return edit
+
+
+def _rename_bite(struct):
+    struct["sections"][0]["abilities"][0]["name"] = "Bite"
+
+
+def _drop_subtype(struct):
+    struct["monster_family"]["subtypes"].pop()
+
+
+def _drop_intro(struct):
+    struct["text"] = ""
+
+
+def _print_intro_twice(struct):
+    struct["sections"][0]["text"] += struct["text"]
+
+
+@pytest.mark.parametrize(
+    "edit, message",
+    [
+        (_without("Envyspawn"), "Sinspawn: "),
+        (_rename_bite, "Envyspawn: Bite"),
+        (_drop_subtype, "Wrathspawn"),
+        (_drop_intro, "'Each sin grants' is in "),
+        (_print_intro_twice, "'Each sin grants' is in "),
+    ],
+)
+def test_a_changed_sinspawn_page_fails_loudly(edit, message):
+    struct = _sinspawn_page(471)
+    edit(struct)
+    with pytest.raises(AssertionError, match=message):
+        _parsed(struct)
+
+
+def test_a_strikes_line_is_taken_out_and_the_abilities_after_it_stay():
+    page = f"{_strike('Melee', 'claw', 9, [], '1d6 slashing')}<br/><b>Rend</b> claw"
+    bs = BeautifulSoup(page, "html.parser")
+    (strike,) = take_strikes(bs)
+    assert strike["attack"]["weapon"] == "claw"
+    assert bs.get_text() == "Rend claw"
+
+
+@pytest.mark.parametrize("name", ["versatile", "reload", "precious", "attached", "modular"])
+def test_creature_trait_value_splits_a_known_prefix(name):
+    trait = {"name": f"{name} silver"}
+    creature_trait_value(trait)
+    assert trait == {"name": name, "value": "silver"}

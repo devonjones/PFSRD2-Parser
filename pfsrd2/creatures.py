@@ -15,11 +15,11 @@ from pfsrd2.ability_enrichment import _walk_abilities, ability_enrichment_pass, 
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.action import build_action_type, extract_action_type
 from pfsrd2.change_extraction import extract_abilities_from_bs, name_sidebar_afflictions
-from pfsrd2.corpus_markdown import add_map
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.monster_family import _extract_section_abilities
 from pfsrd2.nymphs import ward_abilities_pass
+from pfsrd2.printed_strikes import creature_trait_value, take_strikes
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
@@ -112,7 +112,6 @@ from universal.utils import (
     extract_pfs_availability,
     extract_pfs_note,
     get_text,
-    handle_trait_value,
     is_one_paren_group,
     is_tag_named,
     log_element,
@@ -481,9 +480,7 @@ def _take_option_source(section, printed, prose=frozenset()):
     "**Dulled Blades:**", and AoN puts that colon after the bold.
     """
     bs = BeautifulSoup(section.get("text", ""), "html.parser")
-    strikes = [
-        _option_strike(b) for b in bs.find_all("b") if get_text(b).strip() in ("Melee", "Ranged")
-    ]
+    strikes = take_strikes(bs)
     if strikes:
         section["option_strikes"] = strikes
     blocks = []
@@ -502,37 +499,6 @@ def _take_option_source(section, printed, prose=frozenset()):
     if blocks:
         name_sidebar_afflictions(blocks, section)
         section["abilities"] = blocks
-
-
-def _option_strike(b):
-    """A Strike printed in an option's section, parsed as the stat block's are.
-
-    The sidebar prints no multiple attack penalty, so it is added as for a
-    corpus Strike (Core Rulebook, Multiple Attack Penalty). The line is taken
-    out of the soup, so the abilities after it parse on their own.
-    """
-    nodes = [b]
-    node = b.next_sibling
-    while node is not None and getattr(node, "name", None) != "br":
-        nodes.append(node)
-        node = node.next_sibling
-    if node is not None:
-        nodes.append(node)
-    line = re.sub(r"\s+", " ", "".join(str(n) for n in nodes if getattr(n, "name", None) != "br"))
-    line = re.sub(r"<b> *(Melee|Ranged|Damage|Effect) *</b>", r"<b>\1</b>", line).strip()
-    # An action icon after the bold ("<b>Melee</b><span ...>[one-action]</span> flare"),
-    # spaced as add_map reads a corpus Strike.
-    line = re.sub(r"</b> *(<span[^>]*>[^<]*</span>) *", r"</b> \1 ", line, count=1)
-    for n in nodes:
-        n.extract()
-    # The page's links are already game-obj links; add_map writes an href one.
-    line = add_map(line).replace('<a href="Rules.aspx?ID=322">', '<a aonid="322" game-obj="Rules">')
-    assert "href=" not in line, f"add_map's link was not rewritten: {line}"
-    soup = BeautifulSoup(line, "html.parser")
-    name = get_text(soup.b).strip()
-    soup.b.extract()
-    section = {"name": name, "text": str(soup).strip(), "sections": []}
-    return process_offensive_action(section, None)
 
 
 def _is_label(ability):
@@ -796,14 +762,6 @@ def markdown_valid_set(struct, name, path, validset):
         validset.add("a")
 
 
-_CREATURE_PREFIX_TRAITS = ["versatile", "reload", "precious", "attached", "modular"]
-
-
-def _creature_handle_value(trait):
-    """Creature traits split on a numeric value or one of the known prefixes."""
-    handle_trait_value(trait, prefix_traits=_CREATURE_PREFIX_TRAITS)
-
-
 def _creature_handle_alignment(trait, parent, curs):
     """Split alignment abbreviations (e.g. 'CG') into individual alignment traits."""
     index = parent.index(trait)
@@ -827,7 +785,7 @@ def _creature_trait_pre_process(trait, parent, curs):
     """Pre-process creature traits: extract values and handle alignment splitting."""
     if trait.pop("unlinked", False):  # name-only by a corpus ledger entry
         return True
-    _creature_handle_value(trait)
+    creature_trait_value(trait)
     if "alignment" in trait.get("classes", []) and trait["name"] != "No Alignment":
         _creature_handle_alignment(trait, parent, curs)
         return True

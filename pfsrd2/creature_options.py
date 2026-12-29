@@ -630,7 +630,8 @@ def _brood_variance():
 
 
 # 3257's heads, as printed (Howl of the Wild p. 132): (head, Strike, [(ability, list)]).
-_CHIMERA_HEADS = [
+# The Chimera family's page prints them too (family_variants).
+CHIMERA_HEADS = [
     ("Adult Dragon Head", "dragon jaws", [("Draconic Bite", OA), ("Dragon Breath", OA)]),
     ("Cave Worm Head", "worm jaws", [("Swallow Whole", OA)]),
     ("Emperor Cobra Head", "emperor cobra fangs", [("Chimeric Venom", OA)]),
@@ -661,6 +662,11 @@ def _dragon_type(energy):
 
 def _chimera_head(head, weapon, abilities):
     effects = [strike(weapon)] + [add(name, target) for name, target in abilities]
+    return choice(head, *effects, *chimera_head_statistics(head))
+
+
+def chimera_head_statistics(head):
+    """What a greater head changes besides its Strike and abilities."""
     if head == "Phantasmal Beast Head":
         resistance = _named("resistance", "all damage", 5)
         resistance["modifiers"] = [
@@ -669,11 +675,11 @@ def _chimera_head(head, weapon, abilities):
                 "except force, spirit, and damage from Strikes with the ghost touch property rune",
             )
         ]
-        effects.append(add_item(RES, resistance))
+        return [add_item(RES, resistance)]
     if head == "Screeching Roc Head":
         fly = f"{SPEEDS}[?(@.movement_type=='fly')]"
-        effects += [replace(f"{fly}.value", 50), replace(f"{fly}.name", "fly 50 feet")]
-    return choice(head, *effects)
+        return [replace(f"{fly}.value", 50), replace(f"{fly}.name", "fly 50 feet")]
+    return []
 
 
 LANGUAGES = "$.statistics.languages"
@@ -1184,7 +1190,7 @@ TABLE.update(
                         "heads",
                         3,
                         3,
-                        [_chimera_head(*h) for h in _CHIMERA_HEADS],
+                        [_chimera_head(*h) for h in CHIMERA_HEADS],
                         description="Choose three different heads.",
                     ),
                 ),

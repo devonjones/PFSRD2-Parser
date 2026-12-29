@@ -10,7 +10,6 @@ from pfsrd2.creatures import (
     _apply_addons,
     _consume_addon_sections,
     _content_filter,
-    _creature_handle_value,
     _creature_trait_pre_process,
     _fill_stub,
     _name_bold_check,
@@ -29,6 +28,7 @@ from pfsrd2.creatures import (
     stub_body_pass,
     unbolded_effect_pass,
 )
+from pfsrd2.printed_strikes import creature_trait_value
 from pfsrd2.schema import get_schema
 from tests.test_dryrun_enrichment_read_only import (  # noqa: F401 (store is a fixture)
     _CREATURE,
@@ -212,56 +212,56 @@ class TestCreatureHandleValue:
 
     def test_range_increment(self):
         trait = self._make_trait("range increment 30 feet")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "range"
         assert trait["value"] == "increment 30 feet"
 
     def test_regex_numeric_match(self):
         trait = self._make_trait("Deadly d8")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "Deadly"
         assert trait["value"] == "d8"
 
     def test_regex_plus_match(self):
         trait = self._make_trait("Damage +2")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "Damage"
         assert trait["value"] == "+2"
 
     def test_versatile(self):
         trait = self._make_trait("versatile S")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "versatile"
         assert trait["value"] == "S"
 
     def test_reload(self):
         trait = self._make_trait("reload 1")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "reload"
         assert trait["value"] == "1"
 
     def test_modular(self):
         # no published record carried Modular: "modular B, P, or S" missed the DB
         trait = self._make_trait("modular B, P, or S")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "modular"
         assert trait["value"] == "B, P, or S"
 
     def test_precious(self):
         trait = self._make_trait("precious cold iron")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "precious"
         assert trait["value"] == "cold iron"
 
     def test_attached(self):
         trait = self._make_trait("attached to shield")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "attached"
         assert trait["value"] == "to shield"
 
     def test_no_match_unchanged(self):
         trait = self._make_trait("Fire")
-        _creature_handle_value(trait)
+        creature_trait_value(trait)
         assert trait["name"] == "Fire"
         assert "value" not in trait
 

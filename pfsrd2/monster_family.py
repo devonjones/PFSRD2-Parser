@@ -51,9 +51,11 @@ from pfsrd2.family_effects import (
 from pfsrd2.family_forms import family_forms_pass
 from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
 from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass, marked_immunities_pass
+from pfsrd2.family_variants import family_variants_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
 from pfsrd2.nymphs import ward_removals
+from pfsrd2.printed_strikes import take_strikes
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
@@ -174,6 +176,7 @@ def _parse_monster_family(filename, options):
     ghostly_hand_pass(struct)
     marked_immunities_pass(struct)
     family_picks_pass(struct)
+    family_variants_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)
@@ -1855,6 +1858,9 @@ def _extract_from_text(section, aonid):
     # Don't extract from text that's purely in tables
     if not bs.find("b") or (bs.find("table") and not bs.find("b", recursive=False)):
         return
+    strikes = take_strikes(bs)
+    if strikes:
+        section["_strikes"] = strikes  # until family_variants_pass
     spells = _take_spells(section, bs, aonid)
     swaps = _SWAPS.get(aonid, {}).get(section.get("name"), ())
     # Rune's rule is not in the sections that hold its abilities

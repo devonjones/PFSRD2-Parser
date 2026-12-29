@@ -14,7 +14,8 @@ from pfsrd2.corpus_markdown import (
     join_wrapped,
     statblock_html,
 )
-from pfsrd2.creatures import _communication_ability, _creature_handle_value, markdown_valid_set
+from pfsrd2.creatures import _communication_ability, markdown_valid_set
+from pfsrd2.printed_strikes import creature_trait_value
 from pfsrd2.reconcile import _unmarked
 from pfsrd2.trait import extract_starting_traits
 from universal.universal import PRINT_SOURCE_MARKERS, link_modifiers
@@ -62,7 +63,7 @@ def test_a_linked_modifier_keeps_its_link():
 
 def test_a_two_type_versatile_is_one_trait_with_its_value():
     trait = {"name": "versatile P or S"}
-    _creature_handle_value(trait)
+    creature_trait_value(trait)
     assert trait == {"name": "versatile", "value": "P or S"}
 
 
