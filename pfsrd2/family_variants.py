@@ -42,9 +42,10 @@ _HEADS = [
     ("Snapping Turtle Head", "snapping jaws", [("Deep Breath", _INTERACTION)]),
     ("Wolf Head", "wolf jaws", [("Leader of the Pack", OFFENSE)]),
 ]
-# Monster Core p. 62: (head, Strike, the abilities that go with it)
+# (head, Strike, the abilities that go with it). Monster Core p. 62; older chimeras have a
+# Breath Weapon (Bestiary p. 63)
 _REPLACED_HEADS = [
-    ("Dragon Head", "dragon jaws", ["Draconic Bite", "Dragon Breath"]),
+    ("Dragon Head", "dragon jaws", ["Draconic Bite", "Dragon Breath", "Breath Weapon"]),
     ("Lion Head", "lion jaws", []),
     ("Goat Head", "goat horns", []),
 ]
@@ -114,8 +115,7 @@ def _chimera(struct, sections, strikes):
     offered = [{"name": head, "effects": heads[head]} for head, _, _ in _HEADS]
     replaced = []
     for head, weapon, abilities in _REPLACED_HEADS:
-        effects = [*_removes_strike(weapon), *(removes(OFFENSE, name) for name in abilities)]
-        replaced.append({"name": head, "effects": effects})
+        replaced.append({"name": head, "effects": _removes_head(weapon, abilities)})
     return [
         _change(
             _sentence(struct, _REPLACE_HEADS),
@@ -142,11 +142,22 @@ def _as_effects(specs):
     return [build[operation](target, value) for operation, target, value in specs]
 
 
-def _removes_strike(weapon):
-    """remove_item goes by name, and every Strike is named Melee or Ranged: rename it first."""
+def _removes_head(weapon, abilities):
+    """remove_item goes by name, and every Strike is named Melee or Ranged: rename it first.
+
+    The abilities go before the Strike, and only with it: Akuzhail's Breath Weapon
+    is its snake head's.
+    """
     gone = f"replaced {weapon}"
     strike = f"{OFFENSE}{name_filter(weapon, 'attack.weapon')}"
-    return [replace(f"{strike}.name", gone), removes(OFFENSE, gone)]
+    lost = [
+        {
+            **removes(OFFENSE, name),
+            "conditional": f"{strike} != null && {OFFENSE}{name_filter(name)} != null",
+        }
+        for name in abilities
+    ]
+    return [replace(f"{strike}.name", gone), *lost, removes(OFFENSE, gone)]
 
 
 def _sinspawn(struct, sections, strikes):

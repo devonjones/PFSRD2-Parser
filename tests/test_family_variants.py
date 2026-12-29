@@ -69,11 +69,17 @@ _INTRO = (
 _SINS = {
     "Envyspawn": ("Deception", 7, "halberd", ["reach 10 feet", "versatile S"], "1d10+4 piercing"),
     "Gluttonyspawn": ("Survival", 10, "scythe", ["deadly d10", "trip"], "1d10+4 slashing"),
-    "Greedspawn": ("Thievery", 9, "glaive", ["forceful"], "1d8+4 slashing"),
-    "Lustspawn": ("Diplomacy", 7, "guisarme", ["trip"], "1d10+4 slashing"),
+    "Greedspawn": (
+        "Thievery",
+        9,
+        "glaive",
+        ["deadly d8", "forceful", "reach 10 feet"],
+        "1d8+4 slashing",
+    ),
+    "Lustspawn": ("Diplomacy", 7, "guisarme", ["reach 10 feet", "trip"], "1d10+4 slashing"),
     "Pridespawn": ("Intimidation", 7, "maul", ["shove"], "1d12+4 bludgeoning"),
     "Slothspawn": ("Society", 6, "longspear", ["reach 10 feet"], "1d8+4 piercing"),
-    "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm"], "1d10+4 piercing"),
+    "Wrathspawn": ("Athletics", 12, "ranseur", ["disarm", "reach 10 feet"], "1d10+4 piercing"),
 }
 _EACH_SIN = "Each sin grants the sinspawn benefits."
 _BITTEN = "Creatures that critically fail their saves are {} by an {}."
@@ -122,7 +128,10 @@ def _sinspawn_page(aonid):
         """Only Monster Core's page links the skills."""
         return skill if aonid == 91 else f'<a game-obj="Skills" aonid="9">{skill}</a>'
 
-    weak = '<a game-obj="Conditions" aonid="71">enfeebled 2</a>'
+    weak = (
+        '<a game-obj="Conditions" aonid="65">clumsy 1</a> and '
+        '<a game-obj="Conditions" aonid="71">enfeebled 1</a>'
+    )
     sections = {
         # The Bestiary's headings are in capitals
         (sin.upper() if aonid == 91 else sin): (
@@ -209,12 +218,17 @@ def test_a_replaced_head_loses_its_own_strike_and_the_dragon_its_breath():
     options = _options(replaced)
     assert list(options) == ["Dragon Head", "Lion Head", "Goat Head"]
     weapons = {"Dragon Head": "dragon jaws", "Lion Head": "lion jaws", "Goat Head": "goat horns"}
-    for head, (rename, remove, *others) in options.items():
+    for head, (rename, *others, remove) in options.items():
         assert rename["target"] == f"{OFFENSE}[?(@.attack.weapon=='{weapons[head]}')].name"
         assert (rename["operation"], remove["operation"]) == ("replace", "remove_item")
         assert remove["name"] == rename["value"] != "Melee"
-        lost = ["Draconic Bite", "Dragon Breath"] if head == "Dragon Head" else []
+        lost = ["Draconic Bite", "Dragon Breath", "Breath Weapon"] if head == "Dragon Head" else []
         assert [(e["operation"], e["name"]) for e in others] == [("remove_item", n) for n in lost]
+        # Another head's breath stays: the ability goes only from a creature with this Strike
+        strike = rename["target"].removesuffix(".name")
+        for effect in others:
+            has = f"{OFFENSE}[?(@.name=='{effect['name']}')] != null"
+            assert effect["conditional"] == f"{strike} != null && {has}"
 
 
 def test_each_pick_quotes_the_sentence_it_comes_from():
@@ -244,7 +258,8 @@ def test_the_limit_is_on_the_select_and_not_on_what_a_pick_does():
     """A pick outside its limit applies and is marked, so no effect may repeat the limit."""
     for select in _selects(_parsed(_chimera_page())):
         assert select["conditional"] == _THREE_HEADED
-        assert not [e for o in _options(select).values() for e in o if "conditional" in e]
+        effects = [e for o in _options(select).values() for e in o]
+        assert not [e for e in effects if _THREE_HEADED in e.get("conditional", "")]
 
 
 def test_the_subtypes_have_the_strike_and_the_statistics_of_a_greater_head():
@@ -272,7 +287,7 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
     options = _options(select)
     assert list(options) == list(_SINS)
     for sin, (skill, bonus, weapon, traits, damage) in _SINS.items():
-        higher, new, strike, bite, link, gear = options[sin]
+        higher, new, strike, bite, clumsy, enfeebled, gear = options[sin]
         held = f"{_SKILLS}[?(@.name=='{skill}')]"
         assert (higher["target"], higher["operation"], higher["value"]) == (
             f"{held}.value",
@@ -286,9 +301,10 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
         assert _strike_line(strike["item"]) == ("Melee", weapon, 10, traits, damage)
         assert gear["target"] == "$.gear[?(@.name=='one weapon determined by its sin')].name"
         assert gear["value"] == weapon
-        assert link["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.links"
-        assert link["item"]["name"] == "enfeebled 2"
-        assert not [e for e in (higher, strike, bite, link, gear) if "conditional" in e]
+        for link, name in ((clumsy, "clumsy 1"), (enfeebled, "enfeebled 1")):
+            assert link["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.links"
+            assert link["item"]["name"] == name
+        assert [e for e in options[sin] if "conditional" in e] == [new]
 
 
 @pytest.mark.parametrize(
@@ -310,7 +326,7 @@ def test_the_bite_keeps_its_printed_sentence_before_the_sins(aonid, printed):
     (select,) = _selects(_parsed(_sinspawn_page(aonid)))
     bite = _options(select)["Envyspawn"][3]
     assert bite["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.critical_failure"
-    assert bite["value"] == f"{printed} {_BITTEN.format('enfeebled 2', 'Envyspawn')}"
+    assert bite["value"] == f"{printed} {_BITTEN.format('clumsy 1 and enfeebled 1', 'Envyspawn')}"
 
 
 def test_a_sins_subtype_does_what_its_option_does():
