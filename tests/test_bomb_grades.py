@@ -127,6 +127,7 @@ def test_sentences_that_deal_no_damage(text):
         "The bomb deals 2d6 strange damage.",  # not a damage type
         "Creatures in the area take 2d6 fire damage.",  # an amount in an unread sentence
         "The bomb deals 2d6 persisten acid damage.",  # Steelscour's old typo
+        "The bomb deals 2d6 fire acid damage.",  # two types on one amount
     ],
 )
 def test_a_printed_amount_that_cannot_be_read_fails(text):
@@ -221,6 +222,8 @@ def test_main_text_that_adds_nothing(text):
     [
         "The bomb also deals 2 fire damage to anyone adjacent.",
         "On a hit, the target takes 1 persistent bleed damage and is frightened 1.",
+        "On a hit, the target takes 1 persistent fire and cold damage.",
+        "It deals 1 fire or cold damage, the listed persistent acid damage.",
     ],
 )
 def test_an_unknown_main_text_amount_fails(text):
@@ -275,3 +278,21 @@ def test_a_note_with_no_additional_entry_fails():
 def test_additional_in_main_text_fails():
     with pytest.raises(AssertionError, match="Unread bomb damage"):
         read_main("It deals 1 additional acid damage, the listed persistent acid damage.")
+
+
+def test_each_grade_gets_its_own_copy_of_the_fixed_damage():
+    variants = [
+        {"text": "The bomb deals 1d6 acid damage."},
+        {"text": "The bomb deals 2d6 acid damage."},
+    ]
+    bomb_grade_pass(
+        {
+            "stat_block": {
+                "traits": [{"name": "Bomb"}],
+                "text": "It deals 1 acid damage, the listed persistent acid damage.",
+                "variants": variants,
+            }
+        }
+    )
+    assert variants[0]["damage"][0] == variants[1]["damage"][0]
+    assert variants[0]["damage"][0] is not variants[1]["damage"][0]

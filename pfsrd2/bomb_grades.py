@@ -48,15 +48,16 @@ _NOT_DEALT = [
         r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
     ),
 ]
-# A fixed amount in the item's main text applies to every grade (PM, 1qo4 rules-ruling).
-# Order matters: consumers read the first entry that is neither persistent nor splash as the
-# main damage. "deals 1 acid damage, the listed ..." puts the fixed amount first; an extra
-# effect on a hit ("On a hit, the target takes 1 persistent bleed damage") goes last.
+# A fixed amount in the item's main text applies to every grade. "deals 1 acid damage, the
+# listed ..." puts it first; an extra effect on a hit ("On a hit, the target takes 1
+# persistent bleed damage") goes last.
 _MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
 _MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
 _MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
 _DAMAGE_WORD = "|".join(["persistent", "nonlethal", "additional", "splash", *sorted(DAMAGE_TYPES)])
-_AMOUNT = re.compile(rf"\b\d+(?:d\d+)? (?:points of )?(?:(?:{_DAMAGE_WORD}) )*damage\b")
+_AMOUNT = re.compile(
+    rf"\b\d+(?:d\d+)? (?:points of )?(?:(?:{_DAMAGE_WORD})(?: (?:and|or))? )*damage\b"
+)
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
