@@ -104,7 +104,7 @@ _MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
 # A number anywhere and "damage" in any case or form: the sentence deals damage unless a
 # read form reads it whole or a _NOT_DEALT sentence says not.
 _NUMBER = re.compile(r"\d+(?:d\d+)?")
-_DAMAGE = re.compile(r"damage", re.I)
+_DAMAGE = re.compile(r"damag", re.I)
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
@@ -193,6 +193,7 @@ def read_grade(text):
         assert not (
             re.search(r"\d+d\d+", sentence) or _DAMAGE.search(sentence)
         ), f"Unread bomb damage: {sentence!r}"
+        assert not re.search(r"bonus|\+\d", sentence, re.I), f"Unread attack bonus: {sentence!r}"
     for note in notes:
         marked = [d for d in damage if d.pop("_additional", False)]
         assert len(marked) == 1, f"No one entry for the note: {note!r}"

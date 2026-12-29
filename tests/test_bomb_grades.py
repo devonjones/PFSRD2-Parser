@@ -141,6 +141,7 @@ def test_sentences_that_deal_no_damage(text):
         "The bomb deals 2d6 persisten acid damage.",  # Steelscour's old typo
         "The bomb deals 2d6 fire acid damage.",  # two types on one amount
         "Creatures in the area take 5 fire damage.",  # no dice
+        "Creatures in the area take 5 fire Damage.",  # "damage" in any case
         "Creatures in the area take 2d6.",  # no "damage"
         # a no-damage sentence with damage after it
         "A creature that takes splash damage from the bomb is dazzled for 1 round unless it fails"
@@ -233,7 +234,6 @@ def test_crystal_shards_bleed_on_a_hit_comes_last():
         " damage.",
         "Creatures other than the target within these two lines take splash damage (typically 8"
         " squares take splash damage for a Medium creature).",
-        # a _NOT_DEALT sentence
         "As normal, positive damage harms only undead and other creatures with negative healing.",
         "As long as the bleed damage persists, the target also takes a \u20135-foot penalty to its"
         " speed.",
@@ -280,6 +280,9 @@ def test_main_text_that_adds_nothing(text):
         "On a hit, the target takes 1 persistent bleed-type damage.",
         "The target also takes 2 force-based damage.",
         "Damage to anyone adjacent is 2 fire.",
+        "The bomb is damaging, for 2 fire, to anyone adjacent.",
+        # an effect after the damage on a hit
+        "On a hit, the target takes 1 persistent bleed damage and is knocked prone.",
         "The bomb also DAMAGES anyone adjacent for 2.",
         # an amount the read form cannot read
         "On a hit, the target takes 1d4+2 persistent bleed damage.",
@@ -301,6 +304,37 @@ def test_fixed_main_damage_skips_a_variant_that_is_not_a_grade():
         "The bomb deals 1d6 persistent acid damage.",
         "The target takes a \u201310-foot penalty, and the Escape DC is 17.",
     ) == [[_d("1", damage_type="acid"), _d("1d6", damage_type="acid", persistent=True)], None]
+
+
+def test_main_text_with_a_number_and_no_damage_adds_nothing():
+    assert read_main("The bomb is 2 inches wide.") == ([], [])
+
+
+def test_a_dice_amount_in_main_text():
+    assert read_main("On a hit, the target takes 1d4 persistent bleed damage.") == (
+        [],
+        [_d("1d4", damage_type="bleed", persistent=True)],
+    )
+
+
+def test_a_bonus_clause_joined_by_a_comma_alone():
+    assert read_grade(
+        "You gain a +1 item bonus to attack rolls, the target takes a \u201315-foot penalty,"
+        " and the Escape DC is 19."
+    ) == (1, [])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You gain a +1 item bonus to attack rolls with this bomb.",
+        "You gain a +2 Item Bonus to attack rolls.",
+        "The item bonus is +1 on a hit.",
+    ],
+)
+def test_a_printed_bonus_that_cannot_be_read_fails(text):
+    with pytest.raises(AssertionError, match="Unread attack bonus"):
+        read_grade(text)
 
 
 def test_a_sentence_broken_across_lines_reads_whole():
