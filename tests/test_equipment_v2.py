@@ -954,3 +954,12 @@ def test_an_affliction_is_its_own_stat_blocks(parse_page):
     on_variant = parse_page(item + variant + _VENOM)["stat_block"]
     assert _venom(on_variant) is None
     assert _venom(on_variant["variants"][0]) == ("Venom Spear (Greater)", 28)
+
+
+def test_the_schema_has_every_affliction_field_the_parser_writes():
+    schema = get_schema("equipment.schema.json")["definitions"]
+    fields = {*equipment._AFFLICTION_FIELDS.values(), "stages", "links"}
+    assert fields <= set(schema["affliction"]["properties"])
+    assert schema["affliction"]["properties"]["level"] == {"type": "integer"}
+    stage = schema["affliction_stage"]["properties"]
+    assert stage["abilities"] == {"$ref": "#/definitions/abilities"}
