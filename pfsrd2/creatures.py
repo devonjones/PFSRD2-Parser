@@ -82,6 +82,7 @@ from universal.universal import (
     get_links,
     handle_alternate_link,
     image_clearance_pass,
+    is_action,
     is_trait,
     link_modifiers,
     link_objects,
@@ -218,6 +219,40 @@ def _content_filter(soup):
     # the glyph text and the ability loses its action (PFSRD2-Parser-nq5j).
     nested = main.select("a span.action")
     assert not nested, f"Action glyph inside a link: {nested[0].parent}"
+
+
+def _name_bold_check(soup, page):
+    """Fail on an ability whose name's bold holds more than the name (PFSRD2-Parser-ze8h).
+
+    The stat block split takes the whole bold as the name, so a label and its
+    text inside it ("<b>Crumble [reaction] <b>Trigger</b> The ...</b>") are lost
+    from their own fields. Where the name ends is a guess: fix the HTML. A name
+    bolded twice is harmless.
+    """
+
+    def _is_glyph(tag):
+        return isinstance(tag, Tag) and is_action(tag)
+
+    def _name(bold):
+        texts = (s for s in bold.find_all(string=True) if not s.find_parent(_is_glyph))
+        return " ".join("".join(texts).split())
+
+    for bold in soup.find_all("b"):
+        name = _name(bold)
+        for inner in bold.find_all("b"):
+            assert _name(inner) in ("", name), f"{page}: a bold inside a longer bold: {name!r}"
+        glyph = bold.find(_is_glyph)
+        after = "".join(s.get_text() for s in glyph.next_siblings).strip() if glyph else ""
+        assert not after, f"{page}: text after the action glyph in a bold: {name!r}"
+        text = bold.next_sibling
+        while text and (_is_glyph(text) or not text.get_text().strip()):
+            text = text.next_sibling
+        # "Success" and "Stage 1" head their own text, which may open on any word
+        assert (
+            is_ability_label(name)
+            or not isinstance(text, NavigableString)
+            or not re.match(r"\s*Effect\s", text)
+        ), f"{page}: an unbolded Effect right after a bold: {name!r}"
 
 
 # An action glyph typed as text. AoN prints "[reaction]" inside its action
@@ -377,7 +412,11 @@ def _sourced_struct(filename, subtype):
         subtitle_text=True,
         max_title=4,
         cssclass="main",
-        pre_filters=[_take_pfs_icon, _content_filter],
+        pre_filters=[
+            _take_pfs_icon,
+            _content_filter,
+            lambda soup: _name_bold_check(soup, os.path.basename(filename)),
+        ],
     )
     (availability,) = pfs_found
     details = entity_pass(details)

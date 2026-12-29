@@ -13,6 +13,7 @@ from pfsrd2.creatures import (
     _creature_handle_value,
     _creature_trait_pre_process,
     _fill_stub,
+    _name_bold_check,
     _sourced_struct,
     _take_action_glyph,
     action_glyph_pass,
@@ -480,6 +481,75 @@ def _with(name, **fields):
     ability = _ability(name)
     ability.update(fields)
     return ability
+
+
+_GLYPH = '<span class="action" title="Reaction">[reaction]</span>'
+
+
+class TestNameBoldCheck:
+    """PFSRD2-Parser-ze8h: a name's bold that holds more than the name must fail."""
+
+    @staticmethod
+    def _check(body):
+        _name_bold_check(BeautifulSoup(body, "html.parser"), "Monsters.aspx.ID_1.html")
+
+    @pytest.mark.parametrize(
+        "body, match",
+        [
+            # Pre-fix Living Landslide ID_2978
+            (f"<b>Crumble {_GLYPH} <b>Trigger</b> It takes damage</b> <b>Effect</b> x", "inside"),
+            # Pre-fix Terror Shrike ID_4579: no glyph in the bold
+            ("<b>Sprint <b>Frequency</b> once per minute</b> <b>Effect</b> x", "inside"),
+            # Pre-fix Warden ID_920: the label alone, its text outside
+            (f"<b>Warding Strike {_GLYPH} <b>Trigger</b></b> An enemy attacks", "inside"),
+            # Pre-fix Vorvorak ID_3820: the name bolded, then its text in the outer bold
+            ("<b><b>Canal Walker</b> A vorvorak ignores terrain.</b>", "inside"),
+            # An empty bold first, then the label's
+            ("<b><b></b>Rip <b>Trigger</b> It hit</b>", "inside"),
+            # Pre-fix Lacridaemon ID_4304: the label is plain text
+            (
+                f"<b>Steal Bearings {_GLYPH} Trigger A creature Strides</b> x",
+                "after the action glyph",
+            ),
+            # Pre-fix Eron of Jandelay ID_4264: no glyph or label tag in the bold
+            (f"<b>Rip Requirements It hit</b> {_GLYPH} Effect It rips", "unbolded Effect"),
+            ("<b>Rip Requirements It hit</b> Effect It rips", "unbolded Effect"),
+        ],
+    )
+    def test_more_than_the_name_fails(self, body, match):
+        with pytest.raises(AssertionError, match=match):
+            self._check(body)
+
+    def test_message_names_the_page_and_the_bold(self):
+        with pytest.raises(AssertionError) as error:
+            self._check(f"<b>Rip {_GLYPH} Trigger It hit</b>")
+        assert "Monsters.aspx.ID_1.html" in str(error.value)
+        assert "'Rip Trigger It hit'" in str(error.value)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            f"<b>Crumble {_GLYPH}</b> <b>Trigger</b> It takes damage; <b>Effect</b> x",
+            f"<b>Crumble {_GLYPH} </b> <b>Trigger</b> x",
+            # Names that hold a label's word
+            f"<b>Remote Trigger</b> {_GLYPH} x",
+            "<b>Secondary Effect</b> x",
+            # Bolded twice, with and without the glyph (Biomineralize ID_4099)
+            f"<b><b>Biomineralize</b> {_GLYPH}</b> <b>Trigger</b> x",
+            "<b><b>Frightful Presence</b></b> x",
+            # An empty bold inside (Light of Fate ID_4369)
+            "<b><b> </b>Light of Fate</b> x",
+            # Prose that opens on a longer word, or a bold at the end
+            "<b>Aura</b> Effects of the aura last",
+            "<b>Speed</b>",
+            # A label heads its own text
+            "<b>Success</b> Effect as failure",
+            "<b>Critical Failure</b> Effect as failure",
+            "<b>Stage 1</b> Effect as stage 2 (1 round)",
+        ],
+    )
+    def test_a_name_alone_passes(self, body):
+        self._check(body)
 
 
 class TestUnboldedEffectPass:
@@ -1006,6 +1076,12 @@ def test_pfs_comes_from_the_icon_wherever_it_is(parse_troll, status, place):
     assert struct["pfs"]["availability"] == (status or "Not listed")
     assert "alt=" not in str(struct)
     jsonschema.validate(struct["pfs"], get_schema("creature.schema.json")["definitions"]["pfs"])
+
+
+def test_a_page_is_checked_for_text_in_a_name_bold(parse_troll):
+    match = r"Monsters\.aspx\.ID_1\.html: a bold inside a longer bold: 'Rip Trigger It hit'"
+    with pytest.raises(AssertionError, match=match):
+        parse_troll(text="<b>Rip <b>Trigger</b> It hit</b>")
 
 
 def test_two_pfs_icons_fail(parse_troll):
