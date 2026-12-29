@@ -701,6 +701,7 @@ class TestExtractAffliction:
         "after, message",
         [
             ("; Stage 2 paralyzed (1 round)", "unbolded 'Stage 2' in Stage 1"),
+            (";Stage 2 paralyzed (1 round)", "unbolded 'Stage 2' in Stage 1"),
             (" Stage 2 paralyzed (1 round)", "unbolded 'Stage 2' in Stage 1"),
             ("; Maximum Duration 4 hours", "unbolded 'Maximum Duration' in Stage 1"),
             ("; Onset 1 hour", "unbolded 'Onset' in Stage 1"),
@@ -728,7 +729,7 @@ class TestExtractAffliction:
 
     @pytest.mark.parametrize("label", ["Onset", "Maximum Duration"])
     def test_unbolded_saving_throw_fails(self, label):
-        with pytest.raises(AssertionError, match=f"'{label}'.*without a bold Saving Throw above"):
+        with pytest.raises(AssertionError, match=f"'{label}'.*above the start"):
             self._parse(
                 "Toxin.<br/> Saving Throw DC 18 Fortitude; "
                 f"<b>{label.replace(' ', chr(10))}</b> 5 minutes; "
@@ -791,11 +792,18 @@ class TestExtractAffliction:
         [
             "<b>Saving Throw</b> DC 20 Will; <b>Activate</b> Interact; <b>Stage 1</b> dazed",
             "<b>Stage 1</b> dazed<hr/><b>Purging</b> Rest. <b>Activate</b> Interact",
+            "<b>Stage 1</b> dazed; <b>Maximum Duration</b> 4 days; <b>Activate</b> Interact",
         ],
     )
     def test_activation_outside_a_stage_fails(self, html):
         with pytest.raises(AssertionError, match="Test Item: Activate outside a stage"):
             self._parse(html)
+
+    def test_a_field_printed_twice_in_one_activation_fails(self):
+        activation = "<b>Activate</b> Interact; <b>Effect</b> You go."
+        assert self._parse(f"<b>Stage 1</b> dazed {activation}<br/>{activation}")
+        with pytest.raises(AssertionError, match="Test Item: Effect twice in one Activate"):
+            self._parse(f"<b>Stage 1</b> dazed {activation}<hr/><b>Effect</b> You stay.")
 
     def test_prose_may_name_a_stage(self):
         affliction = self._parse(

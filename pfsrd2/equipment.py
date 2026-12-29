@@ -3532,9 +3532,12 @@ def _pop_stage_activations(soup, item_name):
                 stage, inside = label, False
             elif label == "Activate":
                 assert stage and stage != "Purging", f"{item_name}: Activate outside a stage"
-                inside = True
+                inside, fields = True, set()
             elif label not in ABILITY_FIELD_NAMES:
-                inside = False
+                stage, inside = None, False
+            elif inside:
+                assert label not in fields, f"{item_name}: {label} twice in one Activate"
+                fields.add(label)
         if inside:
             activations[stage] = activations.get(stage, "") + str(node.extract())
     return activations
@@ -3565,10 +3568,10 @@ def _extract_affliction(desc_soup, item_name):
             start_bold = bold
     if not start_bold:
         return None
-    # An unbolded Saving Throw would leave the fields before Stage 1 in the description
+    # Fields above the start would stay in the description
     above = {_normalize_affliction_text(get_text(b)) for b in start_bold.find_all_previous("b")}
     above &= {"Onset", "Maximum Duration"}
-    assert not above, f"{item_name}: {sorted(above)} without a bold Saving Throw above"
+    assert not above, f"{item_name}: {sorted(above)} above the start (Saving Throw unbolded?)"
 
     # Collect nodes to remove: preceding whitespace + affliction content
     nodes_to_remove = _collect_preceding_whitespace(start_bold)
