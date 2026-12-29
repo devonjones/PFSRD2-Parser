@@ -31,7 +31,7 @@ class _Form(NamedTuple):
     printed: str  # the page's sentence with that level
     replaced: dict  # ability of the form -> how to write it out from the family's own
     resists: tuple = ()  # (resistance, its printed exception, the form's exception)
-    dcs: dict = {}  # ability whose DC is on another page -> its column of the spell DC table
+    dcs: tuple = ()  # (ability whose DC is on another page, its column of the spell DC table)
 
 
 def _reworded(own, form, says, old, new):
@@ -134,7 +134,7 @@ _FORMS = {
     ),
     # Pathfinder #215. It prints no other resistance for the progenitor, and gives Dominate "As
     # true vampire", whose DC is Monster Core's (ruling on PFSRD2-Parser-d6lx)
-    564: _STRIGOI_PROGENITOR._replace(dcs={"Dominate": "high"}),
+    564: _STRIGOI_PROGENITOR._replace(dcs=(("Dominate", "high"),)),
 }
 
 # Family aonid -> what a member may become, as printed
@@ -155,7 +155,7 @@ _MAY_BECOME = {
 
 
 def family_forms_pass(struct):
-    """Add the stronger form and the "usually evil" pick after the family's other changes."""
+    """Add the stronger form, and "usually evil" or "unholy", after the family's other changes."""
     aonid = struct["aonid"]
     changes = struct["monster_family"].get("changes", [])
     if aonid in _FORMS:
@@ -181,7 +181,7 @@ def _form_change(struct, form):
             target, typical = own[name]
             ability = form.replaced[name](typical, ability)
             effects.append(_removes(target, name))
-        fills = save_fills(ability, target, form.dcs.get(name))
+        fills = save_fills(ability, target, dict(form.dcs).get(name))
         effects += [add_ability(ability, target), *fills]
         if name in _ALSO:
             effects += _ALSO[name](own)
@@ -245,7 +245,7 @@ def _flies(own):
 
 
 def _no_revulsion(own):
-    """ "They no longer have the Revulsion vulnerability", the first in the ability's list."""
+    """ "They no longer have the Revulsion vulnerability"."""
     target, ability = own["Jiang-shi Vulnerabilities"]
     lead, *vulnerabilities = ability["text"].split("\n* ")
     kept = [v for v in vulnerabilities if not v.startswith("**Revulsion**")]
@@ -279,6 +279,7 @@ def _may_become_change(struct, becomes, printed):
 
 
 def _sentence_with(words, texts, name):
+    # Not split_sentences: the vetalarana's sentence has a semicolon
     found = [s.strip(" -") for t in texts for s in re.split(r"(?<=\.)\s+", t) if words in s]
     assert found, f"{name}: no longer says {words!r}"
     return found[0]

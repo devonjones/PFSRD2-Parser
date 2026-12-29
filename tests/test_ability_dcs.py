@@ -203,10 +203,9 @@ def test_the_family_sentence_covers_saves_without_their_own_rule(rule, operator)
     assert stench["saving_throw"][0]["save_type"] == "Fort"
 
 
-def test_dominate_has_the_spells_save():
-    ability = _ability(
-        "Dominate", "The save DC uses a high DC for the nosferatu's level, and so on."
-    )
+@pytest.mark.parametrize("name", ["Dominate", "Dominate Animal"])
+def test_dominate_has_the_spells_save(name):
+    ability = _ability(name, "The save DC uses a high DC for the nosferatu's level, and so on.")
     _run(_family(_grant(ability)))
     assert ability["saving_throw"][0]["save_type"] == "Will"
 

@@ -53,6 +53,7 @@ _PAGES = {
     ),
 }
 _PAGES[564] = ({**_PAGES[314][0]}, {**_PAGES[314][1], "Dominate": "As true vampire."})
+_PAGES[480], _PAGES[630] = _PAGES[97], _PAGES[273]
 
 
 def _ability(name, text, key="text"):
@@ -172,6 +173,14 @@ def test_a_changed_ability_replaces_the_typical_one_in_full(aonid, name, key, te
     assert effects[at - 1]["operation"] == "remove_item"
     assert effects[at - 1]["name"] == name
     assert effects[at - 1]["target"] == effects[at]["target"] == own["target"]
+
+
+def test_a_printed_sentence_with_a_semicolon_is_kept_whole():
+    struct = _struct(311)
+    section = struct["sections"][0]
+    section["text"] = section["text"].replace("It is powerful.", "It is weak; instead,")
+    family_forms_pass(struct)
+    assert struct["monster_family"]["changes"][-2]["text"].startswith("It is weak; instead,")
 
 
 def test_what_the_family_gives_is_left_as_it_was():
@@ -322,6 +331,10 @@ def _becoming(aonid, where):
     else:
         effects = trait_add_effects("Undead") + trait_add_effects("Unholy")
         struct["monster_family"]["changes"].append({"text": f"- {text}", "effects": effects})
+    if aonid in _FORMS:
+        with_form = _struct(aonid)
+        struct["sections"] += with_form["sections"]
+        struct["monster_family"]["changes"].insert(0, with_form["monster_family"]["changes"][0])
     return struct, text
 
 
@@ -331,11 +344,6 @@ def _becoming(aonid, where):
 )
 def test_evil_is_a_pick_that_sets_only_the_moral_axis(aonid, where):
     struct, text = _becoming(aonid, where)
-    if aonid in _FORMS:
-        struct["sections"] += _struct(aonid)["sections"]
-        struct["monster_family"]["changes"].insert(
-            0, _struct(aonid)["monster_family"]["changes"][0]
-        )
     select, effects = _run(struct)[-1]
     (effect,) = effects
     assert (effect["operation"], effect["value"]) == ("set_moral_axis", "Evil")
@@ -345,15 +353,17 @@ def test_evil_is_a_pick_that_sets_only_the_moral_axis(aonid, where):
     assert text in select["selection"]["description"]
 
 
-@pytest.mark.parametrize("aonid", [418, 419, 438])
+@pytest.mark.parametrize(
+    "aonid", sorted(a for a, (what, _) in _MAY_BECOME.items() if what == "Unholy")
+)
 def test_unholy_is_a_pick_and_no_longer_given_outright(aonid):
     struct, text = _becoming(aonid, "change")
     select, effects = _run(struct)[-1]
     assert effects == trait_add_effects("Unholy")
-    other, usually, _pick = struct["monster_family"]["changes"]
-    assert usually["effects"] == trait_add_effects("Undead")
+    changes = {c["text"]: c["effects"] for c in struct["monster_family"]["changes"][:-1]}
+    assert changes[f"- {text}"] == trait_add_effects("Undead")
     # A change with other wording keeps its own
-    assert other["effects"] == trait_add_effects("Unholy")
+    assert changes["Other."] == trait_add_effects("Unholy")
     assert text in select["selection"]["description"]
 
 
