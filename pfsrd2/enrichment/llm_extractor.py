@@ -460,6 +460,12 @@ def extract_damage_structured(name, text, model=None):
     De-duplicates. The model emitted the same formula four times for one
     ability, which is harmless in itself and must not reach the data.
     """
+    # Only formulas the source actually prints. reject_if_ungrounded is
+    # all-or-nothing per field, so without this one invented 30d6 discards the
+    # real 9d6 alongside it and the ability ends up with no damage at all.
+    published = _dice_in(text)
+    if not published:
+        return None  # no answer could be kept, so don't ask
     parsed = _structured("damage", name, text, model)
     if not parsed:
         return None
@@ -473,10 +479,6 @@ def extract_damage_structured(name, text, model=None):
         by_formula = {e.get("formula"): e for e in entries}
         entries = [by_formula.get(f, {"formula": f}) for f in corrected]
 
-    # Only formulas the source actually prints. reject_if_ungrounded is
-    # all-or-nothing per field, so without this one invented 30d6 discards the
-    # real 9d6 alongside it and the ability ends up with no damage at all.
-    published = _dice_in(text)
     printed = {}
     for d in extract_damage(text):
         printed.setdefault(d["formula"], []).append(d.get("damage_type"))
