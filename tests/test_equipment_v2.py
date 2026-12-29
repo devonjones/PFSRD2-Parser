@@ -1255,6 +1255,7 @@ def test_a_strikes_damage_stays_in_the_effect(parse_page):
         "Go. <b>Damage</b> 1d6.",
         "Go. <b>trigger</b> No.",
         "Go. <b>critical success</b> Yes.",
+        "Go. <b>Melee</b> spear, <b>Saves</b> No.",
     ],
 )
 def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
@@ -1277,6 +1278,42 @@ def test_a_named_abilitys_plain_text_is_its_effect(parse_page):
     assert ability["effect"] == "A foe is blinded by fire."
     assert [t["name"].lower() for t in ability["traits"]] == ["poison", "light"]
     assert {link["name"] for link in ability["links"]} == {"blinded", "fire"}
+
+
+def test_a_named_abilitys_linked_traits_are_counted():
+    fire = '<a href="Traits.aspx?ID=72" game-obj="Traits">fire</a>'
+    page = BeautifulSoup(f"<b>Flash</b> {_ONE_ACTION}({fire}) A foe is blind.", "html.parser")
+    assert equipment._extract_abilities_from_description(page, {}) == 1
+
+
+def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
+    body = "<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust; <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match=r"unknown label \['air'\]"):
+        _abilities(parse_page, body)
+
+
+def test_spaces_inside_a_bold_label_do_not_matter(parse_page):
+    body = "<b>Activate</b> Interact<br><b>Cost </b> A gem; <b>Effect </b> Go. <b>Arrive </b> Now."
+    [ability] = _abilities(parse_page, body)
+    assert ability["cost"] == "A gem"
+    assert ability["effect"].replace("*", "").split() == ["Go.", "Arrive", "Now."]
+
+
+def test_what_follows_an_activation_without_fields_describes_the_item(parse_page):
+    [ability] = _abilities(parse_page, "<b>Activate </b> Interact<br>The compass points north.")
+    assert "effect" not in ability and "links" not in ability
+
+
+def test_a_sentence_about_an_activation_stays_in_its_effect(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> Go. The activation takes a day off."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "Go. The activation takes a day off."
+
+
+def test_a_field_word_that_starts_no_field_is_text(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> It has two parts; Cost (none)."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "It has two parts; Cost (none)."
 
 
 def test_a_named_abilitys_traits_need_a_closing_bracket(parse_page):

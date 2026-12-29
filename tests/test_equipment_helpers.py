@@ -2610,7 +2610,8 @@ def test_a_line_break_in_an_activation_line_is_a_space():
     assert ability["activation_types"][0]["value"] == "cast a spell"
 
 
-def test_a_trait_link_is_not_kept_as_a_link_too():
+@pytest.mark.parametrize("trait", [_MENTAL, _MENTAL.replace("mental", "Mental")])
+def test_a_trait_link_is_not_kept_as_a_link_too(trait):
     ability = {}
-    assert _parse_activation_content(f"command ({_MENTAL})", ability) == 1
+    assert _parse_activation_content(f"command ({trait})", ability) == 1
     assert "links" not in ability
