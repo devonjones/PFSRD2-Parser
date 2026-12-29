@@ -89,6 +89,12 @@ def _save(save_type, text, **fields):
             "dc_for_level",
         ),
         (
+            "Each takes damage (basic Fortitude save against the DC of the strigoi's level).",
+            "Fort",
+            True,
+            "dc_for_level",
+        ),
+        (
             "It must attempt a Will save with a hard DC for its level.",
             "Will",
             False,
@@ -203,6 +209,16 @@ def test_dominate_has_the_spells_save():
     )
     _run(_family(_grant(ability)))
     assert ability["saving_throw"][0]["save_type"] == "Will"
+
+
+def test_a_spawns_own_save_to_break_free_is_not_the_abilitys():
+    ability = _ability(
+        "Create Spawn",
+        "Strong-willed spawn can free themselves by succeeding at a Will saving throw against the "
+        "vampire's Will DC.",
+    )
+    _run(_family(_grant(ability)))
+    assert "saving_throw" not in ability
 
 
 def test_a_printed_save_wins_over_the_spells():

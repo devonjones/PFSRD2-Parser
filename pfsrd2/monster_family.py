@@ -44,6 +44,7 @@ from pfsrd2.family_effects import (
     build_select,
     select_change,
 )
+from pfsrd2.family_forms import family_forms_pass
 from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.life_traits import life_traits
@@ -164,6 +165,7 @@ def _parse_monster_family(filename, options):
     level_scaling_effects_pass(struct["monster_family"])
     ability_dcs_pass(struct, "monster_family")
     family_picks_pass(struct)
+    family_forms_pass(struct)
     remove_empty_fields(struct)
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)

@@ -44,7 +44,7 @@ _THEREAFTER = re.compile(
 # "1d8 negative damage for every 3 levels" / "1d6 damage per level" /
 # "plus an additional 1d6 for every 6 levels" / "+ 1d6 per 2 levels" / "plus 1d6 damage for each level"
 _RATE = re.compile(
-    r"(plus (?:an )?(?:additional )?|increases by |\+ )?"
+    r"(plus (?:an )?(?:additional )?|increases by |\+ ?)?"
     + _DICE
     + r"(?:\s+[\w ]{0,25}?damage)?\s+(?:(?:per (?:"
     + _COUNT

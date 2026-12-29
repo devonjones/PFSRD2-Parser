@@ -33,7 +33,8 @@ _OF_LEVEL = r"DC (?:for|of) (?:an? creature of )?(?:the|its|their)\b(?: [\w'’]
 # What print puts after the rule. Anything else, such as "(–2)", may change the DC
 _END = r"(?=[.;)]|$| \(GM Core|,? and | (?:for|from|on|or) )"
 _RULE = re.compile(
-    rf"(?<!very )(?<!ly )\b(high|moderate|standard|hard) (?:spell )?{_OF_LEVEL}"
+    r"(?<!very )(?<!ly )\b(?:(high|moderate|standard|hard) (?:spell )?|the (?=DC of ))"
+    rf"{_OF_LEVEL}"
     rf"(?P<less> [-–] 1\b)?{_END}"
 )
 # One sentence for every ability of the family (both ghouls)
@@ -65,6 +66,10 @@ _RELATIVE = re.compile(
     r"\(with a basic (?:Fortitude|Reflex|Will) save of the same DC\)"
 )
 _MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\w-]+){0,3} DC\b")
+# A spawn's own save, to break free of the vampire that made it
+_BREAKS_FREE = re.compile(
+    r"can free themselves by succeeding at a Will saving throw against the vampire['’]s Will DC\."
+)
 _SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
 # "Fortitude or Will save" names both
 _SAVE = re.compile(
@@ -75,7 +80,7 @@ _MAY_BE_SAVE = re.compile(r"\bsav(?:e|ing throw)s?\b", re.I)
 _SAVE_NAME = re.compile(r"\b(?:Fortitude|Reflex|Will)\b")
 # The save of the dominate spell, and of the plague zombie's zombie rot, which
 # the ability's text does not repeat
-_SPELL_SAVES = {"Dominate": "Will", "Plague-Ridden": "Fort"}
+_SPELL_SAVES = {"Dominate": "Will", "Dominate Animal": "Will", "Plague-Ridden": "Fort"}
 # A rule DC that is no save's: a spell list printed as text, and a Perception check
 _NOT_A_SAVE = {"Divine Innate Spells", "Operational Flaw"}
 # Print gives only the DC, here and on the sample siabrae
@@ -297,7 +302,11 @@ def _supply_save(ability, family_rule):
     rules = list(dict.fromkeys(s for s in sentences if _RULE.search(s) or _RELATIVE.search(s)))
     unread = [s for s in sentences if _by_level(s, _RULE)]
     assert not unread, f"{name}: a DC by level this pass cannot read: {unread}"
-    unread = [s for s in sentences if _relative(_without(_RULE, s), _RELATIVE)]
+    unread = [
+        s
+        for s in sentences
+        if _relative(_without(_RULE, s), _RELATIVE) and not _BREAKS_FREE.search(s)
+    ]
     assert not unread, f"{name}: a DC from another DC this pass cannot read: {unread}"
     if name in _NOT_A_SAVE:
         assert not saves, f"{name}: has a save now"

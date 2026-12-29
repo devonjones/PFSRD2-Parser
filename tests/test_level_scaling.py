@@ -84,6 +84,12 @@ INCREMENTS = [
         {1: "1d6", 2: "2d6", 4: "3d6"},
     ),
     (
+        "take 1d6 negative damage +1d6 per 2 levels possessed by the strigoi",
+        "1d6",
+        {"increment": "1d6", "per_levels": 2, "start_level": 2, "additive": True},
+        {13: "7d6", 14: "8d6"},
+    ),
+    (
         "a hand unarmed attack that deals 1d8 negative damage for every 3 levels",
         "1d8",
         {"increment": "1d8", "per_levels": 3, "start_level": 3, "additive": False},
