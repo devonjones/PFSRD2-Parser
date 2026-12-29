@@ -31,7 +31,17 @@ from bs4 import BeautifulSoup
 from pfsrd2.entry_ids import read_records
 from universal.files import char_replace
 
-FIELDS = ("game_id", "entry_type", "qty", "variant", "runes", "ammunition", "pending")
+FIELDS = (
+    "game_id",
+    "entry_type",
+    "qty",
+    "variant",
+    "runes",
+    "ammunition",
+    "differs",
+    "attached",
+    "pending",
+)
 ITEM_DIRS = {"Equipment": "equipment", "Weapons": "weapons", "Armor": "armor", "Shields": "shields"}
 # The modifier word for ammunition the weapon's own record names (weapon_modes[].ammunition).
 GENERIC_AMMO = {
@@ -59,6 +69,7 @@ MATERIAL_GRADES = {"low-grade", "standard-grade", "high-grade"}  # read with the
 # list read by the PM; anything not here, and not some record's exact name, is not
 # guessed (PFSRD2-Parser-ow0r, 2026-12-28).
 ALIASES = {
+    "orc neck-splitter": "Orc Necksplitter",  # Wrent Dicaspiron's cleaver, as-X list
     "harp": "Musical Instrument",
     "lute": "Musical Instrument",
     "flute": "Musical Instrument",
@@ -192,6 +203,25 @@ REWRITES = {
 AS_X = re.compile(r"^(?:(?:functions?|counts?|treat(?:ed)?) as|same stats as|as)\b", re.I)
 # A printed grade word a record may not have: dropped, and then the item has no variant
 # rather than its base one (G2: "sterling thieves' toolkit").
+# An entry printed as working "as" another item. Its own record comes first, by its exact
+# printed name or OWN_RECORDS; otherwise it is X with differs [stand_in] (PM, jnvc 2026-12-29).
+OWN_RECORDS = {  # (printed name, creature edition or None) -> (game-obj, aonid, qty or None)
+    ("griffon cane", None): ("Weapons", 228, None),
+    ("cane", "legacy"): ("Equipment", 1343, None),  # Teacher: Basic Cane
+    ("harrow cards", None): ("Equipment", 824, 1),  # Harrow Deck; "53" is the card count
+    ("juggling club", None): ("Weapons", 111, None),
+}
+STAND_INS = {  # printed name -> X, where print names X elsewhere (PM, jnvc 2026-12-29)
+    "monarch's glaive": "glaive",  # the runes are the monarch's only
+    "+1 wooden stake pick": "+1 light pick",  # PZO15214: "functions as a light pick"
+}
+# Words print adds to X that the record does not carry: the caveat stays in the printed name.
+CAVEATS = re.compile(r" (?:with reach|without the orc trait)$")
+# A leading word that says how the item printed differs from its record.
+DIFFERS_WORDS = {"broken": "broken", "shoddy": "shoddy", "large": "large", "infused": "temporary"}
+# "A with B": B is a piece fixed to A only when it is one of these (PM, jnvc 2026-12-29);
+# poison only on ammunition.
+ATTACHABLE = re.compile(r"(?:shield boss|shield spikes|bayonet|aeon stone|talisman|poison)$")
 LOOSE_GRADES = {"sterling", "standard"}  # "standard astrolabe" on the remastered record
 # Records printed in the other edition's name, where only that edition has one: a legacy
 # creature with a remastered-only item, where the legacy printing existed (G5).
@@ -206,6 +236,7 @@ OTHER_EDITION = {
 ENTRY_HOSTS = {
     "+1 striking rod of wonder": "weapon",  # print: it can take fundamental runes
     "+2 greater resilient clothing": "armor",  # Nai Yan Fei's aristocrat's clothing
+    "+1 explorer's clothes": "armor",  # Danva's mayor's uniform, treated as them (as-X list)
 }
 # Aliases only after runes: "+1 hide" is Hide Armor, a bare "hide" may not be.
 ALIASES_AFTER_RUNES = {"hide": "Hide Armor"}
@@ -215,7 +246,13 @@ KIND_SUFFIXES = {"talisman", "poison"}
 # Printed words that only describe an item's look and change nothing it is: dropped.
 # Not rules terms (broken, shoddy), sizes, or materials with a record of their own.
 DESCRIPTION_WORDS = ("somewhat disheveled", "battered", "crude", "defiled", "tarnished")
-DESCRIPTION_WORDS += ("wooden", "pewter", "obsidian")  # no Materials record of that name
+DESCRIPTION_WORDS += (
+    "wooden",
+    "pewter",
+    "obsidian",
+    "rusted",
+    "rusty",
+)  # no Materials record of that name
 # What a set of manacles is printed with.
 WITH_KEYS = {"Manacles": {"with keys", "with key", "and keys", "and key"}}
 # Printed text that names something carried that is not the item its link points at
@@ -277,7 +314,8 @@ NOT_ITEMS = {
     "+1 clan pistol or +1 jezail",
     "3 common runes of 5th level or lower etched upon their scales",
     "3 common runes of 9th level or lower etched upon their scales",
-    "expanded alchemist's tools",  # no such item; the lab and the tools differ (group 4)
+    "expanded alchemist's tools",
+    "infused reagents",  # no such item; the lab and the tools differ (group 4)
     "silver scissors",
     "backpack with components for a striking snare",
     "clockwork wand",
@@ -507,6 +545,11 @@ def _durability(mods):
     return tuple(int(next(g for g in m.groups() if g)) for m in found)
 
 
+def _mods(entry):
+    """The printed modifiers; "2; sleep" is two the parser left joined."""
+    return [p.strip() for m in entry.get("modifiers") or [] for p in m["name"].split(";")]
+
+
 def _ends_with(text, phrase):
     n = len(phrase.split())
     return text.split()[-n:] == phrase.split()
@@ -522,6 +565,7 @@ class Resolver:
         self.web_dir = web_dir
         self.superseded = {}  # (game_obj, aonid) -> (old page, item or None), for the report
         self.by_gid = {i.game_id: i for i in items.by_link.values()}
+        self.strict = False  # own record first: no aliases, description words or other edition
         self.materials = {
             i.name.lower() for i in items.by_link.values() if i.category == "Materials"
         }
@@ -532,6 +576,7 @@ class Resolver:
                 for phrase, variant in self._rune_phrases(item):
                     other = table.setdefault(phrase, (item, variant))[0]
                     assert other is item, f"{item.path} and {other.path} both print as {phrase!r}"
+        self.rune_words = {p for table in self.runes.values() for p in table}
 
     @staticmethod
     def _rune_phrases(item):
@@ -580,6 +625,7 @@ class Resolver:
         self.note = ""
         self.case = None
         self.printed = ""
+        self.strict = False
         try:
             if split:
                 raise Unresolved("bad comma split")
@@ -599,12 +645,12 @@ class Resolver:
     def _record_named(self, text, edition, after_runes=False):
         """The one item record (not a rune, material or bundle) whose name, singular or
         plural, or whose alias, is this text in this edition; else None."""
-        alias = ALIASES.get(text) or ALIASES.get(text.removesuffix("s"))  # "battleaxes"
+        alias = not self.strict and (ALIASES.get(text) or ALIASES.get(text.removesuffix("s")))
         if alias:
             names = alias if isinstance(alias, tuple) else (alias,)  # renamed in the remaster
             found = [i for n in names if (i := self.items.named(n, edition))]
             return found[0] if len(found) == 1 else None
-        if after_runes and text in ALIASES_AFTER_RUNES:
+        if after_runes and text in ALIASES_AFTER_RUNES and not self.strict:
             return self.items.named(ALIASES_AFTER_RUNES[text], edition)
         forms = [text, text + "s", "the " + text]
         if text.endswith("s"):
@@ -620,7 +666,7 @@ class Resolver:
             ]
             if len(same) == 1:
                 return same[0]
-        if text in OTHER_EDITION:
+        if text in OTHER_EDITION and not self.strict:
             other = "remastered" if edition == "legacy" else "legacy"
             return self._record_named(text, other)
         return None
@@ -690,9 +736,112 @@ class Resolver:
 
     def _resolve(self, entry, edition, corpus):
         printed = _words(entry["name"])
+        mods = _mods(entry)
+        if printed in STAND_INS or any(AS_X.match(m) for m in mods):
+            return self._stand_in(entry, printed, mods, edition, corpus)
+        attached = re.fullmatch(r"(.+?) with (?:an? )?(.+?)(?: affixed)?", printed)
+        if attached and ATTACHABLE.search(attached.group(2)):
+            return self._attached(entry, *attached.groups(), edition, corpus)
+        return self._read(entry, edition, corpus)
+
+    def _stand_in(self, entry, printed, mods, edition, corpus):
+        """An entry printed as working "as X": its own record if the exact printed name (or
+        OWN_RECORDS) names one, else X with differs [stand_in]; X unresolved, today's rules."""
+        count, name = _quantity(printed)
         links = entry.get("links") or []
-        # "2; sleep" is two modifiers the parser left joined
-        mods = [p.strip() for m in entry.get("modifiers") or [] for p in m["name"].split(";")]
+        if {l["game-obj"] for l in links} - set(ITEM_DIRS) - {"Conditions"}:
+            return self._read(entry, edition, corpus)  # glued ability text (9v2h): as today
+        own = OWN_RECORDS.get((name, edition)) or OWN_RECORDS.get((name, None))
+        if own:
+            item = self.items.by_link[own[:2]]
+            fields = {**_ref(item), "qty": count}
+            self._modifiers(item, [m for m in mods if not AS_X.match(m)], edition, fields)
+            return {**fields, "qty": own[2] or fields["qty"] or 1}
+        if name not in STAND_INS:
+            self.strict = True
+            try:
+                return self._read(entry, edition, corpus)
+            except (Unresolved, Pending):
+                pass
+            finally:
+                self.strict = False
+        x, x_links, runes = STAND_INS.get(name), [], ""
+        if x is None:
+            m, part = next(
+                (m, p.strip())
+                for m in entry.get("modifiers") or []
+                for p in _words(m["name"]).split(";")
+                if AS_X.match(p.strip())
+            )
+            x_links = [l for l in m.get("links") or [] if l["game-obj"] in ITEM_DIRS]
+            x = AS_X.sub("", part).replace("*", "").strip()
+            x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
+            runes = self._rune_prefix(name)
+            if runes:  # "+1 striking jambiya, functions as a dagger": the runes are on X
+                x = f"{runes} {x}"
+        # the entry's own links that name words of X: its runes ("+1", "major striking")
+        x_links += [l for l in links if l["game-obj"] in ITEM_DIRS and _words(l["name"]) in x]
+        try:
+            if runes and x.startswith("+") and x.count("+") > 1:
+                raise Unresolved("runes printed twice", name)
+            fields = self._read({"name": x, "links": x_links}, edition, corpus)
+        except (Unresolved, Pending) as e:
+            detail = f"{x}: {getattr(e, 'reason', getattr(e, 'value', ''))}"
+            try:
+                return self._read(entry, edition, corpus)
+            except NotItem:
+                raise
+            except Unresolved:
+                raise Unresolved("stand-in unresolved", detail) from None
+        base = self.by_gid[fields["game_id"]]
+        fields["qty"] = count
+        ammo = self._modifiers(base, [m for m in mods if not AS_X.match(m)], edition, fields)
+        if ammo:
+            fields["ammunition"] = ammo
+        fields["qty"] = fields["qty"] or 1
+        fields["differs"] = ["stand_in", *fields.get("differs", [])]
+        return fields
+
+    def _rune_prefix(self, name):
+        """The +N and rune words that start a printed name ("shadow scissors": none)."""
+        words = name.split()
+        if not (words and re.fullmatch(r"\+[1-3]", words[0])):
+            return ""
+        i = 1
+        while i < len(words):
+            n = next((n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.rune_words), None)
+            if not n:
+                break
+            i += n
+        return " ".join(words[:i])
+
+    def _attached(self, entry, a, b, edition, corpus):
+        """ "steel shield with +2 striking shield spikes": the spikes, with their own runes,
+        are a piece of their own fixed to the shield. The shield unresolved: today's rules."""
+        if b.endswith("poison") and not _ammo_shaped(a):
+            return self._read(entry, edition, corpus)
+        links = entry.get("links") or []
+        b_links = [l for l in links if _words(l["name"]) in b]
+        a_links = [l for l in links if l not in b_links]
+        try:
+            fields = self._read({**entry, "name": a, "links": a_links}, edition, corpus)
+        except (Unresolved, Pending):
+            return self._read(entry, edition, corpus)
+        note, case, printed = self.note, self.case, self.printed
+        try:
+            piece = {"name": b, **self._read({"name": b, "links": b_links}, edition, corpus)}
+        except Pending as p:
+            piece = {"name": b, "pending": p.value}
+        except Unresolved:
+            piece = {"name": b, "pending": "link"}
+        self.note, self.case, self.printed = note, case, printed
+        fields["attached"] = [piece]
+        return fields
+
+    def _read(self, entry, edition, corpus):
+        printed = _words(entry["name"])
+        links = entry.get("links") or []
+        mods = _mods(entry)
         if printed in NOT_ITEMS:
             raise NotItem("not an item")
         worth = re.search(r"\bworth (\d[\d,]*) ([cgsp]p)\b", " ".join([printed, *mods]))
@@ -707,6 +856,15 @@ class Resolver:
         if name != printed and qty is None:  # "100 feet of rope" -> "2 rope"
             qty, name = _quantity(name)
         self.printed = name
+        differs = []
+        while name.split(" ", 1)[0] in DIFFERS_WORDS and " " in name:  # "broken greatsword"
+            word, name = name.split(" ", 1)
+            differs.append(DIFFERS_WORDS[word])
+        if "broken" in (m.lower() for m in mods):  # "rusted full plate (broken)"
+            mods = [m for m in mods if m.lower() != "broken"]
+            differs.append("broken")
+        if "broken" in differs:  # the word links to the Broken condition
+            links = [l for l in links if l["game-obj"] != "Conditions"]
         if "(" in name:
             raise no_item or Unresolved("second bracket")
         kinds = self._kinds(links)
@@ -739,6 +897,8 @@ class Resolver:
             fields["ammunition"] = ammo
         if fields["qty"] is None:
             fields["qty"] = 1
+        if differs:
+            fields["differs"] = list(dict.fromkeys(differs))
         return fields
 
     def _valued(self, entry, edition, corpus, worth):
@@ -792,7 +952,7 @@ class Resolver:
     def _grade_and_runes(self, base, prefix, suffix, mods, kinds, edition):
         """(variant, runes) from the words around the base item's name."""
         prefix, variant, unprinted = self._variant(base, prefix, suffix, mods)
-        for word in DESCRIPTION_WORDS:
+        for word in () if self.strict else DESCRIPTION_WORDS:
             prefix = re.sub(r"(^|\s)" + word + r"($|\s)", " ", prefix).strip()
         runes, pending = self._prefix(base, prefix, kinds, edition)
         if pending:

@@ -765,3 +765,17 @@ def test_gear_references_get_the_entry_id_of_their_own_type():
     assert gear[0]["entry_id"] == eq and gear[1]["entry_id"] == wp
     assert gear[1]["runes"][0]["entry_id"] == rune
     assert gear[1]["ammunition"][0]["entry_id"] == wp
+
+
+def test_an_attached_gear_piece_gets_its_entry_id():
+    # PFSRD2-Parser-jnvc: "steel shield with +1 shield spikes"
+    me, shield, spikes, rune = (str(uuid.uuid4()) for _ in range(4))
+    piece = {"name": "spikes", "game_id": "b" * 32, "entry_type": "weapons", "qty": 1}
+    piece["runes"] = [{"game_id": "c" * 32, "entry_type": "equipment", "grade": 2}]
+    gear = [{"name": "s", "game_id": "a" * 32, "entry_type": "shields", "qty": 1}]
+    gear[0]["attached"] = [piece]
+    obj = record("Guard", "f" * 32, "Monsters", stat_block={"gear": gear})
+    ids = {("monsters", "f" * 32): me, ("shields", "a" * 32): shield}
+    ids |= {("weapons", "b" * 32): spikes, ("equipment", "c" * 32): rune}
+    assert ei.stamp(ei.Record("monsters", "m.json", obj), ids) == []
+    assert piece["entry_id"] == spikes and piece["runes"][0]["entry_id"] == rune
