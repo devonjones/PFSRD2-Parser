@@ -144,7 +144,10 @@ def corpus_source(code, corpus_dir, row):
         f" {row['book_edition']!r}"
     )
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
-        entries = copyright_entries(fp.read(), code)
+        md = fp.read()
+    # book_meta licenses its pages OGL (orc=False): an ORC book must not get here
+    assert not _ORC_NOTICE.search(md), f"{code}: a book not on AoN that prints the ORC Notice"
+    entries = copyright_entries(md, code)
     titles = [title for title, _ in entries]
     assert len(titles) > 2 and titles[0].startswith("Open Game License"), (code, titles)
     assert titles[1] == "System Reference Document", (code, titles)

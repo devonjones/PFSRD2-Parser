@@ -129,12 +129,9 @@ def source_is_orc(name):
 
 
 def book_is_orc(sources):
-    """Whether the first of `sources` the table holds is ORC; None if it holds
-    none of them (a corpus book not on AoN)."""
-    for source in sources:
-        if source["name"] in source_licenses():
-            return source_is_orc(source["name"])
-    return None
+    """Whether the first of `sources` is ORC, by the table; fails if the table
+    lacks it, as a later book's license would be a guess."""
+    return source_is_orc(sources[0]["name"])
 
 
 ORC_CREDITS = os.path.join(os.path.dirname(__file__), "..", "overrides", "orc_credits.json")
@@ -215,10 +212,6 @@ def license_pass(struct, sources=None, fallback=None, orc=None):
         sources = struct["sources"]
     if orc is None:
         orc = book_is_orc(sources)
-    assert orc is not None, (
-        f"no license for {[s['name'] for s in sources]}: none of them is in"
-        " overrides/source_licenses.json"
-    )
     if orc:
         assert fallback is None, "a printed section 15 is OGL only"
         license = get_orc_license(sources)

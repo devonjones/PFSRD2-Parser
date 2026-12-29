@@ -64,12 +64,17 @@ def test_an_orc_override_skips_the_table(table, built):
     assert built == ["ogl"]
 
 
-def test_the_first_book_the_table_holds_decides(table):
+def test_the_first_book_decides(table):
     table({"Treasure Vault (Remastered)": _entry("ORC"), "Secrets of Magic": _entry("OGL")})
-    books = ["Feybound", "Treasure Vault (Remastered)", "Secrets of Magic"]
+    books = ["Treasure Vault (Remastered)", "Secrets of Magic"]
     assert lic.book_is_orc([{"name": b} for b in books]) is True
     assert lic.book_is_orc([{"name": b} for b in reversed(books)]) is False
-    assert lic.book_is_orc([{"name": "Feybound"}]) is None
+
+
+def test_an_unknown_first_book_fails_though_a_later_one_is_known(table):
+    table({"Secrets of Magic": _entry("OGL")})
+    with pytest.raises(AssertionError, match="Feybound"):
+        lic.book_is_orc([{"name": "Feybound"}, {"name": "Secrets of Magic"}])
 
 
 @pytest.mark.parametrize(

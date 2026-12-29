@@ -204,6 +204,12 @@ def test_a_section_15_not_opening_with_the_ogl_fails(tmp_path):
         book_meta("PZOPFS9999", _corpus(tmp_path, md), _DATA)
 
 
+def test_a_book_not_on_aon_that_prints_the_orc_fails_and_is_not_made_ogl(tmp_path):
+    md = _MD + "\n### ORC Notice\nThis product is licensed under the ORC License.\n"
+    with pytest.raises(AssertionError, match="PZOPFS9999: a book not on AoN that prints the ORC"):
+        book_meta("PZOPFS9999", _corpus(tmp_path, md, aon_source="not on AoN"), _DATA)
+
+
 def test_a_book_marked_not_on_aon_gets_a_source_record_too(tmp_path):
     meta = book_meta("PZOPFS9999", _corpus(tmp_path, aon_source="not on AoN"), _DATA)
     assert meta["record"]["corpus"]["book"] == "PZOPFS9999"
