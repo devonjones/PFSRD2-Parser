@@ -82,6 +82,7 @@ from universal.universal import (
     get_links,
     handle_alternate_link,
     image_clearance_pass,
+    is_action,
     is_trait,
     link_modifiers,
     link_objects,
@@ -230,7 +231,7 @@ def _name_bold_check(soup, page):
     """
 
     def _is_glyph(tag):
-        return tag.name == "span" and "action" in tag.get("class", [])
+        return isinstance(tag, Tag) and is_action(tag)
 
     def _name(bold):
         texts = (s for s in bold.find_all(string=True) if not s.find_parent(_is_glyph))

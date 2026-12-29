@@ -504,6 +504,8 @@ class TestNameBoldCheck:
             (f"<b>Warding Strike {_GLYPH} <b>Trigger</b></b> An enemy attacks", "inside"),
             # Pre-fix Vorvorak ID_3820: the name bolded, then its text in the outer bold
             ("<b><b>Canal Walker</b> A vorvorak ignores terrain.</b>", "inside"),
+            # An empty bold first, then the label's
+            ("<b><b></b>Rip <b>Trigger</b> It hit</b>", "inside"),
             # Pre-fix Lacridaemon ID_4304: the label is plain text
             (
                 f"<b>Steal Bearings {_GLYPH} Trigger A creature Strides</b> x",
@@ -528,6 +530,7 @@ class TestNameBoldCheck:
         "body",
         [
             f"<b>Crumble {_GLYPH}</b> <b>Trigger</b> It takes damage; <b>Effect</b> x",
+            f"<b>Crumble {_GLYPH} </b> <b>Trigger</b> x",
             # Names that hold a label's word
             f"<b>Remote Trigger</b> {_GLYPH} x",
             "<b>Secondary Effect</b> x",
