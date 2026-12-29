@@ -234,9 +234,9 @@ class TestStripBlockTagsExtraTags:
         assert "underlined" in struct["text"]
 
     def test_a_div_or_p_with_text_is_unwrapped_and_an_empty_div_dropped(self):
-        struct = {"text": "<div>a <p>b</p></div><div><img/> </div>"}
+        struct = {"div": "<div>a</div><div><img/> </div>", "p": "<p>b</p>"}
         strip_block_tags(struct)
-        assert struct["text"] == "a b"
+        assert struct == {"div": "a", "p": "b"}
 
     def test_reaches_nested_dicts_and_lists_with_the_extra_tags(self):
         struct = {"a": {"text": "<u>x</u>"}, "b": ["<u>kept</u>", {"text": "<u>y</u>"}]}
