@@ -2866,7 +2866,7 @@ def _collect_value_nodes(bold_tag, label, value):
     if label != "Destruction":
         return value, _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "br"))[1]
     parts, nodes = _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "h2", "h3"))
-    return _clean_field_value_html(re.sub(r"<br\s*/?>", " ", "".join(parts))), nodes
+    return re.sub(r"<br\s*/?>", " ", "".join(parts)), nodes
 
 
 def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
