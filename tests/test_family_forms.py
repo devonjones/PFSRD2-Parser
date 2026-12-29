@@ -364,6 +364,8 @@ def test_unholy_is_a_pick_and_no_longer_given_outright(aonid):
     assert changes[f"- {text}"] == trait_add_effects("Undead")
     assert changes["Other."] == trait_add_effects("Shadow")
     assert text in select["selection"]["description"]
+    # The page's list dash is no part of the sentence
+    assert struct["monster_family"]["changes"][-1]["text"] == text
 
 
 @pytest.mark.parametrize("becomes, aonid", [("Unholy", 438), ("Evil", 51)])

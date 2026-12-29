@@ -35,7 +35,7 @@ class _Form(NamedTuple):
 
 
 def _reworded(own, form, says, old, new):
-    """The family's own ability, with the value that the form's `says` to change."""
+    """The family's own ability, with `old` changed to `new`, as the form's text `says`."""
     assert form["text"].endswith(says), f"{form['name']}: {form['text']!r}"
     assert own["effect"].count(old) == 1, f"{form['name']}: {old!r} in {own['effect']!r}"
     return {**own, "effect": own["effect"].replace(old, new)}
