@@ -3506,8 +3506,8 @@ _PLAIN_AFFLICTION_LABEL_RE = re.compile(
 def _affliction_fields(soup, item_name):
     """(label, text) for each bold label. A field runs to the next label, not to
     the next ";": the books print that inside a stage too. Changes the soup."""
-    for br in soup.find_all("br"):
-        br.replace_with(" ")
+    for rule in soup.find_all(["br", "hr"]):
+        rule.replace_with(" ")
     bolds = soup.find_all("b", recursive=False)
     nested = [get_text(b).strip() for b in soup.find_all("b") if b.parent is not soup]
     assert not nested, f"{item_name}: bold label {nested} inside another tag"
@@ -3545,7 +3545,7 @@ def _extract_affliction(desc_soup, item_name):
 
     Starts at the <b>Saving Throw</b> tag, or at the first stage if there is none,
     and takes all following content. Removes the affliction nodes from desc_soup.
-    Raises AssertionError on a misprinted, unknown or repeated label.
+    Raises AssertionError on a label it can't place.
 
     Args:
         desc_soup: BeautifulSoup object containing the description HTML

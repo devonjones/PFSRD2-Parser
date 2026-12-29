@@ -710,6 +710,7 @@ class TestExtractAffliction:
             ("; <b>Onset</b> 1 hour; <b>Onset</b> 1 day", "repeated affliction label"),
             ("; <b>Stage 1</b> slowed 2 (1 round)", "repeated affliction label"),
             (". Stage 2 slowed 2", "unbolded 'Stage 2'"),
+            ("; Stages 2–5 slowed 2", "unbolded 'Stages 2'"),
             (
                 " <b>Activate</b> Interact; <b>Effect</b> Go.<br/><b>Craft Requirements</b> a fang",
                 "unknown affliction label 'Craft Requirements'",
@@ -735,6 +736,12 @@ class TestExtractAffliction:
             self._parse(
                 "<b>Saving Throw</b> DC 20 Will; <b>Stage 1</b> slowed 1; <i><b>Stage 2</b></i> dead"
             )
+
+    @pytest.mark.parametrize("rule", ["<br/>", "<hr/>"])
+    def test_a_break_inside_a_stage_keeps_the_words_apart(self, rule):
+        affliction = self._parse(f"<b>Stage 1</b> slowed 1{rule}You may rest.")
+
+        assert affliction["stages"][0]["text"] == "slowed 1 You may rest."
 
     def test_level_is_a_number(self):
         affliction = self._parse(
