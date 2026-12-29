@@ -114,6 +114,10 @@ def source_licenses():
         assert entry.get("license") in ("OGL", "ORC") and entry.get("evidence"), (
             f"{name}: source_licenses.json needs license OGL or ORC, and evidence"
         )
+        if entry["evidence"].get("kind") == "decision":
+            assert entry.get("decided_by") and entry.get("date"), (
+                f"{name}: a license decision needs decided_by and date"
+            )
     return table
 
 

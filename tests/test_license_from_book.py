@@ -1,6 +1,7 @@
 """A page's license is its book's, from overrides/source_licenses.json (PFSRD2-Parser-e7b1, vzq2)."""
 
 import json
+import os
 
 import pytest
 
@@ -78,7 +79,12 @@ def test_an_unknown_first_book_fails_though_a_later_one_is_known(table):
 
 
 @pytest.mark.parametrize(
-    "entry", [{"license": "CC-BY", "evidence": {"kind": "print"}}, {"license": "OGL"}]
+    "entry",
+    [
+        {"license": "CC-BY", "evidence": {"kind": "print"}},
+        {"license": "OGL"},
+        {"license": "OGL", "evidence": {"kind": "decision"}, "decided_by": "Devon"},
+    ],
 )
 def test_a_table_entry_needs_a_known_license_and_evidence(table, entry):
     table({"Odd Book": entry})
@@ -121,3 +127,19 @@ def test_a_remastered_treasure_vault_page_stays_orc():
     lic.source_licenses.cache_clear()
     assert lic.source_is_orc("Treasure Vault (Remastered)")
     assert not lic.source_is_orc("Treasure Vault")
+
+
+def test_every_registered_source_has_a_license():
+    # unknown fails at parse time; this catches it when a source is registered
+    with open(os.path.join(os.path.dirname(lic.__file__), "data", "source_names.json")) as f:
+        names = json.load(f)
+    lic.source_licenses.cache_clear()
+    assert sorted(set(names) - set(lic.source_licenses())) == []
+
+
+def test_wake_the_dead_3_to_5_are_ogl_by_decision():
+    # Devon, 2026-12-29 (vzq2): AoN gives them OGL section 15 entries
+    lic.source_licenses.cache_clear()
+    for n in (3, 4, 5):
+        entry = lic.source_licenses()[f"Wake the Dead #{n}"]
+        assert (entry["license"], entry["decided_by"]) == ("OGL", "Devon")

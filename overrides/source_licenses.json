@@ -1,8 +1,28 @@
 {
+  "A Caroling Horse (Of Course. Of Course.)": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "A Few Flowers More": {
     "evidence": {
       "kind": "print",
       "ref": "PZO9500-24"
+    },
+    "license": "OGL"
+  },
+  "Abomination Vaults Hardcover": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -45,6 +65,26 @@
     "evidence": {
       "kind": "print",
       "ref": "PZO9308"
+    },
+    "license": "OGL"
+  },
+  "Azarketi Ancestry Web Supplement": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Battle of the Pantheons Winner Announcement": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -174,10 +214,40 @@
     },
     "license": "OGL"
   },
+  "Fists of the Ruby Phoenix Hardcover": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Fists of the Ruby Phoenix Player's Guide": {
     "evidence": {
       "kind": "print",
       "ref": "PZO9000-29"
+    },
+    "license": "OGL"
+  },
+  "Foolish Housekeeping and Other Articles": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "No licence found: the blog post prints none and AoN's Licenses page has no entry. Stays as AoN has it.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "Friends in High Places": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -187,6 +257,16 @@
       "ref": "PZO12002"
     },
     "license": "ORC"
+  },
+  "GM's Toolkit: Secret Keeper's Mask": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
   },
   "Gamemastery Guide": {
     "evidence": {
@@ -220,6 +300,26 @@
     "evidence": {
       "kind": "print",
       "ref": "PZO9303"
+    },
+    "license": "OGL"
+  },
+  "Gods & Magic - Web Supplement": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Gods of the Expanse": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -264,6 +364,16 @@
       "ref": "PZO12014"
     },
     "license": "ORC"
+  },
+  "In Darkness": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
   },
   "Kingmaker Adventure Path": {
     "evidence": {
@@ -342,10 +452,140 @@
     },
     "license": "OGL"
   },
+  "No-Prep Character: Chea": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Duhgik": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Eleukas": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Gristleburst": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Lisavet": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Morlibint": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Pr’rall": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Urok": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Wendlyn": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "No-Prep Character: Zhang Yong": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Organized Play Foundation": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Outlaws of Alkenstar Player's Guide": {
     "evidence": {
       "kind": "print",
       "ref": "PZO9000-32"
+    },
+    "license": "OGL"
+  },
+  "PFS Character Options": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "PFS Guide": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -390,6 +630,106 @@
       "ref": "PZOPFS0124"
     },
     "license": "OGL"
+  },
+  "PFS Scenario #7-01: Intro to the Year of Battle’s Spark: Enough is Enough": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-03: A Foot in the Door": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-04: Sulfuric Negotiations": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-05: Battle of the Thorns": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-06: Brastlewark at War Part 1: The Gnome Defection": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-07: Draconic Folly": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-08: The Haunted Corridor": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-09: The Chitterwood Walks, Part 1: Scrambling the Tribes": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-11: The Darkness Within": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
+  },
+  "PFS Scenario #7-12: The Chitterwood Walks, Part 2: The Battle of Logas": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: a paid PDF with no public copy. AoN's Licenses page entry is in ORC attribution form.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "ORC"
   },
   "Pathfinder #145: Hellknight Hill": {
     "evidence": {
@@ -923,6 +1263,26 @@
     },
     "license": "ORC"
   },
+  "Pathfinder Beginner Box: Game Master's Guide": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Bestiary 3 Bonus Monster": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Pathfinder Bounty #10: Hillcross Roundup": {
     "evidence": {
       "kind": "print",
@@ -972,6 +1332,26 @@
     },
     "license": "OGL"
   },
+  "Pathfinder Encounter: Heaving Kobolds": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Encounter: Phinelli's Miracle Elixir": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Pathfinder Game Night: Dawn of the Frogs (Deluxe Adventure)": {
     "evidence": {
       "kind": "print",
@@ -979,10 +1359,60 @@
     },
     "license": "ORC"
   },
+  "Pathfinder One-Shot: Dinner at Lionlodge": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder One-Shot: Sundered Waves": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Pathfinder Seven Dooms for Sandpoint Player’s Guide": {
     "evidence": {
       "kind": "pdf",
       "ref": "https://downloads.paizo.com/SevenDoomsforSandpoint_PlayersGuide.pdf"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Bounty #5: Witch’s Winter Holiday": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Bounty #7: Cleanup Duty": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Bounty #8: The Tireless Path": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -997,6 +1427,16 @@
     "evidence": {
       "kind": "print",
       "ref": "PZOPFQ0011"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Society Quest #12: Putrid Seeds": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
@@ -1063,6 +1503,16 @@
     },
     "license": "OGL"
   },
+  "Pathfinder Society Scenario #1A: The Sandstone Secret": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Pathfinder Society Scenario #1–00: Origin of the Open Road": {
     "evidence": {
       "kind": "print",
@@ -1098,6 +1548,26 @@
     },
     "license": "OGL"
   },
+  "Pathfinder Society Year 4 Rule Updates": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Pathfinder Special: Fumbus": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Player Core": {
     "evidence": {
       "kind": "print",
@@ -1118,6 +1588,16 @@
       "ref": "PZO14002"
     },
     "license": "ORC"
+  },
+  "Quest for the Frozen Flame Player's Guide": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
   },
   "Rage of Elements": {
     "evidence": {
@@ -1260,6 +1740,16 @@
     },
     "license": "ORC"
   },
+  "Tomorrow's Feast": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
   "Travel Guide": {
     "evidence": {
       "kind": "print",
@@ -1292,6 +1782,56 @@
     "evidence": {
       "kind": "print",
       "ref": "PZO9558"
+    },
+    "license": "OGL"
+  },
+  "Wake the Dead #1": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Wake the Dead #2": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Wake the Dead #3": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven from print (a Dynamite comic; no copy). AoN's Licenses page gives it an OGL section 15 entry, as for #1 and #2.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Wake the Dead #4": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven from print (a Dynamite comic; no copy). AoN's Licenses page gives it an OGL section 15 entry, as for #1 and #2.",
+      "ref": "PFSRD2-Parser-vzq2"
+    },
+    "license": "OGL"
+  },
+  "Wake the Dead #5": {
+    "date": "2026-12-29",
+    "decided_by": "Devon",
+    "evidence": {
+      "kind": "decision",
+      "note": "Not proven from print (a Dynamite comic; no copy). AoN's Licenses page gives it an OGL section 15 entry, as for #1 and #2.",
+      "ref": "PFSRD2-Parser-vzq2"
     },
     "license": "OGL"
   },
