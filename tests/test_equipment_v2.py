@@ -1073,6 +1073,12 @@ def test_any_other_sidebar_is_a_section(parse_page):
     assert (adders["name"], adders["text"]) == ("Adders", "They bite: \n* Fast")
 
 
+def test_two_sidebars_on_an_item_with_no_other_section(parse_page):
+    sidebars = _SIDEBAR.format("One", "") + _SIDEBAR.format("Two", "")
+    stat_block = parse_page(_SPEAR + sidebars + "<hr>A spear of glass.")["stat_block"]
+    assert [section["name"] for section in stat_block["sections"]] == ["One", "Two"]
+
+
 def test_abilities_with_the_same_link_each_keep_it(parse_page):
     activate = (
         '<b>Activate</b> Interact; <b>Effect</b> Roll <a href="Skills.aspx?ID=11">Occultism</a>.'
@@ -1082,7 +1088,10 @@ def test_abilities_with_the_same_link_each_keep_it(parse_page):
     assert [[link["aonid"] for link in a["links"]] for a in abilities] == [[11], [11]]
 
 
-@pytest.mark.parametrize("after", ["", "<b>Craft Requirements</b> a fang", "<hr>"])
+@pytest.mark.parametrize(
+    "after",
+    ["", "<b>Craft Requirements</b> a fang", "<hr>"],
+)
 def test_a_destruction_runs_to_the_next_label(parse_page, after):
     page = (
         _SPEAR
@@ -1096,6 +1105,19 @@ def test_a_destruction_runs_to_the_next_label(parse_page, after):
     (activation,) = stat_block["statistics"]["abilities"]
     assert activation["effect"] == "The spear injects venom."
     assert stat_block.get("craft_requirements") == ("a fang" if "Craft" in after else None)
+
+
+@pytest.mark.parametrize("tag", ["h2", "h3"])
+def test_a_destruction_ends_at_a_heading(parse_page, tag):
+    page = _SPEAR + f"<hr><b>Destruction</b> Feed it.<br><br><{tag}>Lore</{tag}>It is old."
+    stat_block = parse_page(page)["stat_block"]
+    assert stat_block["destruction"] == "Feed it."
+    assert [(s["name"], s["text"]) for s in stat_block["sections"]] == [("Lore", "It is old.")]
+
+
+def test_an_empty_destruction_fails(parse_page):
+    with pytest.raises(ValueError, match="Empty value"):
+        parse_page(_SPEAR + "<hr><b>Destruction</b><br><br>A spear of glass.")
 
 
 def test_any_other_label_ends_at_a_break(parse_page):

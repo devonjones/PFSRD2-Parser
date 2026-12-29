@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 import pfsrd2.constants as constants
 from pfsrd2.action import extract_action_type
 from pfsrd2.bomb_grades import bomb_grade_pass
-from pfsrd2.feature import read_entries
+from pfsrd2.feature import read_sidebar
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.material import material_pass
 from pfsrd2.rune import rune_pass
@@ -598,13 +598,16 @@ def _content_filter_v2(soup):
     _remove_empty_links(main)
 
 
-def _sidebar_section(sidebar):
-    """A sidebar as a section: its name in the h2, prose, then any entries with a bold name."""
-    section = build_object("section", "sidebar", get_text(sidebar.find("h2").extract()).strip())
-    sidebar.div.unwrap()
-    section["text"] = sidebar.decode_contents()
-    read_entries(section)
-    return section
+def _sidebar_filter(soup, afflictions, sections):
+    """Move the sidebars out of the soup: into afflictions if they print one, else into sections."""
+    for sidebar in soup.find_all("div", class_="sidebar"):
+        sidebar.extract()
+        href_filter(sidebar)
+        if _affliction_starts(sidebar):
+            afflictions.append(_sidebar_affliction(sidebar))
+        else:
+            sidebar.div.unwrap()
+            sections.append(read_sidebar(sidebar) | {"subtype": "sidebar"})
 
 
 def restructure_equipment_v2_pass(details, equipment_type):
@@ -751,21 +754,15 @@ def _equipment_struct(filename, options):
     sidebar_afflictions = []
     sidebar_sections = []
 
-    def _sidebar_filter(soup):
+    def _affliction_filter(soup):
         printed_afflictions.extend(_affliction_starts(soup.find(id="main")))
-        for sidebar in soup.find_all("div", class_="sidebar"):
-            sidebar.extract()
-            href_filter(sidebar)
-            if _affliction_starts(sidebar):
-                sidebar_afflictions.append(_sidebar_affliction(sidebar))
-            else:
-                sidebar_sections.append(_sidebar_section(sidebar))
+        _sidebar_filter(soup, sidebar_afflictions, sidebar_sections)
 
     details = parse_universal(
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[_nav_category_filter, _content_filter_v2, _sidebar_filter],
+        pre_filters=[_nav_category_filter, _content_filter_v2, _affliction_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
@@ -792,8 +789,7 @@ def _equipment_struct(filename, options):
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
         find_stat_block(struct)["affliction"] = affliction
-    if sidebar_sections:
-        find_stat_block(struct).setdefault("sections", []).extend(sidebar_sections)
+    find_stat_block(struct)["sections"].extend(sidebar_sections)
     published = []
     walk(struct, test_key_is_value("subtype", "affliction"), lambda a, _: published.append(a))
     assert len(published) == len(printed_afflictions), (
@@ -2824,10 +2820,6 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
         if equipment_type == "equipment" and label == "Activate":
             continue
 
-        # A Destruction can have a second paragraph; every other value ends at a break
-        stop_tags = ("b", "hr") if label == "Destruction" else ("b", "hr", "br")
-        value_parts, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags)
-
         # Extract the value (special handling for Group, Activate, and fields with links)
         if label == "Group":
             value = _extract_group_value(bold_tag, group_subtype)
@@ -2845,14 +2837,15 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             "Perception",
             "Craft Requirements",
             "Special",
+            "Destruction",
             "Usage",
         ):
             # Preserve HTML for fields that may contain links or action icons
             value = _extract_stat_value(bold_tag, preserve_html=True)
-        elif label == "Destruction":
-            value = _clean_field_value_html(re.sub(r"<br\s*/?>", " ", "".join(value_parts)))
         else:
             value = _extract_stat_value(bold_tag)
+
+        value, nodes = _collect_value_nodes(bold_tag, label, value)
         if value:
             stats_dict[field_name] = value
 
@@ -2866,6 +2859,14 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             elem.decompose()
         elif isinstance(elem, NavigableString):
             elem.extract()
+
+
+def _collect_value_nodes(bold_tag, label, value):
+    """The value, and its nodes up to the first break. A Destruction can have a second paragraph."""
+    if label != "Destruction":
+        return value, _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "br"))[1]
+    parts, nodes = _collect_siblings_until(bold_tag.next_sibling, ("b", "hr", "h2", "h3"))
+    return _clean_field_value_html(re.sub(r"<br\s*/?>", " ", "".join(parts))), nodes
 
 
 def _extract_stats(bs, sb, recognized_stats, equipment_type, group_subtype):
