@@ -295,6 +295,25 @@ _UNBOLDED_EFFECT_RE = re.compile(r";\s*Effect\s+")
 _UNBOLDED_LABEL_RE = re.compile(r";\s*(?:Effect|Trigger|Requirements?|Frequency)\s+\w")
 
 
+_OPENS_ON_LABEL_RE = re.compile(r"\W*(Effect|Trigger|Requirements?|Frequency|Cost|Saving Throw)\s")
+
+
+def unbolded_label_pass(struct, page):
+    """Fail on an ability whose text opens on a label (PFSRD2-Parser-pc08).
+
+    AoN printed "Trigger" without its bold, so the fields stay in the text.
+    Fix the HTML: only the page tells a label from a word.
+    """
+
+    def _check(ability, _parent):
+        label = _OPENS_ON_LABEL_RE.match(ability.get("text", ""))
+        assert (
+            not label
+        ), f"{page}: {ability.get('name')!r} text opens on an unbolded {label[1]}: {label.string!r}"
+
+    walk(struct, _is_ability, _check)
+
+
 def unbolded_effect_pass(struct):
     """Move an unbolded '; Effect <text>' out of an addon field into effect.
 
@@ -434,6 +453,7 @@ def _sourced_struct(filename, subtype):
     # assert len(details) == 0, details
     aon_pass(struct, os.path.basename(filename))
     creature_stat_block_pass(struct)
+    unbolded_label_pass(struct, os.path.basename(filename))
     unbolded_effect_pass(struct)
     source_pass(struct, find_stat_block)
     source_edition_override_pass(struct)
@@ -2491,10 +2511,14 @@ def process_offensive_action(section, aonid):
                     addons.setdefault(current.lower().replace(" ", "_"), []).append(addon_text)
                 else:
                     parts.append(str(child))
+            if parts:
+                addons["text"] = parts
+            # Called once per ";" part: a later part must not replace an earlier one
             for k, v in addons.items():
+                assert (
+                    k not in activation
+                ), f"{activation['name']}: {k} would overwrite {activation[k]!r}"
                 activation[k] = clear_garbage(v)
-            if len(parts) > 0:
-                activation["text"] = clear_garbage(parts)
 
         def _parse_mythic_activation(title, text):
             mythic_activation = {
