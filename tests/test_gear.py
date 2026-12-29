@@ -72,6 +72,28 @@ TWIN_BOW["stat_block"]["offense"] = {
 }
 
 
+DUSKWOOD_SHIELD = _item(
+    "Duskwood Shield",
+    "Equipment",
+    718,
+    "remastered",
+    "Shields",
+    subcategory="Precious Material Shields",
+)
+DUSKWOOD_SHIELD["stat_block"]["variants"] = [
+    {
+        "name": n,
+        "level": 8,
+        "material_use": {"hardness": h, "hit_points": hp, "break_threshold": bt},
+    }
+    for n, h, hp, bt in [
+        ("Duskwood Buckler (Standard-Grade)", 3, 12, 6),
+        ("Duskwood Shield (Standard-Grade)", 5, 20, 10),
+        ("Duskwood Tower Shield (Standard-Grade)", 5, 20, 10),
+    ]
+]
+
+
 def _specific(name, aonid, base, **kw):
     """A specific magic weapon: an Equipment record that prints only its base weapon."""
     rec = _item(name, "Equipment", aonid, "legacy", category="Weapons", **kw)
@@ -352,12 +374,53 @@ RECORDS = [
             712,
             "legacy",
             "Armor",
+            [("Elven Chain (Standard-Grade)", 13)],
             subcategory="Precious Material Armor",
         ),
     ),
     ("equipment/crb/chain.json", _item("Chain", "Equipment", 713, "legacy")),
     ("equipment/crb/rod_of_wonder.json", _item("Rod of Wonder", "Equipment", 714, "legacy")),
     ("armor/crb/leather_armor.json", _item("Leather Armor", "Armor", 715, "legacy")),
+    ("equipment/gm/duskwood_shield.json", DUSKWOOD_SHIELD),
+    (
+        "equipment/gm/reinforcing_rune.json",
+        _item(
+            "Reinforcing Rune",
+            "Equipment",
+            719,
+            "remastered",
+            "Runes",
+            [("Reinforcing Rune (Minor)", 4), ("Reinforcing Rune (Supreme)", 19)],
+            "shield",
+        ),
+    ),
+    ("shields/pc/steel_shield.json", _item("Steel Shield", "Shields", 720, "remastered")),
+    ("weapons/crb/scythe.json", _item("Scythe", "Weapons", 721, "legacy")),
+    (
+        "equipment/crb/corrosive.json",
+        _item(
+            "Corrosive",
+            "Equipment",
+            722,
+            "legacy",
+            "Runes",
+            [("Corrosive (Greater)", 15)],
+            "weapon",
+        ),
+    ),
+    (
+        "equipment/crb/thundering.json",
+        _item(
+            "Thundering",
+            "Equipment",
+            723,
+            "legacy",
+            "Runes",
+            [("Thundering (Greater)", 15)],
+            "weapon",
+        ),
+    ),
+    ("equipment/crb/verdant_staff.json", _item("Verdant Staff", "Equipment", 724, "legacy")),
     ("equipment/crb/rope.json", _item("Rope", "Equipment", 717, "legacy", price="5 sp")),
     ("equipment/crb/hourglass.json", _item("Hourglass", "Equipment", 716, "legacy", price="3 gp")),
 ]
@@ -1750,6 +1813,9 @@ def test_valuables_are_never_an_item_even_with_an_item_link(resolver):
     assert resolver.resolve(e, "legacy") == ({}, "unresolved", "valuables")
     e = entry("hourglass", link("hourglass", "Equipment", 716), mods=["worth 10 gp"])
     assert resolver.resolve(e, "legacy")[1] == "unresolved"
+    # print's value is the record's price: it is the item
+    e = entry("hourglass worth 3 gp", link("hourglass", "Equipment", 716))
+    assert resolver.resolve(e, "legacy")[0] == {"game_id": "hourglass/legacy", "qty": 1}
 
 
 def test_a_rewrite_reads_the_print_as_the_pm_read_it(resolver):
@@ -1860,10 +1926,32 @@ def test_a_material_anywhere_leaves_the_entry_pending_material(resolver):
     assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
 
 
-def test_a_precious_material_item_is_pending_material_not_a_shorter_record(resolver):
-    """'elven chain' is not the Chain record."""
-    e = entry("+2 greater resilient standard-grade elven chain", link("chain", "Equipment", 713))
-    assert resolver.resolve(e, "legacy")[1] == "pending:material"
+def test_a_precious_material_item_is_its_own_record_with_its_grade(resolver):
+    """'elven chain' is the Elven Chain record, not Chain: its grades are its variants, so
+    it needs no material field (PM, jnvc 2026-12-29)."""
+    e = entry("+1 standard-grade elven chain", link("chain", "Equipment", 713))
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert status == "resolved"
+    assert (fields["game_id"], fields["variant"]) == (
+        "elven chain/legacy",
+        "Elven Chain (Standard-Grade)",
+    )
+    # a raw material printed alone is still no item
+    assert resolver.resolve(entry("silver"), "legacy")[1] == "unresolved"
+
+
+def test_a_shield_grade_from_its_printed_durability(resolver):
+    """G4: Hardness 5, HP 20, BT 10 on a 'duskwood shield' is the standard-grade shield
+    (the tower shield has the same numbers but is not what print names)."""
+    e = entry("duskwood shield", mods=["Hardness 5", "HP 20", "BT 10"])
+    assert resolver.resolve(e, "remastered")[0]["variant"] == "Duskwood Shield (Standard-Grade)"
+    e = entry("duskwood shield", mods=["Hardness 6", "HP 20", "BT 10"])
+    assert "variant" not in resolver.resolve(e, "remastered")[0]
+
+
+def test_a_shield_rune(resolver):
+    fields = resolver.resolve(entry("supreme reinforcing steel shield"), "remastered")[0]
+    assert fields["runes"] == [{"game_id": "reinforcing rune/remastered", "grade": 19}]
 
 
 def test_runes_on_one_printed_entry_only(resolver):
@@ -1876,3 +1964,23 @@ def test_runes_on_one_printed_entry_only(resolver):
 def test_lightning_resistant_is_the_energy_resistant_rune(resolver):
     fields = resolver.resolve(entry("+1 lightning-resistant leather armor"), "legacy")[0]
     assert fields["runes"][1] == {"game_id": "energy-resistant/legacy", "grade": 8}
+
+
+def test_mantis_keepers_verdant_scythe_is_a_scythe(resolver):
+    """PZO14002: "a special verdant weapon" grown from a seed. The scythe is the item and
+    "verdant" its description, for this printed name only (PM, jnvc 2026-12-29)."""
+    name = "+2 greater striking greater corrosive greater thundering verdant scythe"
+    fields, status, _ = resolver.resolve(entry(name), "legacy")
+    assert status == "resolved"
+    assert fields["game_id"] == "scythe/legacy"
+    assert [r["game_id"] for r in fields["runes"]] == [
+        "weapon potency/legacy",
+        "striking/legacy",
+        "corrosive/legacy",
+        "thundering/legacy",
+    ]
+    # "verdant" is not dropped anywhere else
+    assert resolver.resolve(entry("verdant scythe"), "legacy")[1] == "unresolved"
+    assert (
+        resolver.resolve(entry("verdant staff"), "legacy")[0]["game_id"] == "verdant staff/legacy"
+    )

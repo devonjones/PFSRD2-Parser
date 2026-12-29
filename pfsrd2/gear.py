@@ -112,6 +112,11 @@ REWRITES = {
     "gold religious symbol of lamashtu": "religious symbol of lamashtu",
     "rusted iron holy symbol of erastil": "religious symbol of erastil",
     "wind and fire wheels": "feng huo lun",
+    # Mantis Keeper (PZO14002): "a special verdant weapon" grown from a seed; the scythe is
+    # the item, "verdant" its description (PM, jnvc 2026-12-29)
+    "+2 greater striking greater corrosive greater thundering verdant scythe": (
+        "+2 greater striking greater corrosive greater thundering scythe"
+    ),
     "hoe": "long tool",
     "shovel": "long tool",
     "sack with 5 rocks": "sack",  # its contents are not items
@@ -307,6 +312,14 @@ class Item:
         self.level = sb.get("level")
         self.price = (sb.get("price") or {}).get("text")
         self.variants = [(v["name"], v.get("level")) for v in sb.get("variants") or []]
+        # a shield grade's Hardness, HP and BT, which print gives in the modifiers (G4)
+        self.durability = {
+            v["name"]: tuple(
+                v["material_use"].get(k) for k in ("hardness", "hit_points", "break_threshold")
+            )
+            for v in sb.get("variants") or []
+            if v.get("material_use")
+        }
         rune = sb.get("rune")
         self.rune_host = rune.get("host") if rune else None
         modes = (sb.get("offense") or {}).get("weapon_modes") or []
@@ -332,6 +345,8 @@ class Item:
             return "weapon"
         if self.game_obj == "Armor":
             return "armor"
+        if self.game_obj == "Shields" or self.category == "Shields":
+            return "shield"
         if self.category in ("Weapons", "Staves"):  # specific magic weapons, staves
             return "weapon"
         if self.category == "Armor":
@@ -479,6 +494,19 @@ def _ref(item):
     return {"game_id": item.game_id, "entry_type": item.entry_type}
 
 
+def _durability(mods):
+    """(hardness, hp, bt) printed in a shield's modifiers, or None."""
+    text = "; ".join(mods).lower()
+    found = [
+        re.search(r"\bhardness (\d+)", text),
+        re.search(r"\b(?:hp|hit points) (\d+)|(?:^|; )(\d+) hp\b", text),
+        re.search(r"\bbt (\d+)", text),
+    ]
+    if not all(found):
+        return None
+    return tuple(int(next(g for g in m.groups() if g)) for m in found)
+
+
 def _ends_with(text, phrase):
     n = len(phrase.split())
     return text.split()[-n:] == phrase.split()
@@ -493,6 +521,7 @@ class Resolver:
         self.items = items
         self.web_dir = web_dir
         self.superseded = {}  # (game_obj, aonid) -> (old page, item or None), for the report
+        self.by_gid = {i.game_id: i for i in items.by_link.values()}
         self.materials = {
             i.name.lower() for i in items.by_link.values() if i.category == "Materials"
         }
@@ -506,15 +535,15 @@ class Resolver:
 
     @staticmethod
     def _rune_phrases(item):
-        base = item.name.lower()
+        base = item.name.lower().removesuffix(" rune")  # "Reinforcing Rune": "reinforcing"
         if not item.variants:
             yield base, None
         for name, _ in item.variants:
             low = name.lower()
-            m = re.fullmatch(re.escape(base) + r" \((.+)\)", low)
+            m = re.fullmatch(re.escape(base) + r"(?: rune)? \((.+)\)", low)
             if m:
                 yield f"{m.group(1)} {base}", name
-            elif low == base:
+            elif low.removesuffix(" rune") == base:
                 yield base, name
 
     def item(self, link):
@@ -582,19 +611,19 @@ class Resolver:
             forms.append(text[:-1])
         for form in forms:
             same = self.items.by_name.get((form, edition), [])
-            same = [i for i in same if not (i.rune_host or i.material or i.name in BUNDLES)]
+            # a raw material ("cold iron") is never the item; a precious-material item record
+            # ("Elven Chain", "Adamantine Shield") is, with its grade as the variant
+            same = [
+                i
+                for i in same
+                if not (i.rune_host or i.category == "Materials" or i.name in BUNDLES)
+            ]
             if len(same) == 1:
                 return same[0]
         if text in OTHER_EDITION:
             other = "remastered" if edition == "legacy" else "legacy"
             return self._record_named(text, other)
         return None
-
-    def _material_named(self, text, edition):
-        """A precious-material item record of exactly this name ("Elven Chain"), not the raw
-        material ("cold iron")."""
-        same = self.items.by_name.get((text, edition), [])
-        return any(i.material and i.category != "Materials" for i in same)
 
     @staticmethod
     def _own_name(base, name):
@@ -632,8 +661,6 @@ class Resolver:
         words = name.split()
         named = None
         for k in range(len(words), 0, -1):
-            if self._material_named(" ".join(words[-k:]), edition):
-                raise Pending("material")  # "elven chain", "adamantine shield": step 2
             after_runes = bool(re.match(r"\+[1-3]$", words[0])) and k < len(words)
             item = self._record_named(" ".join(words[-k:]), edition, after_runes)
             if item:
@@ -668,8 +695,9 @@ class Resolver:
         mods = [p.strip() for m in entry.get("modifiers") or [] for p in m["name"].split(";")]
         if printed in NOT_ITEMS:
             raise NotItem("not an item")
-        if re.search(r"\bworth\b", " ".join([printed, *mods]).lower()):
-            raise NotItem("valuables")  # "hourglass worth 10 gp": no game_id (G1)
+        worth = re.search(r"\bworth (\d[\d,]*) ([cgsp]p)\b", " ".join([printed, *mods]))
+        if worth or re.search(r"\bworth\b", " ".join([printed, *mods])):
+            return self._valued(entry, edition, corpus, worth)
         no_item = Pending("link") if corpus else None
         if re.search(r"\bor\b", printed):
             raise no_item or Unresolved("alternatives")
@@ -712,6 +740,26 @@ class Resolver:
         if fields["qty"] is None:
             fields["qty"] = 1
         return fields
+
+    def _valued(self, entry, edition, corpus, worth):
+        """An entry printed with a value: the item when print's value is the record's price,
+        else valuables, never an item ("hourglass worth 10 gp", record 3 gp: G1)."""
+        if worth:
+            value = f"{worth.group(1)} {worth.group(2)}"
+            cut = lambda t: re.sub(r"\s*\bworth " + re.escape(worth.group(0)[6:]) + r"\b", "", t)
+            mods = [
+                {**m, "name": cut(m["name"])}
+                for m in entry.get("modifiers") or []
+                if cut(m["name"]).strip(" ;")
+            ]
+            plain = {**entry, "name": cut(entry["name"]), "modifiers": mods}
+            try:
+                fields = self._resolve(plain, edition, corpus)
+            except (Unresolved, Pending):
+                fields = None
+            if fields and self.by_gid[fields["game_id"]].price == value:
+                return fields
+        raise NotItem("valuables")
 
     def _item_text(self, name, kinds, edition):
         """The printed name left to read once its spell and deity are accounted for."""
@@ -814,6 +862,15 @@ class Resolver:
                 last = list(re.finditer(r"(^|\s)" + re.escape(phrase) + r"($|\s)", prefix))[-1]
                 prefix = (prefix[: last.start()] + " " + prefix[last.end() :]).strip()
             return prefix, variant, None
+        printed = _durability(mods)
+        if printed:  # "duskwood shield (Hardness 5, HP 20, BT 10)": the one grade with them
+            same = [
+                n
+                for n, stats in base.durability.items()
+                if stats == printed and n.lower().startswith(base.name.lower() + " (")
+            ]
+            if len(same) == 1:
+                return prefix, same[0], None
         loose = [w for w in prefix.split() if w in LOOSE_GRADES]
         if loose:  # a grade the record doesn't have: the item, no variant
             return " ".join(w for w in prefix.split() if w not in LOOSE_GRADES), None, None
@@ -873,7 +930,7 @@ class Resolver:
         return runes, pending
 
     def _potency(self, base, host, plus, edition):
-        if not host:
+        if host not in POTENCY:  # a shield takes no potency rune
             raise Unresolved("rune on an item with no rune host", base.name)
         rune = self.items.named(POTENCY[host], edition)
         if rune is None:
