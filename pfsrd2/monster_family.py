@@ -741,8 +741,7 @@ def _grant_target(family, ability):
 
 
 def _drop_pick_colons(struct):
-    """Print's "Bookworm:" is the ability Bookworm. Only where a pick names it:
-    PFSRD2-Parser-h6gm has the other families."""
+    """Print's "Bookworm:" is the ability Bookworm. PFSRD2-Parser-h6gm has the other families."""
     picks = {name for _, name in _SECTION_PICKS} | NAMES_WITH_COLONS
     for section in walk_sections(struct.get("sections", [])):
         if section.get("name") in picks:

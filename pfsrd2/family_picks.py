@@ -9,7 +9,6 @@ and a new pick after its family's others.
 """
 
 import copy
-import itertools
 from typing import NamedTuple
 
 from pfsrd2.ability_dcs import level_dc_text, save_fills
@@ -17,8 +16,8 @@ from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
 from pfsrd2.enrichment.level_scaling import (
     MAX_LEVEL,
-    MIN_LEVEL,
     level_conditional,
+    level_runs,
     scale_added,
 )
 from pfsrd2.family_effects import add_ability, add_protection, add_spells, select_change
@@ -354,11 +353,9 @@ def _option(struct, abilities, offered):
 
 def _by_level(effect, value):
     """The effect with value(level), once for each span of levels it is the same for."""
-    levels = range(MIN_LEVEL, MAX_LEVEL + 1)
-    for result, span in itertools.groupby(levels, value):
+    for low, high, result in level_runs(value):
         if result is not None:
-            span = list(span)
-            yield {**effect(result), "conditional": level_conditional(span[0], span[-1])}
+            yield {**effect(result), "conditional": level_conditional(low, high)}
 
 
 def _damage(formula, damage_type, **more):
@@ -403,15 +400,18 @@ def _speed(movement_type, feet):
     return _add_item(_SPEEDS, speed)
 
 
+def _ability(name, ability_type, **keys):
+    keys = {"ability_type": ability_type, **keys}
+    return build_object("stat_block_section", "ability", name, keys)
+
+
 def _universal(name, ability_type, edition, **keys):
-    """An ability that its page only names, with its universal rule if it has one."""
-    ability = build_object(
-        "stat_block_section", "ability", name, {"ability_type": ability_type, **keys}
-    )
+    """An ability that its page only names, with its universal rule."""
+    ability = _ability(name, ability_type, **keys)
     holder = {"ability": ability}
     monster_ability_db_pass(holder, edition)
     # The family's own license covers it: the licenses are merged by now
-    ability.get("universal_monster_ability", {}).pop("license", None)
+    ability["universal_monster_ability"].pop("license", None)
     return ability
 
 
@@ -483,12 +483,11 @@ def _lacquered(_edition):
     return [_protection("resistance", "acid", 5), _add_item("$.defense.saves.modifiers", against)]
 
 
-def _nimble(edition):
+def _nimble(_edition):
     """The rogue's feat, worded as creatures print it (Core Rulebook p. 183, Player Core p. 169)."""
-    dodge = _universal(
+    dodge = _ability(
         "Nimble Dodge",
         "reactive",
-        edition,
         action_type=_action("Reaction"),
         trigger="A creature targets the skeleton with an attack and the skeleton can see the "
         "attacker.",

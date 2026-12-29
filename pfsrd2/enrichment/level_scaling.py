@@ -14,6 +14,7 @@ Two shapes:
   levels thereafter"); a bare "for every 3 levels" starts at 3.
 """
 
+import itertools
 import re
 
 from pfsrd2.enrichment.change_extractor import name_filter
@@ -45,9 +46,9 @@ _THEREAFTER = re.compile(
 _RATE = re.compile(
     r"(plus (?:an )?(?:additional )?|increases by |\+ )?"
     + _DICE
-    + r"(?:\s+[\w ]{0,25}?damage)?\s+(?:per (?:"
+    + r"(?:\s+[\w ]{0,25}?damage)?\s+(?:(?:per (?:"
     + _COUNT
-    + r" )?levels?(?! of the (?:\w+ )?(?:spell|ability|ritual)\b)|for each level|for every "
+    + r" )?levels?|for each level)(?! of the (?:\w+ )?(?:spell|ability|ritual)\b)|for every "
     + _COUNT
     + r" levels)",
     re.I,
@@ -256,14 +257,15 @@ def _level_gained_after(changes, index):
 
 def _bands(formula, scaling, delta):
     """[lo, hi, formula] runs of starting level, base-formula runs dropped."""
-    bands = []
-    for level in range(MIN_LEVEL, MAX_LEVEL + 1):
-        at = formula_at_level(formula, scaling, level + delta)
-        if bands and bands[-1][2] == at:
-            bands[-1][1] = level
-        else:
-            bands.append([level, level, at])
-    return [band for band in bands if band[2] != formula]
+    runs = level_runs(lambda level: formula_at_level(formula, scaling, level + delta))
+    return [[lo, hi, at] for lo, hi, at in runs if at != formula]
+
+
+def level_runs(value):
+    """(lo, hi, value) for each run of levels, lo to hi, with the same value(level)."""
+    for result, run in itertools.groupby(range(MIN_LEVEL, MAX_LEVEL + 1), value):
+        run = list(run)
+        yield run[0], run[-1], result
 
 
 def level_conditional(lo, hi):

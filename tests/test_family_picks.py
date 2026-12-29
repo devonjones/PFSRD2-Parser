@@ -8,6 +8,7 @@ import pytest
 
 from pfsrd2 import family_picks
 from pfsrd2.ability_dcs import level_dc_text, save_fills
+from pfsrd2.enrichment import change_extractor
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
 from pfsrd2.family_picks import _PICKS, UNARMED, family_picks_pass
 from tests.aon_data import aon_data
@@ -29,7 +30,7 @@ def _holds(conditional, level):
 
 
 def _formulas(effects, level):
-    """The damage these add_items effects add for a creature of this level."""
+    """The damage these effects add for a creature of this level."""
     held = [e for e in effects if _holds(e["conditional"], level)]
     return [e["item"]["formula"] for e in held]
 
@@ -121,6 +122,7 @@ def test_putrid_stench_has_one_of_two_dcs_and_unkillable_corrects_it(family, aon
         (472, "Explosive Death", "moderate_spell_dc_for_level"),
         (92, "Bone Storm", "dc_for_level + 2"),
         (92, "Frozen", "dc_for_level"),
+        (103, "Disgusting Pustules", "moderate_spell_dc_for_level"),
         (103, "Plague-Ridden", "high_spell_dc_for_level"),
         (487, "Plague-Ridden", "high_spell_dc_for_level"),
         (220, "Whispering", "moderate_spell_dc_for_level"),
@@ -161,11 +163,16 @@ def test_a_malfunction_has_no_colon(family, aonid):
 
 
 @needs_site
-def test_the_spit_is_a_strike_with_the_highest_attack_bonus(family):
+def test_the_spit_keeps_its_printed_text(family):
     effects = _options(_selects(family(103))[0])["Spitting Zombie"]
-    text, strike, *rest = effects
+    text = effects[0]
     assert "spend 1 action to cough up enough acid" in text["item"]["text"]
-    assert "damage" not in text["item"]
+    assert effects[1]["item"]["attack"]["weapon"] == "spit"
+
+
+def test_the_spit_reads_its_numbers_from_the_zombie(no_stores):
+    strike, *rest = family_picks._spitting_zombie("legacy")
+    assert strike["conditional"] == "$.offense.offensive_actions[*].attack != null"
     attack = strike["item"]["attack"]
     assert (attack["attack_type"], attack["traits"][0]["value"]) == ("ranged", "30 feet")
     highest = "$.offense.offensive_actions[*].attack.bonus.bonuses[0] | max"
@@ -212,6 +219,13 @@ def test_unkillable_has_its_printed_minimums():
         4: [8],
         10: [20],
     }
+    assert effects[1]["target"] == "$.defense.hitpoints[*].weaknesses"
+    assert (effects[1]["operation"], effects[1]["names"]) == ("remove_item", ["slashing"])
+    dcs = [e["value_from"] for e in effects if e["target"].endswith(".dc")]
+    assert [d.split(" | ")[1] for d in dcs] == [
+        "moderate_spell_dc_for_level",
+        "high_spell_dc_for_level",
+    ]
     (resistance,) = [e for e in effects if e.get("item", {}).get("name") == "all damage"]
     assert resistance["minimum"] == 3
 
@@ -226,17 +240,26 @@ def _change(effect):
     return target, effect["operation"], what, value
 
 
-@needs_site
+@pytest.fixture
+def no_stores(monkeypatch, stub_trait_items):
+    """The universal rules and the traits, without the databases that CI does not have."""
+
+    def rule(holder, _edition):
+        holder["ability"]["universal_monster_ability"] = {"name": "Rule", "license": {}}
+
+    monkeypatch.setattr(family_picks, "monster_ability_db_pass", rule)
+    monkeypatch.setattr(family_picks, "trait_item", change_extractor.trait_item)
+    monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.interaction_abilities")
+
+
 @pytest.mark.parametrize(
-    "aonid, name, changes",
+    "name, changes",
     [
         (
-            92,
             "Bloody",
             [("automatic_abilities", "add_item", "fast healing", None)],
         ),
         (
-            472,
             "Frozen",
             [
                 ("immunities", "add_item", "cold", None),
@@ -244,9 +267,8 @@ def _change(effect):
                 ("resistances", "remove_item", ["fire"], None),
             ],
         ),
-        (92, "Rotten", [("resistances", "remove_item", ["piercing", "slashing"], None)]),
+        ("Rotten", [("resistances", "remove_item", ["piercing", "slashing"], None)]),
         (
-            92,
             "Lacquered",
             [
                 ("resistances", "add_item", "acid", 5),
@@ -258,9 +280,8 @@ def _change(effect):
                 ),
             ],
         ),
-        (92, "Crumbling Bones", [("movement", "add_item", "fly 20 feet", 20)]),
+        ("Crumbling Bones", [("movement", "add_item", "fly 20 feet", 20)]),
         (
-            92,
             "Aquatic Bones",
             [
                 ("movement", "add_item", "swim 20 feet", 20),
@@ -270,7 +291,6 @@ def _change(effect):
             ],
         ),
         (
-            472,
             "Nimble",
             [
                 (
@@ -283,12 +303,12 @@ def _change(effect):
                 ("reactive_abilities", "add_items", "Nimble Dodge", None),
             ],
         ),
-        (103, "Unholy Speed", [("$.offense.speed.movement[*].value", "adjustment", None, 10)]),
-        (220, "Entangling", [("damage", "add_item", "Grab", None)]),
+        ("Unholy Speed", [("$.offense.speed.movement[*].value", "adjustment", None, 10)]),
+        ("Entangling", [("damage", "add_item", "Grab", None)]),
         (
-            574,
             "Giant",
             [
+                ("$.creature_type.level", "adjustment", None, 2),
                 ("$.creature_type.size", "replace", None, "Medium"),
                 (
                     "traits",
@@ -301,11 +321,11 @@ def _change(effect):
         ),
     ],
 )
-def test_an_option_changes_the_statistics_print_says(family, aonid, name, changes):
-    effects = _options(_selects(family(aonid))[0])[name]
-    own = [e for e in effects if e.get("item", {}).get("name") != name]
-    own = [e for e in own if e["operation"] != "fill" and e["target"] != "$.creature_type.level"]
-    assert [_change(e) for e in own] == changes
+def test_an_option_changes_the_statistics_print_says(no_stores, name, changes):
+    effects = family_picks._STATISTIC_EFFECTS[name]("legacy")
+    for item in [e["item"] for e in effects if e["target"].endswith("reactive_abilities")]:
+        assert item["ability_type"] == "reactive"
+    assert [_change(e) for e in effects] == changes
 
 
 def test_a_blazing_skeleton_trades_its_cold_resistance_for_a_weakness():
@@ -317,26 +337,75 @@ def test_a_blazing_skeleton_trades_its_cold_resistance_for_a_weakness():
     ]
 
 
-@needs_site
-def test_fast_healing_starts_at_level_1_and_keeps_no_license(family):
-    healing = _options(_selects(family(92))[0])["Bloody"][1]
+def test_fast_healing_starts_at_level_1_and_keeps_no_license(no_stores):
+    (healing,) = family_picks._bloody("legacy")
     assert healing["conditional"] == "$.creature_type.level >= 1"
     assert healing["value_from"] == "$.creature_type.level"
     assert "license" not in healing["item"]["universal_monster_ability"]
 
 
-@needs_site
-def test_the_beheaded_lifesense_is_a_sense_with_its_range(family):
-    (add,) = _options(_selects(family(220))[0])["Lifesense"]
+def test_a_plague_is_a_fortitude_save():
+    plague = {"name": "Plague-Ridden", "text": "It carries zombie rot."}
+    save_fills(plague, "$.defense.automatic_abilities", "high")
+    assert [s["save_type"] for s in plague["saving_throw"]] == ["Fort"]
+
+
+def _option(aonid, name, text, **keys):
+    struct = {"name": "Family", "aonid": aonid, "edition": "legacy"}
+    ability = {"name": name, "text": text, **keys}
+    return family_picks._option(struct, {name: ability}, name)["effects"]
+
+
+def test_the_damage_of_an_option_grows_with_the_level(no_stores):
+    scaling = {"per_levels": 1, "increment": "1d6", "start_level": 1, "additive": True}
+    damage = {"formula": "1d6", "damage_type": "poison", "level_scaling": scaling}
+    add, *replaced = _option(318, "Reek", "It smells.", damage=[damage])
+    assert add["operation"] == "add_items"
+    at_3 = [e["value"] for e in replaced if _holds(e["conditional"], 3)]
+    assert at_3 == ["4d6"]
+
+
+def test_a_bone_storm_keeps_no_damage_of_its_own(no_stores):
+    damage = {"formula": "1d6", "damage_type": "slashing"}
+    add, *_ = _option(92, "Bone Storm", "It spins.", damage=[damage])
+    assert "damage" not in add["item"]
+
+
+def test_the_level_is_raised_before_the_ability_is_added(no_stores):
+    for aonid, name in ((103, "Unkillable"), (220, "Giant")):
+        first, second, *_ = _option(aonid, name, "It is hard to kill.")
+        assert first["target"] == "$.creature_type.level"
+        assert second["item"]["name"] == name
+
+
+def test_the_tar_rules_go_on_the_tar_zombies_abilities_only(no_stores):
+    text = "It eats."
+    assert _option(303, "Feast", text)[0]["item"]["text"].startswith("It eats. The tar zombie")
+    assert _option(103, "Feast", text)[0]["item"]["text"] == text
+
+
+def test_a_reprinted_dc_goes_to_the_older_page(no_stores):
+    text = "Creatures nearby must succeed at a Fortitude save."
+    fills = [
+        e["value_from"]
+        for name in ("Disgusting Pustules", "Plague-Ridden")
+        for e in _option(103, name, text)
+        if e["operation"] == "fill"
+    ]
+    assert [f.split(" | ")[1].split("_")[0] for f in fills] == ["moderate", "high"]
+
+
+def test_the_lifesense_has_its_printed_range():
+    text = "The beheaded has imprecise lifesense out to 60 feet."
+    add = family_picks._lifesense({"text": text, "universal_monster_ability": {}})
     assert add["target"] == "$.senses.special_senses"
     assert add["item"]["range"]["range"] == 60
     assert [m["name"] for m in add["item"]["modifiers"]] == ["imprecise"]
 
 
-@needs_site
-def test_a_plague_is_a_fortitude_save(family):
-    plague = _options(_selects(family(487))[0])["Plague-Ridden"][0]["item"]
-    assert [s["save_type"] for s in plague["saving_throw"]] == ["Fort"]
+def test_the_lifesense_must_be_the_printed_one():
+    with pytest.raises(AssertionError, match="30 feet"):
+        family_picks._lifesense({"text": "The beheaded has lifesense out to 30 feet."})
 
 
 def test_every_unarmed_strike_of_a_skeleton_gets_the_thorns():
@@ -403,6 +472,18 @@ def test_a_page_that_no_longer_fits_its_pick_fails(no_store, changes, problem):
         family_picks_pass(_page(**changes))
 
 
+def test_a_pick_has_its_limit_and_its_condition(no_store, monkeypatch):
+    pick = _PICKS[421][0]._replace(most=1, conditional="$.creature_type.level >= 1")
+    pick = pick._replace(offered=("Unflappable", ("Unflappable (twice)", "Unflappable", None)))
+    monkeypatch.setitem(_PICKS, 421, (pick,))
+    struct = _page()
+    family_picks_pass(struct)
+    (change,) = struct["monster_family"]["changes"]
+    (effect,) = change["effects"]
+    assert effect["selection"]["max"] == 1
+    assert effect["conditional"] == "$.creature_type.level >= 1"
+
+
 def test_a_family_without_picks_is_left_alone():
     struct = {"aonid": 418, "monster_family": {"name": "Ghost"}}
     family_picks_pass(struct)
@@ -424,3 +505,4 @@ def test_damage_for_each_level_scales():
     text = "The cloud deals 1d6 poison damage plus 1d6 poison damage for each level of the virulak."
     scaling = extract_level_scaling(text, "1d6")
     assert (scaling["per_levels"], scaling["additive"]) == (1, True)
+    assert extract_level_scaling("1d6 damage plus 1d6 for each level of the spell.", "1d6") is None
