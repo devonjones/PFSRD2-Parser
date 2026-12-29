@@ -1194,3 +1194,332 @@ def test_a_record_with_an_affliction_the_page_does_not_print_fails(parse_page):
     body = "<hr>A long vial of ink.<br><br><b>Saving Throw</b> DC 9 Will; <b>Stage 2</b> dazed"
     with pytest.raises(AssertionError, match=r"prints 0 affliction\(s\), the record has 1"):
         _affliction(parse_page, body)
+
+
+_ONE_ACTION = '<span class="action" title="Single Action">[one-action]</span> '
+
+
+def _abilities(parse_page, body, name="Wayfinder"):
+    page = _heading("h1", "", name, "Item 1") + "<b>Bulk</b> 1<hr>A brass compass.<br><br>" + body
+    return parse_page(page)["stat_block"]["statistics"]["abilities"]
+
+
+@pytest.mark.parametrize(
+    "label,key,value",
+    [
+        ("Cost", "cost", "Go"),
+        ("Charges", "cost", "Go charges"),
+        ("Requirement", "requirement", "Go"),
+        ("Requirements", "requirement", "Go"),
+        ("Prerequisites", "prerequisite", "Go"),
+        ("Research", "prerequisite", "Research: Go"),
+    ],
+)
+def test_each_printed_label_has_a_field(parse_page, label, key, value):
+    body = f"<b>Activate</b> Interact; <b>{label}</b> Go; <b>Effect</b> It glows."
+    [ability] = _abilities(parse_page, body)
+    assert (ability[key], ability["effect"]) == (value, "It glows.")
+
+
+def test_one_charge_is_not_plural(parse_page):
+    body = "<b>Activate</b> Interact; <b>Charges</b> 1; <b>Effect</b> It glows."
+    assert _abilities(parse_page, body)[0]["cost"] == "1 charge"
+
+
+def test_two_values_for_one_field_fail(parse_page):
+    body = "<b>Activate</b> Interact; <b>Cost</b> 1 gp; <b>Charges</b> 2; <b>Effect</b> Go."
+    with pytest.raises(AssertionError, match="Two values for cost"):
+        _abilities(parse_page, body)
+
+
+@pytest.mark.parametrize(
+    "bold", ["air", "1—Red", "H13", "Mythic Enhancement:", "Arrive", "Depart", "Melee", "Ranged"]
+)
+def test_a_bold_that_is_part_of_an_effect_stays_in_it(parse_page, bold):
+    body = f"<b>Activate</b> Interact; <b>Effect</b> Pick one: <b>{bold}</b> a gust."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"].replace("*", "") == f"Pick one: {bold} a gust."
+
+
+def test_a_strikes_damage_stays_in_the_effect(parse_page):
+    strike = "<b>Melee</b> spear +20, <b>Damage</b> 6d6 piercing"
+    body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. {strike}"
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"].endswith("Damage** 6d6 piercing")
+
+
+@pytest.mark.parametrize(
+    "effect",
+    [
+        "Go. <b>Saves</b> No.",
+        "Go. <b>Damage</b> 1d6.",
+        "Go. <b>trigger</b> No.",
+        "Go. <b>critical success</b> Yes.",
+        "Go. <b>Melee</b> spear, <b>Saves</b> No.",
+        "Go. <b>1 Red</b> No.",
+        "Go. <b>H13a</b> No.",
+        "Go. <b>Melees</b> No.",
+        "Go. <i><strong>Spear</strong></i> <b>Damage</b> 1d6.",
+    ],
+)
+def test_an_unknown_label_in_an_ability_fails(parse_page, effect):
+    with pytest.raises(AssertionError, match="unknown label"):
+        _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {effect}")
+
+
+@pytest.mark.parametrize("field", ["Effect", "Frequency"])
+def test_text_an_activation_leaves_over_fails(parse_page, field):
+    body = f"<b>Activate</b> Interact<br>Lost words. <b>{field}</b> Once per day."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        _abilities(parse_page, body)
+
+
+def test_a_named_abilitys_plain_text_is_its_effect(parse_page):
+    link = '<a href="Conditions.aspx?ID=1">blinded</a>'
+    fire = '<a href="Traits.aspx?ID=72">fire</a>'
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}, light) A foe is {link} by {fire}."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe is blinded by fire."
+    assert [t["name"].lower() for t in ability["traits"]] == ["poison", "light"]
+    assert {link["name"] for link in ability["links"]} == {"blinded", "fire"}
+
+
+def test_a_named_abilitys_linked_traits_are_counted():
+    fire = '<a href="Traits.aspx?ID=72" game-obj="Traits">fire</a>'
+    page = BeautifulSoup(f"<b>Flash</b> {_ONE_ACTION}({fire}) A foe is blind.", "html.parser")
+    assert equipment._extract_abilities_from_description(page, {}) == 1
+
+
+def test_the_linked_traits_of_every_ability_are_counted():
+    fire = '<a href="Traits.aspx?ID=72" game-obj="Traits">fire</a>'
+    body = f"<b>Activate</b> Interact ({fire}); <b>Effect</b> Go.<br>"
+    named = f"<b>Flash</b> {_ONE_ACTION}({fire}) A foe is blind.<br><b>Flare</b> {_ONE_ACTION}Go."
+    page = BeautifulSoup(body + named, "html.parser")
+    assert equipment._extract_abilities_from_description(page, {}) == 2
+
+
+def test_the_links_of_a_field_and_of_the_text_are_both_kept(parse_page):
+    link = '<a href="Conditions.aspx?ID={}">{}</a>'
+    text = (
+        f"You are {link.format(1, 'blinded')}. <b>Trigger</b> You are {link.format(2, 'dazzled')}"
+    )
+    [ability] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}{text}")
+    assert {link["name"] for link in ability["links"]} == {"blinded", "dazzled"}
+
+
+def test_text_after_the_source_of_an_h3_ability_is_not_lost(parse_page):
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>A brass compass."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        parse_page(page + _ABILITY_H3 + "<br>" + _SOURCE + "Lost words.<hr>You vanish.")
+
+
+def test_a_label_of_two_words_is_one_key(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> Go. <b>Critical Success</b> You win."
+    assert _abilities(parse_page, body)[0]["critical_success"] == "You win."
+
+
+def test_a_named_abilitys_text_is_one_line_and_starts_with_a_word(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}); A foe  is blind."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe is blind."
+    assert "links" not in ability
+
+
+def test_a_bracket_inside_the_text_is_not_a_trait_list(parse_page):
+    [ability] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}A foe (or ally) is blind.")
+    assert ability["effect"] == "A foe (or ally) is blind."
+    assert "traits" not in ability
+
+
+def test_a_named_abilitys_traits_end_at_the_first_bracket(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}({_POISON}) A foe (or ally) is blind."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "A foe (or ally) is blind."
+
+
+@pytest.mark.parametrize(
+    "sentence,takes",
+    [
+        (";this activation takes a day", "This activation takes a day"),
+        ("; the activation takes a <a>long</a> day; ", "The activation takes a <a>long</a> day"),
+        ("; this activation takes a\nday", "This activation takes a day"),
+        ("; this gem is red", None),
+    ],
+)
+def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
+    start, effect = "<b>Activate</b> Interact", "<b>Effect</b> Go."
+    line, found = equipment._split_activation_takes(f"{start}{sentence}{effect}")
+    assert (found or None) == (takes and f"{takes}.")
+    assert line == start + ("; " if takes else sentence) + effect
+
+
+def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
+    body = "<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust; <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match=r"unknown label \['air'\]"):
+        _abilities(parse_page, body)
+
+
+def test_spaces_inside_a_bold_label_do_not_matter(parse_page):
+    body = "<b>Activate</b> Interact<br><b>Cost </b> A gem; <b>Effect </b> Go. <b>Arrive </b> Now."
+    [ability] = _abilities(parse_page, body)
+    assert ability["cost"] == "A gem"
+    assert ability["effect"].replace("*", "").split() == ["Go.", "Arrive", "Now."]
+
+
+def test_what_follows_an_activation_without_fields_describes_the_item(parse_page):
+    [ability] = _abilities(parse_page, "<b>Activate </b> Interact<br>The compass points north.")
+    assert "effect" not in ability and "links" not in ability
+
+
+def test_a_sentence_about_an_activation_stays_in_its_effect(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> Go. The activation takes a day off."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "Go. The activation takes a day off."
+
+
+def test_a_field_word_that_starts_no_field_is_text(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> It has two parts; Cost (none)."
+    [ability] = _abilities(parse_page, body)
+    assert ability["effect"] == "It has two parts; Cost (none)."
+
+
+def test_a_named_abilitys_traits_need_a_closing_bracket(parse_page):
+    with pytest.raises(AssertionError, match="Flash: no closing bracket"):
+        _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}({_POISON} A foe is blind.")
+
+
+def test_a_named_ability_with_two_texts_fails(parse_page):
+    body = f"<b>Flash</b> {_ONE_ACTION}Lost words. <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match="Flash: unread text"):
+        _abilities(parse_page, body)
+
+
+def test_what_an_item_does_for_one_wielder_is_an_ability(parse_page):
+    body = "<b>Paladin Wielder</b> The compass glows."
+    [ability] = _abilities(parse_page, body)
+    assert (ability["name"], ability["text"]) == ("Paladin Wielder", "The compass glows.")
+
+
+def test_an_activation_with_no_fields_is_only_its_line(parse_page):
+    body = "<b>Activate</b> Interact<br>The compass points north.<br>It is brass."
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>" + body
+    stat_block = parse_page(page)["stat_block"]
+    assert "effect" not in stat_block["statistics"]["abilities"][0]
+    assert " ".join(stat_block["text"].split()) == "The compass points north. It is brass."
+
+
+def test_a_drawback_stays_the_items(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> It glows.<br><b>Drawback</b> It is heavy."
+    page = _heading("h1", "", "Wayfinder", "Item 1") + "<b>Bulk</b> 1<hr>" + body
+    stat_block = parse_page(page)["stat_block"]
+    assert stat_block["statistics"]["abilities"][0]["effect"] == "It glows."
+    assert "It is heavy." in stat_block["text"]
+
+
+def test_an_activation_in_a_list_is_its_own_and_in_order(parse_page):
+    listed = "<ul><li>Dawn. <b>Activate</b> envision; <b>Effect</b> Sun rises.</li></ul>"
+    body = (
+        f"<b>Activate</b> command; <b>Effect</b> One of these: {listed}"
+        "<b>Activate</b> Interact; <b>Effect</b> It closes."
+    )
+    abilities = _abilities(parse_page, body)
+    assert [a["activation_types"][0]["value"] for a in abilities] == [
+        "command",
+        "envision",
+        "interact",
+    ]
+    assert abilities[1]["effect"] == "Sun rises."
+    assert "Sun rises" not in abilities[0]["effect"]
+
+
+def test_text_after_a_stages_activate_fails(parse_page):
+    stages = (
+        "<b>Stage 1</b> hi<br/><b>Activate</b> Interact; <b>Effect</b> Go."
+        "<hr/>Extra prose here.<hr/><b>Stage 2</b> dead"
+    )
+    with pytest.raises(AssertionError, match="text after the Activate in Stage 1"):
+        _affliction(parse_page, f"<hr>Ink.<br><br><b>Ink</b> ({_POISON}) {_SAVE}{stages}")
+
+
+def test_traits_printed_twice_in_an_activation_fail(parse_page):
+    body = f"<b>Activate</b> Interact ({_POISON})<br>({_POISON}) <b>Effect</b> It glows."
+    with pytest.raises(AssertionError, match="traits printed twice"):
+        _abilities(parse_page, body)
+
+
+@pytest.mark.parametrize("strike", ["Melee", "Ranged"])
+def test_a_strike_with_an_action_icon_is_part_of_its_effect(parse_page, strike):
+    body = f"<b>Activate</b> Interact; <b>Effect</b> It fights. <b>{strike}</b> {_ONE_ACTION}spear"
+    [ability] = _abilities(parse_page, body, "Ancestral Embrace")
+    assert strike in ability["effect"]
+
+
+_TAKES = "This activation takes [two-actions] if the spell normally takes [one-action]"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"Cast a Spell; {_TAKES}; <b>Frequency</b> once per day; ",
+        f"Cast a Spell; <b>Frequency</b> once per day; {_TAKES}; ",
+        f"Cast a Spell; <b>Frequency</b> once per day; {_TAKES.replace('This', 'the')} ",
+    ],
+)
+def test_how_long_a_wand_takes_is_a_rule(parse_page, line):
+    [wand] = _abilities(parse_page, f"<b>Activate</b> {line}<b>Effect</b> You Cast the Spell.")
+    assert [t["value"] for t in wand["activation_types"]] == ["cast a spell"]
+    assert wand["frequency"] == "once per day"
+    takes = _TAKES.replace("This", "The") if "the activation" in line else _TAKES
+    assert wand["effect"] == f"You Cast the Spell. {takes}."
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Trigger",
+        "Frequency",
+        "Requirement",
+        "Requirements",
+        "Effect",
+        "Cost",
+        "Prerequisite",
+        "Prerequisites",
+    ],
+)
+@pytest.mark.parametrize("mark", [";", "."])
+def test_an_unbolded_label_in_a_field_fails(parse_page, label, mark):
+    body = f"<b>Activate</b> Interact; <b>Frequency</b> once per day{mark} {label} You win; "
+    with pytest.raises(AssertionError, match=f"Unbolded '{label}' in Frequency"):
+        _abilities(parse_page, body + "<b>Effect</b> It glows.")
+
+
+def test_a_label_word_right_after_a_mark_fails(parse_page):
+    with pytest.raises(AssertionError, match="Unbolded 'Cost'"):
+        _abilities(parse_page, "<b>Activate</b> Interact; <b>Effect</b> It glows;Cost ten coins.")
+
+
+def test_a_label_word_inside_a_sentence_is_text(parse_page):
+    body = "<b>Activate</b> Interact; <b>Effect</b> The Cost is yours."
+    assert _abilities(parse_page, body)[0]["effect"] == "The Cost is yours."
+
+
+def test_how_long_a_wand_takes_ends_at_the_line_break(parse_page):
+    body = f"<b>Activate</b> Cast a Spell; {_TAKES}<br>Lost words. <b>Effect</b> You win."
+    with pytest.raises(AssertionError, match="unread text 'Lost words.'"):
+        _abilities(parse_page, body)
+
+
+def test_an_added_action_needs_an_activation_to_add_to(parse_page):
+    with pytest.raises(AssertionError, match="No activation for 'add 1 action'"):
+        _abilities(parse_page, "<b>Activate</b> (add 1 action); <b>Effect</b> You win.")
+
+
+def test_a_named_ability_keeps_its_text_after_a_line_break(parse_page):
+    [flash] = _abilities(parse_page, f"<b>Flash</b> {_ONE_ACTION}It glows.<br>It dims.")
+    assert "It glows." in flash["effect"] and "It dims." in flash["effect"]
+
+
+@pytest.mark.parametrize("end", ["", "; <b>Frequency</b> once per day"])
+def test_how_long_a_wand_takes_needs_an_effect_to_go_in(parse_page, end):
+    with pytest.raises(AssertionError, match="No Effect to put"):
+        _abilities(parse_page, f"<b>Activate</b> Cast a Spell; {_TAKES}{end}")
