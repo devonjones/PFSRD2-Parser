@@ -402,6 +402,7 @@ def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
     assert [t["name"] for t in add["item"]["traits"]] == ["Agile", "Finesse", "Magical"]
     assert add["item"]["skip_if_weapons"] == ["ghostly hand"]
     # Its own name until the last effect: a hand the creature had already is left alone
+    assert add["item"]["weapon"] != "ghostly hand"
     strike = f"{_OFFENSE}[?(@.attack.weapon=='{add['item']['weapon']}')].attack"
     assert weapon == {
         "target": f"{strike}.weapon",

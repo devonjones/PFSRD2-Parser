@@ -39,8 +39,10 @@ from pfsrd2.enrichment.level_scaling import (
 from pfsrd2.equivalents import equivalent_link_pass
 from pfsrd2.family_effects import (
     add_ability,
+    add_item,
     add_protection,
     add_spells,
+    adjust,
     build_select,
     removes,
     select_change,
@@ -1152,11 +1154,8 @@ def _written_out(ability, sections):
 
 
 def _remove_innate_spell(block, spell):
-    return {
-        "target": f"{CATEGORY_TARGETS['offensive']}{name_filter(block)}.spells.spell_list[*].spells",
-        "operation": "remove_item",
-        "name": spell,
-    }
+    lists = f"{CATEGORY_TARGETS['offensive']}{name_filter(block)}.spells.spell_list[*]"
+    return removes(f"{lists}.spells", spell)
 
 
 def _ritual_action(section, name, saving_throw=None):
@@ -1472,12 +1471,7 @@ def _remove_traits(names):
     # Human and Humanoid look redundant beside "names", but an engine that does
     # not read "names" yet ignores it without a word, and must still remove them.
     single = ("Human", "Humanoid")
-    effects = [
-        {"target": target, "operation": "remove_item", "name": name}
-        for name in single
-        if name in names
-        for target in _TRAIT_LISTS
-    ]
+    effects = [removes(target, name) for name in single if name in names for target in _TRAIT_LISTS]
     rest = sorted(names.difference(single))
     return effects + [
         {"target": target, "operation": "remove_item", "names": rest} for target in _TRAIT_LISTS
@@ -1668,11 +1662,7 @@ def _spellcaster_attributes_change(rules):
         {
             "name": f"{attribute} +{value}",
             "effects": [
-                {
-                    "target": f"$.statistics.{attribute[:3].lower()}",
-                    "operation": "adjustment",
-                    "value": int(value),
-                }
+                adjust(f"$.statistics.{attribute[:3].lower()}", int(value)),
             ],
         }
         for attribute in attributes
@@ -2375,11 +2365,8 @@ def _level_values(base, steps, text):
 
 def _save_bonus_effect(text):
     assert _SAVE_BONUS.fullmatch(text), f"Saving Throws: new wording {text!r}"
-    return {
-        "target": "$.defense.saves.modifiers",
-        "operation": "add_item",
-        "item": build_object("stat_block_section", "modifier", text),
-    }
+    item = build_object("stat_block_section", "modifier", text)
+    return add_item("$.defense.saves.modifiers", item)
 
 
 def _sanctification_effect(text):

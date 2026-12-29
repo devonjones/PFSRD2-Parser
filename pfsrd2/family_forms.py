@@ -13,7 +13,7 @@ from pfsrd2.ability_dcs import save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import becomes_evil_effect, name_filter, trait_add_effects
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
-from pfsrd2.family_effects import add_ability, own_abilities, removes, select_change
+from pfsrd2.family_effects import add_ability, add_item, own_abilities, removes, select_change
 from universal.universal import build_object, walk_sections
 from universal.utils import plain_text
 
@@ -225,7 +225,7 @@ def _flies(own):
     )
     return [
         removes(target, "Levitation"),
-        {"target": _SPEEDS, "operation": "add_item", "item": fly, "value_from": walk},
+        add_item(_SPEEDS, fly, value_from=walk),
     ]
 
 
