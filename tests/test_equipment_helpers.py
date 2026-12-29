@@ -1375,6 +1375,7 @@ class TestNormalizePrice:
         _normalize_price(sb)
         price = sb["price"]
         assert (price["value"], price.get("currency"), price["text"]) == (value, currency, text)
+        assert ("currency" in price) == (currency is not None)
         assert [m["name"] for m in price.get("modifiers", [])] == notes
 
     @pytest.mark.parametrize(
@@ -1386,6 +1387,13 @@ class TestNormalizePrice:
             "600 gp)",
             "1 gp, 5 xp",
             "1 gp 5 sp",
+            "1 gp+, 4 sp",
+            "10 gp, 100 gp",
+            "5 gp (a), 50 gp (b)",
+            "4 sp, 1 gp",
+            "5gp",
+            "5 GP",
+            "5 sp++",
             "5 sp-5 gp",
             "15,00 gp",
             "gp",

@@ -5682,7 +5682,7 @@ def _normalize_price(sb):
     - type: "stat_block_section"
     - subtype: "price"
     - value: the whole price in its smallest printed coin, null for "0", "—" and "varies"
-    - currency: that coin: "gp", "sp", "cp", or "pp"
+    - currency: that coin: "gp", "sp", "cp", or "pp"; absent when value is null
     - text: the price text without modifiers
     - modifiers: list of modifier objects (if parentheses found)
     """
@@ -5714,11 +5714,13 @@ def _normalize_price(sb):
     if main_text in ("0", "-", "varies"):
         price_obj["value"] = None
     else:
-        assert re.fullmatch(
-            rf"{PRICE_COIN}(?:, {PRICE_COIN})*\+?", main_text
-        ), f"Can't read price: {value_str!r}"
-        coins = re.findall(r"(\d[\d,]*) ([a-z]+)", main_text)
-        currency = min((coin for _, coin in coins), key=COPPER.get)
+        coins = re.findall(r"(\d[\d,]*) (cp|sp|gp|pp)", main_text)
+        sizes = [COPPER[coin] for _, coin in coins]
+        # each coin once, largest first: "10 gp, 100 gp" is two prices, not a sum
+        in_order = sizes == sorted(set(sizes), reverse=True)
+        price = rf"{PRICE_COIN}(?:, {PRICE_COIN})*\+?"
+        assert re.fullmatch(price, main_text) and in_order, f"Can't read price: {value_str!r}"
+        currency = coins[-1][1]
         price_obj["value"] = sum(
             int(n.replace(",", "")) * COPPER[coin] // COPPER[currency] for n, coin in coins
         )
