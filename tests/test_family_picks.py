@@ -1,4 +1,4 @@
-"""The picks of the 14 families that print a list of abilities to give a member (PFSRD2-Parser-qgrz)."""
+"""The picks of the families that print a list of abilities to give a member (PFSRD2-Parser-qgrz, -oomf)."""
 
 import json
 import re
@@ -653,9 +653,9 @@ def test_an_ability_that_every_member_has_is_not_offered(no_store, monkeypatch):
 
 
 def test_a_family_without_picks_is_left_alone():
-    struct = {"aonid": 418, "monster_family": {"name": "Ghost"}}
+    struct = {"aonid": 419, "monster_family": {"name": "Ghast"}}
     family_picks_pass(struct)
-    assert struct["monster_family"] == {"name": "Ghost"}
+    assert struct["monster_family"] == {"name": "Ghast"}
 
 
 def test_a_named_column_needs_one_save_without_a_dc():

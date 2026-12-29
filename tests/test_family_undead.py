@@ -1,0 +1,303 @@
+"""The picks of the lich, the graveknight and the ghost (PFSRD2-Parser-oomf)."""
+
+import pytest
+
+from pfsrd2 import family_picks, family_undead
+from pfsrd2.enrichment import change_extractor
+from pfsrd2.family_picks import _PICKS
+from pfsrd2.family_undead import ghostly_hand_pass, limited_use_damage_pass
+from tests.test_family_picks import (  # noqa: F401 (family is a fixture)
+    _formulas,
+    _options,
+    _selects,
+    family,
+)
+from tests.test_monster_family_grants_pipeline import needs_site, no_model  # noqa: F401
+
+_OFFENSE = "$.offense.offensive_actions"
+_BLAST = f"{_OFFENSE}[?(@.name=='Devastating Blast')].ability"
+_BETRAYED = "$.defense.automatic_abilities[?(@.name=='Betrayed Revivification')]"
+_IMMUNITIES = "$.defense.hitpoints[?(@.hp>0)].immunities"
+_ENERGIES = ("acid", "cold", "electricity", "fire")
+
+
+@pytest.fixture(autouse=True)
+def stub_traits(monkeypatch, stub_trait_items):
+    monkeypatch.setattr(family_undead, "trait_item", change_extractor.trait_item)
+
+
+def _named(target, name, **more):
+    return {"target": target, "operation": "remove_item", "name": name, **more}
+
+
+def _graveknight(edition="legacy"):
+    grants = {
+        "Devastating Blast": _OFFENSE,
+        "Ruinous Weapons": _OFFENSE,
+        "Darkvision": "$.senses.special_senses",
+    }
+    effects = [
+        {"target": target, "operation": "add_items", "item": {"name": name}}
+        for name, target in grants.items()
+    ]
+    immunities = [
+        {
+            "target": "$.defense.hitpoints[*].immunities",
+            "operation": "add_item",
+            "item": {"name": name},
+        }
+        for name in ("poison", "unconscious")
+    ]
+    return {
+        "name": "Graveknight",
+        "aonid": 291 if edition == "legacy" else 423,
+        "edition": edition,
+        "monster_family": {"changes": [{"effects": effects}, {"effects": immunities}, {}]},
+    }
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "aonid, bounds", [(68, (1, 1)), (438, (1, 1)), (291, (8, 8)), (423, (1, 1))]
+)
+def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, bounds):  # noqa: F811
+    new, replaced, *_ = _selects(family(aonid))
+    assert (new["selection"]["max"], replaced["selection"]["max"]) == bounds
+    for name, effects in _options(replaced).items():
+        first = effects[0]
+        assert first["operation"] == "remove_item"
+        assert first.get("name") == name or name == "Immunities"
+
+
+@needs_site
+def test_the_page_gives_what_the_picks_say(family):  # noqa: F811
+    _, replaced, energy = _selects(family(291))
+    assert list(_options(replaced))[-3:] == ["Darkvision", "Negative Healing", "Immunities"]
+    assert list(_options(energy)) == ["Acid", "Cold", "Electricity", "Fire"]
+
+
+@needs_site
+def test_monster_core_lets_five_abilities_be_replaced(family):  # noqa: F811
+    assert len(_options(_selects(family(423))[1])) == 5
+
+
+@needs_site
+@pytest.mark.parametrize(
+    "aonid, operator", [(51, "dc_for_level + 2"), (418, "high_spell_dc_for_level")]
+)
+def test_a_ghosts_saves_have_the_printed_dc(family, aonid, operator):  # noqa: F811
+    offered = {o[0]: o[2] for o in _PICKS[aonid][0].offered}
+    for name, effects in _options(_selects(family(aonid))[0]).items():
+        fills = [e["value_from"] for e in effects if e["operation"] == "fill"]
+        assert fills == ([f"$.creature_type.level | {operator}"] if offered[name] else []), name
+
+
+@needs_site
+@pytest.mark.parametrize("aonid", [51, 418])
+def test_a_ghost_ability_without_a_dc_names_no_save(family, aonid):  # noqa: F811
+    options = _options(_selects(family(aonid))[0])
+    for (_, name, column), option in zip(_PICKS[aonid][0].offered, options.values(), strict=True):
+        text = str({k: v for k, v in option[0]["item"].items() if k != "links"})
+        named = any(f"{save} save" in text for save in ("Fortitude", "Reflex", "Will"))
+        assert named == bool(column), name
+
+
+@needs_site
+def test_a_dreamwalker_is_level_6_or_higher(family):  # noqa: F811
+    others, dreamwalker = _selects(family(51))
+    assert "conditional" not in others
+    assert dreamwalker["conditional"] == "$.creature_type.level >= 6"
+    assert list(_options(dreamwalker)) == ["Dreamwalker"]
+
+
+def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast():
+    option = family_undead._energy_option(_graveknight(), "Fire")
+    immunity, damage, trait, blast, blast_trait = option["effects"]
+    assert immunity["item"]["name"] == "fire"
+    assert immunity["item"]["link"]["aonid"] == 291
+    assert immunity["conditional"] == (
+        f"{_BETRAYED} == null && {_IMMUNITIES}[?(@.name=='unconscious')] != null"
+    )
+    ruinous = f"{_OFFENSE}[?(@.name=='Ruinous Weapons')] != null"
+    assert (damage["target"], damage["conditional"]) == (f"{_OFFENSE}[*].attack.damage", ruinous)
+    assert damage["item"]["formula"] == "1d6"
+    assert (damage["item"]["damage_type"], damage["item"]["name"]) == ("fire", "flaming")
+    assert (trait["target"], trait["conditional"]) == (f"{_OFFENSE}[*].attack.traits", ruinous)
+    assert trait["item"]["name"] == "Fire"
+    # A fill, so it does not replace the mental damage of Betrayed Revivification
+    assert blast == {
+        "target": f"{_BLAST}.damage[*].damage_type",
+        "operation": "fill",
+        "value": "fire",
+    }
+    assert (blast_trait["target"], blast_trait["conditional"]) == (
+        f"{_BLAST}.traits",
+        f"{_BETRAYED} == null",
+    )
+
+
+def test_replaced_ruinous_weapons_take_the_runes_with_them():
+    first, *rest = family_undead._replaced_option(_graveknight(), "Ruinous Weapons")["effects"]
+    assert first == _named(_OFFENSE, "Ruinous Weapons")
+    strikes = f"{_OFFENSE}[?(@.offensive_action_type=='attack')].attack.damage"
+    fire = {"conditional": f"{strikes}[?(@.name=='flaming')] != null"}
+    # The trait goes first: its condition reads the damage
+    assert rest[-2:] == [
+        _named(f"{_OFFENSE}[*].attack.traits", "Fire", **fire),
+        _named(f"{_OFFENSE}[*].attack.damage", "flaming", **fire),
+    ]
+    assert len(rest) == 8
+
+
+def test_another_replaced_ability_is_only_removed():
+    option = family_undead._replaced_option(_graveknight(), "Darkvision")
+    assert option["effects"] == [_named("$.senses.special_senses", "Darkvision")]
+
+
+@pytest.mark.parametrize("edition, aonid", [("legacy", 291), ("remastered", 423)])
+def test_replaced_immunities_leave_the_creatures_own_energy_immunity(edition, aonid):
+    listed, *energies = family_undead._replaced_option(_graveknight(edition), "Immunities")[
+        "effects"
+    ]
+    assert listed["names"] == ["poison", "unconscious"]
+    assert "conditional" not in listed
+    assert [(e["names"], e["conditional"]) for e in energies] == [
+        ([name], f"{_IMMUNITIES}[?(@.name=='{name}')].link.aonid == {aonid}") for name in _ENERGIES
+    ]
+
+
+@pytest.mark.parametrize("edition, saves", [("legacy", []), ("remastered", ["Will"])])
+def test_a_betrayed_graveknight_is_mental(edition, saves):
+    effects = family_undead._betrayed_revivification(edition)
+    assert effects[0]["item"]["name"] == "mental"
+    assert [e["names"] for e in effects[1:5]] == [[name] for name in _ENERGIES]
+    strikes = effects[5]
+    assert (strikes["item"]["formula"], strikes["item"]["damage_type"]) == ("1d6", "mental")
+    typed = [e for e in effects if e["target"] == f"{_BLAST}.damage[*].damage_type"]
+    assert [(e["operation"], e["value"]) for e in typed] == [
+        ("fill", "mental"),
+        ("replace", "mental"),
+    ]
+    traits = [e for e in effects if e["target"] == f"{_BLAST}.traits"]
+    assert [e.get("name") for e in traits] == ["Acid", "Cold", "Electricity", "Fire", None]
+    assert traits[-1]["item"]["name"] == "Mental"
+    assert [e["value"] for e in effects if e["target"].endswith("save_type")] == saves
+
+
+def test_the_damage_of_a_betrayed_graveknight_goes_on_its_strikes(monkeypatch):
+    monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.defense.automatic_abilities")
+    name = "Betrayed Revivification"
+    ability = {"name": name, "text": "It was betrayed.", "damage": [{"formula": "1d6"}]}
+    add, *_ = family_picks._option(_graveknight(), {name: ability}, name)["effects"]
+    assert "damage" not in add["item"]
+
+
+@pytest.mark.parametrize("edition, against", [("legacy", "positive"), ("remastered", "vitality")])
+def test_dark_deliverance_resists_as_much_as_the_level(edition, against):
+    (resistance,) = family_undead.UNDEAD_EFFECTS["Dark Deliverance"](edition)
+    assert resistance["item"]["name"] == against
+    assert resistance["value_from"] == "$.creature_type.level"
+
+
+@pytest.mark.parametrize("name, dealt", [("Cold Beyond Cold", "cold"), ("Unholy Touch", "evil")])
+def test_the_lichs_hand_deals_another_type(name, dealt):
+    assert family_undead.UNDEAD_EFFECTS[name]("legacy") == [
+        {
+            "target": f"{_OFFENSE}[?(@.name=='Hand of the Lich')].ability.damage[*].damage_type",
+            "operation": "replace",
+            "value": dealt,
+        }
+    ]
+
+
+def test_the_remastered_blast_has_the_limited_use_dice():
+    struct = _graveknight("remastered")
+    fill = {"operation": "fill"}
+    text = "Creatures in the area take limited use area damage for a creature of its level."
+    struct["monster_family"]["changes"] = [{"text": text, "effects": [fill]}]
+    limited_use_damage_pass(struct)
+    first, *dice = struct["monster_family"]["changes"][0]["effects"]
+    assert first is fill
+    assert {e["target"] for e in dice} == {f"{_BLAST}.damage"}
+    assert not any("damage_type" in e["item"] for e in dice)
+    # GM Core p. 124; the sample graveknight is level 10
+    table = {-1: "1d6", 0: "1d10", 1: "2d6", 10: "11d6", 24: "25d6"}
+    assert {level: _formulas(dice, level) for level in table} == {k: [v] for k, v in table.items()}
+
+
+def test_the_older_blast_keeps_its_own_dice():
+    struct = _graveknight()
+    before = str(struct)
+    limited_use_damage_pass(struct)
+    assert str(struct) == before
+
+
+_PRINTED = "Increase the most appropriate melee attack modifier by 4 to become ghostly hand."
+
+
+def _ghost(**selection):
+    select = {
+        "target": f"{_OFFENSE}[*].attack.bonus.bonuses",
+        "operation": "select",
+        "selection": {"type": "select", "description": _PRINTED, **selection},
+    }
+    effects = [{"operation": "adjustment"}, select]
+    changes = [{"text": "Level."}, {"text": _PRINTED, "effects": effects}]
+    return {"name": "Ghost", "aonid": 51, "monster_family": {"changes": changes}}
+
+
+def test_the_ghostly_hand_fills_the_empty_pick_in_its_place():
+    struct = _ghost()
+    ghostly_hand_pass(struct)
+    first, pick = struct["monster_family"]["changes"][1]["effects"]
+    assert first == {"operation": "adjustment"}
+    assert pick["target"] == _OFFENSE
+    selection = pick["selection"]
+    assert (selection["min"], selection["max"]) == (0, 1)
+    assert selection["description"].startswith(_PRINTED)
+    (option,) = selection["options"]
+    assert option["name"] == "Ghostly Hand"
+    assert "default" not in option
+
+
+def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
+    add, bonus, attack, weapon = family_undead._ghostly_hand("void")
+    assert add["operation"] == "add_strike"
+    assert add["item"]["damage_type"] == "void"
+    assert [t["name"] for t in add["item"]["traits"]] == ["Agile", "Finesse", "Magical"]
+    assert add["item"]["skip_if_weapons"] == ["ghostly hand"]
+    # Its own name until the last effect: a hand the creature had already is left alone
+    strike = f"{_OFFENSE}[?(@.attack.weapon=='{add['item']['weapon']}')].attack"
+    assert weapon == {
+        "target": f"{strike}.weapon",
+        "operation": "replace",
+        "value": "ghostly hand",
+    }
+    # It is agile
+    assert (bonus["target"], bonus["value"]["bonuses"]) == (f"{strike}.bonus", [0, -4, -8])
+    melee = f"{_OFFENSE}[?(@.attack.attack_type=='melee')].attack.bonus.bonuses[*] | max"
+    # The family has given 2 of the 4 already
+    assert attack == {
+        "target": f"{strike}.bonus.bonuses",
+        "operation": "adjustment",
+        "value_from": f"{melee} + 2",
+    }
+
+
+def test_a_hand_with_options_fails():
+    with pytest.raises(AssertionError, match="has options now"):
+        ghostly_hand_pass(_ghost(options=[{"name": "Claw"}]))
+
+
+def test_a_ghost_whose_change_has_no_effects_yet_is_left_alone():
+    struct = _ghost()
+    del struct["monster_family"]["changes"][1]["effects"]
+    ghostly_hand_pass(struct)
+    assert "effects" not in struct["monster_family"]["changes"][1]
+
+
+def test_a_family_without_a_hand_is_left_alone():
+    struct = {**_ghost(), "aonid": 419}
+    before = str(struct)
+    ghostly_hand_pass(struct)
+    assert str(struct) == before
