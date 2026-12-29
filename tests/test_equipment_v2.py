@@ -581,7 +581,9 @@ def test_a_trait_span_left_in_the_stats_area_fails(parse_page, stats):
 
 def test_a_trait_under_an_h3_ability_an_affliction_swallows_fails(parse_page):
     page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes.<br>"
-    page += "<b>Stage 1</b> drained 1 (1 round)<br>" + _VANISH
+    page += (
+        "<b>Stage 1</b> drained 1 (1 round)<br>" + _ABILITY_H3 + _CONCENTRATE + "<hr>You vanish."
+    )
     with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
         parse_page(page)
 

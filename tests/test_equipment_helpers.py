@@ -474,10 +474,10 @@ class TestExtractAffliction:
         html = "<b>Effect</b> something happens"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, links = _extract_affliction(soup, "Test Item")
+        affliction, converted = _extract_affliction(soup, "Test Item")
 
         assert affliction is None
-        assert links == []
+        assert converted == 0
 
     def test_parses_saving_throw(self):
         """Should parse saving throw DC and type."""
@@ -575,21 +575,18 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, links = _extract_affliction(soup, "Test Item")
+        affliction, _ = _extract_affliction(soup, "Test Item")
 
-        assert len(links) == 1
-        assert links[0]["name"] == "stupefied 1"
-        assert affliction["links"] == links
+        assert [link["name"] for link in affliction["links"]] == ["stupefied 1"]
 
     def test_no_links_key_when_no_links(self):
         """Should not add links key when no links present."""
         html = "<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> stupefied 1 (1 hour)"
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, links = _extract_affliction(soup, "Test Item")
+        affliction, _ = _extract_affliction(soup, "Test Item")
 
         assert "links" not in affliction
-        assert links == []
 
     def test_removes_affliction_nodes_from_soup(self):
         """Should remove affliction nodes from desc_soup after extraction."""
@@ -650,7 +647,7 @@ class TestExtractAffliction:
         )
         soup = BeautifulSoup(html, "html.parser")
 
-        affliction, links = _extract_affliction(soup, "Spectral Nightshade")
+        affliction, _ = _extract_affliction(soup, "Spectral Nightshade")
 
         assert affliction["name"] == "Spectral Nightshade"
         assert affliction["saving_throw"]["dc"] == 33
@@ -659,7 +656,123 @@ class TestExtractAffliction:
         assert len(affliction["stages"]) == 3
         assert affliction["stages"][0]["text"] == "dazzled (1 minute)"
         assert affliction["stages"][1]["text"] == "drained 1 (1 minute)"
-        assert len(links) == 3
+        assert len(affliction["links"]) == 3
+
+    @staticmethod
+    def _parse(html):
+        return _extract_affliction(BeautifulSoup(html, "html.parser"), "Test Item")[0]
+
+    def test_semicolon_inside_a_stage_stays_in_it(self):
+        affliction = self._parse(
+            "<b>Saving Throw</b> DC 19 Fortitude; "
+            "<b>Stage 1</b> unconscious (1 hour; the creature dreams); "
+            "<b>Stage 2</b> blinded (2d6 hours); stage 2 is an incapacitation effect"
+        )
+
+        assert [s["text"] for s in affliction["stages"]] == [
+            "unconscious (1 hour; the creature dreams)",
+            "blinded (2d6 hours); stage 2 is an incapacitation effect",
+        ]
+        assert "text" not in affliction
+
+    def test_stage_without_a_semicolon_before_it(self):
+        affliction = self._parse(
+            "<b>Saving Throw</b> DC 45 Fortitude; "
+            "<b>Stage 1</b> doomed 2 (1 round) <b>Stage 2</b> doomed 3 (1 round)"
+        )
+
+        assert [s["text"] for s in affliction["stages"]] == [
+            "doomed 2 (1 round)",
+            "doomed 3 (1 round)",
+        ]
+
+    def test_stages_between_rules_and_purging(self):
+        affliction = self._parse(
+            "<b>Stage 1 (1 Week)</b> You are doomed 1; you shun light.<br/>If you die, you burn."
+            "<hr/><b>Stage 2</b> You die.<hr/><b>Purging</b> Find a phoenix; slay it."
+        )
+
+        assert [(s["name"], s["text"]) for s in affliction["stages"]] == [
+            ("Stage 1 (1 Week)", "You are doomed 1; you shun light. If you die, you burn."),
+            ("Stage 2", "You die."),
+        ]
+        assert affliction["text"] == "Find a phoenix; slay it."
+
+    @pytest.mark.parametrize(
+        "after, message",
+        [
+            ("; Stage 2 paralyzed (1 round)", "unbolded 'Stage 2' in Stage 1"),
+            (" Stage 2 paralyzed (1 round)", "unbolded 'Stage 2' in Stage 1"),
+            ("; Maximum Duration 4 hours", "unbolded 'Maximum Duration' in Stage 1"),
+            ("; Onset 1 hour", "unbolded 'Onset' in Stage 1"),
+            ("; Saving Throw DC 20 Will", "unbolded 'Saving Throw' in Stage 1"),
+            ("; <b>Onset 1</b> hour", "unknown affliction label 'Onset 1'"),
+            ("<b>; Stage 2</b> slowed 1", "unknown affliction label '; Stage 2'"),
+            ("; <b>Onset</b> 1 hour; <b>Onset</b> 1 day", "second 'Onset'"),
+        ],
+    )
+    def test_misprinted_label_fails(self, after, message):
+        with pytest.raises(AssertionError, match=f"Test Item: {message}"):
+            self._parse(
+                f"<b>Saving Throw</b> DC 20 Fortitude; <b>Stage 1</b> slowed 1 (1 round){after}"
+            )
+
+    def test_unbolded_saving_throw_fails(self):
+        with pytest.raises(AssertionError, match="Test Item: .*without a bold Saving Throw above"):
+            self._parse(
+                "Toxin.<br/> Saving Throw DC 18 Fortitude; <b>Onset</b> 10 minutes; "
+                "<b>Maximum Duration</b> 5 minutes; <b>Stage 1</b> sickened 1 (1 minute)"
+            )
+
+    def test_level_is_a_number(self):
+        affliction = self._parse(
+            "<b>Saving Throw</b> DC 30 Fortitude; <b>Level</b> 11; <b>Stage 1</b> enfeebled 2"
+        )
+
+        assert affliction["level"] == 11
+
+    def test_activation_inside_a_stage(self):
+        html = (
+            "<b>Stage 1 (8 Days)</b> You have the following activation.<br/><br/>"
+            '<b>Activate</b> <span class="action" title="Single Action">[one-action]</span> or '
+            '<span class="action" title="Two Actions">[two-actions]</span> '
+            '(<a game-obj="Traits" aonid="561">concentrate</a>); <b>Frequency</b> once per hour; '
+            "<b>Effect</b> You teleport up to 30 feet; with 2 actions, 60 feet.<hr/>"
+            "<b>Stage 2</b> You die."
+        )
+
+        affliction, converted = _extract_affliction(BeautifulSoup(html, "html.parser"), "Wisp")
+
+        first, second = affliction["stages"]
+        assert first["text"] == "You have the following activation."
+        (activation,) = first["abilities"]
+        assert activation["action_type"]["name"] == "One or Two Actions"
+        assert activation["frequency"] == "once per hour"
+        assert activation["effect"] == "You teleport up to 30 feet; with 2 actions, 60 feet."
+        assert [t["name"].lower() for t in activation["traits"]] == ["concentrate"]
+        assert converted == 1
+        assert (second["name"], second["text"]) == ("Stage 2", "You die.")
+        assert "abilities" not in second
+        assert "links" not in affliction
+
+    @pytest.mark.parametrize(
+        "html",
+        [
+            "<b>Saving Throw</b> DC 20 Will; <b>Activate</b> Interact; <b>Stage 1</b> dazed",
+            "<b>Stage 1</b> dazed<hr/><b>Purging</b> Rest. <b>Activate</b> Interact",
+        ],
+    )
+    def test_activation_outside_a_stage_fails(self, html):
+        with pytest.raises(AssertionError, match="Test Item: Activate outside a stage"):
+            self._parse(html)
+
+    def test_prose_may_name_a_stage(self):
+        affliction = self._parse(
+            "<b>Saving Throw</b> DC 29 Fortitude; "
+            "<b>Stage 1</b> asleep (1 hour; if you wake before reaching Stage 3, you forget)"
+        )
+
+        assert affliction["stages"][0]["text"].endswith("before reaching Stage 3, you forget)")
 
 
 class TestExtractActivationTraitsFromParens:
