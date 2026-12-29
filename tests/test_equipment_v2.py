@@ -1453,10 +1453,12 @@ def test_only_a_sentence_about_the_time_is_split_off(sentence, takes):
     assert line == start + ("; " if takes else sentence) + effect
 
 
-def test_a_sentence_about_the_time_in_the_effect_stays_there(parse_page):
+@pytest.mark.parametrize("strike", ["", "<b>Melee</b> spear, <b>Damage</b> 1d6. "])
+def test_a_sentence_about_the_time_in_the_effect_stays_there(parse_page, strike):
     text = "It glows; this activation takes a day. It fades."
-    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {text}")
-    assert ability["effect"] == text
+    [ability] = _abilities(parse_page, f"<b>Activate</b> Interact; <b>Effect</b> {strike}{text}")
+    assert ability["effect"].endswith(text)
+    assert ability["effect"].count("takes a day") == 1
 
 
 def test_a_sentence_about_the_time_behind_a_later_field_goes_to_the_effect(parse_page):

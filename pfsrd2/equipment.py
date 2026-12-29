@@ -4842,8 +4842,9 @@ def _split_activation_takes(ability_html):
     )
     if not match:
         return ability_html, None
-    labels = BeautifulSoup(ability_html[: match.start()], "html.parser").find_all("b")
-    if get_text(labels[-1]).strip() == "Effect":
+    before = BeautifulSoup(ability_html[: match.start()], "html.parser")
+    labels = [get_text(bold).strip() for bold in before.find_all("b")]
+    if [label for label in labels if label in ABILITY_FIELD_NAMES][-1:] == ["Effect"]:
         return ability_html, None
     takes = _normalize_whitespace(match[1])
     rest = ability_html[: match.start()] + "; " + ability_html[match.end() :]
@@ -6204,7 +6205,6 @@ def _normalize_activate_to_ability(statistics, sb):
         trait_links = [link for link in all_links if link.get("game-obj") == "Traits"]
         other_links = [link for link in all_links if link.get("game-obj") != "Traits"]
 
-        # Extract traits from parentheses
         traits, activation, remaining_trait_links, converted = (
             _extract_activation_traits_from_parens(clean_text, trait_links)
         )
