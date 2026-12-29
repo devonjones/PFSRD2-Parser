@@ -581,7 +581,9 @@ def test_a_trait_span_left_in_the_stats_area_fails(parse_page, stats):
 
 def test_a_trait_under_an_h3_ability_an_affliction_swallows_fails(parse_page):
     page = _heading("h1", "", "Hollow Robes", "Item 13") + "<hr>Robes.<br>"
-    page += "<b>Stage 1</b> drained 1 (1 round)<br>" + _VANISH
+    page += (
+        "<b>Stage 1</b> drained 1 (1 round)<br>" + _ABILITY_H3 + _CONCENTRATE + "<hr>You vanish."
+    )
     with pytest.raises(AssertionError, match="1 trait span.* never reached _extract_h3_abilities"):
         parse_page(page)
 
@@ -934,3 +936,30 @@ class TestRestructureEquipmentV2Pass:
         details = [{"type": "section", "name": "No Prefix", "text": "", "sections": []}]
         with pytest.raises(AssertionError, match="__EQ_META__"):
             restructure_equipment_v2_pass(details, "armor")
+
+
+_VENOM = "<br><br><b>Saving Throw</b> DC 28 Fortitude; <b>Stage 1</b> slowed 1 (1 round)"
+
+
+def _venom(stat_block):
+    affliction = stat_block.get("affliction")
+    return affliction and (affliction["name"], affliction["saving_throw"]["dc"])
+
+
+def test_an_affliction_is_its_own_stat_blocks(parse_page):
+    item = _heading("h1", "", "Venom Spear", "Item 11") + "<hr>A spear of coral and glass."
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "Sharper glass."
+    on_item = parse_page(item + _VENOM)["stat_block"]
+    assert _venom(on_item) == ("Venom Spear", 28)
+    on_variant = parse_page(item + variant + _VENOM)["stat_block"]
+    assert _venom(on_variant) is None
+    assert _venom(on_variant["variants"][0]) == ("Venom Spear (Greater)", 28)
+
+
+def test_the_schema_has_every_affliction_field_the_parser_writes():
+    schema = get_schema("equipment.schema.json")["definitions"]
+    fields = {*equipment._AFFLICTION_FIELDS.values(), "stages", "links"}
+    assert fields <= set(schema["affliction"]["properties"])
+    assert schema["affliction"]["properties"]["level"] == {"type": "integer"}
+    stage = schema["affliction_stage"]["properties"]
+    assert stage["abilities"] == {"$ref": "#/definitions/abilities"}

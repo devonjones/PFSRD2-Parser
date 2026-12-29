@@ -63,6 +63,7 @@ from universal.utils import (
     handle_trait_value,
     has_name,
     is_tag_named,
+    nodes_after,
     normalize_pfs_to_object,
     parse_section_modifiers,
     rebuilt_split_modifiers,
@@ -1067,9 +1068,8 @@ def _parse_variant_section(
 
     # Extract affliction from variant content (if present)
     affliction = None
-    affliction_links = []
     if _has_affliction_pattern(bs):
-        affliction, affliction_links = _extract_affliction(bs, name)
+        affliction = _extract_affliction(bs, name)
     if affliction:
         variant_sb["affliction"] = affliction
 
@@ -3489,30 +3489,89 @@ def _normalize_affliction_text(text):
     return text
 
 
+_AFFLICTION_FIELDS = {
+    "Saving Throw": "saving_throw",
+    "Onset": "onset",
+    "Maximum Duration": "maximum_duration",
+    "Effect": "effect",
+    "Purging": "text",
+    "Level": "level",
+}
+_AFFLICTION_VALUES = {"saving_throw": universal_handle_save_dc, "level": int}
+_PLAIN_AFFLICTION_LABEL_RE = re.compile(
+    r"[;.)]\s*(Stages?\s\d|Level\s\d|(?:Onset|Maximum Duration|Saving Throw|Effect|Purging)\s)"
+)
+
+
+def _affliction_fields(soup, item_name):
+    """(label, text) for each bold label. A field runs to the next label, not to
+    the next ";": the books print that inside a stage too. Changes the soup."""
+    for rule in soup.find_all(["br", "hr"]):
+        rule.replace_with(" ")
+    bolds = soup.find_all("b", recursive=False)
+    nested = [get_text(b).strip() for b in soup.find_all("b") if b.parent is not soup]
+    assert not nested, f"{item_name}: bold label {nested} inside another tag"
+    labels = [_normalize_affliction_text(get_text(bold)) for bold in bolds]
+    assert len(set(labels)) == len(labels), f"{item_name}: repeated affliction label in {labels}"
+    for title, bold in zip(labels, bolds, strict=True):
+        parts = [get_text(n) if isinstance(n, Tag) else str(n) for n in nodes_after(bold)]
+        text = _normalize_affliction_text("".join(parts)).rstrip(";")
+        plain = _PLAIN_AFFLICTION_LABEL_RE.search(text)
+        assert not plain, f"{item_name}: unbolded {plain[1].strip()!r} in {title}: {text!r}"
+        yield title, text
+
+
+def _pop_stage_activations(soup, item_name):
+    """Take each Activate printed inside a stage out of the soup: {stage label: its html}."""
+    activations = {}
+    stage, inside = None, False
+    for node in list(soup.children):
+        if isinstance(node, Tag) and node.name == "b":
+            label = _normalize_affliction_text(get_text(node))
+            if label.startswith("Stage") or label == "Purging":
+                stage, inside = label, False
+            elif label == "Activate":
+                assert stage and stage != "Purging", f"{item_name}: Activate outside a stage"
+                inside, fields = True, set()
+            elif label not in ABILITY_FIELD_NAMES:
+                stage, inside = None, False
+            elif inside:
+                assert label not in fields, f"{item_name}: {label} twice in one Activate"
+                fields.add(label)
+        if inside:
+            activations[stage] = activations.get(stage, "") + str(node.extract())
+    return activations
+
+
 def _extract_affliction(desc_soup, item_name):
     """Extract affliction data from description soup into a structured object.
 
-    Finds the <b>Saving Throw</b> tag and collects all subsequent content as
-    affliction data. Removes the affliction nodes from desc_soup.
+    Starts at the <b>Saving Throw</b> tag, or at the first stage if there is none,
+    and takes all following content. Removes the affliction nodes from desc_soup.
+    Raises AssertionError on a label it can't place.
 
     Args:
         desc_soup: BeautifulSoup object containing the description HTML
         item_name: Name of the equipment item (used as affliction name)
 
     Returns:
-        Tuple of (affliction_dict, affliction_links) or (None, []) if no affliction found.
+        The affliction dict, or None if no affliction found.
     """
     # Find the start tag: <b>Saving Throw</b> or first <b>Stage ...</b>
     start_bold = None
     for bold in desc_soup.find_all("b"):
-        text = get_text(bold).strip()
+        text = _normalize_affliction_text(get_text(bold))
         if text == "Saving Throw":
             start_bold = bold
             break
         if text.startswith("Stage") and start_bold is None:
             start_bold = bold
     if not start_bold:
-        return None, []
+        return None
+    # Fields above the start would stay in the description
+    above = {_normalize_affliction_text(get_text(b)) for b in start_bold.find_all_previous("b")}
+    above &= {"Onset", "Maximum Duration"}
+    assert not above, f"{item_name}: {sorted(above)} above the start (Saving Throw unbolded?)"
 
     # Collect nodes to remove: preceding whitespace + affliction content
     nodes_to_remove = _collect_preceding_whitespace(start_bold)
@@ -3522,95 +3581,40 @@ def _extract_affliction(desc_soup, item_name):
     # Build HTML string from affliction nodes (not the preceding brs)
     affliction_html = "".join(str(n) for n in affliction_nodes)
 
-    # Parse affliction HTML to extract links
     affliction_soup = BeautifulSoup(affliction_html, "html.parser")
 
-    # Remove nested Activate content before extracting links.
-    # But first, collect any links from the Activate content (e.g., trait links
-    # like concentrate, teleportation) so they aren't lost. These links are part
-    # of the affliction's content area and won't be seen by ability extraction.
-    activate_links = []
-    for activate_bold in affliction_soup.find_all(
-        "b", string=lambda s: s and s.strip() == "Activate"
-    ):
-        # Collect links from Activate content before removing it
-        current = activate_bold.next_sibling
-        while current:
-            if isinstance(current, Tag) and current.name == "b":
-                txt = get_text(current).strip()
-                if txt.startswith("Stage") or txt == "Purging":
-                    break
-            if isinstance(current, Tag) and current.name == "a":
-                href = current.get("href", "")
-                if "PFS.aspx" not in href:
-                    _, link = extract_link(current)
-                    if link:
-                        activate_links.append(link)
-            current = current.next_sibling
-        # Now remove the Activate content from soup
-        current = activate_bold
-        while current:
-            next_node = current.next_sibling
-            if isinstance(current, Tag) and current.name == "b" and current is not activate_bold:
-                txt = get_text(current).strip()
-                if txt.startswith("Stage") or txt == "Purging":
-                    break
-            if isinstance(current, Tag):
-                current.decompose()
-            elif isinstance(current, NavigableString):
-                current.extract()
-            current = next_node
-
+    activations = _pop_stage_activations(affliction_soup, item_name)
     affliction_links = get_links(affliction_soup, unwrap=True)
-    affliction_links.extend(activate_links)
 
-    # Unwrap remaining <a> tags, normalize HR separators, and split by semicolon
     while affliction_soup.a:
         affliction_soup.a.unwrap()
-    affliction_text = str(affliction_soup)
-    # Normalize <hr> separators to semicolons (stage-based items like Heartblood Ring
-    # use HR-separated stages instead of semicolon-separated)
-    affliction_text = re.sub(r"<hr\s*/?>", ";", affliction_text)
-    parts = [p.strip() for p in affliction_text.split(";")]
 
     section = {
         "type": "stat_block_section",
         "subtype": "affliction",
         "name": item_name,
     }
-
-    first = True
-    for p in parts:
-        p_soup = BeautifulSoup(p, "html.parser")
-        if p_soup.b:
-            title = get_text(p_soup.b.extract()).strip()
-            newtext = _normalize_affliction_text(get_text(p_soup))
-            if title == "Saving Throw":
-                section["saving_throw"] = universal_handle_save_dc(newtext)
-            elif title == "Onset":
-                section["onset"] = newtext
-            elif title == "Maximum Duration":
-                section["maximum_duration"] = newtext
-            elif title == "Effect":
-                section["effect"] = newtext
-            elif title.startswith("Stage"):
-                section.setdefault("stages", []).append(_create_affliction_stage(title, newtext))
-            else:
-                section.setdefault("text", newtext)
-        else:
-            text_content = _normalize_affliction_text(get_text(p_soup))
-            if text_content:
-                if first:
-                    section["context"] = text_content
-                else:
-                    section.setdefault("text", text_content)
-        first = False
+    for title, text in _affliction_fields(affliction_soup, item_name):
+        if title.startswith("Stage"):
+            stage = _create_affliction_stage(title, text)
+            if title in activations:
+                activation_soup = BeautifulSoup(activations[title], "html.parser")
+                holder = {}
+                _extract_abilities_from_description(
+                    activation_soup, holder, equipment_type="equipment"
+                )
+                stage["abilities"] = holder["statistics"]["abilities"]
+            section.setdefault("stages", []).append(stage)
+            continue
+        assert title in _AFFLICTION_FIELDS, f"{item_name}: unknown affliction label {title!r}"
+        key = _AFFLICTION_FIELDS[title]
+        section[key] = _AFFLICTION_VALUES.get(key, str)(text)
 
     if affliction_links:
         section["links"] = affliction_links
 
     _remove_soup_nodes(nodes_to_remove)
-    return section, affliction_links
+    return section
 
 
 def _merge_links_dedup(existing_links, new_links, skip_names=None):
@@ -3991,10 +3995,9 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
     # because they're typically inside an Activate block and the action detection
     # removes the Activate content first.
     affliction = None
-    affliction_links = []
     has_saving_throw = desc_soup.find("b", string=lambda s: s and s.strip() == "Saving Throw")
     if not has_saving_throw and _has_affliction_pattern(desc_soup):
-        affliction, affliction_links = _extract_affliction(desc_soup, struct["name"])
+        affliction = _extract_affliction(desc_soup, struct["name"])
 
     # Extract abilities (Activate, etc.) from desc_soup BEFORE action detection.
     # This properly handles combined sections: abilities are extracted with their links,
@@ -4044,7 +4047,7 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
 
     # Extract normal afflictions (with Saving Throw) AFTER action detection
     if not affliction and _has_affliction_pattern(desc_soup):
-        affliction, affliction_links = _extract_affliction(desc_soup, struct["name"])
+        affliction = _extract_affliction(desc_soup, struct["name"])
 
     save_outcomes, save_outcome_links = _extract_save_outcomes(desc_soup)
     _collapse_br_runs(desc_soup)
