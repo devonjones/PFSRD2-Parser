@@ -1016,6 +1016,12 @@ def test_a_variants_unlinked_source_fails(parse_page):
         parse_page(page + "<b>Source</b> <i>Dark Archive</i> pg. 9<br>Stronger.")
 
 
+def test_a_variant_may_have_no_source(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14").removesuffix(_SOURCE)
+    page = _SPEAR + "<hr>A spear of coral and black glass." + variant + "<b>Price</b> 9 gp"
+    assert parse_page(page)["name"] == "Venom Spear"
+
+
 def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
     variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp"
     heading = f".<br><br><b>Asp Venom</b> ({_POISON}); "
@@ -1145,8 +1151,8 @@ def test_a_stats_value_is_text_or_html(html, value):
 
 
 def test_text_after_a_stats_semicolon_fails():
-    soup = BeautifulSoup("<b>Price</b> 9 gp; or a favor", "html.parser")
-    with pytest.raises(ValueError, match="dropped non-empty text: 'or a favor'"):
+    soup = BeautifulSoup("<b>Price</b> 9 gp; or a favor;; or two", "html.parser")
+    with pytest.raises(ValueError, match="text: 'or a favor; or two' \\(after '9 gp'\\)"):
         equipment._extract_stat_value(soup.b)
 
 
@@ -1468,8 +1474,9 @@ def test_an_ability_without_an_effect_keeps_its_other_fields(parse_page):
     assert "effect" not in ability
 
 
-def test_a_label_before_the_effect_is_not_part_of_it(parse_page):
-    body = "<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust; <b>Effect</b> It glows."
+@pytest.mark.parametrize("effect", ["; <b>Effect</b> It glows.", ""])
+def test_a_label_before_the_effect_is_not_part_of_it(parse_page, effect):
+    body = f"<b>Activate</b> Interact; <b>a<i>i</i>r </b> a gust{effect}"
     with pytest.raises(AssertionError, match=r"unknown label \['air'\]"):
         _abilities(parse_page, body)
 

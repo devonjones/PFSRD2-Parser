@@ -2891,18 +2891,12 @@ def _extract_stat_value(label_tag, preserve_html=False, stop_tags=_STAT_VALUE_ST
     # (e.g., Perception: "+25; precise vision 60 feet, imprecise hearing 30 feet")
 
     if not preserve_html:
-        parts = split_maintain_parens(value_text, ";")
-        if parts:
-            value_text = parts[0].strip()
-            # If we're dropping parts, they should be empty or start with a stat
-            # label (bold tag text) that will be parsed by the next iteration.
-            # Non-empty dropped parts that aren't stat labels indicate lost text.
-            dropped = "; ".join(part.strip() for part in parts[1:] if part.strip())
-            if dropped:
-                raise ValueError(
-                    f"Semicolon split dropped non-empty text: '{dropped}' "
-                    f"(full value was: '{value_text}')"
-                )
+        value_text, *rest = split_maintain_parens(value_text, ";")
+        dropped = "; ".join(filter(None, rest))
+        if dropped:
+            raise ValueError(
+                f"Semicolon split dropped non-empty text: '{dropped}' (after '{value_text}')"
+            )
 
     # Return em dash as-is (let field-specific normalizers handle it)
     # E.g., bulk with "—" should become {value: null, text: "—"}
