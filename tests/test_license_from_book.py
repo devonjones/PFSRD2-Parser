@@ -133,7 +133,7 @@ def test_the_ten_books_and_the_two_2023_players_guides_are_ogl():
 
 def test_a_remastered_treasure_vault_page_stays_orc():
     # its pages cite "Treasure Vault (Remastered)" since kel2, so a reparse of
-    # the 52 kel2 leftovers' pages keeps them ORC
+    # the kel2 leftovers' pages keeps them ORC
     lic.source_licenses.cache_clear()
     assert lic.source_is_orc("Treasure Vault (Remastered)")
     assert not lic.source_is_orc("Treasure Vault")
