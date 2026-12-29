@@ -1,5 +1,7 @@
 """The picks of the lich, the graveknight and the ghost (PFSRD2-Parser-oomf)."""
 
+import re
+
 import pytest
 from jsonschema import Draft7Validator
 
@@ -71,6 +73,9 @@ def _graveknight(edition="legacy"):
 def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, bounds):  # noqa: F811
     new, replaced, *_ = _selects(family(aonid))
     assert (new["selection"]["max"], replaced["selection"]["max"]) == bounds
+    # The reader is told which pick is which
+    assert re.match("(One|Each) of these takes the place of", new["selection"]["description"])
+    assert re.match("The abilit(y|ies) that the new", replaced["selection"]["description"])
     for name, effects in _options(replaced).items():
         if name == "Immunities":
             continue
@@ -139,7 +144,8 @@ def test_each_energy_has_its_rune():
 def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, aonid):
     option = family_undead._energy_option(_graveknight(edition), "Fire")
     immunity, damage, trait, blast, blast_trait = option["effects"]
-    assert immunity["item"]["name"] == "fire"
+    assert immunity["target"] == "$.defense.hitpoints[*].immunities"
+    assert (immunity["item"]["subtype"], immunity["item"]["name"]) == ("immunity", "fire")
     assert immunity["item"]["link"]["aonid"] == aonid
     assert immunity["conditional"] == (
         f"{_BETRAYED} == null && $.defense.hitpoints[?(@.hp>0)].immunities_replaced == null"
@@ -156,10 +162,12 @@ def test_an_energy_type_goes_to_the_immunity_the_strikes_and_the_blast(edition, 
         "operation": "fill",
         "value": "fire",
     }
-    assert (blast_trait["target"], blast_trait["conditional"]) == (
-        f"{_BLAST}.traits",
-        f"{_BETRAYED} == null",
-    )
+    assert blast_trait["item"]["name"] == "Fire"
+    assert {k: v for k, v in blast_trait.items() if k != "item"} == {
+        "target": f"{_BLAST}.traits",
+        "operation": "add_item",
+        "conditional": f"{_BETRAYED} == null",
+    }
 
 
 def test_replaced_ruinous_weapons_take_the_runes_with_them():
@@ -302,7 +310,8 @@ def test_only_immunities_that_may_be_replaced_are_marked(edition, marked):
 )
 def test_a_betrayed_graveknight_is_mental(edition, aonid, saves):
     effects = family_undead.UNDEAD_EFFECTS["Betrayed Revivification"](edition)
-    assert effects[0]["item"]["name"] == "mental"
+    assert effects[0]["target"] == "$.defense.hitpoints[*].immunities"
+    assert (effects[0]["item"]["subtype"], effects[0]["item"]["name"]) == ("immunity", "mental")
     assert {e["target"] for e in effects[1:5]} == {"$.defense.hitpoints[*].immunities"}
     # Only the immunity that the energy pick gave
     assert [(e["names"], e["conditional"]) for e in effects[1:5]] == [
@@ -325,7 +334,10 @@ def test_a_betrayed_graveknight_is_mental(edition, aonid, saves):
         (None, None),
     ]
     assert traits[-1]["item"]["name"] == "Mental"
-    assert [e["value"] for e in effects if e["target"].endswith("save_type")] == saves
+    save = {"target": f"{_BLAST}.saving_throw[*].save_type", "operation": "replace"}
+    assert [e for e in effects if "saving_throw" in e["target"]] == [
+        {**save, "value": value} for value in saves
+    ]
 
 
 def test_the_damage_of_a_betrayed_graveknight_goes_on_its_strikes(monkeypatch):
@@ -350,10 +362,23 @@ def test_a_creature_without_languages_can_have_a_grave_squire(monkeypatch):
     assert add["target"] == target
 
 
+@pytest.mark.parametrize("edition", ["legacy", "remastered"])
+@pytest.mark.parametrize(
+    "name", ["Betrayed Revivification", "Dark Deliverance", "Cold Beyond Cold", "Unholy Touch"]
+)
+def test_an_option_has_the_effects_of_its_ability(monkeypatch, name, edition):
+    monkeypatch.setattr(family_picks, "ability_target", lambda _: "$.defense.automatic_abilities")
+    abilities = {name: {"name": name, "text": "It has a gift."}}
+    add, *changes = family_picks._option(_graveknight(edition), abilities, name)["effects"]
+    assert add["item"]["name"] == name
+    assert changes == family_undead.UNDEAD_EFFECTS[name](edition)
+
+
 @pytest.mark.parametrize("edition, against", [("legacy", "positive"), ("remastered", "vitality")])
 def test_dark_deliverance_resists_as_much_as_the_level(edition, against):
     (resistance,) = family_undead.UNDEAD_EFFECTS["Dark Deliverance"](edition)
-    assert resistance["item"]["name"] == against
+    assert resistance["target"] == "$.defense.hitpoints[*].resistances"
+    assert (resistance["item"]["subtype"], resistance["item"]["name"]) == ("resistance", against)
     assert resistance["value_from"] == "$.creature_type.level"
 
 
@@ -434,7 +459,7 @@ def test_the_ghostly_hand_is_4_above_the_best_melee_strike():
         "operation": "replace",
         "value": "ghostly hand",
     }
-    assert bonus["target"] == f"{strike}.bonus"
+    assert (bonus["target"], bonus["operation"]) == (f"{strike}.bonus", "replace")
     assert bonus["value"] == {
         "type": "stat_block_section",
         "subtype": "attack_bonus",

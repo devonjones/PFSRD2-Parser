@@ -5,6 +5,7 @@ give the same creature before or after the others: it reads what the others have
 left on the creature. One case falls short, see _loses_runes.
 """
 
+from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.change_extractor import name_filter, trait_item
 from pfsrd2.family_effects import (
     HP,
@@ -28,7 +29,7 @@ from pfsrd2.family_effects import (
 _BLAST = f"{OFFENSE}{name_filter('Devastating Blast')}.ability"
 _BLAST_TYPE = f"{_BLAST}.damage[*].damage_type"
 _HAND = f"{OFFENSE}{name_filter('Hand of the Lich')}.ability.damage[*].damage_type"
-_STRIKES = f"{OFFENSE}[?(@.offensive_action_type=='attack')].attack"
+_STRIKES = f"{OFFENSE}{name_filter('attack', 'offensive_action_type')}.attack"
 # A condition on a [*] target cannot hold a filter and a [*] both
 _EACH_HP = "$.defense.hitpoints[?(@.hp>0)]"
 _IMMUNITIES = f"{_EACH_HP}.immunities"
@@ -183,7 +184,7 @@ def _loses_runes():
 
 def _energy_option(struct, energy):
     kind = energy.lower()
-    betrayed = "$.defense.automatic_abilities[?(@.name=='Betrayed Revivification')] == null"
+    betrayed = f"{CATEGORY_TARGETS['automatic']}{name_filter('Betrayed Revivification')} == null"
     ruinous = {"conditional": f"{OFFENSE}{name_filter('Ruinous Weapons')} != null"}
     immunity = protection("immunity", kind)
     immunity["item"]["link"] = _mark(struct["edition"])
