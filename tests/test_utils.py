@@ -245,10 +245,16 @@ class TestStripBlockTagsExtraTags:
         strip_block_tags(struct)
         assert "junk" not in struct["text"]
 
-    def test_strips_corrupted_tags(self):
-        struct = {"text": "before<spells%6%%>corrupted</spells%6%%>after"}
+    @pytest.mark.parametrize("tag", ["spells%6%%", "action.types#2%%"])  # Spells 16, 861
+    def test_an_unfilled_template_tag_fails(self, tag):
+        struct = {"sections": [{"text": f"Speed 70 feet, <{tag}> <i>air walk</i>"}]}
+        with pytest.raises(AssertionError, match=f"Unfilled AoN template tag <{tag}>: fix"):
+            strip_block_tags(struct)
+
+    def test_a_percent_sign_in_the_text_passes(self):
+        struct = {"text": "<p>A 50% chance</p>"}
         strip_block_tags(struct)
-        assert "%" not in struct["text"] or "corrupted" not in struct["text"]
+        assert struct["text"] == "A 50% chance"
 
     def test_extra_tags_h2_h3(self):
         struct = {"text": "<h2>heading</h2><h3>sub</h3>text"}
