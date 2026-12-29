@@ -70,6 +70,7 @@ _SINSPAWN = {
 }
 _SINS = "Each sin grants"
 _ANY_WEAPON = "one weapon determined by its sin"
+_CONDITION = re.compile(r"(?:clumsy|drained|enfeebled|stupefied) \d")
 
 
 def family_variants_pass(struct):
@@ -163,16 +164,20 @@ def _removes_head(weapon, abilities):
 def _sinspawn(struct, sections, strikes):
     printed_failure, holds_sin = _SINSPAWN[struct["aonid"]]
     is_sinspawn = f"{holds_sin}{name_filter('Sin')} != null"
+    linked = struct["aonid"] != 91  # The Bestiary's page links no skill and no condition
     sins = {}
     for name, (strike,) in strikes.items():
         section = sections[name]
         (bite,) = section["abilities"]
         assert bite["name"] == "Sinful Bite", f"{name}: {bite['name']}"
+        links = bite.get("links", [])
+        given = _CONDITION.findall(bite["text"]) if linked else []
+        assert [link["name"] for link in links] == given, f"{name}: Sinful Bite links {links}"
         sins[name] = [
-            *_skill(section, linked=struct["aonid"] != 91),
+            *_skill(section, linked),
             add_item(OFFENSE, strike),
             replace(f"{_BITE}.critical_failure", f"{printed_failure} {bite['text']}"),
-            *(add_item(f"{_BITE}.links", link) for link in bite.get("links", [])),
+            *(add_item(f"{_BITE}.links", link) for link in links),
             replace(f"$.gear{name_filter(_ANY_WEAPON)}.name", strike["attack"]["weapon"]),
         ]
     assert len(sins) == 7, f"{struct['name']}: {sorted(sins)}"
@@ -196,7 +201,7 @@ def _skill(section, linked):
     (found,) = re.findall(r"spawn has (\w+) \+(\d+) and ", plain_text(section["text"]))
     name, value = found[0], int(found[1])
     keys = {"value": value}
-    if linked:  # The Bestiary's page links no skill
+    if linked:
         (keys["link"],) = (link for link in section.get("links", []) if link["name"] == name)
     held = f"{_SKILLS}{name_filter(name)}"
     skill = build_object("stat_block_section", "skill", name, keys)
@@ -212,6 +217,8 @@ def _set_subtypes(struct, effects):
     assert subtypes.keys() == effects.keys(), sorted(subtypes.keys() ^ effects.keys())
     for name, subtype in subtypes.items():
         (change,) = subtype["changes"]
+        # A spell list would have its own target, and is not in the new effects
+        assert {e["target"] for e in change["effects"]} <= {_AUTOMATIC}, f"{name}: other effects"
         change["effects"] = copy.deepcopy(effects[name])
 
 

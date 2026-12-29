@@ -99,16 +99,30 @@ def no_trait_db(monkeypatch):
     monkeypatch.setattr(family_variants, "trait_db_pass", split_values)
 
 
-def _family(aonid, name, text, sections):
-    """A family page as the parser holds it when the pass runs."""
+def _family(aonid, name, text, sections, parent=""):
+    """A family page as the parser holds it when the pass runs.
+
+    One section, with the text of parent, holds the others, as on the real pages.
+    """
     struct = {"aonid": aonid, "name": name, "edition": "remastered", "text": text}
     struct["license"] = {"sections": [{"name": "Family"}]}
-    struct["sections"] = [{"name": n, "text": t, "sections": []} for n, t in sections.items()]
+    inner = [{"name": n, "text": t, "sections": []} for n, t in sections.items()]
+    struct["sections"] = [{"name": f"{name} Variants", "text": parent, "sections": inner}]
     _extract_section_abilities(struct)
     universal.link_pass(struct)
-    subtypes = [{"name": n, "changes": [{"text": n, "effects": []}]} for n in sections]
+    subtypes = [{"name": n, "changes": [{"text": n, "effects": [_ability(n)]}]} for n in sections]
     struct["monster_family"] = {"subtypes": subtypes}
     return struct
+
+
+def _ability(name):
+    """The parser's own effect for a section: every ability is automatic."""
+    items = [{"name": f"{name}'s"}]
+    return {"operation": "add_items", "target": CATEGORY_TARGETS["automatic"], "items": items}
+
+
+def _inner(struct):
+    return struct["sections"][0]["sections"]
 
 
 def _chimera_page():
@@ -124,27 +138,21 @@ def _chimera_page():
 
 
 def _sinspawn_page(aonid):
-    def skill_link(skill):
-        """Only Monster Core's page links the skills."""
-        return skill if aonid == 91 else f'<a game-obj="Skills" aonid="9">{skill}</a>'
+    def link(kind, name):
+        """Only Monster Core's page has links."""
+        return name if aonid == 91 else f'<a game-obj="{kind}" aonid="9">{name}</a>'
 
-    weak = (
-        '<a game-obj="Conditions" aonid="65">clumsy 1</a> and '
-        '<a game-obj="Conditions" aonid="71">enfeebled 1</a>'
-    )
+    weak = f"{link('Conditions', 'clumsy 1')} and {link('Conditions', 'enfeebled 1')}"
     sections = {
         # The Bestiary's headings are in capitals
         (sin.upper() if aonid == 91 else sin): (
-            f"An {sin.lower()} has {skill_link(skill)} +{bonus} and carries one. "
+            f"An {sin.lower()} has {link('Skills', skill)} +{bonus} and carries one. "
             + _strike("Melee", weapon, 10, traits, damage)
             + f"<br/><b>Sinful Bite</b> {_BITTEN.format(weak, sin)}"
         )
         for sin, (skill, bonus, weapon, traits, damage) in _SINS.items()
     }
-    struct = _family(aonid, "Sinspawn", "Sinspawn are born of sin.", sections)
-    # Print has the sentence in the section that holds the sins
-    struct["sections"].append({"name": "Sinspawn Sins", "text": _EACH_SIN, "sections": []})
-    return struct
+    return _family(aonid, "Sinspawn", "Sinspawn are born of sin.", sections, _EACH_SIN)
 
 
 def _parsed(struct):
@@ -199,7 +207,7 @@ def test_a_strikes_traits_are_split_into_name_and_value():
 
 def test_deep_breath_is_an_interaction_ability_and_the_others_are_offensive():
     struct = _chimera_page()
-    for section in struct["sections"]:
+    for section in _inner(struct):
         for ability in section["abilities"]:
             ability["ability_category"] = "reactive"
     options = _options(_selects(_parsed(struct))[0])
@@ -263,8 +271,7 @@ def test_the_limit_is_on_the_select_and_not_on_what_a_pick_does():
 
 
 def test_the_subtypes_have_the_strike_and_the_statistics_of_a_greater_head():
-    subtypes = _parsed(_chimera_page())["monster_family"]["subtypes"]
-    effects = {s["name"]: s["changes"][0]["effects"] for s in subtypes}
+    effects = _effects_of_subtypes(_parsed(_chimera_page()))
     assert list(effects) == [*_HEADS, *(head for head, _, _ in CHIMERA_HEADS)]
     for head, weapon, abilities in CHIMERA_HEADS:
         strike, *others = effects[head]
@@ -291,7 +298,7 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
     options = _options(select)
     assert list(options) == list(_SINS)
     for sin, (skill, bonus, weapon, traits, damage) in _SINS.items():
-        higher, new, strike, bite, clumsy, enfeebled, gear = options[sin]
+        higher, new, strike, bite, *links, gear = options[sin]
         held = f"{_SKILLS}[?(@.name=='{skill}')]"
         assert (higher["target"], higher["operation"], higher["value"]) == (
             f"{held}.value",
@@ -305,9 +312,10 @@ def test_each_sin_gives_its_skill_weapon_and_bite(aonid, holds_sin):
         assert _strike_line(strike["item"]) == ("Melee", weapon, 10, traits, damage)
         assert gear["target"] == "$.gear[?(@.name=='one weapon determined by its sin')].name"
         assert gear["value"] == weapon
-        for link, name in ((clumsy, "clumsy 1"), (enfeebled, "enfeebled 1")):
+        printed = [] if aonid == 91 else ["clumsy 1", "enfeebled 1"]
+        assert [link["item"]["name"] for link in links] == printed
+        for link in links:
             assert link["target"] == f"{OFFENSE}[?(@.name=='Sinful Bite')].ability.links"
-            assert link["item"]["name"] == name
         assert [e for e in options[sin] if "conditional" in e] == [new]
 
 
@@ -333,23 +341,37 @@ def test_the_bite_keeps_its_printed_sentence_before_the_sins(aonid, printed):
     assert bite["value"] == f"{printed} {_BITTEN.format('clumsy 1 and enfeebled 1', 'Envyspawn')}"
 
 
-def test_a_sins_subtype_does_what_its_option_does():
+def _effects_of_subtypes(struct):
+    subtypes = struct["monster_family"]["subtypes"]
+    return {s["name"]: s["changes"][0]["effects"] for s in subtypes}
+
+
+def test_a_subtype_does_what_its_option_does():
     struct = _parsed(_sinspawn_page(91))
     options = _options(_selects(struct)[0])
-    for subtype in struct["monster_family"]["subtypes"]:
-        effects = subtype["changes"][0]["effects"]
-        assert [e["target"] for e in effects] == [
-            e["target"] for e in options[subtype["name"].capitalize()]
-        ]
+    subtypes = _effects_of_subtypes(struct)
+    assert {name.capitalize(): effects for name, effects in subtypes.items()} == options
+    struct = _parsed(_chimera_page())
+    options = _options(_selects(struct)[0])
+    subtypes = _effects_of_subtypes(struct)
+    assert {head: subtypes[head] for head in _HEADS} == options
+
+
+def test_the_familys_other_changes_stay_before_the_picks():
+    struct = _sinspawn_page(471)
+    other = {"text": "Printed.", "effects": []}
+    struct["monster_family"]["changes"] = [other]
+    first, pick = _parsed(struct)["monster_family"]["changes"]
+    assert first == other and pick["text"] == _EACH_SIN
 
 
 def test_no_strike_is_left_in_a_section():
     for struct in (_chimera_page(), _sinspawn_page(471)):
-        assert [s for s in struct["sections"] if "_strikes" in s]
+        assert [s for s in _inner(struct) if "_strikes" in s]
         _parsed(struct)
-        assert not [s for s in struct["sections"] if "_strikes" in s]
+        assert not [s for s in _inner(struct) if "_strikes" in s]
         assert not [
-            a for s in struct["sections"] for a in s.get("abilities", []) if a["name"] == "Melee"
+            a for s in _inner(struct) for a in s.get("abilities", []) if a["name"] == "Melee"
         ]
 
 
@@ -366,11 +388,11 @@ def test_a_strike_on_another_familys_page_fails_loudly():
 
 def test_a_head_that_prints_another_strike_or_ability_fails_loudly():
     struct = _chimera_page()
-    struct["sections"][0]["abilities"][0]["name"] = "Acid Spray"
+    _inner(struct)[0]["abilities"][0]["name"] = "Acid Spray"
     with pytest.raises(AssertionError, match="Ankhrav Head"):
         _parsed(struct)
     struct = _chimera_page()
-    struct["sections"][1]["_strikes"][0]["attack"]["weapon"] = "beak"
+    _inner(struct)[1]["_strikes"][0]["attack"]["weapon"] = "beak"
     with pytest.raises(AssertionError, match="Hippogriff Head"):
         _parsed(struct)
 
@@ -383,21 +405,21 @@ def test_creature_trait_value_splits_a_printed_value():
 
 def test_a_chimera_head_that_no_list_names_fails_loudly():
     struct = _chimera_page()
-    owl = copy.deepcopy(struct["sections"][0])
-    struct["sections"].append({**owl, "name": "Owl Head"})
+    owl = copy.deepcopy(_inner(struct)[0])
+    _inner(struct).append({**owl, "name": "Owl Head"})
     with pytest.raises(AssertionError, match="Owl Head"):
         _parsed(struct)
 
 
 def _without(name):
     def edit(struct):
-        struct["sections"] = [s for s in struct["sections"] if s["name"] != name]
+        _inner(struct)[:] = [s for s in _inner(struct) if s["name"] != name]
 
     return edit
 
 
 def _rename_bite(struct):
-    struct["sections"][0]["abilities"][0]["name"] = "Bite"
+    _inner(struct)[0]["abilities"][0]["name"] = "Bite"
 
 
 def _drop_subtype(struct):
@@ -405,20 +427,29 @@ def _drop_subtype(struct):
 
 
 def _unlink_skills(struct):
-    struct["sections"][0]["links"] = []
+    _inner(struct)[0]["links"] = []
+
+
+def _unlink_bite(struct):
+    _inner(struct)[0]["abilities"][0]["links"].pop()
+
+
+def _give_spells(struct):
+    spells = {"operation": "add_items", "target": OFFENSE, "items": [{"name": "Arcane Spells"}]}
+    struct["monster_family"]["subtypes"][0]["changes"][0]["effects"].append(spells)
 
 
 def _repeat_section(struct):
-    struct["sections"].append(copy.deepcopy(struct["sections"][0]))
+    _inner(struct).append(copy.deepcopy(_inner(struct)[0]))
 
 
 def _drop_strikes(struct):
-    for section in struct["sections"]:
+    for section in _inner(struct):
         section.pop("_strikes", None)
 
 
 def _drop_intro(struct):
-    struct["sections"][-1]["text"] = ""
+    struct["sections"][0]["text"] = ""
 
 
 @pytest.mark.parametrize(
@@ -427,6 +458,8 @@ def _drop_intro(struct):
         (_without("Envyspawn"), "Sinspawn: "),
         (_rename_bite, "Envyspawn: Bite"),
         (_drop_subtype, "Wrathspawn"),
+        (_unlink_bite, "Envyspawn: Sinful Bite links"),
+        (_give_spells, "Envyspawn: other effects"),
         (_drop_intro, "no longer says 'Each sin grants'"),
         (_repeat_section, "two sections have one name"),
         (_drop_strikes, "Strikes in"),
