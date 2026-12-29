@@ -233,8 +233,23 @@ def test_crystal_shards_bleed_on_a_hit_comes_last():
         " damage.",
         "Creatures other than the target within these two lines take splash damage (typically 8"
         " squares take splash damage for a Medium creature).",
-        # a listed sentence that deals none
+        # a _NOT_DEALT sentence
         "As normal, positive damage harms only undead and other creatures with negative healing.",
+        "As long as the bleed damage persists, the target also takes a \u20135-foot penalty to its"
+        " speed.",
+        "A thunderstone deals the listed sonic damage and sonic splash damage, and each creature"
+        " within 10 feet of the space in which the stone exploded must succeed at a Fortitude"
+        " saving throw with the listed DC or be deafened until the end of its next turn.",
+        "A blasting stone deals the listed sonic damage and sonic splash damage, and each creature"
+        " within 10 feet of the space in which the stone exploded must succeed at a Fortitude"
+        " saving throw with the listed DC or be deafened until the end of its next turn.",
+        "The target can end any penalties, conditions, and persistent damage caused by the bomb by"
+        " Escaping or spending a total of 3 Interact actions to pry themselves free of the ooze.",
+        "On a hit, the target also gains weakness to acid, fire, and slashing damage for 3 rounds.",
+        "The persistent damage can last up to 1 minute.",
+        "Instead of using steelscour as a bomb, you can pour it on an adjacent unattended metal"
+        " object with an Interact action, automatically dealing the listed persistent acid damage"
+        " for 5 rounds with not flat check to end the condition.",
     ],
 )
 def test_main_text_that_adds_nothing(text):
@@ -259,6 +274,15 @@ def test_main_text_that_adds_nothing(text):
         " damage.",
         # an effect after the listed damage
         "It deals 1 acid damage, the listed persistent acid damage, and the target catches fire.",
+        # damage words in any case or form, and "damage" before the number
+        "The bomb also deals 2 Fire damage to anyone adjacent.",
+        "On a hit, the target takes 1 persistent Fire damage.",
+        "On a hit, the target takes 1 persistent bleed-type damage.",
+        "The target also takes 2 force-based damage.",
+        "Damage to anyone adjacent is 2 fire.",
+        "The bomb also DAMAGES anyone adjacent for 2.",
+        # an amount the read form cannot read
+        "On a hit, the target takes 1d4+2 persistent bleed damage.",
     ],
 )
 def test_an_unknown_main_text_amount_fails(text):
@@ -277,6 +301,25 @@ def test_fixed_main_damage_skips_a_variant_that_is_not_a_grade():
         "The bomb deals 1d6 persistent acid damage.",
         "The target takes a \u201310-foot penalty, and the Escape DC is 17.",
     ) == [[_d("1", damage_type="acid"), _d("1d6", damage_type="acid", persistent=True)], None]
+
+
+def test_a_sentence_broken_across_lines_reads_whole():
+    assert read_main("It deals 1 acid damage,\n the listed  persistent acid damage.") == (
+        [_d("1", damage_type="acid")],
+        [],
+    )
+
+
+@pytest.mark.parametrize(
+    "struct",
+    [
+        {},
+        {"stat_block": {"traits": None}},
+        {"stat_block": {"traits": [{"name": "Bomb"}], "text": None, "variants": None}},
+    ],
+)
+def test_the_pass_skips_missing_fields(struct):
+    assert bomb_grade_pass(struct) is None
 
 
 def test_a_variant_with_no_text_fails():

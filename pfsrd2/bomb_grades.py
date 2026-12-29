@@ -69,6 +69,30 @@ _NOT_DEALT = [
     re.compile(
         r"^As normal, positive damage harms only undead and other creatures with negative healing\.$"
     ),
+    re.compile(
+        r"^As long as the bleed damage persists, the target also takes a \u2013\d+-foot penalty to"
+        r" its speed\.$"
+    ),
+    re.compile(
+        r"^A (?:thunderstone|blasting stone) deals the listed sonic damage and sonic splash damage,"
+        r" and each creature within \d+ feet of the space in which the stone exploded must succeed"
+        r" at a Fortitude saving throw with the listed DC or be deafened until the end of its next"
+        r" turn\.$"
+    ),
+    re.compile(
+        r"^The target can end any penalties, conditions, and persistent damage caused by the bomb by"
+        r" Escaping or spending a total of \d+ Interact actions to pry themselves free of the ooze\.$"
+    ),
+    re.compile(
+        r"^On a hit, the target also gains weakness to acid, fire, and slashing damage for \d+"
+        r" rounds\.$"
+    ),
+    re.compile(r"^The persistent damage can last up to \d+ minute\.$"),
+    re.compile(
+        r"^Instead of using steelscour as a bomb, you can pour it on an adjacent unattended metal"
+        r" object with an Interact action, automatically dealing the listed persistent acid damage"
+        r" for \d+ rounds with not flat check to end the condition\.$"
+    ),
 ]
 # A fixed amount in the item's main text applies to every grade. "deals 1 acid damage, the
 # listed ..." puts it first; an extra effect on a hit ("On a hit, the target takes 1
@@ -77,8 +101,10 @@ _MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
 _MAIN_FIRST_TAIL = re.compile(r"^(?:,(?: and)? the listed [a-z ]+ damage)+\.$")
 _MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
 _MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
-# Any number followed by words and "damage": an amount unless a _NOT_DEALT sentence says not.
-_AMOUNT = re.compile(r"\b\d+(?:d\d+)? (?:[a-z]+ )*?damage\b")
+# A number anywhere and "damage" in any case or form: the sentence deals damage unless a
+# read form reads it whole or a _NOT_DEALT sentence says not.
+_NUMBER = re.compile(r"\d+(?:d\d+)?")
+_DAMAGE = re.compile(r"damage", re.I)
 # Said of one entry, kept on it word for word (PM 2026-12-29).
 _ENTRY_NOTES = {
     "For any ability that depends on the number of weapon dice bottled sunlight has, count only"
@@ -113,16 +139,16 @@ def bomb_grade_pass(struct):
 def read_main(text):
     """([entries first], [entries last]): the fixed amounts in an item's main text.
 
-    "The listed ..." adds nothing. A sentence that prints an amount of damage must be one
-    of the two read forms or a listed sentence that deals none, or the parse fails.
+    "The listed ..." adds nothing. A sentence with a number and "damage" must be one of the
+    two read forms or a _NOT_DEALT sentence, or the parse fails.
     """
     first, last = [], []
     for sentence in _sentences(text):
-        if not _AMOUNT.search(sentence):
+        if not (_NUMBER.search(sentence) and _DAMAGE.search(sentence)):
             continue
         m = _MAIN_FIRST.search(sentence) or _MAIN_LAST.match(sentence)
         if m:
-            assert len(_AMOUNT.findall(sentence)) == 1, f"Unread bomb damage: {sentence!r}"
+            assert len(_NUMBER.findall(sentence)) == 1, f"Unread bomb damage: {sentence!r}"
             rest = sentence[m.end() :]
             e = _ENTRY.match(rest)
             assert e, f"Unread bomb damage: {sentence!r}"
@@ -164,7 +190,9 @@ def read_grade(text):
             continue
         if any(p.match(sentence) for p in _NOT_DEALT):
             continue
-        assert not re.search(r"\d+d\d+|\bdamage\b", sentence), f"Unread bomb damage: {sentence!r}"
+        assert not (
+            re.search(r"\d+d\d+", sentence) or _DAMAGE.search(sentence)
+        ), f"Unread bomb damage: {sentence!r}"
     for note in notes:
         marked = [d for d in damage if d.pop("_additional", False)]
         assert len(marked) == 1, f"No one entry for the note: {note!r}"
