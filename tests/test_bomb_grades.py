@@ -224,6 +224,8 @@ def test_main_text_that_adds_nothing(text):
         "On a hit, the target takes 1 persistent bleed damage and is frightened 1.",
         "On a hit, the target takes 1 persistent fire and cold damage.",
         "It deals 1 fire or cold damage, the listed persistent acid damage.",
+        "It deals 1 acid damage, the listed persistent acid damage, and 5 fire damage.",
+        "It deals 1 acid damage, the listed persistent acid damage, and 2d6 fire splash damage.",
     ],
 )
 def test_an_unknown_main_text_amount_fails(text):
@@ -289,10 +291,41 @@ def test_each_grade_gets_its_own_copy_of_the_fixed_damage():
         {
             "stat_block": {
                 "traits": [{"name": "Bomb"}],
-                "text": "It deals 1 acid damage, the listed persistent acid damage.",
+                "text": "It deals 1 acid damage, the listed persistent acid damage. On a hit,"
+                " the target takes 1 persistent bleed damage.",
                 "variants": variants,
             }
         }
     )
-    assert variants[0]["damage"][0] == variants[1]["damage"][0]
-    assert variants[0]["damage"][0] is not variants[1]["damage"][0]
+    for i in (0, -1):
+        assert variants[0]["damage"][i] == variants[1]["damage"][i]
+        assert variants[0]["damage"][i] is not variants[1]["damage"][i]
+
+
+def test_two_attack_bonuses_fail():
+    with pytest.raises(AssertionError, match="Two attack bonuses"):
+        read_grade("You gain a +1 item bonus to attack rolls. The item bonus is +3.")
+
+
+def test_a_note_with_two_additional_entries_fails():
+    with pytest.raises(AssertionError, match="No one entry for the note"):
+        read_grade(
+            "The bomb deals 1d4 additional fire damage and 1 additional fire splash damage. For"
+            " any ability that depends on the number of weapon dice bottled sunlight has, count"
+            " only the positive damage dice."
+        )
+
+
+def test_additional_with_no_note_leaves_no_marker():
+    # Bottled Sunlight's higher grades print "additional" without the dice rule
+    assert read_grade("The bomb deals 1d4 additional fire damage.") == (
+        None,
+        [_d("1d4", damage_type="fire")],
+    )
+
+
+def test_a_grade_with_a_bonus_and_no_damage_gets_the_bonus_only():
+    variants = [{"text": "You gain a +1 item bonus to attack rolls."}]
+    bomb_grade_pass({"stat_block": {"traits": [{"name": "Bomb"}], "variants": variants}})
+    assert variants[0]["attack_bonus"]["bonus_value"] == 1
+    assert "damage" not in variants[0]

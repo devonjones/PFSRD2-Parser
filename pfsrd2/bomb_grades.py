@@ -52,6 +52,7 @@ _NOT_DEALT = [
 # listed ..." puts it first; an extra effect on a hit ("On a hit, the target takes 1
 # persistent bleed damage") goes last.
 _MAIN_FIRST = re.compile(r"\bdeals (?=\d+ [a-z ]*damage, the listed )")
+_MAIN_FIRST_TAIL = re.compile(r"^(?:,(?: and)? the listed [a-z ]+ damage)+\.$")
 _MAIN_LAST = re.compile(r"^On a hit, the target takes (?=\d)")
 _MAIN_LAST_TAIL = re.compile(r"^(?: from [^\d.]*)?\.$")
 _DAMAGE_WORD = "|".join(["persistent", "nonlethal", "additional", "splash", *sorted(DAMAGE_TYPES)])
@@ -107,6 +108,7 @@ def read_main(text):
             entry = _entry(e, sentence)
             assert not entry.pop("_additional", False), f"Unread bomb damage: {sentence!r}"
             if m.re is _MAIN_FIRST:
+                assert _MAIN_FIRST_TAIL.match(rest[e.end() :]), f"Unread bomb damage: {sentence!r}"
                 first.append(entry)
             else:
                 assert _MAIN_LAST_TAIL.match(rest[e.end() :]), f"Unread bomb damage: {sentence!r}"
@@ -126,6 +128,7 @@ def read_grade(text):
     for sentence in _sentences(text):
         m = _BONUS.match(sentence)
         if m:
+            assert bonus is None, f"Two attack bonuses: {text!r}"
             bonus = int(m.group("v") or m.group("w"))
             sentence = sentence[m.end() :]
             if not sentence:
