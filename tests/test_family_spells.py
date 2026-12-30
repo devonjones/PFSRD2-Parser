@@ -56,7 +56,8 @@ def _runelord_page():
     page = _family(668, "Risen Runelord", "remastered", ("Risen Runelord Spells", text, [], []))
     page["sections"][0]["spells"] = [
         {"name": f"{sin} Spells", "spell_list": [{"level": 6, "spells": [{"name": sin.lower()}]}]}
-        for sin in ("Envy", "Gluttony", "Greed", "Lust", "Pride", "Sloth", "Wrath")
+        # Not in print's order: a sin is found by its name
+        for sin in ("Envy", "Greed", "Gluttony", "Lust", "Pride", "Sloth", "Wrath")
     ]
     return page
 
@@ -572,6 +573,7 @@ def test_an_acolyte_of_urgathoa_has_only_first_rank_spells():
             ("chill touch", "detect magic", "divine lance", "guidance", "shield"), 1
         ),
     }
+    assert [rank.get("cantrips") for rank in values[_PREPARED]] == [None, True]
     skill = dict(_added(effects))["$.statistics.skills"]
     assert (skill["name"], skill["value"]) == ("Intimidation", 7)
     staff = f"{OFFENSE}[?(@.attack.weapon=='staff')].attack"
@@ -595,12 +597,17 @@ def test_an_alignment_is_a_badge_and_no_creature_type(aonid, position, name, tra
 
 
 @pytest.mark.parametrize(
-    "aonid, position, third, domain, block",
+    "aonid, position, third, others, domain, block",
     [
         (
             183,
             1,
             {"bind undead": 1, "circle of protection": 1, "harm": 3, "vampiric touch": 1},
+            {
+                "2nd": {"dispel magic", "false life", "ghoulish cravings"},
+                "1st": {"bane", "fear", "ray of enfeeblement"},
+                "(3rd)": {"chill touch", "detect magic", "divine lance", "guidance", "shield"},
+            },
             "undeath's blessing",
             "Divine Cleric Domain Spells",
         ),
@@ -608,21 +615,25 @@ def test_an_alignment_is_a_badge_and_no_creature_type(aonid, position, name, tra
             534,
             0,
             {"bind undead": 1, "chilling darkness": 1, "harm": 5, "vampiric feast": 1},
+            {
+                "2nd": {"blood vendetta", "false vitality", "spiritual armament"},
+                "1st": {"enfeeble", "fear", "goblin pox"},
+                "(3rd)": {"detect magic", "divine lance", "guidance", "read aura", "void warp"},
+            },
             "touch of undeath",
             "Cleric Domain Spells",
         ),
     ],
 )
-def test_a_priest_of_urgathoa_has_the_printed_spells(aonid, position, third, domain, block):
+def test_a_priest_of_urgathoa_has_the_printed_spells(aonid, position, third, others, domain, block):
     effects = _option(aonid, position, "Priest of Urgathoa")
     values = _values(effects)
     ranks = _ranks(values[_PREPARED])
     assert list(ranks) == ["3rd", "2nd", "1st", "(3rd)"]
-    assert ranks["3rd"] == third
+    assert ranks == {"3rd": third, **{r: dict.fromkeys(names, 1) for r, names in others.items()}}
     assert [rank["level"] for rank in values[_PREPARED]] == [3, 2, 1, 3]
     (harm,) = [s for s in values[_PREPARED][0]["spells"] if s["name"] == "harm"]
     assert harm["count_text"] == f"×{third['harm']}"
-    assert [len(spells) for spells in ranks.values()] == [4, 3, 3, 5]
     (spell,) = values[f"{OFFENSE}[?(@.name=='{block}')].spells.spell_list[*].spells"]
     assert spell["name"] == domain
     assert (OFFENSE, "Healing Hands") in _removed(effects)
@@ -763,6 +774,22 @@ def test_a_spell_line_printed_twice_fails_loudly():
     page["sections"][0]["abilities"].append(_line("3rd", "*fear*"))
     with pytest.raises(AssertionError, match="Devotees: 2 abilities named '3rd'"):
         family_picks_pass(page)
+
+
+@pytest.mark.parametrize(
+    "aonid, option, name",
+    [
+        (668, family_spells._sin, "Envy"),
+        (151, family_spells._innate, ("glibness (4th)", "glibness", 4)),
+        (306, family_spells._gorum, "Gorum"),
+    ],
+)
+def test_a_section_printed_twice_fails_loudly(aonid, option, name):
+    page = _PAGES[aonid]()
+    option(page, name)
+    page["sections"] += [{**section, "abilities": []} for section in page["sections"]]
+    with pytest.raises(ValueError, match="too many values"):
+        option(page, name)
 
 
 _TWO_DOMAIN = ("Cleric Domain Spell", "*undeath's blessing*, *bane*")
