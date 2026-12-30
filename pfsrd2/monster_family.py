@@ -391,11 +391,11 @@ def _owning_ability(line_nodes):
 
 
 def _lists_spells(ul):
-    """Whether each item is a rank and spells: "10th *wish*", but not "1st-level spells"."""
-    items = [copy.copy(li) for li in ul.find_all("li")]
-    for spell in [i for item in items for i in item.find_all("i")]:
+    """Whether it has only ranks and spells: "10th *wish*", but not "1st-level spells"."""
+    ul = copy.copy(ul)
+    for spell in ul.find_all("i"):
         spell.decompose()
-    return all(re.fullmatch(r"\d+(st|nd|rd|th)[\s,]*", get_text(i).strip()) for i in items)
+    return bool(re.fullmatch(r"(\s*\d+(st|nd|rd|th)[\s,]*)+", get_text(ul)))
 
 
 def _extract_changes_from_section(section):

@@ -845,7 +845,9 @@ def test_a_familys_second_list_stays_display_text():
     assert second in section["text"]
 
 
-_RANKED = "<ul><li><b>10th</b> <i>wish</i></li><li><b>9th</b> <i>weird</i></li></ul>"
+_RANKED = (
+    "<ul><li><b>10th</b> <i>wish</i></li><li><b>9th</b> <i>massacre</i>, <i>weird</i></li></ul>"
+)
 
 
 def test_a_list_of_spells_by_rank_stays_display_text():
@@ -878,6 +880,19 @@ def test_the_ranks_of_a_list_of_spells_are_no_abilities():
     _extract_from_text(section, None)
     assert "abilities" not in section
     assert section["text"] == _RANKED
+
+
+@pytest.mark.parametrize(
+    "ul",
+    [
+        "<ul><b>Soul Storm</b> It storms.</ul>",
+        "<ul><b>Soul Storm</b> It storms.<li>9th <i>weird</i></li></ul>",
+    ],
+)
+def test_an_ability_in_a_list_without_only_spells_is_extracted(ul):
+    section = {"name": "Creating a Ravener", "text": ul}
+    _extract_from_text(section, None)
+    assert [a["name"] for a in section["abilities"]] == ["Soul Storm"]
 
 
 def test_a_list_gives_one_change_per_filled_top_level_item():

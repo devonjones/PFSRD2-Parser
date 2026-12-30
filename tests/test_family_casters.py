@@ -270,6 +270,7 @@ def test_a_ravener_spell_goes_to_its_rank_which_is_made_if_missing():
         ("**9th** *power word kill*, ", "**9th** "),  # one less
         ("*maze*, ", "*maze* (cold only), "),  # a note that the pick would lose
         ("**8th**", "**6th**"),  # another rank
+        ("\n* **8th**", "\n* *slow*\n* **8th**"),  # a line without a rank
         ("cantrip level by 1", "cantrip level by 2"),
     ],
 )

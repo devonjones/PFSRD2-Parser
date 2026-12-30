@@ -43,7 +43,7 @@ _KINDS = tuple(
 )
 _CASTER = "Instead of gaining the vicious criticals ability, a ravener spellcaster gains"
 _SPELLS = "consider the following spells to fill in the new slots"
-_RANK_LINE = re.compile(r"^\* \*\*(\w+)\*\* (.+)$", re.MULTILINE)
+_RANK_LINE = re.compile(r"^\* (?:\*\*(\w+)\*\* )?(.+)$", re.MULTILINE)
 # (rank, the spells). Bestiary 2 p. 223
 _LEGACY_SPELLS = (
     (10, ("wish",)),
@@ -102,7 +102,7 @@ def _listed_spells(struct):
     (section,) = [s for s in walk_sections(struct["sections"]) if _SPELLS in s.get("text", "")]
     ranks = {text: rank for rank, text in RANKS.items()}
     listed = tuple(
-        (ranks[text], tuple(line.strip("*").split("*, *")))
+        (ranks.get(text), tuple(line.strip("*").split("*, *")))
         for text, line in _RANK_LINE.findall(section["text"])
     )
     return listed, section["links"]
