@@ -960,6 +960,7 @@ def test_a_wand_takes_magic_wand_of_its_edition(resolver):
     [
         ("wand of 5th-level fireball", (), 5, 1),  # in the name
         ("wand of 5th-rank fireball", (), 5, 1),
+        ("wand of 5th level fireball", (), 5, 1),
         ("wand of fireball", ("5th",), 5, 1),
         ("wand of fireball", ("5th level",), 5, 1),
         ("wand of fireball", ("5th rank",), 5, 1),
@@ -4175,6 +4176,12 @@ def test_a_stand_in_working_as_a_wand_with_modifiers_is_unresolved(resolver):
         "unresolved",
         "stand-in as a scroll or wand, with modifiers: ornate rod",
     )
+    # a printed value keeps the reason, not valuables
+    e = entry("ornate rod worth 5 gp", mods=["functions as a wand of fireball", "5th"])
+    assert resolver.resolve(e, "legacy")[1:] == (
+        "unresolved",
+        "stand-in as a scroll or wand, with modifiers: ornate rod",
+    )
     for x in ("a broken wand of fireball", "2 wands of fireball", "a shoddy wand of fireball"):
         e = entry("ornate rod", mods=[f"functions as {x}", "5th"])
         assert resolver.resolve(e, "legacy")[1] == "unresolved", x
@@ -4207,3 +4214,17 @@ def test_a_spell_alternate_link_to_no_record_stops_the_load(tmp_path):
         AssertionError, match=r"alternate_link to no record: \[\('Spells', 9999\)\]"
     ):
         Items(_tree(tmp_path, [("spells/pc/x.json", x)]))
+
+
+def test_a_spell_record_with_no_rank_stops_the_run(resolver, monkeypatch):
+    spells = resolver.items.spells
+    key = ("Spells", 119)
+    monkeypatch.setitem(spells, key, spells[key]._replace(rank=None))
+    with pytest.raises(AssertionError, match=r"Fireball \(119\): no rank"):
+        resolver.resolve(entry("scroll of fireball", FIREBALL), "legacy")
+
+
+def test_no_holder_record_for_the_edition_stops_the_run(resolver, monkeypatch):
+    monkeypatch.setattr(resolver.items, "named", lambda *a: None)
+    with pytest.raises(AssertionError, match="no Scroll record for legacy"):
+        resolver.resolve(entry("scroll of fireball", FIREBALL), "legacy")

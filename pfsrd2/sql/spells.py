@@ -50,7 +50,8 @@ def counterparts(spells, key, edition):
     alternate_link names, and every record whose alternate_link names it (a renamed spell
     is its alternate too). A counterpart may be a ritual (legacy wish). It goes by each
     record's own edition, not the alternate_type label, which is sometimes wrong
-    (Spells 2421 -> 1418, both remastered). The record's own link to a record not in spells stops the run.
+    (Spells 2421 -> 1418, both remastered). The record's own link to a record not in
+    spells stops the run.
     """
     found = {(a["game-obj"], a["aonid"]) for a in alternates(spells[key])}
     found |= {

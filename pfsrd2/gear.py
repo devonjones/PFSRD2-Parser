@@ -1020,7 +1020,7 @@ class Resolver:
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
         # X is read without the modifiers, so a rank would be lost ("broken wand of" too)
         if SPELL_ITEM.search(x) and mods:
-            raise Unresolved("stand-in as a scroll or wand, with modifiers", name)
+            raise SpellUnresolved("stand-in as a scroll or wand, with modifiers", name)
         # A material or its grade printed on the stand-in, before its name or after it
         # ("spoon of cold iron, functions as a dagger"), that X does not print: X would lose
         # it, so the entry waits ("+1 silver spoon (as +1 standard-grade silver staff)" keeps
@@ -1307,9 +1307,9 @@ class Resolver:
         return name
 
     def _own_wand(self, name, kinds, edition):
-        """Whether to read a scroll or wand as any item is, its rank a grade: it has a record
-        of its own ("wand of thundering echoes") by its exact name, or its base links are
-        not one holder (two links, or a link to another item)."""
+        """Whether to read a scroll or wand as any item is, its rank a grade: its base links
+        are not one holder (two links, or a link to another item), or with no base link its
+        exact name is a record of its own ("wand of thundering echoes")."""
         base = kinds["base"]
         if base:
             return len(base) > 1 or base[0][1].name not in HOLDERS.values()
