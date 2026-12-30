@@ -166,6 +166,27 @@ def breath_dc_pass(struct):
         ), f"{struct['name']}: {name} has DCs {dcs}, and the ravener would copy the highest"
 
 
+def _own_dcs(obj, path):
+    """The path of every DC in `obj` that is the creature's own: a flat check's is not."""
+    if isinstance(obj, dict):
+        if "dc" in obj and obj.get("save_type") != "Flat Check":
+            yield f"{path}.dc"
+        for key, value in obj.items():
+            yield from _own_dcs(value, f"{path}.{key}")
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _own_dcs(item, f"{path}[*]")
+
+
+def dc_place_pass(struct):
+    """Fail on a DC where "increase DCs by 1" would not reach it."""
+    known = {SPELL_DC, *(f"{place}.saving_throw[*].dc" for place in ABILITIES_WITH_DCS)}
+    # The creature type has the DC to Recall Knowledge, and the family's text
+    stat_block = {k: v for k, v in struct["stat_block"].items() if k != "creature_type"}
+    unknown = sorted(set(_own_dcs(stat_block, "$")) - known)
+    assert not unknown, f"{struct['name']}: a DC in a place no rule for DCs reads: {unknown}"
+
+
 def _grants_a_section(o):
     return isinstance(o, dict) and str(o.get("source", "")).startswith("$.sections")
 

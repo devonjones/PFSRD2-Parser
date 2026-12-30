@@ -6,7 +6,13 @@ import inspect
 
 import pytest
 
-from pfsrd2.ability_dcs import BREATHS, ability_dcs_pass, breath_dc_pass, level_dc_text
+from pfsrd2.ability_dcs import (
+    BREATHS,
+    ability_dcs_pass,
+    breath_dc_pass,
+    dc_place_pass,
+    level_dc_text,
+)
 from pfsrd2.creatures import _finish_creature
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.monster_template import _parse_monster_template
@@ -916,8 +922,8 @@ def test_a_check_against_a_dc_is_not_a_save(text):
     assert "saving_throw" not in ability
 
 
-def test_the_creature_parser_checks_the_breath_after_the_pass_that_finds_its_saves():
-    order = ["ability_enrichment_pass", "breath_dc_pass"]
+def test_the_creature_parser_checks_the_dcs_after_the_pass_that_finds_its_saves():
+    order = ["ability_enrichment_pass", "breath_dc_pass", "dc_place_pass"]
     assert [c for c in _calls(_finish_creature) if c in order] == order
 
 
@@ -987,6 +993,47 @@ def test_a_breath_outside_the_offensive_actions_fails():
     dragon["stat_block"]["defense"] = {"reactive_abilities": [breath]}
     with pytest.raises(AssertionError, match="Breath Weapon is reactive"):
         breath_dc_pass(dragon)
+
+
+def _with_dc(*path, save_type="Will"):
+    """A creature with one save at `path`, where None is a list."""
+    obj = [{"dc": 20, "save_type": save_type}]
+    if path[-1] == "spells":
+        (obj,) = obj
+    obj = {"saving_throw": obj}
+    for key in reversed(path):
+        obj = [obj] if key is None else {key: obj}
+    return {"name": "Test", "stat_block": obj}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("offense", "offensive_actions", None, "spells"),
+        ("offense", "offensive_actions", None, "ability"),
+        ("defense", "automatic_abilities", None),
+        ("defense", "reactive_abilities", None),
+        ("interaction_abilities", None),
+        # not a DC that a change to the creature's DCs raises
+        ("creature_type", "family"),
+    ],
+)
+def test_a_dc_where_the_rules_for_dcs_read_passes(path):
+    dc_place_pass(_with_dc(*path))
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("defense", "hitpoints", None, "automatic_abilities", None),
+        ("statistics", "languages", "communication_abilities", None),
+        ("senses", "special_senses", None),
+    ],
+)
+def test_a_dc_that_no_rule_for_dcs_reads_fails(path):
+    with pytest.raises(AssertionError, match=rf"Test: a DC in a place .*{path[-2]}"):
+        dc_place_pass(_with_dc(*path))
+    dc_place_pass(_with_dc(*path, save_type="Flat Check"))
 
 
 @pytest.mark.parametrize("basic", [{}, {"basic": True}])
