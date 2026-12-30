@@ -21,6 +21,7 @@ from pfsrd2.family_effects import (
     removes,
     replace,
 )
+from universal.creatures import universal_handle_save_dc
 from universal.universal import build_object, walk_sections
 
 _TRAITS = "$.creature_type.traits"
@@ -85,11 +86,10 @@ def _sin(struct, sin):
     ]
     (block,) = [b for b in printed if b["name"] == f"{sin} Spells"]
     # The stat block's "DC 30, attack +22; see Risen Runelord Spells below."
-    dc = {"type": "stat_block_section", "subtype": "save_dc", "text": "DC 30", "dc": 30}
     keys = {
         "spell_tradition": "Arcane",
         "spell_type": "Prepared Spells",
-        "saving_throw": dc,
+        "saving_throw": universal_handle_save_dc("DC 30"),
         "spell_attack": 22,
         "spell_list": copy.deepcopy(block["spell_list"]),
     }

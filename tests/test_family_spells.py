@@ -266,6 +266,9 @@ def test_an_effect_that_empties_a_list_is_published_with_its_empty_value():
     effects += [{"operation": "replace", "target": _INNATE, "value": ""}]
     remove_empty_fields(effects)
     assert effects[0] == empties
+    no_links = {"operation": "replace", "target": _INNATE, "links": []}
+    remove_empty_fields(no_links)
+    assert "links" not in no_links
     assert not any("value" in e for e in effects[1:])
 
 
@@ -307,6 +310,21 @@ def test_an_effect_that_empties_a_list_is_published_with_its_empty_value():
 def test_the_innate_spells_offered_are_the_printed_ones(aonid, spells):
     _, new = _selects(_PAGES[aonid]())
     assert [o["name"] for o in new["selection"]["options"]] == spells
+
+
+@pytest.mark.parametrize("aonid", [468, 151])
+def test_an_innate_spell_makes_its_rank_only_where_that_is_missing(aonid):
+    _, new = _selects(_PAGES[aonid]())
+    for option in new["selection"]["options"]:
+        spell, level = option["name"].removesuffix(")").split(" (")
+        rank = f"{_INNATE}[?(@.level=={level[0]})]"
+        make_rank, add = option["effects"]
+        # Both engines ignore a conditional on add_items
+        assert (make_rank["operation"], make_rank["target"]) == ("add_item", _INNATE)
+        assert make_rank["conditional"] == f"{rank} == null"
+        made = make_rank["item"]
+        assert (made["level"], made["level_text"]) == (int(level[0]), level)
+        assert (add["target"], add["item"]["name"]) == (f"{rank}.spells", spell)
 
 
 @pytest.mark.parametrize("aonid, held", [(468, {"count_text": "self only"}), (151, {"count": 1})])
@@ -597,6 +615,7 @@ def test_a_priest_of_urgathoa_has_the_printed_spells(aonid, position, third, dom
     ranks = _ranks(values[_PREPARED])
     assert list(ranks) == ["3rd", "2nd", "1st", "(3rd)"]
     assert ranks["3rd"] == third
+    assert [rank["level"] for rank in values[_PREPARED]] == [3, 2, 1, 3]
     (harm,) = [s for s in values[_PREPARED][0]["spells"] if s["name"] == "harm"]
     assert harm["count_text"] == f"×{third['harm']}"
     assert [len(spells) for spells in ranks.values()] == [4, 3, 3, 5]
@@ -635,6 +654,12 @@ def test_new_ranks_spells_and_skills_are_shaped_as_creatures_hold_them():
         },
         "value": 14,
     }
+
+
+def test_the_priest_of_sarenrae_gains_the_pages_selective_energy():
+    effects = _added(_option(534, 0, "Priest of Urgathoa"))
+    (ability,) = [item for target, item in effects if target == OFFENSE]
+    assert (ability["name"], ability["text"]) == ("Selective Energy", "Up to 5 creatures.")
 
 
 def test_the_new_aura_has_its_own_links():
@@ -677,6 +702,8 @@ def test_a_remastered_priest_changes_sanctification_and_skill():
     [
         (468, "entirely different innate spells"),
         (151, "*glibness*"),
+        (306, "match the acolyte's deity"),
+        (306, "field of bloodshed"),
         (306, "(hierophant only)"),
         (306, "*goblin pox* with *true strike*"),
         (306, "(1d12 slashing, versatile P)"),
@@ -724,6 +751,13 @@ def test_a_note_that_is_no_known_one_fails_loudly(note):
     page = _devotees_page()
     page["sections"][0]["abilities"][0].update(_line("3rd", f"*harm* ({note})"))
     with pytest.raises(AssertionError, match="harm: unknown note"):
+        family_picks_pass(page)
+
+
+def test_a_spell_line_printed_twice_fails_loudly():
+    page = _devotees_page()
+    page["sections"][0]["abilities"].append(_line("3rd", "*fear*"))
+    with pytest.raises(AssertionError, match="Devotees: 2 abilities named '3rd'"):
         family_picks_pass(page)
 
 
