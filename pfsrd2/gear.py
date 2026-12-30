@@ -785,6 +785,9 @@ class Resolver:
     def _resolve(self, entry, edition, corpus):
         printed = _words(entry["name"])
         mods = _mods(entry)
+        # a printed value first, so a stand-in or an attached piece is checked against it
+        if re.search(r"\bworth\b", printed) or any(WORTH.fullmatch(_words(m)) for m in mods):
+            return self._valued(entry, edition, corpus)
         if printed in STAND_INS or any(AS_X.match(m) for m in mods):
             return self._stand_in(entry, printed, mods, edition, corpus)
         attached = re.fullmatch(r"(.+?) with (?:an? )?(.+?)(?: affixed)?", printed)
@@ -842,10 +845,9 @@ class Resolver:
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
-        except Pending as p:
+        except Pending as p:  # nothing sets case or note before a Pending "link"
             if p.value != "link":
                 raise
-            self.note, self.case = "", None
         except Unresolved:
             self.note, self.case = "", None
         finally:
@@ -900,8 +902,10 @@ class Resolver:
         """The leading words of a stand-in's printed name that belong on what it works as:
         how it differs ("broken") and, after a +N, its runes ("+1 striking jambiya,
         functions as a dagger"). A rune word with no +N is part of the name ("shadow
-        scissors"). A material never gets here: the entry waits for step 2."""
-        words, i, runes = name.split(), 0, False
+        scissors"). A material never gets here: the entry waits for step 2. Any +N,
+        differs word or (after a +N) rune left after the carried words: unresolved, as X
+        would lose it ("rusty +1 striking spoon", "+1 rusty striking spoon")."""
+        words, i, runes = ENERGY_RESISTANT.sub("energy-resistant", name).split(), 0, False
         while i < len(words):
             if words[i] in DIFFERS_WORDS or re.fullmatch(r"\+[1-3]", words[i]):
                 runes = runes or words[i].startswith("+")
@@ -914,8 +918,13 @@ class Resolver:
                 break
             i += n
         rest = words[i:]
-        if any(w in DIFFERS_WORDS or re.fullmatch(r"\+[1-3]", w) for w in rest):
-            # "rusty +1 striking spoon": carried words after one that is not, X would lose them
+        grams = self._grams(" ".join(rest))
+        if (
+            any(re.fullmatch(r"\+[1-3]", w) for w in rest)
+            or grams & DIFFERS_WORDS.keys()
+            or runes
+            and grams & self.rune_words
+        ):
             raise Unresolved("stand-in words out of order", name)
         return " ".join(words[:i])
 
@@ -934,7 +943,6 @@ class Resolver:
         except Pending as p:
             if p.value != "link":  # "cold iron steel shield with shield spikes"
                 raise
-            self.note, self.case = "", None
             return self._read(entry, edition, corpus)
         except Unresolved:
             self.note, self.case = "", None
@@ -958,8 +966,6 @@ class Resolver:
         mods = _mods(entry)
         if printed in NOT_ITEMS:
             raise NotItem("not an item")
-        if re.search(r"\bworth\b", printed) or any(WORTH.fullmatch(_words(m)) for m in mods):
-            return self._valued(entry, edition, corpus)
         no_item = Pending("link") if corpus else None
         if re.search(r"\bor\b", printed):
             raise no_item or Unresolved("alternatives")
@@ -972,14 +978,15 @@ class Resolver:
         name = self._item_text(name, kinds, edition)
         chunk = re.fullmatch(r"chunk of (.+)", name)  # raw material: "chunk of cold iron"
         if chunk:
-            return self._chunk(chunk.group(1), qty, edition, no_item)
+            return self._chunk(chunk.group(1), qty, mods, differs, edition, no_item)
         m = re.fullmatch(r"(.+) with (\d+ (?:arrows|bolts|bullets|rounds|darts))", name)
         if m:  # "crossbow with 10 bolts": the bolts are its ammunition
             name, mods = m.group(1), [*mods, m.group(2)]
         linked = kinds["base"][0][1] if kinds["base"] else None
         exact = linked and [v for v, _ in linked.variants if v.lower() == name]
         if exact and not mods:  # "emerald fulcrum lens": one of the record's variants
-            return {**_ref(linked), "qty": qty or 1, "variant": exact[0]}
+            fields = {**_ref(linked), "qty": qty or 1, "variant": exact[0]}
+            return {**fields, "differs": list(dict.fromkeys(differs))} if differs else fields
         base, prefix, suffix = self._core(name, linked, edition)
         if base is None:
             raise no_item or Unresolved("no base link" if links else "no link")
@@ -1028,13 +1035,19 @@ class Resolver:
             links = [l for l in links if l["game-obj"] != "Conditions"]
         return name, mods, links, differs
 
-    def _chunk(self, text, qty, edition, no_item):
-        """ "chunk of cold iron": the raw material's chunk variant."""
+    def _chunk(self, text, qty, mods, differs, edition, no_item):
+        """ "chunk of cold iron": the raw material's chunk variant, its modifiers read as an
+        item's are ("chunk of silver (2)")."""
         material = self.items.named(text, edition)
         variant = material and f"{material.name} Chunk"
         if not (material and material.material and variant in dict(material.variants)):
             raise no_item or Unresolved("chunk", text)
-        return {**_ref(material), "qty": qty or 1, "variant": variant}
+        fields = {**_ref(material), "qty": qty, "variant": variant}
+        self._modifiers(material, mods, edition, fields)
+        fields["qty"] = fields["qty"] or 1
+        if differs:
+            fields["differs"] = list(dict.fromkeys(differs))
+        return fields
 
     def _valued(self, entry, edition, corpus):
         """An entry printed with its own value (in its name, or a modifier that is only

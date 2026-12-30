@@ -2027,6 +2027,29 @@ def test_a_precious_material_shield_takes_shield_runes():
     assert Item("x", _item("Silver Shield", "Equipment", 9, "legacy", "Shields")).host == "shield"
 
 
+@pytest.mark.parametrize(
+    "e, variant",
+    [
+        (entry("broken emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706)), "lens"),
+        (
+            entry(
+                "emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706), mods=["broken"]
+            ),
+            "lens",
+        ),
+        (entry("broken chunk of silver"), "chunk"),
+    ],
+)
+def test_a_variant_name_or_a_chunk_keeps_broken(resolver, e, variant):
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (status, fields["differs"]) == ("resolved", ["broken"])
+
+
+def test_a_chunks_count_modifier_is_read(resolver):
+    fields = resolver.resolve(entry("chunk of silver", mods=["2"]), "legacy")[0]
+    assert (fields["variant"], fields["qty"]) == ("Silver Chunk", 2)
+
+
 def test_a_count_on_a_variant_name_or_a_chunk(resolver):
     lens = entry("2 emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706))
     assert resolver.resolve(lens, "legacy")[0]["qty"] == 2
@@ -2287,6 +2310,14 @@ def test_a_shield_pending_a_material_keeps_the_entry_pending(resolver):
     assert resolver.resolve(e, "remastered") == ({"pending": "material"}, "pending:material", "")
 
 
+def test_an_unresolved_shield_falls_back_to_the_whole_print(resolver, monkeypatch):
+    """The shield's own read is pending "link" on a corpus record: the whole print is read,
+    and a listed non-item stays unmarked."""
+    monkeypatch.setattr(gear, "NOT_ITEMS", {*gear.NOT_ITEMS, "bark shield with shield spikes"})
+    e = entry("bark shield with shield spikes")
+    assert resolver.resolve(e, "legacy", corpus=True) == ({}, "unresolved", "not an item")
+
+
 def test_an_affixed_piece_is_attached(resolver):
     fields = resolver.resolve(entry("steel shield with shield boss affixed"), "remastered")[0]
     assert fields["attached"] == [{"name": "shield boss", "pending": "link"}]
@@ -2471,12 +2502,44 @@ def test_a_stand_in_whose_own_read_waits_for_a_spell_waits_too(resolver):
     assert resolver.resolve(e, "legacy") == ({"pending": "spell"}, "pending:spell", "")
 
 
+def test_a_stand_in_carries_an_energy_resistant_rune(resolver):
+    e = entry("+1 lightning-resistant jacket", mods=["functions as leather armor"])
+    fields = resolver.resolve(e, "legacy")[0]
+    assert fields["game_id"] == "leather armor/legacy"
+    assert [r["game_id"] for r in fields["runes"]] == [
+        "armor potency/legacy",
+        "energy-resistant/legacy",
+    ]
+
+
+@pytest.mark.parametrize(
+    "name, mods",
+    [
+        ("crowbar worth 10 gp", ["functions as a pick"]),
+        ("hourglass", ["functions as a dagger", "worth 100 gp"]),
+    ],
+)
+def test_a_stand_in_with_a_value_is_checked_against_it(resolver, name, mods):
+    """G1 holds for a stand-in too: a value that is not the record's price is valuables."""
+    assert resolver.resolve(entry(name, mods=mods), "legacy") == ({}, "unresolved", "valuables")
+
+
+def test_x_takes_the_links_of_the_as_x_modifier_wherever_it_is(resolver):
+    e = entry("hunting stick", mods=["broken", "functions as a bow"])
+    e["modifiers"][1]["links"] = [link("bow", "Weapons", 746)]
+    assert resolver.resolve(e, "legacy")[2] == (
+        "stand-in unresolved: broken bow: link text differs: Shortbow"
+    )
+
+
 def test_a_stand_in_whose_x_waits_for_a_material_waits_too(resolver):
     e = entry("shovel", mods=["functions as a cold iron dagger"])
     assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
 
 
-@pytest.mark.parametrize("name", ["rusty +1 striking spoon", "ceremonial broken spoon"])
+@pytest.mark.parametrize(
+    "name", ["rusty +1 striking spoon", "ceremonial broken spoon", "+1 rusty striking spoon"]
+)
 def test_carried_words_after_one_that_is_not_leave_a_stand_in_unresolved(resolver, name):
     """X would lose the runes or "broken" that print puts after another word."""
     e = entry(name, mods=["functions as a dagger"])
@@ -2601,6 +2664,14 @@ HOURGLASS = link("hourglass", "Equipment", 716)
         ("hourglass worth a total of 3 gp", [], [HOURGLASS], False, "hourglass/legacy"),
         ("hourglass", ["worth 3 gp each"], [HOURGLASS], False, "hourglass/legacy"),
         ("hourglass", ["worth 5 gp each"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        # a value modifier, then a count
+        (
+            "hourglass",
+            ["worth 3 gp", "2"],
+            [HOURGLASS],
+            False,
+            ({"game_id": "hourglass/legacy", "qty": 2}, "resolved", ""),
+        ),
         # the other parts of a joined modifier are still read: "worth 3 gp; 2" is two
         (
             "hourglass",
