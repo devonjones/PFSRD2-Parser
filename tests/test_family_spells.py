@@ -247,6 +247,14 @@ def test_a_runelord_has_the_spells_of_one_sin():
     }
 
 
+def test_each_sin_has_its_own_spells():
+    (select,) = _selects(_runelord_page())
+    for option in select["selection"]["options"]:
+        ((_, action),) = _added(option["effects"])
+        ((spell,),) = [rank["spells"] for rank in action["spells"]["spell_list"]]
+        assert spell["name"] == option["name"].lower()
+
+
 @pytest.mark.parametrize("sins", [[], ["Wrath Spells", "Despair Spells"], ["Wrath Spells"] * 2])
 def test_a_runelord_page_with_other_sins_fails_loudly(sins):
     page = _runelord_page()
