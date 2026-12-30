@@ -1963,6 +1963,13 @@ def test_the_grade_word_next_to_the_item_is_its_grade(resolver):
     ]
 
 
+@pytest.mark.parametrize("grade", ["greater", "major"])
+def test_the_grade_word_next_to_the_item_wins_only_among_prefix_words(resolver, grade):
+    """A grade word printed in a modifier as well: two places name a grade, so we stop."""
+    e = entry("+2 greater striking major staff of fire", mods=[grade])
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "ambiguous grade: greater, major")
+
+
 def test_armor_printed_after_an_armor_records_name(resolver):
     e = entry("mantis shell armor", link("mantis shell", "Armor", 707))
     assert resolver.resolve(e, "remastered")[0] == {"game_id": "mantis shell/remastered", "qty": 1}
@@ -2243,6 +2250,16 @@ def test_broken_printed_twice_is_one_differs(resolver):
 def test_broken_linked_to_the_condition(resolver):
     e = entry("broken longsword", link("broken", "Conditions", 2), link("longsword", "Weapons", 5))
     assert resolver.resolve(e, "legacy")[0]["differs"] == ["broken"]
+
+
+def test_a_condition_link_other_than_broken_is_kept(resolver):
+    """Only the word "broken" links to a condition we drop; any other condition link waits."""
+    e = entry("longsword", link("frightened", "Conditions", 9), link("longsword", "Weapons", 5))
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "link to non-item: Conditions",
+    )
 
 
 def test_a_differs_word_on_no_record_gives_neither_field(resolver):
