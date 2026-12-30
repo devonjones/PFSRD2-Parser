@@ -14,19 +14,19 @@ from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import becomes_evil_effect, name_filter, trait_add_effects
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
 from pfsrd2.family_effects import (
+    SPEEDS,
     add_ability,
-    add_item,
     family_effects,
     own_abilities,
     removes,
     replace,
     select_change,
+    speed,
 )
-from universal.universal import build_object, walk_sections
+from universal.universal import walk_sections
 from universal.utils import plain_text
 
 _RESISTANCES = "$.defense.hitpoints[*].resistances"
-_SPEEDS = "$.offense.speed.movement"
 # Every family here also raises the level by 1. The engine reads a select's
 # condition after that, and print means the level before it.
 _LEVELS_GAINED = 1
@@ -226,14 +226,8 @@ def _resistance_effects(struct, form, printed):
 def _flies(own):
     """The progenitor's fly Speed, "instead of being able to levitate at will"."""
     target, _ = own["Levitation"]
-    walk = f"{_SPEEDS}{name_filter('walk', 'movement_type')}.value"
-    fly = build_object(
-        "stat_block_section", "speed", "fly", {"movement_type": "fly", "unit": "feet"}
-    )
-    return [
-        removes(target, "Levitation"),
-        add_item(_SPEEDS, fly, value_from=walk),
-    ]
+    walk = f"{SPEEDS}{name_filter('walk', 'movement_type')}.value"
+    return [removes(target, "Levitation"), speed("fly", "fly", value_from=walk)]
 
 
 def _no_revulsion(own):

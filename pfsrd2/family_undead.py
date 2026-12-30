@@ -1,4 +1,5 @@
-"""What a lich, a graveknight or a ghost may be given, as picks.
+"""What a lich, a graveknight or a ghost may be given, as picks, and the mark that
+tells a family's own immunities from the creature's.
 
 The app applies the picks in the order they are clicked, so every pick here must
 give the same creature before or after the others: it reads what the others have
@@ -169,6 +170,7 @@ def _mark(name, aonid):
 
 
 def loses_marked(aonid, names):
+    """Remove the immunities that carry this family's mark, and no other of the same name."""
     return [
         {
             **loses("immunities", name),

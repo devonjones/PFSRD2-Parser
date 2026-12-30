@@ -11,6 +11,7 @@ from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.family_effects import (
     LEVEL,
     OFFENSE,
+    SPEEDS,
     Pick,
     add_ability,
     add_item,
@@ -20,15 +21,15 @@ from pfsrd2.family_effects import (
     own_abilities,
     removes,
     replace,
+    speed,
     universal_ability,
 )
 from pfsrd2.family_undead import FAILED_PROPHET, loses_marked
-from universal.universal import build_object, walk_sections
+from universal.universal import walk_sections
 
 _AUTOMATIC = CATEGORY_TARGETS["automatic"]
 _INTERACTION = CATEGORY_TARGETS["interaction"]
-_SPEEDS = "$.offense.speed.movement"
-_WALK = f"{_SPEEDS}{name_filter('walk', 'movement_type')}"
+_WALK = f"{SPEEDS}{name_filter('walk', 'movement_type')}"
 _LEVEL_DC = f"{LEVEL} | dc_for_level"
 
 
@@ -48,6 +49,7 @@ _GHAST = {
     "Paralysis": "As ghoul, but elves are not immune.",
 }
 _NOTES = f"{OFFENSE}[?(@.spells.spell_type != 'Rituals')].spells.notes"
+_ADJUSTS = ("Increase its AC, attack bonuses, DCs", "Increase its damage with Strikes")
 _GHOUL_NOTE = "damage +1 at will or +2 limited use (Ghoul)"
 _GHAST_NOTE = "damage +2 at will or +4 limited use (Ghast)"
 
@@ -60,6 +62,9 @@ def _ghast(struct, name):
     assert set(printed) == {"Stench", "Ghast Fever", *_GHAST}, f"Ghast: {sorted(printed)}"
     for ability, says in _GHAST.items():
         assert printed[ability]["text"] == says, f"Ghast {ability}: {printed[ability]['text']!r}"
+    for ability in (printed["Ghast Fever"], own_abilities(struct)["Paralysis"][1]):
+        # Its DC effect does nothing without one
+        assert ability.get("saving_throw"), f"Ghast: {ability['name']} has no save"
     stench = {**copy.deepcopy(printed["Stench"]), "ability_category": "automatic"}
     dcs = save_fills(stench, _AUTOMATIC, "standard")
     fever = f"{OFFENSE}{name_filter('Ghast Fever')}.ability.saving_throw[*].dc"
@@ -87,15 +92,18 @@ def _ghast(struct, name):
     return {"name": name, "effects": effects}
 
 
+def _line_effects(struct, line):
+    changes = struct["monster_family"]["changes"]
+    found = [c for c in changes if line in c["text"]]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} changes say {line!r}"
+    return found[0].get("effects", [])
+
+
 def _doubled(struct):
     """The ghoul's adjustments again. None are given while the store has no effects for them yet."""
-    changes = struct["monster_family"]["changes"]
-    again = [
-        copy.deepcopy(e)
-        for c in changes
-        if c.get("change_category") in ("combat_stats", "damage")
-        for e in c.get("effects", ())
-    ]
+    given = [_line_effects(struct, line) for line in _ADJUSTS]
+    assert all(given) or not any(given), f"Ghoul: only some lines have effects: {given}"
+    again = [copy.deepcopy(e) for effects in given for e in effects]
     if not again:
         return []
     notes = [e for e in again if e["target"] == _NOTES]
@@ -104,14 +112,10 @@ def _doubled(struct):
     return [*again, removes(_NOTES, _GHOUL_NOTE), add_item(_NOTES, _GHAST_NOTE)]
 
 
-def _gains_speed(movement_type, name, *, feet=None, **more):
+def _gains_speed(movement_type, name, **more):
     """A creature that has such a Speed keeps its own."""
-    keys = {"movement_type": movement_type, "unit": "feet"}
-    if feet:
-        keys["value"] = feet
-    speed = build_object("stat_block_section", "speed", name, keys)
-    has_none = f"{_SPEEDS}{name_filter(movement_type, 'movement_type')} == null"
-    return add_item(_SPEEDS, speed, conditional=has_none, **more)
+    has_none = f"{SPEEDS}{name_filter(movement_type, 'movement_type')} == null"
+    return speed(movement_type, name, conditional=has_none, **more)
 
 
 def _vermin(struct, name):
@@ -203,7 +207,6 @@ def _suit(struct, suit):
     return {"name": suit, "effects": effects}
 
 
-# Family aonid -> its picks
 ADDED_PICKS = {
     # Bestiary p. 168
     52: (

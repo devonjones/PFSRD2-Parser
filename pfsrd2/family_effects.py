@@ -13,6 +13,7 @@ from universal.universal import build_object, walk_sections
 LEVEL = "$.creature_type.level"
 OFFENSE = CATEGORY_TARGETS["offensive"]
 HP = "$.defense.hitpoints[*]"
+SPEEDS = "$.offense.speed.movement"
 BEFORE_ELITE = "Pick this before Elite or Weak, because it brings print's numbers."
 
 
@@ -125,6 +126,14 @@ def protection(subtype, name, value=None):
     return add_protection(
         build_object("stat_block_section", subtype, name, keys), category[subtype]
     )
+
+
+def speed(movement_type, name, feet=None, **more):
+    """An effect that adds a Speed. Without `feet`, `more` says where its value comes from."""
+    keys = {"movement_type": movement_type, "value": feet, "unit": "feet"}
+    if feet is None:
+        del keys["value"]
+    return add_item(SPEEDS, build_object("stat_block_section", "speed", name, keys), **more)
 
 
 def loses(category, *names):

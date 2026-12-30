@@ -58,7 +58,7 @@ def _ghoul():
         _ability("Jaws", text="Slashing damage plus ghoul fever and paralysis."),
         _ability("Consume Flesh", effect=regains),
         _ability("Ghoul Fever", stages=[]),
-        _ability("Paralysis", text=paralysis),
+        _ability("Paralysis", text=paralysis, saving_throw=[{"save_type": "Fort"}]),
     ]
     stench = "A creature entering the aura must succeed at a Fortitude save or become sickened 1."
     ghast = [
@@ -72,11 +72,13 @@ def _ghoul():
     more = {"target": f"{OFFENSE}[*].attack.damage", "operation": "add_item", "item": {"n": 1}}
     note = "damage +1 at will or +2 limited use (Ghoul)"
     note = {"target": _NOTES, "operation": "add_item", "item": note}
+    stats = "- Increase its AC, attack bonuses, DCs, saving throws, and skill modifiers by 1."
+    strikes = "- Increase its damage with Strikes and other offensive abilities by 1."
     changes = [
-        {"change_category": "level", "effects": [{"target": "$.creature_type.level"}]},
-        {"change_category": "combat_stats", "effects": [ac]},
-        {"change_category": "damage", "effects": [more, note]},
-        {"change_category": "abilities", "effects": _gives(OFFENSE, *own)},
+        {"text": "Increase the level by 1.", "effects": [{"target": "$.creature_type.level"}]},
+        {"text": stats, "effects": [ac]},
+        {"text": strikes, "effects": [more, note]},
+        {"text": "All ghouls gain the following abilities.", "effects": _gives(OFFENSE, *own)},
         {"text": "It loses its life's abilities."},
     ]
     for change in changes:
@@ -175,6 +177,36 @@ def test_a_ghast_before_the_store_has_the_ghouls_adjustments():
         del change["effects"]
     _, options = _picked(struct)
     assert options["Ghast"][0]["target"] == "$.creature_type.level"
+
+
+@pytest.mark.parametrize("change", [1, 2])
+def test_half_of_the_ghouls_adjustments_stops_the_ghast(change):
+    struct = _ghoul()
+    del struct["monster_family"]["changes"][change]["effects"]
+    with pytest.raises(AssertionError, match="only some lines have effects"):
+        family_picks_pass(struct)
+
+
+@pytest.mark.parametrize("change", [1, 2])
+def test_a_reworded_ghoul_adjustment_stops_the_ghast(change):
+    struct = _ghoul()
+    struct["monster_family"]["changes"][change]["text"] = "- Improve it."
+    with pytest.raises(AssertionError, match="0 changes say 'Increase its"):
+        family_picks_pass(struct)
+
+
+@pytest.mark.parametrize("name", ["Ghast Fever", "Paralysis"])
+def test_a_ghast_ability_without_its_save_stops_the_ghast(name):
+    struct = _ghoul()
+    own = [e["item"] for e in struct["monster_family"]["changes"][3]["effects"]]
+    (ability,) = (
+        a
+        for a in [*struct["sections"][1]["abilities"], *own]
+        if "saving_throw" in a and a["name"] == name
+    )
+    del ability["saving_throw"]
+    with pytest.raises(AssertionError, match=f"Ghast: {name} has no save"):
+        family_picks_pass(struct)
 
 
 def test_another_spell_note_stops_the_ghast():
