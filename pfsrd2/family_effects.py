@@ -13,6 +13,7 @@ from universal.universal import build_object, walk_sections
 LEVEL = "$.creature_type.level"
 OFFENSE = CATEGORY_TARGETS["offensive"]
 HP = "$.defense.hitpoints[*]"
+SPEEDS = "$.offense.speed.movement"
 BEFORE_ELITE = "Pick this before Elite or Weak, because it brings print's numbers."
 
 
@@ -127,6 +128,14 @@ def protection(subtype, name, value=None):
     )
 
 
+def speed(movement_type, name, feet=None, **more):
+    """An effect that adds a Speed. Without `feet`, `more` says where its value comes from."""
+    keys = {"movement_type": movement_type, "value": feet, "unit": "feet"}
+    if feet is None:
+        del keys["value"]
+    return add_item(SPEEDS, build_object("stat_block_section", "speed", name, keys), **more)
+
+
 def loses(category, *names):
     return {"target": f"{HP}.{category}", "operation": "remove_item", "names": list(names)}
 
@@ -175,6 +184,13 @@ def same_count_pass(struct):
 def family_effects(struct):
     """Every effect of every change."""
     return [e for c in struct["monster_family"].get("changes", []) for e in c.get("effects", [])]
+
+
+def line_effects(struct, line):
+    """The effects of the one change that says `line`."""
+    found = [c for c in struct["monster_family"]["changes"] if line in c["text"]]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} changes say {line!r}"
+    return found[0].get("effects", [])
 
 
 def own_abilities(struct):

@@ -14,9 +14,11 @@ from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
+from pfsrd2.family_additions import ADDED_NOT_OFFERED, ADDED_PICKS
 from pfsrd2.family_effects import (
     LEVEL,
     OFFENSE,
+    SPEEDS,
     Pick,
     add_ability,
     add_item,
@@ -30,6 +32,7 @@ from pfsrd2.family_effects import (
     protection,
     replace,
     select_change,
+    speed,
     strike_damage,
     universal_ability,
 )
@@ -40,7 +43,6 @@ from universal.creatures import universal_handle_range
 from universal.universal import build_object, walk_sections
 
 _LANGUAGES = "$.statistics.languages"
-_SPEEDS = "$.offense.speed.movement"
 _SIZES = ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan")
 
 # The unarmed Strikes of the skeletons, whose stat blocks do not give them the
@@ -248,6 +250,7 @@ _PICKS = {
     **UNDEAD_PICKS,
     **REPLACEMENT_PICKS,
     **SPELL_PICKS,
+    **ADDED_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -275,10 +278,10 @@ def family_picks_pass(struct):
     sections = list(walk_sections(struct["sections"]))
     abilities = _abilities(struct, sections)
     changes = struct["monster_family"].setdefault("changes", [])
+    # A list that became the family's changes is no longer in its section
+    texts = [s.get("text", "") for s in (*sections, *changes)]
     for pick in picks:
-        assert any(
-            pick.text in s.get("text", "") for s in sections
-        ), f"{struct['name']}: no longer says {pick.text!r}"
+        assert any(pick.text in t for t in texts), f"{struct['name']}: no longer says {pick.text!r}"
         options = [
             pick.option(struct, offered) if pick.option else _option(struct, abilities, offered)
             for offered in pick.offered
@@ -329,6 +332,7 @@ _NOT_OFFERED = {
     },
     **UNDEAD_NOT_OFFERED,
     **SPELL_NOT_OFFERED,
+    **ADDED_NOT_OFFERED,
 }
 
 
@@ -369,12 +373,6 @@ def _option(struct, abilities, offered):
     return {"name": label, "effects": effects}
 
 
-def _speed(movement_type, feet):
-    keys = {"movement_type": movement_type, "value": feet, "unit": "feet"}
-    speed = build_object("stat_block_section", "speed", f"{movement_type} {feet} feet", keys)
-    return add_item(_SPEEDS, speed)
-
-
 def _action(name):
     return build_object("stat_block_section", "action_type", name)
 
@@ -411,7 +409,7 @@ def _aquatic_bones(edition):
         "Aquatic Ambush", "offensive", edition, action_type=_action("One Action")
     )
     return [
-        _speed("swim", 20),
+        speed("swim", "swim 20 feet", 20),
         *trait_add_effects("Aquatic"),
         add_ability(ambush, OFFENSE),
     ]
@@ -457,8 +455,8 @@ def _nimble(_edition):
         effect="The skeleton gains a +2 circumstance bonus to AC against the triggering attack.",
     )
     return [
-        adjust(f"{_SPEEDS}{name_filter('walk', 'movement_type')}.value", 10),
-        _speed("climb", 20),
+        adjust(f"{SPEEDS}{name_filter('walk', 'movement_type')}.value", 10),
+        speed("climb", "climb 20 feet", 20),
         add_ability(dodge, CATEGORY_TARGETS["reactive"]),
     ]
 
@@ -486,7 +484,7 @@ def _unkillable(_edition):
 
 
 def _unholy_speed(_edition):
-    return [adjust(f"{_SPEEDS}[*].value", 10)]
+    return [adjust(f"{SPEEDS}[*].value", 10)]
 
 
 def _spitting_zombie(_edition):
@@ -564,7 +562,7 @@ _STATISTIC_EFFECTS = {
     "Skeleton of Roses": _skeleton_of_roses,
     "Aquatic Bones": _aquatic_bones,
     "Bone Storm": _bone_storm,
-    "Crumbling Bones": lambda _edition: [_speed("fly", 20)],
+    "Crumbling Bones": lambda _edition: [speed("fly", "fly 20 feet", 20)],
     "Frozen": _frozen,
     "Lacquered": _lacquered,
     "Nimble": _nimble,
