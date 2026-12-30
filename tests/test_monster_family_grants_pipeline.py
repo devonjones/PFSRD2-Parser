@@ -281,7 +281,9 @@ def test_read_the_cards_keeps_its_suits(tmp_path, monkeypatch):
     (cards,) = [a for a in abilities if a["name"] == "Read the Cards"]
     for suit in ("Hammers", "Keys", "Shields", "Books", "Stars", "Crown"):
         assert f"* **{suit}** The harrowkin" in cards["effect"]
-    assert len(struct["monster_family"]["changes"]) == 1
+    # The suits are one pick at the end, and no change of their own
+    _own, picks = struct["monster_family"]["changes"]
+    assert [e["operation"] for e in picks["effects"]] == ["select"]
 
 
 @needs_site
