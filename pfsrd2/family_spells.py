@@ -436,7 +436,7 @@ SPELL_PICKS = {
             "The runelord's sin: its prepared spells take the place of the spell list. Pathfinder "
             '#219 p. 90 says of lust and pride that "during Revenge of the Runelords, no risen '
             'runelords of lust or pride can exist", and that they may "become potential options" '
-            "after it.",
+            f"after it. {BEFORE_ELITE}",
             most=1,
             conditional=f"{OFFENSE}{name_filter('Arcane Prepared Spell List')} != null",
             option=_sin,

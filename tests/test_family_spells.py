@@ -272,6 +272,9 @@ def test_an_effect_that_empties_a_list_is_published_with_its_empty_value():
     remove_empty_fields(no_links)
     assert "links" not in no_links
     assert not any("value" in e for e in effects[1:])
+    no_effect = {"name": "x", "value": []}
+    remove_empty_fields(no_effect)
+    assert no_effect == {"name": "x"}
 
 
 @pytest.mark.parametrize(
@@ -762,6 +765,29 @@ def test_a_spell_line_printed_twice_fails_loudly():
         family_picks_pass(page)
 
 
+_TWO_DOMAIN = ("Cleric Domain Spell", "*undeath's blessing*, *bane*")
+_TWO_HARM = ("3rd", "*harm*, *harm* (×3)")
+
+
+@pytest.mark.parametrize(
+    "aonid, option, printed",
+    [
+        (183, family_spells._acolyte, _TWO_DOMAIN),
+        (183, family_spells._acolyte, _TWO_HARM),
+        (183, family_spells._priest, _TWO_DOMAIN),
+        (183, family_spells._priest, _TWO_HARM),
+        (534, family_spells._sarenrae, _TWO_DOMAIN),
+    ],
+)
+def test_two_spells_where_a_pick_takes_one_fail_loudly(aonid, option, printed):
+    page = _PAGES[aonid]()
+    option(page, "Urgathoa")
+    (line,) = [a for s in page["sections"] for a in s["abilities"] if a["name"] == printed[0]]
+    line.update(_line(*printed))
+    with pytest.raises(ValueError, match="too many values"):
+        option(page, "Urgathoa")
+
+
 @pytest.mark.parametrize(
     "text", ["*glibness*", "*honeyed words*, *synesthesia*", "*honeyed words*, *honeyed words*"]
 )
@@ -783,7 +809,7 @@ def test_a_spell_has_one_link(ids, fails):
 
 
 def test_a_pick_that_brings_printed_numbers_goes_before_elite():
-    for aonid in (306, 183, 534):
+    for aonid in (668, 306, 183, 534):
         for select in _selects(_PAGES[aonid]()):
             assert "before Elite or Weak" in select["selection"]["description"]
 
