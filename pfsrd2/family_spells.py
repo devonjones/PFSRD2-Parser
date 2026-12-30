@@ -1,7 +1,6 @@
 """Picks that swap a creature's spells: a runelord's sin, a serpentfolk's magic, another deity.
 
-A swapped deity changes one printed creature, so its pick asks for what only that
-creature has. Spell lists are read from the page.
+Spell lists are read from the page.
 """
 
 import copy
@@ -50,6 +49,7 @@ def _spell(name, links, times=None, note=None):
     if times:
         spell |= {"count": int(times), "count_text": f"×{times}"}
     elif note:
+        assert note == "self only", f"{name}: unknown note {note!r}"
         spell["count_text"] = note
     else:
         spell["count"] = 1
@@ -61,7 +61,8 @@ def _listed(struct, name):
     line = page_ability(struct, name)
     text = line["text"].removesuffix(". Aapoph serpentfolk lack innate spells.")
     found = list(_LISTED_SPELL.finditer(text))
-    assert "".join(m[0] for m in found) == text, f"{struct['name']}: {name} is no list: {text!r}"
+    listed = "".join(m[0] for m in found)
+    assert found and listed == text, f"{struct['name']}: {name} is no list: {text!r}"
     return [_spell(m[1], line["links"], m[2], m[3]) for m in found]
 
 
@@ -487,7 +488,6 @@ SPELL_PICKS = {
     ),
 }
 
-# The lines that the options read, and that are no abilities
 _DEVOTEE_LINES = {"3rd", "2nd", "1st", "Cantrips", "Cleric Domain Spell"}
 SPELL_NOT_OFFERED = {
     468: set(_RANKS.values()),

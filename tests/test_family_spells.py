@@ -1,6 +1,7 @@
 """The picks that swap spells: runelords, serpentfolk and other deities (PFSRD2-Parser-plug)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -27,9 +28,9 @@ def no_stores(monkeypatch, stub_trait_items):
     monkeypatch.setattr(family_spells, "trait_item", item)
 
 
-def _links(*names, kind="Spells"):
+def _links(*names):
     return [
-        {"type": "link", "name": n, "alt": n, "game-obj": kind, "aonid": 100 + i}
+        {"type": "link", "name": n, "alt": n, "game-obj": "Spells", "aonid": 100 + i}
         for i, n in enumerate(names)
     ]
 
@@ -329,6 +330,181 @@ def test_gorums_deathless_have_his_aura_spells_and_weapon():
     assert {n for t, n in _removed(effects) if t == f"{scythe}.traits"} == {"Deadly", "Trip"}
 
 
+def _told(effect):
+    """An effect in one line: "target = value", "target + item" or "target - name"."""
+    target = effect["target"].replace(OFFENSE, "actions").replace(".spells.spell_list[*]", "")
+    target = target.replace("$.defense.automatic_abilities", "auto")
+    target = target.replace("$.defense.reactive_abilities", "reactive")
+    target = re.sub(r"\[\?\(@\.[a-z.]+=='([^']*)'\)\]", r"[\1]", target)
+    if effect["operation"] == "remove_item":
+        return f"{target} - {effect['name']}"
+    value = effect["value"] if effect["operation"] == "replace" else effect["item"]
+    if isinstance(value, dict):
+        value = " ".join(str(value[k]) for k in ("name", "value", "aonid") if k in value)
+    elif value and isinstance(value[0], dict):
+        value = ", ".join(v.get("name") or v["level_text"] for v in value)
+    return f"{target} {'=' if effect['operation'] == 'replace' else '+'} {value}"
+
+
+# What print changes, in the order it is applied: a rename comes after what looks for the old name
+_DEITY_SWAPS = {
+    (
+        306,
+        0,
+        "Gorum",
+    ): """\
+$.creature_type.alignment = Chaotic Neutral
+$.creature_type.traits - Evil
+$.creature_type.traits + Chaotic
+auto[Field of Undeath].text = All gain.
+auto[Field of Undeath].links = []
+auto[Field of Undeath].traits - Necromancy
+auto[Field of Undeath].traits + Abjuration
+auto[Field of Undeath].name = Field of Bloodshed
+actions[Divine Cleric Domain Spells].spells[touch of undeath] = athletic rush
+actions[Divine Cleric Domain Spells].spells[malignant sustenance] = enduring might
+actions[Divine Prepared Spells].spells[goblin pox] = true strike
+actions[Divine Prepared Spells].spells[false life] = enlarge
+actions[scythe].attack.traits - Deadly
+actions[scythe].attack.traits - Trip
+actions[scythe].attack.traits + Versatile P
+actions[scythe].attack.damage[1d10+4].formula = 1d12+4
+actions[scythe].attack.damage[1d10+8].formula = 1d12+8
+actions[scythe].attack.weapon = greatsword
+reactive[Denounce Heretic].links[Urgathoa] = Gorum 7
+reactive[Chastise Heretic].links[Urgathoa] = Gorum 7
+$.gear[religious symbol of Urgathoa].links[Urgathoa] = Gorum 7
+$.gear[religious symbol of Urgathoa].name = religious symbol of Gorum
+$.gear[scythe].links[scythe] = greatsword 24
+$.gear[scythe].name = greatsword
+$.gear[+1 scythe].links[scythe] = greatsword 24
+$.gear[+1 scythe].name = +1 greatsword""",
+    (
+        183,
+        0,
+        "Acolyte of Urgathoa",
+    ): """\
+$.creature_type.alignment = Neutral Evil
+$.creature_type.traits + Evil
+$.statistics.skills + Intimidation 7
+actions[staff].attack.traits - Two-Hand
+actions[staff].attack.traits + Deadly d10
+actions[staff].attack.traits + Trip
+actions[staff].attack.damage[1d4+1].damage_type = slashing
+actions[staff].attack.weapon = scythe
+actions[Divine Prepared Spells].spells.spell_list = 1st, (1st)
+actions[Divine Cleric Domain Spells].spells = undeath's blessing
+$.gear[religious symbol of Nethys].links[Nethys] = Urgathoa 19
+$.gear[religious symbol of Nethys].name = religious symbol of Urgathoa
+$.gear[religious text of Nethys].name = religious text of Urgathoa
+$.gear[staff].links[staff] = scythe 39
+$.gear[staff].name = scythe""",
+    (
+        183,
+        1,
+        "Priest of Urgathoa",
+    ): """\
+$.creature_type.alignment = Neutral Evil
+$.creature_type.traits + Evil
+$.statistics.skills + Intimidation 14
+actions - Ranged
+actions[dagger].attack.bonus.bonuses = [13, 8, 3]
+actions[dagger].attack.bonus.link = +8/+3 322
+actions[dagger].attack.traits - Agile
+actions[dagger].attack.traits - Versatile
+actions[dagger].attack.traits + Deadly d10
+actions[dagger].attack.traits + Trip
+actions[dagger].attack.damage[1d6+5].damage_type = slashing
+actions[dagger].attack.weapon = scythe
+actions[Divine Prepared Spells].spells.spell_list = 3rd, 2nd, 1st, (3rd)
+actions[Divine Cleric Domain Spells].spells = undeath's blessing
+actions - Healing Hands
+actions + Selective Energy
+$.gear[religious symbol of Pharasma].links[Pharasma] = Urgathoa 19
+$.gear[religious symbol of Pharasma].name = religious symbol of Urgathoa
+$.gear[+1 dagger].links[+1 dagger] = +1 scythe 39
+$.gear[+1 dagger].name = +1 scythe""",
+    (
+        534,
+        0,
+        "Priest of Urgathoa",
+    ): """\
+$.creature_type.creature_types - Holy
+$.creature_type.traits - Holy
+$.creature_type.traits + Unholy
+$.statistics.skills - Medicine
+$.statistics.skills + Intimidation 14
+actions[scimitar].attack.traits - Forceful
+actions[scimitar].attack.traits - Sweep
+actions[scimitar].attack.traits + Deadly d10
+actions[scimitar].attack.traits + Trip
+actions[scimitar].attack.damage[1d6+8].formula = 1d10+5
+actions[scimitar].attack.weapon = scythe
+actions[Divine Prepared Spells].spells.spell_list = 3rd, 2nd, 1st, (3rd)
+actions[Cleric Domain Spells].spells = touch of undeath
+actions - Healing Hands
+actions + Selective Energy
+$.gear[religious symbol of Sarenrae].links[Sarenrae] = Urgathoa 295
+$.gear[religious symbol of Sarenrae].name = religious symbol of Urgathoa
+$.gear[+1 scimitar].links[scimitar] = scythe 394
+$.gear[+1 scimitar].name = +1 scythe""",
+}
+
+
+@pytest.mark.parametrize("aonid, position, name", _DEITY_SWAPS)
+def test_a_swapped_deity_changes_all_that_print_names(aonid, position, name):
+    effects = _option(aonid, position, name)
+    told = [_told(e) for e in effects if not e["target"].endswith(".trigger")]
+    assert told == _DEITY_SWAPS[aonid, position, name].split("\n")
+
+
+def test_a_heretic_is_who_does_not_worship_gorum():
+    triggers = {t: v for t, v in _values(_option(306, 0, "Gorum")).items() if "trigger" in t}
+    assert triggers == {
+        f"$.defense.reactive_abilities[?(@.name=='{ability}')].trigger": "A creature within 60 feet "
+        f"who the deathless {creature} can see and who doesn't worship Gorum casts a divine spell"
+        for ability, creature in (
+            ("Denounce Heretic", "acolyte"),
+            ("Chastise Heretic", "hierophant"),
+        )
+    }
+
+
+def test_the_priest_of_pharasma_gains_the_core_rulebooks_selective_energy():
+    effects = _added(_option(183, 1, "Priest of Urgathoa"))
+    (ability,) = [item for target, item in effects if target == OFFENSE]
+    assert "they can designate up to 2 creatures. Those creatures are not" in ability["text"]
+    assert [link["name"] for link in ability["links"]] == ["harm", "heal"]
+
+
+_ACTION = "$.offense.offensive_actions"
+_DOMAIN = f"{_ACTION}[?(@.name=='Divine Cleric Domain Spells')].spells.spell_list[*].spells"
+_HANDS = f"{_ACTION}[?(@.name=='Healing Hands')] != null"
+_SERPENTFOLK = f"{_ACTION}[?(@.name=='Occult Innate Spells')] != null"
+
+
+@pytest.mark.parametrize(
+    "aonid, conditionals",
+    [
+        (668, [f"{_ACTION}[?(@.name=='Arcane Prepared Spell List')] != null"]),
+        (468, [_SERPENTFOLK, _SERPENTFOLK]),
+        (151, [_SERPENTFOLK, _SERPENTFOLK]),
+        (306, ["$.defense.automatic_abilities[?(@.name=='Field of Undeath')] != null"]),
+        (
+            183,
+            [
+                "$.gear[?(@.name=='religious text of Nethys')] != null && "
+                f"{_DOMAIN}[?(@.name=='cry of destruction')] != null",
+                f"{_HANDS} && {_DOMAIN}[?(@.name=='death\\'s call')] != null",
+            ],
+        ),
+        (534, [f"{_ACTION}[?(@.attack.weapon=='scimitar')] != null && {_HANDS}"]),
+    ],
+)
+def test_each_pick_is_for_the_printed_creatures(aonid, conditionals):
+    assert [s["conditional"] for s in _selects(_PAGES[aonid]())] == conditionals
+
+
 @pytest.mark.parametrize("aonid", [306, 183, 534])
 def test_a_renamed_thing_is_looked_for_no_more(aonid):
     """Every other effect finds the aura, the Strike and the gear by the old name."""
@@ -400,6 +576,8 @@ def test_a_priest_of_urgathoa_has_the_printed_spells(aonid, position, third, dom
     ranks = _ranks(values[_PREPARED])
     assert list(ranks) == ["3rd", "2nd", "1st", "(3rd)"]
     assert ranks["3rd"] == third
+    (harm,) = [s for s in values[_PREPARED][0]["spells"] if s["name"] == "harm"]
+    assert harm["count_text"] == f"×{third['harm']}"
     assert [len(spells) for spells in ranks.values()] == [4, 3, 3, 5]
     (spell,) = values[f"{OFFENSE}[?(@.name=='{block}')].spells.spell_list[*].spells"]
     assert spell["name"] == domain
@@ -468,6 +646,8 @@ def test_a_page_that_no_longer_says_it_fails_loudly(aonid, printed):
         (183, "3rd", "*bind undead*, *harm* x3"),
         (534, "Cantrips", "*detect magic* and *guidance*"),
         (468, "1st", "*mindlink*, *phantom pain*. Aapophs lack them."),
+        (183, "1st", ""),
+        (534, "2nd", ""),
     ],
 )
 def test_a_line_that_is_no_spell_list_fails_loudly(aonid, name, text):
@@ -475,6 +655,14 @@ def test_a_line_that_is_no_spell_list_fails_loudly(aonid, name, text):
     (line,) = [a for s in page["sections"] for a in s["abilities"] if a["name"] == name]
     line.update(_line(name, text))
     with pytest.raises(AssertionError, match=f"{name} is no list"):
+        family_picks_pass(page)
+
+
+@pytest.mark.parametrize("note", ["x3", "3", "×3, at will"])
+def test_a_note_that_is_no_known_one_fails_loudly(note):
+    page = _devotees_page()
+    page["sections"][0]["abilities"][0].update(_line("3rd", f"*harm* ({note})"))
+    with pytest.raises(AssertionError, match="harm: unknown note"):
         family_picks_pass(page)
 
 
