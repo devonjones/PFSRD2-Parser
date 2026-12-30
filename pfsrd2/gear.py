@@ -4,7 +4,8 @@ A pass over a finished pfsrd2-data tree, like pf2_entry_ids --stamp. It leaves a
 entry's printed name, links and modifiers exactly as they are, and sets beside them:
 
   game_id     the base item's game-id (never an edition swap of its link)
-  entry_type  the type of that record, beside every game_id (runes and ammunition too)
+  entry_type  the type of that record, beside every game_id (runes, ammunition and
+              attached pieces too)
   qty         an integer, 1 unless a count is printed
   variant     the exact name in the item's stat_block.variants
   runes       [{game_id, grade?}], grade the LEVEL of the rune's variant (+1 weapon potency = 2)
@@ -446,11 +447,10 @@ class Items:
             if seen is item:
                 self.by_name[(item.name.lower(), item.edition)].append(item)
         # deity names, for "religious symbol of <deity>" with no link: "Angazhan (The
-        # Ravenous King)" prints as "angazhan". A tree with no deities reads none.
-        deities = os.path.join(data_dir, "deities")
+        # Ravenous King)" prints as "angazhan", and "Il’surrish" as "il'surrish".
         self.deities = {
-            rec.obj["name"].partition(" (")[0].lower()
-            for rec in (read_records(data_dir, ["deities"]) if os.path.isdir(deities) else [])
+            _words(rec.obj["name"].partition(" (")[0])
+            for rec in read_records(data_dir, ["deities"])
         }
         for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
@@ -677,8 +677,9 @@ class Resolver:
 
     def _record_named(self, text, edition, after_runes=False):
         """The one item record (not a rune, raw material or bundle) named or aliased by this
-        text in this edition, or in the other one for OTHER_EDITION; else None. self.strict:
-        exact names only, in this edition."""
+        text in this edition, or in the other one for OTHER_EDITION; else None (an OTHER_EDITION
+        name with a record in neither is an AssertionError). self.strict: the record's own
+        name only (singular, plural or "the" form), no alias, in this edition."""
         alias = not self.strict and (ALIASES.get(text) or ALIASES.get(text.removesuffix("s")))
         if alias:
             names = alias if isinstance(alias, tuple) else (alias,)  # renamed in the remaster
@@ -798,13 +799,9 @@ class Resolver:
         if own:
             return self._own_record(own, count, mods, edition)
         if name not in STAND_INS:
-            self.strict = True
-            try:
-                return self._read(entry, edition, corpus)
-            except (Unresolved, Pending):
-                self.note, self.case = "", None
-            finally:
-                self.strict = False
+            fields = self._own_read(entry, name, edition, corpus)
+            if fields:
+                return fields
         x, x_links, lead = self._works_as(entry, name, mods)
         # the entry's own links that name words of X: its runes ("+1", "major striking")
         x_links += [l for l in links if l["game-obj"] in ITEM_DIRS and _words(l["name"]) in x]
@@ -815,11 +812,12 @@ class Resolver:
         except Pending as p:
             if p.value != "link":  # X is known, its material or rune is not yet
                 raise
-            self.note, self.case = "", None
+            # no reset: every Pending "link" comes before _core or _modifiers set case or note
             return self._read_as_printed(entry, edition, corpus, f"{x}: {p.value}")
         except Unresolved as e:
             self.note, self.case = "", None
-            return self._read_as_printed(entry, edition, corpus, f"{x}: {e.reason}")
+            why = e.reason + (f": {e.detail}" if e.detail else "")
+            return self._read_as_printed(entry, edition, corpus, f"{x}: {why}")
         base = self.by_gid[fields["game_id"]]
         fields["qty"] = count
         ammo = self._modifiers(base, [m for m in mods if m.lower() != "broken"], edition, fields)
@@ -828,6 +826,21 @@ class Resolver:
         fields["qty"] = fields["qty"] or 1
         fields["differs"] = ["stand_in", *fields.get("differs", [])]
         return fields
+
+    def _own_read(self, entry, name, edition, corpus):
+        """A stand-in's fields when its printed name is a record's own, else None. A
+        material anywhere in the print: the entry waits for step 2 as a whole, as an
+        item's own read does ("spoon of cold iron, functions as a dagger")."""
+        strict, self.strict = self.strict, True
+        try:
+            return self._read(entry, edition, corpus)
+        except (Unresolved, Pending):
+            self.note, self.case = "", None
+        finally:
+            self.strict = strict
+        if self._grams(name) & self.materials:
+            raise Pending("material")
+        return None
 
     def _read_as_printed(self, entry, edition, corpus, detail):
         """X unresolved: the entry as printed, else unresolved with why X was not read."""
@@ -842,16 +855,20 @@ class Resolver:
         """An OWN_RECORDS entry: that record, with the printed count and ammunition."""
         item = self.items.by_link[own[:2]]
         fields = {**_ref(item), "qty": count}
-        ammo = self._modifiers(item, mods, edition, fields)
+        broken = "broken" in (m.lower() for m in mods)  # "cane (broken; functions as a staff)"
+        ammo = self._modifiers(item, [m for m in mods if m.lower() != "broken"], edition, fields)
         if ammo:
             fields["ammunition"] = ammo
+        if broken:
+            fields["differs"] = ["broken"]
         return {**fields, "qty": own[2] or fields["qty"] or 1}
 
     def _works_as(self, entry, name, mods):
         """(X, X's links, the printed words carried onto X) for a stand-in."""
+        broken = "broken" in (m.lower() for m in mods)  # "oar (broken; functions as a mace)"
         x = STAND_INS.get(name)
         if x is not None:
-            return x, [], ""
+            return (f"broken {x}" if broken else x), [], ""
         m, part = next(
             (m, p.strip())
             for m in entry.get("modifiers") or []
@@ -862,30 +879,23 @@ class Resolver:
         x = AS_X.sub("", part).replace("*", "").strip()
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
         lead = self._carried(name)
-        if "broken" in (m.lower() for m in mods):  # "oar (broken; functions as a mace)"
+        if broken:
             lead = f"broken {lead}".strip()
         return (f"{lead} {x}" if lead else x), x_links, lead
 
     def _carried(self, name):
         """The leading words of a stand-in's printed name that belong on what it works as:
-        how it differs ("broken"), its material ("cold iron") and, after a +N, its runes
-        ("+1 striking jambiya, functions as a dagger"). A rune word with no +N is part of
-        the name ("shadow scissors")."""
+        how it differs ("broken") and, after a +N, its runes ("+1 striking jambiya,
+        functions as a dagger"). A rune word with no +N is part of the name ("shadow
+        scissors"). A material never gets here: the entry waits for step 2."""
         words, i, runes = name.split(), 0, False
         while i < len(words):
             if words[i] in DIFFERS_WORDS or re.fullmatch(r"\+[1-3]", words[i]):
                 runes = runes or words[i].startswith("+")
                 i += 1
                 continue
-            n = next(
-                (
-                    n
-                    for n in (3, 2, 1)
-                    if (p := " ".join(words[i : i + n])) in self.materials
-                    or runes
-                    and p in self.rune_words
-                ),
-                None,
+            n = runes and next(
+                (n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.rune_words), None
             )
             if not n:
                 break
@@ -905,8 +915,9 @@ class Resolver:
         try:
             fields = self._read({**entry, "name": a, "links": a_links}, edition, corpus)
         except (Unresolved, Pending):
+            self.note, self.case = "", None
             return self._read(entry, edition, corpus)
-        note, case, printed = self.note, self.case, self.printed
+        note, case = self.note, self.case
         try:
             piece = {"name": b, **self._read({"name": b, "links": b_links}, edition, corpus)}
         except Pending as p:
@@ -915,7 +926,7 @@ class Resolver:
             piece = {"name": b}
         except Unresolved:
             piece = {"name": b, "pending": "link"}
-        self.note, self.case, self.printed = note, case, printed
+        self.note, self.case = note, case
         fields["attached"] = [piece]
         return fields
 
@@ -950,12 +961,20 @@ class Resolver:
         base, prefix, suffix = self._core(name, linked, edition)
         if base is None:
             raise no_item or Unresolved("no base link" if links else "no link")
-        return self._described(base, qty, prefix, suffix, mods, kinds, edition, differs)
+        return self._described(
+            base,
+            qty=qty,
+            affixes=(prefix, suffix),
+            mods=mods,
+            kinds=kinds,
+            edition=edition,
+            differs=differs,
+        )
 
-    def _described(self, base, qty, prefix, suffix, mods, kinds, edition, differs):
+    def _described(self, base, *, qty, affixes, mods, kinds, edition, differs):
         """The fields of an entry whose base item is known."""
         fields = {**_ref(base), "qty": qty}  # None until a count is read: a printed "1" counts
-        variant, runes = self._grade_and_runes(base, prefix, suffix, mods, kinds, edition)
+        variant, runes = self._grade_and_runes(base, *affixes, mods, kinds, edition)
         if variant:
             fields["variant"] = variant
         if runes:
@@ -1169,8 +1188,7 @@ class Resolver:
             return runes, None
         # A material anywhere before the item's name: the entry waits for step 2 as a whole
         # (PM, jnvc 2026-12-29), even where other words are not read yet.
-        grams = {" ".join(words[i : i + n]) for n in (1, 2, 3) for i in range(len(words))}
-        if grams & self.materials:
+        if self._grams(" ".join(words)) & self.materials:
             return runes, "material"
         host = ENTRY_HOSTS.get(self.printed) or base.host
         m = re.fullmatch(r"\+([1-3])", words[0])
@@ -1196,6 +1214,12 @@ class Resolver:
                     raise Unresolved("unpriced material", words[i])
                 raise Unresolved("remainder", " ".join(words[i:]))
         return runes, pending
+
+    @staticmethod
+    def _grams(text):
+        """Every run of one to three words in the text."""
+        words = text.split()
+        return {" ".join(words[i : i + n]) for n in (1, 2, 3) for i in range(len(words))}
 
     def _potency(self, base, host, plus, edition):
         if host not in POTENCY:  # a shield takes no potency rune
