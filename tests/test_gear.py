@@ -2027,20 +2027,20 @@ def test_a_precious_material_shield_takes_shield_runes():
     assert Item("x", _item("Silver Shield", "Equipment", 9, "legacy", "Shields")).host == "shield"
 
 
+LENSES = link("fulcrum lenses", "Equipment", 706)
+
+
 @pytest.mark.parametrize(
-    "e, variant",
+    "e",
     [
-        (entry("broken emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706)), "lens"),
-        (
-            entry(
-                "emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706), mods=["broken"]
-            ),
-            "lens",
-        ),
-        (entry("broken chunk of silver"), "chunk"),
+        entry("broken emerald fulcrum lens", LENSES),
+        entry("emerald fulcrum lens", LENSES, mods=["broken"]),
+        entry("broken emerald fulcrum lens", LENSES, mods=["broken"]),  # said twice: once
+        entry("broken chunk of silver"),
+        entry("broken chunk of silver", mods=["broken"]),
     ],
 )
-def test_a_variant_name_or_a_chunk_keeps_broken(resolver, e, variant):
+def test_a_variant_name_or_a_chunk_keeps_broken(resolver, e):
     fields, status, _ = resolver.resolve(e, "legacy")
     assert (status, fields["differs"]) == ("resolved", ["broken"])
 
@@ -2318,6 +2318,21 @@ def test_an_unresolved_shield_falls_back_to_the_whole_print(resolver, monkeypatc
     assert resolver.resolve(e, "legacy", corpus=True) == ({}, "unresolved", "not an item")
 
 
+def test_an_attached_entry_whose_main_item_is_unresolved_is_read_whole(resolver, monkeypatch):
+    """'notched spoon' does not read: the whole print is read, and it is a listed non-item."""
+    monkeypatch.setattr(gear, "NOT_ITEMS", {*gear.NOT_ITEMS, "notched spoon with shield spikes"})
+    e = entry("notched spoon with shield spikes")
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "not an item")
+
+
+def test_a_valued_stand_in_keeps_its_modifiers_links(resolver):
+    """The value comes off the joined modifier; the link on it is still X's ('wrong link')."""
+    e = entry("hunting stick", mods=["functions as a dagger; worth 2 sp"])
+    e["modifiers"][0]["links"] = [link("dagger", "Weapons", 746)]
+    assert resolver.resolve(e, "legacy")[0]["game_id"] == "dagger/legacy"
+    assert resolver.case[0] == "wrong link"
+
+
 def test_an_affixed_piece_is_attached(resolver):
     fields = resolver.resolve(entry("steel shield with shield boss affixed"), "remastered")[0]
     assert fields["attached"] == [{"name": "shield boss", "pending": "link"}]
@@ -2538,7 +2553,13 @@ def test_a_stand_in_whose_x_waits_for_a_material_waits_too(resolver):
 
 
 @pytest.mark.parametrize(
-    "name", ["rusty +1 striking spoon", "ceremonial broken spoon", "+1 rusty striking spoon"]
+    "name",
+    [
+        "rusty +1 striking spoon",
+        "ceremonial broken spoon",
+        "+1 rusty striking spoon",
+        "+1 spoon greater flaming",  # a rune of two words, neither one a rune alone
+    ],
 )
 def test_carried_words_after_one_that_is_not_leave_a_stand_in_unresolved(resolver, name):
     """X would lose the runes or "broken" that print puts after another word."""
@@ -2681,6 +2702,16 @@ HOURGLASS = link("hourglass", "Equipment", 716)
             ({"game_id": "hourglass/legacy", "qty": 2}, "resolved", ""),
         ),
         ("hourglass", ["worth 1,000 gp"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        # the name around the value is read, after it too
+        ("worth 3 gp hourglass", [], [HOURGLASS], False, "hourglass/legacy"),
+        # an attached piece is checked against the value too
+        (
+            "steel shield with a shield boss",
+            ["worth 5 gp"],
+            [],
+            False,
+            ({}, "unresolved", "valuables"),
+        ),
         # a material under a real item stays pending
         ("cold iron dagger worth 100 gp", [], [], False, "pending:material"),
         # no record: valuables, not pending "link", on a corpus record too
