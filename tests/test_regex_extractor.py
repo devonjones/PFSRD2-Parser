@@ -12,6 +12,7 @@ from pfsrd2.enrichment.regex_extractor import (
     extract_frequency,
     extract_range,
     extract_save_dc,
+    is_flat_check_dc,
     non_save_dcs,
 )
 
@@ -748,3 +749,51 @@ class TestApplyTrailingModifier:
         assert result["save_type"] == "Ref"
         assert result["dc"] == 25
         assert "modifiers" in result
+
+
+class TestFlatCheckDC:
+    """Flat checks whose number is not directly before the words (yu17)."""
+
+    @pytest.mark.parametrize(
+        "dc, text",
+        [
+            # Barbazu, Cornugon
+            (20, "The flat check to stop the bleeding starts at DC 20. The DC is reduced to 15."),
+            (
+                20,
+                "The DC of the flat check to stop the bleeding starts at 20 and is reduced to 15.",
+            ),
+            (15, "Flat check to stop the bleeding is DC 15."),
+            # Hurlilu: both numbers
+            (19, "the foe's flat check to recover is DC 19 instead of DC 15."),
+            (15, "the foe's flat check to recover is DC 19 instead of DC 15."),
+            # Worm That Walks
+            (5, "reduces the DC of this flat check by 2, to a minimum of DC 5. If any"),
+            # Lorthact
+            (16, "only if the caster succeeds at a DC 16 secret flat check."),
+            # Shoony Tiller
+            (15, "can immediately attempt an additional flat DC 15 check to end"),
+            # Harrow Reader: the number is a sentence later
+            (14, "the flat check DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            # Loreavor
+            (5, "a flat check with a DC equal to 5 + the level of the spell"),
+        ],
+    )
+    def test_flat(self, dc, text):
+        assert is_flat_check_dc(dc, text)
+
+    @pytest.mark.parametrize(
+        "dc, text",
+        [
+            (25, "a DC 5 flat check to avoid a basic Reflex save of DC 25"),
+            (25, "a DC 5 flat check, or Escape at DC 25"),
+            (25, "It must succeed at a DC 5 flat check. The aura is DC 25."),
+            (25, "The flat check DC increases by 2. A save has a maximum of DC 25."),
+            (2, "The flat check starts at DC 20."),
+            # the same number is also another check's
+            (20, "The flat check starts at DC 20. Resisting the poison is DC 20."),
+            (20, "The creature is flat-footed until it beats DC 20."),
+        ],
+    )
+    def test_not_flat(self, dc, text):
+        assert not is_flat_check_dc(dc, text)

@@ -717,3 +717,36 @@ def test_an_amount_the_parser_already_read_is_not_added_again():
     ability = {"name": "Swallow Whole", "text": text, "damage": copy.deepcopy(parsed)}
     _merge_enrichment(ability, json.dumps({"damage": read}))
     assert ability["damage"] == parsed
+
+
+def test_a_stored_flat_check_dc_gets_its_type_on_merge():
+    """yu17: Elite and Weak leave only a DC marked Flat Check as printed."""
+    ability = {
+        "text": "The flat check to stop the bleeding starts at DC 20.",
+        "effect": "The target must succeed at a DC 16 secret flat check, or DC 25.",
+    }
+    saves = [
+        {"dc": 20},
+        {"dc": 16},
+        {"dc": 25},
+        {"dc_text": "varies"},
+        {"dc": 20, "save_type": "Will"},
+    ]
+    _merge_enrichment(ability, json.dumps({"saving_throw": saves}))
+    assert [s.get("save_type") for s in ability["saving_throw"]] == [
+        "Flat Check",
+        "Flat Check",
+        None,
+        None,
+        "Will",
+    ]
+
+
+def test_a_flat_check_dc_given_as_a_formula_has_no_number():
+    """Loreavor's Reconstruct Spell: 5 is a term of the DC, not the DC (yu17)."""
+    formula = "DC equal to 5 + the level of the spell it is attempting to cast"
+    ability = {
+        "effect": f"the loreavor must succeed at a flat check with a {formula}; on a failure"
+    }
+    _merge_enrichment(ability, json.dumps({"saving_throw": [{"text": "DC 5", "dc": 5}]}))
+    assert ability["saving_throw"] == [{"text": formula, "save_type": "Flat Check"}]
