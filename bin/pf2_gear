@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, material,
-ammunition, differs and attached pieces.
+spell, ammunition, differs and attached pieces.
 
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       Writes no records. Prints counts: resolved, pending per value (on the entry and
@@ -53,6 +53,7 @@ def _refs(entry):
         *pieces,
         *(r for p in pieces for r in p.get("runes", [])),
         *(p["material"] for p in pieces if "material" in p),
+        *([entry["spell"]] if "spell" in entry else []),
         *entry.get("ammunition", []),
     ]
 
@@ -95,6 +96,10 @@ def material_text(material, named):
     return named(material["game_id"]) + (f" {material['grade']}" if "grade" in material else "")
 
 
+def spell_text(spell, named):
+    return f"{named(spell['game_id'])} rank {spell['rank']}"
+
+
 def attached_text(piece, named):
     return (
         piece["name"]
@@ -113,6 +118,7 @@ def resolve_all(args):
     counts = collections.Counter()
     rows, out, every = [], [], []
     name = {i.game_id: i.name for i in resolver.items.by_link.values()}
+    name |= {s.game_id: f"{s.name} ({s.edition})" for s in resolver.items.spells.values()}
 
     def named(gid):
         return f"{name.get(gid, '?')} [{gid}]"
@@ -179,6 +185,7 @@ def resolve_all(args):
                     ", ".join(fields.get("differs") or []),
                     "; ".join(attached_text(a, named) for a in fields.get("attached") or []),
                     material_text(fields["material"], named) if "material" in fields else "",
+                    spell_text(fields["spell"], named) if "spell" in fields else "",
                 )
             )
         out.append((path, text, record))
@@ -204,6 +211,7 @@ def resolve_all(args):
                     "differs",
                     "attached",
                     "material",
+                    "spell",
                 )
             )
             w.writerows(every)

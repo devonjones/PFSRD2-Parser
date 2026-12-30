@@ -36,15 +36,39 @@ def fetch_spell_by_aonid(curs, aonid):
     return curs.fetchone()
 
 
+def alternates(spell):
+    """A spell or ritual record's alternate_link as a list (one is printed bare)."""
+    alts = spell.get("alternate_link") or []
+    return [alts] if isinstance(alts, dict) else alts
+
+
+def counterparts(spells, key, edition):
+    """The (game-obj, aonid) keys of the record's counterparts in that edition, sorted.
+
+    spells: {(game-obj, aonid): record} of spells and rituals, where only edition and
+    alternate_link are read. Both directions count: the records the record's own
+    alternate_link names, and every record whose alternate_link names it (a renamed spell
+    is its alternate too). A counterpart may be a ritual (legacy wish). It goes by each
+    record's own edition, not the alternate_type label, which is sometimes wrong
+    (Spells 2421 -> 1418, both remastered). The record's own link to a record not in
+    spells stops the run.
+    """
+    found = {(a["game-obj"], a["aonid"]) for a in alternates(spells[key])}
+    found |= {
+        k for k, s in spells.items() if key in {(a["game-obj"], a["aonid"]) for a in alternates(s)}
+    }
+    missing = found - spells.keys()
+    assert not missing, f"{key}: alternate_link to no record: {sorted(missing)}"
+    return sorted(k for k in found - {key} if spells[k]["edition"] == edition)
+
+
 def spell_row(spell):
     """(aonid, edition, alternate_aonid) for one spell record.
 
     alternate_aonid is the first Spells alternate of the other edition. A legacy
     wish also has a Rituals alternate; it is not a spell, so it is skipped.
     """
-    alts = spell.get("alternate_link") or []
-    if isinstance(alts, dict):
-        alts = [alts]
+    alts = alternates(spell)
     edition = spell["edition"]
     other = [
         a["aonid"] for a in alts if a["game-obj"] == "Spells" and a["alternate_type"] != edition

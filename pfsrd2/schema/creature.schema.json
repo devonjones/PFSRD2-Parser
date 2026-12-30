@@ -1764,6 +1764,43 @@
       ],
       "type": "object"
     },
+    "gear_spell": {
+      "additionalProperties": false,
+      "dependencies": {
+        "entry_id": [
+          "game_id"
+        ]
+      },
+      "description": "The spell on a scroll or wand; the entry's game_id is the scroll or wand and its variant is this rank's. rank is printed, else the spell's lowest (PM, PFSRD2-Parser-ow0r 2026-12-30). game_id is the linked spell, moved to its counterpart in the creature's edition when the link names the other edition's spell and it has one; with none, the linked spell stays. With no spell link, it is the one spell of that exact name in the creature's edition.",
+      "properties": {
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "spells"
+          ]
+        },
+        "game_id": {
+          "description": "The game-id of the spell (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "rank": {
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "game_id",
+        "entry_type",
+        "rank"
+      ],
+      "type": "object"
+    },
     "graft": {
       "additionalProperties": false,
       "properties": {
@@ -1918,6 +1955,10 @@
         "runes": [
           "game_id"
         ],
+        "spell": [
+          "game_id",
+          "variant"
+        ],
         "variant": [
           "game_id"
         ]
@@ -2003,6 +2044,9 @@
             "$ref": "#/definitions/gear_rune"
           },
           "type": "array"
+        },
+        "spell": {
+          "$ref": "#/definitions/gear_spell"
         },
         "subtype": {
           "enum": [
