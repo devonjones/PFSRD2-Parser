@@ -863,7 +863,9 @@ def test_the_changes_after_a_list_of_spells_are_found():
     assert _RANKED in section["text"]
 
 
-@pytest.mark.parametrize("item", ["Reduce HP.", "10 more HP.", "10ths of HP."])
+@pytest.mark.parametrize(
+    "item", ["Reduce HP.", "10 more HP.", "10ths of HP.", "1st-level spells: <i>bless</i>"]
+)
 def test_a_list_with_an_item_of_no_rank_is_of_changes(item):
     text = f"As follows. <ul><li>9th <i>weird</i></li><li>{item}</li></ul>"
     section = {"name": "Creating a Ravener", "text": text}
@@ -872,11 +874,10 @@ def test_a_list_with_an_item_of_no_rank_is_of_changes(item):
 
 
 def test_the_ranks_of_a_list_of_spells_are_no_abilities():
-    text = f"<b>Bite</b> It bites.<br/>Fill in the new slots. {_RANKED}"
-    section = {"name": "Creating a Ravener", "text": text}
+    section = {"name": "Creating a Ravener", "text": _RANKED}
     _extract_from_text(section, None)
-    assert [a["name"] for a in section["abilities"]] == ["Bite"]
-    assert section["text"] == text
+    assert "abilities" not in section
+    assert section["text"] == _RANKED
 
 
 def test_a_list_gives_one_change_per_filled_top_level_item():

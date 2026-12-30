@@ -25,7 +25,11 @@ from pfsrd2.family_effects import (
     reword_own,
 )
 from pfsrd2.family_spells import RANKS, page_link, rank_list, spell_item
-from universal.creatures import universal_handle_range
+from universal.creatures import (
+    parse_save_dc,
+    universal_handle_range,
+    universal_handle_save_dc,
+)
 from universal.universal import build_object, walk_sections
 
 _AUTOMATIC = CATEGORY_TARGETS["automatic"]
@@ -178,11 +182,10 @@ def _spell_block(struct, name, spell_type, build):
     _destruction(struct)
 
     def block(level):
-        save = {"type": "stat_block_section", "subtype": "save_dc", "text": "DC"}
         keys = {
             "spell_tradition": "Divine",
             "spell_type": spell_type,
-            "saving_throw": save,
+            "saving_throw": universal_handle_save_dc("DC"),
             **build(level, min(max((level + 1) // 2, 1), 10)),
         }
         return build_object("stat_block_section", "spells", name, keys)
@@ -318,14 +321,7 @@ def _pharasma(struct, name):
         "throws.",
         range={**universal_handle_range("60 feet"), "text": "within 60 feet"},
         links=[page_link("Pharasma", "Deities", 290)],
-        saving_throw=[
-            {
-                "type": "stat_block_section",
-                "subtype": "save_dc",
-                "save_type": "Will",
-                "text": "Will save",
-            }
-        ],
+        saving_throw=[parse_save_dc("Will save")],
     )
     dc = f"{OFFENSE}{name_filter('Mask of Fate')}.ability.saving_throw[*].dc"
     effects = [
@@ -401,7 +397,7 @@ CASTER_PICKS = {
             f"healing domains, and Mask of Fate. "
             f"{_ADVANCED.format('eradicate undeath and rebuke death')} "
             f"{_SPELL_NUMBERS.format(', with an attack of that less 8')} "
-            f"{_NO_STRIKE.format('dagger')}",
+            f"The same goes for Mask of Fate's DC. {_NO_STRIKE.format('dagger')}",
             option=_pharasma,
         ),
     ),

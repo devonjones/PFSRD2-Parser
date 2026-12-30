@@ -161,9 +161,6 @@ def _ability(struct, name):
     return effect["item"]
 
 
-# The ravener
-
-
 @pytest.mark.parametrize("aonid", [148, 617])
 def test_a_ravener_spellcaster_loses_vicious_criticals_and_raises_its_cantrips(aonid):
     ((select, options), _) = _picked(_ravener(aonid))
@@ -283,9 +280,6 @@ def test_a_ravener_page_that_says_something_else_fails(old, new):
     section["text"] = section["text"].replace(old, new)
     with pytest.raises(AssertionError):
         family_picks_pass(struct)
-
-
-# The divine warden
 
 
 def _blocks(effects, block):
@@ -524,6 +518,7 @@ def test_a_sample_deity_says_what_it_leaves_out(aonid, pick, option):
     select, _ = _picked(_warden(aonid))[pick]
     assert "no Strike is added" in select["description"]
     assert "If that has none" in select["description"]
+    assert ("Mask of Fate's DC" in select["description"]) == (aonid == 581)
     assert ("wins over a divine font or cantrip" in select["description"]) == (aonid == 279)
 
 
@@ -613,4 +608,42 @@ def test_an_ability_that_a_pick_changes_must_be_given_once(aonid, name, times):
     (at,) = [i for i, e in enumerate(effects) if e["item"]["name"] == name]
     effects[at : at + 1] = [copy.deepcopy(effects[at]) for _ in range(times)]
     with pytest.raises(AssertionError, match=f"gives '{name}' {times} times"):
+        family_picks_pass(struct)
+
+
+_RAVENERS = (
+    "Darkvision",
+    "Soulsense",
+    "Cowering Fear",
+    "Soul Ward",
+    "Consume Soul",
+    "Discorporate",
+    "Vicious Criticals",
+)
+_WARDENS = (
+    "Divine Destruction",
+    "Divine Innate Spells",
+    "Divine Domain Spells",
+    "Faith Bound",
+    "Faithful Weapon",
+    "Instrument of Faith",
+)
+
+
+@pytest.mark.parametrize(
+    "aonid, names",
+    [
+        (148, (*_RAVENERS, "Negative Healing", "Ravenous Breath")),
+        (617, (*_RAVENERS, "Void Healing", "Void Breath")),
+        (279, _WARDENS),
+        (581, _WARDENS),
+    ],
+)
+def test_what_every_member_has_is_known_and_a_new_ability_is_not(aonid, names):
+    struct = _page(aonid)
+    abilities = struct["sections"][0]["abilities"]
+    abilities += [{"name": name} for name in names]
+    _picked(copy.deepcopy(struct))
+    abilities.append({"name": "Soul Storm"})
+    with pytest.raises(AssertionError, match="no pick offers: .'Soul Storm'"):
         family_picks_pass(struct)
