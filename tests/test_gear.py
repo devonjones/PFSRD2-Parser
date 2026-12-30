@@ -2049,6 +2049,7 @@ LENSES = link("fulcrum lenses", "Equipment", 706)
     [
         entry("broken emerald fulcrum lens", LENSES),
         entry("emerald fulcrum lens", LENSES, mods=["broken"]),
+        entry("emerald fulcrum lens", LENSES, mods=["Broken"]),
         entry("broken emerald fulcrum lens", LENSES, mods=["broken"]),  # said twice: once
         entry("broken chunk of silver"),
         entry("broken chunk of silver", mods=["broken"]),
@@ -2507,6 +2508,8 @@ def test_a_stand_in_with_a_material_anywhere_waits_for_it(resolver, name):
     [
         ("monarch's glaive", ["broken"], "glaive/legacy", ["stand_in", "broken"]),  # STAND_INS
         ("cane", ["functions as staff", "broken"], "basic cane/legacy", ["broken"]),  # OWN_RECORDS
+        ("cane", ["functions as staff", "Broken"], "basic cane/legacy", ["broken"]),
+        ("monarch's glaive", ["Broken"], "glaive/legacy", ["stand_in", "broken"]),
     ],
 )
 def test_a_listed_stand_in_keeps_broken(resolver, name, mods, game_id, differs):
