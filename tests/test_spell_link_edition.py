@@ -9,7 +9,13 @@ import pytest
 import pfsrd2.creatures as creatures
 from pfsrd2.creatures import spell_link_edition_pass
 from pfsrd2.sql import create_db, dict_factory
-from pfsrd2.sql.spells import create_spells_table, load_spells, read_spell_files, spell_row
+from pfsrd2.sql.spells import (
+    counterparts,
+    create_spells_table,
+    load_spells,
+    read_spell_files,
+    spell_row,
+)
 
 HEAL_LEGACY = {
     "name": "heal",
@@ -222,8 +228,6 @@ def _keyed(*spells):
 
 def test_counterparts_follow_alternate_link_both_ways():
     """PFSRD2-Parser-ow0r: the PM's both-direction rule, shared with w2ooe."""
-    from pfsrd2.sql.spells import counterparts
-
     spells = _keyed(HEAL_LEGACY, HEAL, LIGHT)
     assert counterparts(spells, ("Spells", 148), "remastered") == [("Spells", 1554)]
     assert counterparts(spells, ("Spells", 1554), "legacy") == [("Spells", 148)]
