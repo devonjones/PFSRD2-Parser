@@ -373,10 +373,14 @@ ENERGY_RESISTANT = re.compile(r"\b(?:acid|cold|electricity|lightning|fire|sonic)
 # Resistance items printed with the energy chosen: "lesser potion of fire resistance".
 RESISTANCE = {"ring": "ring of energy resistance", "charm": "charm of resistance"}
 RESISTANCE["potion"] = "potion of resistance"
-# "scroll of fly", "3 scrolls of heal", "wand of 2nd-level magic missile"
+# "scroll of fly", "scrolls of heal" (a count is read off first), "wand of 2nd-level magic missile"
 SPELL_ITEM = re.compile(r"(scroll|wand)s? of (?:(\d+)(?:st|nd|rd|th)[- ](?:level|rank) )?(.+)")
-# a rank in a modifier: "2nd", "7th level", "5th-rank", "heightened to 4th level"
-SPELL_RANK = re.compile(r"(?:heightened to )?(\d+)(?:st|nd|rd|th)(?:[- ](?:level|rank))?")
+# a rank in a modifier: "2nd", "7th level", "5th-rank", "5th-level spell", "heightened to 4th level"
+SPELL_RANK = re.compile(
+    r"(?:heightened to )?(\d+)(?:st|nd|rd|th)(?:[- ](?:level|rank)(?: spell)?)?"
+)
+# a modifier that looks like a rank in a form SPELL_RANK doesn't read: never the lowest rank
+RANK_WORDS = re.compile(r"\b\d+(?:st|nd|rd|th)\b|\b(?:level|rank|heightened)\b")
 # The record that holds a spell, by the creature's edition, when the entry links none.
 HOLDERS = {
     ("scroll", "legacy"): "Scroll",
@@ -510,10 +514,9 @@ class Items:
             )
             seen = self.spells.setdefault((spell.game_obj, spell.aonid), spell)
             assert seen == spell, f"{rec.path}: {spell.aonid} differs from its other copy"
-            self.alternates[(spell.game_obj, spell.aonid)] = {
-                "edition": o["edition"],
-                "alternate_link": o.get("alternate_link"),
-            }
+            alts = {"edition": o["edition"], "alternate_link": o.get("alternate_link")}
+            seen = self.alternates.setdefault((spell.game_obj, spell.aonid), alts)
+            assert seen == alts, f"{rec.path}: {spell.aonid}'s alternate_link differs"
         for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
             if base and not (item.ammo or item.ranged):
@@ -526,24 +529,25 @@ class Items:
     def spell(self, link, name, edition):
         """(the spell a scroll or wand holds, the record its link names): through the Spells or
         Rituals link, moved to its one counterpart in the creature's edition (renamed ones
-        too); with no counterpart the linked record stays (PM, ow0r 2026-12-30). No link: the
-        one spell or ritual of that exact name in the creature's edition."""
+        too); with no counterpart the linked record stays, with two it is unresolved (PM, ow0r
+        2026-12-30). No link: the one spell or ritual of that exact name in the creature's
+        edition."""
         if link is None:
             same = [
                 s for s in self.spells.values() if (_words(s.name), s.edition) == (name, edition)
             ]
             if len(same) != 1:
-                raise Unresolved("spell by name", f"{name}: {len(same)} records")
+                raise SpellUnresolved("spell by name", f"{name}: {len(same)} records")
             return same[0], same[0]
         key = (link["game-obj"], link["aonid"])
         linked = self.spells.get(key)
         if linked is None:
-            raise Unresolved("spell link", f"no record for {key}")
+            raise SpellUnresolved("spell link", f"no record for {key}")
         if linked.edition == edition:
             return linked, linked
         other = counterparts(self.alternates, key, edition)
         if len(other) > 1:
-            raise Unresolved("spell counterparts", ", ".join(f"{g} {a}" for g, a in other))
+            raise SpellUnresolved("spell counterparts", ", ".join(f"{g} {a}" for g, a in other))
         return (self.spells[other[0]] if other else linked), linked
 
 
@@ -587,6 +591,11 @@ class Unresolved(Exception):
     def __init__(self, reason, detail=""):
         super().__init__(reason)
         self.reason, self.detail = reason, detail
+
+
+class SpellUnresolved(Unresolved):
+    """A scroll or wand whose spell does not read: never read as something else instead
+    (a stand-in's X, valuables)."""
 
 
 class NotItem(Unresolved):
@@ -676,6 +685,12 @@ def _parts(modifier):
 def _mods(entry):
     """The printed modifiers, each joined one split into its parts."""
     return [p for m in entry.get("modifiers") or [] for p in _parts(m)]
+
+
+def _with_ammo(name, mods):
+    """ "crossbow with 10 bolts": the bolts are its ammunition, a modifier."""
+    m = re.fullmatch(r"(.+) with (\d+ (?:arrows|bolts|bullets|rounds|darts))", name)
+    return (m.group(1), [*mods, m.group(2)]) if m else (name, mods)
 
 
 def _ends_with(text, phrase):
@@ -947,6 +962,8 @@ class Resolver:
         except Pending as p:  # nothing sets case or note before a Pending "link"
             if p.value != "link":
                 raise
+        except SpellUnresolved:
+            raise  # "wand of fireball (10th; functions as a club)" is no club
         except Unresolved:
             self.note, self.case = "", None
         finally:
@@ -1092,14 +1109,14 @@ class Resolver:
         kinds = self._kinds(links)
         spell_item = SPELL_ITEM.fullmatch(name)
         if spell_item and not self._own_wand(name, kinds, edition):
-            return self._spell_item(spell_item, qty, mods, kinds, edition, differs)
+            return self._spell_item(
+                spell_item, qty=qty, mods=mods, kinds=kinds, edition=edition, differs=differs
+            )
         name = self._item_text(name, kinds, edition)
         chunk = re.fullmatch(r"chunk of (.+)", name)  # raw material: "chunk of cold iron"
         if chunk:
             return self._chunk(chunk.group(1), qty, mods, differs, edition, no_item)
-        m = re.fullmatch(r"(.+) with (\d+ (?:arrows|bolts|bullets|rounds|darts))", name)
-        if m:  # "crossbow with 10 bolts": the bolts are its ammunition
-            name, mods = m.group(1), [*mods, m.group(2)]
+        name, mods = _with_ammo(name, mods)
         linked = kinds["base"][0][1] if kinds["base"] else None
         exact = linked and [v for v, _ in linked.variants if v.lower() == name]
         if exact and not mods:  # "emerald fulcrum lens": one of the record's variants
@@ -1249,6 +1266,8 @@ class Resolver:
             if p.value == "link":
                 raise NotItem("valuables") from None
             raise
+        except SpellUnresolved:
+            raise  # the spell's reason stays in the report
         except Unresolved:
             raise NotItem("valuables") from None
         if self.by_gid[fields["game_id"]].price != f"{worth.group(1)} {worth.group(2)}":
@@ -1287,12 +1306,12 @@ class Resolver:
             return len(base) > 1 or base[0][1].name not in HOLDERS.values()
         return self._record_named(name, edition) is not None
 
-    def _spell_item(self, printed, qty, mods, kinds, edition, differs):
+    def _spell_item(self, printed, *, qty, mods, kinds, edition, differs):
         """ "scroll of fly": the scroll or wand that holds the spell (a linked one, else the
         creature's edition's), its variant for the rank, and spell {game_id, entry_type,
-        rank}. The rank is printed in the name or a modifier, else the spell's lowest (PM,
-        ow0r 2026-12-30). A cantrip, focus spell or ritual, a rank under the spell's own, or
-        one the holder has no variant for: unresolved, in the report, never a near rank."""
+        rank} (PM, ow0r 2026-12-30). A cantrip, focus spell or ritual, a link to anything
+        but the holder and the spell, or a rank the holder has no variant for: unresolved,
+        in the report, never a near rank."""
         kind, name_rank, text = printed.groups()
         holder = (
             kinds["base"][0][1]
@@ -1301,32 +1320,24 @@ class Resolver:
         )
         assert holder, f"no {HOLDERS[(kind, edition)]} record for {edition}"
         if holder.name not in {n for (k, _), n in HOLDERS.items() if k == kind}:
-            raise Unresolved("holder link", f"{kind} linked to {holder.name}")
+            raise SpellUnresolved("holder link", f"{kind} linked to {holder.name}")
+        other = [k for k in ("rune", "bundle", "material", "Deities") if kinds[k]]
+        if other:  # "+1 wand of fireball" is nothing print gives
+            raise SpellUnresolved("links on a spell item", ", ".join(other))
         links = kinds["Spells"] + kinds["Rituals"]
         if len(links) > 1:
-            raise Unresolved("spell links", str(len(links)))
+            raise SpellUnresolved("spell links", str(len(links)))
         if links and self._spell_text(links[0][0]["name"]) != text:
-            raise Unresolved("spell link text differs", links[0][0]["name"])
+            raise SpellUnresolved("spell link text differs", links[0][0]["name"])
         spell, linked = self.items.spell(links[0][0] if links else None, text, edition)
+        if text not in (_words(spell.name), _words(linked.name)):  # the link's id, not its text
+            raise SpellUnresolved("spell link names another spell", linked.name)
         if spell.kind != "spell":
-            raise Unresolved("spell kind", f"{spell.name}: {spell.kind}")
-        assert spell.rank, f"{spell.name} ({spell.aonid}): no rank"
-        ranks = {int(name_rank)} if name_rank else set()
-        rest = []
-        for mod in mods:
-            m = SPELL_RANK.fullmatch(mod.lower())
-            if m:
-                ranks.add(int(m.group(1)))
-            else:  # a count; "Trick DC 20" is no quantity
-                rest.append(mod)
-        if len(ranks) > 1:
-            raise Unresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
-        rank = ranks.pop() if ranks else spell.rank
-        if rank < spell.rank:
-            raise Unresolved("spell rank", f"{spell.name}: {rank} under its rank {spell.rank}")
+            raise SpellUnresolved("spell kind", f"{spell.name}: {spell.kind}")
+        rank, rest = self._spell_rank(spell, name_rank, mods)
         variants = [v for v, r in holder.spell_ranks.items() if r == rank]
         if len(variants) != 1:
-            raise Unresolved("holder rank", f"{holder.name}: no one variant for rank {rank}")
+            raise SpellUnresolved("holder rank", f"{holder.name}: no one variant for rank {rank}")
         fields = {**_ref(holder), "qty": qty, "variant": variants[0]}
         fields["spell"] = {"game_id": spell.game_id, "entry_type": SPELL_DIRS[spell.game_obj]}
         fields["spell"]["rank"] = rank
@@ -1335,8 +1346,32 @@ class Resolver:
         if differs:
             fields["differs"] = list(dict.fromkeys(differs))
         if spell is not linked:
-            self.note = f"spell link moved: {linked.game_obj} {linked.aonid} -> {spell.aonid}"
+            moved = f"spell link moved: {linked.game_obj} {linked.aonid} -> {spell.aonid}"
+            self.note = "; ".join(n for n in (self.note, moved) if n)
         return fields
+
+    @staticmethod
+    def _spell_rank(spell, name_rank, mods):
+        """(rank, the modifiers left): the rank printed in the name or a modifier, else the
+        spell's lowest. Two ranks, one under the spell's own, or a modifier that looks like a
+        rank but does not read as one: unresolved."""
+        assert spell.rank, f"{spell.name} ({spell.aonid}): no rank"
+        ranks = {int(name_rank)} if name_rank else set()
+        rest = []
+        for mod in mods:
+            m = SPELL_RANK.fullmatch(mod.lower())
+            if m:
+                ranks.add(int(m.group(1)))
+            elif RANK_WORDS.search(mod.lower()):
+                raise SpellUnresolved("spell rank text", mod)
+            else:  # left for _modifiers: a count ("2", "×2"); "Trick DC 20" is no count
+                rest.append(mod)
+        if len(ranks) > 1:
+            raise SpellUnresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
+        rank = ranks.pop() if ranks else spell.rank
+        if rank < spell.rank:
+            raise SpellUnresolved("spell rank", f"{spell.name}: {rank} under its rank {spell.rank}")
+        return rank, rest
 
     @staticmethod
     def _spell_text(link_text):

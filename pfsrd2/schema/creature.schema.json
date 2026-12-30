@@ -1771,7 +1771,7 @@
           "game_id"
         ]
       },
-      "description": "The spell on a scroll or wand; the entry's game_id is the scroll or wand and its variant is this rank's. rank is printed, else the spell's lowest (PM, PFSRD2-Parser-ow0r 2026-12-30). game_id is the spell in the creature's edition: a link to the other edition's spell moves to its counterpart, when it has one.",
+      "description": "The spell on a scroll or wand; the entry's game_id is the scroll or wand and its variant is this rank's. rank is printed, else the spell's lowest (PM, PFSRD2-Parser-ow0r 2026-12-30). game_id is the linked spell, moved to its counterpart in the creature's edition when the link names the other edition's spell and it has one; with none, the linked spell stays.",
       "properties": {
         "entry_id": {
           "format": "uuid",
