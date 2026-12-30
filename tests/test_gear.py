@@ -527,12 +527,30 @@ RECORDS = [
             subcategory=PRECIOUS,
         ),
     ),
-    ("equipment/crb/dragonhide.json", _item("Dragonhide", "Equipment", 904, "legacy", "Materials")),
     (
         "equipment/crb/dragonhide_armor.json",
-        _item("Dragonhide Armor", "Equipment", 905, "legacy", "Armor", subcategory=PRECIOUS),
+        _item(
+            "Dragonhide Armor",
+            "Equipment",
+            905,
+            "legacy",
+            "Armor",
+            [("Dragonhide Armor (High-Grade)", 16)],
+            subcategory=PRECIOUS,
+        ),
     ),
     ("equipment/crb/dragonhide_shield.json", DRAGONHIDE_SHIELD),
+    (  # a shield is never given a material: this record is never its host
+        "equipment/crb/adamantine_shield.json",
+        _item(
+            "Adamantine Shield",
+            "Equipment",
+            908,
+            "legacy",
+            "Shields",
+            subcategory="Precious Material Shields",
+        ),
+    ),
     ("equipment/gm/stone.json", _item("Stone", "Equipment", 907, "remastered", "Materials")),
 ]
 
@@ -1361,6 +1379,17 @@ def test_report_tsv_lists_what_is_not_resolved_and_all_lists_every_entry(tree, t
     rows = [line.split("\t") for line in every.read_text().splitlines()]
     assert len(rows) == 4 and rows[0][-4:] == ["link case", "differs", "attached", "material"]
     assert rows[1][7] == "Composite Longbow [composite longbow/legacy]"
+
+
+def test_report_all_lists_an_entrys_material(tree, tmp_path):
+    data, path, web = tree
+    creature = json.loads(path.read_text())
+    creature["stat_block"]["gear"] = [entry("standard-grade adamantine longsword")]
+    path.write_text(ei.dump(creature))
+    every = tmp_path / "all.tsv"
+    _run("--report", str(data), web, "monsters", "--all", str(every))
+    rows = [line.split("\t") for line in every.read_text().splitlines()]
+    assert rows[1][-1] == "Adamantine Weapon [adamantine weapon/legacy] standard"
 
 
 ARMOR = link("breastplate", "Armor", 10)
@@ -2238,7 +2267,7 @@ def test_a_stand_in_with_runes_printed_on_its_own_name(resolver):
 
 
 def test_runes_printed_on_both_are_read_as_printed(resolver):
-    """'+1 notched spoon (as +2 staff)': two different runes for one item, unresolved, with
+    """'+1 notched spoon (as +2 staff)': two potency runes for one item, unresolved, with
     why X was not read and what was printed."""
     e = entry("+1 notched spoon", mods=["as +2 staff"])
     assert resolver.resolve(e, "legacy") == (
@@ -3165,7 +3194,7 @@ def test_material_links_of_two_editions_are_unresolved(resolver):
     assert resolver.resolve(e, "legacy")[2] == "material links of two editions"
 
 
-def test_a_material_link_to_another_material_is_unresolved(resolver):
+def test_a_material_link_to_another_material_waits_for_its_link(resolver):
     """Saviya's 'high-grade dawnsilver sawtooth saber' links Mithral Weapon: not read."""
     e = entry("dragonhide longsword", ADAMANTINE)
     assert resolver.resolve(e, "legacy") == (
@@ -3249,10 +3278,11 @@ def test_only_a_shield_record_is_read_by_its_form(resolver):
     """Only a precious-material shield is read by form and grade; a material's weapon
     record has the same shape of variant names but is no shield."""
     weapon = resolver.items.by_link[("Equipment", 901)]
-    assert resolver._shield_form(weapon, "standard-grade adamantine weapon") is None
+    assert resolver._shield_form(weapon, "standard-grade adamantine weapon", []) is None
+    assert resolver._shield_form(weapon, "adamantine weapon", []) is None
     shield = resolver.items.by_link[("Equipment", 906)]
-    assert resolver._shield_form(shield, "high-grade dragonhide shield") == (
-        "Dragonhide Shield (High-Grade)"
+    assert resolver._shield_form(shield, "high-grade dragonhide shield", []) == (
+        "Dragonhide Shield (High-Grade)",
     )
 
 
@@ -3265,7 +3295,7 @@ def test_a_precious_shields_form_the_record_lacks_is_not_its_variant(resolver):
 
 def test_a_stand_in_x_that_keeps_the_material_resolves(resolver):
     """Puntzelken's '+1 silver spoon (as +1 standard-grade silver staff)', in adamantine:
-    X prints the spoon's material and runes, so X is read (design-differs-attached)."""
+    X prints the spoon's material and runes, so X is read (PFSRD2-Parser-jnvc)."""
     e = entry("+1 adamantine spoon", mods=["as +1 standard-grade adamantine staff"])
     fields, status, _ = resolver.resolve(e, "legacy")
     assert (status, fields["game_id"], fields["differs"]) == (
@@ -3277,6 +3307,95 @@ def test_a_stand_in_x_that_keeps_the_material_resolves(resolver):
     # X without the material would lose it: the entry waits
     e = entry("+1 adamantine spoon", mods=["as +1 staff"])
     assert resolver.resolve(e, "legacy")[1] == "pending:material"
+
+
+@pytest.mark.parametrize(
+    "name,x",
+    [
+        ("+1 high-grade adamantine spoon", "as +1 adamantine staff"),
+        ("high-grade adamantine spoon", "as standard-grade adamantine staff"),
+    ],
+)
+def test_a_stand_in_whose_x_drops_or_changes_its_material_grade_waits(resolver, name, x):
+    """X would lose the printed grade, or give another: the entry waits."""
+    assert resolver.resolve(entry(name, mods=[x]), "legacy")[1] == "pending:material"
+
+
+def test_words_after_the_material_are_read(resolver):
+    """'broken +1 cold iron flaming bastard sword': the rune after the material is kept."""
+    fields, status, _ = resolver.resolve(entry("+1 adamantine striking longsword"), "legacy")
+    assert status == "resolved" and fields["material"] == _material("adamantine weapon/legacy")
+    assert [r["game_id"] for r in fields["runes"]] == ["weapon potency/legacy", "striking/legacy"]
+
+
+def test_a_dragons_colour_goes_before_the_grade_and_material_are_read(resolver):
+    """The colour is dropped first: the grade before it and a colour that is also a
+    material ("silver") read as the dragonhide's."""
+    fields = resolver.resolve(entry("high-grade black dragonhide breastplate"), "legacy")[0]
+    assert fields["material"] == _material("dragonhide armor/legacy", "high")
+    fields = resolver.resolve(entry("silver dragonhide breastplate"), "legacy")[0]
+    assert fields["material"] == _material("dragonhide armor/legacy")
+
+
+def test_a_precious_shield_takes_its_printed_count_modifiers_and_differs(resolver):
+    shield = link("dragonhide shield", "Equipment", 906)
+    e = entry("2 high-grade dragonhide buckler", shield, mods=["broken"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    assert fields == {
+        "game_id": "dragonhide shield/legacy",
+        "qty": 2,
+        "variant": "Dragonhide Buckler (High-Grade)",
+        "differs": ["broken"],
+    }
+    # a count in a modifier, as on any item
+    e = entry("high-grade dragonhide buckler", shield, mods=["×3"])
+    assert resolver.resolve(e, "legacy")[0]["qty"] == 3
+
+
+def test_a_precious_shield_with_no_grade_is_its_linked_record(resolver):
+    """521-Architect, ow0r 2026-12-30: no grade printed is the record the link names, its
+    variant from the printed durability, else none. Kizidhar Shuyookh's 'duskwood shield'
+    links the legacy Darkwood Shield: kept, though print names another material."""
+    shield = link("dragonhide shield", "Equipment", 906)
+    expect = {"game_id": "dragonhide shield/legacy", "qty": 1}
+    fields = resolver.resolve(entry("dragonhide shield", shield), "legacy")[0]
+    assert fields == expect
+    e = entry("dragonhide shield", shield, mods=["Hardness 7", "HP 28", "BT 14"])
+    assert resolver.resolve(e, "legacy")[0] == {
+        **expect,
+        "variant": "Dragonhide Shield (High-Grade)",
+    }
+    e = entry("adamantine buckler", shield, mods=["Hardness 5", "HP 20", "BT 10"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (status, fields) == (
+        "resolved",
+        {**expect, "variant": "Dragonhide Buckler (High-Grade)"},
+    )
+    # durability that fits no grade of that form: the record, no variant
+    e = entry("dragonhide buckler", shield, mods=["Hardness 7", "HP 28", "BT 14"])
+    assert resolver.resolve(e, "legacy")[0] == expect
+
+
+def test_two_material_records_for_one_kind_of_item_stop_the_run(tmp_path):
+    """Two records the same material's host for one kind of item and edition: which one
+    print means is not ours to pick. A record named so that is no material is no host."""
+    weapon = _item("Adamantine Weapon", "Equipment", 1, "legacy", "Weapons", subcategory=PRECIOUS)
+    other = {**weapon, "aonid": 2, "game-id": "b2"}
+    not_material = {**_item("Adamantine Weapon", "Equipment", 3, "legacy"), "game-id": "b3"}
+    raw = _item("Adamantine", "Equipment", 4, "legacy", "Materials")
+    data = _tree(
+        tmp_path / "a",
+        [
+            ("equipment/a/w.json", weapon),
+            ("equipment/a/x.json", not_material),
+            ("equipment/a/m.json", raw),
+        ],
+    )
+    assert Resolver(Items(data)).material_hosts.keys() == {("legacy", "adamantine", "weapon")}
+    data = _tree(tmp_path / "b", [("equipment/a/w.json", weapon), ("equipment/a/o.json", other)])
+    with pytest.raises(AssertionError, match="two records for"):
+        Resolver(Items(data))
 
 
 def test_a_bone_religious_symbol_is_the_symbol(resolver):
