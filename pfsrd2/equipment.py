@@ -5706,7 +5706,8 @@ def _normalize_price(sb):
 
     # Extract modifiers from parentheses
     modifier_texts = re.findall(r"\(([^()]+)\)", value_str)
-    main_text = re.sub(r"\s*\([^()]+\)", "", value_str).strip()
+    # only notes at the end: "5 gp (a), 5 sp (b)" is two prices and stops below
+    main_text = re.sub(r"(?:\s*\([^()]+\))+$", "", value_str).strip()
 
     # Store the main text (without modifiers)
     price_obj["text"] = main_text

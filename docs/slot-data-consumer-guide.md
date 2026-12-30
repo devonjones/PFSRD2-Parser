@@ -197,7 +197,7 @@ Fundamental runes never consume capacity; only `form: "property"` does.
 
 ## Prices
 
-`price.text` is for display; `price.value` and `price.currency` are for sums, and may use a smaller coin than the text starts with ("1 gp, 4 sp" is 14, `sp`). For "0", "—" and "varies", `value` is null and there is no `currency`. A "+" in `text` marks a minimum price.
+`price.text` is for display; `price.value` and `price.currency` are for sums, and may use a smaller coin than the text starts with ("1 gp, 4 sp" is 14, `sp`). For "0", "-" (printed as "—") and "varies", `value` is null and there is no `currency`. A "+" in `text` marks a minimum price.
 
 ---
 

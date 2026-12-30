@@ -1390,6 +1390,8 @@ class TestNormalizePrice:
             "1 gp+, 4 sp",
             "10 gp, 100 gp",
             "5 gp (a), 50 gp (b)",
+            "5 gp (a), 5 sp (b)",
+            "varies, 5 gp",
             "4 sp, 1 gp",
             "5gp",
             "5 GP",
