@@ -2623,8 +2623,8 @@ def test_a_stand_in_keeps_how_it_was_printed(resolver, name, mods, differs):
 
 
 def test_a_stand_in_keeps_its_material(resolver):
-    """'cold iron spoon (functions as a dagger)' waits for the material, as 'cold iron
-    dagger' does."""
+    """'cold iron spoon (functions as a dagger)' waits: X does not print the material, so
+    reading X would lose it."""
     e = entry("cold iron spoon", mods=["functions as a dagger"])
     assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
     assert resolver._carried("+1 striking cold iron spoon") == "+1 striking"
@@ -3202,6 +3202,30 @@ def test_a_material_link_to_another_material_waits_for_its_link(resolver):
         "pending:link",
         "material link differs: dragonhide",
     )
+
+
+def test_one_material_link_to_another_material_is_enough_to_wait(resolver):
+    e = entry("adamantine longsword", ADAMANTINE, link("dragonhide", "Equipment", 711))
+    assert resolver.resolve(e, "legacy")[1:] == (
+        "pending:link",
+        "material link differs: adamantine",
+    )
+
+
+def test_a_material_of_two_words_is_read_whole(tmp_path):
+    """'+1 cold iron longsword': the longsword, its rune, and Cold Iron Weapon; neither
+    'iron' nor 'longsword' is left over. 'iron' is a material too here, as 'stone' is the
+    tail of 'keep stone' in pfsrd2-data, and is not read a second time."""
+    weapon = _item("Cold Iron Weapon", "Equipment", 950, "legacy", "Weapons", subcategory=PRECIOUS)
+    iron = _item("Iron", "Equipment", 951, "legacy", "Materials")
+    records = [("equipment/crb/cold_iron_weapon.json", weapon), ("equipment/crb/iron.json", iron)]
+    data = _tree(tmp_path / "data", [*RECORDS, *records])
+    os.makedirs(tmp_path / "web")
+    resolver = Plain(Items(data), str(tmp_path / "web"))
+    fields, status, reason = resolver.resolve(entry("+1 cold iron longsword"), "legacy")
+    assert (status, reason, fields["game_id"]) == ("resolved", "", "longsword/legacy")
+    assert fields["material"] == _material("cold iron weapon/legacy")
+    assert [r["game_id"] for r in fields["runes"]] == ["weapon potency/legacy"]
 
 
 def test_two_materials_are_unresolved(resolver):

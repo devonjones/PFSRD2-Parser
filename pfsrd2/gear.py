@@ -637,12 +637,13 @@ class Resolver:
         # (edition, material, host) -> the material's record for that kind of item
         self.material_hosts = {}
         for i in items.by_link.values():
+            low = i.name.lower()
             for host, word in MATERIAL_HOSTS.items():
-                low = i.name.lower()
-                if i.material and low.endswith(" " + word.lower()):
-                    key = (i.edition, low.removesuffix(" " + word.lower()), host)
-                    other = self.material_hosts.setdefault(key, i)
-                    assert other is i, f"two records for {key}: {other.path}, {i.path}"
+                if not (i.material and low.endswith(" " + word.lower())):
+                    continue
+                key = (i.edition, low.removesuffix(" " + word.lower()), host)
+                other = self.material_hosts.setdefault(key, i)
+                assert other is i, f"two records for {key}: {other.path}, {i.path}"
         self.runes = collections.defaultdict(dict)  # (edition, host) -> {phrase: (item, variant)}
         for item in items.by_link.values():
             if item.rune_host:
