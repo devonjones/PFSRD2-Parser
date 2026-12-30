@@ -4192,7 +4192,7 @@ def test_a_stand_in_working_as_a_wand_with_modifiers_is_unresolved(resolver):
 
 
 def test_a_stand_in_whose_x_spell_does_not_read_keeps_the_reason(resolver, monkeypatch):
-    """X's spell stop is not read as printed: not as a club, not as valuables."""
+    """X's spell stop is kept: not read as printed, not as valuables."""
     why = "stand-in unresolved: wand of nothing: spell by name: nothing: 0 records"
     e = entry("ornate rod", mods=["functions as a wand of nothing"])
     assert resolver.resolve(e, "legacy") == ({}, "unresolved", why)

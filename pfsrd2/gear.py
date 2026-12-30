@@ -920,7 +920,8 @@ class Resolver:
     def _stand_in(self, entry, printed, mods, edition, corpus):
         """An entry printed as working "as X": its own record if the exact printed name (or
         OWN_RECORDS) names one, else X with differs [stand_in]. X unresolved: the entry is
-        read as printed (_read)."""
+        read as printed (_read), unless X is a scroll or wand whose spell does not read,
+        which stops with X's reason."""
         count, name = _quantity(printed)
         links = entry.get("links") or []
         if {l["game-obj"] for l in links} - set(ITEM_DIRS) - {"Conditions"}:
@@ -929,10 +930,8 @@ class Resolver:
         own = OWN_RECORDS.get((name, edition)) or OWN_RECORDS.get((name, None))
         if own:
             return self._own_record(own, count, mods, edition)
-        if name not in STAND_INS:
-            fields = self._own_read(entry, edition, corpus)
-            if fields:
-                return fields
+        if name not in STAND_INS and (fields := self._own_read(entry, edition, corpus)):
+            return fields
         x, x_links, lead = self._works_as(entry, name, mods)
         # the entry's own links that name words of X: its runes ("+1", "major striking")
         x_links += [l for l in links if l["game-obj"] in ITEM_DIRS and _words(l["name"]) in x]
@@ -1254,7 +1253,8 @@ class Resolver:
     def _valued(self, entry, edition, corpus):
         """An entry printed with its own value (in its name, or a modifier that is only
         "worth N gp"): the item when the value is the record's price, else valuables, never
-        an item (G1: "hourglass worth 10 gp", record 3 gp). A pending material
+        an item (G1: "hourglass worth 10 gp", record 3 gp). A scroll or wand whose spell
+        does not read stays unresolved with the spell's reason. A pending material
         under the item stays pending; with no record it is valuables, pending "link"
         or not (PM, jnvc 2026-12-30). A value split at a comma ("worth 2") is no price."""
         name = _words(entry["name"])
