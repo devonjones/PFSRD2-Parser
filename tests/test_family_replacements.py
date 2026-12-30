@@ -54,7 +54,7 @@ def _worm_page():
     )
     intro = "These qualities allow it to adapt rapidly to different environments, some extreme."
     abilities = [_ability(f"{n} Worms") for n in ("Ice", "Lava", "Necral")]
-    abilities.append(_ability("Mage-Eater Worms", counteracts, category="automatic"))
+    abilities.append(_ability("Mage-Eater Worms", counteracts, "automatic", links=[_LINK]))
     struct = _family(221, "Bore Worm", "legacy", [("Variant Bore Worms", intro, abilities)])
     struct["sections"] = [{"name": "Habitat", "text": "", "sections": struct["sections"]}]
     return struct
@@ -173,6 +173,7 @@ def test_a_mage_eater_has_only_the_rule_of_its_paragraph():
     (add,) = _worm("Mage-Eater Worms")
     assert (add["operation"], add["target"]) == ("add_items", OFFENSE)
     assert (add["item"]["name"], add["item"]["ability_category"]) == ("Mage-Eater", "offensive")
+    assert add["item"]["links"] == [_LINK]
     assert add["item"]["text"].startswith("When a creature fails a save against Swarming Bites")
     assert add["item"]["text"].endswith("(counteract level 3, counteract modifier +12).")
 
