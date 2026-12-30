@@ -980,7 +980,16 @@ def test_each_printed_rank_form(resolver, name, mods, rank, qty):
 
 
 @pytest.mark.parametrize(
-    "mod", ["level 5", "rank 5", "heightened 5th", "heightened (5th)", "5th level, Trick DC 20"]
+    "mod",
+    [
+        "level 5",
+        "Level 5",
+        "rank 5",
+        "heightened 5th",
+        "heightened (5th)",
+        "5th level, Trick DC 20",
+        "5th-circle",
+    ],
 )
 def test_a_rank_in_a_form_not_read_is_unresolved_not_the_lowest(resolver, mod):
     e = entry("wand of fireball", FIREBALL, mods=[mod])
@@ -991,6 +1000,7 @@ def test_a_rank_in_a_form_not_read_is_unresolved_not_the_lowest(resolver, mod):
     "extra,kind",
     [
         (STRIKING, "rune"),
+        (link("+2 striking", "Equipment", 380), "bundle"),
         (link("cold iron", "Equipment", 500), "material"),
         (link("angazhan", "Deities", 900), "Deities"),
     ],
@@ -1001,6 +1011,34 @@ def test_a_link_beside_the_holder_and_spell_is_unresolved(resolver, extra, kind)
     assert reason == f"links on a spell item: {kind}"
     # an item link is an item we can't name yet (521-Architect 2026-12-28)
     assert status == ("unresolved" if kind == "Deities" else "pending:link")
+
+
+def test_the_counterparts_name_printed_with_a_link_to_the_old_spell(resolver):
+    """A remastered creature's "scroll of force barrage" linked to Magic Missile (180)."""
+    e = entry("scroll of force barrage", link("force barrage", "Spells", 180))
+    fields, status, reason = resolver.resolve(e, "remastered")
+    assert (status, fields["spell"]["rank"]) == ("resolved", 1)
+    assert reason == "spell link moved: Spells 180 -> 1536"
+
+
+def test_a_spell_and_a_ritual_link_are_two_spell_links(resolver):
+    e = entry("scroll of fireball", FIREBALL, link("fireball", "Rituals", 20))
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", "spell links: 2")
+
+
+def test_a_link_in_the_creatures_edition_stays_whatever_its_alternate_says(resolver, monkeypatch):
+    """Some live alternate_type labels are wrong (Spells 2421 -> 1418, both remastered)."""
+    items = resolver.items
+    key = ("Spells", 1530)
+    monkeypatch.setitem(
+        items.alternates,
+        key,
+        {"edition": "remastered", "alternate_link": {"game-obj": "Spells", "aonid": 1536}},
+    )
+    e = entry("scroll of fireball", link("fireball", "Spells", 1530))
+    fields, status, reason = resolver.resolve(e, "remastered")
+    assert (status, reason) == ("resolved", "")
+    assert fields["spell"]["game_id"] == items.spells[key].game_id
 
 
 def test_a_spell_link_whose_id_names_another_spell_is_unresolved(resolver):
@@ -1014,7 +1052,8 @@ def test_a_spell_link_whose_id_names_another_spell_is_unresolved(resolver):
 
 def test_a_stand_in_whose_spell_does_not_read_is_not_read_as_x(resolver):
     """'wand of fireball (10th; functions as a club)' is no club."""
-    e = entry("wand of fireball", mods=["10th", "functions as a club"])  # a Spells link is 9v2h
+    # no Spells link: with one, _stand_in sends the entry straight to _read (PFSRD2-Parser-9v2h)
+    e = entry("wand of fireball", mods=["10th", "functions as a club"])
     assert resolver.resolve(e, "legacy") == (
         {},
         "unresolved",
@@ -1022,13 +1061,36 @@ def test_a_stand_in_whose_spell_does_not_read_is_not_read_as_x(resolver):
     )
 
 
-def test_a_valued_scroll_whose_spell_does_not_read_keeps_its_reason(resolver):
-    e = entry("scroll of fireball worth 10 gp", FIREBALL, mods=["2nd"])
-    assert resolver.resolve(e, "legacy") == (
-        {},
-        "unresolved",
-        "spell rank: Fireball: 2 under its rank 3",
-    )
+@pytest.mark.parametrize(
+    "name,links,mods,reason",
+    [
+        ("scroll of fireball", [FIREBALL], ["2nd"], "spell rank: Fireball: 2 under its rank 3"),
+        ("scroll of fireball", [FIREBALL], ["level 5"], "spell rank text: level 5"),
+        ("scroll of fireball", [FIREBALL], ["5th", "6th"], "spell ranks: 5, 6"),
+        ("scroll of twin", [], [], "spell by name: twin: 2 records"),
+        ("scroll of fireball", [link("fireball", "Spells", 999)], [], None),
+        ("scroll of fireball", [FIREBALL, link("x", "Deities", 9)], [], None),
+        ("scroll of fireball", [FIREBALL, link("fireball", "Spells", 1530)], [], None),
+        ("scroll of fireball", [link("sound burst", "Spells", 119)], [], None),
+        ("scroll of fireball", [link("fireball", "Spells", 292)], [], None),
+        ("scroll of shield", [], [], "spell kind: Shield: cantrip"),
+        ("scroll of fold", [], [], None),
+        ("scroll of fold", [link("fold", "Spells", 1600)], [], None),
+        ("scroll of planar binding", [], [], None),
+        ("wand of wish", [], [], None),
+        ("wand of fireball", [FIREBALL], ["10 sling bullets"], None),
+    ],
+)
+def test_a_valued_scroll_whose_spell_does_not_read_keeps_its_reason(
+    resolver, name, links, mods, reason
+):
+    """Every spell stop is a SpellUnresolved: as a plain Unresolved it would read as
+    valuables (and in a stand-in, as X)."""
+    plain = resolver.resolve(entry(name, *links, mods=mods), "legacy")
+    _, status, why = resolver.resolve(entry(f"{name} worth 10 gp", *links, mods=mods), "legacy")
+    assert status == "unresolved" and why == plain[2] != ""
+    if reason:
+        assert why == reason
 
 
 def test_a_moved_spell_link_keeps_the_modifiers_note(resolver):
@@ -4102,3 +4164,33 @@ def test_two_copies_of_one_spell_must_agree(tmp_path):
     data = _tree(tmp_path, [("spells/a/fireball.json", a), ("spells/b/fireball.json", b)])
     with pytest.raises(AssertionError, match="differs from its other copy"):
         Items(data)
+
+
+def test_a_stand_in_working_as_a_wand_with_modifiers_is_unresolved(resolver):
+    """X is read without the modifiers, so "5th" would be lost: a stop, not rank 3."""
+    e = entry("ornate rod", mods=["functions as a wand of fireball", "5th"])
+    assert resolver.resolve(e, "legacy") == (
+        {},
+        "unresolved",
+        "stand-in as a scroll or wand, with modifiers: ornate rod",
+    )
+    e = entry("ornate rod", mods=["functions as a wand of fireball"])
+    assert resolver.resolve(e, "legacy")[0]["variant"] == "Magic Wand (3rd-Level Spell)"
+
+
+def test_ammunition_on_a_scroll_is_unresolved(resolver):
+    e = entry("wand of fireball", FIREBALL, mods=["10 sling bullets"])
+    assert resolver.resolve(e, "legacy") == (
+        {},
+        "unresolved",
+        "ammunition on a spell item: 10 sling bullets",
+    )
+
+
+def test_a_scroll_linked_to_a_wand_working_as_x_is_not_read_as_x(resolver):
+    """The holder-link stop is a SpellUnresolved, so a stand-in does not swallow it."""
+    wand = link("wand", "Equipment", 368)
+    plain = resolver.resolve(entry("scroll of fireball", wand), "legacy")
+    e = entry("scroll of fireball", wand, mods=["functions as a club"])
+    assert resolver.resolve(e, "legacy") == plain
+    assert plain[1:] == ("pending:link", "holder link: scroll linked to Magic Wand")

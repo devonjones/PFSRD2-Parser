@@ -1013,6 +1013,8 @@ class Resolver:
         x_links = [l for l in m.get("links") or [] if l["game-obj"] in ITEM_DIRS]
         x = AS_X.sub("", part).replace("*", "").strip()
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
+        if SPELL_ITEM.fullmatch(x) and mods:  # X is read without them: its rank would be lost
+            raise Unresolved("stand-in as a scroll or wand, with modifiers", name)
         # A material or its grade printed on the stand-in, before its name or after it
         # ("spoon of cold iron, functions as a dagger"), that X does not print: X would lose
         # it, so the entry waits ("+1 silver spoon (as +1 standard-grade silver staff)" keeps
@@ -1112,7 +1114,7 @@ class Resolver:
             return self._spell_item(
                 spell_item, qty=qty, mods=mods, kinds=kinds, edition=edition, differs=differs
             )
-        name = self._item_text(name, kinds, edition)
+        name = self._item_text(name, kinds)
         chunk = re.fullmatch(r"chunk of (.+)", name)  # raw material: "chunk of cold iron"
         if chunk:
             return self._chunk(chunk.group(1), qty, mods, differs, edition, no_item)
@@ -1274,7 +1276,7 @@ class Resolver:
             raise NotItem("valuables")
         return fields
 
-    def _item_text(self, name, kinds, edition):
+    def _item_text(self, name, kinds):
         """The printed name left to read once its spell and deity are accounted for."""
         if kinds["Spells"] or kinds["Rituals"]:
             raise Unresolved("spell link", "not a scroll or wand of a spell")
@@ -1321,15 +1323,7 @@ class Resolver:
         assert holder, f"no {HOLDERS[(kind, edition)]} record for {edition}"
         if holder.name not in {n for (k, _), n in HOLDERS.items() if k == kind}:
             raise SpellUnresolved("holder link", f"{kind} linked to {holder.name}")
-        other = [k for k in ("rune", "bundle", "material", "Deities") if kinds[k]]
-        if other:  # "+1 wand of fireball" is nothing print gives
-            raise SpellUnresolved("links on a spell item", ", ".join(other))
-        links = kinds["Spells"] + kinds["Rituals"]
-        if len(links) > 1:
-            raise SpellUnresolved("spell links", str(len(links)))
-        if links and self._spell_text(links[0][0]["name"]) != text:
-            raise SpellUnresolved("spell link text differs", links[0][0]["name"])
-        spell, linked = self.items.spell(links[0][0] if links else None, text, edition)
+        spell, linked = self.items.spell(self._spell_link(kinds, text), text, edition)
         if text not in (_words(spell.name), _words(linked.name)):  # the link's id, not its text
             raise SpellUnresolved("spell link names another spell", linked.name)
         if spell.kind != "spell":
@@ -1341,7 +1335,8 @@ class Resolver:
         fields = {**_ref(holder), "qty": qty, "variant": variants[0]}
         fields["spell"] = {"game_id": spell.game_id, "entry_type": SPELL_DIRS[spell.game_obj]}
         fields["spell"]["rank"] = rank
-        self._modifiers(holder, rest, edition, fields)
+        if self._modifiers(holder, rest, edition, fields):
+            raise SpellUnresolved("ammunition on a spell item", "; ".join(rest))
         fields["qty"] = fields["qty"] or 1
         if differs:
             fields["differs"] = list(dict.fromkeys(differs))
@@ -1349,6 +1344,20 @@ class Resolver:
             moved = f"spell link moved: {linked.game_obj} {linked.aonid} -> {spell.aonid}"
             self.note = "; ".join(n for n in (self.note, moved) if n)
         return fields
+
+    @staticmethod
+    def _spell_link(kinds, text):
+        """The spell item's one Spells or Rituals link, or None. A link to anything but the
+        holder and the spell, two spell links, or link text naming another spell: a stop."""
+        other = [k for k in ("rune", "bundle", "material", "Deities") if kinds[k]]
+        if other:  # "+1 wand of fireball" is nothing print gives
+            raise SpellUnresolved("links on a spell item", ", ".join(other))
+        links = kinds["Spells"] + kinds["Rituals"]
+        if len(links) > 1:
+            raise SpellUnresolved("spell links", str(len(links)))
+        if links and Resolver._spell_text(links[0][0]["name"]) != text:
+            raise SpellUnresolved("spell link text differs", links[0][0]["name"])
+        return links[0][0] if links else None
 
     @staticmethod
     def _spell_rank(spell, name_rank, mods):

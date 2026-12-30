@@ -237,6 +237,12 @@ def test_counterparts_follow_alternate_link_both_ways():
     renamed = {"name": "x", "aonid": 9, "edition": "legacy"}
     spells = _keyed(renamed, {**HEAL, "alternate_link": {**HEAL["alternate_link"], "aonid": 9}})
     assert counterparts(spells, ("Spells", 9), "remastered") == [("Spells", 1554)]
+    # both directions at once: 9 links forward to 1554, and 10 links back to 9
+    fwd = {**renamed, "alternate_link": {**HEAL["alternate_link"], "aonid": 1554}}
+    back = {"name": "y", "aonid": 10, "edition": "remastered"}
+    back["alternate_link"] = {**HEAL["alternate_link"], "aonid": 9}
+    spells = _keyed(fwd, back, {**HEAL, "alternate_link": back["alternate_link"]})
+    assert counterparts(spells, ("Spells", 9), "remastered") == [("Spells", 10), ("Spells", 1554)]
     # a ritual counts; its own edition is not a counterpart
     wish_ritual = {"game-obj": "Rituals", "name": "wish", "aonid": 125, "edition": "remastered"}
     assert counterparts(
@@ -245,7 +251,7 @@ def test_counterparts_follow_alternate_link_both_ways():
         ("Rituals", 125),
         ("Spells", 1592),
     ]
-    assert counterparts(_keyed(WISH), ("Spells", 377), "legacy") == []
+    assert counterparts(_keyed(WISH, wish_ritual, WISH_REMASTERED), ("Spells", 377), "legacy") == []
 
 
 def test_counterparts_go_by_the_records_edition_not_its_label():
@@ -253,7 +259,8 @@ def test_counterparts_go_by_the_records_edition_not_its_label():
     mislabelled = {**HEAL, "alternate_link": {**HEAL["alternate_link"], "aonid": 1555}}
     other = {"name": "x", "aonid": 1555, "edition": "remastered"}
     assert counterparts(_keyed(mislabelled, other), ("Spells", 1554), "legacy") == []
-    # a target not in the table is no counterpart
-    assert counterparts(_keyed(HEAL_LEGACY), ("Spells", 148), "remastered") == []
+    # a link to a record not in the table stops the run
+    with pytest.raises(AssertionError, match="alternate_link to no record"):
+        counterparts(_keyed(HEAL_LEGACY), ("Spells", 148), "remastered")
     # a record of another edition that names it is no counterpart in this one
     assert counterparts(_keyed(HEAL_LEGACY, HEAL), ("Spells", 1554), "remastered") == []
