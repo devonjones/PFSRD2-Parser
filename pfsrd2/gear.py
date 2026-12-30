@@ -17,11 +17,12 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
               pending "ammunition" when it names ammunition we have no record for yet
   pending     "spell", "material" or "link": pfsrd2 expects to describe the whole entry
               later ("material": no record for that material on that kind of item, or a stand-in
-              whose X does not print its material or grade; "link": an entry
-              with an item link that is not read yet (a link to an old AoN id with no exact
-              match, a material link that names another material, links of two records),
-              or a corpus entry with no exact match; PFSRD2-Parser-jnvc reviews them). The schema also allows "rune", which is
-              never written: every rune is read or the entry is unresolved.
+              whose X does not print its material or grade; "link": a corpus
+              entry, or an AoN entry with an item link, that is not read, with the reason
+              in the report, such as a link to an old AoN id with no exact match or a
+              material link that names another material; PFSRD2-Parser-jnvc reviews
+              them). The schema also allows "rune", which is never written: every rune
+              is read or the entry is unresolved.
   differs     ["stand_in" | "broken" | "shoddy" | "large" | "temporary"]: how the printed
               item differs from its record ("stand_in": printed as working "as" it)
   attached    [{name, game_id? | pending?, ...}]: a piece fixed to the item ("shield with
@@ -1385,7 +1386,7 @@ class Resolver:
 
     def _material_spans(self, words):
         """(index, length) of each material named among the words, in word order; at each
-        word the longest name wins ("cold iron" before "iron")."""
+        word the longest name wins (a three-word name before a one-word one)."""
         found, i = [], 0
         while i < len(words):
             n = next((n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.materials), 0)

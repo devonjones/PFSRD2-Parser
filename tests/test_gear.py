@@ -3340,7 +3340,7 @@ def test_a_dragons_colour_goes_before_the_grade_and_material_are_read(resolver):
 
 def test_a_precious_shield_takes_its_printed_count_modifiers_and_differs(resolver):
     shield = link("dragonhide shield", "Equipment", 906)
-    e = entry("2 high-grade dragonhide buckler", shield, mods=["broken"])
+    e = entry("2 broken high-grade dragonhide buckler", shield, mods=["broken"])  # broken twice
     fields, status, reason = resolver.resolve(e, "legacy")
     assert (status, reason) == ("resolved", "")
     assert fields == {
@@ -3467,8 +3467,8 @@ def test_a_dragons_colour_is_dropped_only_right_before_dragonhide():
 
 def test_two_material_records_for_one_kind_of_item_stop_the_run(tmp_path):
     """Two records that are the same material's host for one kind of item and edition
-    stop the run: which one print means is not ours to pick. A record named so that is no material is no host.
-    """
+    stop the run: which one print means is not ours to pick. A record of that name that
+    is no material is no host."""
     weapon = _item("Adamantine Weapon", "Equipment", 1, "legacy", "Weapons", subcategory=PRECIOUS)
     other = {**weapon, "aonid": 2, "game-id": "b2"}
     not_material = {**_item("Adamantine Weapon", "Equipment", 3, "legacy"), "game-id": "b3"}
