@@ -209,6 +209,32 @@ def test_a_ghast_ability_without_its_save_stops_the_ghast(name):
         family_picks_pass(struct)
 
 
+def test_a_renamed_ghoul_fever_stops_the_ghast():
+    struct = _ghoul()
+    own = [e["item"] for e in struct["monster_family"]["changes"][3]["effects"]]
+    (fever,) = (a for a in own if a["name"] == "Ghoul Fever")
+    fever["name"] = "Ghoul Plague"
+    with pytest.raises(KeyError, match="Ghoul Fever"):
+        family_picks_pass(struct)
+
+
+def test_a_ghoul_adjustment_printed_twice_stops_the_ghast():
+    struct = _ghoul()
+    changes = struct["monster_family"]["changes"]
+    changes.append(copy.deepcopy(changes[1]))
+    with pytest.raises(AssertionError, match="2 changes say 'Increase its AC"):
+        family_picks_pass(struct)
+
+
+def test_words_to_replace_that_come_twice_stop_the_ghast():
+    struct = _ghoul()
+    own = [e["item"] for e in struct["monster_family"]["changes"][3]["effects"]]
+    (jaws,) = (a for a in own if a["name"] == "Jaws")
+    jaws["text"] += " The ghoul fever is a disease."
+    with pytest.raises(AssertionError, match="Jaws: not once 'ghoul fever'"):
+        family_picks_pass(struct)
+
+
 def test_another_spell_note_stops_the_ghast():
     struct = _ghoul()
     struct["monster_family"]["changes"][2]["effects"][1]["item"] = "damage +3 at will"

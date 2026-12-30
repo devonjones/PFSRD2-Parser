@@ -62,7 +62,8 @@ def _ghast(struct, name):
     assert set(printed) == {"Stench", "Ghast Fever", *_GHAST}, f"Ghast: {sorted(printed)}"
     for ability, says in _GHAST.items():
         assert printed[ability]["text"] == says, f"Ghast {ability}: {printed[ability]['text']!r}"
-    for ability in (printed["Ghast Fever"], own_abilities(struct)["Paralysis"][1]):
+    own = own_abilities(struct)
+    for ability in (printed["Ghast Fever"], own["Paralysis"][1]):
         # Its DC effect does nothing without one
         assert ability.get("saving_throw"), f"Ghast: {ability['name']} has no save"
     stench = {**copy.deepcopy(printed["Stench"]), "ability_category": "automatic"}
@@ -77,7 +78,7 @@ def _ghast(struct, name):
         *dcs,
         _reworded(struct, "Jaws", "text", "ghoul fever", "ghast fever"),
         _reworded(struct, "Consume Flesh", "effect", "1d6 Hit Points plus", "2d6 Hit Points plus"),
-        removes(OFFENSE, "Ghoul Fever"),
+        removes(own["Ghoul Fever"][0], "Ghoul Fever"),
         add_ability(printed["Ghast Fever"], OFFENSE),
         {"target": fever, "operation": "fill", "value_from": _LEVEL_DC},
         _reworded(
