@@ -36,6 +36,10 @@ _IMMUNITIES = f"{_EACH_HP}.immunities"
 # Set when Immunities is replaced. No immunity tells: the creature may have the same ones itself
 _NOT_IMMUNE = "immunities_replaced"
 _GRAVEKNIGHTS = {"legacy": 291, "remastered": 423}
+# The immunities that a Broken Prophet, unlike a failed prophet, does not have
+FAILED_PROPHET = ("healing", "vitality", "void")
+# Family -> (name, the immunities to mark), None for all of them
+_MARKED = {291: ("Graveknight", None), 563: ("Failed Prophet", FAILED_PROPHET)}
 _RUNES = {"Acid": "corrosive", "Cold": "frost", "Electricity": "shock", "Fire": "flaming"}
 
 _SWAP = "An ability that changes statistics changes them here, and adds its printed text."
@@ -132,7 +136,7 @@ def _loses_immunities(struct):
     assert "unconscious" in names, f"{struct['name']}: gives the immunities {names}"
     flag = fill(f"{HP}.{_NOT_IMMUNE}", True)
     energies = [energy.lower() for energy in _RUNES]
-    return [flag, *_loses_marked(struct["edition"], names + energies)]
+    return [flag, *loses_marked(_GRAVEKNIGHTS[struct["edition"]], names + energies)]
 
 
 def _given_immunities(struct):
@@ -140,30 +144,35 @@ def _given_immunities(struct):
 
 
 def marked_immunities_pass(struct):
-    """Mark the immunities of a graveknight whose Immunities may be replaced."""
-    if struct["aonid"] == _GRAVEKNIGHTS["legacy"]:
-        for effect in _given_immunities(struct):
-            assert "link" not in effect["item"], f"{struct['name']}: {effect['item']}"
-            effect["item"]["link"] = _mark(struct["edition"])
+    """Mark the immunities that a pick may take away again."""
+    aonid = struct["aonid"]
+    if aonid not in _MARKED:
+        return
+    name, marked = _MARKED[aonid]
+    given = {e["item"]["name"]: e["item"] for e in _given_immunities(struct)}
+    # None are given while the store has no effects for the family's change yet
+    for immunity in marked if marked and given else given:
+        item = given[immunity]
+        assert "link" not in item, f"{struct['name']}: {item}"
+        item["link"] = _mark(name, aonid)
 
 
-def _mark(edition):
-    """The link that tells an immunity of the graveknight's from one the creature had itself."""
+def _mark(name, aonid):
+    """The link that tells an immunity of the family's from one the creature had itself."""
     return {
         "type": "link",
-        "name": "Graveknight",
-        "alt": "Graveknight",
+        "name": name,
+        "alt": name,
         "game-obj": "MonsterFamilies",
-        "aonid": _GRAVEKNIGHTS[edition],
+        "aonid": aonid,
     }
 
 
-def _loses_marked(edition, names):
+def loses_marked(aonid, names):
     return [
         {
             **loses("immunities", name),
-            "conditional": f"{_IMMUNITIES}{name_filter(name)}.link.aonid"
-            f" == {_GRAVEKNIGHTS[edition]}",
+            "conditional": f"{_IMMUNITIES}{name_filter(name)}.link.aonid == {aonid}",
         }
         for name in names
     ]
@@ -187,7 +196,7 @@ def _energy_option(struct, energy):
     betrayed = f"{CATEGORY_TARGETS['automatic']}{name_filter('Betrayed Revivification')} == null"
     ruinous = {"conditional": f"{OFFENSE}{name_filter('Ruinous Weapons')} != null"}
     immunity = protection("immunity", kind)
-    immunity["item"]["link"] = _mark(struct["edition"])
+    immunity["item"]["link"] = _mark("Graveknight", _GRAVEKNIGHTS[struct["edition"]])
     listed = f"{_EACH_HP}.{_NOT_IMMUNE} == null"
     # The name lets _loses_runes find the damage
     rune = damage("1d6", kind, name=_RUNES[energy])
@@ -208,7 +217,7 @@ def _betrayed_revivification(edition):
     save = f"{_BLAST}.saving_throw[*].save_type"
     return [
         protection("immunity", "mental"),
-        *_loses_marked(edition, [energy.lower() for energy in _RUNES]),
+        *loses_marked(_GRAVEKNIGHTS[edition], [energy.lower() for energy in _RUNES]),
         *strike_damage("[*]", "mental", lambda _level: "1d6"),
         add_item(f"{OFFENSE}[*].attack.traits", trait_item("Mental")),
         fill(_BLAST_TYPE, "mental"),

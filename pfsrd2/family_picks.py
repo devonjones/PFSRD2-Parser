@@ -14,6 +14,7 @@ from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
+from pfsrd2.family_additions import ADDED_NOT_OFFERED, ADDED_PICKS
 from pfsrd2.family_effects import (
     LEVEL,
     OFFENSE,
@@ -248,6 +249,7 @@ _PICKS = {
     **UNDEAD_PICKS,
     **REPLACEMENT_PICKS,
     **SPELL_PICKS,
+    **ADDED_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -275,10 +277,10 @@ def family_picks_pass(struct):
     sections = list(walk_sections(struct["sections"]))
     abilities = _abilities(struct, sections)
     changes = struct["monster_family"].setdefault("changes", [])
+    # A list that became the family's changes is no longer in its section
+    texts = [s.get("text", "") for s in (*sections, *changes)]
     for pick in picks:
-        assert any(
-            pick.text in s.get("text", "") for s in sections
-        ), f"{struct['name']}: no longer says {pick.text!r}"
+        assert any(pick.text in t for t in texts), f"{struct['name']}: no longer says {pick.text!r}"
         options = [
             pick.option(struct, offered) if pick.option else _option(struct, abilities, offered)
             for offered in pick.offered
@@ -329,6 +331,7 @@ _NOT_OFFERED = {
     },
     **UNDEAD_NOT_OFFERED,
     **SPELL_NOT_OFFERED,
+    **ADDED_NOT_OFFERED,
 }
 
 
