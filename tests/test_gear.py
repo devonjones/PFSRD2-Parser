@@ -460,6 +460,11 @@ RECORDS = [
         "equipment/crb/resilient.json",
         _item("Resilient", "Equipment", 748, "legacy", "Runes", [("Resilient", 8)], "armor"),
     ),
+    (
+        "equipment/crb/charm_of_resistance.json",
+        _item("Charm of Resistance", "Equipment", 749, "legacy"),
+    ),
+    ("weapons/gg/bayonet.json", _item("Bayonet", "Weapons", 750, "legacy")),
 ]
 
 
@@ -2808,3 +2813,51 @@ def test_a_wrong_link_on_a_never_item(resolver):
     e = entry("ring with Nethys mask sigil", link("ring with Nethys mask sigil", "Equipment", 2738))
     e["modifiers"] = [{"name": "bonded item worth 4 gp"}]
     assert resolver.resolve(e, "legacy", corpus=True) == ({}, "unresolved", "not an item")
+
+
+TRAITS = link("orc", "Traits", 3)
+
+
+def test_x_takes_only_the_item_links_of_the_as_x_modifier(resolver):
+    """'+1 striking cleaver (functions as a mace without the orc trait)': the orc link is a
+    trait, not the item it works as."""
+    e = entry("+1 striking cleaver", STRIKING, mods=["functions as mace without the orc trait"])
+    e["modifiers"][0]["links"] = [TRAITS]
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (fields["game_id"], status) == ("mace/legacy", "resolved")
+
+
+@pytest.mark.parametrize(
+    "mod",
+    [
+        "counts as a club",
+        "count as a club",
+        "treat as a club",
+        "treated as a club",
+        "as a club with reach",
+    ],
+)
+def test_each_way_print_says_what_it_works_as(resolver, mod):
+    """Durable farm clothes, the +1 mayor's uniform, the +3 major striking kanabo."""
+    assert resolver.resolve(entry("farm clothes", mods=[mod]), "legacy") == (
+        {"game_id": "club/legacy", "qty": 1, "differs": ["stand_in"]},
+        "resolved",
+        "",
+    )
+
+
+def test_a_charm_printed_with_its_energy(resolver):
+    fields = resolver.resolve(entry("charm of electricity resistance"), "legacy")[0]
+    assert fields["game_id"] == "charm of resistance/legacy"
+
+
+@pytest.mark.parametrize(
+    "name, piece",
+    [
+        ("crossbow with a bayonet", {"name": "bayonet", "game_id": "bayonet/legacy", "qty": 1}),
+        ("steel shield with an aeon stone", {"name": "aeon stone", "pending": "link"}),
+    ],
+)
+def test_a_bayonet_and_an_attached_piece_after_an(resolver, name, piece):
+    fields, status, _ = resolver.resolve(entry(name), "legacy")
+    assert status == "resolved" and fields["attached"] == [piece]
