@@ -1565,6 +1565,110 @@
       ],
       "type": "object"
     },
+    "gear_attached": {
+      "additionalProperties": false,
+      "dependencies": {
+        "differs": [
+          "game_id"
+        ],
+        "entry_id": [
+          "game_id"
+        ],
+        "entry_type": [
+          "game_id"
+        ],
+        "game_id": [
+          "qty",
+          "entry_type"
+        ],
+        "qty": [
+          "game_id"
+        ],
+        "runes": [
+          "game_id"
+        ],
+        "variant": [
+          "game_id"
+        ]
+      },
+      "description": "An item printed as fixed to the entry's item, with its own runes. game_id, pending or neither (a piece that is never an item); never both (PFSRD2-Parser-jnvc).",
+      "not": {
+        "required": [
+          "game_id",
+          "pending"
+        ]
+      },
+      "properties": {
+        "differs": {
+          "$ref": "#/definitions/gear_differs"
+        },
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "armor",
+            "equipment",
+            "shields",
+            "weapons"
+          ]
+        },
+        "game_id": {
+          "description": "The base item's game-id (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pending": {
+          "description": "pfsrd2 expects to describe this piece later; the entry's own item is still described. Never with game_id, and a pending piece carries no partial fields.",
+          "enum": [
+            "spell",
+            "material",
+            "rune",
+            "link"
+          ]
+        },
+        "qty": {
+          "description": "How many of the item; 1 unless a count is printed.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "runes": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/gear_rune"
+          },
+          "type": "array"
+        },
+        "variant": {
+          "description": "The exact name in the item's stat_block.variants.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "gear_differs": {
+      "description": "How the item printed differs from the record game_id names (PFSRD2-Parser-jnvc): stand_in, printed as working as that record (\"oar, functions as mace\"); broken, shoddy, large (its size) and temporary (infused, can't be sold).",
+      "items": {
+        "enum": [
+          "stand_in",
+          "broken",
+          "shoddy",
+          "large",
+          "temporary"
+        ]
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
     "gear_rune": {
       "additionalProperties": false,
       "dependencies": {
@@ -1736,6 +1840,12 @@
         "ammunition": [
           "game_id"
         ],
+        "attached": [
+          "game_id"
+        ],
+        "differs": [
+          "game_id"
+        ],
         "entry_id": [
           "game_id"
         ],
@@ -1770,6 +1880,18 @@
             "$ref": "#/definitions/gear_ammunition"
           },
           "type": "array"
+        },
+        "attached": {
+          "additionalItems": false,
+          "description": "Items printed as fixed to this one (\"steel shield with shield spikes\"), each its own piece with its own runes (PFSRD2-Parser-jnvc).",
+          "items": {
+            "$ref": "#/definitions/gear_attached"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "differs": {
+          "$ref": "#/definitions/gear_differs"
         },
         "entry_id": {
           "format": "uuid",
