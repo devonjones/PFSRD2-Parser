@@ -165,8 +165,10 @@ def test_a_ghast_doubles_the_adjustments_and_has_its_own_abilities():
 def test_the_ghouls_own_changes_stay_as_they_are():
     struct = _ghoul()
     before = copy.deepcopy(struct["monster_family"]["changes"])
+    sections = copy.deepcopy(struct["sections"])
     _, options = _picked(struct)
     assert struct["monster_family"]["changes"][:-1] == before
+    assert struct["sections"] == sections
     options["Ghast"][0]["value"] = 7
     assert struct["monster_family"]["changes"][:-1] == before
 
@@ -382,6 +384,28 @@ def test_a_failed_prophet_before_the_store_has_its_immunities():
     del struct["monster_family"]["changes"][0]["effects"]
     marked_immunities_pass(struct)
     assert struct == _prophet() | {"monster_family": {"changes": [{"text": "**Immunities**"}]}}
+
+
+def test_a_failed_prophet_without_one_of_the_marked_immunities_fails():
+    struct = _prophet()
+    struct["monster_family"]["changes"][0]["effects"].pop()
+    with pytest.raises(AssertionError, match=r"does not give the immunities \['void'\]"):
+        marked_immunities_pass(struct)
+
+
+def test_a_failed_prophet_whose_change_gives_something_else_fails():
+    struct = _prophet()
+    for effect in struct["monster_family"]["changes"][0]["effects"]:
+        effect["target"] = "$.defense.hitpoints[*].resistances"
+    with pytest.raises(AssertionError, match="immunities .'healing', 'vitality', 'void'"):
+        marked_immunities_pass(struct)
+
+
+def test_a_failed_prophet_without_effects_whose_change_is_renamed_fails():
+    struct = _prophet()
+    struct["monster_family"]["changes"] = [{"text": "**Immune**"}]
+    with pytest.raises(AssertionError, match="0 changes say"):
+        marked_immunities_pass(struct)
 
 
 def test_a_broken_prophet_that_print_rewords_stops_the_pick():

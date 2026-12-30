@@ -18,6 +18,7 @@ from pfsrd2.family_effects import (
     adjust,
     assert_printed,
     bare_ability,
+    line_effects,
     own_abilities,
     removes,
     replace,
@@ -66,7 +67,7 @@ def _ghast(struct, name):
     for ability in (printed["Ghast Fever"], own["Paralysis"][1]):
         # Its DC effect does nothing without one
         assert ability.get("saving_throw"), f"Ghast: {ability['name']} has no save"
-    stench = {**copy.deepcopy(printed["Stench"]), "ability_category": "automatic"}
+    stench = {**printed["Stench"], "ability_category": "automatic"}
     dcs = save_fills(stench, _AUTOMATIC, "standard")
     fever = f"{OFFENSE}{name_filter('Ghast Fever')}.ability.saving_throw[*].dc"
     paralysis = f"{OFFENSE}{name_filter('Paralysis')}.ability.saving_throw[*].dc"
@@ -93,16 +94,9 @@ def _ghast(struct, name):
     return {"name": name, "effects": effects}
 
 
-def _line_effects(struct, line):
-    changes = struct["monster_family"]["changes"]
-    found = [c for c in changes if line in c["text"]]
-    assert len(found) == 1, f"{struct['name']}: {len(found)} changes say {line!r}"
-    return found[0].get("effects", [])
-
-
 def _doubled(struct):
     """The ghoul's adjustments again. None are given while the store has no effects for them yet."""
-    given = [_line_effects(struct, line) for line in _ADJUSTS]
+    given = [line_effects(struct, line) for line in _ADJUSTS]
     assert all(given) or not any(given), f"Ghoul: only some lines have effects: {given}"
     again = [copy.deepcopy(e) for effects in given for e in effects]
     if not again:

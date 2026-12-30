@@ -19,6 +19,7 @@ from pfsrd2.family_effects import (
     damage,
     family_effects,
     fill,
+    line_effects,
     loses,
     own_abilities,
     protection,
@@ -151,8 +152,13 @@ def marked_immunities_pass(struct):
         return
     name, marked = _MARKED[aonid]
     given = {e["item"]["name"]: e["item"] for e in _given_immunities(struct)}
-    # None are given while the store has no effects for the family's change yet
-    for immunity in marked if marked and given else given:
+    if marked is None:
+        marked = given
+    elif not given and not line_effects(struct, "**Immunities**"):
+        return  # The store has no effects for the change yet
+    missing = [n for n in marked if n not in given]
+    assert not missing, f"{struct['name']}: does not give the immunities {missing}"
+    for immunity in marked:
         item = given[immunity]
         assert "link" not in item, f"{struct['name']}: {item}"
         item["link"] = _mark(name, aonid)

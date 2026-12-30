@@ -186,6 +186,13 @@ def family_effects(struct):
     return [e for c in struct["monster_family"].get("changes", []) for e in c.get("effects", [])]
 
 
+def line_effects(struct, line):
+    """The effects of the one change that says `line`."""
+    found = [c for c in struct["monster_family"]["changes"] if line in c["text"]]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} changes say {line!r}"
+    return found[0].get("effects", [])
+
+
 def own_abilities(struct):
     """name -> (target, ability) of what the family always gives."""
     return {
