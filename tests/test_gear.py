@@ -2248,6 +2248,11 @@ def test_broken_printed_twice_is_one_differs(resolver):
     assert resolver.resolve(entry("broken"), "legacy") == ({}, "unresolved", "no link")
 
 
+def test_a_capitalised_broken_modifier_is_broken(resolver):
+    e = entry("longsword", link("longsword", "Weapons", 5), mods=["Broken"])
+    assert resolver.resolve(e, "legacy")[0]["differs"] == ["broken"]
+
+
 def test_broken_linked_to_the_condition(resolver):
     e = entry("broken longsword", link("broken", "Conditions", 2), link("longsword", "Weapons", 5))
     assert resolver.resolve(e, "legacy")[0]["differs"] == ["broken"]
@@ -2465,6 +2470,7 @@ def test_a_records_own_name_keeps_its_differs_word(resolver):
         ("broken shovel", ["functions as a pick"], ["stand_in", "broken"]),
         ("large shovel", ["functions as a pick"], ["stand_in", "large"]),
         ("shovel", ["functions as a pick", "broken"], ["stand_in", "broken"]),
+        ("shovel", ["Functions as the pick", "Broken"], ["stand_in", "broken"]),
     ],
 )
 def test_a_stand_in_keeps_how_it_was_printed(resolver, name, mods, differs):
