@@ -1201,6 +1201,8 @@ def _any_one_change(swap):
     )
     change = select_change(swap["text"], replaced, description)
     change["effects"].insert(0, offered)
+    for effect in change["effects"]:
+        effect["selection"]["same_count"] = "abilities"
     return change
 
 
