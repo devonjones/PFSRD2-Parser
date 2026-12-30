@@ -12,6 +12,7 @@ from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.creature_options import CHIMERA_HEADS, chimera_head_statistics
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.family_effects import (
+    BEFORE_ELITE,
     OFFENSE,
     add_ability,
     add_item,
@@ -53,7 +54,6 @@ _REPLACE_HEADS = "can replace one or more of the heads in the chimera stat block
 _IN_PLACE_OF = "use the Strike entry listed in the replacement head instead of the one in"
 # The greater chimera's is Three-Headed, and its heads are an option on its own record
 _THREE_HEADED = f"{_AUTOMATIC}{name_filter('Three Headed')} != null"
-_BEFORE_ELITE = "Pick this before Elite or Weak, because it brings print's numbers."
 
 # Family -> what Sinful Bite prints for a critical failure, and the list that holds Sin
 _SINSPAWN = {
@@ -123,8 +123,9 @@ def _chimera(struct, sections, strikes):
             offered,
             "New heads for a chimera, up to three. For each one, also choose the head it "
             "replaces. A new head takes the old one's place in Three-Headed Strike, whose text "
-            f"still names the dragon jaws, lion jaws and goat horns. {_BEFORE_ELITE}",
+            f"still names the dragon jaws, lion jaws and goat horns. {BEFORE_ELITE}",
             _THREE_HEADED,
+            same_count="heads",
             most=len(_REPLACED_HEADS),
         ),
         _change(
@@ -133,6 +134,7 @@ def _chimera(struct, sections, strikes):
             "The heads that the new ones replace: choose as many as you add. The dragon head "
             "takes its breath and Draconic Bite with it.",
             _THREE_HEADED,
+            same_count="heads",
         ),
     ]
 
@@ -189,7 +191,7 @@ def _sinspawn(struct, sections, strikes):
             _sentence(struct, _SINS),
             options,
             "The sinspawn's sin gives it a skill, a weapon and an additional effect of Sinful "
-            f"Bite. {_BEFORE_ELITE}",
+            f"Bite. {BEFORE_ELITE}",
             is_sinspawn,
             most=1,
         )
@@ -222,9 +224,11 @@ def _set_subtypes(struct, effects):
         change["effects"] = copy.deepcopy(effects[name])
 
 
-def _change(text, options, description, conditional, most=None):
+def _change(text, options, description, conditional, *, most=None, same_count=None):
     change = select_change(text, options, description, bounds=(0, most or len(options)))
     change["effects"][0]["conditional"] = conditional
+    if same_count:
+        change["effects"][0]["selection"]["same_count"] = same_count
     return change
 
 

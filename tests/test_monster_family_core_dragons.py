@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from pfsrd2.family_effects import family_effects, same_count_pass
 from pfsrd2.monster_family import (
     _AGE_LEVELS,
     _REPLACED,
@@ -204,6 +205,16 @@ def test_any_one_for_any_one_is_a_select_for_each_side(aonid, gains, loses):
     assert list(lose[2]) == list(_given_up(rule.rule))
     assert "one, choose another" in lose[1]
     assert len(caster[2]) == 4
+
+
+@pytest.mark.parametrize("aonid, pairs", [(396, 2), (397, 2), (582, 2), (401, 0)])
+def test_only_the_two_sides_of_a_swap_share_a_count(aonid, pairs):
+    page = _page(aonid)
+    _dragon_options_pass(page)
+    selections = [e["selection"] for e in family_effects(page) if "selection" in e]
+    counts = [s.get("same_count") for s in selections]
+    assert counts == ["abilities"] * pairs + [None] * (len(counts) - pairs)
+    same_count_pass(page)
 
 
 def test_a_horned_dragon_is_offered_what_its_age_may_take():

@@ -74,6 +74,8 @@ def _graveknight(edition="legacy"):
 def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, bounds):  # noqa: F811
     new, replaced, *_ = _selects(family(aonid))
     assert (new["selection"]["max"], replaced["selection"]["max"]) == bounds
+    paired = [s["selection"].get("same_count") for s in _selects(family(aonid))]
+    assert paired == ["abilities", "abilities"] + [None] * (len(paired) - 2)
     # The reader is told which pick is which
     assert re.match("(One|Each) of these takes the place of", new["selection"]["description"])
     assert re.match("The abilit(y|ies) that the new", replaced["selection"]["description"])
@@ -83,6 +85,13 @@ def test_a_new_ability_and_the_one_it_replaces_are_two_picks(family, aonid, boun
         first = effects[0]
         assert first["operation"] == "remove_item"
         assert first["name"] == name
+
+
+def test_only_a_new_ability_and_the_one_it_replaces_share_a_count():
+    paired = {i: [p.same_count for p in picks] for i, picks in family_undead.UNDEAD_PICKS.items()}
+    assert {i for i, counts in paired.items() if any(counts)} == {68, 438, 291, 423}
+    for counts in (paired[i] for i in (68, 438, 291, 423)):
+        assert counts[:2] == ["abilities", "abilities"] and not any(counts[2:])
 
 
 @needs_site

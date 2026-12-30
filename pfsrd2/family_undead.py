@@ -267,6 +267,7 @@ UNDEAD_PICKS = {
             f"{_LICH_SWAP} Cold Beyond Cold and Unholy Touch change the damage of Hand of the Lich, "
             "so they do nothing if that is the ability replaced.",
             most=1,
+            same_count="abilities",
         ),
         Pick(
             "for frightful presence, hand of the lich, Drain Soul Cage, or paralyzing touch",
@@ -274,6 +275,7 @@ UNDEAD_PICKS = {
             _REPLACED,
             most=1,
             option=_replaced_option,
+            same_count="abilities",
         ),
     ),
     # Monster Core p. 218
@@ -283,6 +285,7 @@ UNDEAD_PICKS = {
             ("Blasphemous Utterances", "Cold Beyond Cold", "Dark Deliverance", "Void Shroud"),
             _LICH_SWAP,
             most=1,
+            same_count="abilities",
         ),
         Pick(
             "for frightful presence, siphon life, or Drain Soul Cage",
@@ -290,6 +293,7 @@ UNDEAD_PICKS = {
             _REPLACED,
             most=1,
             option=_replaced_option,
+            same_count="abilities",
         ),
     ),
     # Bestiary p. 190, Book of the Dead p. 110, Pathfinder #172 p. 82
@@ -301,6 +305,7 @@ UNDEAD_PICKS = {
             "many in the next pick as you add here. One is usual, and Pathfinder #172 allows more. "
             f"{_LIMIT} {_SWAP} {_BETRAYED}",
             most=8,
+            same_count="abilities",
         ),
         Pick(
             "even swap out more than one power",
@@ -309,6 +314,7 @@ UNDEAD_PICKS = {
             "usual. Each is removed; what the creature had itself stays. "
             f"{_LIMIT} Without Immunities, an energy type gives no immunity.",
             option=_replaced_option,
+            same_count="abilities",
         ),
         Pick(
             "a graveknight chooses one of the following energy types",
@@ -326,6 +332,7 @@ UNDEAD_PICKS = {
             "One of these takes the place of an ability that every graveknight has: choose that "
             f"one in the next pick. {_SWAP} {_BETRAYED}",
             most=1,
+            same_count="abilities",
         ),
         Pick(
             "(except for darkvision, void healing, rejuvenation, or immunities)",
@@ -333,6 +340,7 @@ UNDEAD_PICKS = {
             _REPLACED,
             most=1,
             option=_replaced_option,
+            same_count="abilities",
         ),
         Pick(
             "a graveknight chooses one of the following energy types",

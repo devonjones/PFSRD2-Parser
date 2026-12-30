@@ -761,11 +761,14 @@ def test_only_a_picks_abilities_lose_their_colon():
     assert other["abilities"][0]["name"] == "Backfire:"
 
 
-def test_a_malfunction_loses_the_colon_of_its_name_and_text():
-    section = _section("Malfunction!", [_ability("Backfire:", ": The clockwork rolls.")])
+@pytest.mark.parametrize(
+    "title, name", [("Malfunction!", "Backfire"), ("Variant Bore Worms", "Ice Worms")]
+)
+def test_a_named_section_loses_the_colons_of_its_names_and_texts(title, name):
+    section = _section(title, [_ability(f"{name}:", ": It rolls.")])
     _drop_pick_colons({"sections": [section]})
-    (backfire,) = section["abilities"]
-    assert (backfire["name"], backfire["text"]) == ("Backfire", "The clockwork rolls.")
+    (ability,) = section["abilities"]
+    assert (ability["name"], ability["text"]) == (name, "It rolls.")
 
 
 _LIST = "<ul><li><b>Keys</b> It gains a +1 status bonus to AC.</li></ul>"
