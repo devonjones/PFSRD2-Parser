@@ -661,17 +661,32 @@ def _raised(name, start):
     return struct, burst
 
 
-def test_a_divine_warden_gets_a_dc_only_if_the_creature_had_none():
+def test_a_divine_warden_takes_the_moderate_dc_or_the_highest_the_creature_had():
     struct, burst = _raised("Divine Warden", "If the creature")
     changes = _run(struct)
     assert burst["saving_throw"] == [_save("Will", f"If the creature {NO_DCS}")]
+    save = f"{AUTOMATIC}[?(@.name=='Divine Destruction')].saving_throw"
+    highest = [
+        "$.offense.offensive_actions[*].spells.saving_throw.dc | max",
+        "$.offense.offensive_actions[*].ability.saving_throw[?(@.save_type != 'Flat Check')].dc | max",
+        "$.defense.automatic_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
+        "$.defense.reactive_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
+        "$.interaction_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
+    ]
+    moderate = {
+        "value_from": "$.creature_type.level | moderate_spell_dc_for_level",
+        "conditional": "base_has_no_dc",
+    }
     assert changes[2]["effects"] == [
-        {
-            "operation": "fill",
-            "target": f"{AUTOMATIC}[?(@.name=='Divine Destruction')].saving_throw[*].dc",
-            "value_from": "$.creature_type.level | moderate_spell_dc_for_level",
-            "conditional": "base_has_no_dc",
-        }
+        *(
+            {"operation": "fill", "target": f"{save}[*].dc", **value}
+            for value in (moderate, *({"value_from": v} for v in highest))
+        ),
+        # Of two raise_to effects with one target the engine applies only the first
+        *(
+            {"operation": "raise_to", "target": f"{save}[?(@.dc > {n})].dc", "value_from": v}
+            for n, v in enumerate(highest[1:])
+        ),
     ]
 
 

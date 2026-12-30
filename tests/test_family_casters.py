@@ -518,7 +518,7 @@ def test_pharasma_gives_mask_of_fate():
 def test_a_sample_deity_says_what_it_leaves_out(aonid, pick, option):
     select, _ = _picked(_warden(aonid))[pick]
     assert "no Strike is added" in select["description"]
-    assert "If that has none" in select["description"]
+    assert "the highest of them, which is our reading" in select["description"]
     assert ("Mask of Fate's DC" in select["description"]) == (aonid == 581)
     assert ("wins over a divine font or cantrip" in select["description"]) == (aonid == 279)
 
