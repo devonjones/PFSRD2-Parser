@@ -344,7 +344,7 @@ _NO_STRIKE = (
 )
 _SPELL_NUMBERS = (
     "The spells are at half the warden's level, rounded up, and use Divine Destruction's DC{}. If "
-    "that has none, because the construct had a DC of its own, neither do they."
+    "the construct had DCs of its own, that is the highest of them, which is our reading."
 )
 _ADVANCED = "From level 10 it also has the advanced spells, {}, and 2 Focus Points."
 

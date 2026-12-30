@@ -5,7 +5,8 @@ known only on the creature, so each such save gets a `fill` effect: the engine
 looks the DC up by the creature's level and writes it where the save has none.
 
 "The lich's spell DC – 4" and "the same DC as the ravener's breath ability" are
-rules too: their fill copies another DC of the creature.
+rules too: their fill copies another DC of the creature. So is the divine warden's,
+whose new abilities use the creature's highest DC, or the moderate one if it has none.
 """
 
 import copy
@@ -69,6 +70,19 @@ _MAY_BE_RELATIVE = re.compile(r"\bsame DC\b|\bDCs? (?:equal|of)\b|['’]s?(?: [\
 # A spawn's own save, to break free of the vampire that made it
 _BREAKS_FREE = re.compile(
     r"can free themselves by succeeding at a Will saving throw against the vampire['’]s Will DC\."
+)
+# Where the engine's base_has_no_dc looks for a creature's DCs. A flat check's is not one
+_LISTED_DCS = (
+    "$.offense.offensive_actions[*].spells.saving_throw.dc",
+    *(
+        f"{abilities}.saving_throw[?(@.save_type != 'Flat Check')].dc"
+        for abilities in (
+            "$.offense.offensive_actions[*].ability",
+            "$.defense.automatic_abilities[*]",
+            "$.defense.reactive_abilities[*]",
+            "$.interaction_abilities[*]",
+        )
+    ),
 )
 _SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
 # "Fortitude or Will save" names both
@@ -386,8 +400,29 @@ def _fills(target, name, sentence):
         "target": f"{target}{name_filter(name)}{wrapped}.saving_throw[*].dc",
     }
     if _NO_LISTED_DCS.search(sentence):
-        fill["conditional"] = "base_has_no_dc"
+        (moderate,) = _values(name, sentence)
+        return [
+            {**fill, "value_from": moderate, "conditional": "base_has_no_dc"},
+            *_highest_listed_dc(fill),
+        ]
     return [{**fill, "value_from": value} for value in _values(name, sentence)]
+
+
+def _highest_listed_dc(fill):
+    """The effects that give a save the creature's highest DC. Print doesn't say which: our reading."""
+    highest = [f"{dcs} | max" for dcs in _LISTED_DCS]
+    # The fills give the DC of the first place that has one, and these raise it to a higher one.
+    # The engine applies one raise_to for each target, so each gets a filter of its own, true of
+    # any DC
+    raises = [
+        {
+            "operation": "raise_to",
+            "target": fill["target"].replace("[*].dc", f"[?(@.dc > {n})].dc"),
+            "value_from": value,
+        }
+        for n, value in enumerate(highest[1:])
+    ]
+    return [*({**fill, "value_from": value} for value in highest), *raises]
 
 
 def _values(name, sentence):

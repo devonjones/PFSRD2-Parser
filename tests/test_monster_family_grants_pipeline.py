@@ -263,7 +263,7 @@ def test_a_granted_abilitys_damage_grows_with_the_creature(tmp_path, monkeypatch
         c
         for c in changes
         if c.get("change_category") == "abilities"
-        and any(e["operation"] not in ("fill", "select") for e in c["effects"])
+        and any(e["operation"] not in ("fill", "raise_to", "select") for e in c["effects"])
     ]
     # the empty store gives the family's level increase no effect, so nothing shifts
     at_level_3 = [
