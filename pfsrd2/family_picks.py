@@ -37,6 +37,7 @@ from pfsrd2.family_effects import (
     strike_damage,
     universal_ability,
 )
+from pfsrd2.family_queens import QUEEN_NOT_OFFERED, QUEEN_PICKS
 from pfsrd2.family_replacements import REPLACEMENT_PICKS
 from pfsrd2.family_spells import SPELL_NOT_OFFERED, SPELL_PICKS
 from pfsrd2.family_undead import UNDEAD_EFFECTS, UNDEAD_NOT_OFFERED, UNDEAD_PICKS
@@ -253,6 +254,7 @@ _PICKS = {
     **SPELL_PICKS,
     **ADDED_PICKS,
     **CASTER_PICKS,
+    **QUEEN_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -336,6 +338,7 @@ _NOT_OFFERED = {
     **SPELL_NOT_OFFERED,
     **ADDED_NOT_OFFERED,
     **CASTER_NOT_OFFERED,
+    **QUEEN_NOT_OFFERED,
 }
 
 

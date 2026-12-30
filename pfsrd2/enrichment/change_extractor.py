@@ -1618,7 +1618,7 @@ def _combat_stat_riders(t, source_name):
                 "conditional": "default",
                 "target": "$.offense.offensive_actions[*].attack.damage",
                 "operation": "add_item",
-                "item": _damage_adjustment_item(_rider_value(t, m), notes=source_name or None),
+                "item": damage_adjustment_item(_rider_value(t, m), notes=source_name or None),
             }
         )
     return effects
@@ -1652,7 +1652,7 @@ def _build_damage_amount_effects(base, limited, text, source_name):
     effects = []
     direction = 1 if base.group(1) == "increase" else -1
     base_val = int(base.group(2)) * direction
-    base_item = _damage_adjustment_item(base_val, notes=source_name or None)
+    base_item = damage_adjustment_item(base_val, notes=source_name or None)
     effects.append(
         {
             "conditional": "default",
@@ -1675,7 +1675,7 @@ def _build_damage_amount_effects(base, limited, text, source_name):
     if limited:
         limited_val = int(limited.group(1)) * direction
         limited_notes = f"{source_name}, limited use" if source_name else "limited use"
-        limited_item = _damage_adjustment_item(limited_val, notes=limited_notes)
+        limited_item = damage_adjustment_item(limited_val, notes=limited_notes)
         effects.append(
             {
                 "conditional": "$.offense.offensive_actions[*].ability.damage != null && $.offense.offensive_actions[*].ability.frequency != null",
@@ -1769,7 +1769,7 @@ def _build_damage_effects(text, source_name=""):
             {
                 "target": "$.offense.offensive_actions[*].attack.damage",
                 "operation": "add_item",
-                "item": _damage_adjustment_item(-int(m.group(1)), notes=source_name or None),
+                "item": damage_adjustment_item(-int(m.group(1)), notes=source_name or None),
             }
         ]
 
@@ -1858,7 +1858,7 @@ def _extra_damage_effects(t, source_name):
     return effects
 
 
-def _damage_adjustment_item(value, damage_type=None, notes=None):
+def damage_adjustment_item(value, damage_type=None, notes=None):
     """Build an attack_damage item for a flat damage adjustment."""
     item = {
         "type": "stat_block_section",
