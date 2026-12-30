@@ -19,12 +19,12 @@ from pfsrd2.enrichment.change_extractor import (
     _build_speed_effects,
     _build_trait_effects,
     _categorize_change_text,
-    _damage_adjustment_item,
     _extract_names_from_text,
     _level_text_to_conditional,
     _mirror_creature_type_removals,
     _normalize_movement_type,
     choice_bounds,
+    damage_adjustment_item,
     enrich_change,
     immunity_to_effects,
 )
@@ -100,30 +100,30 @@ class TestNormalizeMovementType:
 
 class TestDamageAdjustmentItem:
     def test_positive_value(self):
-        item = _damage_adjustment_item(2)
+        item = damage_adjustment_item(2)
         assert item["formula"] == "+2"
         assert item["type"] == "stat_block_section"
         assert item["subtype"] == "attack_damage"
 
     def test_negative_value(self):
-        item = _damage_adjustment_item(-2)
+        item = damage_adjustment_item(-2)
         assert item["formula"] == "-2"
 
     def test_with_damage_type(self):
-        item = _damage_adjustment_item(2, damage_type="fire")
+        item = damage_adjustment_item(2, damage_type="fire")
         assert item["damage_type"] == "fire"
 
     def test_with_notes(self):
-        item = _damage_adjustment_item(2, notes="Vampire")
+        item = damage_adjustment_item(2, notes="Vampire")
         assert item["notes"] == "Vampire"
 
     def test_without_optional_fields(self):
-        item = _damage_adjustment_item(3)
+        item = damage_adjustment_item(3)
         assert "damage_type" not in item
         assert "notes" not in item
 
     def test_zero_value(self):
-        item = _damage_adjustment_item(0)
+        item = damage_adjustment_item(0)
         assert item["formula"] == "0"
 
 
