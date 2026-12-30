@@ -561,7 +561,7 @@ def _rewritten(printed, mods):
     qty, name = _quantity(printed)
     if not any(AS_X.match(m) for m in mods):
         name = REWRITES.get(name, name)
-    if name != printed and qty is None:  # "100 feet of rope" -> "2 rope"
+    if name != printed and qty is None:  # "100 feet of erinys-hair rope" -> "2 rope"
         qty, name = _quantity(name)
     return qty, name
 

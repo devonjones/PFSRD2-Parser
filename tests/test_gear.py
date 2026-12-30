@@ -2159,6 +2159,7 @@ def test_a_stand_in_with_runes_printed_on_its_own_name(resolver):
     assert fields["game_id"] == "dart/legacy" and len(fields["runes"]) == 2
     # a rune word that is no +N is part of the name: "shadow scissors"
     assert resolver._carried("striking scissors") == ""
+    assert resolver._carried("broken striking scissors") == "broken"
 
 
 def test_runes_printed_on_both_are_read_as_printed(resolver):
@@ -2252,9 +2253,11 @@ def test_broken_linked_to_the_condition(resolver):
     assert resolver.resolve(e, "legacy")[0]["differs"] == ["broken"]
 
 
-def test_a_condition_link_other_than_broken_is_kept(resolver):
-    """Only the word "broken" links to a condition we drop; any other condition link waits."""
-    e = entry("longsword", link("frightened", "Conditions", 9), link("longsword", "Weapons", 5))
+@pytest.mark.parametrize("printed", ["longsword", "shoddy longsword"])
+def test_a_condition_link_other_than_broken_is_kept(resolver, printed):
+    """A Conditions link waits unless the print is broken: only a broken print drops its
+    Conditions links (the word links to the Broken condition)."""
+    e = entry(printed, link("frightened", "Conditions", 9), link("longsword", "Weapons", 5))
     assert resolver.resolve(e, "legacy") == (
         {"pending": "link"},
         "pending:link",
