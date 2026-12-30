@@ -3235,6 +3235,10 @@ def test_a_material_of_two_words_is_read_whole(tmp_path):
     assert (status, reason, fields["game_id"]) == ("resolved", "", "longsword/legacy")
     assert fields["material"] == _material("cold iron weapon/legacy")
     assert [r["game_id"] for r in fields["runes"]] == ["weapon potency/legacy"]
+    # a material link names the printed material from its start: 'iron' linked to
+    # Cold Iron is not read as cold iron, as 'silver' is not dawnsilver in pfsrd2-data
+    e = entry("iron longsword", link("cold iron", "Equipment", 500))
+    assert resolver.resolve(e, "legacy")[1:] == ("pending:link", "material link differs: iron")
 
 
 def test_two_materials_are_unresolved(resolver):
