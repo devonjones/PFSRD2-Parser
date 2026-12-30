@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, ammunition,
-differs and attached pieces.
+"""Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, material,
+ammunition, differs and attached pieces.
 
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       Writes no records. Prints counts: resolved, pending per value (on the entry and
@@ -52,6 +52,7 @@ def _refs(entry):
     return [
         *pieces,
         *(r for p in pieces for r in p.get("runes", [])),
+        *(p["material"] for p in pieces if "material" in p),
         *entry.get("ammunition", []),
     ]
 
@@ -90,12 +91,17 @@ def rune_text(rune, named):
     return named(rune["game_id"]) + (f" grade {rune['grade']}" if "grade" in rune else "")
 
 
+def material_text(material, named):
+    return named(material["game_id"]) + (f" {material['grade']}" if "grade" in material else "")
+
+
 def attached_text(piece, named):
     return (
         piece["name"]
         + (f" = {named(piece['game_id'])}" if "game_id" in piece else "")
         + (f" {piece['variant']}" if "variant" in piece else "")
         + "".join(f" + {rune_text(r, named)}" for r in piece.get("runes") or [])
+        + (f" of {material_text(piece['material'], named)}" if "material" in piece else "")
         + (f" pending {piece['pending']}" if "pending" in piece else "")
     )
 
@@ -172,6 +178,7 @@ def resolve_all(args):
                     or "",
                     ", ".join(fields.get("differs") or []),
                     "; ".join(attached_text(a, named) for a in fields.get("attached") or []),
+                    material_text(fields["material"], named) if "material" in fields else "",
                 )
             )
         out.append((path, text, record))
@@ -196,6 +203,7 @@ def resolve_all(args):
                     "link case",
                     "differs",
                     "attached",
+                    "material",
                 )
             )
             w.writerows(every)
