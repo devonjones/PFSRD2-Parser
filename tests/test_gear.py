@@ -3322,7 +3322,8 @@ def test_a_stand_in_whose_x_drops_or_changes_its_material_grade_waits(resolver, 
 
 
 def test_words_after_the_material_are_read(resolver):
-    """'broken +1 cold iron flaming bastard sword': the rune after the material is kept."""
+    """The rune printed after the material is kept, as in The Lonely Warrior's 'broken +1
+    cold iron flaming bastard sword'."""
     fields, status, _ = resolver.resolve(entry("+1 adamantine striking longsword"), "legacy")
     assert status == "resolved" and fields["material"] == _material("adamantine weapon/legacy")
     assert [r["game_id"] for r in fields["runes"]] == ["weapon potency/legacy", "striking/legacy"]
@@ -3372,14 +3373,38 @@ def test_a_precious_shield_with_no_grade_is_its_linked_record(resolver):
         "resolved",
         {**expect, "variant": "Dragonhide Buckler (High-Grade)"},
     )
-    # durability that fits no grade of that form: the record, no variant
+    # durability that fits no grade of that form: the record, no variant, a note
     e = entry("dragonhide buckler", shield, mods=["Hardness 7", "HP 28", "BT 14"])
-    assert resolver.resolve(e, "legacy")[0] == expect
+    assert resolver.resolve(e, "legacy") == (
+        expect,
+        "resolved",
+        "durability (7, 28, 14) fits no grade of the record",
+    )
+
+
+def test_a_precious_shield_variant_without_durability_notes_nothing(resolver, monkeypatch):
+    """The remastered Dragonhide Shield's variants carry no Hardness, HP or BT."""
+    shield = resolver.items.by_link[("Equipment", 906)]
+    monkeypatch.setitem(shield.durability, "Dragonhide Buckler (High-Grade)", (None, None, None))
+    e = entry(
+        "high-grade dragonhide buckler",
+        link("dragonhide shield", "Equipment", 906),
+        mods=["Hardness 6", "HP 20", "BT 10"],
+    )
+    assert resolver.resolve(e, "legacy")[1:] == ("resolved", "")
+
+
+def test_a_dragons_colour_is_dropped_only_right_before_dragonhide():
+    for words in (["+1", "striking", "silver", "dagger"], ["holy", "symbol", "of", "gold"]):
+        assert gear._drop_dragon_colour(words) == words
+    assert gear._drop_dragon_colour(["dragonhide", "shield"]) == ["dragonhide", "shield"]
+    assert gear._drop_dragon_colour(["silver", "dragonhide", "shield"]) == ["dragonhide", "shield"]
 
 
 def test_two_material_records_for_one_kind_of_item_stop_the_run(tmp_path):
-    """Two records the same material's host for one kind of item and edition: which one
-    print means is not ours to pick. A record named so that is no material is no host."""
+    """Two records that are the same material's host for one kind of item and edition
+    stop the run: which one print means is not ours to pick. A record named so that is no material is no host.
+    """
     weapon = _item("Adamantine Weapon", "Equipment", 1, "legacy", "Weapons", subcategory=PRECIOUS)
     other = {**weapon, "aonid": 2, "game-id": "b2"}
     not_material = {**_item("Adamantine Weapon", "Equipment", 3, "legacy"), "game-id": "b3"}
@@ -3424,6 +3449,7 @@ PIECE_OK = {"name": "spikes", "game_id": "b" * 32, "entry_type": "weapons", "qty
         {**GEAR_OK, "material": {**MATERIAL_OK, "variant": "Cold Iron Weapon (Low-Grade)"}},
         {**GEAR_OK, "material": {**MATERIAL_OK, "entry_type": "spells"}},
         {**GEAR_OK, "material": [MATERIAL_OK]},
+        {**GEAR_OK, "material": {}},
         {**GEAR_OK, "attached": [{"name": "spikes", "pending": "link", "material": MATERIAL_OK}]},
     ],
 )

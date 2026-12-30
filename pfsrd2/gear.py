@@ -1083,13 +1083,16 @@ class Resolver:
         return None
 
     def _shield(self, linked, variant, *, qty, mods, differs, edition):
-        """A precious-material shield's fields; Hardness, HP and BT printed other than the
-        record's are noted for the report."""
+        """A precious-material shield's fields. Printed Hardness, HP and BT other than the
+        chosen variant's, or that fit no grade when none is printed, are noted for the
+        report; a record without them notes nothing."""
         fields = {**_ref(linked), "qty": qty}
         if variant:
             fields["variant"] = variant
         printed, record = _durability(mods), linked.durability.get(variant)
-        if variant and printed and printed != record:
+        if printed and not variant:
+            self.note = f"durability {printed} fits no grade of the record"
+        elif printed and record and None not in record and printed != record:
             self.note = f"durability {printed} differs from the record's {record}"
         self._modifiers(linked, mods, edition, fields)
         fields["qty"] = fields["qty"] or 1
@@ -1151,7 +1154,7 @@ class Resolver:
     def _valued(self, entry, edition, corpus):
         """An entry printed with its own value (in its name, or a modifier that is only
         "worth N gp"): the item when the value is the record's price, else valuables, never
-        an item (G1: "hourglass worth 10 gp", record 3 gp). A pending material, rune or
+        an item (G1: "hourglass worth 10 gp", record 3 gp). A pending material or
         spell under the item stays pending; with no record it is valuables, pending "link"
         or not (PM, jnvc 2026-12-30). A value split at a comma ("worth 2") is no price."""
         name = _words(entry["name"])
@@ -1377,7 +1380,8 @@ class Resolver:
         return words[:start] + words[i + n :], material
 
     def _material_spans(self, words):
-        """(index, length) of each material named among the words, longest first."""
+        """(index, length) of each material named among the words, in word order; at each
+        word the longest name wins ("cold iron" before "iron")."""
         found, i = [], 0
         while i < len(words):
             n = next((n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.materials), 0)
