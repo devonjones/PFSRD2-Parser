@@ -2016,6 +2016,27 @@ def test_a_shield_grade_from_its_printed_durability(resolver):
     assert "variant" not in resolver.resolve(e, "remastered")[0]
 
 
+def test_a_shield_that_prints_only_its_hardness_has_no_durability(resolver):
+    assert gear._durability(["Hardness 5"]) is None
+    e = entry("duskwood shield", mods=["Hardness 5"])
+    assert "variant" not in resolver.resolve(e, "remastered")[0]
+
+
+def test_a_precious_material_shield_takes_shield_runes():
+    """A Shields-category Equipment record ("silver shield") hosts shield runes."""
+    assert Item("x", _item("Silver Shield", "Equipment", 9, "legacy", "Shields")).host == "shield"
+
+
+def test_a_count_on_a_variant_name_or_a_chunk(resolver):
+    lens = entry("2 emerald fulcrum lens", link("fulcrum lenses", "Equipment", 706))
+    assert resolver.resolve(lens, "legacy")[0]["qty"] == 2
+    assert resolver.resolve(entry("2 chunk of silver"), "legacy")[0] == {
+        "game_id": "silver/legacy",
+        "qty": 2,
+        "variant": "Silver Chunk",
+    }
+
+
 def test_a_shield_rune(resolver):
     fields = resolver.resolve(entry("supreme reinforcing steel shield"), "remastered")[0]
     assert fields["runes"] == [{"game_id": "reinforcing rune/remastered", "grade": 19}]
@@ -2261,6 +2282,16 @@ def test_an_attached_piece_keeps_the_main_items_link_case(resolver):
     assert [i.name for i in resolver.case[1:]] == ["Longsword", "Dart"]
 
 
+def test_a_shield_pending_a_material_keeps_the_entry_pending(resolver):
+    e = entry("cold iron steel shield with shield spikes")
+    assert resolver.resolve(e, "remastered") == ({"pending": "material"}, "pending:material", "")
+
+
+def test_an_affixed_piece_is_attached(resolver):
+    fields = resolver.resolve(entry("steel shield with shield boss affixed"), "remastered")[0]
+    assert fields["attached"] == [{"name": "shield boss", "pending": "link"}]
+
+
 def test_an_entry_whose_main_item_does_not_resolve_is_read_as_printed(resolver):
     e = entry("bark shield with shield spikes")
     assert resolver.resolve(e, "legacy")[1] == "unresolved"
@@ -2434,6 +2465,40 @@ def test_a_stand_in_whose_x_fails_leaves_no_link_case(resolver, corpus, status):
     assert resolver.case is None
 
 
+def test_a_stand_in_whose_own_read_waits_for_a_spell_waits_too(resolver):
+    """'wand of fireball (functions as a club)': the wand, not a club, once its spell is read."""
+    e = entry("wand of fireball", mods=["functions as a club"])
+    assert resolver.resolve(e, "legacy") == ({"pending": "spell"}, "pending:spell", "")
+
+
+def test_a_stand_in_whose_x_waits_for_a_material_waits_too(resolver):
+    e = entry("shovel", mods=["functions as a cold iron dagger"])
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+
+
+@pytest.mark.parametrize("name", ["rusty +1 striking spoon", "ceremonial broken spoon"])
+def test_carried_words_after_one_that_is_not_leave_a_stand_in_unresolved(resolver, name):
+    """X would lose the runes or "broken" that print puts after another word."""
+    e = entry(name, mods=["functions as a dagger"])
+    assert resolver.resolve(e, "legacy") == (
+        {},
+        "unresolved",
+        f"stand-in words out of order: {name}",
+    )
+
+
+@pytest.mark.parametrize(
+    "name, mods, game_id",
+    [
+        ("2 spoons", ["functions as a dart"], "dart/legacy"),
+        ("cane", ["2", "functions as staff"], "basic cane/legacy"),  # OWN_RECORDS
+    ],
+)
+def test_a_stand_in_keeps_its_printed_count(resolver, name, mods, game_id):
+    fields = resolver.resolve(entry(name, mods=mods), "legacy")[0]
+    assert (fields["game_id"], fields["qty"]) == (game_id, 2)
+
+
 def test_a_stand_in_keeps_its_ammunition(resolver):
     e = entry("hunting stick", mods=["functions as a shortbow", "20 arrows"])
     fields = resolver.resolve(e, "legacy")[0]
@@ -2535,11 +2600,21 @@ HOURGLASS = link("hourglass", "Equipment", 716)
         ("hourglass worth 10 GP", [], [HOURGLASS], False, ({}, "unresolved", "valuables")),
         ("hourglass worth a total of 3 gp", [], [HOURGLASS], False, "hourglass/legacy"),
         ("hourglass", ["worth 3 gp each"], [HOURGLASS], False, "hourglass/legacy"),
+        ("hourglass", ["worth 5 gp each"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        # the other parts of a joined modifier are still read: "worth 3 gp; 2" is two
+        (
+            "hourglass",
+            ["worth 3 gp; 2"],
+            [HOURGLASS],
+            False,
+            ({"game_id": "hourglass/legacy", "qty": 2}, "resolved", ""),
+        ),
         ("hourglass", ["worth 1,000 gp"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
         # a material under a real item stays pending
         ("cold iron dagger worth 100 gp", [], [], False, "pending:material"),
         # no record: valuables, not pending "link", on a corpus record too
         ("jade statuette worth 50 gp", [], [], True, ({}, "unresolved", "valuables")),
+        ("jade statuette worth 50 gp", [], [], False, ({}, "unresolved", "valuables")),
         ("mithral necklace worth 30 gp", [], [], True, ({}, "unresolved", "valuables")),
         # a worth inside another modifier belongs to something else
         ("sack", ["containing gems worth 50 gp"], [], False, "sack/legacy"),

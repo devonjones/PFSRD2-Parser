@@ -577,9 +577,14 @@ def _durability(mods):
     return tuple(int(next(g for g in m.groups() if g)) for m in found)
 
 
+def _parts(modifier):
+    """One modifier's parts: "2; sleep" is two the parser left joined."""
+    return [p.strip() for p in modifier["name"].split(";")]
+
+
 def _mods(entry):
-    """The printed modifiers; "2; sleep" is two the parser left joined."""
-    return [p.strip() for m in entry.get("modifiers") or [] for p in m["name"].split(";")]
+    """The printed modifiers, each joined one split into its parts."""
+    return [p for m in entry.get("modifiers") or [] for p in _parts(m)]
 
 
 def _ends_with(text, phrase):
@@ -696,7 +701,8 @@ class Resolver:
         return record
 
     def _record_by_forms(self, text, edition):
-        """The one item record named this text, singular or plural, in this edition; else None."""
+        """The one item record named this text, singular, plural or with "the", in this
+        edition; else None."""
         forms = [text, text + "s", "the " + text]
         if text.endswith("s"):
             forms.append(text[:-1])
@@ -828,13 +834,19 @@ class Resolver:
         return fields
 
     def _own_read(self, entry, name, edition, corpus):
-        """A stand-in's fields when its printed name is a record's own, else None. A
-        material anywhere in the print: the entry waits for step 2 as a whole, as an
-        item's own read does ("spoon of cold iron, functions as a dagger")."""
+        """A stand-in's fields when its printed name is a record's own, else None; a record
+        whose material, rune or spell is not read yet stays pending. A material anywhere
+        in the printed name, before the item or after it ("spoon of cold iron, functions
+        as a dagger"), makes the entry wait for step 2: X would lose it. (An item's own
+        read only looks before the item's name.)"""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
-        except (Unresolved, Pending):
+        except Pending as p:
+            if p.value != "link":
+                raise
+            self.note, self.case = "", None
+        except Unresolved:
             self.note, self.case = "", None
         finally:
             self.strict = strict
@@ -852,7 +864,8 @@ class Resolver:
             raise Unresolved("stand-in unresolved", detail) from None
 
     def _own_record(self, own, count, mods, edition):
-        """An OWN_RECORDS entry: that record, with the printed count and ammunition."""
+        """An OWN_RECORDS entry: that record, with the printed count (a ruled count wins)
+        and ammunition, and differs ["broken"] when a modifier says so."""
         item = self.items.by_link[own[:2]]
         fields = {**_ref(item), "qty": count}
         broken = "broken" in (m.lower() for m in mods)  # "cane (broken; functions as a staff)"
@@ -870,10 +883,10 @@ class Resolver:
         if x is not None:
             return (f"broken {x}" if broken else x), [], ""
         m, part = next(
-            (m, p.strip())
+            (m, p)
             for m in entry.get("modifiers") or []
-            for p in _words(m["name"]).split(";")
-            if AS_X.match(p.strip())
+            for p in map(_words, _parts(m))
+            if AS_X.match(p)
         )
         x_links = [l for l in m.get("links") or [] if l["game-obj"] in ITEM_DIRS]
         x = AS_X.sub("", part).replace("*", "").strip()
@@ -900,13 +913,17 @@ class Resolver:
             if not n:
                 break
             i += n
+        rest = words[i:]
+        if any(w in DIFFERS_WORDS or re.fullmatch(r"\+[1-3]", w) for w in rest):
+            # "rusty +1 striking spoon": carried words after one that is not, X would lose them
+            raise Unresolved("stand-in words out of order", name)
         return " ".join(words[:i])
 
     def _attached(self, entry, a, b, edition, corpus):
         """ "steel shield with +2 striking shield spikes": the spikes, with their own runes,
         are a piece of their own fixed to the shield. The shield unresolved: the entry is
         read as printed (_read). A piece that is never an item has neither game_id nor
-        pending."""
+        pending. The shield pending a material, rune or spell: the entry is too."""
         if b.endswith("poison") and not _ammo_shaped(a):
             return self._read(entry, edition, corpus)
         links = entry.get("links") or []
@@ -914,7 +931,12 @@ class Resolver:
         a_links = [l for l in links if l not in b_links]
         try:
             fields = self._read({**entry, "name": a, "links": a_links}, edition, corpus)
-        except (Unresolved, Pending):
+        except Pending as p:
+            if p.value != "link":  # "cold iron steel shield with shield spikes"
+                raise
+            self.note, self.case = "", None
+            return self._read(entry, edition, corpus)
+        except Unresolved:
             self.note, self.case = "", None
             return self._read(entry, edition, corpus)
         note, case = self.note, self.case
@@ -1024,7 +1046,7 @@ class Resolver:
         found = re.search(r"\b" + WORTH.pattern, name)
         mods, own = [], None
         for m in entry.get("modifiers") or []:
-            parts = [p.strip() for p in m["name"].split(";")]
+            parts = _parts(m)
             own = own or next((w for p in parts if (w := WORTH.fullmatch(_words(p)))), None)
             kept = [p for p in parts if not WORTH.fullmatch(_words(p))]
             if kept:
