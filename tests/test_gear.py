@@ -2896,6 +2896,14 @@ def test_a_stand_in_print_we_would_read_only_in_part_stops(resolver, name, mods,
     assert resolver.resolve(entry(name, mods=mods), "legacy") == ({}, "unresolved", reason)
 
 
+def test_a_stand_in_with_a_piece_that_is_not_attachable_reads_as_x(resolver):
+    """Apprentice's 'rugged clothes with tool belt (functions as padded armor)': a tool belt is
+    no attached piece, so X is read."""
+    e = entry("walking stick with tool belt", mods=["functions as a dagger"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (status, fields["game_id"]) == ("resolved", "dagger/legacy")
+
+
 def test_an_attached_prints_modifiers_are_the_main_items(resolver):
     """'crossbow with a bayonet (2)': the count is the crossbow's."""
     fields, status, _ = resolver.resolve(entry("crossbow with a bayonet", mods=["2"]), "legacy")
@@ -2939,8 +2947,8 @@ def test_a_stand_in_reads_its_runes_through_the_entrys_own_rune_link(resolver):
 
 
 def test_a_deity_choice_is_not_read_off_a_linked_print(resolver):
-    """'religious symbol of Kabriri' linked to a Gi: the link's text keeps the deity, so the
-    entry waits on its link rather than taking the symbol by name."""
+    """'religious symbol of Kabriri' linked to a Gi: a base link keeps the deity in the name, so
+    the entry waits on its link rather than taking the symbol by name."""
     e = entry("religious symbol of Angazhan", link("religious symbol of Angazhan", "Armor", 10))
     assert resolver.resolve(e, "legacy") == (
         {"pending": "link"},
