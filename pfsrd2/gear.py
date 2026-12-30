@@ -948,6 +948,8 @@ class Resolver:
         except Unresolved as e:
             self.note, self.case = "", None
             why = e.reason + (f": {e.detail}" if e.detail else "")
+            if isinstance(e, SpellUnresolved):  # X is a scroll or wand: not read as printed
+                raise SpellUnresolved("stand-in unresolved", f"{x}: {why}") from None
             return self._read_as_printed(entry, edition, corpus, f"{x}: {why}")
         base = self.by_gid[fields["game_id"]]
         fields["qty"] = count
@@ -959,8 +961,9 @@ class Resolver:
         return fields
 
     def _own_read(self, entry, edition, corpus):
-        """A stand-in's fields when its printed name is a record's own, else None; one that
-        is pending a material stays pending."""
+        """A stand-in's fields when its printed name reads as a record's own or as a scroll
+        or wand of a spell, else None. Pending a material, or a spell that does not read: the
+        entry stays so."""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)

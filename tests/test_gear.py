@@ -4107,6 +4107,8 @@ def test_write_sets_a_spell_and_a_rerun_changes_nothing(tree):
 def test_a_broken_scroll_keeps_differs(resolver):
     fields = resolver.resolve(entry("broken scroll of fireball", FIREBALL), "legacy")[0]
     assert (fields["variant"], fields["differs"]) == ("3rd-Level Scroll", ["broken"])
+    e = entry("broken scroll of fireball", FIREBALL, mods=["broken"])
+    assert resolver.resolve(e, "legacy")[0]["differs"] == ["broken"]  # once, not twice
 
 
 def test_a_spell_name_of_two_records_is_unresolved(resolver):
@@ -4187,6 +4189,18 @@ def test_a_stand_in_working_as_a_wand_with_modifiers_is_unresolved(resolver):
         assert resolver.resolve(e, "legacy")[1] == "unresolved", x
     e = entry("ornate rod", mods=["functions as a wand of fireball"])
     assert resolver.resolve(e, "legacy")[0]["variant"] == "Magic Wand (3rd-Level Spell)"
+
+
+def test_a_stand_in_whose_x_spell_does_not_read_keeps_the_reason(resolver, monkeypatch):
+    """X's spell stop is not read as printed: not as a club, not as valuables."""
+    why = "stand-in unresolved: wand of nothing: spell by name: nothing: 0 records"
+    e = entry("ornate rod", mods=["functions as a wand of nothing"])
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", why)
+    e = entry("ornate rod worth 5 gp", mods=["functions as a wand of nothing"])
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", why)
+    monkeypatch.setattr(resolver, "_read_as_printed", lambda *a: pytest.fail("read as printed"))
+    e = entry("ornate rod", mods=["functions as a wand of nothing"])
+    assert resolver.resolve(e, "legacy") == ({}, "unresolved", why)
 
 
 def test_ammunition_on_a_scroll_is_unresolved(resolver):
