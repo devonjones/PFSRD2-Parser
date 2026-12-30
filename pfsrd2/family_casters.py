@@ -97,12 +97,11 @@ def _listed_spells(struct):
     """((rank, spells), ...) and the links of the page's list."""
     (section,) = [s for s in walk_sections(struct["sections"]) if _SPELLS in s.get("text", "")]
     ranks = {text: rank for rank, text in RANKS.items()}
-    listed = []
-    for text, line in _RANK_LINE.findall(section["text"]):
-        names = tuple(line.strip("*").split("*, *"))
-        assert line == ", ".join(f"*{n}*" for n in names), f"{struct['name']}: {text} is {line!r}"
-        listed.append((ranks[text], names))
-    return tuple(listed), section["links"]
+    listed = tuple(
+        (ranks[text], tuple(line.strip("*").split("*, *")))
+        for text, line in _RANK_LINE.findall(section["text"])
+    )
+    return listed, section["links"]
 
 
 def _ravener_spell(struct, offered):

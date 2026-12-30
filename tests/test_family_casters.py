@@ -84,7 +84,8 @@ def _ravener(aonid):
         (OFFENSE, {"name": "Consume Soul"}),
         (OFFENSE, {"name": "Vicious Criticals"}),
     ]
-    return _family(aonid, edition, [("Ravener Spellcasters", text, links)], gives)
+    sections = [("Ravener Spellcasters", text, links), ("Ravener Treasure", "Gems.", [])]
+    return _family(aonid, edition, sections, gives)
 
 
 _ADVANCED = (
@@ -498,6 +499,7 @@ def test_pharasma_gives_mask_of_fate():
     assert mask["saving_throw"] == [{**save, "text": "Will save"}]
     link = {"type": "link", "name": "Pharasma", "alt": "Pharasma", "game-obj": "Deities"}
     assert mask["links"] == [{**link, "aonid": 290}]
+    assert mask["critical_success"] == "The target is unaffected."
     against = "a divine effect from a divine warden of Pharasma or worshipper of Pharasma"
     assert mask["success"] == (
         "The target takes a –1 status penalty to the next saving throw it attempts within the "
