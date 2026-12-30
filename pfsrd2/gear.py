@@ -855,7 +855,7 @@ class Resolver:
                 raise Unresolved("runes printed twice", name)
             fields = self._read({"name": x, "links": x_links}, edition, corpus)
         except Pending as p:
-            if p.value != "link":  # X is known, its material or rune is not yet
+            if p.value != "link":  # X is known, its material or spell is pending
                 raise
             # no reset: every Pending "link" comes before _core or _modifiers set case or note
             return self._read_as_printed(entry, edition, corpus, f"{x}: {p.value}")
@@ -951,7 +951,7 @@ class Resolver:
         """The leading words of a stand-in's printed name that belong on what it works as:
         how it differs ("broken") and, after a +N, its runes ("+1 striking jambiya,
         functions as a dagger"). A rune word with no +N is part of the name ("shadow
-        scissors"). A material is not carried: X must print it (_stand_in). Any +N,
+        scissors"). A material is not carried: X must print it (_works_as). Any +N,
         differs word or (after a +N) rune left after the carried words: unresolved, as X
         would lose it ("rusty +1 striking spoon", "+1 rusty striking spoon")."""
         words, i, runes = ENERGY_RESISTANT.sub("energy-resistant", name).split(), 0, False
@@ -1037,12 +1037,14 @@ class Resolver:
             fields = {**_ref(linked), "qty": qty or 1, "variant": exact[0]}
             return {**fields, "differs": list(dict.fromkeys(differs))} if differs else fields
         # a precious-material shield is linked as a material: "high-grade dragonhide buckler"
-        for _, shield in kinds["material"]:
-            form = self._shield_form(shield, name, mods)
-            if form:
-                return self._shield(
-                    shield, form[0], qty=qty, mods=mods, differs=differs, edition=edition
-                )
+        forms = [(s, f) for _, s in kinds["material"] if (f := self._shield_form(s, name, mods))]
+        if len(forms) > 1:  # the legacy and the remastered record both linked
+            raise Unresolved("precious shield links of two records")
+        if forms:
+            shield, (variant,) = forms[0]
+            return self._shield(
+                shield, variant, qty=qty, mods=mods, differs=differs, edition=edition
+            )
         base, prefix, suffix = self._core(name, linked, edition)
         if base is None:
             raise no_item or Unresolved("no base link" if links else "no link")
@@ -1084,14 +1086,15 @@ class Resolver:
 
     def _shield(self, linked, variant, *, qty, mods, differs, edition):
         """A precious-material shield's fields. Printed Hardness, HP and BT other than the
-        chosen variant's, or that fit no grade when none is printed, are noted for the
-        report; a record without them notes nothing."""
+        chosen variant's, or that fit no one grade when none is printed, are noted for the
+        report; a variant or record with none on record notes nothing."""
         fields = {**_ref(linked), "qty": qty}
         if variant:
             fields["variant"] = variant
         printed, record = _durability(mods), linked.durability.get(variant)
-        if printed and not variant:
-            self.note = f"durability {printed} fits no grade of the record"
+        known = any(d and None not in d for d in linked.durability.values())
+        if printed and not variant and known:
+            self.note = f"durability {printed} fits no one grade of the record"
         elif printed and record and None not in record and printed != record:
             self.note = f"durability {printed} differs from the record's {record}"
         self._modifiers(linked, mods, edition, fields)

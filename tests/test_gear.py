@@ -3360,8 +3360,11 @@ def test_a_precious_shield_with_no_grade_is_its_linked_record(resolver):
     links the legacy Darkwood Shield: kept, though print names another material."""
     shield = link("dragonhide shield", "Equipment", 906)
     expect = {"game_id": "dragonhide shield/legacy", "qty": 1}
-    fields = resolver.resolve(entry("dragonhide shield", shield), "legacy")[0]
-    assert fields == expect
+    assert resolver.resolve(entry("dragonhide shield", shield), "legacy") == (
+        expect,
+        "resolved",
+        "",
+    )
     e = entry("dragonhide shield", shield, mods=["Hardness 7", "HP 28", "BT 14"])
     assert resolver.resolve(e, "legacy")[0] == {
         **expect,
@@ -3378,7 +3381,45 @@ def test_a_precious_shield_with_no_grade_is_its_linked_record(resolver):
     assert resolver.resolve(e, "legacy") == (
         expect,
         "resolved",
-        "durability (7, 28, 14) fits no grade of the record",
+        "durability (7, 28, 14) fits no one grade of the record",
+    )
+
+
+def test_a_precious_shield_record_without_durability_notes_nothing(resolver, monkeypatch):
+    """The remastered Dragonhide Shield has no Hardness, HP or BT on any variant: a print
+    with them and no grade fits nothing, and nothing is noted."""
+    shield = resolver.items.by_link[("Equipment", 906)]
+    for variant in list(shield.durability):
+        monkeypatch.setitem(shield.durability, variant, (None, None, None))
+    e = entry(
+        "dragonhide buckler",
+        link("dragonhide shield", "Equipment", 906),
+        mods=["Hardness 5", "HP 20", "BT 10"],
+    )
+    assert resolver.resolve(e, "legacy") == (
+        {"game_id": "dragonhide shield/legacy", "qty": 1},
+        "resolved",
+        "",
+    )
+
+
+def test_a_precious_shield_linked_in_both_editions_waits_for_its_link(tmp_path):
+    """Which record print means is not ours to pick; a linked entry waits (as
+    'material link differs' does)."""
+    remastered = {**DRAGONHIDE_SHIELD, "aonid": 909, "edition": "remastered", "game-id": "d2"}
+    data = _tree(
+        tmp_path,
+        [
+            ("equipment/a/dragonhide_shield.json", DRAGONHIDE_SHIELD),
+            ("equipment/b/dragonhide_shield.json", remastered),
+        ],
+    )
+    links = [link("dragonhide shield", "Equipment", n) for n in (906, 909)]
+    e = entry("high-grade dragonhide buckler", *links)
+    assert Resolver(Items(data)).resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "precious shield links of two records",
     )
 
 
