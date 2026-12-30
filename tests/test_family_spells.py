@@ -838,9 +838,9 @@ def test_a_spell_has_one_link(ids, fails):
     links = [{"name": "bane", "aonid": aonid} for aonid in ids]
     if fails:
         with pytest.raises(ValueError):
-            family_spells._spell("bane", links)
+            family_spells.spell_item("bane", links)
     else:
-        assert family_spells._spell("bane", links)["links"] == links[:1]
+        assert family_spells.spell_item("bane", links)["links"] == links[:1]
 
 
 def test_a_pick_that_brings_printed_numbers_goes_before_elite():

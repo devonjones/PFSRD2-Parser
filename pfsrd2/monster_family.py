@@ -390,6 +390,12 @@ def _owning_ability(line_nodes):
     return None
 
 
+def _lists_spells(ul):
+    """Whether each item starts with a spell rank: "10th wish" is a spell to choose, no change."""
+    items = [get_text(li).strip() for li in ul.find_all("li", recursive=False)]
+    return bool(items) and all(re.match(r"\d+(st|nd|rd|th)\b", item) for item in items)
+
+
 def _extract_changes_from_section(section):
     """Extract changes from a creation section's text.
 
@@ -398,7 +404,8 @@ def _extract_changes_from_section(section):
     that predate the <ul> convention, or level changes buried in intro
     sentences — are additionally extracted in document order, but stay in
     the display text (sections remain the source of truth for reading).
-    A list that belongs to an ability stays in the ability's text.
+    A list that belongs to an ability stays in the ability's text, and a list of
+    spells by rank in the section's.
     """
 
     text = section.get("text", "")
@@ -425,7 +432,7 @@ def _extract_changes_from_section(section):
             assert bool(owner) == ("Abilities" in name), f"{name!r}: a list belongs to {owner!r}"
         if owner:
             continue
-        elif is_ul and not ul_found:
+        elif is_ul and not ul_found and not _lists_spells(node):
             ul_found = True
             _flush_line()
             items = node.find_all("li", recursive=False)
@@ -434,8 +441,8 @@ def _extract_changes_from_section(section):
         elif isinstance(node, Tag) and node.name == "br":
             _flush_line()
         elif is_ul:
-            # A second <ul> stays in display text (main's behavior) rather
-            # than being swallowed into a prose line's change text.
+            # A second <ul>, or one of spells, stays in display text rather than
+            # being swallowed into a prose line's change text.
             _flush_line()
         else:
             line_nodes.append(node)
@@ -1866,6 +1873,9 @@ def _extract_from_text(section, aonid):
     if strikes:
         section["_strikes"] = strikes  # until family_variants_pass
     spells = _take_spells(section, bs, aonid)
+    for ul in bs.find_all("ul"):
+        if _lists_spells(ul):  # its bold ranks are no abilities
+            ul.decompose()
     swaps = _SWAPS.get(aonid, {}).get(section.get("name"), ())
     # Rune's rule is not in the sections that hold its abilities
     if swaps and aonid != _RUNE:

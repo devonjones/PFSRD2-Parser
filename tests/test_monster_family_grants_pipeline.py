@@ -263,7 +263,7 @@ def test_a_granted_abilitys_damage_grows_with_the_creature(tmp_path, monkeypatch
         c
         for c in changes
         if c.get("change_category") == "abilities"
-        and any(e["operation"] != "fill" for e in c["effects"])
+        and any(e["operation"] not in ("fill", "select") for e in c["effects"])
     ]
     # the empty store gives the family's level increase no effect, so nothing shifts
     at_level_3 = [
@@ -291,8 +291,8 @@ def test_divine_warden_picks_a_holy_or_unholy_trait(tmp_path, monkeypatch):
     # the real store's creature types include both; the empty test store has none
     monkeypatch.setattr(change_extractor, "_CREATURE_TYPES_CACHE", {"holy", "unholy"})
     changes = _family_page(581, tmp_path, monkeypatch)["monster_family"]["changes"]
-    (select,) = [e for c in changes for e in c.get("effects", []) if e.get("operation") == "select"]
-    assert select["target"] == "$.creature_type.traits"
+    selects = [e for c in changes for e in c.get("effects", []) if e.get("operation") == "select"]
+    (select,) = [e for e in selects if e["target"] == "$.creature_type.traits"]
     options = select["selection"]["options"]
     assert [o["name"] for o in options] == ["Holy", "Unholy"]
     for option in options:

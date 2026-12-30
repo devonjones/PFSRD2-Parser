@@ -21,6 +21,7 @@ from pfsrd2.monster_family import (
     _consolidate_creation_changes,
     _drop_pick_colons,
     _extract_changes_from_section,
+    _extract_from_text,
     _grant_change,
     _grant_skip_reason,
     _inline_grants_pass,
@@ -842,6 +843,40 @@ def test_a_familys_second_list_stays_display_text():
     _extract_changes_from_section(section)
     assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
     assert second in section["text"]
+
+
+_RANKED = "<ul><li><b>10th</b> <i>wish</i></li><li><b>9th</b> <i>weird</i></li></ul>"
+
+
+def test_a_list_of_spells_by_rank_stays_display_text():
+    section = {"name": "Creating a Ravener", "text": f"Fill in the new slots. {_RANKED}"}
+    _extract_changes_from_section(section)
+    assert _RANKED in section["text"]
+    assert "changes" not in section
+
+
+def test_the_changes_after_a_list_of_spells_are_found():
+    text = f"Spells: {_RANKED}<br/>As follows. <ul><li>Reduce HP.</li></ul>"
+    section = {"name": "Creating a Ravener", "text": text}
+    _extract_changes_from_section(section)
+    assert [c["text"] for c in section["changes"]] == ["<li>Reduce HP.</li>"]
+    assert _RANKED in section["text"]
+
+
+@pytest.mark.parametrize("item", ["Reduce HP.", "10 more HP.", "10ths of HP."])
+def test_a_list_with_an_item_of_no_rank_is_of_changes(item):
+    text = f"As follows. <ul><li>9th <i>weird</i></li><li>{item}</li></ul>"
+    section = {"name": "Creating a Ravener", "text": text}
+    _extract_changes_from_section(section)
+    assert len(section["changes"]) == 2
+
+
+def test_the_ranks_of_a_list_of_spells_are_no_abilities():
+    text = f"<b>Bite</b> It bites.<br/>Fill in the new slots. {_RANKED}"
+    section = {"name": "Creating a Ravener", "text": text}
+    _extract_from_text(section, None)
+    assert [a["name"] for a in section["abilities"]] == ["Bite"]
+    assert section["text"] == text
 
 
 def test_a_list_gives_one_change_per_filled_top_level_item():
