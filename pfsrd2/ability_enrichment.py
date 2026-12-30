@@ -552,13 +552,14 @@ def _mark_flat_checks(ability):
     """
     text = f"{ability.get('text', '')} {ability.get('effect', '')}"
     for save in _normalize_to_list(ability.get("saving_throw")):
-        if "save_type" not in save and "dc" in save and is_flat_check_dc(save["dc"], text):
-            save["save_type"] = "Flat Check"
-            formula = dc_formula(save["dc"], text)
-            if formula:
-                # As parse_save_dc: the text it was published with, not a DC nobody wrote
-                del save["dc"]
-                save["text"] = formula
+        if "save_type" in save or "dc" not in save or not is_flat_check_dc(save["dc"], text):
+            continue
+        save["save_type"] = "Flat Check"
+        formula = dc_formula(save["dc"], text)
+        if formula:
+            # As parse_save_dc: the text it was published with, not a DC nobody wrote
+            del save["dc"]
+            save["text"] = formula
 
 
 def _annotate_level_scaling(ability):

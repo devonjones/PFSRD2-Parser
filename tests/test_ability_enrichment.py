@@ -742,6 +742,12 @@ def test_a_stored_flat_check_dc_gets_its_type_on_merge():
     ]
 
 
+def test_a_single_save_the_parser_wrote_gets_its_type_too():
+    ability = {"text": "The flat check starts at DC 20.", "saving_throw": {"dc": 20}}
+    _merge_enrichment(ability, "{}")
+    assert ability["saving_throw"] == {"dc": 20, "save_type": "Flat Check"}
+
+
 def test_a_flat_check_dc_given_as_a_formula_has_no_number():
     """Loreavor's Reconstruct Spell: 5 is a term of the DC, not the DC (yu17)."""
     formula = "DC equal to 5 + the level of the spell it is attempting to cast"

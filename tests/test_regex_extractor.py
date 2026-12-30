@@ -5,6 +5,7 @@ import pytest
 from pfsrd2.enrichment.regex_extractor import (
     _apply_trailing_modifier,
     damage_text,
+    dc_formula,
     detect_keywords,
     extract_all,
     extract_area,
@@ -767,6 +768,9 @@ class TestFlatCheckDC:
             # Hurlilu: both numbers
             (19, "the foe's flat check to recover is DC 19 instead of DC 15."),
             (15, "the foe's flat check to recover is DC 19 instead of DC 15."),
+            # Turkek: both numbers
+            (16, "The flat check to stop persistent bleed damage is DC 16, rather than DC 15."),
+            (15, "The flat check to stop persistent bleed damage is DC 16, rather than DC 15."),
             # Worm That Walks
             (5, "reduces the DC of this flat check by 2, to a minimum of DC 5. If any"),
             # Lorthact
@@ -788,12 +792,20 @@ class TestFlatCheckDC:
             (25, "a DC 5 flat check to avoid a basic Reflex save of DC 25"),
             (25, "a DC 5 flat check, or Escape at DC 25"),
             (25, "It must succeed at a DC 5 flat check. The aura is DC 25."),
+            (25, "It must succeed at a DC 5 flat check; the aura is DC 25."),
             (25, "The flat check DC increases by 2. A save has a maximum of DC 25."),
             (2, "The flat check starts at DC 20."),
             # the same number is also another check's
             (20, "The flat check starts at DC 20. Resisting the poison is DC 20."),
+            (20, "The flat check starts at DC 20. The Will save has a DC of 20."),
+            (20, "The flat check starts at DC 20. The save DC is 20."),
             (20, "The creature is flat-footed until it beats DC 20."),
         ],
     )
     def test_not_flat(self, dc, text):
         assert not is_flat_check_dc(dc, text)
+
+    def test_a_formula_is_the_text_up_to_the_comma_and_only_for_its_own_number(self):
+        text = "a flat check with a DC equal to 5 + the spell's level, or a DC 25 flat check"
+        assert dc_formula(5, text) == "DC equal to 5 + the spell's level"
+        assert dc_formula(25, text) is None

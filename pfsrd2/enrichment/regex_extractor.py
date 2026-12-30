@@ -196,15 +196,16 @@ def non_save_dcs(text):
 def is_flat_check_dc(dc, text):
     """True when every place the text prints this DC is about a flat check.
 
-    "a DC 16 secret flat check", "an additional flat DC 15 check", "The flat check to stop the bleeding starts at
-    DC 20", "reduces the DC of this flat check by 2, to a minimum of DC 5".
+    "a DC 16 secret flat check", "an additional flat DC 15 check", "The flat check to
+    stop the bleeding starts at DC 20", "reduces the DC of this flat check by 2, to a
+    minimum of DC 5".
     A save or another check named between the two makes it that check's DC:
     "a DC 5 flat check ... with a basic Reflex save DC 25".
     """
     number = rf"(?:DC\s+)?{dc}\b"
     gap = rf"(?:(?!{_OTHER_CHECK})[^.;])*?"
     # "The flat check DC increases by 2. This is cumulative, to a maximum of DC 14"
-    limit = rf"flat check DC{gap}\.{gap}\b(?:minimum|maximum) of {number}"
+    limit = rf"flat check DC{gap}\.{gap}\bmaximum of {number}"
     after = rf"flat check{gap}\b(?:at|is|of|to|than) {number}"
     rest, found = re.subn(
         rf"\bDC\s+{dc}\s+(?:\w+\s+)?flat check|\bflat DC\s+{dc}\s+check|{after}|{limit}",
@@ -212,7 +213,7 @@ def is_flat_check_dc(dc, text):
         text,
         flags=re.I,
     )
-    return bool(found) and not re.search(rf"\bDC\s+{dc}\b", rest, re.I)
+    return bool(found) and not re.search(rf"\bDC\s+(?:(?:of|is)\s+)?{dc}\b", rest, re.I)
 
 
 def dc_formula(dc, text):
