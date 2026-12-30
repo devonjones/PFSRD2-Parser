@@ -29,7 +29,7 @@ _SKILLS = "$.statistics.skills"
 _AURA = f"{CATEGORY_TARGETS['automatic']}{name_filter('Field of Undeath')}"
 _REACTIVE = CATEGORY_TARGETS["reactive"]
 _LISTED_SPELL = re.compile(r"\*([^*]+)\*(?: \((?:×(\d+)|([^)]+))\))?(?:, |$)")
-_RANKS = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th", 6: "6th"}
+RANKS = {1: "1st", 2: "2nd", 3: "3rd"} | {rank: f"{rank}th" for rank in range(4, 11)}
 
 
 def _blocks(name):
@@ -40,11 +40,11 @@ _PREPARED = _blocks("Divine Prepared Spells")
 _INNATE = _blocks("Occult Innate Spells")
 
 
-def _link(name, kind, aonid):
+def page_link(name, kind, aonid):
     return {"type": "link", "name": name, "alt": name, "game-obj": kind, "aonid": aonid}
 
 
-def _spell(name, links, times=None, note=None):
+def spell_item(name, links, times=None, note=None):
     (link,) = {l["aonid"]: l for l in links if l["name"] == name}.values()
     spell = {"links": [copy.deepcopy(link)]}
     if times:
@@ -64,11 +64,11 @@ def _listed(struct, name):
     found = list(_LISTED_SPELL.finditer(text))
     listed = "".join(m[0] for m in found)
     assert found and listed == text, f"{struct['name']}: {name} is no list: {text!r}"
-    return [_spell(m[1], line["links"], m[2], m[3]) for m in found]
+    return [spell_item(m[1], line["links"], m[2], m[3]) for m in found]
 
 
-def _rank(level, spells, cantrips=False):
-    text = f"({_RANKS[level]})" if cantrips else _RANKS[level]
+def rank_list(level, spells, cantrips=False):
+    text = f"({RANKS[level]})" if cantrips else RANKS[level]
     rank = {"type": "stat_block_section", "subtype": "spell_list", "level": level}
     rank |= {"level_text": text, "spells": spells}
     return {**rank, "cantrips": True} if cantrips else rank
@@ -147,16 +147,16 @@ def _innate(struct, offered):
         (section,) = [
             s for s in walk_sections(struct["sections"]) if s.get("name") == "Serpentfolk Magic"
         ]
-        spell = _spell(name, section["links"])
+        spell = spell_item(name, section["links"])
     else:
-        listed = _listed(struct, _RANKS[level])
+        listed = _listed(struct, RANKS[level])
         names = [s["name"] for s in listed]
         of_rank = [n for n, rank in _INNATE_SPELLS if rank == level]
-        assert names == of_rank, f"{struct['name']}: {_RANKS[level]} is {names}, not {of_rank}"
+        assert names == of_rank, f"{struct['name']}: {RANKS[level]} is {names}, not {of_rank}"
         spell = listed[names.index(name)]
     rank = f"{_INNATE}[?(@.level=={level})]"
     effects = [
-        add_item(_INNATE, _rank(level, []), conditional=f"{rank} == null"),
+        add_item(_INNATE, rank_list(level, []), conditional=f"{rank} == null"),
         add_item(f"{rank}.spells", spell),
     ]
     return {"name": label, "effects": effects}
@@ -176,7 +176,7 @@ def _serpentfolk(spells, ranks_from):
         ),
         Pick(
             text,
-            tuple((f"{name} ({_RANKS[level]})", name, level) for name, level in spells),
+            tuple((f"{name} ({RANKS[level]})", name, level) for name, level in spells),
             f"Innate spells to add. {ranks_from} Choose ranks that fit the creature: some are far "
             "above a zyss serpentfolk's level. Print gives no frequency, so each is once per day. "
             "If the creature keeps its own innate spells, these are added to them.",
@@ -219,7 +219,7 @@ def _symbol(old, deity):
 
 
 def _skill(name, value, aonid):
-    keys = {"link": _link(name, "Skills", aonid), "value": value}
+    keys = {"link": page_link(name, "Skills", aonid), "value": value}
     return add_item(_SKILLS, build_object("stat_block_section", "skill", name, keys))
 
 
@@ -229,13 +229,13 @@ def _domain_spell(block, struct):
 
 
 def _all_ranks(struct):
-    ranks = [_rank(level, _listed(struct, _RANKS[level])) for level in (3, 2, 1)]
-    return replace(_PREPARED, [*ranks, _rank(3, _listed(struct, "Cantrips"), cantrips=True)])
+    ranks = [rank_list(level, _listed(struct, RANKS[level])) for level in (3, 2, 1)]
+    return replace(_PREPARED, [*ranks, rank_list(3, _listed(struct, "Cantrips"), cantrips=True)])
 
 
 # Book of the Dead p. 89
-_GORUM = _link("Gorum", "Deities", 7)
-_GREATSWORD = _link("greatsword", "Weapons", 24)
+_GORUM = page_link("Gorum", "Deities", 7)
+_GREATSWORD = page_link("greatsword", "Weapons", 24)
 _HERETICS = {"Denounce Heretic": "acolyte", "Chastise Heretic": "hierophant"}
 
 
@@ -274,7 +274,7 @@ def _gorum(struct, name):
         add_item(f"{_AURA}.traits", trait_item("Abjuration")),
         replace(f"{_AURA}.name", "Field of Bloodshed"),
         *(
-            replace(f"{block}[*].spells{name_filter(old)}", _spell(new, section["links"]))
+            replace(f"{block}[*].spells{name_filter(old)}", spell_item(new, section["links"]))
             for block, old, new in swaps
         ),
         *_weapon(
@@ -301,8 +301,8 @@ def _gorum(struct, name):
 
 
 # Gamemastery Guide p. 212-213
-_URGATHOA = _link("Urgathoa", "Deities", 19)
-_SCYTHE = _link("scythe", "Weapons", 39)
+_URGATHOA = page_link("Urgathoa", "Deities", 19)
+_SCYTHE = page_link("scythe", "Weapons", 39)
 _SWAPS = (
     "Customize an acolyte or priest by matching their deity's alignment and favored weapon, "
     "adding the deity's divine skill at +14 (or +7), and swapping spells."
@@ -325,8 +325,8 @@ def _acolyte(struct, name):
         "1st-level *heal* spells instead of three 3rd-level heal spells.)",
     )
     (harm,) = [s for s in _listed(struct, "3rd") if s["name"] == "harm"]
-    first = [_spell("harm", harm["links"], 2), *_listed(struct, "1st")]
-    cantrips = _rank(1, _listed(struct, "Cantrips"), cantrips=True)
+    first = [spell_item("harm", harm["links"], 2), *_listed(struct, "1st")]
+    cantrips = rank_list(1, _listed(struct, "Cantrips"), cantrips=True)
     effects = [
         *_neutral_evil(struct),
         _skill("Intimidation", 7, 7),
@@ -336,7 +336,7 @@ def _acolyte(struct, name):
             (("Two-Hand",), _scythe_traits()),
             (("1d4+1", "damage_type", "slashing"),),
         ),
-        replace(_PREPARED, [_rank(1, first), cantrips]),
+        replace(_PREPARED, [rank_list(1, first), cantrips]),
         _domain_spell("Divine Cleric Domain Spells", struct),
         *_symbol("Nethys", _URGATHOA),
         *_gear("religious text of Nethys", "religious text of Urgathoa"),
@@ -358,7 +358,7 @@ def _priest(struct, name):
         "offensive",
         text="When the priest casts a version of *harm* or *heal* that has an area, they can "
         "designate up to 2 creatures. Those creatures are not targeted by the spell.",
-        links=[*harm["links"], _link("heal", "Spells", 148)],
+        links=[*harm["links"], page_link("heal", "Spells", 148)],
     )
     dagger = f"{OFFENSE}{name_filter('dagger', 'attack.weapon')}"
     # A dagger is agile and a scythe is not: +13/+9/+5 becomes +13/+8/+3
@@ -369,7 +369,7 @@ def _priest(struct, name):
         # The dagger's thrown Strike: the priest has no other Ranged one
         removes(OFFENSE, "Ranged"),
         replace(f"{bonus}.bonuses", [13, 8, 3]),
-        replace(f"{bonus}.link", _link("+8/+3", "Rules", 322)),
+        replace(f"{bonus}.link", page_link("+8/+3", "Rules", 322)),
         *_weapon(
             "dagger",
             "scythe",
@@ -396,8 +396,8 @@ def _sarenrae(struct, name):
         "Change the spells as follows, and replace healing hands with selective energy.",
     ):
         assert_printed(struct, words)
-    urgathoa = _link("Urgathoa", "Deities", 295)
-    scythe = _link("scythe", "Weapons", 394)
+    urgathoa = page_link("Urgathoa", "Deities", 295)
+    scythe = page_link("scythe", "Weapons", 394)
     effects = [
         removes("$.creature_type.creature_types", "Holy"),
         removes(_TRAITS, "Holy"),
@@ -498,7 +498,7 @@ SPELL_PICKS = {
 
 _DEVOTEE_LINES = {"3rd", "2nd", "1st", "Cantrips", "Cleric Domain Spell"}
 SPELL_NOT_OFFERED = {
-    468: set(_RANKS.values()),
+    468: {RANKS[rank] for rank in range(1, 7)},
     306: {
         "Alignment",
         "Aura",

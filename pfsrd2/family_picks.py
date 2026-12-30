@@ -15,6 +15,7 @@ from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
 from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
 from pfsrd2.family_additions import ADDED_NOT_OFFERED, ADDED_PICKS
+from pfsrd2.family_casters import CASTER_NOT_OFFERED, CASTER_PICKS
 from pfsrd2.family_effects import (
     LEVEL,
     OFFENSE,
@@ -251,6 +252,7 @@ _PICKS = {
     **REPLACEMENT_PICKS,
     **SPELL_PICKS,
     **ADDED_PICKS,
+    **CASTER_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -333,6 +335,7 @@ _NOT_OFFERED = {
     **UNDEAD_NOT_OFFERED,
     **SPELL_NOT_OFFERED,
     **ADDED_NOT_OFFERED,
+    **CASTER_NOT_OFFERED,
 }
 
 

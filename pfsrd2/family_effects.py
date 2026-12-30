@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
+from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import level_conditional, level_runs
 from universal.monster_ability import monster_ability_db_pass
 from universal.universal import build_object, walk_sections
@@ -200,6 +201,26 @@ def own_abilities(struct):
         for e in family_effects(struct)
         if e["operation"] == "add_items" and "item" in e
     }
+
+
+def one_own_ability(struct, name):
+    """(target, ability) of what the family always gives, once, under this name."""
+    found = [
+        (e["target"], e["item"])
+        for e in family_effects(struct)
+        if e["operation"] == "add_items" and e.get("item", {}).get("name") == name
+    ]
+    assert len(found) == 1, f"{struct['name']}: gives {name!r} {len(found)} times"
+    return found[0]
+
+
+def reword_own(struct, name, field, old, new):
+    """Replace a text of the family's own ability with one that says `new` for `old`."""
+    target, ability = one_own_ability(struct, name)
+    assert ability[field].count(old) == 1, f"{name}: not once {old!r} in {ability[field]!r}"
+    holder = ".ability" if target == OFFENSE else ""
+    path = f"{target}{name_filter(name)}{holder}.{field}"
+    return replace(path, ability[field].replace(old, new))
 
 
 def removes(target, name):

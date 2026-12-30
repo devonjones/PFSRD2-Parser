@@ -22,6 +22,7 @@ from pfsrd2.family_effects import (
     own_abilities,
     removes,
     replace,
+    reword_own,
     speed,
     universal_ability,
 )
@@ -32,15 +33,6 @@ _AUTOMATIC = CATEGORY_TARGETS["automatic"]
 _INTERACTION = CATEGORY_TARGETS["interaction"]
 _WALK = f"{SPEEDS}{name_filter('walk', 'movement_type')}"
 _LEVEL_DC = f"{LEVEL} | dc_for_level"
-
-
-def _reworded(struct, name, field, old, new):
-    """Replace a text of the family's own ability with one that says `new` for `old`."""
-    target, ability = own_abilities(struct)[name]
-    assert ability[field].count(old) == 1, f"{name}: not once {old!r} in {ability[field]!r}"
-    holder = ".ability" if target == OFFENSE else ""
-    path = f"{target}{name_filter(name)}{holder}.{field}"
-    return replace(path, ability[field].replace(old, new))
 
 
 _GHAST = {
@@ -77,12 +69,12 @@ def _ghast(struct, name):
         adjust(LEVEL, 1),
         add_ability(stench, _AUTOMATIC),
         *dcs,
-        _reworded(struct, "Jaws", "text", "ghoul fever", "ghast fever"),
-        _reworded(struct, "Consume Flesh", "effect", "1d6 Hit Points plus", "2d6 Hit Points plus"),
+        reword_own(struct, "Jaws", "text", "ghoul fever", "ghast fever"),
+        reword_own(struct, "Consume Flesh", "effect", "1d6 Hit Points plus", "2d6 Hit Points plus"),
         removes(own["Ghoul Fever"][0], "Ghoul Fever"),
         add_ability(printed["Ghast Fever"], OFFENSE),
         {"target": fever, "operation": "fill", "value_from": _LEVEL_DC},
-        _reworded(
+        reword_own(
             struct,
             "Paralysis",
             "text",
@@ -137,7 +129,7 @@ def _spiders(struct):
     poison = f"{last} Half the damage from its Squirming Embrace is poison damage."
     return [
         _gains_speed("climb", "climb", value_from=f"{_WALK}.value | max / 2"),
-        _reworded(struct, "Squirming Embrace", "text", last, poison),
+        reword_own(struct, "Squirming Embrace", "text", last, poison),
     ]
 
 
@@ -197,7 +189,7 @@ def _suit(struct, suit):
         # The stat blocks of the family's members say "any". What is not there is not replaced
         replace(f"{_SUIT}.text", suit),
         add_item(_INTERACTION, named, conditional=f"{_SUIT} == null"),
-        _reworded(struct, "Defensive Suit", "text", by_suit, own),
+        reword_own(struct, "Defensive Suit", "text", by_suit, own),
     ]
     return {"name": suit, "effects": effects}
 
