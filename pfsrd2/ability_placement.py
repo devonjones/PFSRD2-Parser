@@ -25,6 +25,16 @@ CATEGORY_TARGETS = {
     "special_sense": "$.senses.special_senses",
 }
 
+# Every place where a creature's own DCs are: "increase DCs by 1" raises them all, and the
+# engine's base_has_no_dc looks in the same ones
+SPELL_DC = f"{CATEGORY_TARGETS['offensive']}[*].spells.saving_throw.dc"
+ABILITIES_WITH_DCS = (
+    f"{CATEGORY_TARGETS['automatic']}[*]",
+    f"{CATEGORY_TARGETS['reactive']}[*]",
+    f"{CATEGORY_TARGETS['offensive']}[*].ability",
+    f"{CATEGORY_TARGETS['interaction']}[*]",
+)
+
 # A pinned "this has no category" (overrides/ability_overrides.json null):
 # bare stat lines, lore sidebars, price lists. Not NULL, which every classify
 # step reads as "still to do" -- and not human_verified either, which

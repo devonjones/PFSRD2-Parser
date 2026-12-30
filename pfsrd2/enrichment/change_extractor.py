@@ -10,7 +10,12 @@ import json
 import re
 import sys
 
-from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
+from pfsrd2.ability_placement import (
+    ABILITIES_WITH_DCS,
+    CATEGORY_TARGETS,
+    SPELL_DC,
+    ability_target,
+)
 from pfsrd2.change_extraction import CITES_TABLE
 from pfsrd2.constants import DAMAGING_BREATHS
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -23,7 +28,7 @@ from pfsrd2.sql.traits import (
 from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 39
+ENRICHMENT_VERSION = 40
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -1475,7 +1480,7 @@ def _build_combat_stat_effects(text, source_name=""):
     if spell_dc:
         effects.append(
             {
-                "target": "$.offense.offensive_actions[*].spells.saving_throw.dc",
+                "target": SPELL_DC,
                 "operation": "adjustment",
                 "value": val,
             }
@@ -1503,31 +1508,14 @@ def _build_combat_stat_effects(text, source_name=""):
         if not spell_dc:
             effects.append(
                 {
-                    "target": "$.offense.offensive_actions[*].spells.saving_throw.dc",
+                    "target": SPELL_DC,
                     "operation": "adjustment",
                     "value": val,
                 }
             )
-        effects.append(
-            {
-                "target": "$.defense.automatic_abilities[*].saving_throw[*].dc",
-                "operation": "adjustment",
-                "value": val,
-            }
-        )
-        effects.append(
-            {
-                "target": "$.defense.reactive_abilities[*].saving_throw[*].dc",
-                "operation": "adjustment",
-                "value": val,
-            }
-        )
-        effects.append(
-            {
-                "target": "$.offense.offensive_actions[*].ability.saving_throw[*].dc",
-                "operation": "adjustment",
-                "value": val,
-            }
+        effects.extend(
+            {"target": f"{place}.saving_throw[*].dc", "operation": "adjustment", "value": val}
+            for place in ABILITIES_WITH_DCS
         )
     # Ghost prints "Increase AC, saves, Perception, DCs ..." (521Studios-i5k4)
     if re.search(r"saving throw|\bsaves\b", t_generic):

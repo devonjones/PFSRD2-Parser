@@ -4,6 +4,7 @@ Print gives the range, 6 to 10 levels, but no numbers. So each number rises by
 what its column of the building tables rises between the two levels.
 """
 
+from pfsrd2.ability_placement import ABILITIES_WITH_DCS, SPELL_DC
 from pfsrd2.enrichment.change_extractor import damage_adjustment_item
 from pfsrd2.enrichment.level_scaling import level_conditional
 from pfsrd2.family_effects import HP, LEVEL, OFFENSE, Pick, add_item, adjust, by_level
@@ -36,10 +37,8 @@ _ADJUSTED = (
     ("$.statistics.skills[*].value", _SKILL),
     (f"{OFFENSE}[*].attack.bonus.bonuses", _ATTACK),
     (f"{OFFENSE}[*].spells.spell_attack", _DC),
-    (f"{OFFENSE}[*].spells.saving_throw.dc", _DC),
-    (f"{OFFENSE}[*].ability.saving_throw[*].dc", _DC),
-    ("$.defense.automatic_abilities[*].saving_throw[*].dc", _DC),
-    ("$.defense.reactive_abilities[*].saving_throw[*].dc", _DC),
+    (SPELL_DC, _DC),
+    *((f"{place}.saving_throw[*].dc", _DC) for place in ABILITIES_WITH_DCS),
 )
 
 

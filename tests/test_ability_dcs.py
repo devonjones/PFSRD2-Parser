@@ -668,9 +668,9 @@ def test_a_divine_warden_takes_the_moderate_dc_or_the_highest_the_creature_had()
     save = f"{AUTOMATIC}[?(@.name=='Divine Destruction')].saving_throw"
     highest = [
         "$.offense.offensive_actions[*].spells.saving_throw.dc | max",
-        "$.offense.offensive_actions[*].ability.saving_throw[?(@.save_type != 'Flat Check')].dc | max",
         "$.defense.automatic_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
         "$.defense.reactive_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
+        "$.offense.offensive_actions[*].ability.saving_throw[?(@.save_type != 'Flat Check')].dc | max",
         "$.interaction_abilities[*].saving_throw[?(@.save_type != 'Flat Check')].dc | max",
     ]
     moderate = {

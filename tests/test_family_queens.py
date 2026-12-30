@@ -54,6 +54,7 @@ def _numbers(level):
         f"{_ACTIONS}.ability.saving_throw[*].dc": dc,
         "$.defense.automatic_abilities[*].saving_throw[*].dc": dc,
         "$.defense.reactive_abilities[*].saving_throw[*].dc": dc,
+        "$.interaction_abilities[*].saving_throw[*].dc": dc,
         _DAMAGE: damage,
         _LEVEL: level,
     }

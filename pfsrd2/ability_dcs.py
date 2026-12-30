@@ -13,6 +13,7 @@ import copy
 import re
 
 from pfsrd2.ability_enrichment import _walk_abilities
+from pfsrd2.ability_placement import ABILITIES_WITH_DCS, SPELL_DC
 from pfsrd2.constants import BREATHS
 from pfsrd2.enrichment.change_extractor import name_filter
 from pfsrd2.enrichment.level_scaling import add_items_with_sinks
@@ -73,18 +74,10 @@ _BREAKS_FREE = re.compile(
 )
 # Where the engine's base_has_no_dc looks for a creature's DCs. A flat check's is not one
 _LISTED_DCS = (
-    "$.offense.offensive_actions[*].spells.saving_throw.dc",
-    *(
-        f"{abilities}.saving_throw[?(@.save_type != 'Flat Check')].dc"
-        for abilities in (
-            "$.offense.offensive_actions[*].ability",
-            "$.defense.automatic_abilities[*]",
-            "$.defense.reactive_abilities[*]",
-            "$.interaction_abilities[*]",
-        )
-    ),
+    SPELL_DC,
+    *(f"{p}.saving_throw[?(@.save_type != 'Flat Check')].dc" for p in ABILITIES_WITH_DCS),
 )
-_SPELL_DC = "$.offense.offensive_actions[*].spells.saving_throw.dc | max"
+_SPELL_DC = f"{SPELL_DC} | max"
 # "Fortitude or Will save" names both
 _SAVE = re.compile(
     r"\b(basic )?(Fortitude|Reflex|Will)"
