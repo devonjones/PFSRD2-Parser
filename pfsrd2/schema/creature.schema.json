@@ -1581,6 +1581,9 @@
           "qty",
           "entry_type"
         ],
+        "material": [
+          "game_id"
+        ],
         "qty": [
           "game_id"
         ],
@@ -1619,6 +1622,9 @@
           "description": "The base item's game-id (PFSRD2-Parser-ow0r).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
+        },
+        "material": {
+          "$ref": "#/definitions/gear_material"
         },
         "name": {
           "type": "string"
@@ -1668,6 +1674,53 @@
       "minItems": 1,
       "type": "array",
       "uniqueItems": true
+    },
+    "gear_material": {
+      "additionalProperties": false,
+      "dependencies": {
+        "entry_id": [
+          "game_id"
+        ],
+        "entry_type": [
+          "game_id"
+        ],
+        "game_id": [
+          "entry_type"
+        ]
+      },
+      "description": "The precious material an entry's item is made of, as its record for that kind of item (Cold Iron Weapon, Silver Armor). grade only where printed. A shield is never given one: each precious-material shield is a record of its own (521-Architect, PFSRD2-Parser-ow0r 2026-12-30).",
+      "properties": {
+        "entry_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "entry_type": {
+          "description": "The type of the record game_id names, as pf2_entry_ids keys it (PFSRD2-Parser-ow0r).",
+          "enum": [
+            "armor",
+            "equipment",
+            "shields",
+            "weapons"
+          ]
+        },
+        "game_id": {
+          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "grade": {
+          "enum": [
+            "low",
+            "standard",
+            "high"
+          ]
+        }
+      },
+      "required": [
+        "game_id",
+        "entry_type"
+      ],
+      "type": "object"
     },
     "gear_rune": {
       "additionalProperties": false,
@@ -1856,6 +1909,9 @@
           "qty",
           "entry_type"
         ],
+        "material": [
+          "game_id"
+        ],
         "qty": [
           "game_id"
         ],
@@ -1917,6 +1973,9 @@
             "$ref": "#/definitions/link"
           },
           "type": "array"
+        },
+        "material": {
+          "$ref": "#/definitions/gear_material"
         },
         "modifiers": {
           "$ref": "#/definitions/modifiers"

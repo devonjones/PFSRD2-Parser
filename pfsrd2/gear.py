@@ -1,4 +1,4 @@
-"""Resolve a creature's gear entries to the items they name (PFSRD2-Parser-ow0r, step 1).
+"""Resolve a creature's gear entries to the items they name (PFSRD2-Parser-ow0r).
 
 A pass over a finished pfsrd2-data tree, like pf2_entry_ids --stamp. It leaves an
 entry's printed name, links and modifiers exactly as they are, and sets beside them:
@@ -9,12 +9,16 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
   qty         an integer, 1 unless a count is printed
   variant     the exact name in the item's stat_block.variants
   runes       [{game_id, grade?}], grade the LEVEL of the rune's variant (+1 weapon potency = 2)
+  material    {game_id, grade?}: the precious material, as its record for that kind of item
+              (Cold Iron Weapon), grade "low", "standard" or "high" only where printed; never
+              on a shield, which is a material's record of its own (521-Architect 2026-12-30)
   ammunition  [{name, qty, game_id? | pending?}], one per kind, from a modifier like "20 arrows";
               pending "ammunition" when it names ammunition we have no record for yet
   pending     "spell", "material" or "link": pfsrd2 expects to describe the whole entry
-              later ("link": a corpus entry, or a link to an old AoN id, with no exact
-              match yet; PFSRD2-Parser-jnvc reviews them). The schema also allows "rune",
-              for step 2.
+              later ("material": no record for that material on that kind of item; "link":
+              a corpus entry, or a link to an old AoN id, with no exact match yet;
+              PFSRD2-Parser-jnvc reviews them). The schema also allows "rune", which is
+              never written: every rune is read or the entry is unresolved.
   differs     ["stand_in" | "broken" | "shoddy" | "large" | "temporary"]: how the printed
               item differs from its record ("stand_in": printed as working "as" it)
   attached    [{name, game_id? | pending?, ...}]: a piece fixed to the item ("shield with
@@ -42,6 +46,7 @@ FIELDS = (
     "qty",
     "variant",
     "runes",
+    "material",
     "ammunition",
     "differs",
     "attached",
@@ -69,7 +74,15 @@ AMMO_WORDS = {  # anything else, by checked-in name: word -> ammunition record n
 }
 POTENCY = {"weapon": "Weapon Potency", "armor": "Armor Potency"}
 BUNDLES = {"Magic Weapon": "weapon", "Magic Armor": "armor"}
-MATERIAL_GRADES = {"low-grade", "standard-grade", "high-grade"}  # read with the material, step 2
+# A precious material's grade, printed just before it: material.grade (521-Architect, ow0r).
+MATERIAL_GRADES = {"low-grade": "low", "standard-grade": "standard", "high-grade": "high"}
+# The host records a material is read against: "Cold Iron Weapon", "Silver Armor". A shield
+# is never given a material: each precious-material shield is a record of its own.
+MATERIAL_HOSTS = {"weapon": "Weapon", "armor": "Armor"}
+# A dragon's colour printed before "dragonhide" only describes it ("white dragonhide
+# breastplate"); the immunity it gives is in print (PM, ow0r 2026-12-30).
+DRAGON_COLOURS = {"black", "blue", "green", "red", "white"}
+DRAGON_COLOURS |= {"brass", "bronze", "copper", "gold", "silver"}
 # Printed text -> record name, where print and the record name differ. A checked-in
 # list read by the PM; anything not here, and not some record's exact name, is not
 # guessed (PFSRD2-Parser-ow0r, 2026-12-28).
@@ -125,6 +138,9 @@ REWRITES = {
     "wooden religious symbol of gozreh defaced with demonic runes": "wooden religious symbol of gozreh",
     "wooden symbol of gozreh": "wooden religious symbol of gozreh",
     "bone symbol of lamashtu": "religious symbol of lamashtu",  # no such grade (G1)
+    # bone is description on a symbol, not a material (G1; PM, ow0r 2026-12-30)
+    "bone religious symbol": "religious symbol",
+    "bone religious symbol of zevgavizeb": "religious symbol of zevgavizeb",
     "gold religious symbol of lamashtu": "religious symbol of lamashtu",
     "rusted iron holy symbol of erastil": "religious symbol of erastil",
     "wind and fire wheels": "feng huo lun",
@@ -608,6 +624,14 @@ class Resolver:
         self.materials = {
             i.name.lower() for i in items.by_link.values() if i.category == "Materials"
         }
+        # (edition, material, host) -> the material's record for that kind of item
+        self.material_hosts = {
+            (i.edition, low.removesuffix(" " + word.lower()), host): i
+            for i in items.by_link.values()
+            if i.material
+            for host, word in MATERIAL_HOSTS.items()
+            if (low := i.name.lower()).endswith(" " + word.lower())
+        }
         self.runes = collections.defaultdict(dict)  # (edition, host) -> {phrase: (item, variant)}
         for item in items.by_link.values():
             if item.rune_host:
@@ -815,6 +839,12 @@ class Resolver:
             if fields:
                 return fields
         x, x_links, lead = self._works_as(entry, name, mods)
+        # A material printed on the stand-in, before its name or after it ("spoon of cold
+        # iron, functions as a dagger"), that X does not print: X would lose it, so the
+        # entry waits ("+1 silver spoon (as +1 standard-grade silver staff)" keeps it). A
+        # STAND_INS X is ruled as it is ("+1 resilient bone armor": bone is description).
+        if name not in STAND_INS and (self._grams(name) & self.materials) - self._grams(x):
+            raise Pending("material")
         # the entry's own links that name words of X: its runes ("+1", "major striking")
         x_links += [l for l in links if l["game-obj"] in ITEM_DIRS and _words(l["name"]) in x]
         try:
@@ -841,10 +871,7 @@ class Resolver:
 
     def _own_read(self, entry, name, edition, corpus):
         """A stand-in's fields when its printed name is a record's own, else None; a record
-        whose material, rune or spell is not read yet stays pending. A material anywhere
-        in the printed name, before the item or after it ("spoon of cold iron, functions
-        as a dagger"), makes the entry wait for step 2: X would lose it. (An item's own
-        read only looks before the item's name.)"""
+        whose material, rune or spell is not read yet stays pending."""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
@@ -855,8 +882,6 @@ class Resolver:
             self.note, self.case = "", None
         finally:
             self.strict = strict
-        if self._grams(name) & self.materials:
-            raise Pending("material")
         return None
 
     def _read_as_printed(self, entry, edition, corpus, detail):
@@ -903,6 +928,8 @@ class Resolver:
         x = AS_X.sub("", part).replace("*", "").strip()
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
         lead = self._carried(name)
+        if lead and x.startswith(lead + " "):  # X prints the runes again: "+1 ... (as +1 ...)"
+            lead = ""
         if broken:
             lead = f"broken {lead}".strip()
         return (f"{lead} {x}" if lead else x), x_links, lead
@@ -911,7 +938,7 @@ class Resolver:
         """The leading words of a stand-in's printed name that belong on what it works as:
         how it differs ("broken") and, after a +N, its runes ("+1 striking jambiya,
         functions as a dagger"). A rune word with no +N is part of the name ("shadow
-        scissors"). A material never gets here: the entry waits for step 2. Any +N,
+        scissors"). A material is not carried: X must print it (_stand_in). Any +N,
         differs word or (after a +N) rune left after the carried words: unresolved, as X
         would lose it ("rusty +1 striking spoon", "+1 rusty striking spoon")."""
         words, i, runes = ENERGY_RESISTANT.sub("energy-resistant", name).split(), 0, False
@@ -996,6 +1023,11 @@ class Resolver:
         if exact and not mods:  # "emerald fulcrum lens": one of the record's variants
             fields = {**_ref(linked), "qty": qty or 1, "variant": exact[0]}
             return {**fields, "differs": list(dict.fromkeys(differs))} if differs else fields
+        # a precious-material shield is linked as a material: "high-grade dragonhide buckler"
+        for _, shield in kinds["material"]:
+            form = self._shield_form(shield, name)
+            if form:
+                return self._shield(shield, form, qty, mods, differs, edition)
         base, prefix, suffix = self._core(name, linked, edition)
         if base is None:
             raise no_item or Unresolved("no base link" if links else "no link")
@@ -1009,14 +1041,45 @@ class Resolver:
             differs=differs,
         )
 
+    @staticmethod
+    def _shield_form(linked, name):
+        """The variant of a precious-material shield record its print names by form and
+        grade ("high-grade dragonhide buckler": "Dragonhide Buckler (High-Grade)"), or None.
+        Each such shield is a record of its own, never a material (521-Architect, ow0r)."""
+        if not (linked.material and linked.host == "shield"):
+            return None
+        words = name.split()
+        if "dragonhide" in words[1:] and words[words.index("dragonhide") - 1] in DRAGON_COLOURS:
+            words.pop(words.index("dragonhide") - 1)  # "high-grade black dragonhide buckler"
+        for variant, _ in linked.variants:
+            m = re.fullmatch(r"(.+) \((\w+-grade)\)", variant.lower())
+            if m and f"{m.group(2)} {m.group(1)}" == " ".join(words):
+                return variant
+        return None
+
+    def _shield(self, linked, variant, qty, mods, differs, edition):
+        """A precious-material shield's fields; Hardness, HP and BT printed other than the
+        record's are noted for the report."""
+        fields = {**_ref(linked), "qty": qty, "variant": variant}
+        printed, record = _durability(mods), linked.durability.get(variant)
+        if printed and printed != record:
+            self.note = f"durability {printed} differs from the record's {record}"
+        self._modifiers(linked, mods, edition, fields)
+        fields["qty"] = fields["qty"] or 1
+        if differs:
+            fields["differs"] = list(dict.fromkeys(differs))
+        return fields
+
     def _described(self, base, *, qty, affixes, mods, kinds, edition, differs):
         """The fields of an entry whose base item is known."""
         fields = {**_ref(base), "qty": qty}  # None until a count is read: a printed "1" counts
-        variant, runes = self._grade_and_runes(base, *affixes, mods, kinds, edition)
+        variant, runes, material = self._grade_and_runes(base, *affixes, mods, kinds, edition)
         if variant:
             fields["variant"] = variant
         if runes:
             fields["runes"] = runes
+        if material:
+            fields["material"] = material
         ammo = self._modifiers(base, mods, edition, fields)
         if ammo:
             fields["ammunition"] = ammo
@@ -1117,20 +1180,18 @@ class Resolver:
         return name
 
     def _grade_and_runes(self, base, prefix, suffix, mods, kinds, edition):
-        """(variant, runes) from the words around the base item's name."""
+        """(variant, runes, material) from the words around the base item's name."""
         prefix, variant, unprinted = self._variant(base, prefix, suffix, mods)
         for word in () if self.strict else DESCRIPTION_WORDS:
             prefix = re.sub(r"(^|\s)" + word + r"($|\s)", " ", prefix).strip()
-        runes, pending = self._prefix(base, prefix, kinds, edition)
-        if pending:
-            raise Pending(pending)
+        runes, material = self._prefix(base, prefix, kinds, edition)
         # A graded item printed with no grade is the item with no variant ("item known,
         # grade not printed"; 521-Architect 2026-12-28), unless the plain item has a price
         # of its own and so is a thing in itself. Only the item itself: a rune or a
         # scroll's rank with no grade stays pending or unresolved.
         if unprinted and base.price:
             raise Unresolved("grade not printed, record has its own price", base.name)
-        return variant, runes
+        return variant, runes, material
 
     def _kinds(self, links):
         """{kind: [(link, item or None)]}: base, rune, bundle, material, Spells, Deities."""
@@ -1220,8 +1281,9 @@ class Resolver:
         return same[0] if len(same) == 1 else None
 
     def _prefix(self, base, prefix, kinds, edition):
-        """(runes, pending) from the text before the base item: +N, rune phrases, material."""
-        runes, pending = [], None
+        """(runes, material) from the text before the base item: +N, rune phrases, and a
+        material with its grade."""
+        runes = []
         # Bundle links ("+2 striking" -> Magic Weapon) read as plain rune text in the bundle's edition.
         rune_editions = [item.edition for _, item in kinds["rune"] + kinds["bundle"]]
         if len(set(rune_editions)) > 1:
@@ -1230,11 +1292,10 @@ class Resolver:
         words = ENERGY_RESISTANT.sub("energy-resistant", prefix).split()
         if not words:
             return runes, None
-        # A material anywhere before the item's name: the entry waits for step 2 as a whole
-        # (PM, jnvc 2026-12-29), even where other words are not read yet.
-        if self._grams(" ".join(words)) & self.materials:
-            return runes, "material"
         host = ENTRY_HOSTS.get(self.printed) or base.host
+        words, material = self._material(words, host, kinds, edition)
+        if not words:  # "cold iron dagger": only the material
+            return runes, material
         m = re.fullmatch(r"\+([1-3])", words[0])
         if m:
             runes.append(self._potency(base, host, m.group(1), ed))
@@ -1249,15 +1310,51 @@ class Resolver:
                     runes.append(self._rune(item, variant))
                     i += n
                     break
-                if phrase in MATERIAL_GRADES:
-                    pending = pending or "material"
-                    i += n
-                    break
             else:
                 if words[i] in UNPRICED_MATERIALS:
                     raise Unresolved("unpriced material", words[i])
                 raise Unresolved("remainder", " ".join(words[i:]))
-        return runes, pending
+        return runes, material
+
+    def _material(self, words, host, kinds, edition):
+        """(words left, material or None): the one material printed among the words, with
+        the grade printed just before it, as its record for the item's kind ("Cold Iron
+        Weapon"; 521-Architect, ow0r 2026-12-30). Its edition is its link's, else the
+        creature's. No record for that material on that kind of item: pending "material"."""
+        found = []
+        i = 0
+        while i < len(words):
+            n = next((n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.materials), 0)
+            if n:
+                found.append((i, n))
+            i += n or 1
+        if not found:
+            return words, None
+        if len(found) > 1:
+            raise Unresolved(
+                "two materials", ", ".join(" ".join(words[i : i + n]) for i, n in found)
+            )
+        i, n = found[0]
+        name = " ".join(words[i : i + n])
+        start = i - (i > 0 and words[i - 1] in MATERIAL_GRADES)
+        grade = MATERIAL_GRADES.get(words[start]) if start < i else None
+        if name == "dragonhide" and start > 0 and words[start - 1] in DRAGON_COLOURS:
+            start -= 1  # "+2 resilient white dragonhide breastplate"
+        if any(not _words(item.name).startswith(name) for _, item in kinds["material"]):
+            raise Unresolved("material link differs", name)
+        linked = {item.edition for _, item in kinds["material"]}
+        if len(linked) > 1:
+            raise Unresolved("material links of two editions")
+        record = self.material_hosts.get((linked.pop() if linked else edition, name, host))
+        if record is None:
+            raise Pending("material")
+        material = _ref(record)
+        if grade:
+            variant = f"{record.name} ({grade.title()}-Grade)"
+            if variant not in dict(record.variants):
+                raise Unresolved("material grade", variant)
+            material["grade"] = grade
+        return words[:start] + words[i + n :], material
 
     @staticmethod
     def _grams(text):

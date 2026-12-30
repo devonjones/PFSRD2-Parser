@@ -767,6 +767,22 @@ def test_gear_references_get_the_entry_id_of_their_own_type():
     assert gear[1]["ammunition"][0]["entry_id"] == wp
 
 
+def test_a_gear_material_gets_its_entry_id():
+    # PFSRD2-Parser-ow0r step 2: "+1 cold iron longsword", and a piece's own material
+    me, sword, iron, spikes, silver = (str(uuid.uuid4()) for _ in range(5))
+    piece = {"name": "spikes", "game_id": "b" * 32, "entry_type": "weapons", "qty": 1}
+    piece["material"] = {"game_id": "d" * 32, "entry_type": "equipment"}
+    gear = [{"name": "s", "game_id": "a" * 32, "entry_type": "weapons", "qty": 1}]
+    gear[0]["material"] = {"game_id": "c" * 32, "entry_type": "equipment", "grade": "low"}
+    gear[0]["attached"] = [piece]
+    obj = record("Guard", "f" * 32, "Monsters", stat_block={"gear": gear})
+    ids = {("monsters", "f" * 32): me, ("weapons", "a" * 32): sword}
+    ids |= {("equipment", "c" * 32): iron, ("weapons", "b" * 32): spikes}
+    ids |= {("equipment", "d" * 32): silver}
+    assert ei.stamp(ei.Record("monsters", "m.json", obj), ids) == []
+    assert gear[0]["material"]["entry_id"] == iron and piece["material"]["entry_id"] == silver
+
+
 def test_an_attached_gear_piece_gets_its_entry_id():
     # PFSRD2-Parser-jnvc: "steel shield with +1 shield spikes"
     me, shield, spikes, rune = (str(uuid.uuid4()) for _ in range(4))
