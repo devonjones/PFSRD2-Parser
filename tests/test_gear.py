@@ -981,6 +981,21 @@ def test_each_printed_rank_form(resolver, name, mods, rank, qty):
 
 
 @pytest.mark.parametrize(
+    "name,rank",
+    [
+        ("wand of 1st-level magic missile", 1),
+        ("wand of 2nd-level magic missile", 2),  # printed so in live gear
+        ("wand of 3rd-level magic missile", 3),
+    ],
+)
+def test_each_ordinal_suffix_in_the_name(resolver, name, rank):
+    e = entry(name, link("magic missile", "Spells", 180))
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason) == ("resolved", "")
+    assert fields["spell"] == {"game_id": "magic missile/legacy/180", "rank": rank}
+
+
+@pytest.mark.parametrize(
     "mod",
     [
         "level 5",
