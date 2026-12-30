@@ -17,9 +17,10 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
               pending "ammunition" when it names ammunition we have no record for yet
   pending     "spell", "material" or "link": pfsrd2 expects to describe the whole entry
               later ("material": no record for that material on that kind of item, or a stand-in
-              whose X does not print its material or grade; "link":
-              a corpus entry, or a link to an old AoN id, with no exact match yet;
-              PFSRD2-Parser-jnvc reviews them). The schema also allows "rune", which is
+              whose X does not print its material or grade; "link": an entry
+              with an item link that is not read yet (a link to an old AoN id with no exact
+              match, a material link that names another material, links of two records),
+              or a corpus entry with no exact match; PFSRD2-Parser-jnvc reviews them). The schema also allows "rune", which is
               never written: every rune is read or the entry is unresolved.
   differs     ["stand_in" | "broken" | "shoddy" | "large" | "temporary"]: how the printed
               item differs from its record ("stand_in": printed as working "as" it)
@@ -1038,7 +1039,7 @@ class Resolver:
             return {**fields, "differs": list(dict.fromkeys(differs))} if differs else fields
         # a precious-material shield is linked as a material: "high-grade dragonhide buckler"
         forms = [(s, f) for _, s in kinds["material"] if (f := self._shield_form(s, name, mods))]
-        if len(forms) > 1:  # the legacy and the remastered record both linked
+        if len({s.game_id for s, _ in forms}) > 1:  # the legacy and the remastered record
             raise Unresolved("precious shield links of two records")
         if forms:
             shield, (variant,) = forms[0]

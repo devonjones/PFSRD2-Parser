@@ -3403,6 +3403,29 @@ def test_a_precious_shield_record_without_durability_notes_nothing(resolver, mon
     )
 
 
+def test_a_precious_shield_linked_twice_is_one_record(resolver):
+    shield = link("dragonhide shield", "Equipment", 906)
+    e = entry("high-grade dragonhide buckler", shield, dict(shield))
+    assert resolver.resolve(e, "legacy")[1:] == ("resolved", "")
+
+
+def test_two_grades_that_fit_the_printed_durability_give_no_variant(resolver, monkeypatch):
+    """No grade printed and two grades of the form with the printed Hardness, HP and BT:
+    which one print means is not ours to pick."""
+    shield = resolver.items.by_link[("Equipment", 906)]
+    monkeypatch.setitem(shield.durability, "Dragonhide Buckler (Standard-Grade)", (5, 20, 10))
+    variants = [*shield.variants, ("Dragonhide Buckler (Standard-Grade)", 8)]
+    monkeypatch.setattr(shield, "variants", variants)
+    e = entry(
+        "dragonhide buckler",
+        link("dragonhide shield", "Equipment", 906),
+        mods=["Hardness 5", "HP 20", "BT 10"],
+    )
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, "variant" in fields) == ("resolved", False)
+    assert reason == "durability (5, 20, 10) fits no one grade of the record"
+
+
 def test_a_precious_shield_linked_in_both_editions_waits_for_its_link(tmp_path):
     """Which record print means is not ours to pick; a linked entry waits (as
     'material link differs' does)."""
