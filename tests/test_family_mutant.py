@@ -90,11 +90,14 @@ def _page():
         _ability("Sprouted Limb", "Grows an extra leg, increasing their Speed by 10 feet."),
         _ability("Too Many Eyes", "They gain all-around vision."),
     ]
+    # Both books print these; the words around the rules differ
+    twice = copy.deepcopy([resistance, _blast(), faster])
+    for ability in twice:
+        ability["text"] += " As the second book words it."
     quartz = [
         _ability("Afflicting Strike", _AFFLICTING, damage=[_dice(damage_type="poison")]),
-        *copy.deepcopy([resistance, _blast()]),
+        *twice,
         _ability("Inoculation", immune),
-        copy.deepcopy(faster),
     ]
     books = [
         {"name": "Lost Omens Impossible Lands", "text": "", "abilities": impossible_lands},
@@ -215,6 +218,7 @@ def test_a_blast_has_one_energy_one_area_a_dc_and_a_name_of_its_own(options):
             "text": "30-foot cone",
         }
     ]
+    assert blast["text"] == _BLAST  # the first book's
     assert "damage" not in blast
     assert [t["name"] for t in blast["traits"]] == ["primal", "Cold"]
     (save,) = blast["saving_throw"]
@@ -292,6 +296,7 @@ def test_the_two_senses(options):
 def test_the_poison_goes_on_the_named_strike(options, strike, weapons):
     effects = options[f"Afflicting Strike ({strike})"]
     ability = _added(effects, "Afflicting Strike", _ACTIONS)
+    assert (ability["text"], ability["ability_type"]) == (_AFFLICTING, "ability")
     assert "damage" not in ability
     (save,) = ability["saving_throw"]
     assert (save["save_type"], save["basic"]) == ("Fort", True)
@@ -335,8 +340,10 @@ def test_inoculation_is_a_bonus_or_an_immunity(options):
 
 def test_every_mutant_sees_in_the_dark_and_is_harder_to_know(options):
     struct = _page()
+    struct["monster_family"]["changes"] = [{"text": "The creature gains the mutant trait."}]
     every_mutant_pass(struct)
-    (change,) = struct["monster_family"]["changes"]
+    trait, change = struct["monster_family"]["changes"]
+    assert trait == {"text": "The creature gains the mutant trait."}
     dim, dark, knowledge = change.pop("effects")
     assert change == {
         "type": "stat_block_section",
