@@ -11,15 +11,16 @@ from pfsrd2.family_effects import HP, LEVEL, OFFENSE, Pick, add_item, adjust, by
 # The ordinary nymphs in print
 _LOWEST, _HIGHEST = 1, 9
 
-# Gamemastery Guide p. 60-66 and GM Core p. 115-121: the moderate column for levels 1 to 19.
+# Gamemastery Guide p. 60-66 and GM Core p. 115-121, for levels 1 to 19: the moderate column, but
+# the low one for Hit Points, because the moderate one gives most queens more than print does.
 # Hit Points are the middle of the printed range, damage is the printed average.
 _AC = (15, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33, 35, 36, 38, 39, 41, 42)
 _SAVE = (7, 8, 9, 11, 12, 14, 15, 16, 18, 19, 21, 22, 23, 25, 26, 28, 29, 30, 32)
 _PERCEPTION = _SAVE
 _SKILL = (6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 28, 30, 31, 33)
 _HIT_POINTS = (
-    *(20, 30, 45, 60, 75, 95, 115, 135, 155, 175),
-    *(195, 215, 235, 255, 275, 295, 315, 335, 355),
+    *(15, 23, 34, 45, 56, 71, 86, 101, 116, 131),
+    *(146, 161, 176, 191, 206, 221, 236, 251, 266),
 )
 _ATTACK = (7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 28, 30, 31, 33, 34)
 _DAMAGE = (5, 8, 10, 12, 13, 15, 17, 18, 20, 22, 23, 25, 27, 28, 30, 31, 32, 33, 35)
@@ -77,11 +78,13 @@ _LEVELS = (
         "enhanced numerical statistics and improved Strikes to match.",
         ("+6 levels", "+7 levels", "+8 levels", "+9 levels", "+10 levels"),
         "For an ordinary nymph of level 1 to 9. The book gives the range of levels but no numbers, "
-        "so the amounts are ours: AC, Hit Points, saves, Perception, skills, attacks, Strike "
-        "damage and DCs each rise by what the moderate column of the book's tables for building "
-        "creatures rises between the two levels. Speeds, weaknesses, resistances, spells and the "
-        "damage of other abilities stay as they are. Pick this before Elite or Weak, because it "
-        "goes by the nymph's own level.",
+        "so the amounts are ours, from the game's tables for building creatures: AC, saves, "
+        "Perception, skills, attacks, Strike damage and DCs each rise by what the moderate column "
+        "rises between the two levels, and Hit Points by what the low column rises. A nymph with "
+        "many Hit Points comes out well below its queen in print: at +10 levels the asterid has 40 "
+        "fewer and the oceanid 100 fewer. Speeds, weaknesses, resistances, spells and the damage "
+        "of other abilities stay as they are. Pick this before Elite or Weak, because it goes by "
+        "the nymph's own level.",
         most=1,
         conditional=level_conditional(_LOWEST, _HIGHEST),
         option=_queen,
