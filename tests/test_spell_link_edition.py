@@ -214,3 +214,27 @@ def test_a_creature_without_spell_links_opens_no_store(monkeypatch):
 
     monkeypatch.setattr(creatures, "get_db_connection", no_store)
     spell_link_edition_pass(_creature("remastered"))
+
+
+def _keyed(*spells):
+    return {(s.get("game-obj", "Spells"), s["aonid"]): s for s in spells}
+
+
+def test_counterparts_follow_alternate_link_both_ways():
+    """PFSRD2-Parser-ow0r: the PM's both-direction rule, shared with w2ooe."""
+    from pfsrd2.sql.spells import counterparts
+
+    spells = _keyed(HEAL_LEGACY, HEAL, LIGHT)
+    assert counterparts(spells, ("Spells", 148), "remastered") == [("Spells", 1554)]
+    assert counterparts(spells, ("Spells", 1554), "legacy") == [("Spells", 148)]
+    assert counterparts(spells, ("Spells", 1585), "legacy") == [("Spells", 58), ("Spells", 171)]
+    # a record named only by the other edition's alternate_link (a rename)
+    renamed = {"name": "x", "aonid": 9, "edition": "legacy"}
+    spells = _keyed(renamed, {**HEAL, "alternate_link": {**HEAL["alternate_link"], "aonid": 9}})
+    assert counterparts(spells, ("Spells", 9), "remastered") == [("Spells", 1554)]
+    # a ritual counts; its own edition is not a counterpart
+    assert counterparts(_keyed(WISH), ("Spells", 377), "remastered") == [
+        ("Rituals", 125),
+        ("Spells", 1592),
+    ]
+    assert counterparts(_keyed(WISH), ("Spells", 377), "legacy") == []

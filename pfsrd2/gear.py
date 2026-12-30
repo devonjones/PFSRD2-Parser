@@ -9,20 +9,23 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
   qty         an integer, 1 unless a count is printed
   variant     the exact name in the item's stat_block.variants
   runes       [{game_id, grade?}], grade the LEVEL of the rune's variant (+1 weapon potency = 2)
+  spell       {game_id, entry_type, rank}: the spell on a scroll or wand, whose game_id is
+              the scroll or wand (Scroll, Magic Scroll, Magic Wand) and whose variant is
+              that rank's; the rank is printed or the spell's lowest (PM, ow0r 2026-12-30)
   material    {game_id, grade?}: the precious material, as its record for that kind of item
               (Cold Iron Weapon), grade "low", "standard" or "high" only where printed; never
               on a shield: a precious-material shield is a record of its own, its form and
               grade a variant (521-Architect 2026-12-30)
   ammunition  [{name, qty, game_id? | pending?}], one per kind, from a modifier like "20 arrows";
               pending "ammunition" when it names ammunition we have no record for yet
-  pending     "spell", "material" or "link": pfsrd2 expects to describe the whole entry
+  pending     "material" or "link": pfsrd2 expects to describe the whole entry
               later ("material": no record for that material on that kind of item, or a stand-in
               whose X does not print its material or grade; "link": a corpus
               entry, or an AoN entry with an item link, that is not read, with the reason
               in the report, such as a link to an old AoN id with no exact match or a
               material link that names another material; PFSRD2-Parser-jnvc reviews
-              them). The schema also allows "rune", which is never written: every rune
-              is read or the entry is unresolved.
+              them). The schema also allows "rune" and "spell", which are never written:
+              every rune and spell is read or the entry is unresolved.
   differs     ["stand_in" | "broken" | "shoddy" | "large" | "temporary"]: how the printed
               item differs from its record ("stand_in": printed as working "as" it)
   attached    [{name, game_id? | pending?, ...}]: a piece fixed to the item ("shield with
@@ -42,6 +45,7 @@ import re
 from bs4 import BeautifulSoup
 
 from pfsrd2.entry_ids import read_records
+from pfsrd2.sql.spells import counterparts
 from universal.files import char_replace
 
 FIELDS = (
@@ -51,6 +55,7 @@ FIELDS = (
     "variant",
     "runes",
     "material",
+    "spell",
     "ammunition",
     "differs",
     "attached",
@@ -368,6 +373,19 @@ ENERGY_RESISTANT = re.compile(r"\b(?:acid|cold|electricity|lightning|fire|sonic)
 # Resistance items printed with the energy chosen: "lesser potion of fire resistance".
 RESISTANCE = {"ring": "ring of energy resistance", "charm": "charm of resistance"}
 RESISTANCE["potion"] = "potion of resistance"
+# "scroll of fly", "3 scrolls of heal", "wand of 2nd-level magic missile"
+SPELL_ITEM = re.compile(r"(scroll|wand)s? of (?:(\d+)(?:st|nd|rd|th)[- ](?:level|rank) )?(.+)")
+# a rank in a modifier: "2nd", "7th level", "5th-rank", "heightened to 4th level"
+SPELL_RANK = re.compile(r"(?:heightened to )?(\d+)(?:st|nd|rd|th)(?:[- ](?:level|rank))?")
+# The record that holds a spell, by the creature's edition, when the entry links none.
+HOLDERS = {
+    ("scroll", "legacy"): "Scroll",
+    ("scroll", "remastered"): "Magic Scroll",
+    ("wand", "legacy"): "Magic Wand",
+    ("wand", "remastered"): "Magic Wand",
+}
+SPELL_DIRS = {"Spells": "spells", "Rituals": "rituals"}
+Spell = collections.namedtuple("Spell", "game_obj aonid game_id name edition rank kind")
 
 
 class Item:
@@ -387,6 +405,7 @@ class Item:
         self.level = sb.get("level")
         self.price = (sb.get("price") or {}).get("text")
         self.variants = [(v["name"], v.get("level")) for v in sb.get("variants") or []]
+        self.spell_ranks = {v["name"]: v.get("spell_rank") for v in sb.get("variants") or []}
         # a shield grade's Hardness, HP and BT, which print gives in the modifiers (G4)
         self.durability = {
             v["name"]: tuple(
@@ -445,8 +464,8 @@ class Item:
         for phrase, name in list(out.items()):
             if phrase.startswith("type "):  # "bag of holding iv"
                 out.setdefault(phrase[5:], name)
-            m = re.fullmatch(r"(\d+(?:st|nd|rd|th))-(level|rank) spell", phrase)
-            if m:  # a wand's "(7th-Level Spell)" is printed "7th" or "7th level"
+            m = re.fullmatch(r"(\d+(?:st|nd|rd|th))-(level|rank)(?: spell)?", phrase)
+            if m:  # a wand's "(7th-Level Spell)" or "(4th-Level)" is printed "7th" or "7th level"
                 out.setdefault(m.group(1), name)
                 out.setdefault(f"{m.group(1)} {m.group(2)}", name)
         return out
@@ -474,6 +493,27 @@ class Items:
             _words(rec.obj["name"].partition(" (")[0])
             for rec in read_records(data_dir, ["deities"])
         }
+        # spells and rituals by (game-obj, aonid): what a scroll or wand holds
+        self.spells, self.alternates = {}, {}
+        for rec in read_records(data_dir, SPELL_DIRS.values()):
+            o = rec.obj
+            body = o.get("spell") or o.get("ritual")
+            kind = body.get("spell_type") if o["game-obj"] == "Spells" else "ritual"
+            spell = Spell(
+                o["game-obj"],
+                o["aonid"],
+                o["game-id"],
+                o["name"],
+                o["edition"],
+                body.get("rank"),
+                kind,
+            )
+            seen = self.spells.setdefault((spell.game_obj, spell.aonid), spell)
+            assert seen == spell, f"{rec.path}: {spell.aonid} differs from its other copy"
+            self.alternates[(spell.game_obj, spell.aonid)] = {
+                "edition": o["edition"],
+                "alternate_link": o.get("alternate_link"),
+            }
         for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
             if base and not (item.ammo or item.ranged):
@@ -482,6 +522,29 @@ class Items:
     def named(self, name, edition):
         items = self.by_name.get((name.lower(), edition), [])
         return items[0] if len(items) == 1 else None
+
+    def spell(self, link, name, edition):
+        """(the spell a scroll or wand holds, the record its link names): through the Spells or
+        Rituals link, moved to its one counterpart in the creature's edition (renamed ones
+        too); with no counterpart the linked record stays (PM, ow0r 2026-12-30). No link: the
+        one spell or ritual of that exact name in the creature's edition."""
+        if link is None:
+            same = [
+                s for s in self.spells.values() if (_words(s.name), s.edition) == (name, edition)
+            ]
+            if len(same) != 1:
+                raise Unresolved("spell by name", f"{name}: {len(same)} records")
+            return same[0], same[0]
+        key = (link["game-obj"], link["aonid"])
+        linked = self.spells.get(key)
+        if linked is None:
+            raise Unresolved("spell link", f"no record for {key}")
+        if linked.edition == edition:
+            return linked, linked
+        other = counterparts(self.alternates, key, edition)
+        if len(other) > 1:
+            raise Unresolved("spell counterparts", ", ".join(f"{g} {a}" for g, a in other))
+        return (self.spells[other[0]] if other else linked), linked
 
 
 def old_page(web_dir, game_obj, aonid):
@@ -858,7 +921,7 @@ class Resolver:
                 raise Unresolved("runes printed twice", name)
             fields = self._read({"name": x, "links": x_links}, edition, corpus)
         except Pending as p:
-            if p.value != "link":  # X is known, its material or spell is pending
+            if p.value != "link":  # X is known, its material is pending
                 raise
             # no reset: every Pending "link" comes before _core or _modifiers set case or note
             return self._read_as_printed(entry, edition, corpus, f"{x}: {p.value}")
@@ -877,7 +940,7 @@ class Resolver:
 
     def _own_read(self, entry, edition, corpus):
         """A stand-in's fields when its printed name is a record's own, else None; one that
-        is pending a material or spell stays pending."""
+        is pending a material stays pending."""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
@@ -984,7 +1047,7 @@ class Resolver:
         """ "steel shield with +2 striking shield spikes": the spikes, with their own runes,
         are a piece of their own fixed to the shield. The shield unresolved: the entry is
         read as printed (_read). A piece that is never an item has neither game_id nor
-        pending. The shield pending a material or spell: the entry is too."""
+        pending. The shield pending a material: the entry is too."""
         if b.endswith("poison") and not _ammo_shaped(a):
             return self._read(entry, edition, corpus)
         links = entry.get("links") or []
@@ -1027,6 +1090,9 @@ class Resolver:
         if "(" in name:
             raise no_item or Unresolved("second bracket")
         kinds = self._kinds(links)
+        spell_item = SPELL_ITEM.fullmatch(name)
+        if spell_item and not self._own_wand(name, kinds, edition):
+            return self._spell_item(spell_item, qty, mods, kinds, edition, differs)
         name = self._item_text(name, kinds, edition)
         chunk = re.fullmatch(r"chunk of (.+)", name)  # raw material: "chunk of cold iron"
         if chunk:
@@ -1160,8 +1226,8 @@ class Resolver:
     def _valued(self, entry, edition, corpus):
         """An entry printed with its own value (in its name, or a modifier that is only
         "worth N gp"): the item when the value is the record's price, else valuables, never
-        an item (G1: "hourglass worth 10 gp", record 3 gp). A pending material or
-        spell under the item stays pending; with no record it is valuables, pending "link"
+        an item (G1: "hourglass worth 10 gp", record 3 gp). A pending material
+        under the item stays pending; with no record it is valuables, pending "link"
         or not (PM, jnvc 2026-12-30). A value split at a comma ("worth 2") is no price."""
         name = _words(entry["name"])
         found = re.search(r"\b" + WORTH.pattern, name)
@@ -1191,9 +1257,7 @@ class Resolver:
 
     def _item_text(self, name, kinds, edition):
         """The printed name left to read once its spell and deity are accounted for."""
-        if re.match(r"^(scroll|wand)s? of ", name) and not self._record_named(name, edition):
-            raise Pending("spell")  # with or without a rank, linked to the spell or not
-        if kinds["Spells"]:
+        if kinds["Spells"] or kinds["Rituals"]:
             raise Unresolved("spell link", "not a scroll or wand of a spell")
         name = re.sub(
             r"\b(ring|charm|potion) of (?:acid|cold|electricity|fire|sonic) resistance$",
@@ -1215,6 +1279,72 @@ class Resolver:
             raise Unresolved("base links", str(len(kinds["base"])))
         return name
 
+    def _own_wand(self, name, kinds, edition):
+        """A scroll or wand with a record of its own ("wand of thundering echoes"): by its
+        link or its exact name; read as any item is, its rank a grade."""
+        base = kinds["base"]
+        if base:
+            return len(base) > 1 or base[0][1].name not in HOLDERS.values()
+        return self._record_named(name, edition) is not None
+
+    def _spell_item(self, printed, qty, mods, kinds, edition, differs):
+        """ "scroll of fly": the scroll or wand that holds the spell (a linked one, else the
+        creature's edition's), its variant for the rank, and spell {game_id, entry_type,
+        rank}. The rank is printed in the name or a modifier, else the spell's lowest (PM,
+        ow0r 2026-12-30). A cantrip, focus spell or ritual, a rank under the spell's own, or
+        one the holder has no variant for: unresolved, in the report, never a near rank."""
+        kind, name_rank, text = printed.groups()
+        holder = (
+            kinds["base"][0][1]
+            if kinds["base"]
+            else self.items.named(HOLDERS[(kind, edition)], edition)
+        )
+        assert holder, f"no {HOLDERS[(kind, edition)]} record for {edition}"
+        if holder.name not in {n for (k, _), n in HOLDERS.items() if k == kind}:
+            raise Unresolved("holder link", f"{kind} linked to {holder.name}")
+        links = kinds["Spells"] + kinds["Rituals"]
+        if len(links) > 1:
+            raise Unresolved("spell links", str(len(links)))
+        if links and self._spell_text(links[0][0]["name"]) != text:
+            raise Unresolved("spell link text differs", links[0][0]["name"])
+        spell, linked = self.items.spell(links[0][0] if links else None, text, edition)
+        if spell.kind != "spell":
+            raise Unresolved("spell kind", f"{spell.name}: {spell.kind}")
+        assert spell.rank, f"{spell.name} ({spell.aonid}): no rank"
+        ranks = {int(name_rank)} if name_rank else set()
+        rest = []
+        for mod in mods:
+            m = SPELL_RANK.fullmatch(mod.lower())
+            if m:
+                ranks.add(int(m.group(1)))
+            else:  # a count; "Trick DC 20" is no quantity
+                rest.append(mod)
+        if len(ranks) > 1:
+            raise Unresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
+        rank = ranks.pop() if ranks else spell.rank
+        if rank < spell.rank:
+            raise Unresolved("spell rank", f"{spell.name}: {rank} under its rank {spell.rank}")
+        variants = [v for v, r in holder.spell_ranks.items() if r == rank]
+        if len(variants) != 1:
+            raise Unresolved("holder rank", f"{holder.name}: no one variant for rank {rank}")
+        fields = {**_ref(holder), "qty": qty, "variant": variants[0]}
+        fields["spell"] = {"game_id": spell.game_id, "entry_type": SPELL_DIRS[spell.game_obj]}
+        fields["spell"]["rank"] = rank
+        self._modifiers(holder, rest, edition, fields)
+        fields["qty"] = fields["qty"] or 1
+        if differs:
+            fields["differs"] = list(dict.fromkeys(differs))
+        if spell is not linked:
+            self.note = f"spell link moved: {linked.game_obj} {linked.aonid} -> {spell.aonid}"
+        return fields
+
+    @staticmethod
+    def _spell_text(link_text):
+        """The spell a link's text names: the link often covers the whole "scroll of fly"."""
+        _, low = _quantity(_words(link_text))
+        m = SPELL_ITEM.fullmatch(low)
+        return m.group(3) if m else low
+
     def _grade_and_runes(self, base, prefix, suffix, mods, kinds, edition):
         """(variant, runes, material) from the words around the base item's name."""
         prefix, variant, unprinted = self._variant(base, prefix, suffix, mods)
@@ -1230,7 +1360,8 @@ class Resolver:
         return variant, runes, material
 
     def _kinds(self, links):
-        """{kind: [(link, item or None)]}: base, rune, bundle, material, Spells, Deities."""
+        """{kind: [(link, item or None)]}: base, rune, bundle, material, Spells, Rituals,
+        Deities."""
         kinds = collections.defaultdict(list)
         for link in links:
             go = link["game-obj"]
@@ -1248,7 +1379,7 @@ class Resolver:
                 kinds["material"].append((link, item))
             else:
                 kinds["base"].append((link, item))
-        other = set(kinds) - {"base", "rune", "bundle", "material", "Spells", "Deities"}
+        other = set(kinds) - {"base", "rune", "bundle", "material", "Spells", "Rituals", "Deities"}
         if other:
             raise Unresolved("link to non-item", ", ".join(sorted(other)))
         return kinds
