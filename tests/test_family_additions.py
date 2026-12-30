@@ -211,6 +211,29 @@ def test_a_ghast_ability_without_its_save_stops_the_ghast(name):
         family_picks_pass(struct)
 
 
+def test_a_ghast_ability_the_pick_does_not_know_stops_the_ghast():
+    struct = _ghoul()
+    struct["sections"][1]["abilities"].append(_ability("Swift Leap", text="It jumps."))
+    with pytest.raises(AssertionError, match="Ghast: .*'Swift Leap'"):
+        family_picks_pass(struct)
+
+
+def test_a_second_section_of_ghast_abilities_stops_the_ghast():
+    struct = _ghoul()
+    struct["sections"].append(struct["sections"][1])
+    with pytest.raises(ValueError, match="too many values"):
+        family_picks_pass(struct)
+
+
+@pytest.mark.parametrize("times", [0, 2])
+def test_a_ghoul_without_exactly_one_note_on_its_spells_stops_the_ghast(times):
+    struct = _ghoul()
+    effects = struct["monster_family"]["changes"][2]["effects"]
+    effects += [effects.pop()] * times
+    with pytest.raises(AssertionError, match="the spells' notes are"):
+        family_picks_pass(struct)
+
+
 def test_a_renamed_ghoul_fever_stops_the_ghast():
     struct = _ghoul()
     own = [e["item"] for e in struct["monster_family"]["changes"][3]["effects"]]
