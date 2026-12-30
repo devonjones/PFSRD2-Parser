@@ -123,6 +123,15 @@ def test_one_variant_and_none_by_default():
     assert "conditional" not in select
 
 
+@pytest.mark.parametrize("name", ["Ice Worms", "Lava Worms", "Necral Worms", "Mage-Eater Worms"])
+def test_a_variant_the_page_no_longer_prints_fails_loudly(name):
+    page = _worm_page()
+    (variants,) = page["sections"][0]["sections"]
+    variants["abilities"] = [a for a in variants["abilities"] if a["name"] != name]
+    with pytest.raises(AssertionError, match=f"Bore Worm: 0 abilities named '{name}'"):
+        family_picks_pass(page)
+
+
 @pytest.mark.parametrize(
     "name, dealt",
     [("Ice Worms", "cold"), ("Lava Worms", "fire"), ("Necral Worms", "negative")],

@@ -77,13 +77,14 @@ _TABLE = "use the following table to tweak an NPC's stats"
 
 
 def _page_ability(struct, name):
-    (ability,) = (
+    found = [
         a
         for s in walk_sections(struct["sections"])
         for a in s.get("abilities", ())
         if a["name"] == name
-    )
-    return ability
+    ]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} abilities named {name!r}, not one"
+    return found[0]
 
 
 def _deals(damage_type):
@@ -98,8 +99,8 @@ def _deals(damage_type):
 
 
 def _worm(struct, name):
+    printed = _page_ability(struct, name)
     if name == "Mage-Eater Worms":
-        printed = _page_ability(struct, name)
         text = sentence_with(_COUNTERACTS, [printed["text"]], struct["name"])
         ability = {**printed, "name": "Mage-Eater", "text": text, "ability_category": "offensive"}
         return {"name": name, "effects": [add_ability(ability, OFFENSE)]}
