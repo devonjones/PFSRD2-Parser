@@ -157,9 +157,14 @@ class TestEnrichChange:
         enriched = json.loads(enriched_str)
         assert enriched["change_category"] == "combat_stats"
         targets = [e["target"] for e in enriched["effects"]]
-        # Should have DC targets for spells, automatic abilities, reactive abilities, offensive abilities
-        dc_targets = [t for t in targets if "dc" in t.lower()]
-        assert len(dc_targets) == 4
+        # Every place where a creature's own DCs are
+        assert [t for t in targets if t.endswith("dc")] == [
+            "$.offense.offensive_actions[*].spells.saving_throw.dc",
+            "$.defense.automatic_abilities[*].saving_throw[*].dc",
+            "$.defense.reactive_abilities[*].saving_throw[*].dc",
+            "$.offense.offensive_actions[*].ability.saving_throw[*].dc",
+            "$.interaction_abilities[*].saving_throw[*].dc",
+        ]
 
     def test_damage_produces_attack_damage_items(self):
         raw = json.dumps({"text": "Increase the damage of Strikes by 2."})
@@ -703,9 +708,9 @@ class TestBuildCombatStatEffects:
         assert any("ac" in t for t in targets)
         # Should include attack
         assert any("attack" in t for t in targets)
-        # Should include 4 DC targets
+        # Should include 5 DC targets
         dc_targets = [t for t in targets if "dc" in t.lower()]
-        assert len(dc_targets) == 4
+        assert len(dc_targets) == 5
         # Should include saves
         save_targets = [t for t in targets if "saves" in t]
         assert len(save_targets) == 3  # fort, ref, will
