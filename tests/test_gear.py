@@ -11,6 +11,7 @@ import json
 import os
 import runpy
 import sys
+import types
 import uuid
 from unittest import mock
 
@@ -465,6 +466,7 @@ RECORDS = [
         _item("Charm of Resistance", "Equipment", 749, "legacy"),
     ),
     ("weapons/gg/bayonet.json", _item("Bayonet", "Weapons", 750, "legacy")),
+    ("equipment/pc/cane.json", _item("Cane", "Equipment", 751, "remastered")),
 ]
 
 
@@ -2863,3 +2865,15 @@ def test_a_charm_printed_with_its_energy(resolver):
 def test_a_bayonet_and_an_attached_piece_after_an(resolver, name, piece):
     fields, status, _ = resolver.resolve(entry(name), "legacy")
     assert status == "resolved" and fields["attached"] == [piece]
+
+
+def test_an_own_record_by_ruling_is_for_its_edition_only(resolver):
+    """Teacher's cane is Basic Cane on the legacy side only; the remastered Teacher's "cane
+    (functions as staff)" is the remastered Cane."""
+    e = entry("cane", mods=["functions as staff"])
+    assert resolver.resolve(e, "remastered")[0] == {"game_id": "cane/remastered", "qty": 1}
+
+
+def test_a_rune_variant_printed_with_rune_after_the_name():
+    item = types.SimpleNamespace(name="Reinforcing Rune", variants=[("Reinforcing Rune", 4)])
+    assert list(gear.Resolver._rune_phrases(item)) == [("reinforcing", "Reinforcing Rune")]
