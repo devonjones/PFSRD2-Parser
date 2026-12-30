@@ -9,9 +9,10 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
   qty         an integer, 1 unless a count is printed
   variant     the exact name in the item's stat_block.variants
   runes       [{game_id, grade?}], grade the LEVEL of the rune's variant (+1 weapon potency = 2)
-  spell       {game_id, entry_type, rank}: the spell on a scroll or wand, whose game_id is
-              the scroll or wand (Scroll, Magic Scroll, Magic Wand) and whose variant is
-              that rank's; the rank is printed or the spell's lowest (PM, ow0r 2026-12-30)
+  spell       {game_id, entry_type, rank}: the spell on a scroll or wand, game_id the
+              spell's; the entry's own game_id is the scroll or wand (Scroll, Magic Scroll,
+              Magic Wand) and its variant that rank's; the rank is printed or the spell's
+              lowest (PM, ow0r 2026-12-30)
   material    {game_id, grade?}: the precious material, as its record for that kind of item
               (Cold Iron Weapon), grade "low", "standard" or "high" only where printed; never
               on a shield: a precious-material shield is a record of its own, its form and
@@ -45,7 +46,7 @@ import re
 from bs4 import BeautifulSoup
 
 from pfsrd2.entry_ids import read_records
-from pfsrd2.sql.spells import counterparts
+from pfsrd2.sql.spells import alternates, counterparts
 from universal.files import char_replace
 
 FIELDS = (
@@ -517,6 +518,10 @@ class Items:
             alts = {"edition": o["edition"], "alternate_link": o.get("alternate_link")}
             seen = self.alternates.setdefault((spell.game_obj, spell.aonid), alts)
             assert seen == alts, f"{rec.path}: {spell.aonid}'s alternate_link differs"
+        dangling = {
+            (a["game-obj"], a["aonid"]) for o in self.alternates.values() for a in alternates(o)
+        } - self.spells.keys()
+        assert not dangling, f"alternate_link to no record: {sorted(dangling)}"
         for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
             if base and not (item.ammo or item.ranged):
@@ -1013,7 +1018,8 @@ class Resolver:
         x_links = [l for l in m.get("links") or [] if l["game-obj"] in ITEM_DIRS]
         x = AS_X.sub("", part).replace("*", "").strip()
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
-        if SPELL_ITEM.fullmatch(x) and mods:  # X is read without them: its rank would be lost
+        # X is read without the modifiers, so a rank would be lost ("broken wand of" too)
+        if SPELL_ITEM.search(x) and mods:
             raise Unresolved("stand-in as a scroll or wand, with modifiers", name)
         # A material or its grade printed on the stand-in, before its name or after it
         # ("spoon of cold iron, functions as a dagger"), that X does not print: X would lose
@@ -1362,8 +1368,8 @@ class Resolver:
     @staticmethod
     def _spell_rank(spell, name_rank, mods):
         """(rank, the modifiers left): the rank printed in the name or a modifier, else the
-        spell's lowest. Two ranks, one under the spell's own, or a modifier that looks like a
-        rank but does not read as one: unresolved."""
+        spell's lowest. Two different ranks, a rank under the spell's own, or a modifier that
+        looks like a rank but does not read as one: unresolved."""
         assert spell.rank, f"{spell.name} ({spell.aonid}): no rank"
         ranks = {int(name_rank)} if name_rank else set()
         rest = []

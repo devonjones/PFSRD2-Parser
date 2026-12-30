@@ -986,6 +986,7 @@ def test_each_printed_rank_form(resolver, name, mods, rank, qty):
         "Level 5",
         "rank 5",
         "heightened 5th",
+        "heightened 5",
         "heightened (5th)",
         "5th level, Trick DC 20",
         "5th-circle",
@@ -4174,6 +4175,9 @@ def test_a_stand_in_working_as_a_wand_with_modifiers_is_unresolved(resolver):
         "unresolved",
         "stand-in as a scroll or wand, with modifiers: ornate rod",
     )
+    for x in ("a broken wand of fireball", "2 wands of fireball", "a shoddy wand of fireball"):
+        e = entry("ornate rod", mods=[f"functions as {x}", "5th"])
+        assert resolver.resolve(e, "legacy")[1] == "unresolved", x
     e = entry("ornate rod", mods=["functions as a wand of fireball"])
     assert resolver.resolve(e, "legacy")[0]["variant"] == "Magic Wand (3rd-Level Spell)"
 
@@ -4194,3 +4198,12 @@ def test_a_scroll_linked_to_a_wand_working_as_x_is_not_read_as_x(resolver):
     e = entry("scroll of fireball", wand, mods=["functions as a club"])
     assert resolver.resolve(e, "legacy") == plain
     assert plain[1:] == ("pending:link", "holder link: scroll linked to Magic Wand")
+
+
+def test_a_spell_alternate_link_to_no_record_stops_the_load(tmp_path):
+    """A mistyped link only the other record holds would lose a counterpart silently."""
+    x = _spell("X", 9998, "remastered", 1, alternates=[("Spells", 9999, "legacy")])
+    with pytest.raises(
+        AssertionError, match=r"alternate_link to no record: \[\('Spells', 9999\)\]"
+    ):
+        Items(_tree(tmp_path, [("spells/pc/x.json", x)]))
