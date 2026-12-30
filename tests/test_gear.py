@@ -2517,6 +2517,23 @@ def test_a_stand_in_whose_own_read_waits_for_a_spell_waits_too(resolver):
     assert resolver.resolve(e, "legacy") == ({"pending": "spell"}, "pending:spell", "")
 
 
+def test_a_broken_stand_in_keeps_its_runes(resolver):
+    e = entry("+1 striking jambiya", mods=["broken", "functions as a dart"])
+    assert resolver.resolve(e, "legacy") == (
+        {
+            "game_id": "dart/legacy",
+            "qty": 1,
+            "runes": [
+                {"game_id": "weapon potency/legacy", "grade": 2},
+                {"game_id": "striking/legacy", "grade": 4},
+            ],
+            "differs": ["stand_in", "broken"],
+        },
+        "resolved",
+        "",
+    )
+
+
 def test_a_stand_in_carries_an_energy_resistant_rune(resolver):
     e = entry("+1 lightning-resistant jacket", mods=["functions as leather armor"])
     fields = resolver.resolve(e, "legacy")[0]

@@ -204,7 +204,8 @@ REWRITES = {
     "+2 greater resilient aristocrat's clothing": "+2 greater resilient clothing",
 }
 # A modifier saying what the item works as: "functions as a pick". Print names the stand-in,
-# so no rewrite or alias of the item's own name may answer instead (PM, jnvc 2026-12-29).
+# so no rewrite of the item's own name applies, and no alias of it answers ahead of X; one
+# answers only when X does not read (PM, jnvc 2026-12-29).
 AS_X = re.compile(r"^(?:(?:functions?|counts?|treat(?:ed)?) as|same stats as|as)\b", re.I)
 # An entry printed as working "as" another item. Its own record comes first, by its exact
 # printed name or OWN_RECORDS; otherwise it is X with differs [stand_in] (PM, jnvc 2026-12-29).
