@@ -2736,6 +2736,8 @@ HOURGLASS = link("hourglass", "Equipment", 716)
         ),
         # a material under a real item stays pending
         ("cold iron dagger worth 100 gp", [], [], False, "pending:material"),
+        # a value with no coin is no price, even under a pending material
+        ("cold iron dagger worth 3", [], [], False, ({}, "unresolved", "valuables")),
         # no record: valuables, not pending "link", on a corpus record too
         ("jade statuette worth 50 gp", [], [], True, ({}, "unresolved", "valuables")),
         ("jade statuette worth 50 gp", [], [], False, ({}, "unresolved", "valuables")),
