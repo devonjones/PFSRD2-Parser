@@ -9,8 +9,10 @@ blocks, so they would read as already present or as possible reprints
 
 import atexit
 import functools
+import glob
 import json
 import os
+import re
 import shutil
 import tempfile
 
@@ -27,13 +29,33 @@ def _checkout():
     return ""
 
 
+def _remove_dead_views():
+    """Remove the views of processes that ended without running atexit: killed
+    test runs, and forked workers, which leave through os._exit.
+
+    162 of them once used up every inode of /tmp (PFSRD2-Parser-lsuc). pytest's
+    own temp folder is no help: it keeps a killed run's files for three days.
+    """
+    for view in glob.glob(os.path.join(tempfile.gettempdir(), "aon-data-*")):
+        pid = re.match(r"aon-data-(\d+)-", os.path.basename(view))
+        if not pid:
+            continue
+        try:
+            os.kill(int(pid[1]), 0)
+        except ProcessLookupError:
+            shutil.rmtree(view, ignore_errors=True)
+        except PermissionError:
+            pass  # alive, another user's
+
+
 @functools.cache
 def aon_data():
     """Path to the view, or "" with no pfsrd2-data checkout (tests then skip)."""
     real = _checkout()
     if not real:
         return ""
-    view = tempfile.mkdtemp(prefix="aon-data-")
+    _remove_dead_views()
+    view = tempfile.mkdtemp(prefix=f"aon-data-{os.getpid()}-")
     atexit.register(shutil.rmtree, view, True)
     for sub in _DIRS:
         for root, _, files in os.walk(os.path.join(real, sub)):
