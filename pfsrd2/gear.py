@@ -1307,8 +1307,9 @@ class Resolver:
         return name
 
     def _own_wand(self, name, kinds, edition):
-        """A scroll or wand with a record of its own ("wand of thundering echoes"): by its
-        link or its exact name; read as any item is, its rank a grade."""
+        """Whether to read a scroll or wand as any item is, its rank a grade: it has a record
+        of its own ("wand of thundering echoes") by its exact name, or its base links are
+        not one holder (two links, or a link to another item)."""
         base = kinds["base"]
         if base:
             return len(base) > 1 or base[0][1].name not in HOLDERS.values()

@@ -1085,8 +1085,8 @@ def test_a_stand_in_whose_spell_does_not_read_is_not_read_as_x(resolver):
 def test_a_valued_scroll_whose_spell_does_not_read_keeps_its_reason(
     resolver, name, links, mods, reason
 ):
-    """Every spell stop is a SpellUnresolved: as a plain Unresolved it would read as
-    valuables (and in a stand-in, as X)."""
+    """Each stop reading the spell is a SpellUnresolved: as a plain Unresolved it would read
+    as valuables (and in a stand-in, as X)."""
     plain = resolver.resolve(entry(name, *links, mods=mods), "legacy")
     _, status, why = resolver.resolve(entry(f"{name} worth 10 gp", *links, mods=mods), "legacy")
     assert status == "unresolved" and why == plain[2] != ""
