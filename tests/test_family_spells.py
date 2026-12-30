@@ -37,7 +37,7 @@ def _links(*names):
 
 def _line(name, text):
     """A line of a printed spell list, with a link for each spell."""
-    return {"name": name, "text": text, "links": _links(*text.split("*")[1::2])}
+    return {"name": name, "text": text, "links": _links(*dict.fromkeys(text.split("*")[1::2]))}
 
 
 def _family(aonid, name, edition, *sections):
@@ -246,10 +246,12 @@ def test_a_runelord_has_the_spells_of_one_sin():
     }
 
 
-def test_a_sin_the_page_no_longer_prints_fails_loudly():
+@pytest.mark.parametrize("sins", [[], ["Wrath Spells", "Despair Spells"], ["Wrath Spells"] * 2])
+def test_a_runelord_page_with_other_sins_fails_loudly(sins):
     page = _runelord_page()
-    page["sections"][0]["spells"].pop()
-    with pytest.raises(ValueError):
+    blocks = page["sections"][0]["spells"]
+    blocks[-1:] = [{**blocks[-1], "name": name} for name in sins]
+    with pytest.raises(AssertionError, match="Risen Runelord: .'Envy Spells'"):
         family_picks_pass(page)
 
 
@@ -331,7 +333,6 @@ def test_an_innate_spell_makes_its_rank_only_where_that_is_missing(aonid):
 def test_only_monster_core_limits_invisibility_to_oneself(aonid, held):
     make_rank, add = _option(aonid, 1, "invisibility (2nd)")
     rank = f"{_INNATE}[?(@.level==2)]"
-    # Made only where the creature has no such rank
     assert make_rank["conditional"] == f"{rank} == null"
     assert (make_rank["target"], make_rank["item"]["spells"]) == (_INNATE, [])
     assert add["target"] == f"{rank}.spells"
@@ -761,11 +762,24 @@ def test_a_spell_line_printed_twice_fails_loudly():
         family_picks_pass(page)
 
 
-def test_a_spell_that_monster_core_no_longer_lists_fails_loudly():
+@pytest.mark.parametrize(
+    "text", ["*glibness*", "*honeyed words*, *synesthesia*", "*honeyed words*, *honeyed words*"]
+)
+def test_other_spells_than_those_offered_fail_loudly(text):
     page = _serpentfolk_page()
-    page["sections"][0]["abilities"][2].update(_line("4th", "*glibness*"))
-    with pytest.raises(ValueError):
+    page["sections"][0]["abilities"][2].update(_line("4th", text))
+    with pytest.raises(AssertionError, match="Serpentfolk: 4th is"):
         family_picks_pass(page)
+
+
+@pytest.mark.parametrize("ids, fails", [((), True), ((1, 2), True), ((1, 1), False)])
+def test_a_spell_has_one_link(ids, fails):
+    links = [{"name": "bane", "aonid": aonid} for aonid in ids]
+    if fails:
+        with pytest.raises(ValueError):
+            family_spells._spell("bane", links)
+    else:
+        assert family_spells._spell("bane", links)["links"] == links[:1]
 
 
 def test_a_pick_that_brings_printed_numbers_goes_before_elite():

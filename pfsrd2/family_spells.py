@@ -84,7 +84,9 @@ def _sin(struct, sin):
         for s in walk_sections(struct["sections"])
         if s.get("name") == "Risen Runelord Spells" and "spells" in s
     ]
-    (block,) = [b for b in printed if b["name"] == f"{sin} Spells"]
+    names = [b["name"] for b in printed]
+    assert sorted(names) == [f"{s} Spells" for s in _SINS], f"{struct['name']}: {names}"
+    block = printed[names.index(f"{sin} Spells")]
     # The stat block's "DC 30, attack +22; see Risen Runelord Spells below."
     keys = {
         "spell_tradition": "Arcane",
@@ -116,6 +118,19 @@ _LEGACY_SPELLS = (
     "*invisibility*, *mindlink*, *mind probe*, *mind reading*, *mislead*, *phantom pain*, or "
     "*zealous conviction*."
 )
+# Monster Core p. 302
+_INNATE_SPELLS = (
+    ("mislead", 6),
+    ("zealous conviction", 6),
+    ("mind probe", 5),
+    ("honeyed words", 4),
+    ("dream message", 3),
+    ("enthrall", 3),
+    ("mind reading", 3),
+    ("invisibility", 2),
+    ("mindlink", 1),
+    ("phantom pain", 1),
+)
 _OWN_INNATE = "Remove its own innate spells"
 
 
@@ -134,7 +149,11 @@ def _innate(struct, offered):
         ]
         spell = _spell(name, section["links"])
     else:
-        (spell,) = [s for s in _listed(struct, _RANKS[level]) if s["name"] == name]
+        listed = _listed(struct, _RANKS[level])
+        names = [s["name"] for s in listed]
+        of_rank = [n for n, rank in _INNATE_SPELLS if rank == level]
+        assert names == of_rank, f"{struct['name']}: {_RANKS[level]} is {names}, not {of_rank}"
+        spell = listed[names.index(name)]
     rank = f"{_INNATE}[?(@.level=={level})]"
     effects = [
         add_item(_INNATE, _rank(level, []), conditional=f"{rank} == null"),
@@ -424,18 +443,7 @@ SPELL_PICKS = {
         ),
     ),
     468: _serpentfolk(
-        (
-            ("mislead", 6),
-            ("zealous conviction", 6),
-            ("mind probe", 5),
-            ("honeyed words", 4),
-            ("dream message", 3),
-            ("enthrall", 3),
-            ("mind reading", 3),
-            ("invisibility", 2),
-            ("mindlink", 1),
-            ("phantom pain", 1),
-        ),
+        _INNATE_SPELLS,
         "Each is at the minimum rank that print gives it.",
     ),
     151: _serpentfolk(
