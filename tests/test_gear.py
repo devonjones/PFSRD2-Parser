@@ -2288,6 +2288,10 @@ def test_runes_x_prints_again_are_read_once(resolver):
         ["stand_in"],
     )
     assert fields["runes"] == [{"game_id": "weapon potency/legacy", "grade": 2}]
+    # X printing only some of the stand-in's runes is not reading them again: the
+    # striking rune would be lost, so the entry is not read
+    e = entry("+1 striking notched spoon", mods=["as +1 staff"])
+    assert resolver.resolve(e, "legacy")[1] == "unresolved"
 
 
 def test_a_stand_in_with_a_caveat_and_a_count(resolver):
@@ -3214,11 +3218,16 @@ def test_one_material_link_to_another_material_is_enough_to_wait(resolver):
 
 def test_a_material_of_two_words_is_read_whole(tmp_path):
     """'+1 cold iron longsword': the longsword, its rune, and Cold Iron Weapon; neither
-    'iron' nor 'longsword' is left over. 'iron' is a material too here, as 'stone' is the
-    tail of 'keep stone' in pfsrd2-data, and is not read a second time."""
+    'cold' nor 'iron' is left over. 'cold' and 'iron' are materials too here, as 'stone'
+    is the tail of 'keep stone' in pfsrd2-data: the longest name is read, once."""
     weapon = _item("Cold Iron Weapon", "Equipment", 950, "legacy", "Weapons", subcategory=PRECIOUS)
     iron = _item("Iron", "Equipment", 951, "legacy", "Materials")
-    records = [("equipment/crb/cold_iron_weapon.json", weapon), ("equipment/crb/iron.json", iron)]
+    cold = _item("Cold", "Equipment", 952, "legacy", "Materials")
+    records = [
+        ("equipment/crb/cold_iron_weapon.json", weapon),
+        ("equipment/crb/iron.json", iron),
+        ("equipment/crb/cold.json", cold),
+    ]
     data = _tree(tmp_path / "data", [*RECORDS, *records])
     os.makedirs(tmp_path / "web")
     resolver = Plain(Items(data), str(tmp_path / "web"))
