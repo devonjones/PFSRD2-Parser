@@ -1917,6 +1917,12 @@ def test_a_remastered_only_item_on_a_legacy_creature(resolver):
         "qty": 1,
     }
     assert resolver.resolve(entry("war razor"), "legacy")[1] == "resolved"
+    # its own edition's record comes first: a remastered creature never looks to legacy
+    # (Interrogator's "+1 war razor")
+    assert resolver.resolve(entry("war razor"), "remastered")[:2] == (
+        {"game_id": "war razor/remastered", "qty": 1},
+        "resolved",
+    )
 
 
 def test_a_resistance_item_printed_with_its_energy(resolver):
