@@ -1,7 +1,7 @@
 """The effects and selects that a monster family's changes are built from."""
 
 import copy
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -86,8 +86,8 @@ class Pick(NamedTuple):
     notes: str = ""
     most: int | None = None  # None: as many as are offered
     conditional: str = ""
-    # (struct, name) -> the option, for a pick that does not offer abilities to add
-    option: Callable[[dict, str], dict] | None = None
+    # (struct, one of `offered`) -> the option, for a pick that does not offer abilities to add
+    option: Callable[[dict, str | tuple], dict] | None = None
     # A slug that this pick shares with the one other pick that must have as many picks
     same_count: str = ""
 
@@ -160,19 +160,21 @@ def universal_ability(name, ability_type, edition, **keys):
 
 
 def same_count_pass(struct):
-    """Check that each same_count slug is on two selects: alone it would limit nothing."""
-    slugs = Counter(
-        e["selection"]["same_count"]
-        for c in struct["monster_family"].get("changes", [])
-        for e in c.get("effects", [])
-        if "same_count" in e.get("selection", {})
-    )
-    assert set(slugs.values()) <= {2}, f"{struct['name']}: same_count is not a pair: {dict(slugs)}"
+    """Check that each same_count slug is on two selects that allow as many picks as each other."""
+    most = defaultdict(list)
+    for effect in family_effects(struct):
+        selection = effect.get("selection", {})
+        if "same_count" in selection:
+            most[selection["same_count"]].append(selection["max"])
+    for slug, pair in most.items():
+        assert (
+            len(pair) == 2 and pair[0] == pair[1]
+        ), f"{struct['name']}: same_count {slug!r} is not a pair with one max: {pair}"
 
 
 def family_effects(struct):
     """Every effect of every change."""
-    return [e for c in struct["monster_family"]["changes"] for e in c.get("effects", [])]
+    return [e for c in struct["monster_family"].get("changes", []) for e in c.get("effects", [])]
 
 
 def own_abilities(struct):

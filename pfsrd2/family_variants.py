@@ -224,7 +224,7 @@ def _set_subtypes(struct, effects):
         change["effects"] = copy.deepcopy(effects[name])
 
 
-def _change(text, options, description, conditional, most=None, same_count=None):
+def _change(text, options, description, conditional, *, most=None, same_count=None):
     change = select_change(text, options, description, bounds=(0, most or len(options)))
     change["effects"][0]["conditional"] = conditional
     if same_count:

@@ -321,8 +321,10 @@ def test_the_stances_kept_are_the_creatures_own():
     assert dealt == [d["formula"] for d in shift["damage"]]
 
 
-def _paired(*slugs):
-    effects = [{"selection": {"same_count": slug} if slug else {}} for slug in slugs]
+def _paired(*slugs, most=3, last=3):
+    selections = [{"max": most, **({"same_count": slug} if slug else {})} for slug in slugs]
+    selections[-1]["max"] = last
+    effects = [{"selection": selection} for selection in selections]
     changes = [{"effects": [effect]} for effect in effects] + [{"text": "No effects"}]
     return {"name": "Lich", "monster_family": {"changes": changes}}
 
@@ -334,8 +336,13 @@ def test_a_same_count_slug_is_on_two_selects():
 
 @pytest.mark.parametrize("slugs", [("heads",), ("heads", "heads", "heads"), ("heads", "head")])
 def test_a_same_count_slug_that_is_not_on_two_selects_fails_loudly(slugs):
-    with pytest.raises(AssertionError, match="same_count is not a pair"):
+    with pytest.raises(AssertionError, match="Lich: same_count 'heads' is not a pair"):
         same_count_pass(_paired(*slugs))
+
+
+def test_two_selects_of_a_same_count_slug_with_different_limits_fail_loudly():
+    with pytest.raises(AssertionError, match=r"is not a pair with one max: \[8, 7\]"):
+        same_count_pass(_paired("abilities", "abilities", most=8, last=7))
 
 
 def test_the_replacements_are_for_two_families():

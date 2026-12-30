@@ -459,6 +459,7 @@ def _ghostly_hand(damage_type):
     return [
         {"target": OFFENSE, "operation": "add_strike", "item": item},
         replace(f"{strike}.bonus", bonus),
+        # No index in a target: the Go engine in production does not resolve one
         {
             "target": f"{strike}.bonus.bonuses",
             "operation": "adjustment",

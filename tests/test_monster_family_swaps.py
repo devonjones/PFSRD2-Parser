@@ -392,7 +392,9 @@ def test_the_picks_and_the_dcs_come_after_the_passes_they_need():
         "_tradition_trait_pass",
         "level_scaling_effects_pass",
         "ability_dcs_pass",
+        "family_picks_pass",
         "family_variants_pass",
+        "same_count_pass",
         "remove_empty_fields",
     ]
     assert [c for c in calls if c in order] == order
