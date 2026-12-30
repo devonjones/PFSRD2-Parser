@@ -229,8 +229,21 @@ def test_a_runelord_has_the_spells_of_one_sin():
     assert _removed(effects) == {(OFFENSE, "Arcane Prepared Spell List")}
     ((_, action),) = _added(effects)
     spells = action["spells"]
-    assert (spells["saving_throw"]["dc"], spells["spell_attack"]) == (30, 22)
-    assert spells["spell_list"][0]["spells"] == [{"name": "lust"}]
+    assert spells == {
+        "type": "stat_block_section",
+        "subtype": "spells",
+        "name": "Arcane Prepared Spells",
+        "spell_tradition": "Arcane",
+        "spell_type": "Prepared Spells",
+        "saving_throw": {
+            "type": "stat_block_section",
+            "subtype": "save_dc",
+            "text": "DC 30",
+            "dc": 30,
+        },
+        "spell_attack": 22,
+        "spell_list": [{"level": 6, "spells": [{"name": "lust"}]}],
+    }
 
 
 def test_a_sin_the_page_no_longer_prints_fails_loudly():
@@ -340,7 +353,9 @@ def _told(effect):
         return f"{target} - {effect['name']}"
     value = effect["value"] if effect["operation"] == "replace" else effect["item"]
     if isinstance(value, dict):
-        value = " ".join(str(value[k]) for k in ("name", "value", "aonid") if k in value)
+        link = value.get("link", value)
+        words = [value.get("name"), value.get("value"), link.get("game-obj"), link.get("aonid")]
+        value = " ".join(str(w) for w in words if w is not None)
     elif value and isinstance(value[0], dict):
         value = ", ".join(v.get("name") or v["level_text"] for v in value)
     return f"{target} {'=' if effect['operation'] == 'replace' else '+'} {value}"
@@ -371,13 +386,13 @@ actions[scythe].attack.traits + Versatile P
 actions[scythe].attack.damage[1d10+4].formula = 1d12+4
 actions[scythe].attack.damage[1d10+8].formula = 1d12+8
 actions[scythe].attack.weapon = greatsword
-reactive[Denounce Heretic].links[Urgathoa] = Gorum 7
-reactive[Chastise Heretic].links[Urgathoa] = Gorum 7
-$.gear[religious symbol of Urgathoa].links[Urgathoa] = Gorum 7
+reactive[Denounce Heretic].links[Urgathoa] = Gorum Deities 7
+reactive[Chastise Heretic].links[Urgathoa] = Gorum Deities 7
+$.gear[religious symbol of Urgathoa].links[Urgathoa] = Gorum Deities 7
 $.gear[religious symbol of Urgathoa].name = religious symbol of Gorum
-$.gear[scythe].links[scythe] = greatsword 24
+$.gear[scythe].links[scythe] = greatsword Weapons 24
 $.gear[scythe].name = greatsword
-$.gear[+1 scythe].links[scythe] = greatsword 24
+$.gear[+1 scythe].links[scythe] = greatsword Weapons 24
 $.gear[+1 scythe].name = +1 greatsword""",
     (
         183,
@@ -386,7 +401,7 @@ $.gear[+1 scythe].name = +1 greatsword""",
     ): """\
 $.creature_type.alignment = Neutral Evil
 $.creature_type.traits + Evil
-$.statistics.skills + Intimidation 7
+$.statistics.skills + Intimidation 7 Skills 7
 actions[staff].attack.traits - Two-Hand
 actions[staff].attack.traits + Deadly d10
 actions[staff].attack.traits + Trip
@@ -394,10 +409,10 @@ actions[staff].attack.damage[1d4+1].damage_type = slashing
 actions[staff].attack.weapon = scythe
 actions[Divine Prepared Spells].spells.spell_list = 1st, (1st)
 actions[Divine Cleric Domain Spells].spells = undeath's blessing
-$.gear[religious symbol of Nethys].links[Nethys] = Urgathoa 19
+$.gear[religious symbol of Nethys].links[Nethys] = Urgathoa Deities 19
 $.gear[religious symbol of Nethys].name = religious symbol of Urgathoa
 $.gear[religious text of Nethys].name = religious text of Urgathoa
-$.gear[staff].links[staff] = scythe 39
+$.gear[staff].links[staff] = scythe Weapons 39
 $.gear[staff].name = scythe""",
     (
         183,
@@ -406,10 +421,10 @@ $.gear[staff].name = scythe""",
     ): """\
 $.creature_type.alignment = Neutral Evil
 $.creature_type.traits + Evil
-$.statistics.skills + Intimidation 14
+$.statistics.skills + Intimidation 14 Skills 7
 actions - Ranged
 actions[dagger].attack.bonus.bonuses = [13, 8, 3]
-actions[dagger].attack.bonus.link = +8/+3 322
+actions[dagger].attack.bonus.link = +8/+3 Rules 322
 actions[dagger].attack.traits - Agile
 actions[dagger].attack.traits - Versatile
 actions[dagger].attack.traits + Deadly d10
@@ -420,9 +435,9 @@ actions[Divine Prepared Spells].spells.spell_list = 3rd, 2nd, 1st, (3rd)
 actions[Divine Cleric Domain Spells].spells = undeath's blessing
 actions - Healing Hands
 actions + Selective Energy
-$.gear[religious symbol of Pharasma].links[Pharasma] = Urgathoa 19
+$.gear[religious symbol of Pharasma].links[Pharasma] = Urgathoa Deities 19
 $.gear[religious symbol of Pharasma].name = religious symbol of Urgathoa
-$.gear[+1 dagger].links[+1 dagger] = +1 scythe 39
+$.gear[+1 dagger].links[+1 dagger] = +1 scythe Weapons 39
 $.gear[+1 dagger].name = +1 scythe""",
     (
         534,
@@ -431,9 +446,9 @@ $.gear[+1 dagger].name = +1 scythe""",
     ): """\
 $.creature_type.creature_types - Holy
 $.creature_type.traits - Holy
-$.creature_type.traits + Unholy
+$.creature_type.traits + Unholy Traits
 $.statistics.skills - Medicine
-$.statistics.skills + Intimidation 14
+$.statistics.skills + Intimidation 14 Skills 40
 actions[scimitar].attack.traits - Forceful
 actions[scimitar].attack.traits - Sweep
 actions[scimitar].attack.traits + Deadly d10
@@ -444,9 +459,9 @@ actions[Divine Prepared Spells].spells.spell_list = 3rd, 2nd, 1st, (3rd)
 actions[Cleric Domain Spells].spells = touch of undeath
 actions - Healing Hands
 actions + Selective Energy
-$.gear[religious symbol of Sarenrae].links[Sarenrae] = Urgathoa 295
+$.gear[religious symbol of Sarenrae].links[Sarenrae] = Urgathoa Deities 295
 $.gear[religious symbol of Sarenrae].name = religious symbol of Urgathoa
-$.gear[+1 scimitar].links[scimitar] = scythe 394
+$.gear[+1 scimitar].links[scimitar] = scythe Weapons 394
 $.gear[+1 scimitar].name = +1 scythe""",
 }
 
@@ -473,8 +488,14 @@ def test_a_heretic_is_who_does_not_worship_gorum():
 def test_the_priest_of_pharasma_gains_the_core_rulebooks_selective_energy():
     effects = _added(_option(183, 1, "Priest of Urgathoa"))
     (ability,) = [item for target, item in effects if target == OFFENSE]
-    assert "they can designate up to 2 creatures. Those creatures are not" in ability["text"]
-    assert [link["name"] for link in ability["links"]] == ["harm", "heal"]
+    assert ability["ability_type"] == "offensive"
+    assert ability["text"] == (
+        "When the priest casts a version of *harm* or *heal* that has an area, they can designate "
+        "up to 2 creatures. Those creatures are not targeted by the spell."
+    )
+    harm, heal = ability["links"]
+    assert harm["name"] == "harm"
+    assert (heal["name"], heal["game-obj"], heal["aonid"]) == ("heal", "Spells", 148)
 
 
 _ACTION = "$.offense.offensive_actions"
@@ -583,6 +604,46 @@ def test_a_priest_of_urgathoa_has_the_printed_spells(aonid, position, third, dom
     assert spell["name"] == domain
     assert (OFFENSE, "Healing Hands") in _removed(effects)
     assert [i["name"] for t, i in _added(effects) if t == OFFENSE] == ["Selective Energy"]
+
+
+def test_new_ranks_spells_and_skills_are_shaped_as_creatures_hold_them():
+    effects = _option(183, 1, "Priest of Urgathoa")
+    third, *_, cantrips = _values(effects)[_PREPARED]
+    rank = {"type": "stat_block_section", "subtype": "spell_list", "level": 3}
+    assert {k: v for k, v in third.items() if k != "spells"} == {**rank, "level_text": "3rd"}
+    held = {k: v for k, v in cantrips.items() if k != "spells"}
+    assert held == {**rank, "level_text": "(3rd)", "cantrips": True}
+    link = {"type": "link", "name": "bind undead", "alt": "bind undead", "game-obj": "Spells"}
+    assert third["spells"][0] == {
+        "type": "stat_block_section",
+        "subtype": "spell",
+        "name": "bind undead",
+        "links": [{**link, "aonid": 100}],
+        "count": 1,
+    }
+    skill = dict(_added(effects))["$.statistics.skills"]
+    assert skill == {
+        "type": "stat_block_section",
+        "subtype": "skill",
+        "name": "Intimidation",
+        "link": {
+            "type": "link",
+            "name": "Intimidation",
+            "alt": "Intimidation",
+            "game-obj": "Skills",
+            "aonid": 7,
+        },
+        "value": 14,
+    }
+
+
+def test_the_new_aura_has_its_own_links():
+    page = _deathless_page()
+    links = _links("bane")
+    page["sections"][-1]["abilities"][0]["links"] = links
+    (select,) = _selects(page)
+    values = _values(select["selection"]["options"][0]["effects"])
+    assert values["$.defense.automatic_abilities[?(@.name=='Field of Undeath')].links"] == links
 
 
 def test_a_scythe_is_not_agile_as_the_dagger_was():
