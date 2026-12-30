@@ -41,6 +41,10 @@ def _dice(**keys):
     }
 
 
+def _modifier(name):
+    return {"type": "stat_block_section", "subtype": "modifier", "name": name}
+
+
 def _ability(name, text, **keys):
     ability = {"type": "stat_block_section", "subtype": "ability", "name": name, "text": text}
     return {**ability, "ability_type": "ability", **keys}
@@ -193,8 +197,16 @@ def test_an_ability_without_a_save_is_only_added(options, name, target):
 def test_a_blast_has_one_energy_one_area_a_dc_and_a_name_of_its_own(options):
     effects = options["Energy Blast (cold, 30-foot cone)"]
     blast = _added(effects, "Energy Blast (cold cone)", _ACTIONS)
-    (area,) = blast["area"]
-    assert (area["shape"], area["size"], area["unit"]) == ("cone", 30, "feet")
+    assert blast["area"] == [
+        {
+            "type": "stat_block_section",
+            "subtype": "area",
+            "shape": "cone",
+            "size": 30,
+            "unit": "feet",
+            "text": "30-foot cone",
+        }
+    ]
     assert "damage" not in blast
     assert [t["name"] for t in blast["traits"]] == ["primal", "Cold"]
     (save,) = blast["saving_throw"]
@@ -205,6 +217,7 @@ def test_a_blast_has_one_energy_one_area_a_dc_and_a_name_of_its_own(options):
         assert dice["target"] == f"{_ACTIONS}[?(@.name=='Energy Blast (cold cone)')].ability.damage"
         assert (dice["item"]["formula"], dice["item"]["damage_type"]) == (formula, "cold")
     names = [e[0]["item"]["name"] for o, e in options.items() if o.startswith("Energy Blast")]
+    assert names[0] == "Energy Blast (acid line)"
     assert len(set(names)) == len(names) == 10
 
 
@@ -253,7 +266,7 @@ def test_a_sprouted_limb_adds_10_feet_to_the_land_speed(options):
 def test_the_two_senses(options):
     target = "$.senses.special_senses"
     hunger = _added(options["Magic Hunger"], "Magic Hunger", target)
-    assert [m["name"] for m in hunger["modifiers"]] == ["imprecise"]
+    assert hunger["modifiers"] == [_modifier("imprecise")]
     assert hunger["range"]["text"] == "30 feet"
     _added(options["Too Many Eyes"], "all-around vision", target)
 
@@ -297,7 +310,7 @@ def test_inoculation_is_a_bonus_or_an_immunity(options):
     text, bonus = options["Inoculation"]
     assert text["item"]["name"] == "Inoculation"
     assert bonus["target"] == "$.defense.saves.modifiers"
-    assert bonus["item"]["name"] == "+2 status to all saves vs. disease and poison"
+    assert bonus["item"] == _modifier("+2 status to all saves vs. disease and poison")
     _text, *immune = options["Inoculation (immunity)"]
     assert [(e["target"].split(".")[-1], e["item"]["name"]) for e in immune] == [
         ("immunities", "disease"),
@@ -309,7 +322,13 @@ def test_every_mutant_sees_in_the_dark_and_is_harder_to_know(options):
     struct = _page()
     every_mutant_pass(struct)
     (change,) = struct["monster_family"]["changes"]
-    dim, dark, knowledge = change["effects"]
+    dim, dark, knowledge = change.pop("effects")
+    assert change == {
+        "type": "stat_block_section",
+        "subtype": "change",
+        "text": _ALL_MUTANTS,
+        "change_category": "senses",
+    }
     senses = "$.senses.special_senses"
     assert dim == {"target": senses, "operation": "remove_item", "name": "low-light vision"}
     assert (dark["target"], dark["item"]["name"]) == (senses, "darkvision")
@@ -337,9 +356,17 @@ def test_a_page_that_no_longer_prints_the_rules_fails(options):
     with pytest.raises(AssertionError, match="no longer says 'All Mana Wastes"):
         every_mutant_pass(struct)
 
+    for row in _TABLE.split("\n"):
+        struct = _page()
+        _section(struct, 0)[4]["text"] = _TABLE.replace(row, "")
+        with pytest.raises(
+            AssertionError, match=re.escape(f"Energy Resistance no longer has ['{row}")
+        ):
+            family_picks_pass(struct)
+
     struct = _page()
-    _section(struct, 0)[4]["text"] = "It depends on the mutant's level."
-    with pytest.raises(AssertionError, match="Energy Resistance no longer has"):
+    _section(struct, 0)[3]["text"] = "With a basic Reflex save."
+    with pytest.raises(AssertionError, match="With a basic Reflex save"):
         family_picks_pass(struct)
 
     struct = _page()
