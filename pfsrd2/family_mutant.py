@@ -21,13 +21,15 @@ from pfsrd2.family_effects import (
     assert_printed,
     by_level,
     damage,
+    page_abilities,
     protection,
     speed,
     strike_damage,
     universal_ability,
 )
+from universal.casting import parse_area
 from universal.creatures import universal_handle_range
-from universal.universal import build_object, walk_sections
+from universal.universal import build_object
 
 MUTANT = 315
 _SENSES = CATEGORY_TARGETS["special_sense"]
@@ -37,9 +39,12 @@ _EVERY_MUTANT = (
 )
 _ENERGIES = ("acid", "cold", "electricity", "fire", "sonic")
 _SHAPES = {"line": "60-foot line", "cone": "30-foot cone"}
-_RESISTANCE = ("| 2 or lower | 2 |", "| 3–7 | 5 |", "| 8–14 | 10 |", "| 15+ | 15 |")
 # Print's "jaws, claw, sting", as stat blocks name them (the Giant Toad's jaws are a bite)
-_AFFLICTED = {"jaws": ("jaws", "bite"), "claw": ("claw", "claws"), "sting": ("stinger", "sting")}
+_AFFLICTED = {
+    "jaws": ("jaws", "jaw", "bite"),
+    "claw": ("claw", "claws"),
+    "sting": ("stinger", "sting"),
+}
 _OTHER = "another melee Strike"
 _POISON = (
     "the strike inflicts an additional 1d6 poison damage + an additional 1d6 points per 4 mutant "
@@ -47,15 +52,32 @@ _POISON = (
 )
 
 
+# What the options take for granted, in every copy the page has
+_RULES = {
+    "Energy Blast": (
+        "foot line of energy or a 30-foot cone of energy",
+        "The energy deals 1d6 damage per level with a basic Reflex save",
+    ),
+    "Energy Resistance": ("| 2 or lower | 2 |", "| 3–7 | 5 |", "| 8–14 | 10 |", "| 15+ | 15 |"),
+    "Increased Speed": ("existing Speeds increases by 20 feet", "(such as fly or swim) of 15 feet"),
+    "Magic Hunger": ("within 30 feet as an imprecise sense",),
+    "Sprouted Limb": ("increasing their Speed by 10 feet",),
+    "Too Many Eyes": ("They gain all-around vision",),
+    "Afflicting Strike": (_POISON,),
+    "Inoculation": (
+        "+2 status bonus to saves against disease and poison",
+        "you might choose to grant immunity instead",
+    ),
+}
+
+
 def _printed(struct, name):
-    """The ability. Both books print some, in the same words but for the pronoun."""
-    found = [
-        a
-        for s in walk_sections(struct["sections"])
-        for a in s.get("abilities", ())
-        if a["name"] == name
-    ]
+    """The ability. Two books print some; the first is taken."""
+    found = page_abilities(struct, name)
     assert found, f"{struct['name']}: has no {name}"
+    for ability in found:
+        missing = [words for words in _RULES.get(name, ()) if words not in ability["text"]]
+        assert not missing, f"{struct['name']}: {name} no longer says {missing}"
     return copy.deepcopy(found[0])
 
 
@@ -79,9 +101,8 @@ def _plain(category, column=None):
 def _energy_blast(struct, name, choice):
     energy, shape = choice
     ability = _printed(struct, name)
-    assert "The energy deals 1d6 damage per level" in ability["text"], ability["text"]
     ability["name"] = f"{name} ({energy} {shape})"  # the engine drops a second one of a name
-    ability["area"] = [_area(shape)]
+    ability["area"] = [parse_area(_SHAPES[shape])]
     ability.setdefault("traits", []).append(trait_item(energy.capitalize()))
     ability.pop("damage", None)
     dice = f"{OFFENSE}{name_filter(ability['name'])}.ability.damage"
@@ -91,20 +112,15 @@ def _energy_blast(struct, name, choice):
     ]
 
 
-def _area(shape):
-    size = _SHAPES[shape]
-    keys = {"shape": shape, "size": int(size.split("-")[0]), "unit": "feet", "text": size}
-    return {"type": "stat_block_section", "subtype": "area", **keys}
-
-
 def _resistance_value(level):
-    return 2 if level <= 2 else 5 if level <= 7 else 10 if level <= 14 else 15
+    for highest, value in ((2, 2), (7, 5), (14, 10)):
+        if level <= highest:
+            return value
+    return 15
 
 
 def _energy_resistance(struct, name, energy):
-    text = _printed(struct, name)["text"]
-    missing = [row for row in _RESISTANCE if row not in text]
-    assert not missing, f"{struct['name']}: {name} no longer has {missing}"
+    _printed(struct, name)
     return list(by_level(lambda v: protection("resistance", energy, v), _resistance_value))
 
 
@@ -121,7 +137,6 @@ def _increased_speed(struct, name, kind):
 
 def _magic_hunger(struct, name, _choice):
     sense = _printed(struct, name)
-    assert "within 30 feet as an imprecise sense" in sense["text"], sense["text"]
     sense["range"] = universal_handle_range("30 feet")
     sense["modifiers"] = [build_object("stat_block_section", "modifier", "imprecise")]
     return [add_ability(sense, _SENSES)]
@@ -134,7 +149,8 @@ def _sprouted_limb(struct, name, _choice):
     ]
 
 
-def _too_many_eyes(struct, _name, _choice):
+def _too_many_eyes(struct, name, _choice):
+    _printed(struct, name)
     sense = universal_ability("all-around vision", "special_sense", struct["edition"])
     return [add_ability(sense, _SENSES)]
 
@@ -149,7 +165,6 @@ def _afflicting_strike(struct, name, strike):
     ability = _printed(struct, name)
     ability.pop("damage", None)
     # The text's other save is the one of a borrowed disease or poison
-    assert _POISON in ability["text"], ability["text"]
     rule = {"name": name, "text": _POISON}
     fills = save_fills(rule, OFFENSE, "high")
     effects = [add_ability({**ability, "saving_throw": rule["saving_throw"]}, OFFENSE), *fills]

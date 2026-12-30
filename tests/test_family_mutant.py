@@ -6,6 +6,7 @@ import re
 import pytest
 
 from pfsrd2 import family_effects, family_mutant
+from pfsrd2.enrichment import change_extractor
 from pfsrd2.family_mutant import every_mutant_pass
 from pfsrd2.family_picks import _PICKS, family_picks_pass
 from universal.creatures import universal_handle_range
@@ -62,7 +63,15 @@ def _page():
     steps = [{"min_level": 8, "formula": "2d6"}, {"min_level": 15, "formula": "3d6"}]
     acid = [_dice(damage_type="acid", level_scaling={"steps": steps})]
     resistance = _ability("Energy Resistance", f"Gains resistance to an energy.\n\n{_TABLE}")
-    faster = _ability("Increased Speed", "One of their existing Speeds increases by 20 feet.")
+    feet = (
+        "Either one of their existing Speeds increases by 20 feet or they gain a new Speed (such "
+        "as fly or swim) of 15 feet."
+    )
+    faster = _ability("Increased Speed", feet)
+    immune = (
+        "The creature gains a +2 status bonus to saves against disease and poison. In rare cases, "
+        "you might choose to grant immunity instead."
+    )
     hunger = "Can detect the source of any magic within 30 feet as an imprecise sense."
     impossible_lands = [
         _ability("Caustic Pustules", "They take 1d6 acid damage (basic Reflex save).", damage=acid),
@@ -78,13 +87,13 @@ def _page():
         _ability("Magic Hunger", hunger, range=universal_handle_range("within 30 feet")),
         _ability("Mirror Thing", "The mutant takes on the appearance of a humanoid."),
         _ability("Revolting Appearance", "Must succeed at a Fortitude save or become sickened 2."),
-        _ability("Sprouted Limb", "Increasing their Speed by 10 feet."),
+        _ability("Sprouted Limb", "Grows an extra leg, increasing their Speed by 10 feet."),
         _ability("Too Many Eyes", "They gain all-around vision."),
     ]
     quartz = [
         _ability("Afflicting Strike", _AFFLICTING, damage=[_dice(damage_type="poison")]),
         *copy.deepcopy([resistance, _blast()]),
-        _ability("Inoculation", "Gains a +2 status bonus to saves against disease and poison."),
+        _ability("Inoculation", immune),
         copy.deepcopy(faster),
     ]
     books = [
@@ -104,7 +113,6 @@ def _page():
 @pytest.fixture
 def options(monkeypatch, stub_trait_items):
     """{option: its effects}, without the databases that CI does not have."""
-    from pfsrd2.enrichment import change_extractor
 
     def rule(holder, _edition):
         holder["ability"]["universal_monster_ability"] = {"name": "Rule", "license": {}}
@@ -218,6 +226,8 @@ def test_a_blast_has_one_energy_one_area_a_dc_and_a_name_of_its_own(options):
         assert (dice["item"]["formula"], dice["item"]["damage_type"]) == (formula, "cold")
     names = [e[0]["item"]["name"] for o, e in options.items() if o.startswith("Energy Blast")]
     assert names[0] == "Energy Blast (acid line)"
+    (line,) = options["Energy Blast (acid, 60-foot line)"][0]["item"]["area"]
+    assert (line["shape"], line["size"], line["text"]) == ("line", 60, "60-foot line")
     assert len(set(names)) == len(names) == 10
 
 
@@ -273,7 +283,11 @@ def test_the_two_senses(options):
 
 @pytest.mark.parametrize(
     "strike, weapons",
-    [("jaws", ["jaws", "bite"]), ("claw", ["claw", "claws"]), ("sting", ["stinger", "sting"])],
+    [
+        ("jaws", ["jaws", "jaw", "bite"]),
+        ("claw", ["claw", "claws"]),
+        ("sting", ["stinger", "sting"]),
+    ],
 )
 def test_the_poison_goes_on_the_named_strike(options, strike, weapons):
     effects = options[f"Afflicting Strike ({strike})"]
@@ -311,7 +325,8 @@ def test_inoculation_is_a_bonus_or_an_immunity(options):
     assert text["item"]["name"] == "Inoculation"
     assert bonus["target"] == "$.defense.saves.modifiers"
     assert bonus["item"] == _modifier("+2 status to all saves vs. disease and poison")
-    _text, *immune = options["Inoculation (immunity)"]
+    text, *immune = options["Inoculation (immunity)"]
+    assert text["item"]["name"] == "Inoculation"
     assert [(e["target"].split(".")[-1], e["item"]["name"]) for e in immune] == [
         ("immunities", "disease"),
         ("immunities", "poison"),
@@ -350,33 +365,38 @@ def _section(struct, number):
     return struct["sections"][0]["sections"][number]["abilities"]
 
 
-def test_a_page_that_no_longer_prints_the_rules_fails(options):
+def test_a_page_without_the_rule_for_every_mutant_fails():
     struct = _page()
     struct["sections"][0]["text"] = _TWO_OR_THREE
     with pytest.raises(AssertionError, match="no longer says 'All Mana Wastes"):
         every_mutant_pass(struct)
 
-    for row in _TABLE.split("\n"):
-        struct = _page()
-        _section(struct, 0)[4]["text"] = _TABLE.replace(row, "")
-        with pytest.raises(
-            AssertionError, match=re.escape(f"Energy Resistance no longer has ['{row}")
-        ):
-            family_picks_pass(struct)
 
+@pytest.mark.parametrize(
+    "book, name, words",
+    [
+        (0, "Energy Blast", "60-foot line of energy or a 30-foot cone of energy"),
+        (0, "Energy Blast", "1d6 damage per level"),
+        # the second book's copy too
+        (1, "Energy Blast", "1d6 damage per level"),
+        *((0, "Energy Resistance", row) for row in _TABLE.split("\n")),
+        (0, "Increased Speed", "by 20 feet"),
+        (1, "Increased Speed", "of 15 feet"),
+        (0, "Magic Hunger", "within 30 feet"),
+        (0, "Sprouted Limb", "by 10 feet"),
+        (0, "Too Many Eyes", "all-around vision"),
+        (1, "Afflicting Strike", "additional 1d6 poison damage"),
+        (1, "Inoculation", "+2 status bonus"),
+        (1, "Inoculation", "grant immunity"),
+    ],
+)
+@pytest.mark.usefixtures("options")
+def test_an_ability_that_no_longer_prints_its_rule_fails(book, name, words):
     struct = _page()
-    _section(struct, 0)[3]["text"] = "With a basic Reflex save."
-    with pytest.raises(AssertionError, match="With a basic Reflex save"):
-        family_picks_pass(struct)
-
-    struct = _page()
-    _section(struct, 1)[0]["text"] = "With a Fortitude save to resist."
-    with pytest.raises(AssertionError, match="Fortitude save to resist"):
-        family_picks_pass(struct)
-
-    struct = _page()
-    _section(struct, 0)[10]["text"] = "Can detect the source of any magic."
-    with pytest.raises(AssertionError, match="source of any magic"):
+    (ability,) = [a for a in _section(struct, book) if a["name"] == name]
+    assert words in ability["text"]
+    ability["text"] = ability["text"].replace(words, "")
+    with pytest.raises(AssertionError, match=f"{name} no longer says"):
         family_picks_pass(struct)
 
 
