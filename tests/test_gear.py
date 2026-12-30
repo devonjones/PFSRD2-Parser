@@ -446,6 +446,19 @@ RECORDS = [
     ("weapons/crb/club.json", _item("Club", "Weapons", 743, "legacy")),
     ("equipment/crb/rope.json", _item("Rope", "Equipment", 717, "legacy", price="5 sp")),
     ("equipment/crb/hourglass.json", _item("Hourglass", "Equipment", 716, "legacy", price="3 gp")),
+    # PFSRD2-Parser-jnvc round 1
+    ("deities/crb/angazhan.json", _item("Angazhan (The Ravenous King)", "Deities", 900, "legacy")),
+    (
+        "equipment/ap/broken_tusk_pendant.json",
+        _item("Broken Tusk Pendant", "Equipment", 744, "legacy"),
+    ),
+    ("weapons/crb/dagger.json", _item("Dagger", "Weapons", 745, "legacy", price="2 sp")),
+    ("weapons/crb/shortbow.json", _item("Shortbow", "Weapons", 746, "legacy", ammo=83)),
+    ("equipment/tv/bone.json", _item("Bone", "Equipment", 747, "remastered", "Materials")),
+    (
+        "equipment/crb/resilient.json",
+        _item("Resilient", "Equipment", 748, "legacy", "Runes", [("Resilient", 8)], "armor"),
+    ),
 ]
 
 
@@ -1826,7 +1839,7 @@ def test_a_reprint_copy_of_a_specific_weapon_takes_its_base_weapon_too(tmp_path)
 
 
 def test_a_listed_non_item_is_unmarked_on_a_corpus_record_too(resolver):
-    """NOT_ITEMS is read before anything else, so a corpus entry is not pending "link"."""
+    """A NOT_ITEMS entry is never pending, on a corpus record too."""
     assert resolver.resolve(entry("journal"), "legacy", corpus=True) == (
         {},
         "unresolved",
@@ -2060,10 +2073,10 @@ def test_a_stand_in_with_runes_printed_on_its_own_name(resolver):
     fields = resolver.resolve(e, "legacy")[0]
     assert fields["game_id"] == "dart/legacy" and len(fields["runes"]) == 2
     # a rune word that is no +N is part of the name: "shadow scissors"
-    assert resolver._rune_prefix("striking scissors") == ""
+    assert resolver._carried("striking scissors") == ""
 
 
-def test_runes_printed_on_both_follow_todays_rules(resolver):
+def test_runes_printed_on_both_are_read_as_printed(resolver):
     """Puntzelken's '+1 silver spoon (as +1 standard-grade silver staff)' keeps its state."""
     e = entry("+1 notched spoon", mods=["as +1 staff"])
     assert resolver.resolve(e, "legacy") == (
@@ -2097,7 +2110,7 @@ def test_a_stand_in_by_ruling(resolver):
     }
 
 
-def test_a_stand_in_that_does_not_resolve_keeps_todays_state(resolver):
+def test_a_stand_in_that_does_not_resolve_is_read_as_printed(resolver):
     e = entry("oar", mods=["functions as a paddle"])
     assert resolver.resolve(e, "legacy")[1:] == (
         "unresolved",
@@ -2200,7 +2213,7 @@ def test_attached_only_for_the_listed_pieces(resolver):
     )
 
 
-def test_an_entry_whose_main_item_does_not_resolve_follows_todays_rules(resolver):
+def test_an_entry_whose_main_item_does_not_resolve_is_read_as_printed(resolver):
     e = entry("bark shield with shield spikes")
     assert resolver.resolve(e, "legacy")[1] == "unresolved"
 
@@ -2229,6 +2242,7 @@ def test_a_rerun_keeps_an_attached_pieces_entry_id():
         {**GEAR_OK, "differs": ["rusty"]},
         {**GEAR_OK, "differs": ["broken", "broken"]},
         {"name": "x", "pending": "link", "attached": [{"name": "boss"}]},
+        {**GEAR_OK, "attached": [{"name": "boss", "pending": "link", "differs": ["broken"]}]},
         {**GEAR_OK, "attached": [{"name": "boss", "pending": "link", "game_id": "b" * 32}]},
         {**GEAR_OK, "attached": [{"name": "boss", "game_id": "b" * 32}]},
         {**GEAR_OK, "attached": [{"name": "boss", "pending": "ammunition"}]},
@@ -2250,3 +2264,222 @@ def test_the_schema_refuses_bad_differs_and_attached(bad):
     }
     assert not list(validator.iter_errors({**printed, **good}))
     assert list(validator.iter_errors({**printed, **bad}))
+
+
+# --- PFSRD2-Parser-jnvc round 1 (#438) ---
+
+
+def test_other_edition_with_no_record_in_either_fails_loudly(resolver, monkeypatch):
+    """A stale OTHER_EDITION name stops the run, naming itself; it never recurses."""
+    monkeypatch.setattr(gear, "OTHER_EDITION", {*gear.OTHER_EDITION, "zzz razor"})
+    with pytest.raises(AssertionError, match="'zzz razor'"):
+        resolver.resolve(entry("zzz razor"), "legacy")
+
+
+def test_other_edition_does_not_beat_what_it_works_as(resolver):
+    """The own-record read is strict: another edition's record is no own record."""
+    e = entry("war razor", mods=["functions as a pick"])
+    assert resolver.resolve(e, "legacy")[0] == {
+        "game_id": "pick/legacy",
+        "qty": 1,
+        "differs": ["stand_in"],
+    }
+
+
+def test_a_records_own_name_keeps_its_differs_word(resolver):
+    assert resolver.resolve(entry("broken tusk pendant"), "legacy")[0] == {
+        "game_id": "broken tusk pendant/legacy",
+        "qty": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    "name, mods, differs",
+    [
+        ("broken shovel", ["functions as a pick"], ["stand_in", "broken"]),
+        ("large shovel", ["functions as a pick"], ["stand_in", "large"]),
+        ("shovel", ["functions as a pick", "broken"], ["stand_in", "broken"]),
+    ],
+)
+def test_a_stand_in_keeps_how_it_was_printed(resolver, name, mods, differs):
+    fields, status, _ = resolver.resolve(entry(name, mods=mods), "legacy")
+    assert (status, fields["game_id"], fields["differs"]) == ("resolved", "pick/legacy", differs)
+
+
+def test_a_stand_in_keeps_its_material(resolver):
+    """'cold iron spoon (functions as a dagger)' waits for the material, as 'cold iron
+    dagger' does."""
+    e = entry("cold iron spoon", mods=["functions as a dagger"])
+    assert resolver.resolve(e, "legacy") == ({"pending": "material"}, "pending:material", "")
+    assert resolver._carried("+1 striking cold iron spoon") == "+1 striking cold iron"
+
+
+def test_a_stand_in_keeps_its_ammunition(resolver):
+    e = entry("hunting stick", mods=["functions as a shortbow", "20 arrows"])
+    fields = resolver.resolve(e, "legacy")[0]
+    assert (fields["game_id"], fields["differs"]) == ("shortbow/legacy", ["stand_in"])
+    assert fields["ammunition"] == [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]
+
+
+def test_a_stand_in_reads_x_through_the_modifiers_link(resolver):
+    """X is read with the link on its modifier: 'bow' against a Shortbow link."""
+    e = entry("hunting stick", mods=["functions as a bow"])
+    assert resolver.resolve(e, "legacy")[2] == "stand-in unresolved: bow: no link"
+    e["modifiers"][0]["links"] = [link("bow", "Weapons", 746)]
+    assert resolver.resolve(e, "legacy")[2] == "stand-in unresolved: bow: link text differs"
+
+
+def test_an_own_record_keeps_its_ammunition(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "OWN_RECORDS", {("hunting stick", None): ("Weapons", 746, None)})
+    e = entry("hunting stick", mods=["functions as a staff", "20 arrows"])
+    fields = resolver.resolve(e, "legacy")[0]
+    assert fields["ammunition"] == [{"name": "arrows", "qty": 20, "game_id": "arrows/legacy"}]
+
+
+def test_a_listed_non_item_with_an_unresolved_stand_in_stays_unmarked(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "NOT_ITEMS", {"bonesaw"})
+    e = entry("bonesaw", mods=["functions as a paddle"])
+    assert resolver.resolve(e, "legacy", corpus=True) == ({}, "unresolved", "not an item")
+
+
+def test_a_stand_in_whose_x_fails_is_read_as_printed(resolver):
+    """X unresolved, the printed name resolves: the entry is that record, no stand_in."""
+    e = entry("lute", mods=["functions as a paddle"])  # ALIASES: lute -> Musical Instrument
+    assert resolver.resolve(e, "legacy")[0] == {"game_id": "musical instrument/legacy", "qty": 1}
+
+
+def test_an_abandoned_read_leaves_no_link_case(resolver):
+    e = entry("dart crowbar thing", link("longsword", "Weapons", 5), mods=["functions as a mace"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (fields["game_id"], status, reason, resolver.case) == (
+        "mace/legacy",
+        "resolved",
+        "",
+        None,
+    )
+
+
+def test_an_attached_pieces_pending_value_is_its_own(resolver):
+    """The piece's material is the piece's; the shield's own read is untouched by it."""
+    e = entry("steel shield with cold iron shield spikes")
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, reason, fields["game_id"]) == ("resolved", "", "steel shield/legacy")
+    assert fields["attached"] == [{"name": "cold iron shield spikes", "pending": "material"}]
+
+
+def test_an_attached_piece_that_is_never_an_item(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "NOT_ITEMS", {"gold talisman"})
+    fields = resolver.resolve(entry("steel shield with gold talisman"), "legacy")[0]
+    assert fields["attached"] == [{"name": "gold talisman"}]
+
+
+@pytest.mark.parametrize("hp", ["HP 20", "hit points 20", "20 HP"])
+def test_a_shield_grade_from_each_printed_hp_spelling(resolver, hp):
+    e = entry("duskwood shield", mods=["Hardness 5", hp, "BT 10"])
+    assert resolver.resolve(e, "remastered")[0]["variant"] == "Duskwood Shield (Standard-Grade)"
+
+
+def test_a_chunk_of_what_is_no_material(resolver):
+    assert resolver.resolve(entry("chunk of longsword"), "legacy") == (
+        {},
+        "unresolved",
+        "chunk: longsword",
+    )
+    assert resolver.resolve(entry("chunk of cold iron"), "legacy", corpus=True)[1] == (
+        "pending:link"
+    )
+
+
+def test_a_deity_choice_only_for_a_deity(resolver):
+    """'religious symbol of solid gold' is no deity: the words are not dropped."""
+    for name in ("religious symbol of solid gold", "religious text of forbidden lore"):
+        assert resolver.resolve(entry(name), "legacy")[1] == "unresolved", name
+    fields = resolver.resolve(entry("religious symbol of angazhan"), "legacy")[0]
+    assert fields["game_id"] == "religious symbol/legacy"
+
+
+HOURGLASS = link("hourglass", "Equipment", 716)
+
+
+@pytest.mark.parametrize(
+    "name, mods, links, corpus, expected",
+    [
+        # no coin: a value split at a comma, or none at all, is no price
+        ("hourglass worth a fortune", [], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        ("hourglass", ["worth 3"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        # a modifier that is only the value is the item's value
+        ("hourglass", ["worth 3 gp"], [HOURGLASS], False, "hourglass/legacy"),
+        ("Hourglass Worth 3 GP", [], [HOURGLASS], False, "hourglass/legacy"),
+        ("hourglass worth 10 GP", [], [HOURGLASS], False, ({}, "unresolved", "valuables")),
+        # a material under a real item stays pending
+        ("cold iron dagger worth 100 gp", [], [], False, "pending:material"),
+        # no record: valuables, not pending "link", on a corpus record too
+        ("jade statuette worth 50 gp", [], [], True, ({}, "unresolved", "valuables")),
+        ("mithral necklace worth 30 gp", [], [], True, ({}, "unresolved", "valuables")),
+        # a worth inside another modifier belongs to something else
+        ("sack", ["containing gems worth 50 gp"], [], False, "sack/legacy"),
+        ("+1 longsword", ["pommel gem worth 50 gp"], [], False, "longsword/legacy"),
+    ],
+)
+def test_a_printed_value(resolver, name, mods, links, corpus, expected):
+    """G1 with the PM's 2026-12-30 ruling (PFSRD2-Parser-jnvc)."""
+    fields, status, reason = resolver.resolve(entry(name, *links, mods=mods), "legacy", corpus)
+    if isinstance(expected, tuple):
+        assert (fields, status, reason) == expected
+    elif expected.startswith("pending:"):
+        assert status == expected
+    else:
+        assert (status, fields["game_id"]) == ("resolved", expected)
+
+
+def test_a_renamed_item_on_the_legacy_side(resolver):
+    """ALIASES with a tuple: the legacy record answers for a legacy creature."""
+    assert resolver.resolve(entry("alchemical tools"), "legacy")[0] == {
+        "game_id": "alchemist's toolkit/legacy",
+        "qty": 1,
+    }
+
+
+def test_report_counts_differs_and_attached_apart_from_entries(tree, tmp_path):
+    data, path, web = tree
+    gear_ = [
+        entry("broken longsword"),
+        entry("steel shield with a shield boss"),
+        entry("steel shield with gleaming aeon stone"),
+    ]
+    corpus = {"name": "Book Guard", "game-id": "d" * 32, "edition": "legacy", "corpus": {}}
+    corpus |= {"schema_version": 1.4, "stat_block": {"gear": gear_}}
+    (path.parent / "book_guard.json").write_text(ei.dump(corpus))
+    every = tmp_path / "all.tsv"
+    out = _run("--report", str(data), web, "--all", str(every))
+    assert "== corpus: 3 entries" in out
+    for line in ("1  differs broken", "1  attached game_id", "1  attached pending:link"):
+        assert f"      {line}\n" in out, line
+    rows = {r.split("\t")[3]: r.split("\t") for r in every.read_text().splitlines()[1:]}
+    assert rows["broken longsword"][-2:] == ["broken", ""]
+    assert rows["steel shield with a shield boss"][-1] == (
+        "shield boss = Shield Boss [shield boss/legacy]"
+    )
+    assert rows["steel shield with gleaming aeon stone"][-1] == "gleaming aeon stone pending link"
+
+
+def test_bone_armor_as_hide_armor_by_ruling(resolver):
+    """Raptor Guard's '+1 resilient bone armor (as hide armor)': bone is description."""
+    e = entry("+1 resilient bone armor", mods=["as hide armor"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (status, fields["game_id"], fields["differs"]) == (
+        "resolved",
+        "hide armor/legacy",
+        ["stand_in"],
+    )
+    assert [r["game_id"] for r in fields["runes"]] == ["armor potency/legacy", "resilient/legacy"]
+    # elsewhere bone is still a material
+    e = entry("+1 resilient bone breastplate", mods=["as hide armor"])
+    assert resolver.resolve(e, "legacy")[1] == "pending:material"
+
+
+def test_a_wrong_link_on_a_never_item(resolver):
+    """The Looksee Man's ring: AoN links 'Net' in 'Nethys'; print's bonded item is no item."""
+    e = entry("ring with Nethys mask sigil", link("ring with Nethys mask sigil", "Equipment", 2738))
+    e["modifiers"] = [{"name": "bonded item worth 4 gp"}]
+    assert resolver.resolve(e, "legacy", corpus=True) == ({}, "unresolved", "not an item")

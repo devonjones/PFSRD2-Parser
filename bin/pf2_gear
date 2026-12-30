@@ -6,7 +6,8 @@ differs and attached pieces.
       Writes no records. Prints counts: resolved, pending per value (on the entry and
       inside ammunition), differs per value, attached pieces, unresolved per reason, AoN
       and corpus apart; the superseded links; and the remainders. --tsv lists every
-      entry that is not fully resolved or has a note; --all lists every entry with what
+      entry that is unresolved, pending or has a note (a pending ammunition or attached
+      piece on a resolved entry is counted, not listed); --all lists every entry with what
       it resolved to, by record name, for review.
   pf2_gear --write DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       The same, then sets the fields in the records. It first drops its own old
@@ -73,6 +74,32 @@ def keep_ids(entry, ids):
             o["entry_id"] = ids[key]
 
 
+def count_pieces(counts, side, fields):
+    """Ammunition and attached pieces by state, differs by value."""
+    for ammo in fields.get("ammunition") or []:
+        state = "game_id" if "game_id" in ammo else f"pending:{ammo.get('pending')}"
+        counts[(side, "ammunition", state)] += 1
+    for value in fields.get("differs") or []:
+        counts[(side, "differs", value)] += 1
+    for piece in fields.get("attached") or []:
+        state = "game_id" if "game_id" in piece else f"pending:{piece.get('pending', 'none')}"
+        counts[(side, "attached", state)] += 1
+
+
+def rune_text(rune, named):
+    return named(rune["game_id"]) + (f" grade {rune['grade']}" if "grade" in rune else "")
+
+
+def attached_text(piece, named):
+    return (
+        piece["name"]
+        + (f" = {named(piece['game_id'])}" if "game_id" in piece else "")
+        + (f" {piece['variant']}" if "variant" in piece else "")
+        + "".join(f" + {rune_text(r, named)}" for r in piece.get("runes") or [])
+        + (f" pending {piece['pending']}" if "pending" in piece else "")
+    )
+
+
 def resolve_all(args):
     """(resolver, counts, tsv rows, [(path, old text, record with its new fields)]); writes
     the --all file when asked."""
@@ -111,14 +138,7 @@ def resolve_all(args):
                     )
                 ] += 1
             counts[(side, status, reason.split(":")[0] if status == "unresolved" else "")] += 1
-            for ammo in fields.get("ammunition") or []:
-                state = "game_id" if "game_id" in ammo else f"pending:{ammo.get('pending')}"
-                counts[(side, "ammunition", state)] += 1
-            for value in fields.get("differs") or []:
-                counts[(side, "differs", value)] += 1
-            for piece in fields.get("attached") or []:
-                state = "game_id" if "game_id" in piece else f"pending:{piece.get('pending')}"
-                counts[(side, "attached", state)] += 1
+            count_pieces(counts, side, fields)
             if reason.startswith("remainder"):
                 counts[("remainder", reason.split(": ", 1)[1], "")] += 1
             links = "; ".join(f"{l['game-obj']} {l['aonid']}" for l in entry.get("links") or [])
@@ -138,10 +158,7 @@ def resolve_all(args):
                     named(fields["game_id"]) if "game_id" in fields else "",
                     fields.get("qty", ""),
                     fields.get("variant", ""),
-                    "; ".join(
-                        named(r["game_id"]) + (f" grade {r['grade']}" if "grade" in r else "")
-                        for r in fields.get("runes") or []
-                    ),
+                    "; ".join(rune_text(r, named) for r in fields.get("runes") or []),
                     "; ".join(
                         f"{a['qty']} {a['name']}"
                         + (f" = {named(a['game_id'])}" if "game_id" in a else "")
@@ -154,18 +171,7 @@ def resolve_all(args):
                     + (f" -> {resolver.case[2].name}" if resolver.case[2] else "")
                     or "",
                     ", ".join(fields.get("differs") or []),
-                    "; ".join(
-                        a["name"]
-                        + (f" = {named(a['game_id'])}" if "game_id" in a else "")
-                        + (f" {a['variant']}" if "variant" in a else "")
-                        + "".join(
-                            f" + {named(r['game_id'])}"
-                            + (f" grade {r['grade']}" if "grade" in r else "")
-                            for r in a.get("runes") or []
-                        )
-                        + (f" pending {a['pending']}" if "pending" in a else "")
-                        for a in fields.get("attached") or []
-                    ),
+                    "; ".join(attached_text(a, named) for a in fields.get("attached") or []),
                 )
             )
         out.append((path, text, record))
@@ -196,7 +202,7 @@ def resolve_all(args):
     return resolver, counts, rows, out
 
 
-PIECES = ("ammunition", "differs", "attached")  # counted per piece, not per entry
+PIECES = ("ammunition", "differs", "attached")  # counted per piece or value, not per entry
 
 
 def print_report(resolver, counts, rows, tsv):

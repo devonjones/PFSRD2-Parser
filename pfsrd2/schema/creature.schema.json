@@ -1591,7 +1591,7 @@
           "game_id"
         ]
       },
-      "description": "An item printed as fixed to the entry's item. game_id, pending or neither; never both (PFSRD2-Parser-jnvc).",
+      "description": "An item printed as fixed to the entry's item, with its own runes. game_id, pending or neither (a piece that is never an item); never both (PFSRD2-Parser-jnvc).",
       "not": {
         "required": [
           "game_id",
@@ -1600,19 +1600,7 @@
       },
       "properties": {
         "differs": {
-          "description": "How the item printed differs from the record game_id names (PFSRD2-Parser-jnvc): stand_in, printed as working as that record (\"oar, functions as mace\"); broken, shoddy, large (its size) and temporary (infused, can't be sold).",
-          "items": {
-            "enum": [
-              "stand_in",
-              "broken",
-              "shoddy",
-              "large",
-              "temporary"
-            ]
-          },
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
+          "$ref": "#/definitions/gear_differs"
         },
         "entry_id": {
           "format": "uuid",
@@ -1636,7 +1624,7 @@
           "type": "string"
         },
         "pending": {
-          "description": "pfsrd2 expects to describe the whole entry later; consumers wait. Never with game_id, and a pending entry carries no partial fields.",
+          "description": "pfsrd2 expects to describe this piece later; the entry's own item is still described. Never with game_id, and a pending piece carries no partial fields.",
           "enum": [
             "spell",
             "material",
@@ -1665,6 +1653,21 @@
         "name"
       ],
       "type": "object"
+    },
+    "gear_differs": {
+      "description": "How the item printed differs from the record game_id names (PFSRD2-Parser-jnvc): stand_in, printed as working as that record (\"oar, functions as mace\"); broken, shoddy, large (its size) and temporary (infused, can't be sold).",
+      "items": {
+        "enum": [
+          "stand_in",
+          "broken",
+          "shoddy",
+          "large",
+          "temporary"
+        ]
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
     },
     "gear_rune": {
       "additionalProperties": false,
@@ -1888,19 +1891,7 @@
           "type": "array"
         },
         "differs": {
-          "description": "How the item printed differs from the record game_id names (PFSRD2-Parser-jnvc): stand_in, printed as working as that record (\"oar, functions as mace\"); broken, shoddy, large (its size) and temporary (infused, can't be sold).",
-          "items": {
-            "enum": [
-              "stand_in",
-              "broken",
-              "shoddy",
-              "large",
-              "temporary"
-            ]
-          },
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
+          "$ref": "#/definitions/gear_differs"
         },
         "entry_id": {
           "format": "uuid",
