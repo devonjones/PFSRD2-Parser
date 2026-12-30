@@ -43,6 +43,15 @@ _ACID_TEXTS = {
         "caustic viscera."
     ),
 }
+_SUBSTITUTES = {
+    "Ice Worms": "immune to cold rather than to acid, and they substitute cold for acid in all of "
+    "their attacks and abilities",
+    "Lava Worms": "immune to fire rather than to acid, and they substitute fire for acid in all of "
+    "their attacks and abilities",
+    "Necral Worms": "have the undead trait and negative healing. They substitute negative damage "
+    "for acid damage in all of their attacks and abilities, and they gain a weakness to positive "
+    "damage in place of their weakness to water",
+}
 _COUNTERACTS = "When a creature fails a save against Swarming Bites or Painful Bite"
 
 # NPC Core p. 73: the mixed martial artist's Stance Shift, and each stance's line and damage
@@ -87,6 +96,12 @@ def _page_ability(struct, name):
     return found[0]
 
 
+def _assert_printed(struct, words):
+    """Fail if the page no longer says what an option here takes for granted."""
+    page = " ".join(" ".join(s.get("text", "") for s in walk_sections(struct["sections"])).split())
+    assert words in page, f"{struct['name']}: no longer says {words!r}"
+
+
 def _deals(damage_type):
     """ "They substitute cold for acid in all of their attacks and abilities"."""
     acid = f"damage{name_filter('acid', 'damage_type')}.damage_type"
@@ -104,6 +119,8 @@ def _worm(struct, name):
         text = sentence_with(_COUNTERACTS, [printed["text"]], struct["name"])
         ability = {**printed, "name": "Mage-Eater", "text": text, "ability_category": "offensive"}
         return {"name": name, "effects": [add_ability(ability, OFFENSE)]}
+    says = _SUBSTITUTES[name]
+    assert says in printed["text"], f"{name}: no longer says {says!r}"
     if name == "Necral Worms":
         healing = universal_ability("negative healing", "automatic", struct["edition"])
         effects = [
@@ -120,8 +137,9 @@ def _worm(struct, name):
     }
 
 
-def _in_place_of(target, replaced):
+def _in_place_of(target, replaced, words):
     def option(struct, name):
+        _assert_printed(struct, words)
         ability = _page_ability(struct, name)
         effects = [add_ability(ability, target), removes(target, replaced)]
         return {"name": name, "effects": effects}
@@ -132,6 +150,7 @@ def _in_place_of(target, replaced):
 def _feint_for(struct, offered):
     """Stance Shift is one text, so the new stance is written into it."""
     name, _, replaced = offered
+    _assert_printed(struct, f"| Mixed Martial Artist | Any Stance Shift option | {_FEINT} |")
     feint = _page_ability(struct, _FEINT)
     assert feint["text"].startswith(_REPLACES_A_STANCE), f"{_FEINT}: {feint['text']}"
     stances = {stance: line for stance, (line, _) in _STANCES.items() if stance != replaced}
@@ -150,15 +169,16 @@ def _feint_for(struct, offered):
     return {"name": name, "effects": effects}
 
 
-def _move(npc, replaced, target, new, notes=""):
+def _move(row, replaced, target, new, notes=""):
     """A row of the table. Each names one NPC, so each is a pick with its own condition."""
+    npc = row.split(" | ")[0]
     return Pick(
         _TABLE,
         (new,),
         f"For the {npc}: {new} replaces {replaced}.{notes}",
         # The record of the tournament combatant capitalizes each word
         conditional=f"{target}{name_filter(replaced)} != null",
-        option=_in_place_of(target, replaced),
+        option=_in_place_of(target, replaced, f"| {row} |"),
     )
 
 
@@ -181,13 +201,18 @@ REPLACEMENT_PICKS = {
     # NPC Core p. 75
     540: (
         _move(
-            "Martial Student",
+            "Martial Student | Fancy Footwork | Hi-yah!",
             "Fancy Footwork",
             OFFENSE,
             "Kiai!",
             ' The table calls it "Hi-yah!".',
         ),
-        _move("Tournament Combatant", "Work The Crowd", OFFENSE, "Competitive Taunt"),
+        _move(
+            "Tournament Combatant | Work the Crowd | Competitive Taunt",
+            "Work The Crowd",
+            OFFENSE,
+            "Competitive Taunt",
+        ),
         Pick(
             _TABLE,
             tuple((f"Replace {stance}", _FEINT, stance) for stance in _USUAL_FIRST),
@@ -197,8 +222,19 @@ REPLACEMENT_PICKS = {
             conditional=f"{_STANCE_SHIFT} != null",
             option=_feint_for,
         ),
-        _move("Black Belt", "Blocking Counterattack", _REACTIVE, "Defensive Side Kick"),
-        _move("Grandmaster", "One-Millimeter Punch", OFFENSE, "Blazing Gate", f" {BEFORE_ELITE}"),
+        _move(
+            "Black Belt | Blocking Counterattack | Defensive Side Kick",
+            "Blocking Counterattack",
+            _REACTIVE,
+            "Defensive Side Kick",
+        ),
+        _move(
+            "Grandmaster | One-Millimeter Punch | Blazing Gate",
+            "One-Millimeter Punch",
+            OFFENSE,
+            "Blazing Gate",
+            f" {BEFORE_ELITE}",
+        ),
         Pick(
             "You can give one of these dirty fighting tactics to any martial artist NPC.",
             ("Concealed Spikes", "Contraband Substance", "Illegal Bite", "Sand In Your Eye"),
@@ -212,7 +248,12 @@ REPLACEMENT_PICKS = {
             f"For the Grandmaster: the move replaces Forbidden Palm. {BEFORE_ELITE}",
             most=1,
             conditional=f"{OFFENSE}{name_filter('Forbidden Palm')} != null",
-            option=_in_place_of(OFFENSE, "Forbidden Palm"),
+            option=_in_place_of(
+                OFFENSE,
+                "Forbidden Palm",
+                "If the Forbidden Palm doesn't suit your grandmaster's style, swap it for one of "
+                "the following moves",
+            ),
         ),
     ),
 }

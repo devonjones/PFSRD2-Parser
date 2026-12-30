@@ -86,7 +86,7 @@ class Pick(NamedTuple):
     notes: str = ""
     most: int | None = None  # None: as many as are offered
     conditional: str = ""
-    # (struct, one of `offered`) -> the option, for a pick that does not offer abilities to add
+    # (struct, one of `offered`) -> the option, for a pick that builds its own
     option: Callable[[dict, str | tuple], dict] | None = None
     # A slug that this pick shares with the one other pick that must have as many picks
     same_count: str = ""

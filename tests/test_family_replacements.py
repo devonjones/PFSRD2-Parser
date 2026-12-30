@@ -53,11 +53,36 @@ def _worm_page():
         "the creature (counteract level 3, counteract modifier +12)."
     )
     intro = "These qualities allow it to adapt rapidly to different environments, some extreme."
-    abilities = [_ability(f"{n} Worms") for n in ("Ice", "Lava", "Necral")]
+    substitutes = (
+        "{0} worms are immune to {1} rather than to acid, and they substitute {1} for acid in all "
+        "of their attacks and abilities."
+    )
+    necral = (
+        "Necral worms have the undead trait and negative healing. They substitute negative damage "
+        "for acid damage in all of their attacks and abilities, and they gain a weakness to "
+        "positive damage in place of their weakness to water."
+    )
+    abilities = [
+        _ability("Ice Worms", substitutes.format("Ice", "cold")),
+        _ability("Lava Worms", substitutes.format("Lava", "fire")),
+        _ability("Necral Worms", necral),
+    ]
     abilities.append(_ability("Mage-Eater Worms", counteracts, "automatic", links=[_LINK]))
     struct = _family(221, "Bore Worm", "legacy", [("Variant Bore Worms", intro, abilities)])
     struct["sections"] = [{"name": "Habitat", "text": "", "sections": struct["sections"]}]
     return struct
+
+
+_MOVE_TABLE = """For variety, use the following table to tweak an NPC's stats:
+
+|  |  |  |
+| --- | --- | --- |
+| **NPC** | **Ability** | **Replace With** |
+| Martial Student |  Fancy Footwork |  Hi-yah! |
+| Tournament Combatant |  Work the Crowd  | Competitive Taunt |
+| Mixed Martial Artist  | Any Stance Shift option  | Constant Feint Stance |
+| Black Belt |  Blocking Counterattack  | Defensive Side Kick |
+| Grandmaster |  One-Millimeter Punch | Blazing Gate |"""
 
 
 def _martial_page():
@@ -81,7 +106,7 @@ def _martial_page():
     sections = [
         (
             "Alternate Moves",
-            "For variety, use the following table to tweak an NPC's stats:",
+            _MOVE_TABLE,
             moves,
         ),
         (
@@ -91,7 +116,8 @@ def _martial_page():
         ),
         (
             "Forbidden",
-            "If it doesn't suit, swap it for one of the following moves—if you dare.",
+            "If the Forbidden Palm doesn't suit your grandmaster's style, swap it for one of the "
+            "following moves—if you dare.",
             forbidden,
         ),
     ]
@@ -208,6 +234,42 @@ def test_a_move_takes_the_place_of_the_printed_one(position, new, target, replac
     assert remove == {"operation": "remove_item", "target": target, "name": replaced}
     assert (select["selection"]["min"], select["selection"]["max"]) == (0, 1)
     assert replaced in select["selection"]["description"]
+
+
+@pytest.mark.parametrize(
+    "replaced",
+    [
+        "Fancy Footwork",
+        "Work the Crowd",
+        "Any Stance Shift option",
+        "Blocking Counterattack",
+        "One-Millimeter Punch",
+        "Forbidden Palm",
+    ],
+)
+def test_a_page_that_replaces_another_move_fails_loudly(replaced):
+    page = _martial_page()
+    for section in page["sections"]:
+        section["text"] = section["text"].replace(replaced, "Another Move")
+    with pytest.raises(AssertionError, match=f"Martial Artist: no longer says .*{replaced}"):
+        family_picks_pass(page)
+
+
+@pytest.mark.parametrize(
+    "name, printed",
+    [
+        ("Ice Worms", "substitute cold"),
+        ("Lava Worms", "immune to fire"),
+        ("Necral Worms", "weakness to positive"),
+    ],
+)
+def test_a_variant_that_print_changes_fails_loudly(name, printed):
+    page = _worm_page()
+    (variants,) = page["sections"][0]["sections"]
+    (ability,) = (a for a in variants["abilities"] if a["name"] == name)
+    ability["text"] = ability["text"].replace(printed, "sonic")
+    with pytest.raises(AssertionError, match=f"{name}: no longer says"):
+        family_picks_pass(page)
 
 
 def test_each_row_of_the_table_is_a_pick_of_its_own():
