@@ -2728,7 +2728,7 @@ HOURGLASS = link("hourglass", "Equipment", 716)
         ("hourglass", ["worth 1,000 gp"], [HOURGLASS], False, ({}, "unresolved", "valuables")),
         # the name around the value is read, after it too
         ("worth 3 gp hourglass", [], [HOURGLASS], False, "hourglass/legacy"),
-        # an attached piece is checked against the value too
+        # an attached print is checked against the value too (the main item's price)
         (
             "steel shield with a shield boss",
             ["worth 5 gp"],
@@ -2877,3 +2877,73 @@ def test_an_own_record_by_ruling_is_for_its_edition_only(resolver):
 def test_a_rune_variant_printed_with_rune_after_the_name():
     item = types.SimpleNamespace(name="Reinforcing Rune", variants=[("Reinforcing Rune", 4)])
     assert list(gear.Resolver._rune_phrases(item)) == [("reinforcing", "Reinforcing Rune")]
+
+
+@pytest.mark.parametrize(
+    "name, mods, reason",
+    [
+        (
+            "steel shield with shield boss",
+            ["functions as a wooden shield"],
+            "stand-in with an attached piece: steel shield with shield boss",
+        ),
+        ("hunting stick", ["as a dagger; as a club"], "two stand-ins printed: hunting stick"),
+        ("hunting stick", ["as a dagger", "as a club"], "two stand-ins printed: hunting stick"),
+    ],
+)
+def test_a_stand_in_print_we_would_read_only_in_part_stops(resolver, name, mods, reason):
+    """X would drop the attached piece, or one of two Xs: unresolved, never part of the print."""
+    assert resolver.resolve(entry(name, mods=mods), "legacy") == ({}, "unresolved", reason)
+
+
+def test_an_attached_prints_modifiers_are_the_main_items(resolver):
+    """'crossbow with a bayonet (2)': the count is the crossbow's."""
+    fields, status, _ = resolver.resolve(entry("crossbow with a bayonet", mods=["2"]), "legacy")
+    assert status == "resolved" and fields["qty"] == 2
+    assert fields["attached"] == [{"name": "bayonet", "game_id": "bayonet/legacy", "qty": 1}]
+
+
+def test_a_stand_in_carries_a_two_word_rune(resolver):
+    """'+3 major striking kanabo (as a greatclub)' takes this path."""
+    e = entry("+2 greater striking jambiya", mods=["functions as a dart"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert (status, fields["game_id"]) == ("resolved", "dart/legacy")
+    assert fields["runes"] == [
+        {"game_id": "weapon potency/legacy", "grade": 10},
+        {"game_id": "striking/legacy", "grade": 12},
+    ]
+
+
+def test_an_attachable_word_inside_a_longer_name_is_no_piece(resolver):
+    fields = resolver.resolve(entry("steel shield with shield boss cover"), "legacy")[0]
+    assert "attached" not in fields
+
+
+def test_a_stand_in_reads_its_runes_through_the_entrys_own_rune_link(resolver):
+    """'+1 striking jambiya (functions as a dagger)', the rune linked: the link names the
+    rune, so a remastered creature keeps the legacy rune it links to."""
+    e = entry("+1 striking jambiya", STRIKING, mods=["functions as a longsword"])
+    assert resolver.resolve(e, "remastered") == (
+        {
+            "game_id": "longsword/remastered",
+            "qty": 1,
+            "runes": [
+                {"game_id": "weapon potency/legacy", "grade": 2},
+                {"game_id": "striking/legacy", "grade": 4},
+            ],
+            "differs": ["stand_in"],
+        },
+        "resolved",
+        "",
+    )
+
+
+def test_a_deity_choice_is_not_read_off_a_linked_print(resolver):
+    """'religious symbol of Kabriri' linked to a Gi: the link's text keeps the deity, so the
+    entry waits on its link rather than taking the symbol by name."""
+    e = entry("religious symbol of Angazhan", link("religious symbol of Angazhan", "Armor", 10))
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "link text differs: Breastplate",
+    )

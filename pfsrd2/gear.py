@@ -233,6 +233,7 @@ DIFFERS_WORDS = {"broken": "broken", "shoddy": "shoddy", "large": "large", "infu
 # "A with B": B is a piece fixed to A only when it is one of these (PM, jnvc 2026-12-29);
 # poison only on ammunition.
 ATTACHABLE = re.compile(r"(?:shield boss|shield spikes|bayonet|aeon stone|talisman|poison)$")
+ATTACHED = re.compile(r"(.+?) with (?:an? )?(.+?)(?: affixed)?")
 # A printed grade word a record may not have: dropped, and then the item has no variant
 # rather than its base one (G2: "sterling thieves' toolkit").
 LOOSE_GRADES = {"sterling", "standard"}  # "standard astrolabe" on the remastered record
@@ -786,12 +787,13 @@ class Resolver:
     def _resolve(self, entry, edition, corpus):
         printed = _words(entry["name"])
         mods = _mods(entry)
-        # a printed value first, so a stand-in or an attached piece is checked against it
+        # a printed value first, so a stand-in or an attached print is checked against it: the
+        # value is compared with the main item's price only, never the piece's
         if re.search(r"\bworth\b", printed) or any(WORTH.fullmatch(_words(m)) for m in mods):
             return self._valued(entry, edition, corpus)
         if printed in STAND_INS or any(AS_X.match(m) for m in mods):
             return self._stand_in(entry, printed, mods, edition, corpus)
-        attached = re.fullmatch(r"(.+?) with (?:an? )?(.+?)(?: affixed)?", printed)
+        attached = ATTACHED.fullmatch(printed)
         if attached and ATTACHABLE.search(attached.group(2)):
             return self._attached(entry, *attached.groups(), edition, corpus)
         return self._read(entry, edition, corpus)
@@ -885,12 +887,18 @@ class Resolver:
         x = STAND_INS.get(name)
         if x is not None:
             return (f"broken {x}" if broken else x), [], ""
-        m, part = next(
+        attached = ATTACHED.fullmatch(name)
+        if attached and ATTACHABLE.search(attached.group(2)):
+            raise Unresolved("stand-in with an attached piece", name)  # X would drop the piece
+        found = [
             (m, p)
             for m in entry.get("modifiers") or []
             for p in map(_words, _parts(m))
             if AS_X.match(p)
-        )
+        ]
+        if len(found) > 1:
+            raise Unresolved("two stand-ins printed", name)  # which X print means is not ours
+        m, part = found[0]
         x_links = [l for l in m.get("links") or [] if l["game-obj"] in ITEM_DIRS]
         x = AS_X.sub("", part).replace("*", "").strip()
         x = CAVEATS.sub("", re.sub(r"^(?:an?|the) ", "", x))
