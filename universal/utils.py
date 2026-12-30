@@ -316,12 +316,16 @@ def is_empty(value):
 
 
 def remove_empty_fields(obj):
-    """Recursively remove fields with empty values ("", None, [], {})."""
+    """Recursively remove fields with empty values ("", None, [], {}).
+
+    An effect that replaces a list with an empty one keeps its value: that empties the list.
+    """
     if isinstance(obj, dict):
         for key in list(obj.keys()):
             value = obj[key]
             remove_empty_fields(value)
-            if is_empty(value):
+            empties = key == "value" and value == [] and obj.get("operation") == "replace"
+            if is_empty(value) and not empties:
                 del obj[key]
     elif isinstance(obj, list):
         for item in obj:

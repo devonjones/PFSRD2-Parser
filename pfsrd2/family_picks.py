@@ -34,6 +34,7 @@ from pfsrd2.family_effects import (
     universal_ability,
 )
 from pfsrd2.family_replacements import REPLACEMENT_PICKS
+from pfsrd2.family_spells import SPELL_NOT_OFFERED, SPELL_PICKS
 from pfsrd2.family_undead import UNDEAD_EFFECTS, UNDEAD_NOT_OFFERED, UNDEAD_PICKS
 from universal.creatures import universal_handle_range
 from universal.universal import build_object, walk_sections
@@ -246,6 +247,7 @@ _PICKS = {
     ),
     **UNDEAD_PICKS,
     **REPLACEMENT_PICKS,
+    **SPELL_PICKS,
 }
 
 # (family, ability) -> the column of the spell DC table that the ability's later reprint names
@@ -297,7 +299,8 @@ def family_picks_pass(struct):
 
 def _abilities(struct, sections):
     """{name: ability}, or spell blocks. The page's every ability must be offered or _NOT_OFFERED."""
-    found = [a for s in sections for a in s.get("abilities", [])]
+    beside = _NOT_OFFERED.get(struct["aonid"], set())
+    found = [a for s in sections for a in s.get("abilities", []) if a["name"] not in beside]
     names = [a["name"] for a in found]
     assert len(set(names)) == len(names), f"{struct['name']}: one name twice in {names}"
     offered = {
@@ -305,7 +308,7 @@ def _abilities(struct, sections):
         for pick in _PICKS[struct["aonid"]]
         for o in pick.offered
     }
-    unknown = set(names) - offered - _NOT_OFFERED.get(struct["aonid"], set())
+    unknown = set(names) - offered
     assert not unknown, f"{struct['name']}: abilities no pick offers: {sorted(unknown)}"
     spells = {s["name"]: s["spells"] for s in sections if "spells" in s}
     return {a["name"]: a for a in found} | spells
@@ -325,6 +328,7 @@ _NOT_OFFERED = {
         "Unholy Speed",
     },
     **UNDEAD_NOT_OFFERED,
+    **SPELL_NOT_OFFERED,
 }
 
 

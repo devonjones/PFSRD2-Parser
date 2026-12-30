@@ -8,7 +8,7 @@ from typing import NamedTuple
 from pfsrd2.ability_placement import CATEGORY_TARGETS
 from pfsrd2.enrichment.level_scaling import level_conditional, level_runs
 from universal.monster_ability import monster_ability_db_pass
-from universal.universal import build_object
+from universal.universal import build_object, walk_sections
 
 LEVEL = "$.creature_type.level"
 OFFENSE = CATEGORY_TARGETS["offensive"]
@@ -188,3 +188,20 @@ def own_abilities(struct):
 
 def removes(target, name):
     return {"target": target, "operation": "remove_item", "name": name}
+
+
+def page_ability(struct, name):
+    found = [
+        a
+        for s in walk_sections(struct["sections"])
+        for a in s.get("abilities", ())
+        if a["name"] == name
+    ]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} abilities named {name!r}, not one"
+    return found[0]
+
+
+def assert_printed(struct, words):
+    """Fail if the page no longer says what an option takes for granted."""
+    page = " ".join(" ".join(s.get("text", "") for s in walk_sections(struct["sections"])).split())
+    assert words in page, f"{struct['name']}: no longer says {words!r}"

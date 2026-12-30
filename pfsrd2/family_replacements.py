@@ -12,13 +12,14 @@ from pfsrd2.family_effects import (
     Pick,
     add_ability,
     add_item,
+    assert_printed,
     damage,
+    page_ability,
     removes,
     replace,
     universal_ability,
 )
 from pfsrd2.family_forms import sentence_with
-from universal.universal import walk_sections
 
 _AUTOMATIC = CATEGORY_TARGETS["automatic"]
 _REACTIVE = CATEGORY_TARGETS["reactive"]
@@ -85,23 +86,6 @@ _REPLACES_A_STANCE = (
 _TABLE = "use the following table to tweak an NPC's stats"
 
 
-def _page_ability(struct, name):
-    found = [
-        a
-        for s in walk_sections(struct["sections"])
-        for a in s.get("abilities", ())
-        if a["name"] == name
-    ]
-    assert len(found) == 1, f"{struct['name']}: {len(found)} abilities named {name!r}, not one"
-    return found[0]
-
-
-def _assert_printed(struct, words):
-    """Fail if the page no longer says what an option here takes for granted."""
-    page = " ".join(" ".join(s.get("text", "") for s in walk_sections(struct["sections"])).split())
-    assert words in page, f"{struct['name']}: no longer says {words!r}"
-
-
 def _deals(damage_type):
     """ "They substitute cold for acid in all of their attacks and abilities"."""
     acid = f"damage{name_filter('acid', 'damage_type')}.damage_type"
@@ -114,7 +98,7 @@ def _deals(damage_type):
 
 
 def _worm(struct, name):
-    printed = _page_ability(struct, name)
+    printed = page_ability(struct, name)
     if name == "Mage-Eater Worms":
         text = sentence_with(_COUNTERACTS, [printed["text"]], struct["name"])
         ability = {**printed, "name": "Mage-Eater", "text": text, "ability_category": "offensive"}
@@ -139,8 +123,8 @@ def _worm(struct, name):
 
 def _in_place_of(target, replaced, words):
     def option(struct, name):
-        _assert_printed(struct, words)
-        ability = _page_ability(struct, name)
+        assert_printed(struct, words)
+        ability = page_ability(struct, name)
         effects = [add_ability(ability, target), removes(target, replaced)]
         return {"name": name, "effects": effects}
 
@@ -150,8 +134,8 @@ def _in_place_of(target, replaced, words):
 def _feint_for(struct, offered):
     """Stance Shift is one text, so the new stance is written into it."""
     name, _, replaced = offered
-    _assert_printed(struct, f"| Mixed Martial Artist | Any Stance Shift option | {_FEINT} |")
-    feint = _page_ability(struct, _FEINT)
+    assert_printed(struct, f"| Mixed Martial Artist | Any Stance Shift option | {_FEINT} |")
+    feint = page_ability(struct, _FEINT)
     assert feint["text"].startswith(_REPLACES_A_STANCE), f"{_FEINT}: {feint['text']}"
     stances = {stance: line for stance, (line, _) in _STANCES.items() if stance != replaced}
     stances[_FEINT] = feint["text"].removeprefix(_REPLACES_A_STANCE)
