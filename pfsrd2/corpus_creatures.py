@@ -352,7 +352,8 @@ def ledger_corpus_names(ledger, code):
 def ledger_printings(ledger, code):
     """Name -> its corpus.printing entry: the book's printings of the creature
     differ, and `page` is the one to use. `printings` pins the level and text of
-    each ({page: _digest}), so a ruling holds only for what it saw."""
+    each ({page: _digest}), so a ruling holds only for what it saw. A page may
+    list two digests while the corpus moves from one conversion to the next."""
     return {
         e["creature"]: e
         for e in ledger["entries"]
@@ -790,10 +791,11 @@ def ruled_blocks(blocks, kind, ledger, code):
             digests[at[k]].append(_digest(lines))
     failures, others = [], set()
     for name, entry in ledger_printings(ledger, code).items():
-        for page, digest in entry["printings"].items():
+        for page, pinned in entry["printings"].items():
             found = digests.get((name, page), [])
-            if found != [digest]:
-                error = f"page {page} prints {found}, and the ruling was made on {digest}"
+            ruled = pinned if isinstance(pinned, list) else [pinned]
+            if len(found) != 1 or found[0] not in ruled:
+                error = f"page {page} prints {found}, and the ruling was made on {ruled}"
                 failures.append((name, f"{entry['id']}: {error}"))
             if page != entry["page"]:
                 others.add((name, page))
