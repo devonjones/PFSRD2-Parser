@@ -164,6 +164,29 @@ def test_a_label_with_the_colon_outside_the_bold(run):
     assert _brief(page["adjustments"][0]) == ("Piper Adjustments", None, "You pipe.")
 
 
+def test_spaces_around_a_label_and_its_colon(run):
+    first = _FIRST.replace("Prerequisites:</b>", " Prerequisites </b> :")
+    page = run(
+        first + "<b>Piper Adjustments : </b>Check. <b>Success </b>Good.<br /><br />"
+        "<b>Font Adjustment </b> : You gain it."
+    )["archetype"]
+    assert page["prerequisite"] == "You must be a bard."
+    assert [_brief(a) for a in page["adjustments"]] == [
+        ("Piper Adjustments", None, "Check."),
+        ("Font Adjustment", None, "You gain it."),
+    ]
+    assert page["adjustments"][0]["success"] == "Good."
+    assert "sections" not in page["sections"][0]
+
+
+def test_spaces_in_the_headings_of_the_feats(run):
+    feats = _FEATS.replace("Piper Dedication</a>", " Piper Dedication </a>")
+    feats = feats.replace("Feat 2</span>", "Feat 2 </span>")
+    feats += "<h3> </h3><h3>Legacy Content </h3>Old."
+    record = run(feats=feats)
+    assert record["archetype"]["dedication"]["name"] == "Piper Dedication"
+
+
 def test_the_pfs_note(run):
     label = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
     record = run(rarity=f"{label} Ask first.<br />")
@@ -213,8 +236,9 @@ def test_the_rarity(run):
     def span(name):
         return f'<span class="trait"><a href="/Traits.aspx?ID=7">{name}</a></span><br />'
 
-    traits = run(rarity=span("Rare"))["archetype"]["traits"]
-    assert [trait["name"] for trait in traits] == ["Rare"]
+    for name in ("Uncommon", "Rare", "Unique"):
+        traits = run(rarity=span(name))["archetype"]["traits"]
+        assert [trait["name"] for trait in traits] == [name]
     with pytest.raises(AssertionError, match="has traits"):
         run(rarity=span("Bard"))
 
@@ -230,6 +254,7 @@ def test_adjustments(run):
         )
         + "<b>Font Adjustment:</b> You gain <a href='Feats.aspx?ID=4'>Lore</a>.<br /><br />More."
         "<br /><br /><b>Druid Piper Adjustments</b>: You growl.<br /><br /><b>Way Skill</b> Arcana"
+        "<br /><br /><b>Adjustment Period</b> A week."
     )["archetype"]
     assert page["prerequisite"] == "You must be a bard."
     assert [_brief(a) for a in page["adjustments"]] == [
@@ -240,7 +265,10 @@ def test_adjustments(run):
     assert page["adjustments"][1]["links"][0]["aonid"] == 4
     (first,) = page["sections"]
     assert _brief(first) == ("Piper", 1, "You must select Piper Dedication.")
-    assert [_brief(s) for s in first["sections"]] == [("Way Skill", None, "Arcana")]
+    assert [_brief(s) for s in first["sections"]] == [
+        ("Way Skill", None, "Arcana"),
+        ("Adjustment Period", None, "A week."),
+    ]
 
 
 def test_a_bold_name_inside_a_line_is_no_label(run):
@@ -437,6 +465,7 @@ def test_the_schema_takes_no_unknown_key(run):
     "part, key, value",
     [
         ("sections", "text", None),  # nothing but a name
+        ("sections", "name", None),
         ("adjustments", "text", None),
         ("sections", "level", 21),
         ("sections", "level", 0),

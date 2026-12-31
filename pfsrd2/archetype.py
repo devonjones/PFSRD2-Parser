@@ -15,6 +15,7 @@ from pfsrd2.lore import finish_page, start_page
 from universal.action_block import HEADINGS
 from universal.supersede import parse_and_write
 from universal.universal import (
+    RESULT_LABELS,
     edition_pass,
     extract_bold_fields,
     extract_field_links,
@@ -41,7 +42,6 @@ LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \(?(?P<level>\d+)(?:st|nd|rd|th)\)?")
 # Headings that AoN prints inside a feat
 IN_FEATS = re.compile("Legacy Content$|This Feat may contain spoilers")
 FEAT_LEVEL = re.compile(r"Feat \d+$")
-DEGREES = {"Critical Success", "Success", "Failure", "Critical Failure"}
 # Archetype -> the subclass record that has some of its text too, and the outermost sections and
 # adjustments that repeat it, in page order. None is the adjustment with no name.
 REPRINTS = {
@@ -124,7 +124,7 @@ def _feat_list_filter(dedications):
 
     def cut_feats(soup):
         main = soup.find(id="main")
-        feats = [h for h in main.find_all("h2") if FEAT_LEVEL.search(get_text(h))]
+        feats = [h for h in main.find_all("h2") if FEAT_LEVEL.search(get_text(h).strip())]
         assert feats, "The page has no feats"
         for heading in feats:
             traits = [get_text(node) for node in nodes_after(heading) if has_name(node, "span")]
@@ -134,7 +134,9 @@ def _feat_list_filter(dedications):
         start = titles[0] if titles else feats[0]
         assert start.parent is main and all(feat.parent is main for feat in feats), "Feats in a box"
         others = [h for h in start.find_next_siblings(HEADINGS) if h not in feats]
-        others = [name for h in others if (name := get_text(h)) and not IN_FEATS.match(name)]
+        others = [
+            name for h in others if (name := get_text(h).strip()) and not IN_FEATS.match(name)
+        ]
         others += start.find_next_siblings(class_="sidebar")
         assert not others, f"After the feats: {others}"
         for node in [start, *start.next_siblings]:
@@ -146,7 +148,7 @@ def _feat_list_filter(dedications):
 def _feat_link(heading):
     link = heading.find("a", href=re.compile(r"^Feats\.aspx\?ID=\d+$"))
     assert link, f"No link to the feat: {heading}"
-    return page_link(get_text(link), "Feats", int(link["href"].split("=")[1]))
+    return page_link(get_text(link).strip(), "Feats", int(link["href"].split("=")[1]))
 
 
 def _rules_link_filter(soup):
@@ -193,7 +195,7 @@ def _read_first_feature(page, heading, others):
     adjustments = [bold for bold in labels if re.search(r"\bAdjustments?$", _label(bold))]
     assert adjustments, f"{page['name']} has no adjustments"
     value = "".join(str(n.extract()) for n in nodes_after(prerequisites, stop_at_br=True))
-    page["prerequisite"] = value.removeprefix(":").strip()
+    page["prerequisite"] = value.strip().removeprefix(":").strip()
     assert page["prerequisite"], f"{page['name']} has empty prerequisites"
     extract_field_links(page, "prerequisite")
     # Print goes on with changes under no label of their own
@@ -214,11 +216,11 @@ def _read_first_feature(page, heading, others):
 
 
 def _label(bold):
-    return get_text(bold).removesuffix(":")
+    return get_text(bold).strip().removesuffix(":").strip()
 
 
 def _is_label(bold):
-    return opens_a_line(bold) and _label(bold) not in DEGREES
+    return opens_a_line(bold) and _label(bold) not in RESULT_LABELS
 
 
 def _take_adjustment(bold, named):
@@ -228,8 +230,8 @@ def _take_adjustment(bold, named):
     name = _label(bold) if named else None
     bold.decompose()
     adjustment = {"type": "section", "name": name}
-    extract_bold_fields(adjustment, bs, DEGREES, decompose=True, stop_at_br=True)
-    adjustment["text"] = trim_breaks(str(bs).removeprefix(":"))
+    extract_bold_fields(adjustment, bs, RESULT_LABELS, decompose=True, stop_at_br=True)
+    adjustment["text"] = trim_breaks(str(bs).strip().removeprefix(":"))
     if not adjustment["text"]:
         assert not named, f"An adjustment with no text: {name}"
         return None
