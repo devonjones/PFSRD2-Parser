@@ -772,7 +772,10 @@ class Resolver:
         self.superseded = {}  # (game_obj, aonid) -> (old page, item or None), for the report
         self.by_gid = {i.game_id: i for i in items.by_link.values()}
         # game_id is not unique across types (Griffon Cane is a Weapons and an Equipment page)
-        self.by_ref = {(i.entry_type, i.game_id): i for i in items.by_link.values()}
+        self.by_ref = {}
+        for i in items.by_link.values():
+            seen = self.by_ref.setdefault((i.entry_type, i.game_id), i)
+            assert seen is i, f"{i.path}, {seen.path}: one {i.entry_type} game_id"
         self.strict = False  # own record first: no aliases, description words or other edition
         self.materials = {
             i.name.lower() for i in items.by_link.values() if i.category == "Materials"

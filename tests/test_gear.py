@@ -4678,6 +4678,14 @@ def test_runes_material_ammunition_and_attached_pieces_move_too(tmp_path):
     assert r._in_edition(legacy, "legacy") == legacy
 
 
+def test_a_rune_printed_without_a_grade_moves_with_none(tmp_path):
+    old, new = _pair("Shadow", "Equipment", 14, 15, rune="armor")
+    vest = _item("Vest", "Armor", 30, "remastered")
+    r = _edition(tmp_path, [old, new, vest])
+    got = r._in_edition({**_gid(vest), "qty": 1, "runes": [_gid(old)]}, "remastered")
+    assert got == {**_gid(vest), "qty": 1, "runes": [_gid(new)]}
+
+
 def test_a_rune_grade_the_counterpart_lacks_stops_the_run(tmp_path):
     old, new = _pair(
         "Striking", "Equipment", 14, 15, lv=[("Striking", 4)], rv=[("Striking", 5)], rune="weapon"
@@ -4741,6 +4749,13 @@ def test_a_game_id_on_two_types_moves_by_its_entry_type(tmp_path):
     r = _edition(tmp_path, [old, new, twin])
     assert r._in_edition({**_gid(old), "qty": 1}, "remastered") == {**_gid(new), "qty": 1}
     assert r._in_edition({**_gid(twin), "qty": 1}, "remastered") == {**_gid(twin), "qty": 1}
+
+
+def test_two_records_of_one_type_and_game_id_stop_the_run(tmp_path):
+    one = _item("Cane", "Weapons", 228, "legacy")
+    two = _item("Cane", "Weapons", 300, "legacy")
+    with pytest.raises(AssertionError, match="one weapons game_id"):
+        _edition(tmp_path, [one, two])
 
 
 def test_a_counterpart_of_another_type_stops_the_run(tmp_path):
