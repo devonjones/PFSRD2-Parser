@@ -433,3 +433,46 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
     superseded.append(True)
     getattr(mod, parse)("page", options)
     assert list(tmp_path.rglob("*.json")) == []
+
+
+def _held(tmp_path, record):
+    path = tmp_path / "out" / "book" / "x.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record))
+    return path
+
+
+def _write_x(tmp_path, **kwargs):
+    struct = {"name": "X", "game-obj": "Monsters", "aonid": 7, "sources": [_source("Book")]}
+    supersede.write_unless_superseded(struct, _options(tmp_path), "x.html", None, "Out", **kwargs)
+
+
+@pytest.mark.parametrize("unique", [False, True])
+def test_a_corpus_record_is_kept_listed_and_announced(tmp_path, monkeypatch, capsys, unique):
+    # pfsrd2-l6kg.1: until reconcile lands, an AoN page leaves a record from a book alone
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    path = _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    _write_x(tmp_path, unique=unique)
+    assert json.loads(path.read_text()) == {"name": "X", "corpus": {"book": "PZO1"}}
+    assert f"x.html: kept {path}, a corpus record" in capsys.readouterr().err
+    assert kept.read_text() == f"x.html\t{path}\n"
+
+
+def test_a_corpus_record_is_announced_without_a_list(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("PFSRD2_CORPUS_KEPT", raising=False)
+    _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    _write_x(tmp_path)
+    assert "a corpus record" in capsys.readouterr().err
+
+
+def test_a_record_with_an_aonid_is_overwritten(tmp_path):
+    path = _held(tmp_path, {"name": "X", "game-obj": "Monsters", "aonid": 7, "corpus": {}})
+    _write_x(tmp_path)
+    assert "corpus" not in json.loads(path.read_text())
+
+
+def test_a_record_with_neither_an_aonid_nor_a_corpus_field_fails(tmp_path):
+    _held(tmp_path, {"name": "X"})
+    with pytest.raises(AssertionError, match="neither an aonid nor a corpus field"):
+        _write_x(tmp_path)

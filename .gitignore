@@ -15,6 +15,7 @@ bin/*.validation*
 # Beads / Dolt files (added by bd init)
 .beads-credential-key
 bin/game_ids.before.*
+bin/corpus_kept.*
 
 # Issues sync through the Dolt remote, never through this repo.
 .beads/issues.jsonl
