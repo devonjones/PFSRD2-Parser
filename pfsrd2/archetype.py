@@ -119,7 +119,8 @@ def _archetype_struct(filename, options):
 def feat_levels(filename):
     """The level at which an archetype's page offers each feat, by the feat's id."""
     with open(filename) as fp:
-        # Only the headings: on some pages a tag left open would hide the first one
+        # Only the headings: the misnested tags of the PFS icon would close a span around a heading
+        # and the heading with it
         soup = BeautifulSoup(fp.read(), "html.parser", parse_only=SoupStrainer("h2"))
     levels = {}
     for heading in soup.find_all("h2"):

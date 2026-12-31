@@ -1239,12 +1239,11 @@ class TestArchetypeLevelPass:
         with pytest.raises(AssertionError, match="No link to the feat"):
             levels(("Warden", "<h2>Domain Initiate <span>Feat 4</span></h2>", True))
 
-    def test_a_tag_left_open_hides_no_heading(self, levels):
-        # As before Distracting Flattery on Archetypes 311
+    def test_a_misnested_icon_inside_a_span(self, levels):
+        # As at Distracting Flattery on Archetypes 311
         icon = '<a href ="PFS.aspx"><span style="float:left;"><img></a></span>'
-        html = "<div><b>Special</b> <u>You can.<br />" + _listed(7, 4).replace(
-            '<h2 class="title">', f'<h2 class="title">{icon}'
-        )
+        heading = _listed(7, 4).replace('<h2 class="title">', f'<h2 class="title">{icon}')
+        html = f"<span>{heading}</span>"
         assert levels(("Warden", html, True))[0] == [4]
 
 
