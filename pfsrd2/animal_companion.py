@@ -16,7 +16,7 @@ from universal.action_block import box_action_filter, extract_called_actions
 from universal.attack import parse_attack_damage
 from universal.creatures import universal_handle_special_senses
 from universal.link_edition import link_edition_pass
-from universal.supersede import parse_and_write
+from universal.supersede import cited_books, parse_and_write
 from universal.universal import (
     build_object,
     edition_pass,
@@ -33,8 +33,8 @@ from universal.utils import (
     pfs_icon_filter,
     pfs_pass,
     plain_text,
+    split_lines,
     split_maintain_parens,
-    trim_breaks,
 )
 
 OPTIONS = {"AdvancedCompanions": "advanced", "SpecializedCompanions": "specialization"}
@@ -74,7 +74,7 @@ def _advancement_struct(filename, options):
     advancement["kind"] = OPTIONS[struct["game-obj"]]
     _read_front(struct, advancement, bs)
     assert not bs.find("b"), f"{struct['name']}: a label, {bs.find('b')}"
-    advancement["text"] = trim_breaks(str(bs))
+    advancement["text"] = str(bs)
     extract_field_links(advancement, "text")
     return _finish(struct, options)
 
@@ -97,6 +97,9 @@ def _start(filename, kind, game_objs):
     alternate_link = handle_alternate_link(details)
     (page,) = details
     struct = {"type": kind, kind: start_page(page, kind)}
+    for section in page["sections"]:  # start_page took the text of Legacy Content
+        read = section["name"] == "Legacy Content" and not section["sections"]
+        assert read, f"{filename}: unread section {section['name']}"
     if alternate_link:
         struct["alternate_link"] = alternate_link
     struct["edition"] = edition_pass(page["sections"])
@@ -127,7 +130,7 @@ def _finish(struct, options):
 def _read_lines(companion, bs):
     """Read the description and the labelled lines, one to a line."""
     companion["attacks"], companion["special"], text, seen = [], [], [], set()
-    for line in filter(None, map(str.strip, re.split(r"<br/?>", str(bs)))):
+    for line in split_lines(str(bs)):
         label = re.match(r"<b>([^<]+)</b>\s*", line)
         if not label:
             assert not seen, f"Text below the statistics: {line}"
@@ -135,6 +138,7 @@ def _read_lines(companion, bs):
             continue
         name, value = label[1].strip(), line[label.end() :].strip()
         assert name in _READERS, f"Unknown label: {name}"
+        assert value, f"{name} is empty"
         assert name not in seen or name == "Melee", f"{name} is printed twice"
         seen.add(name)
         # the attributes share a line, so they are read with their labels
@@ -196,6 +200,9 @@ def _read_senses(companion, html):
     # "scent (imprecise, 30 feet)" is a creature's "scent (imprecise) 30 feet"
     html = re.sub(r", (\d+ feet)\)", r") \1", html)
     companion["senses"] = universal_handle_special_senses(split_maintain_parens(html, ","))
+    for sense in companion["senses"]:  # text beside the link is a second sense, or lost
+        link = sense.get("link", sense)
+        assert sense["name"] == link["name"], f"Sense not parsed: {html}"
 
 
 def _read_speed(companion, html):
@@ -225,14 +232,14 @@ def _text_object(subtype, html):
 
 
 def _read_maneuver_name(companion, html):
-    companion["advanced_maneuver"] = html  # until _read_maneuver finds its block
+    companion["advanced_maneuver"] = html  # the name, until _read_maneuver puts the block here
 
 
 def _read_maneuver(struct, companion, maneuver):
     name = companion["advanced_maneuver"]
     assert maneuver["name"] == name, f"Advanced Maneuver {name}, but {maneuver['name']} follows"
-    books = [{source["name"] for source in s} for s in (maneuver.pop("sources"), struct["sources"])]
-    assert books[0] == books[1], f"{name} is from {books[0]}, not {books[1]}"
+    printed_in, books = cited_books(maneuver.pop("sources")), cited_books(struct["sources"])
+    assert printed_in == books, f"{name} is from {printed_in}, not {books}"
     companion["advanced_maneuver"] = {**maneuver, "ability_type": "advanced_maneuver"}
 
 

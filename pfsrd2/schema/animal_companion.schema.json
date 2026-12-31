@@ -216,7 +216,8 @@
             "$ref": "#/definitions/size"
           },
           "minItems": 1,
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "skills": {
           "additionalItems": false,

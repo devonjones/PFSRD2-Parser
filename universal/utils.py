@@ -482,6 +482,11 @@ def flatten_field_links(value, links_out):
     return str(bs).strip()
 
 
+def split_lines(html):
+    """The lines that <br> separates, without the blank ones."""
+    return [line.strip() for line in re.split(r"<br/?>", html) if line.strip()]
+
+
 def split_list(text, splits):
     """Split text on each separator in turn ("a plus b and c" -> three parts)."""
     elements = text.split(splits[0])

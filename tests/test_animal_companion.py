@@ -166,7 +166,25 @@ def test_a_range_beside_the_precision_of_a_sense(run):
 
 def test_access_is_read_with_its_links(run):
     access = 'You are in the <a href="DruidicOrders.aspx?ID=3">leaf order</a>.'
-    assert run(Access=access)["animal_companion"]["access"] == "You are in the leaf order."
+    companion = run(Access=access)["animal_companion"]
+    assert companion["access"] == "You are in the leaf order."
+    assert _names(companion["links"]) == [("DruidicOrders", 3, "leaf order")]
+
+
+def test_the_description_keeps_its_paragraphs_and_links(run):
+    fast = 'It has the <a href="Traits.aspx?ID=1">fast</a> trait.'
+    companion = run(text=f"It is a scorpion.<br />{fast}")["animal_companion"]
+    assert companion["text"] == "It is a scorpion.  \n  \nIt has the fast trait."
+    assert _names(companion["links"]) == [("Traits", 1, "fast")]
+
+
+def test_a_special_keeps_its_links(run):
+    grab = 'It can <a href="MonsterAbilities.aspx?ID=18">Grab</a>.'
+    (special,) = run(Special=grab)["animal_companion"]["special"]
+    assert (special["text"], _names(special["links"])) == (
+        "It can Grab.",
+        [("MonsterAbilities", 18, "Grab")],
+    )
 
 
 @pytest.mark.parametrize(
@@ -178,6 +196,9 @@ def test_access_is_read_with_its_links(run):
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus poison"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
+        ({"Senses": '<a href="Rules.aspx?ID=1">darkvision</a> scent 30 feet'}, "Sense not parsed"),
+        ({"Access": " "}, "Access is empty"),
+        ({"maneuver": f"{_MANEUVER}<h2>Rules</h2>More."}, "unread section Rules"),
         ({"Str": "+3, <b>Dex</b> +3"}, "Unknown attributes"),
         ({"Speed": "30 feet<br /><b>Speed</b> 40 feet"}, "printed twice"),
         ({"Speed": "30 feet<br /><b>Reach</b> 5 feet"}, "Unknown label: Reach"),
@@ -207,7 +228,7 @@ def test_an_option_takes_its_list_and_id_from_its_title(run, option, game_obj, k
     assert (record["game-obj"], record["aonid"]) == (game_obj, 7)
     advancement = record["companion_advancement"]
     assert (advancement["kind"], advancement["name"]) == (kind, "Nimble")
-    assert advancement["text"].splitlines()[-1] == "* Acrobatics."
+    assert advancement["text"].splitlines() == ["It gains:", "* Acrobatics."]
     assert _names(advancement["links"]) == [("Skills", 34, "Acrobatics")]
 
 
@@ -223,6 +244,28 @@ def test_a_file_of_another_page_is_not_overwritten(tmp_path, monkeypatch, parse)
             getattr(module, parse)("page", options)
     with pytest.raises(AssertionError, match="holds AnimalCompanions 7, not AnimalCompanions 80"):
         getattr(module, parse)("page", options)
+
+
+def test_a_page_without_a_source_fails(run):
+    title = '<a href="AnimalCompanions.aspx?ID=9&Specialized=true">Shade</a>'
+    with pytest.raises(AssertionError, match="Shade has no source"):
+        run.write(module.parse_companion_advancement, "A.aspx.ID_9", _page(title, "Dark."))
+
+
+@pytest.mark.parametrize(
+    "below, fails",
+    [("", False), ("<h2>Rules</h2>", True), ("<h3>Rules</h3>More.", True)],
+)
+def test_only_legacy_content_may_split_a_page(run, below, fails):
+    title = '<a href="AnimalCompanions.aspx?ID=9&Specialized=true">Shade</a>'
+    body = f"<h2>Legacy Content</h2>{_SOURCE.format(page=211)}<br />Dark.{below}"
+    page = (module.parse_companion_advancement, "A.aspx.ID_9", _page(title, body))
+    if fails:
+        with pytest.raises(AssertionError, match="unread section"):
+            run.write(*page)
+    else:
+        record = run.write(*page)[1]
+        assert (record["edition"], record["companion_advancement"]["text"]) == ("legacy", "Dark.")
 
 
 def test_an_option_with_a_label_fails(run):

@@ -66,6 +66,17 @@ class Heading:
 _COMPANION_OPTIONS = {"Advanced": "AdvancedCompanions", "Specialized": "SpecializedCompanions"}
 
 
+def _type_link(link, url, query, option):
+    """Give the link the game-obj and ids that its address names, in place of the address."""
+    link.attrs.clear()
+    link["game-obj"] = url.path.split(".")[0].lstrip("/")
+    for key, game_obj in _COMPANION_OPTIONS.items():
+        if option and query.pop(key, None):
+            link["game-obj"] = game_obj
+    for key, values in query.items():
+        link[key.lower() if key != "ID" else "aonid"] = values[-1]
+
+
 def href_filter(soup):
     for href in soup.findAll("a"):
         if not href.has_attr("href"):
@@ -75,15 +86,7 @@ def href_filter(soup):
         q = parse_qs(o.query)
         option = o.path.endswith("AnimalCompanions.aspx") and "ID" in q
         if option or ".aspx?ID=" in href["href"]:
-            for a in list(href.attrs):
-                del href[a]
-            href["game-obj"] = o.path.split(".")[0].lstrip("/")
-            for k, game_obj in _COMPANION_OPTIONS.items():
-                if option and q.pop(k, None):
-                    href["game-obj"] = game_obj
-            for k, vs in q.items():
-                for v in vs:
-                    href[k.lower() if k != "ID" else "aonid"] = v
+            _type_link(href, o, q, option)
         elif href["href"] == "javascript:void(0);":
             body = BeautifulSoup(href.renderContents(), "lxml")
             if len(body.contents) == 1:
