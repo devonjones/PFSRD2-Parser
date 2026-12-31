@@ -5081,8 +5081,8 @@ def test_infused_is_not_a_cocktails_additive(tmp_path, name, choices):
 
 @pytest.mark.parametrize(
     "text",
-    ["\nMix **Skeptical** in", "\n* **Skepticals** A splash"],
-    ids=["not a list item", "longer label"],
+    ["\nMix **Skeptical** in", "\n* **Skepticals** A splash", "\nMix * **Skeptical** in"],
+    ids=["not a list item", "longer label", "not at a line's start"],
 )
 def test_an_additive_must_be_a_list_items_whole_label(tmp_path, text):
     cocktail = _item(
@@ -5137,3 +5137,16 @@ def test_each_energy_printed_as_a_resistance_items_modifier(resolver, mod, energ
     e = entry("moderate potion of resistance", mods=[mod])
     fields, status, reason = resolver.resolve(e, "legacy")
     assert (status, fields["choices"]) == ("resolved", {"damage_type": energy}), reason
+
+
+@pytest.mark.parametrize(
+    "printed, energy",
+    [(e, e) for e in ("acid", "cold", "electricity", "fire", "sonic")]
+    + [("lightning", "electricity")],
+)
+@pytest.mark.parametrize("sep", ["-", " "])
+def test_each_energy_printed_on_an_energy_resistant_rune(resolver, printed, energy, sep):
+    e = entry(f"+1 {printed}{sep}resistant leather armor")
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert status == "resolved", reason
+    assert fields["runes"][1]["choices"] == {"damage_type": energy}
