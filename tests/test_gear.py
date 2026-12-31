@@ -5220,6 +5220,16 @@ def test_a_choice_moves_with_its_item_to_the_creatures_edition(tmp_path):
     ), reason
 
 
+def test_a_choice_is_checked_on_the_record_in_the_creatures_edition(tmp_path):
+    old, _ = _pair("Ring of Energy Resistance", "Equipment", 618, 2618, text=_ENERGIES)
+    _, new = _pair(
+        "Ring of Energy Resistance", "Equipment", 618, 2618, text="resistance against acid"
+    )
+    e = entry("ring of fire resistance", link("ring of fire resistance", "Equipment", 618))
+    with pytest.raises(AssertionError, match="'fire' is none of its options"):
+        _edition(tmp_path, (old, new)).resolve(e, "remastered")
+
+
 def test_a_stand_in_keeps_its_choice(resolver):
     e = entry("trinket", mods=["functions as a ring of fire resistance"])
     fields, status, reason = resolver.resolve(e, "legacy")
@@ -5248,14 +5258,14 @@ def test_a_capitalised_modifier_is_a_resistance_items_energy(resolver):
 
 # Each \b, ^ and $ in the xr15 patterns: a near miss is not the item or its energy
 @pytest.mark.parametrize(
-    "name, mods, reason",
+    "name, reason",
     [
-        ("+1 wildfire resistant leather armor", [], "remainder: wildfire resistant"),
-        ("+1 fire-resistantly leather armor", [], "remainder: fire-resistantly"),
+        ("+1 wildfire resistant leather armor", "remainder: wildfire resistant"),
+        ("+1 fire-resistantly leather armor", "remainder: fire-resistantly"),
     ],
 )
-def test_an_energy_resistant_rune_is_whole_words(resolver, name, mods, reason):
-    assert resolver.resolve(entry(name, mods=mods), "legacy")[1:] == ("unresolved", reason)
+def test_an_energy_resistant_rune_is_whole_words(resolver, name, reason):
+    assert resolver.resolve(entry(name), "legacy")[1:] == ("unresolved", reason)
 
 
 @pytest.mark.parametrize("mod", ["wildfire", "acidic"])
