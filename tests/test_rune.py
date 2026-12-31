@@ -553,7 +553,33 @@ class TestOnHitDamage:
         struct = _property_rune(
             "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
         )
-        struct["stat_block"]["variants"][1]["text"] = "The persistent fire damage is 2d10."
+        struct["stat_block"]["variants"][1][
+            "text"
+        ] = "The persistent fire damage on a critical hit is 2d10."
+        rune_pass(struct)
+        assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
+
+    def test_new_dice_in_unknown_wording_stop_the_run(self):
+        for text in (
+            "The fire damage increases to 2d6.",
+            "It deals 2d6 extra fire damage.",
+            "It deals 2d6 [fire](x) damage.",
+            "It deals 2d6 fire\ndamage.",
+        ):
+            struct = _property_rune(
+                "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+            )
+            struct["stat_block"]["variants"][1]["text"] = text
+            with pytest.raises(AssertionError, match="outside a critical hit"):
+                rune_pass(struct)
+
+    def test_crit_dice_on_a_grade_do_not_stop_the_run(self):
+        struct = _property_rune(
+            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+        )
+        struct["stat_block"]["variants"][1][
+            "text"
+        ] = "Increase the persistent damage on a critical hit to 2d10."
         rune_pass(struct)
         assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
 
@@ -600,3 +626,7 @@ class TestOnHitDamage:
             {**definitions["rune_effect"], "definitions": definitions}
         )
         assert list(validator.iter_errors(no_item))
+        for key in ("damage_type", "formula", "rune"):
+            thin = json.loads(json.dumps(struct["stat_block"]["effects"][0]))
+            del thin["item"][key]
+            assert list(validator.iter_errors(thin)), key

@@ -22,6 +22,7 @@ import copy
 import re
 
 from universal.attack import damage_object
+from universal.utils import split_sentences
 
 RUNE_CATEGORY = "Runes"
 
@@ -402,14 +403,27 @@ def _printed_formulas(text, damage_type, persistent):
     return [before or after for before, after in dice.findall(text or "")]
 
 
-def _check_printed(struct, stat_block, variants, formula, damage_type, persistent):
+def _unread_dice(text, read):
+    """Dice outside a critical-hit sentence that the reader did not take as this damage."""
+    return [
+        dice
+        for sentence in split_sentences(text or "")
+        if "critical hit" not in sentence.lower()
+        for dice in re.findall(r"\d+d\d+", sentence)
+        if dice not in read
+    ]
+
+
+def _check_printed(struct, stat_block, variants, spec):
     """Hold the table to the page; return each grade's formula.
 
     The base text's first damage of this type is the on-hit damage. A grade
     that prints this damage must print exactly its table formula, and a grade
-    that prints none inherits the base formula, so changed dice on any grade
-    stop the run.
+    that prints none inherits the base formula. Any other dice in a grade's
+    text, outside a critical-hit sentence, also stop the run: they may be new
+    on-hit dice in wording the reader does not know.
     """
+    damage_type, formula, persistent, _ = spec
     name, edition = struct["name"].lower(), struct["edition"]
     base = _printed_formulas(stat_block.get("text"), damage_type, persistent)
     assert base and base[0] == formula, (
@@ -426,6 +440,11 @@ def _check_printed(struct, stat_block, variants, formula, damage_type, persisten
     for variant in variants:
         expected = overrides.get(variant["name"].lower(), formula)
         printed = set(_printed_formulas(variant.get("text"), damage_type, persistent))
+        unread = _unread_dice(variant.get("text"), printed)
+        assert not unread, (
+            f"{variant['name']}: the page prints {unread} outside a critical hit, "
+            f"which the reader does not take as {damage_type} damage; review the grade"
+        )
         if printed or expected != formula:
             assert printed == {expected}, (
                 f"{variant['name']}: the page prints {sorted(printed) or 'no'} "
@@ -444,7 +463,7 @@ def _on_hit_pass(struct, stat_block, variants):
     spec = _ON_HIT.get((name, struct.get("edition")))
     assert spec, f"{struct['name']} ({struct.get('edition')}): not in _ON_HIT"
     damage_type, formula, persistent, complete = spec
-    formulas = _check_printed(struct, stat_block, variants, formula, damage_type, persistent)
+    formulas = _check_printed(struct, stat_block, variants, spec)
     holders = variants or [stat_block]
     for holder, grade_formula in zip(holders, formulas or [formula], strict=True):
         holder["effects"] = [_on_hit_effect(name, damage_type, grade_formula, persistent)]

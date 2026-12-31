@@ -1967,6 +1967,15 @@
         "target"
       ],
       "then": {
+        "properties": {
+          "item": {
+            "required": [
+              "damage_type",
+              "formula",
+              "rune"
+            ]
+          }
+        },
         "required": [
           "item"
         ]
