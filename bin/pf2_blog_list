@@ -11,6 +11,8 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.blog_crawl import sidecar_slugs
 from pfsrd2.blog_listing import by_year, find_key, list_posts
 

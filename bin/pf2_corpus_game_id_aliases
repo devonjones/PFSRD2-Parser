@@ -8,6 +8,8 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.corpus_aliases import generate
 from pfsrd2.corpus_creatures import load_ledger
 from pfsrd2.templated_references import assert_not_creature_keys

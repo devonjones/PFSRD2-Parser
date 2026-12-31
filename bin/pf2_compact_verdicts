@@ -12,6 +12,8 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.ability_identity import family_words
 from pfsrd2.identity_builder import compact_verdicts, default_data_dir, load_corpus
 

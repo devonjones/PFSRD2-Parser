@@ -10,6 +10,8 @@ Resumable: rerun to continue; failed urls are retried.
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.blog_images import run
 
 
