@@ -12,6 +12,7 @@ from jsonschema.exceptions import ValidationError
 
 from pfsrd2 import animal_companion as module
 from pfsrd2 import lore as lore_module
+from pfsrd2.schema import validate_against_schema
 from universal.universal import href_filter
 
 # pfsrd2-web is beside the parser, which a worktree is inside of
@@ -29,6 +30,7 @@ _ICON = "<span class='action' title='Single Action'>[one-action]</span>"
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=216"><i>Player Core pg. {page}</i></a>'
 _BANNER = '<div class="siderbarlook">There is a Legacy version <a href="AnimalCompanions.aspx?ID=22&NoRedirect=1">here</a>.</div>'
 _DARKVISION = '<a href="MonsterAbilities.aspx?ID=12">darkvision</a>'
+_SCENT = '<a href="MonsterAbilities.aspx?ID=33">scent</a>'
 _LINES = {
     "text": "It is a scorpion.",
     "Size": "Small",
@@ -315,12 +317,6 @@ def test_mindless_becomes_a_trait_when_only_the_skill_line_has_it(run):
     assert (healing["name"], healing["links"][0]["aonid"]) == ("void healing", 83)
 
 
-def test_hit_points_can_have_two_abilities(run):
-    companion = run(Hit_Points="4 (void healing, negative healing)")["animal_companion"]
-    abilities = [ability["name"] for ability in companion["automatic_abilities"]]
-    assert (companion["hit_points"], abilities) == (4, ["void healing", "negative healing"])
-
-
 @needs_site
 @pytest.mark.parametrize("aonid", [38, 41, 43, 44, 45, 48, 49, 50, 51, 52, 120, 121])
 def test_every_undead_companion_has_its_traits(run, aonid):
@@ -453,14 +449,30 @@ def test_a_sense_printed_as_an_ability_in_other_words_fails(run, old, new):
         run(Senses=motion.replace(old, new))
 
 
+def test_a_sense_without_a_link_can_be_precise(run):
+    senses = run(Senses="echolocation (precise, 20 feet), blood scent")["animal_companion"][
+        "senses"
+    ]
+    assert [(s["name"], [m["name"] for m in s.get("modifiers", [])]) for s in senses] == [
+        ("echolocation", ["precise"]),
+        ("blood scent", []),
+    ]
+
+
+def test_a_strike_can_deal_fire(run):
+    (attack,) = run(Melee=f"{_ICON} fist, <b>Damage</b> 1d6 fire")["animal_companion"]["attacks"]
+    assert [damage["damage_type"] for damage in attack["damage"]] == ["fire"]
+
+
 def test_a_sense_printed_as_an_ability(run):
     imprecise = '<a href="Rules.aspx?ID=412">imprecise sense</a>'
     motion = f"<b>Motion Sense</b> It feels. This is an {imprecise} with a range of 30 feet."
-    companion = run(Senses=motion, Special="")["animal_companion"]
-    (sense,), (special,) = companion["senses"], companion["special"]
+    companion = run(Senses=motion)["animal_companion"]
+    (sense,), (special, printed) = companion["senses"], companion["special"]
     assert (sense["name"], sense["range"]["range"]) == ("motion sense", 30)
     assert [m["name"] for m in sense["modifiers"]] == ["imprecise"]
     assert (special["name"], special["text"][:9]) == ("Motion Sense", "It feels.")
+    assert printed["text"] == _LINES["Special"]
 
 
 _CAT = '<u><a href="AnimalCompanions.aspx?ID=4">Cat</a></u>'
@@ -471,6 +483,17 @@ _UNIQUE = {
     "Fiery Pelt": '(<a href="Traits.aspx?ID=72">fire</a>) It burns.',
     "Burning Glow": "It sheds light.",
 }
+
+
+def _is_valid(record, without):
+    companion = {k: v for k, v in record["animal_companion"].items() if k != without}
+    try:
+        validate_against_schema(
+            {**record, "animal_companion": companion}, "animal_companion.schema.json"
+        )
+    except ValidationError:
+        return False
+    return True
 
 
 def _unique_page(**changed):
@@ -497,6 +520,14 @@ def test_a_unique_companion_has_what_differs_from_its_base(run):
         ("Fiery Pelt", "It burns.", 1),
         ("Burning Glow", "It sheds light.", 0),
     ]
+    assert not _is_valid(record, "base_companion")
+    assert not _is_valid(record, "special")
+
+
+def test_a_record_without_a_statistic_is_not_valid(run):
+    record = run()
+    optional = {"skills", "senses", "special"}
+    assert {k for k in record["animal_companion"] if _is_valid(record, k)} == optional
 
 
 def test_a_unique_companion_without_a_line_fails(run):
@@ -631,16 +662,21 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
         ({"Melee": f"{_ICON} stinger"}, "Unknown attack"),
         ({"Melee": f"{_ICON} fang (sharp), <b>Damage</b> 1d6 piercing"}, "traits not parsed"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
-        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
+        (
+            {"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and poison (see it)"},
+            "Unknown damage",
+        ),
         ({"Senses": f"{_DARKVISION} scent 30 feet, scent"}, "Sense not parsed"),
-        ({"Senses": f"{_DARKVISION}, scent (imprecise, 30)"}, "Sense range not parsed"),
+        ({"Senses": f"{_DARKVISION}, {_SCENT} (imprecise, 30)"}, "Unknown words beside"),
         ({"Senses": f"{_DARKVISION}, {_DARKVISION} scent 30 feet"}, "Sense not parsed"),
-        ({"Senses": "scent (30, imprecise)"}, "Sense range not parsed"),
-        ({"Senses": "scent (imprecise, within 30)"}, "Sense range not parsed"),
+        ({"Senses": f"{_SCENT} (30, imprecise)"}, "Unknown words beside"),
+        ({"Senses": f"{_SCENT} (imprecise, within 30)"}, "Unknown words beside"),
         ({"Senses": f"{_DARKVISION}, normal"}, "Sense not parsed"),
-        ({"Senses": "blood scent; echolocation"}, "Two senses in one"),
-        ({"Senses": "blood scent and echolocation"}, "Two senses in one"),
-        ({"Senses": "blood scent or echolocation"}, "Two senses in one"),
+        ({"Senses": f"{_SCENT} (in water)"}, "Unknown words beside"),
+        ({"Senses": "blood scent; echolocation"}, "Sense not parsed"),
+        ({"Senses": "blood scent or echolocation"}, "Sense not parsed"),
+        ({"Senses": "darkvision in water"}, "Sense not parsed"),
+        ({"Senses": f"no senses, {_SCENT}"}, "Sense not parsed"),
         ({"Senses": "scent (imprecise, 30 feet, only in water)"}, "Bad special sense range"),
         ({"Access": " "}, "Access is empty"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
@@ -710,7 +746,16 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
         ({"Melee": f"{_ICON} fang, <b>Reach</b> 1d6 piercing"}, "Unknown attack"),
         ({"headings": "<h2>Tier 3</h2>"}, "unread section Tier 3"),
         ({"Melee": f"{_ICON} 2 fangs, <b>Damage</b> 1d6 piercing"}, "Unknown attack"),
-        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus rot (a) (b)"}, "Unknown damage"),
+        (
+            {"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus poison (a) (b)"},
+            "Unknown damage",
+        ),
+        (
+            {"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus Grab or Knockdown"},
+            "Unknown damage",
+        ),
+        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus Grab."}, "Unknown damage"),
+        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing or 1d6 slashing"}, "Unknown damage"),
         ({"Str": f"{_LINES['Str']} (+4 at night)"}, "Unknown attributes"),
         ({"headings": "<h2>Level 3</h2><h2>Level 5</h2>"}, "level twice: Level 5"),
         ({"headings": "<h2>Level 3 or so</h2>"}, "unread section Level 3 or so"),
@@ -718,9 +763,11 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
             {"headings": "<h2>No, This Animal Companion may contain spoilers from the Howl</h2>"},
             "unread section No, This",
         ),
-        ({"Hit_Points": "6 (4 squares)"}, "Hit Points with .'squares'."),
-        ({"Hit_Points": "6 (4 segments)"}, "Hit Points with .'segments'."),
-        ({"Hit_Points": "6 ([body])"}, "Hit Points with .'name'."),
+        ({"Hit_Points": "6 (4 squares)"}, "Unknown Hit Points"),
+        ({"Hit_Points": "6 (4 segments)"}, "Unknown Hit Points"),
+        ({"Hit_Points": "6 ([body])"}, "Unknown Hit Points"),
+        ({"Hit_Points": "6 (plus 6 per level)"}, "Unknown Hit Points"),
+        ({"Hit_Points": "6 (void healing) (rejuvenation)"}, "Unknown Hit Points"),
         ({"Skill": "none (mindless)"}, "No trait mindless"),
         ({"Skill": 'none (<a href="Rules.aspx?ID=1690">mindless</a>)'}, "No trait mindless"),
         ({"Skill": "none"}, "Text between the links"),

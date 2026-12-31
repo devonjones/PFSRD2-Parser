@@ -54,7 +54,12 @@ ATTRIBUTES = re.compile(
     ", ".join(rf"{name.capitalize()} ([+-]\d+)" for name in CREATURE_ATTRIBUTES)
 )
 ATTACK = re.compile(r"(?P<weapon>[a-z ]+?)(?: (?P<traits>\(.+?\)))?, <b>Damage</b> (?P<damage>.+)")
-EFFECT_NOTE = re.compile(r"(?P<effect>[^()]+?)(?: \((?P<note>[^()]+)\))?")
+# Every word the books use in these places, so that any other text fails
+DAMAGE_TYPES = {"bludgeoning", "fire", "negative", "piercing", "slashing"}
+EFFECT_NOTE = re.compile(r"(?P<effect>Grab|poison)(?: \((?P<note>[^()]+)\))?")
+HIT_POINTS = re.compile(r"[1-9]\d*(?: \(void healing\))?")
+SENSES_WITHOUT_LINK = {"blood scent", "echolocation", "motion sense"}
+PRECISIONS = {"imprecise", "precise"}
 MOUNT = re.compile(r"(<a [^>]*>mount</a>)(?: at (?P<level>\d+)th level)?(?:; (?P<rest>.+))?")
 PROTECTIONS = {"Immunities": "immunity", "Weaknesses": "weakness", "Resistances": "resistance"}
 PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)")
@@ -290,7 +295,7 @@ def _read_melee(companion, html):
         for trait in attack["traits"]:
             creature_trait_value(trait)
     attack["damage"] = parse_attack_damage(match["damage"])
-    assert attack["damage"][0].get("damage_type"), f"Unknown damage: {html}"
+    assert attack["damage"][0].get("damage_type") in DAMAGE_TYPES, f"Unknown damage: {html}"
     for damage in attack["damage"][1:]:
         _read_added_effect(damage, html)
     companion["attacks"].append(attack)
@@ -312,10 +317,8 @@ def _read_attributes(companion, html):
 
 
 def _read_hit_points(companion, html):
-    assert re.fullmatch(r"[1-9]\d*(?: \(.+\))?", html), f"Unknown Hit Points: {html}"
+    assert HIT_POINTS.fullmatch(plain_text(html)), f"Unknown Hit Points: {html}"
     hit_points = process_hp(("HP", html, None, None), "hitpoints")
-    unread = hit_points.keys() - {"type", "subtype", "hp", "automatic_abilities"}
-    assert not unread, f"Hit Points with {sorted(unread)}: {html}"
     companion["hit_points"] = hit_points["hp"]
     companion["automatic_abilities"] = hit_points.get("automatic_abilities", [])
 
@@ -347,7 +350,6 @@ def _add_mindless(companion, html):
 def _read_senses(companion, html):
     if html.lower() == "normal":  # AoN's word where print has no line (Water Wraith)
         return
-    assert "normal" not in html.lower(), f"Sense not parsed: {html}"
     named = re.fullmatch(r"<b>Motion Sense</b> (.+)", html)
     if named:  # printed as an ability (Oozeform Chair)
         _read_named_special(companion, html)
@@ -358,11 +360,10 @@ def _read_senses(companion, html):
     html = re.sub(r", (\d+ feet)\)", r") \1", html)
     companion["senses"] = universal_handle_special_senses(split_maintain_parens(html, ","))
     for sense in companion["senses"]:  # text beside the link is a second sense, or lost
-        link = sense.get("link", sense)
-        assert sense["name"] == link["name"], f"Sense not parsed: {html}"
-        assert not re.search(r";| and | or ", sense["name"]), f"Two senses in one: {html}"
-        ranges = [m["name"] for m in sense.get("modifiers", []) if re.search(r"\d", m["name"])]
-        assert not ranges, f"Sense range not parsed: {html}"
+        names = {sense["link"]["name"]} if "link" in sense else SENSES_WITHOUT_LINK
+        assert sense["name"] in names, f"Sense not parsed: {html}"
+        beside = {modifier["name"] for modifier in sense.get("modifiers", [])} - PRECISIONS
+        assert not beside, f"Unknown words beside a sense: {html}"
 
 
 def _read_speed(companion, html):
