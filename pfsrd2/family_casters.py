@@ -24,13 +24,13 @@ from pfsrd2.family_effects import (
     replace,
     reword_own,
 )
-from pfsrd2.family_spells import RANKS, page_link, rank_list, spell_item
+from pfsrd2.family_spells import RANKS, rank_list, spell_item
 from universal.creatures import (
     parse_save_dc,
     universal_handle_range,
     universal_handle_save_dc,
 )
-from universal.universal import build_object, walk_sections
+from universal.universal import build_object, page_link, walk_sections
 
 _AUTOMATIC = CATEGORY_TARGETS["automatic"]
 _TRAITS = "$.creature_type.traits"

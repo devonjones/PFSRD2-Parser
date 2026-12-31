@@ -185,9 +185,10 @@ def read_feature(heading):
 
 
 def split_siege_weapon(heading):
-    """The siege weapon an innovation prints in full, as a link to the weapon's own page, and
-    the HTML after its stat block. AoN prints the innovation's modifications there, which
-    belong to the text before the block."""
+    """The siege weapon an innovation or archetype prints in full, as a link to the weapon's own
+    page, and the HTML after its stat block. AoN prints the innovation's modifications there: a
+    list, or a paragraph that starts "Choose one " and a list. They belong to the text before the
+    block."""
     _, link = extract_link(BeautifulSoup(heading["name"], "html.parser").find("a"))
     name, kind, _ = split_heading(heading["name"])
     assert (name, kind) == (link["name"], "Item"), f"Not a siege weapon: {heading['name']}"

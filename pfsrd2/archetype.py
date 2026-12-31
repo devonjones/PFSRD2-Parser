@@ -12,7 +12,7 @@ from pfsrd2.feature import (
     split_siege_weapon,
 )
 from pfsrd2.lore import finish_page, start_page
-from universal.action_block import box_action_filter
+from universal.action_block import HEADINGS
 from universal.supersede import parse_and_write
 from universal.universal import (
     edition_pass,
@@ -21,6 +21,7 @@ from universal.universal import (
     extract_sources_from_bs,
     extract_title_link,
     handle_alternate_link,
+    page_link,
     parse_universal,
 )
 from universal.utils import (
@@ -36,10 +37,12 @@ from universal.utils import (
 
 # "Vindicator 1st", and "Wellspring Magic (1st)" in older books
 LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \(?(?P<level>\d+)(?:st|nd|rd|th)\)?")
+# Headings that AoN prints inside a feat
+IN_FEATS = re.compile("Legacy Content$|This Feat may contain spoilers")
 FEAT_LEVEL = re.compile(r"Feat \d+$")
 DEGREES = {"Critical Success", "Success", "Failure", "Critical Failure"}
 # Archetype -> the subclass record that has some of its text too, and the outermost sections and
-# adjustments that repeat it. None is the adjustment with no name.
+# adjustments that repeat it, in page order. None is the adjustment with no name.
 REPRINTS = {
     "Avenger": (("Rackets", 10, "Avenger"), ["Avenger Racket"]),
     "Battle Harbinger": (
@@ -86,7 +89,6 @@ def _archetype_struct(filename, options):
             pfs_icon_filter(pfs_found),
             content_filter,
             sidebar_section_filter,
-            box_action_filter,
         ],
     )
     alternate_link = handle_alternate_link(details)
@@ -94,7 +96,7 @@ def _archetype_struct(filename, options):
     page = start_page(opening, "archetype") | {"category": "class"}
     struct = {"type": "archetype", "archetype": page, "alternate_link": alternate_link}
     struct["edition"] = edition_pass(opening["sections"])
-    pfs_pass(struct, page, pfs_found, stop_at_br=True)
+    pfs_pass(struct, page, pfs_found)
     _read_opening(struct)
     (page["dedication"],) = dedications
     headings = opening["sections"]
@@ -115,7 +117,8 @@ def _archetype_struct(filename, options):
 
 
 def _feat_list_filter(dedications):
-    """A pre-filter that cuts the feats off the page and appends a link to the dedication feat.
+    """A pre-filter that cuts the feats off the end of the page and appends a link to the dedication
+    feat to dedications.
 
     Each feat has a record that names its archetypes."""
 
@@ -130,6 +133,12 @@ def _feat_list_filter(dedications):
         titles = main.find_all("h1", class_="title", string="Additional Feats")
         start = titles[0] if titles else feats[0]
         assert start.parent is main and all(feat.parent is main for feat in feats), "Feats in a box"
+        others = [h for h in start.find_next_siblings(HEADINGS) if h not in feats]
+        others = [
+            name for h in others if (name := get_text(h).strip()) and not IN_FEATS.match(name)
+        ]
+        others += start.find_next_siblings(class_="sidebar")
+        assert not others, f"After the feats: {others}"
         for node in [start, *start.next_siblings]:
             node.extract()
 
@@ -147,9 +156,7 @@ def _tags_up_to(tag, name):
 def _feat_link(heading):
     link = heading.find("a", href=re.compile(r"^Feats\.aspx\?ID=\d+$"))
     assert link, f"No link to the feat: {heading}"
-    name = get_text(link).strip()
-    aonid = int(link["href"].split("=")[1])
-    return {"type": "link", "name": name, "alt": name, "game-obj": "Feats", "aonid": aonid}
+    return page_link(get_text(link).strip(), "Feats", int(link["href"].split("=")[1]))
 
 
 def _rules_link_filter(soup):
@@ -177,7 +184,7 @@ def _read_opening(struct):
 
 
 def _read_feature(heading):
-    """A headed feature. The first has its level in the heading's own text."""
+    """A headed feature. Many have their level in the heading's own text, not in a span."""
     feature = read_feature(heading)
     match = LEVEL_IN_NAME.fullmatch(feature["name"])
     if match:
@@ -188,7 +195,8 @@ def _read_feature(heading):
 
 def _read_first_feature(page, heading, others):
     """The feature that holds the archetype's prerequisites and its adjustments to the class.
-    Take both from its text."""
+    Take both from its text. A siege weapon among the other headings is taken from them and goes
+    under the last adjustment."""
     bs = BeautifulSoup(heading["text"], "html.parser")
     labels = [bold for bold in bs.find_all("b") if _is_label(bold)]
     (prerequisites,) = [bold for bold in labels if _label(bold) == "Prerequisites"]
@@ -206,12 +214,13 @@ def _read_first_feature(page, heading, others):
     ]
     rest = str(bs)
     siege_weapons = [h for h in others if 'game-obj="SiegeWeapons"' in h["name"]]
+    assert len(siege_weapons) <= 1, f"{page['name']} has {len(siege_weapons)} siege weapons"
     for weapon in siege_weapons:
         others.remove(weapon)
         entry, text = split_siege_weapon(weapon)
         rest += f"<br/><br/>{text}"
         page["adjustments"][-1]["sections"] = [entry]
-    return _read_feature(heading | {"text": trim_breaks(collapse_breaks(rest))})
+    return _read_feature(heading | {"text": collapse_breaks(rest)})
 
 
 def _label(bold):
@@ -243,7 +252,7 @@ def _link_reprints(page):
     if page["name"] not in REPRINTS:
         return
     (game_obj, aonid, name), repeated = REPRINTS[page["name"]]
-    link = {"type": "link", "name": name, "alt": name, "game-obj": game_obj, "aonid": aonid}
+    link = page_link(name, game_obj, aonid)
     linked = []
     sections = page["adjustments"] + page["sections"]
     while sections:

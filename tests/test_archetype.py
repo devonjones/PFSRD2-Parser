@@ -51,7 +51,6 @@ def run(tmp_path, stub_database):
 
     def _run(
         body=_FIRST + _ADJUSTMENT,
-        name="Piper",
         rarity="",
         legacy="",
         feats=_FEATS,
@@ -60,7 +59,7 @@ def run(tmp_path, stub_database):
     ):
         html = (
             '<span><h1><a href="Archetypes.aspx">All Archetypes</a></h1></span><span></span><hr />'
-            f'<span>{note}<h1 class="title">{_ICON}<a href="Archetypes.aspx?ID={aonid}">{name}</a></h1>'
+            f'<span>{note}<h1 class="title">{_ICON}<a href="Archetypes.aspx?ID={aonid}">Piper</a></h1>'
             f"{legacy}{rarity}{_SOURCE}You march.<br />"
             f"{body}{feats}"
         )
@@ -119,6 +118,51 @@ def test_a_page_without_one_dedication_fails(run):
         run(feats="")
 
 
+@pytest.mark.parametrize(
+    "feats, error",
+    [
+        (_FEATS.replace("Feats.aspx?ID=9", "Feats.aspx?ID=x"), "No link to the feat"),
+        (f"<div>{_FEATS}</div>", "Feats in a box"),
+        (_FEATS.replace("<h2", "<div><h2", 1) + "</div>", "Feats in a box"),
+        (_FEATS + '<h3 class="title">Encore 5th</h3>Again.', "After the feats: .*Encore 5th"),
+        (
+            _FEATS + '<div class="sidebar"><h2>Pipes</h2>All sorts.</div>',
+            "After the feats: .*Pipes",
+        ),
+    ],
+)
+def test_what_the_feats_can_not_have(run, feats, error):
+    with pytest.raises(AssertionError, match=error):
+        run(feats=feats)
+
+
+def test_headings_inside_the_feats_are_cut_with_them(run):
+    spoilers = '<h3 class="title">This Feat may contain spoilers from the Piper Adventure</h3>'
+    record = run(feats=_FEATS + _LEGACY + spoilers)
+    assert record["edition"] == "remastered"
+    assert "spoilers" not in json.dumps(record)
+
+
+def test_the_pfs_note(run):
+    label = '<u><a href="PFS.aspx"><b><i>PFS Note</i></b></a></u>'
+    record = run(rarity=f"{label} Ask first.<br />")
+    assert record["pfs"]["note"] == "Ask first."
+    assert record["archetype"]["text"] == "You march."
+
+
+def test_an_action_of_a_feature(run):
+    action = (
+        '<h3 class="title">Encore 5th</h3><div class="calledAction"><h3 class="title">'
+        "<a href='Actions.aspx?ID=7'>Sting</a> <span class='action' title='Reaction'>[reaction]</span>"
+        f"</h3>{_SOURCE}<b>Trigger</b> You are hit.<hr />You sting.</div>"
+    )
+    record = run(_FIRST + _ADJUSTMENT + action)
+    (ability,) = record["archetype"]["sections"][1]["abilities"]
+    parts = (ability["name"], ability["trigger"], ability["text"])
+    assert parts == ("Sting", "You are hit.", "You sting.")
+    validate(record, _schema())
+
+
 def test_a_legacy_page_and_its_remastered_version(run):
     note = (
         '<div class="siderbarlook">There is a Remastered version '
@@ -174,6 +218,11 @@ def test_adjustments(run):
     assert [_brief(s) for s in first["sections"]] == [("Way Skill", None, "Arcana")]
 
 
+def test_a_bold_name_inside_a_line_is_no_label(run):
+    with pytest.raises(AssertionError, match="see <b>Font Adjustment</b> there"):
+        run(_FIRST + "<b>Piper Adjustments:</b> You pipe, see <b>Font Adjustment</b> there.")
+
+
 def test_the_results_of_a_check_in_an_adjustment(run):
     (adjustment,) = run(
         _FIRST + "<b>Piper Adjustments:</b> Attempt a flat check. <b>Critical Success</b> Loud. "
@@ -192,6 +241,8 @@ def test_a_page_with_no_adjustments_or_prerequisites_fails(run):
         run(_FIRST)
     with pytest.raises(ValueError):
         run('<h3 class="title">Piper 1st</h3>You pipe.<br /><br />' + _ADJUSTMENT)
+    with pytest.raises(AssertionError, match="has empty prerequisites"):
+        run(_FIRST.replace(f"You must be a {_BARD}. ", "") + _ADJUSTMENT)
     with pytest.raises(AssertionError, match="An adjustment with no text"):
         run(_FIRST + "<b>Piper Adjustments:</b>")
 
@@ -218,8 +269,9 @@ def test_two_levels_on_a_feature_fail(run):
 def test_features_one_heading_level_below_the_first(run):
     first = _FIRST.replace("h3", "h2")
     body = first + _ADJUSTMENT + '<h3 class="title">Encore<span>7th</span></h3>Again.'
+    body += '<h2 class="title">Finale 9th</h2>Last.'
     names = [_brief(s)[:2] for s in run(body)["archetype"]["sections"]]
-    assert names == [("Piper", 1), ("Encore", 7)]
+    assert names == [("Piper", 1), ("Encore", 7), ("Finale", 9)]
 
 
 def test_a_sidebar_and_a_pointer_to_the_rules(run):
@@ -231,6 +283,8 @@ def test_a_sidebar_and_a_pointer_to_the_rules(run):
     record = run(sidebar + _FIRST + _ADJUSTMENT + pointer)
     assert _brief(record["archetype"]["sections"][-1]) == ("Pipes", None, "All sorts.")
     assert "Click here" not in json.dumps(record)
+    with pytest.raises(AssertionError, match="Not a link to the rules"):
+        run(_FIRST + _ADJUSTMENT + pointer.replace("Rules.aspx", "Feats.aspx"))
 
 
 def test_a_list_of_entries_under_an_entry(run):
@@ -263,20 +317,26 @@ def test_sections_that_repeat_a_subclass_record_are_linked(run, monkeypatch):
     assert lost["link"] == first["link"] == encore["sections"][0]["link"] == link
     # Only the outermost section has the link
     assert not any("link" in s for s in (piper_adjustment, first["sections"][0], encore))
-    repeated.append("Gone")
-    with pytest.raises(AssertionError, match="links"):
-        run(body)
+    for wrong in ([*repeated, "Gone"], ["Piper", None, "Tune"]):
+        monkeypatch.setitem(archetype.REPRINTS, "Piper", (("Muses", 6, "Pipes"), wrong))
+        with pytest.raises(AssertionError, match="links"):
+            run(body)
 
 
 def test_a_siege_weapon_goes_with_the_last_adjustment(run):
     modifications = "<br /><br />Choose one modification." + _MODIFICATIONS
-    page = run(_FIRST + _ADJUSTMENT + _MORTAR + _BLOCK + modifications)["archetype"]
-    (adjustment,) = page["adjustments"]
+    first = _FIRST + "<b>Font Adjustment:</b> You gain it.<br /><br />" + _ADJUSTMENT
+    page = run(first + _MORTAR + _BLOCK + modifications)["archetype"]
+    other, adjustment = page["adjustments"]
+    assert "sections" not in other
     (mortar,) = adjustment["sections"]
     assert mortar["links"][0]["game-obj"] == "SiegeWeapons"
     (first,) = page["sections"]
-    assert first["text"].endswith("Choose one modification.")
+    text = "You must select Piper Dedication.  \n  \nChoose one modification."
+    assert first["text"] == text
     assert [s["name"] for s in first["sections"]] == ["Contained", "Enhanced", "Sprung"]
+    with pytest.raises(AssertionError, match="has 2 siege weapons"):
+        run(_FIRST + _ADJUSTMENT + (_MORTAR + _BLOCK + modifications) * 2)
 
 
 def _walk(sections):
@@ -346,3 +406,24 @@ def test_the_schema_takes_no_unknown_key(run):
         record["archetype"][part][0]["links_to"] = "x"
         with pytest.raises(ValidationError):
             validate(record, _schema())
+
+
+@pytest.mark.parametrize(
+    "part, key, value",
+    [
+        ("sections", "text", None),  # nothing but a name
+        ("adjustments", "text", None),
+        ("sections", "level", 21),
+        ("sections", "level", 0),
+    ],
+)
+def test_what_the_schema_refuses_in_a_part(run, part, key, value):
+    record = run()
+    validate(record, _schema())
+    section = record["archetype"][part][0]
+    if value is None:
+        del section[key]
+    else:
+        section[key] = value
+    with pytest.raises(ValidationError):
+        validate(record, _schema())
