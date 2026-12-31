@@ -361,6 +361,7 @@ def _read_senses(companion, html):
     for sense in companion["senses"]:  # text beside the link is a second sense, or lost
         link = sense.get("link", sense)
         assert sense["name"] == link["name"], f"Sense not parsed: {html}"
+        assert not re.search(r";| and ", sense["name"]), f"Two senses in one: {html}"
         ranges = [m["name"] for m in sense.get("modifiers", []) if re.search(r"\d", m["name"])]
         assert not ranges, f"Sense range not parsed: {html}"
 
@@ -425,21 +426,21 @@ def _read_protections(companion, html):
         if level:
             names = level[1]
         assert "equal to" not in names, f"Unknown level: {html}"
-        protections = _protections(PROTECTIONS[label], names)
-        if level:
-            for protection in protections:
-                protection["level_value"] = {"times": 1}
         assert label.lower() not in companion, f"{label} twice: {html}"
-        companion[label.lower()] = protections
+        companion[label.lower()] = _protections(PROTECTIONS[label], names, bool(level))
 
 
-def _protections(subtype, names):
+def _protections(subtype, names, equal_to_level=False):
     names = re.sub(r",? and (?![^(]*\))", ", ", names)
     protections = link_objects(parse_defense_line(names, subtype))
     for protection in protections:  # any other words are a condition, or text after the list
         name = protection["name"]
         known = name == protection.get("link", {}).get("name") or re.fullmatch("[a-z]+", name)
         assert known, f"Unknown {subtype}: {name}"
+        amounts = ("value" in protection) + equal_to_level
+        assert amounts == (subtype != "immunity"), f"{amounts} amounts for {subtype} {name}"
+        if equal_to_level:
+            protection["level_value"] = {"times": 1}
     return protections
 
 

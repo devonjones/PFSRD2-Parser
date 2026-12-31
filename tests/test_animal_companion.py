@@ -626,6 +626,10 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
         ({"Senses": f"{_DARKVISION}, scent (imprecise, 30)"}, "Sense range not parsed"),
         ({"Senses": f"{_DARKVISION}, {_DARKVISION} scent 30 feet"}, "Sense not parsed"),
         ({"Senses": "scent (30, imprecise)"}, "Sense range not parsed"),
+        ({"Senses": "scent (imprecise, within 30)"}, "Sense range not parsed"),
+        ({"Senses": f"{_DARKVISION}, normal"}, "Sense not parsed"),
+        ({"Senses": "blood scent; echolocation"}, "Two senses in one"),
+        ({"Senses": "blood scent and echolocation"}, "Two senses in one"),
         ({"Senses": "scent (imprecise, 30 feet, only in water)"}, "Bad special sense range"),
         ({"Access": " "}, "Access is empty"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
@@ -659,6 +663,19 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
         ),
         ({"Special": "While raging, <i>Resistances</i> fire 5"}, "Unknown words beside"),
         ({"Special": "It is tough. Resistance 5 to cold."}, "Unknown immunity"),
+        ({"Special": "It is resistant to cold."}, "Unknown immunity"),
+        ({"Special": "<i>Resistances</i> fire"}, "0 amounts for resistance fire"),
+        ({"Special": "<i>Resistances</i> fire and cold 5"}, "0 amounts for resistance fire"),
+        ({"Special": "<i>Weaknesses</i> cold 5, water"}, "0 amounts for weakness water"),
+        ({"Special": "<i>Immunities</i> fire 5"}, "1 amounts for immunity fire"),
+        (
+            {"Special": "<i>Resistances</i> fire 5 and cold (equal to the elemental's level)"},
+            "2 amounts for resistance fire",
+        ),
+        (
+            {"Special": "<i>Immunities</i> fire (equal to the elemental's level)"},
+            "1 amounts for immunity fire",
+        ),
         (
             {"Special": "<i>Weaknesses</i> cold (equal to the elemental's level) and water"},
             "Unknown level",
@@ -914,6 +931,8 @@ def test_the_kinds_of_genie_are_choices(run):
     [
         ("acid for djinni", "acid for djinni, cold for jann"),
         ("marid (water), or shaitan (earth)", "marid (water)"),
+        (", or shaitan (earth)", ""),
+        ("), efreeti (fire)", "), not efreeti (fire)"),
         ("acid for djinni", "cold and acid for djinni"),
         ("acid for djinni", "cold for djinni, acid for djinni"),
         ("electricity for shaitan", "electricity for shaitan in water"),
@@ -922,7 +941,7 @@ def test_the_kinds_of_genie_are_choices(run):
 )
 def test_other_kinds_of_genie_fail(run, old, new):
     genies = _GENIES.replace(old, new)
-    if "shaitan (earth)" in old:
+    if old.startswith("marid (water), or"):  # out of both lists
         genies = genies.replace(", and electricity for shaitan", "")
     with pytest.raises(AssertionError, match="Unknown genies"):
         _option(run, genies, "Genie-Touched", "Advanced")
