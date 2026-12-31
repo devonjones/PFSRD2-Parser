@@ -97,6 +97,7 @@ def test_a_degree_can_carry_a_saving_throw(schema):
     degree = {**BLOCK, "subtype": "degree_effect", "degree": "failure"}
     assert _valid(schema, "degree_effect", {**degree, "saving_throw": [SAVE]})
     assert not _valid(schema, "degree_effect", {**degree, "saving_throw": [ACTION]})
+    assert not _valid(schema, "degree_effect", {**degree, "saving_throw": SAVE})
 
 
 def test_the_four_schemas_define_checks_alike():
