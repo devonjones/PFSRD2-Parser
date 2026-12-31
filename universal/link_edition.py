@@ -10,6 +10,7 @@ from pfsrd2.sql.edition_pairs import (
     GENERAL_TWINS,
     MISSING_TARGETS,
     NOT_PAIRED,
+    SUPERSEDED,
     TWIN_OWNERS,
 )
 from pfsrd2.sql.spells import fetch_spell_entry
@@ -36,8 +37,9 @@ def link_edition_pass(struct, edition=None):
     AoN often links a remastered record's text to legacy pages (heal 148, not 1554), and the
     other way round. Renamed counterparts count too. A link to an item's or subsystem's twin of a
     general action goes to the general one (GENERAL_TWINS), except in a TWIN_OWNERS record, which
-    keeps its links to every twin. Only the aonid changes. The whole tree follows `edition`
-    (default: the record's own), embedded records included.
+    keeps its links to every twin. A link to a page without a record, because a newer printing took
+    its place, goes to the record that stands for it (SUPERSEDED). Only the aonid changes. The
+    whole tree follows `edition` (default: the record's own), embedded records included.
     Returns (link, reason) for each link that keeps a target of the other edition or one
     with no record: no counterpart, a rule that differs, or a pinned missing target's class
     (pfsrd2/sql/edition_pairs.py).
@@ -47,7 +49,9 @@ def link_edition_pass(struct, edition=None):
     if not links:
         return []
     for link in links:
-        general = GENERAL_TWINS.get((link["game-obj"], link["aonid"]))
+        key = link["game-obj"], link["aonid"]
+        link["aonid"] = SUPERSEDED.get(key, link["aonid"])
+        general = GENERAL_TWINS.get(key)
         # .get: a record from the corpus has no aonid, and none of those is an owner
         if general and (struct["game-obj"], struct.get("aonid")) not in TWIN_OWNERS:
             link["aonid"] = general[edition]
