@@ -198,11 +198,11 @@ def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
 
 
 def test_deps_runs_every_store_loaded_type(tmp_path):
-    code, calls, _ = _run(tmp_path, "pf2_run_deps.sh")
+    code, calls, lines = _run(tmp_path, "pf2_run_deps.sh")
     assert code == 0
     own_table = {run for run, loader in LOADERS.items() if loader != "pf2_edition_entry_load"}
     assert {f"pf2_run_{run}.sh" for run in own_table} <= set(calls)
-    assert calls[-1] == "pf2_edition_entry_load"
+    assert lines[-1] == f"pf2_edition_entry_load -o {tmp_path}"
 
 
 @pytest.mark.parametrize("kind", ["armor", "equipment", "shield", "siege_weapon", "vehicle"])

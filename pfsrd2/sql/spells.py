@@ -37,7 +37,8 @@ def fetch_spell_by_aonid(curs, aonid):
 
 
 def fetch_spell_entry(curs, aonid):
-    """fetch_spell_by_aonid, but alternate_aonid is None if a remastered spell folds several."""
+    """fetch_spell_by_aonid, but a remastered spell's alternate_aonid is the one legacy spell
+    that names it, or None if none or several do."""
     spell = fetch_spell_by_aonid(curs, aonid)
     if spell and spell["edition"] == "remastered":
         curs.execute(

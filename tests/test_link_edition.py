@@ -11,6 +11,7 @@ import pytest
 import universal.link_edition as link_edition
 from pfsrd2.sql import create_db, dict_factory
 from pfsrd2.sql.edition_entries import (
+    EDITION_FOLDERS,
     create_edition_entries_table,
     fetch_edition_entry,
     load_edition_entries,
@@ -55,6 +56,7 @@ SPELLS = [
     (1585, REMASTERED, 171),
     (280, LEGACY, None),
     (2000, REMASTERED, None),
+    (2421, REMASTERED, 1554),  # no legacy spell names it
 ]
 
 
@@ -109,6 +111,7 @@ def test_a_link_follows_its_record_both_ways(store, game_obj, legacy, remastered
         ("Spells", 280, REMASTERED),
         ("Spells", 1585, LEGACY),  # two legacy spells
         ("Spells", 2000, LEGACY),
+        ("Spells", 2421, LEGACY),
         ("Weapons", 523, LEGACY),
     ],
 )
@@ -193,12 +196,10 @@ def test_a_load_stops_on(records, error):
         load_edition_entries(_curs(), records)
 
 
-def test_the_loader_reads_every_folder_into_the_store(tmp_path, monkeypatch):
+@pytest.fixture
+def run_loader(tmp_path, monkeypatch):
+    """Write records to a data directory and load them; returns the store's path."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    for number, record in enumerate(RECORDS):
-        folder = tmp_path / "data" / record["game-obj"].lower() / "book"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{number}.json").write_text(json.dumps({**record, "entry-id": "1"}))
     path = str(Path(__file__).resolve().parents[1] / "bin" / "pf2_edition_entry_load")
     loader = importlib.machinery.SourceFileLoader("pf2_edition_entry_load", path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
@@ -206,8 +207,26 @@ def test_the_loader_reads_every_folder_into_the_store(tmp_path, monkeypatch):
     db = str(tmp_path / "pfsrd2.db")
     monkeypatch.setattr(module, "get_db_path", lambda name: db)
     monkeypatch.setattr("sys.argv", ["load", "-o", str(tmp_path / "data")])
-    module.main()
-    conn = create_db(db)
+
+    def run(records):
+        for number, record in enumerate(records):
+            folder = tmp_path / "data" / record["game-obj"].lower() / "book"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{number}.json").write_text(json.dumps({**record, "entry-id": "1"}))
+        module.main()
+        return db
+
+    return run
+
+
+@pytest.mark.parametrize("folder", EDITION_FOLDERS)
+def test_the_loader_stops_on_a_folder_without_records(run_loader, folder):
+    with pytest.raises(AssertionError, match=f"no records: .*{folder}"):
+        run_loader([r for r in RECORDS if r["game-obj"].lower() != folder])
+
+
+def test_the_loader_reads_every_folder_into_the_store(run_loader):
+    conn = create_db(run_loader(RECORDS))
     try:
         count = conn.execute("SELECT COUNT(*) AS n FROM edition_entries").fetchone()["n"]
     finally:

@@ -580,7 +580,7 @@ _POSTS = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "202
 
 def _mark_links(struct):
     for spell in struct["deity"]["devotee_benefits"]["divine_font"]:
-        spell["aonid"] += 1000
+        spell["aonid"] += {"legacy": 1000, "remastered": 2000}[struct["edition"]]
 
 
 def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LEGACY_TITLE):
@@ -640,6 +640,15 @@ def test_the_pipeline_checks_the_alignment_against_the_edition_it_writes(tmp_pat
 
     with pytest.raises(AssertionError, match="remastered Abadar"):
         _parse_page(tmp_path, monkeypatch, remaster)
+
+
+def test_links_follow_the_edition_the_store_sets(tmp_path, monkeypatch):
+    def remaster(struct):
+        struct["edition"] = "remastered"
+
+    (record,) = _parse_page(tmp_path, monkeypatch, remaster, title=_TITLE).values()
+    (heal,) = record["deity"]["devotee_benefits"]["divine_font"]
+    assert heal["aonid"] == 2148  # _mark_links
 
 
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):

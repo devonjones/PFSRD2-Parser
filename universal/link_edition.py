@@ -15,7 +15,8 @@ def link_edition_pass(struct, edition=None):
     AoN often links a remastered record's text to legacy pages (heal 148, not 1554), and the
     other way round. Renamed counterparts count too. Only the aonid changes. The whole tree
     follows `edition` (default: the record's own), embedded records included.
-    Returns the links that have no single counterpart; they keep their target.
+    Returns the links of the other edition that have no single counterpart; they keep
+    their target.
     """
     edition = edition or struct["edition"]
     links = list(_edition_links(struct))
