@@ -1505,6 +1505,13 @@ def test_a_paragraph_after_an_unfinished_sentence_fails(stats, monkeypatch):
         "It says ‘Stop.’",
         "Choose one: <ol><li>Tremorsense</li><li>Darkvision</li></ol>",
         "Choose one: <li>Tremorsense</li><li>Darkvision</li>",  # items with no list
+        "It carries a <i>wand.</i>",
+        "It carries a <u>wand.</u>",
+        "It carries a <span>wand.</span>",
+        "It carries a <sup>wand.</sup>",
+        "It carries a <sub>wand.</sub>",
+        "It carries a <strong>wand.</strong>",
+        "It carries a <em>wand.</em>",
     ],
 )
 def test_a_paragraph_after_a_finished_sentence_or_list_joins(first, monkeypatch):
