@@ -1,13 +1,18 @@
 """The ravener spellcaster and the divine warden's deity (PFSRD2-Parser-plug)."""
 
 import copy
+import json
+import os
+from pathlib import Path
 
+import jsonschema
 import pytest
 
 from pfsrd2 import family_casters
 from pfsrd2.family_casters import CASTER_PICKS
 from pfsrd2.family_effects import OFFENSE
 from pfsrd2.family_picks import family_picks_pass
+from pfsrd2.schema import get_schema
 
 _AUTOMATIC = "$.defense.automatic_abilities"
 _TRAITS = "$.creature_type.traits"
@@ -92,7 +97,25 @@ _ADVANCED = (
     "If the divine warden is at least 10th level, it also gains the advanced domain spells for its "
     "chosen domains, and its focus pool increases to 2 Focus Points."
 )
+_DOMAINS = (
+    "The divine warden selects two of its patron deity's domains. The divine warden has a focus "
+    "pool of 1 Focus Point."
+)
 _ALIGNMENT = "Its alignment changes to match that of its patron deity."
+_SANCTIFIED = "gaining the holy or unholy traits as preferred by their deity."
+
+
+def _sanctification():
+    options = [
+        {"name": n, "effects": [{"target": _TRAITS, "operation": "add_item", "item": _trait(n)}]}
+        for n in ("Holy", "Unholy")
+    ]
+    return {
+        "text": _SANCTIFIED,
+        "effects": [
+            {"target": _TRAITS, "operation": "select", "selection": {"options": options}},
+        ],
+    }
 
 
 def _warden(aonid):
@@ -133,10 +156,13 @@ def _warden(aonid):
         ),
         (OFFENSE, {"name": "Faithful Weapon", "text": weapon}),
     ]
-    text = f"This deity is the divine warden's patron deity. {font} {lance} {_ADVANCED}"
+    text = f"This deity is the divine warden's patron deity. {font} {lance} {_DOMAINS} {_ADVANCED}"
     edition = "legacy" if legacy else "remastered"
     lines = [_ALIGNMENT] if legacy else []
-    return _family(aonid, edition, [("Creating a Divine Warden", text, [])], gives, lines)
+    struct = _family(aonid, edition, [("Creating a Divine Warden", text, [])], gives, lines)
+    if not legacy:
+        struct["monster_family"]["changes"].append(_sanctification())
+    return struct
 
 
 def _page(aonid):
@@ -148,7 +174,7 @@ def _picked(struct):
     family_picks_pass(struct)
     changes = struct["monster_family"]["changes"][-len(CASTER_PICKS[struct["aonid"]]) :]
     selects = [c["effects"][0]["selection"] for c in changes]
-    return [(s, {o["name"]: o["effects"] for o in s["options"]}) for s in selects]
+    return [(s, {o["name"]: o.get("effects") for o in s["options"]}) for s in selects]
 
 
 def _ability(struct, name):
@@ -529,6 +555,8 @@ def test_a_sample_deity_says_what_it_leaves_out(aonid, pick, option):
         (279, "has any alignment components"),
         (279, "gains *daze*"),
         (279, "2 Focus Points."),
+        (279, "selects two of"),
+        (279, "pool of 1 Focus"),
         (581, "gains *divine lance*"),
         (581, "2 Focus Points."),
     ],
@@ -553,6 +581,186 @@ def test_a_warden_page_without_the_font_or_the_alignment_line_fails():
     struct["monster_family"]["changes"].pop()
     with pytest.raises(AssertionError, match="0 changes say"):
         family_picks_pass(struct)
+
+
+def _another(aonid):
+    """(the select, its last option's choose_deity) of the page's patron pick."""
+    select, _ = _picked(_warden(aonid))[-1]
+    option = select["options"][-1]
+    assert set(option) == {"name", "choose_deity"}
+    return select, option["choose_deity"]
+
+
+_LEVEL_10 = {"level": 10, "focus_points": 2}
+_NO_INNATE = [
+    {
+        "target": target,
+        "operation": "remove_item",
+        "name": name,
+        "conditional": f"{target}[?(@.name=='{name}')] != null",
+    }
+    for target, name in (
+        (_AUTOMATIC, "Divine Innate Spells"),
+        (OFFENSE, "Divine Warden Innate Spells"),
+    )
+]
+
+
+def _cantrip_link(name, aonid):
+    return {"type": "link", "name": name, "alt": name, "game-obj": "Spells", "aonid": aonid}
+
+
+@pytest.mark.parametrize("aonid, sample", [(279, "Nethys"), (581, "Pharasma")])
+def test_another_deity_comes_after_the_sample_so_no_saved_pick_moves(aonid, sample):
+    select, choose = _another(aonid)
+    assert [o["name"] for o in select["options"]] == [sample, "Another deity"]
+    assert (select["min"], select["max"]) == (0, 1)
+    assert "Another deity is any other" in select["description"]
+    edition = {279: "legacy", 581: "remastered"}[aonid]
+    assert choose["from"] == {"type": "deity", "edition": edition}
+
+
+@pytest.mark.parametrize("aonid", [279, 581])
+def test_what_both_wardens_take_from_any_deity(aonid):
+    _, choose = _another(aonid)
+    parts = choose["parts"]
+    assert parts["domains"] == {
+        "count": 2,
+        "name": "Divine Warden Domain Spells",
+        "spell_type": "Cleric Domain Spells",
+        "focus_points": 1,
+        "advanced": _LEVEL_10,
+        "dc": _DC,
+    }
+    assert parts["weapon"] == {
+        "target": f"{OFFENSE}[?(@.name=='Faithful Weapon')].ability",
+        "text": "A divine warden always wields its patron deity's favored weapon, in this case "
+        "{weapon}. If the weapon is ranged, it makes ammunition.",
+    }
+    cantrip = {
+        "effects": _NO_INNATE,
+        "name": "Divine Warden Innate Spells",
+        "spell_type": "Innate Spells",
+        "spell": _cantrip_link("divine lance", 100),
+        "dc": _DC,
+        "attack": f"{_DC} - 8",
+    }
+    if aonid == 279:
+        # c0 and c1 are the page's own changes, then font, cantrip and patron
+        cantrip |= {"neutral": _cantrip_link("daze", 101), "replaces": ["c3/e0"]}
+    assert parts["cantrip"] == cantrip
+
+
+def test_a_legacy_warden_takes_the_alignment_and_the_font():
+    picked = _picked(_warden(279))
+    parts = picked[-1][0]["options"][-1]["choose_deity"]["parts"]
+    assert set(parts) == {"alignment", "font", "cantrip", "domains", "weapon"}
+    words = ("Lawful", "Neutral", "Chaotic", "Good", "Evil")
+    assert parts["alignment"] == {"traits": [_trait(w) for w in words]}
+    fonts = picked[0][1]
+    assert parts["font"] == {
+        "replaces": ["c2/e0"],
+        "effects": {"heal": fonts["Positive"], "harm": fonts["Negative"]},
+    }
+
+
+def test_a_remastered_warden_takes_the_sanctification():
+    _, choose = _another(581)
+    assert set(choose["parts"]) == {"sanctification", "cantrip", "domains", "weapon"}
+    holy, unholy = _sanctification()["effects"][0]["selection"]["options"]
+    assert choose["parts"]["sanctification"] == {
+        "replaces": ["c1/e0"],
+        "effects": {"holy": holy["effects"], "unholy": unholy["effects"]},
+    }
+
+
+@pytest.mark.parametrize("break_it", [lambda c: c.pop(), lambda c: c.append(_sanctification())])
+def test_the_replaced_select_must_be_on_the_page_once(break_it):
+    struct = _warden(581)
+    break_it(struct["monster_family"]["changes"])
+    with pytest.raises(AssertionError, match="selects say"):
+        family_picks_pass(struct)
+
+
+def test_a_third_sanctification_is_not_dropped():
+    struct = _warden(581)
+    select = struct["monster_family"]["changes"][-1]["effects"][0]["selection"]
+    select["options"].append({"name": "Either", "effects": []})
+    with pytest.raises(AssertionError, match="sanctified as"):
+        family_picks_pass(struct)
+
+
+def _validate(option):
+    """The option as the records hold it, in a select."""
+    schema = get_schema("monster_family.schema.json")
+    effect = {"target": _AUTOMATIC, "operation": "select", "selection": {"options": [option]}}
+    jsonschema.validate(
+        effect, {**schema["definitions"]["effect"], "definitions": schema["definitions"]}
+    )
+
+
+@pytest.mark.parametrize("aonid", [279, 581])
+def test_the_schema_takes_the_option_and_no_misspelled_part(aonid):
+    _, choose = _another(aonid)
+    _validate({"name": "Another deity", "choose_deity": choose})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate({"name": "Another deity", "choose_deity": choose, "effects": []})
+    parts = choose["parts"]
+    for bad in (
+        {**parts, "weapons": parts["weapon"]},
+        {k: v for k, v in parts.items() if k != "domains"},
+        {**parts, "weapon": {**parts["weapon"], "text": "a dagger"}},
+        {**parts, "cantrip": {**parts["cantrip"], "replaces": ["c3"]}},
+    ):
+        with pytest.raises(jsonschema.ValidationError):
+            _validate({"name": "Another deity", "choose_deity": {**choose, "parts": bad}})
+
+
+@pytest.mark.parametrize("aonid", [279, 581])
+def test_the_philosophies_of_both_editions_are_left_out(aonid):
+    # The data test below says which they are, but it is skipped without pfsrd2-data
+    left_out = _another(aonid)[1]["except"]
+    assert len(left_out) == 13
+    assert "9d4470ac-7283-4ada-ad1a-0c89cb8f4ef9" in left_out  # Atheism, legacy
+    assert "61a71be0-54a9-48be-8429-3ef946bfa41c" in left_out  # Atheism, remastered
+
+
+_DATA = next(
+    (
+        p / "pfsrd2-data"
+        for p in Path(__file__).resolve().parents
+        if (p / "pfsrd2-data" / "deities").is_dir()
+    ),
+    None,
+)
+
+
+def _records(kind):
+    return [
+        json.loads(p.read_text()) for p in sorted((_DATA / kind).rglob("*.json"), key=os.fspath)
+    ]
+
+
+@pytest.mark.skipif(_DATA is None, reason="needs pfsrd2-data beside the parser")
+def test_every_published_deity_can_be_taken_or_is_an_exception():
+    """The engine refuses the family for a domain link that finds no entry, or two."""
+    nothing, domains = {}, {}
+    for record in _records("domains"):
+        domains.setdefault(record["aonid"], set()).add(record["entry-id"])
+    deities = _records("deities")
+    assert deities and domains
+    for record in deities:
+        benefits = record["deity"].get("devotee_benefits", {})
+        has = [bool(benefits.get(k)) for k in ("domains", "divine_font", "favored_weapon")]
+        assert all(has) or not any(has), f"{record['name']} ({record['aonid']}): {has}"
+        if not any(has):
+            nothing[record["entry-id"]] = record["name"]
+        for link in benefits.get("domains", []):
+            found = domains.get(link["aonid"], set())
+            assert len(found) == 1, f"{record['name']}: domain {link['name']} finds {len(found)}"
+    assert nothing == family_casters._NOTHING_TO_TAKE
+    for aonid in (279, 581):
+        assert set(_another(aonid)[1]["except"]) == set(nothing)
 
 
 def _no_save(struct):

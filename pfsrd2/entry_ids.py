@@ -3,7 +3,8 @@
 Design: 521-architect docs/architecture/entry-ids.md and the bead. The map,
 entry_ids.json, holds one row per (type, game-id), where type is the record's
 top-level directory. It is the truth; an entry-id in a record is a copy of it.
-Parsers never see entry ids: bin/pf2_entry_ids works on the finished tree.
+Parsers never see entry ids: bin/pf2_entry_ids works on the finished tree. The one
+exception is the list of deities in family_casters.py that choose_deity leaves out.
 """
 
 import collections

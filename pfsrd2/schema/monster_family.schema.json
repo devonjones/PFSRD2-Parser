@@ -700,6 +700,248 @@
       ],
       "type": "object"
     },
+    "choose_deity": {
+      "additionalProperties": false,
+      "description": "An option that takes any published deity, in place of effects. except: entry ids of deities that give nothing to take. parts: what the page takes.",
+      "properties": {
+        "except": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "additionalProperties": false,
+          "properties": {
+            "edition": {
+              "enum": [
+                "legacy",
+                "remastered"
+              ]
+            },
+            "type": {
+              "enum": [
+                "deity"
+              ]
+            }
+          },
+          "required": [
+            "edition",
+            "type"
+          ],
+          "type": "object"
+        },
+        "parts": {
+          "additionalProperties": false,
+          "properties": {
+            "alignment": {
+              "additionalProperties": false,
+              "properties": {
+                "traits": {
+                  "items": {
+                    "$ref": "#/definitions/trait"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "traits"
+              ],
+              "type": "object"
+            },
+            "cantrip": {
+              "additionalProperties": false,
+              "properties": {
+                "attack": {
+                  "type": "string"
+                },
+                "dc": {
+                  "type": "string"
+                },
+                "effects": {
+                  "items": {
+                    "$ref": "#/definitions/effect"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "neutral": {
+                  "$ref": "#/definitions/link"
+                },
+                "replaces": {
+                  "$ref": "#/definitions/replaced_selects"
+                },
+                "spell": {
+                  "$ref": "#/definitions/link"
+                },
+                "spell_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "attack",
+                "dc",
+                "effects",
+                "name",
+                "spell",
+                "spell_type"
+              ],
+              "type": "object"
+            },
+            "domains": {
+              "additionalProperties": false,
+              "properties": {
+                "advanced": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "focus_points": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "level": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "focus_points",
+                    "level"
+                  ],
+                  "type": "object"
+                },
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "dc": {
+                  "type": "string"
+                },
+                "focus_points": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "spell_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "advanced",
+                "count",
+                "dc",
+                "focus_points",
+                "name",
+                "spell_type"
+              ],
+              "type": "object"
+            },
+            "font": {
+              "additionalProperties": false,
+              "properties": {
+                "effects": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "harm": {
+                      "items": {
+                        "$ref": "#/definitions/effect"
+                      },
+                      "type": "array"
+                    },
+                    "heal": {
+                      "items": {
+                        "$ref": "#/definitions/effect"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "harm",
+                    "heal"
+                  ],
+                  "type": "object"
+                },
+                "replaces": {
+                  "$ref": "#/definitions/replaced_selects"
+                }
+              },
+              "required": [
+                "effects",
+                "replaces"
+              ],
+              "type": "object"
+            },
+            "sanctification": {
+              "additionalProperties": false,
+              "properties": {
+                "effects": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "holy": {
+                      "items": {
+                        "$ref": "#/definitions/effect"
+                      },
+                      "type": "array"
+                    },
+                    "unholy": {
+                      "items": {
+                        "$ref": "#/definitions/effect"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "holy",
+                    "unholy"
+                  ],
+                  "type": "object"
+                },
+                "replaces": {
+                  "$ref": "#/definitions/replaced_selects"
+                }
+              },
+              "required": [
+                "effects",
+                "replaces"
+              ],
+              "type": "object"
+            },
+            "weapon": {
+              "additionalProperties": false,
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "text": {
+                  "pattern": "\\{weapon\\}",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "target",
+                "text"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "domains",
+            "weapon"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "except",
+        "from",
+        "parts"
+      ],
+      "type": "object"
+    },
     "degree_effect": {
       "additionalProperties": false,
       "description": "Structure extracted from one degree of success's text. A degree is a string field on its parent ability, so anything modelled about it lives here rather than on the degree itself. Deliberately extensible: `damage` is the only structured key today. saving_throw and skill_check wait on PFSRD2-Parser-2cby, because well under half the DCs that appear in degree text are saving throws at all -- most are Escape DCs or flat checks -- so typing a degree's DC as save_dc would claim something the source did not say. (The exact census lives on that ticket rather than here: it is measured from the corpus and moves whenever extraction changes, and a figure frozen into ten published descriptions has now gone stale twice.) `damage` is a CONSERVATIVE reading of the degree's text, not a complete one. Dice are omitted when the degree states them but they are not what it deals: an alternative (\"2d6 ... or 6d6 if legendary\" keeps only the base), Hit Points regained, dice carrying their own nested save, a per-unit rate rather than an amount, and a short list of degrees named in the parser where the damage lands on someone other than the degree's subject. Flat and splash damage are never extracted at all (PFSRD2-Parser-a1p7), and scaling stated inside a degree gives the base case only (PFSRD2-Parser-bsw3). So an absent entry means no DICE THIS DEGREE DEALS, not no damage, and a present entry is a floor rather than a total.",
@@ -817,6 +1059,23 @@
         },
         "selection": {
           "properties": {
+            "options": {
+              "items": {
+                "not": {
+                  "required": [
+                    "choose_deity",
+                    "effects"
+                  ]
+                },
+                "properties": {
+                  "choose_deity": {
+                    "$ref": "#/definitions/choose_deity"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
             "same_count": {
               "description": "The two selects of the record that have the same slug must have the same number of picks: one adds, the other says what is replaced. Print's limit, not enforced.",
               "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
@@ -1273,6 +1532,15 @@
         "unit"
       ],
       "type": "object"
+    },
+    "replaced_selects": {
+      "description": "Ids (c<change>/e<effect>) of the record's own selects that the deity's value wins over.",
+      "items": {
+        "pattern": "^c\\d+/e\\d+$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
     },
     "save_dc": {
       "additionalProperties": false,
