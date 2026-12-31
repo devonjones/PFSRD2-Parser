@@ -127,7 +127,8 @@ def test_a_page_becomes_a_valid_record(run):
 def test_what_a_strike_adds_is_an_effect_with_its_note(run):
     (attack,) = run()["animal_companion"]["attacks"]
     assert "bonus" not in attack
-    assert (attack["weapon"], attack["action_type"]["name"]) == ("stinger", "One Action")
+    assert (attack["name"], attack["weapon"]) == ("Melee", "stinger")
+    assert attack["action_type"]["name"] == "One Action"
     piercing, poison = attack["damage"]
     assert (piercing["formula"], piercing["damage_type"]) == ("1d6", "piercing")
     assert (poison["joiner"], poison["effect"], poison["notes"]) == (
@@ -314,6 +315,12 @@ def test_mindless_becomes_a_trait_when_only_the_skill_line_has_it(run):
     assert (healing["name"], healing["links"][0]["aonid"]) == ("void healing", 83)
 
 
+def test_hit_points_can_have_two_abilities(run):
+    companion = run(Hit_Points="4 (void healing, negative healing)")["animal_companion"]
+    abilities = [ability["name"] for ability in companion["automatic_abilities"]]
+    assert (companion["hit_points"], abilities) == (4, ["void healing", "negative healing"])
+
+
 @needs_site
 @pytest.mark.parametrize("aonid", [38, 41, 43, 44, 45, 48, 49, 50, 51, 52, 120, 121])
 def test_every_undead_companion_has_its_traits(run, aonid):
@@ -342,7 +349,9 @@ def test_a_limit_that_is_not_one_skills_own_fails(run, skill):
 
 
 def _protections(companion):
-    kinds = ("immunities", "weaknesses", "resistances")
+    kinds = {"immunities": "immunity", "weaknesses": "weakness", "resistances": "resistance"}
+    for kind, subtype in kinds.items():
+        assert {p["subtype"] for p in companion.get(kind, [])} <= {subtype}
     return {
         kind: [(p["name"], p.get("value"), p.get("level_value")) for p in companion[kind]]
         for kind in kinds
@@ -473,8 +482,9 @@ def _unique_page(**changed):
 
 def test_a_unique_companion_has_what_differs_from_its_base(run):
     html = _unique_page().replace("<b>Source", '<span class="trait">Unique</span><b>Source')
-    _, record = run.write(module.parse_animal_companion, "A.aspx.ID_1.Unique_true", html)
+    path, record = run.write(module.parse_animal_companion, "A.aspx.ID_1.Unique_true", html)
     companion = record["animal_companion"]
+    assert path.split("/")[0] == "animal_companions"
     assert (record["game-obj"], record["aonid"]) == ("UniqueCompanions", 1)
     assert record["type"] == "animal_companion"
     assert _names([companion["base_companion"]]) == [("AnimalCompanions", 4, "Cat")]
@@ -630,6 +640,7 @@ _UNSTEADY = f"It has the {_MOUNT} ability but tires."
         ({"Senses": f"{_DARKVISION}, normal"}, "Sense not parsed"),
         ({"Senses": "blood scent; echolocation"}, "Two senses in one"),
         ({"Senses": "blood scent and echolocation"}, "Two senses in one"),
+        ({"Senses": "blood scent or echolocation"}, "Two senses in one"),
         ({"Senses": "scent (imprecise, 30 feet, only in water)"}, "Bad special sense range"),
         ({"Access": " "}, "Access is empty"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
@@ -841,6 +852,7 @@ def test_an_option_for_megafauna_companions(run):
         ["efreet"],
         ["marid", "snakes"],
         ["marid", "djinni"],
+        ["megafauna", "megafauna"],
     ],
 )
 def test_an_unknown_or_a_second_limit_fails(run, kinds):
@@ -848,12 +860,13 @@ def test_an_unknown_or_a_second_limit_fails(run, kinds):
         "snakes": "It can only be selected by snakes.",
         "others": "It can be selected only by snakes.",
         "Only": "Only marid-touched companions can select it.",
+        "megafauna": "By a feat, a megafauna companion instead can choose to become a savage one.",
     }
     text = " ".join(
         limits.get(kind, f"It can only be selected by {kind}-touched companions.") for kind in kinds
     )
     with pytest.raises(AssertionError, match="Unknown limit"):
-        _option(run, text)
+        _option(run, f"{text} It grows.")
 
 
 _GENIES = (
@@ -912,17 +925,29 @@ def test_the_kinds_of_genie_are_choices(run):
         (
             choice["name"],
             _traits(choice)[0].lower(),
-            [(r["name"], r["value"]) for r in choice["resistances"]],
+            _protections(choice),
             [(s["name"], s["proficiency"]) for s in choice["skills"]],
             choice.get("damage_type"),
         )
         for choice in option["choices"]
     ]
     assert choices == [
-        ("djinni", "air", [("acid", 5)], [("Acrobatics", "expert")], None),
-        ("efreeti", "fire", [("fire", 5)], [("Acrobatics", "expert")], "fire"),
-        ("marid", "water", [("fire", 5)], [("Athletics", "expert")], None),
-        ("shaitan", "earth", [("electricity", 5)], [("Athletics", "expert")], None),
+        ("djinni", "air", {"resistances": [("acid", 5, None)]}, [("Acrobatics", "expert")], None),
+        (
+            "efreeti",
+            "fire",
+            {"resistances": [("fire", 5, None)]},
+            [("Acrobatics", "expert")],
+            "fire",
+        ),
+        ("marid", "water", {"resistances": [("fire", 5, None)]}, [("Athletics", "expert")], None),
+        (
+            "shaitan",
+            "earth",
+            {"resistances": [("electricity", 5, None)]},
+            [("Athletics", "expert")],
+            None,
+        ),
     ]
 
 

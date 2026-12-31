@@ -120,7 +120,8 @@ def _read_requirement(advancement):
     """The companion that an option is limited to, which print says in the option's text."""
     match = REQUIREMENT.search(advancement["text"])
     rest = REQUIREMENT.sub("", advancement["text"], count=1)
-    assert not re.search(r"\bonly\b", rest, re.I), f"Unknown limit: {advancement}"
+    unread = REQUIREMENT.search(rest) or re.search(r"\bonly\b", rest, re.I)
+    assert not unread, f"Unknown limit: {advancement}"
     if not match:
         return
     requirement = _text_object("companion_requirement", match[0])
@@ -340,9 +341,7 @@ def _add_mindless(companion, html):
         return
     links = get_links(BeautifulSoup(html, "html.parser"))
     assert [link["game-obj"] for link in links] == ["Traits"], f"No trait mindless: {html}"
-    companion["traits"].append(
-        build_object("stat_block_section", "trait", "Mindless", {"links": links})
-    )
+    companion["traits"].append(build_object("stat_block_section", "trait", "Mindless"))
 
 
 def _read_senses(companion, html):
@@ -361,7 +360,7 @@ def _read_senses(companion, html):
     for sense in companion["senses"]:  # text beside the link is a second sense, or lost
         link = sense.get("link", sense)
         assert sense["name"] == link["name"], f"Sense not parsed: {html}"
-        assert not re.search(r";| and ", sense["name"]), f"Two senses in one: {html}"
+        assert not re.search(r";| and | or ", sense["name"]), f"Two senses in one: {html}"
         ranges = [m["name"] for m in sense.get("modifiers", []) if re.search(r"\d", m["name"])]
         assert not ranges, f"Sense range not parsed: {html}"
 
