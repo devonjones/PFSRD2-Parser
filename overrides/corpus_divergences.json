@@ -3172,11 +3172,11 @@
       "field": "corpus.printing",
       "page": "33",
       "printings": {
-        "33": "0d2c0bdf94c7",
-        "40": "e64cfe2ba976"
+        "33": ["0d2c0bdf94c7", "7f57abe544f4"],
+        "40": ["e64cfe2ba976", "e585a648b931"]
       },
       "evidence": "PZOPFS0101 printed 33 and 40 (Subtier 1–2 and 3–4): only the alignment differs, NE and CE. Bestiary's Cacodaemon, which the scenario reprints, is neutral evil (AoN has the same).",
-      "encoding": "One record, from page 33; the block on page 40 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes."
+      "encoding": "One record, from page 33; the block on page 40 is passed over (PM ruling 2026-12-27, PFSRD2-Parser-9j9k). The md stays as printed, and the book fails if the level or text of either block changes. Each page lists two digests: the text before and after a wrapped **Melee** line is joined (pfsrd2-2kt). The first of each goes once the joined text is in the corpus (PFSRD2-Parser-7nwc)."
     },
     {
       "id": "pzopfs0107-plague-zombie-printing",

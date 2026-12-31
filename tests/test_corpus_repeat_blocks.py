@@ -166,6 +166,19 @@ def test_a_ruling_the_book_bears_out_is_not_stale():
     assert _stale(_DIFFER, _PRINTING, _ENCOUNTER) == []
 
 
+def test_a_ruling_may_list_a_page_s_text_before_and_after_a_reconversion():
+    joined = _DIFFER.replace("+9", "+9 ", 1)
+    old, new = _PRINTING["printings"], _printing(joined)["printings"]
+    both = {**_PRINTING, "printings": {page: [old[page], new[page]] for page in old}}
+    assert old["10"] != new["10"]
+    assert _stale(_DIFFER, both) == _stale(joined, both) == []
+    other = _DIFFER.replace("+9", "+2", 1)
+    [(_, error)] = _stale(other, both)
+    assert error.startswith("t: page 10 prints [") and old["10"] in error and new["10"] in error
+    [(_, error)] = _stale(_DIFFER + _page(10, _lurker()), both)  # there twice
+    assert error.startswith("t: page 10 prints [")
+
+
 @pytest.mark.parametrize(
     "md, page",
     [
@@ -235,7 +248,8 @@ def test_the_ledger_s_printings_and_encounters_are_complete():
     for e in printings:
         # the page to use and at least one other, and no two that agree
         assert e["page"] in e["printings"] and len(e["printings"]) > 1, e["id"]
-        assert len(set(e["printings"].values())) == len(e["printings"]), e["id"]
+        pins = [p if isinstance(p, list) else [p] for p in e["printings"].values()]
+        assert all(pins) and len({d for p in pins for d in p}) == sum(map(len, pins)), e["id"]
 
 
 # --- convert_book ---------------------------------------------------------
