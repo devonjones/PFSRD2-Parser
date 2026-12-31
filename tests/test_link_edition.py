@@ -101,7 +101,7 @@ RECORDS = [
     _record("MonsterAbilities", 44, "Troop Defenses", LEGACY),
     _record("MonsterAbilities", 86, "Troop Defenses", REMASTERED),
 ]
-# A load wants a record for every superseded aonid. Spells load into a table of their own.
+# A load wants a record for every aonid SUPERSEDED goes to. Spells load into a table of their own.
 RECORDS += [
     _record(obj, aonid, f"{obj} {aonid}", REMASTERED)
     for obj, aonid in sorted({(obj, new) for (obj, _), new in SUPERSEDED.items()})
@@ -291,7 +291,7 @@ def test_a_link_to_a_superseded_page_goes_to_the_record_that_stands_for_it(
 
 
 def test_no_table_names_a_superseded_aonid():
-    """The pass looks a superseded aonid up in SUPERSEDED only."""
+    """SUPERSEDED alone says where such an aonid goes, and never to another superseded one."""
     chained = {(obj, new) for (obj, _), new in SUPERSEDED.items()}
     others = {*MISSING_TARGETS, *GENERAL_TWINS, *TWIN_OWNERS, *NOT_PAIRED, *BY_LINK_NAME}
     assert not SUPERSEDED.keys() & (chained | others)

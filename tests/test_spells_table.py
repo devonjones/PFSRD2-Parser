@@ -17,7 +17,7 @@ from pfsrd2.sql.spells import (
 
 @pytest.fixture(autouse=True)
 def no_superseded_spells(monkeypatch):
-    """A load wants a record for every superseded spell; most tests here load one or two spells."""
+    """A load wants a record for every spell SUPERSEDED goes to; most tests load one or two."""
     monkeypatch.setattr("pfsrd2.sql.edition_pairs.SUPERSEDED", {})
 
 
