@@ -16,6 +16,7 @@ from universal.utils import remove_empty_fields
 
 _ICON = '<a href="PFS.aspx"></a>'
 _TITLE = '<a aonid="1" game-obj="Deities">Abadar (Master of the First Vault)</a>'
+_LEGACY_TITLE = _TITLE.replace("</a>", " [LN]</a>")
 _IMAGE = (
     '<a href="Images\\Deities\\Abadar.png"><img class="thumbnail" '
     'src="Images\\Deities\\Abadar.png"/></a>'
@@ -566,7 +567,7 @@ def test_a_page_of_more_than_one_section_fails(count, message):
 _POSTS = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
 
 
-def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
+def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LEGACY_TITLE):
     """Run parse_deity on a whole page and return the records it wrote."""
     monkeypatch.setattr(deity_module, "set_edition_from_db_pass", set_edition)
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
@@ -582,7 +583,6 @@ def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
     )
     marker = '<h3 class="title">Legacy Content</h3>'
     font = f"<b>Divine Font</b> <u>{_link(148, 'Spells', 'heal')}</u>"
-    title = _TITLE.replace("</a>", " [LN]</a>")
     body = (
         f"{title}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
         f'<h2 class="title">Devotee Benefits</h2>{font}<br><b>Divine Sanctification</b> none'
@@ -610,6 +610,11 @@ def test_the_pipeline_validates_unless_told_to_skip(tmp_path, monkeypatch):
         _parse_page(tmp_path, monkeypatch, set_edition)
     assert not list(tmp_path.rglob("*.json"))
     assert _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=True)
+
+
+def test_the_pipeline_stops_on_a_legacy_title_without_an_alignment(tmp_path, monkeypatch):
+    with pytest.raises(AssertionError, match="legacy Abadar"):
+        _parse_page(tmp_path, monkeypatch, lambda struct: None, title=_TITLE)
 
 
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
