@@ -219,6 +219,10 @@ def test_the_rarity(run):
         run(rarity=span("Bard"))
 
 
+def test_a_space_before_the_source(run):
+    assert run(rarity=" ")["archetype"]["text"] == "You march."
+
+
 def test_adjustments(run):
     page = run(
         _FIRST.replace("<br /><br />", "<br />You lose Muses.<br /><br />", 2).replace(
@@ -345,7 +349,7 @@ def test_sections_that_repeat_a_subclass_record_are_linked(run, monkeypatch):
 
 
 def test_a_siege_weapon_goes_with_the_last_adjustment(run):
-    modifications = "<br /><br />Choose one modification." + _MODIFICATIONS
+    modifications = "<br /><br /> Choose one modification." + _MODIFICATIONS
     first = _FIRST + "<b>Font Adjustment:</b> You gain it.<br /><br />" + _ADJUSTMENT
     page = run(first + _MORTAR + _BLOCK + modifications)["archetype"]
     other, adjustment = page["adjustments"]
