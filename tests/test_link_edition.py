@@ -198,9 +198,17 @@ def test_the_whole_tree_follows_the_outer_record(store):
 
 
 def test_the_caller_can_name_the_edition(store):
-    struct = {"links": [_link("Skills", 1), _link("Actions", 1167)]}
+    links = [_link("Skills", 1), _link("Actions", 1167)]
+    link_edition_pass({"game-obj": "Monsters", "edition": LEGACY, "links": links}, REMASTERED)
+    assert links == [_link("Skills", 34), _link("Actions", 2306)]
+
+
+def test_the_caller_must_name_an_edition_the_record_lacks(store):
+    struct = {"link": _link("Skills", 1)}
+    with pytest.raises(KeyError, match="edition"):
+        link_edition_pass(struct)
     link_edition_pass(struct, REMASTERED)
-    assert struct == {"links": [_link("Skills", 34), _link("Actions", 2306)]}
+    assert struct == {"link": _link("Skills", 34)}
 
 
 def test_other_links_and_alternate_links_are_left_alone(store):
@@ -307,7 +315,23 @@ def test_a_link_of_another_type_with_a_twins_number_stays(store):
     assert link == _link("Equipment", 1167)
 
 
-@pytest.mark.parametrize("game_obj, aonid", sorted(TWIN_OWNERS))
+def test_a_twin_link_in_a_corpus_record_moves(store):
+    """corpus_pass takes the aonid away."""
+    link = _link("Actions", 1167)
+    assert link_edition_pass({"game-obj": "Monsters", "edition": LEGACY, "links": [link]}) == []
+    assert link == _link("Actions", 89)
+
+
+def test_a_twin_link_in_a_record_without_a_type_stops(store):
+    """It could be an owner."""
+    struct = {"aonid": 1546, "edition": LEGACY, "links": [_link("Actions", 1167)]}
+    with pytest.raises(KeyError, match="game-obj"):
+        link_edition_pass(struct)
+
+
+@pytest.mark.parametrize(
+    "game_obj, aonid", [("Actions", 1167), ("Actions", 1434), ("Equipment", 1546)]
+)
 def test_a_twins_owner_keeps_its_link(store, game_obj, aonid):
     """Lady's Chalice (Equipment 1546) and the twins' own pages mean the twin."""
     links = [_link(*twin) for twin in GENERAL_TWINS]

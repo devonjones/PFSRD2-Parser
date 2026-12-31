@@ -35,9 +35,9 @@ def link_edition_pass(struct, edition=None):
 
     AoN often links a remastered record's text to legacy pages (heal 148, not 1554), and the
     other way round. Renamed counterparts count too. A link to an item's or subsystem's twin of a
-    general action goes to the general one (GENERAL_TWINS), except in the twin's owners
-    (TWIN_OWNERS). Only the aonid changes. The whole tree follows `edition` (default: the record's
-    own), embedded records included.
+    general action goes to the general one (GENERAL_TWINS), except in a TWIN_OWNERS record, which
+    keeps its links to every twin. Only the aonid changes. The whole tree follows `edition`
+    (default: the record's own), embedded records included.
     Returns (link, reason) for each link that keeps a target of the other edition or one
     with no record: no counterpart, a rule that differs, or a pinned missing target's class
     (pfsrd2/sql/edition_pairs.py).
@@ -46,10 +46,10 @@ def link_edition_pass(struct, edition=None):
     links = list(_edition_links(struct))
     if not links:
         return []
-    owner = (struct.get("game-obj"), struct.get("aonid")) in TWIN_OWNERS
-    for link in [] if owner else links:
+    for link in links:
         general = GENERAL_TWINS.get((link["game-obj"], link["aonid"]))
-        if general:
+        # .get: a record from the corpus has no aonid, and none of those is an owner
+        if general and (struct["game-obj"], struct.get("aonid")) not in TWIN_OWNERS:
             link["aonid"] = general[edition]
     with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
