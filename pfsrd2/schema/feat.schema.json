@@ -373,9 +373,11 @@
           "type": "array"
         },
         "archetype_level": {
+          "description": "The lowest of archetype_levels",
           "type": "integer"
         },
         "archetype_levels": {
+          "description": "The levels, other than the feat's own, at which archetypes offer the feat",
           "items": {
             "type": "integer"
           },
@@ -468,6 +470,10 @@
     "feat_archetype": {
       "additionalProperties": false,
       "properties": {
+        "level": {
+          "description": "The level at which the archetype offers the feat. Every archetype of a feat has it; an ability inside a feat may not.",
+          "type": "integer"
+        },
         "link": {
           "$ref": "#/definitions/link"
         },

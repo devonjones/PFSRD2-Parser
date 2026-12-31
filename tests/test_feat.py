@@ -1,14 +1,13 @@
 """Unit tests for feat.py helper functions."""
 
-import glob
-
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2.archetype import feat_levels
 from pfsrd2.feat import (
+    _archetype_level_pass,
     _attach_archetype_note,
     _clean_feat_text,
-    _detect_archetype_level,
     _extract_action_type,
     _extract_archetypes,
     _extract_bold_fields,
@@ -1157,28 +1156,96 @@ class TestFeatLinkPassAbilities:
         assert "links" in arch
 
 
-# --- _detect_archetype_level ---
+# --- _archetype_level_pass ---
 
 
-class TestDetectArchetypeLevel:
-    @pytest.mark.parametrize("html", ["", ".html"])
-    @pytest.mark.parametrize("levels", [[4], [8, 10, 18]])
-    def test_records_every_level(self, tmp_path, monkeypatch, html, levels):
-        found = glob.glob
-        monkeypatch.setattr(glob, "glob", lambda p: sorted(found(p)))  # "10" sorts before "8"
-        for level in levels:
-            (tmp_path / f"Feats.aspx.ID_364.ArchLevel_{level}{html}").write_text("")
-        (tmp_path / f"Feats.aspx.ID_3640.ArchLevel_2{html}").write_text("")
-        feat = {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 2}
-        _detect_archetype_level({"sections": [feat]}, str(tmp_path / f"Feats.aspx.ID_364{html}"))
-        assert feat["archetype_level"] == levels[0]
-        assert feat["archetype_levels"] == levels
+def _listed(aonid, level, extra=""):
+    return (
+        f'<h2 class="title"><a href="Feats.aspx?ID={aonid}{extra}">Domain Initiate</a> '
+        f"<span>Feat {level} </span></h2>You gain it."
+    )
 
-    def test_no_archlevel_file(self, tmp_path):
-        feat = {"type": "stat_block_section", "subtype": "feat", "name": "Test", "level": 1}
-        _detect_archetype_level({"sections": [feat]}, str(tmp_path / "Feats.aspx.ID_100"))
-        assert "archetype_level" not in feat
-        assert "archetype_levels" not in feat
+
+class TestArchetypeLevelPass:
+    @pytest.fixture
+    def levels(self, tmp_path):
+        """Run the pass on a level 1 feat with id 7. Each entry is the name of its archetype, the
+        HTML of its page and whether it has a note."""
+        (tmp_path / "Archetypes").mkdir()
+
+        def _levels(*entries, **more):
+            archetype = []
+            for aonid, (name, html, note) in enumerate(entries, 1):
+                page = f'<div id="main"><h2>Domain Initiate</h2>{html}</div>'
+                (tmp_path / f"Archetypes/Archetypes.aspx.ID_{aonid}").write_text(page)
+                archetype.append(
+                    {"name": name, "link": {"aonid": aonid}} | ({"note": "*"} if note else {})
+                )
+            feat = {"subtype": "feat", "name": "Domain Initiate", "level": 1}
+            if archetype:
+                feat["archetype"] = archetype
+            struct = {"aonid": 7, "sources": [], "sections": [feat]} | more
+            _archetype_level_pass(struct, str(tmp_path / "Feats/Feats.aspx.ID_7.html"))
+            found = [entry.get("level") for entry in archetype]
+            return found, feat.get("archetype_level"), feat.get("archetype_levels")
+
+        feat_levels.cache_clear()
+        return _levels
+
+    def test_each_archetype_has_its_level(self, levels):
+        found = levels(
+            ("Soul Warden", _listed(8, 2) + _listed(7, 10, "&ArchLevel=10"), True),
+            ("Vindicator", _listed(7, 1), False),
+            ("Gravewarden", _listed(7, 4, "&ArchLevel=4"), True),
+        )
+        assert found == ([10, 1, 4], 4, [4, 10])
+
+    def test_all_at_the_level_of_the_feat(self, levels):
+        assert levels(("Vindicator", _listed(7, 1), False)) == ([1], None, None)
+        feat_levels.cache_clear()
+        assert levels() == ([], None, None)
+
+    def test_a_page_that_lists_the_other_edition(self, levels):
+        page = _listed(70, 4)
+        assert levels(("Warden", page, True), alternate_link={"aonid": 70}) == ([4], 4, [4])
+        links = [{"aonid": 71}, {"aonid": 70}]
+        found = levels(("Warden", page, True), alternate_link=links[0], alternate_links=links)
+        assert found == ([4], 4, [4])
+
+    @pytest.mark.parametrize("note, level", [(True, 4), (False, 1)])
+    def test_the_note_decides_between_two_editions(self, levels, note, level):
+        entry = ("Warden", _listed(7, 1) + _listed(70, 4), note)
+        assert levels(entry, alternate_link={"aonid": 70})[0] == [level]
+
+    @pytest.mark.parametrize(
+        "html, note",
+        [
+            (_listed(8, 4), True),  # another feat
+            (_listed(7, 1), True),
+            (_listed(7, 4), False),
+            (_listed(7, 4) + _listed(70, 6), True),
+        ],
+    )
+    def test_a_level_that_does_not_fit_fails(self, levels, html, note):
+        with pytest.raises(AssertionError, match=r"for Warden \(1\), whose page offers it at"):
+            levels(("Warden", html, note), alternate_link={"aonid": 70})
+
+    def test_a_page_replaced_by_a_newer_printing_gets_no_level(self, levels):
+        note = {"alt": "There is a more recent version of this feat. Click here to view."}
+        sources = [{"name": "Book", "note": note | {"game-obj": "Feats", "aonid": 9}}]
+        assert levels(("Warden", _listed(9, 4), False), sources=sources) == ([None], None, None)
+
+    def test_a_heading_with_no_link_fails(self, levels):
+        with pytest.raises(AssertionError, match="No link to the feat"):
+            levels(("Warden", "<h2>Domain Initiate <span>Feat 4</span></h2>", True))
+
+    def test_a_tag_left_open_hides_no_heading(self, levels):
+        # As before Distracting Flattery on Archetypes 311
+        icon = '<a href ="PFS.aspx"><span style="float:left;"><img></a></span>'
+        html = "<div><b>Special</b> <u>You can.<br />" + _listed(7, 4).replace(
+            '<h2 class="title">', f'<h2 class="title">{icon}'
+        )
+        assert levels(("Warden", html, True))[0] == [4]
 
 
 # --- _clean_feat_text ---

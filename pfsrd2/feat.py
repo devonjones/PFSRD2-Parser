@@ -1,16 +1,16 @@
-import glob
 import os
 import re
 
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import ACTION_TITLE_MAP
+from pfsrd2.archetype import feat_levels
 from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.markdown import markdown_pass as universal_markdown_pass
-from universal.supersede import parse_and_write
+from universal.supersede import more_recent_link, parse_and_write
 from universal.universal import (
     DEGREE_FIELDS,
     aon_pass,
@@ -78,13 +78,13 @@ def _feat_struct(filename, options):
         else:
             struct["alternate_link"] = alternate_link
     feat_extract_pass(struct)
-    _detect_archetype_level(struct, filename)
     _extract_called_actions(struct)
     source_pass(struct, find_feat)
     feat_link_pass(struct)
     # Normalize ArchLevel variants: Feats.aspx.ID_4803.ArchLevel_8 -> Feats.aspx.ID_4803
     aon_basename = re.sub(r"\.ArchLevel_\d+", "", basename)
     aon_pass(struct, aon_basename)
+    _archetype_level_pass(struct, filename)
     restructure_pass(struct, "feat", find_feat)
     struct["edition"] = edition_from_alternate_link(struct) or edition_pass(struct["sections"])
     source_edition_override_pass(struct)
@@ -331,19 +331,32 @@ def feat_extract_pass(struct):
     feat["text"] = trim_breaks(str(bs))
 
 
-def _detect_archetype_level(struct, filename):
-    """Record the levels this feat's ArchLevel variant pages give it.
+def _archetype_level_pass(struct, filename):
+    """Give each archetype of the feat the level at which it offers the feat, from its own page.
 
-    Archetypes can offer one feat at different levels; archetype_level is the lowest.
-    """
-    levels = sorted(
-        int(re.search(r"\.ArchLevel_(\d+)(\.html)?$", path)[1])
-        for path in glob.glob(filename.removesuffix(".html") + ".ArchLevel_*")
-    )
-    if levels:
-        feat = find_feat(struct)
-        feat["archetype_level"] = levels[0]
-        feat["archetype_levels"] = levels
+    A page can list the other edition of the feat, or both editions. The note on the feat's page
+    says that the level is another one than the feat's own. A page that a newer printing
+    replaces is not written, and archetypes list only the newer one."""
+    if more_recent_link(struct["sources"]):
+        return
+    feat = find_feat(struct)
+    twins = struct.get("alternate_links") or [struct.get("alternate_link")]
+    ids = [struct["aonid"]] + [twin["aonid"] for twin in twins if twin]
+    pages = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(filename))), "Archetypes")
+    for entry in feat.get("archetype", []):
+        aonid = entry["link"]["aonid"]
+        listed = feat_levels(os.path.join(pages, f"Archetypes.aspx.ID_{aonid}"))
+        levels = {listed[i] for i in ids if i in listed}
+        fits = {level for level in levels if (level != feat["level"]) == ("note" in entry)}
+        assert len(fits) == 1, (
+            f"{feat['name']} is feat {feat['level']}, with {'a' if 'note' in entry else 'no'} note "
+            f"for {entry['name']} ({aonid}), whose page offers it at {sorted(levels)}"
+        )
+        (entry["level"],) = fits
+    others = sorted({entry["level"] for entry in feat.get("archetype", [])} - {feat["level"]})
+    if others:
+        feat["archetype_level"] = others[0]
+        feat["archetype_levels"] = others
 
 
 def _extract_action_type(feat):
