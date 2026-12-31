@@ -1,10 +1,10 @@
 """Checked-in pairings and pins for link_edition_pass (PFSRD2-Parser-9glj).
 
-Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31);
-a rename carries its printed source, a pin class its ticket where one exists. Remove a pin with
-its ticket's fix. pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and
-BY_LINK_NAME aonids against the records, and that no pinned target has a record; pf2_spell_load
-does the last for pinned spells.
+Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31),
+except the pinned Spells, which the PM decided on PFSRD2-Parser-2dxo (2026-12-31). A rename carries
+its printed source, a pin class its ticket where one exists. Remove a pin with its ticket's fix.
+pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and BY_LINK_NAME aonids against
+the records, and that no pinned target has a record; pf2_spell_load does the last for pinned spells.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
