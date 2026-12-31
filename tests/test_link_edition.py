@@ -26,7 +26,6 @@ from pfsrd2.sql.edition_pairs import (
     BY_LINK_NAME,
     DIFFERENT_RULE,
     GENERAL_TWINS,
-    GRADE,
     MISSING_TARGETS,
     NO_PAGE,
     NOT_PAIRED,
@@ -34,7 +33,7 @@ from pfsrd2.sql.edition_pairs import (
     SUPERSEDED,
     TWIN_OWNERS,
 )
-from pfsrd2.sql.spells import create_spells_table, insert_spell, load_spells
+from pfsrd2.sql.spells import create_spells_table, insert_spell
 from universal.link_edition import NO_COUNTERPART, link_edition_pass
 
 LEGACY, REMASTERED = "legacy", "remastered"
@@ -66,6 +65,9 @@ RECORDS = [
     _record("Weapons", 34, "Pick", LEGACY, ("Weapons", 389)),
     _record("Weapons", 389, "Pick", REMASTERED, ("Weapons", 34)),
     _record("Weapons", 523, "Hand Cannon", REMASTERED, ("Weapons", 193)),
+    _record("Weapons", 158, "Rhoka Sword", LEGACY, ("Weapons", 543)),
+    _record("Weapons", 543, "Rhoka Sword", REMASTERED, ("Weapons", 158)),
+    _record("Weapons", 433, "Bola", REMASTERED),
     _record("Actions", 53, "Demoralize", LEGACY, ("Actions", 2395)),
     _record("Actions", 2395, "Demoralize", REMASTERED, ("Actions", 53)),
     _record("Actions", 89, "Strike", LEGACY, ("Actions", 2306)),
@@ -99,6 +101,12 @@ RECORDS = [
     _record("MonsterAbilities", 44, "Troop Defenses", LEGACY),
     _record("MonsterAbilities", 86, "Troop Defenses", REMASTERED),
 ]
+# A load wants a record for every superseded aonid. Spells load into a table of their own.
+RECORDS += [
+    _record(obj, aonid, f"{obj} {aonid}", REMASTERED)
+    for obj, aonid in sorted({(obj, new) for (obj, _), new in SUPERSEDED.items()})
+    if obj != "Spells" and (obj, aonid) not in {(r["game-obj"], r["aonid"]) for r in RECORDS}
+]
 FOLDERS = {"MonsterAbilities": "monster_abilities"}
 SPELLS = [
     (148, LEGACY, 1554),
@@ -109,6 +117,7 @@ SPELLS = [
     (280, LEGACY, None),
     (2000, REMASTERED, None),
     (2421, REMASTERED, 1554),  # no legacy spell names it
+    (1304, REMASTERED, None),
 ]
 
 
@@ -248,9 +257,7 @@ def test_a_link_to_no_record_stops(store, game_obj, loader):
         link_edition_pass({"edition": LEGACY, "links": [_link(game_obj, 9999)]})
 
 
-@pytest.mark.parametrize(
-    "key", [("Actions", 639), ("Weapons", 120), ("Equipment", 3611), ("Spells", 1058)]
-)
+@pytest.mark.parametrize("key", [("Actions", 639), ("Actions", 2986), ("Equipment", 3611)])
 @pytest.mark.parametrize("edition", [LEGACY, REMASTERED])
 def test_a_pinned_missing_target_stays_and_is_returned_with_its_class(store, key, edition):
     link = _link(*key)
@@ -260,7 +267,34 @@ def test_a_pinned_missing_target_stays_and_is_returned_with_its_class(store, key
 
 
 def test_every_pin_has_a_known_class():
-    assert set(MISSING_TARGETS.values()) == {ACTIVATION, SUPERSEDED, GRADE, NO_PAGE}
+    assert set(MISSING_TARGETS.values()) == {ACTIVATION, NO_PAGE}
+
+
+@pytest.mark.parametrize(
+    "game_obj, old, edition, new, reason",
+    [
+        ("Weapons", 120, LEGACY, 158, None),  # Rhoka Sword has a legacy record, 158
+        ("Weapons", 120, REMASTERED, 543, None),
+        ("Weapons", 92, LEGACY, 433, NO_COUNTERPART),  # Bola has a remastered record only
+        ("Weapons", 92, REMASTERED, 433, None),
+        ("Spells", 1058, LEGACY, 1304, NO_COUNTERPART),  # Updraft
+        ("Spells", 1058, REMASTERED, 1304, None),
+    ],
+)
+def test_a_link_to_a_superseded_page_goes_to_the_record_that_stands_for_it(
+    store, game_obj, old, edition, new, reason
+):
+    link = _link(game_obj, old)
+    kept = link_edition_pass({"edition": edition, "links": [link]})
+    assert link == _link(game_obj, new)
+    assert kept == ([(link, reason)] if reason else [])
+
+
+def test_no_table_names_a_superseded_aonid():
+    """The pass looks a superseded aonid up in SUPERSEDED only."""
+    chained = {(obj, new) for (obj, _), new in SUPERSEDED.items()}
+    others = {*MISSING_TARGETS, *GENERAL_TWINS, *TWIN_OWNERS, *NOT_PAIRED, *BY_LINK_NAME}
+    assert not SUPERSEDED.keys() & (chained | others)
 
 
 def test_every_rename_cites_its_print():
@@ -564,15 +598,18 @@ def test_a_load_stops_when_a_twin_or_its_general_action_is_wrong(monkeypatch, tw
         load_edition_entries(_curs(), RECORDS)
 
 
-@pytest.mark.parametrize("key", MISSING_TARGETS, ids=lambda key: f"{key[0]} {key[1]}")
-def test_a_load_stops_when_a_pinned_target_has_a_record(key):
-    """A pin must go once its target is loaded, or it hides the fix."""
-    record = _record(*key, "found", LEGACY)
-    with pytest.raises(AssertionError, match=f"{key[0]} {key[1]} is loaded: remove its"):
-        if key[0] == "Spells":
-            load_spells(_curs(), [record])
-        else:
-            load_edition_entries(_curs(), [*RECORDS, record])
+@pytest.mark.parametrize("key", [("Actions", 639), ("Weapons", 120)])
+def test_a_load_stops_when_a_pinned_or_superseded_aonid_has_a_record(key):
+    """Its entry must go once it is loaded, or it hides the fix."""
+    with pytest.raises(AssertionError, match=f"{key[0]} {key[1]} is loaded: remove it"):
+        load_edition_entries(_curs(), [*RECORDS, _record(*key, "found", LEGACY)])
+
+
+def test_a_load_stops_when_a_superseded_aonid_goes_to_no_record():
+    with pytest.raises(AssertionError, match=r"Weapons 158 \(for 120\): no record"):
+        load_edition_entries(
+            _curs(), [dict(r, alternate_link=[]) for r in _without("Weapons", 158)]
+        )
 
 
 def test_every_type_edition_pairs_names_is_a_linked_type():
@@ -580,4 +617,5 @@ def test_every_type_edition_pairs_names_is_a_linked_type():
     keys = set(RENAMED) | {obj for obj, _ in NOT_PAIRED}
     keys |= {obj for obj, _ in BY_LINK_NAME} | {obj for obj, _ in MISSING_TARGETS}
     keys |= {obj for obj, _ in GENERAL_TWINS} | {obj for obj, _ in TWIN_OWNERS}
+    keys |= {obj for obj, _ in SUPERSEDED}
     assert keys <= set(link_edition._LINK_TYPES)

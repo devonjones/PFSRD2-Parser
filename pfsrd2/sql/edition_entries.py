@@ -4,10 +4,10 @@ their own (pfsrd2/sql/spells.py)."""
 from pfsrd2.sql.edition_pairs import (
     BY_LINK_NAME,
     GENERAL_TWINS,
-    MISSING_TARGETS,
     NOT_PAIRED,
     RENAMED,
     TWIN_OWNERS,
+    check_targets,
 )
 from pfsrd2.sql.spells import alternates
 
@@ -77,9 +77,8 @@ def _alternate_aonid(record, entries, by_name):
 def _check_pairs(entries):
     """The renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME, GENERAL_TWINS and TWIN_OWNERS
     are loaded records of their type, a general action also of the edition it stands for, so a typo
-    there can't pass as 'no counterpart' or leave a twin's link wrong; a pinned target has no
-    record, so a pin outlives no fix. Types not in this load are not checked; BY_LINK_NAME's link
-    names are link texts, not record names."""
+    there can't pass as 'no counterpart' or leave a twin's link wrong. Types not in this load are
+    not checked; BY_LINK_NAME's link names are link texts, not record names."""
     loaded = {obj for obj, _ in entries}
     names = {(obj, r["edition"], r["name"].lower()) for (obj, _), r in entries.items()}
     for obj, pairs in RENAMED.items():
@@ -97,8 +96,6 @@ def _check_pairs(entries):
         for edition, aonid in general.items() if obj in loaded else ():
             entry = entries.get((obj, aonid))
             assert entry and entry["edition"] == edition, f"{obj} {aonid}: no {edition} record"
-    for key in MISSING_TARGETS:
-        assert key not in entries, f"{key[0]} {key[1]} is loaded: remove its MISSING_TARGETS pin"
 
 
 def load_edition_entries(curs, records):
@@ -115,6 +112,7 @@ def load_edition_entries(curs, records):
             by_name.setdefault((key[0], _name_key(record)), set()).add(key[1])
     assert entries, "no records to load"
     _check_pairs(entries)
+    check_targets(entries.keys())
     curs.execute("DELETE FROM edition_entries")
     curs.executemany(
         "INSERT INTO edition_entries (game_obj, aonid, edition, alternate_aonid)"

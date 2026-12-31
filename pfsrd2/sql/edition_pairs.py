@@ -1,12 +1,11 @@
 """Checked-in pairings and pins for link_edition_pass (PFSRD2-Parser-9glj).
 
 Every entry is a decision on PFSRD2-Parser-9glj or its children 9glj.1 and 9glj.2 (Devon's of
-2026-12-29 or the PM's of 2026-12-31), except the pinned Spells 1052 to 1059, which the PM decided
-on PFSRD2-Parser-2dxo (2026-12-31). A rename carries its printed source, a pin class its ticket
-where one exists. Remove a pin with its ticket's fix.
+2026-12-29 or the PM's of 2026-12-31), except SUPERSEDED, the PM's on PFSRD2-Parser-h1mm. A
+rename carries its printed source, a pin class its ticket where one exists. Remove a pin with its
+ticket's fix.
 pf2_edition_entry_load checks the renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME,
-GENERAL_TWINS and TWIN_OWNERS against the records, and that no pinned target has a record;
-pf2_spell_load does the last for pinned spells.
+GENERAL_TWINS and TWIN_OWNERS against the records. It and pf2_spell_load also run check_targets.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -64,11 +63,94 @@ GENERAL_TWINS = {
 # The records that mean a twin: the twins' own pages, and Lady's Chalice (Equipment 1546)
 TWIN_OWNERS = {("Actions", 1167), ("Actions", 1434), ("Equipment", 1546)}
 
+# AoN pages without a record: a newer printing of the same rule took their place. A link to one goes
+# to the record of the page's own name and edition, or if there is none, to the newest printing the
+# page names (PM on PFSRD2-Parser-h1mm, 2026-12-31). From there it follows the edition like any
+# other link. All of it is read from the old pages, not guessed from the name. A comment gives the
+# newest printing where the page's own edition won.
+SUPERSEDED = {
+    ("Equipment", 133): 3357,  # Philosopher's Stone
+    ("Equipment", 408): 3431,  # Alchemist Goggles
+    ("Equipment", 483): 2343,  # Hunter's Arrowhead
+    ("Equipment", 500): 1094,  # Final Blade
+    ("Equipment", 557): 2009,  # Nightmare Salt
+    ("Equipment", 651): 2019,  # Violet Venom
+    ("Equipment", 773): 1969,  # Vaccine
+    ("Equipment", 846): 2411,  # Astrolabe; superseded by 4027
+    ("Equipment", 939): 2016,  # Stupor Poison
+    ("Equipment", 1527): 2312,  # Sure-Step Crampons
+    ("Equipment", 1541): 3470,  # Peachwood
+    ("Equipment", 1543): 3472,  # Peachwood Weapon
+    ("Equipment", 2875): 3286,  # Acid Flask
+    ("Equipment", 2876): 3287,  # Alchemist's Fire
+    ("Equipment", 2878): 3295,  # Glue Bomb
+    ("Equipment", 2879): 3296,  # Antidote
+    ("Equipment", 2880): 3297,  # Antiplague
+    ("Equipment", 2884): 3302,  # Cheetah's Elixir
+    ("Equipment", 2885): 3305,  # Darkvision Elixir
+    ("Equipment", 2887): 3308,  # Elixir of Life
+    ("Equipment", 2888): 3310,  # Mistform Elixir
+    ("Equipment", 2891): 3322,  # Arsenic
+    ("Equipment", 2892): 3324,  # Black Adder Venom
+    ("Equipment", 2894): 3326,  # Blightburn Resin
+    ("Equipment", 2898): 3334,  # Giant Centipede Venom
+    ("Equipment", 2899): 3335,  # Giant Scorpion Venom
+    ("Equipment", 2902): 3340,  # Lethargy Poison
+    ("Equipment", 2906): 3346,  # Spider Venom
+    ("Equipment", 2909): 3350,  # Wyvern Poison
+    ("Equipment", 2911): 3356,  # Matchstick
+    ("Equipment", 2913): 3360,  # Smoke Ball
+    ("Feats", 480): 4850,  # Master of Many Styles
+    ("Feats", 1272): 8068,  # Kobold Breath
+    ("Feats", 1280): 8073,  # Dracomancer
+    ("Spells", 553): 705,  # Object Reading; superseded by 2012
+    ("Spells", 841): 1107,  # Sage's Curse
+    ("Spells", 843): 1258,  # Fearful Feast; superseded by 2376
+    ("Spells", 1052): 1309,  # Combustion
+    ("Spells", 1053): 1306,  # Crushing Ground
+    ("Spells", 1054): 1305,  # Powerful Inhalation
+    ("Spells", 1055): 1311,  # Pulverizing Cascade
+    ("Spells", 1056): 1310,  # Rising Surf
+    ("Spells", 1057): 1307,  # Stone Lance
+    ("Spells", 1058): 1304,  # Updraft
+    ("Spells", 1059): 1308,  # Wildfire
+    ("Weapons", 88): 256,  # Aldori Dueling Sword; superseded by 535
+    ("Weapons", 91): 273,  # Bladed Scarf
+    ("Weapons", 92): 433,  # Bola
+    ("Weapons", 93): 284,  # Fighting Fan
+    ("Weapons", 94): 476,  # Khopesh
+    ("Weapons", 95): 294,  # Machete; superseded by 516
+    ("Weapons", 96): 477,  # Mambele
+    ("Weapons", 97): 296,  # Meteor Hammer
+    ("Weapons", 98): 297,  # Naginata
+    ("Weapons", 101): 304,  # Tekko-kagi
+    ("Weapons", 102): 306,  # Urumi
+    ("Weapons", 103): 525,  # War Razor
+    ("Weapons", 119): 446,  # Shears
+    ("Weapons", 120): 158,  # Rhoka Sword; superseded by 543
+    ("Weapons", 121): 169,  # Gaff; superseded by 530
+    ("Weapons", 123): 433,  # Bola
+    ("Weapons", 160): 539,  # Repeating Hand Crossbow
+    ("Weapons", 162): 275,  # Butterfly Sword
+    ("Weapons", 163): 287,  # Hook Sword
+    ("Weapons", 167): 283,  # Feng Huo Lun
+    ("Weapons", 173): 447,  # Backpack Ballista
+    ("Weapons", 178): 450,  # Repeating Heavy Crossbow
+    ("Weapons", 193): 523,  # Hand Cannon
+    ("Weapons", 265): 299,  # Panabas
+    ("Weapons", 274): 468,  # Breaching Pike
+    ("Weapons", 286): 517,  # Frying Pan
+    ("Weapons", 290): 476,  # Khopesh
+    ("Weapons", 295): 477,  # Mambele
+    ("Weapons", 307): 525,  # War Razor
+    ("Weapons", 331): 433,  # Bola
+    ("Weapons", 444): 493,  # Tetsubo
+    ("Weapons", 449): 539,  # Repeating Hand Crossbow
+}
+
 # Link targets with no record of their own. The link keeps its target, and link_edition_pass
 # returns it with its class; any other target missing from the store stops the parse.
 ACTIVATION = "item activation page"  # PFSRD2-Parser-h563: most are wrong links on AoN
-SUPERSEDED = "superseded by a reprint"  # PFSRD2-Parser-h1mm
-GRADE = "grade without its own record"
 NO_PAGE = "no page"
 MISSING_TARGETS = {
     ("Actions", 138): ACTIVATION,  # Climbs
@@ -95,86 +177,19 @@ MISSING_TARGETS = {
     ("Actions", 3271): ACTIVATION,  # Cast a Spell
     ("Actions", 3284): ACTIVATION,  # Drain Life
     ("Actions", 3471): ACTIVATION,  # Cast a Spell/Casts a Spell
-    ("Equipment", 408): GRADE,  # greater alchemist goggles
-    ("Equipment", 500): GRADE,  # final blades
-    ("Equipment", 557): GRADE,  # nightmare salt poison
-    ("Equipment", 2876): GRADE,  # greater alchemist's fire
-    ("Equipment", 2884): GRADE,  # greater cheetah's elixir
-    ("Equipment", 2888): GRADE,  # greater mistform elixir
-    ("Weapons", 167): GRADE,  # wind and fire wheels
-    ("Weapons", 331): GRADE,  # bolas
-    ("Weapons", 449): GRADE,  # repeating hand crossbows
     ("Actions", 2986): NO_PAGE,  # Manifest your Realm
     ("Actions", 2988): NO_PAGE,  # Enter Seat of Power
     ("Actions", 2993): NO_PAGE,  # Ultimatum of Liberation
     ("Equipment", 3611): NO_PAGE,  # Cythbikian staff
     ("Equipment", 3706): NO_PAGE,  # greater stalk goggles
-    ("Equipment", 133): SUPERSEDED,  # philosopher's stone/philosopher’s stone
-    ("Equipment", 483): SUPERSEDED,  # hunter's arrowhead
-    ("Equipment", 651): SUPERSEDED,  # violet venom
-    ("Equipment", 773): SUPERSEDED,  # vaccines
-    ("Equipment", 846): SUPERSEDED,  # astrolabe/standard astrolabe
-    ("Equipment", 939): SUPERSEDED,  # stupor poison
-    ("Equipment", 1527): SUPERSEDED,  # sure-step crampons
-    ("Equipment", 1541): SUPERSEDED,  # peachwood
-    ("Equipment", 1543): SUPERSEDED,  # peachwood weapon
-    ("Equipment", 2875): SUPERSEDED,  # acid flask/greater acid flask
-    ("Equipment", 2878): SUPERSEDED,  # glue bomb
-    ("Equipment", 2879): SUPERSEDED,  # Antidote/lesser antidote
-    ("Equipment", 2880): SUPERSEDED,  # antiplague/lesser antiplague
-    ("Equipment", 2885): SUPERSEDED,  # darkvision elixir
-    ("Equipment", 2887): SUPERSEDED,  # elixir of life
-    ("Equipment", 2891): SUPERSEDED,  # Arsenic
-    ("Equipment", 2892): SUPERSEDED,  # black adder venom
-    ("Equipment", 2894): SUPERSEDED,  # blightburn resin
-    ("Equipment", 2898): SUPERSEDED,  # giant centipede venom
-    ("Equipment", 2899): SUPERSEDED,  # giant scorpion venom
-    ("Equipment", 2902): SUPERSEDED,  # lethargy poison
-    ("Equipment", 2906): SUPERSEDED,  # spider venom
-    ("Equipment", 2909): SUPERSEDED,  # wyvern poison
-    ("Equipment", 2911): SUPERSEDED,  # matchstick
-    ("Equipment", 2913): SUPERSEDED,  # smoke ball
-    ("Feats", 480): SUPERSEDED,  # Master of Many Styles
-    ("Feats", 1272): SUPERSEDED,  # Kobold Breath
-    ("Feats", 1280): SUPERSEDED,  # Dracomancer
-    ("Spells", 553): SUPERSEDED,  # object reading
-    ("Spells", 841): SUPERSEDED,  # savant's curse
-    ("Spells", 843): SUPERSEDED,  # Fearful Feast
-    ("Spells", 1052): SUPERSEDED,  # combustion
-    ("Spells", 1053): SUPERSEDED,  # crushing ground
-    ("Spells", 1054): SUPERSEDED,  # powerful inhalation
-    ("Spells", 1055): SUPERSEDED,  # pulverizing cascade
-    ("Spells", 1056): SUPERSEDED,  # rising surf
-    ("Spells", 1057): SUPERSEDED,  # stone lance
-    ("Spells", 1058): SUPERSEDED,  # updraft
-    ("Spells", 1059): SUPERSEDED,  # wildfire
-    ("Weapons", 88): SUPERSEDED,  # Aldori dueling sword
-    ("Weapons", 91): SUPERSEDED,  # bladed scarf
-    ("Weapons", 92): SUPERSEDED,  # bola
-    ("Weapons", 93): SUPERSEDED,  # Fighting Fan/fighting fan
-    ("Weapons", 94): SUPERSEDED,  # khopesh
-    ("Weapons", 95): SUPERSEDED,  # machete
-    ("Weapons", 96): SUPERSEDED,  # mambele
-    ("Weapons", 97): SUPERSEDED,  # Meteor Hammer/meteor hammer
-    ("Weapons", 98): SUPERSEDED,  # naginata
-    ("Weapons", 101): SUPERSEDED,  # Tekko-kagi/tekko-kagi
-    ("Weapons", 102): SUPERSEDED,  # urumi
-    ("Weapons", 103): SUPERSEDED,  # war razor
-    ("Weapons", 119): SUPERSEDED,  # shears
-    ("Weapons", 120): SUPERSEDED,  # Rhoka Sword/rhoka sword
-    ("Weapons", 121): SUPERSEDED,  # gaff/gaffs
-    ("Weapons", 123): SUPERSEDED,  # Bola/bola/bolas
-    ("Weapons", 160): SUPERSEDED,  # repeating hand crossbow
-    ("Weapons", 162): SUPERSEDED,  # butterfly sword/butterfly swords
-    ("Weapons", 163): SUPERSEDED,  # hook sword/hook swords
-    ("Weapons", 173): SUPERSEDED,  # backpack ballista
-    ("Weapons", 178): SUPERSEDED,  # repeating heavy crossbow
-    ("Weapons", 193): SUPERSEDED,  # Hand Cannon/clan pistol/hand cannon
-    ("Weapons", 265): SUPERSEDED,  # panabas
-    ("Weapons", 274): SUPERSEDED,  # breaching pike
-    ("Weapons", 286): SUPERSEDED,  # frying pan
-    ("Weapons", 290): SUPERSEDED,  # khopesh
-    ("Weapons", 295): SUPERSEDED,  # mambele
-    ("Weapons", 307): SUPERSEDED,  # war razor
-    ("Weapons", 444): SUPERSEDED,  # tetsubo
 }
+
+
+def check_targets(keys):
+    """Stop a load whose records, by (game-obj, aonid), include a pinned or superseded aonid, or
+    lack the one a superseded aonid goes to (checked for the types in this load)."""
+    loaded = {obj for obj, _ in keys}
+    for obj, aonid in (*MISSING_TARGETS, *SUPERSEDED):
+        assert (obj, aonid) not in keys, f"{obj} {aonid} is loaded: remove it from edition_pairs.py"
+    for (obj, old), aonid in SUPERSEDED.items():
+        assert obj not in loaded or (obj, aonid) in keys, f"{obj} {aonid} (for {old}): no record"
