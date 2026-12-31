@@ -62,4 +62,4 @@
 # - github.repo
 
 sync:
-    remote: "git+ssh://git@github.com/devonjones/PFSRD2-Parser.git"
+    remote: "git+ssh://git@github.com/devonjones/PFSRD2-Parser-beads.git"

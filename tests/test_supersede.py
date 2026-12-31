@@ -385,6 +385,22 @@ _PARSERS = [
     ),
     ("pfsrd2.ancestry", "parse_ancestry", "_ancestry_struct", "Ancestries", None, "ancestries"),
     ("pfsrd2.heritage", "parse_heritage", "_heritage_struct", "Heritages", None, "heritages"),
+    (
+        "pfsrd2.animal_companion",
+        "parse_animal_companion",
+        "_companion_struct",
+        "AnimalCompanions",
+        None,
+        "animal_companions",
+    ),
+    (
+        "pfsrd2.animal_companion",
+        "parse_companion_advancement",
+        "_advancement_struct",
+        "SpecializedCompanions",
+        None,
+        "companion_advancements",
+    ),
     ("pfsrd2.character_class", "parse_class", "_class_struct", "Classes", None, "classes"),
     ("pfsrd2.subclass", "parse_subclass", "_subclass_struct", "Muses", None, "subclasses"),
 ]
