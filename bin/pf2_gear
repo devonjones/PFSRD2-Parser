@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, material,
-spell, ammunition, differs and attached pieces.
+spell, choices, ammunition, differs and attached pieces.
 
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       Writes no records. Prints counts: resolved, pending per value (on the entry and
@@ -31,7 +31,9 @@ import sys
 
 from jsonschema import Draft7Validator
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+sys.path.insert(
+    0, os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+)  # this checkout first (rtu0)
 
 from pfsrd2 import entry_ids as ei
 from pfsrd2.gear import FIELDS, Items, Resolver, bad_splits

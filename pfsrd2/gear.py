@@ -17,6 +17,8 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
               (Cold Iron Weapon), grade "low", "standard" or "high" only where printed; never
               on a shield: a precious-material shield is a record of its own, its form and
               grade a variant (521-Architect 2026-12-30)
+  choices     {key: word}: a choice the item's rules leave open, as print makes it ("ring of
+              fire resistance": {damage_type: "fire"}); also on runes and attached pieces (xr15)
   ammunition  [{name, qty, game_id? | pending?}], one per kind, from a modifier like "20 arrows";
               pending "ammunition" when it names ammunition we have no record for yet
   pending     "material" or "link": pfsrd2 expects to describe the whole entry
@@ -396,6 +398,10 @@ CHOICE_MODIFIER = re.compile(r".*\b(?:ring of energy|charm of|potion of) resista
 CHOICE_MODIFIER_WORDS = {"acid", "cold", "electricity", "fire", "sonic"}
 # The word the item's own rules use for a printed one ("lightning-resistant")
 CHOICE_WORDS = {"lightning": "electricity"}
+# How a record's text offers each option: an additive is one of its labelled list items
+# ("* **Skeptical** A splash of bitters"); an energy is named in its rules.
+CHOICE_OPTIONS = {"additive": r"^\* \*\*{}\*\*", "damage_type": r"\b{}\b"}
+ENERGY_WORD = re.compile(r"\b(?:acid|cold|electricity|lightning|fire|sonic)\b")
 # The one choices key each record takes (521-Architect via PM, xr15). The schema's
 # list is closed: a key not there fails validation; one an item needs is 521-Architect's.
 CHOICE_KEYS = {
@@ -795,6 +801,11 @@ def _energy_unmarked(text):
     return re.sub(r"=[a-z]+", "", text), re.findall(r"=([a-z]+)", text)
 
 
+def _energy_printed(text):
+    """text with each mark as print has it again: "fire-resistant"."""
+    return re.sub(r"energy-resistant=([a-z]+)", r"\1-resistant", text)
+
+
 def _words(text):
     return " ".join(text.lower().replace("\u2019", "'").split())
 
@@ -925,7 +936,7 @@ class Resolver:
             key = CHOICE_KEYS.get(record.name)
             assert key, f"{record.path}: a choice {word!r} printed on a record that takes none"
             assert re.search(
-                rf"\b{re.escape(word)}\b", record.text, re.I
+                CHOICE_OPTIONS[key].format(re.escape(word)), record.text, re.I | re.M
             ), f"{record.path}: {word!r} is none of its options"
             out["choices"] = {key: word}
         for part in ("runes", "attached"):
@@ -1274,7 +1285,7 @@ class Resolver:
             and grams & self.rune_words
         ):
             raise Unresolved("stand-in words out of order", name)
-        return re.sub(r"energy-resistant=([a-z]+)", r"\1-resistant", " ".join(words[:i]))
+        return _energy_printed(" ".join(words[:i]))
 
     def _attached(self, entry, a, b, edition, corpus):
         """ "steel shield with +2 striking shield spikes": the spikes, with their own runes,
@@ -1318,9 +1329,13 @@ class Resolver:
             word = choice.group(2)
             name = " ".join(g for g in (choice.group(1), choice.group(3)) if g)
         elif CHOICE_MODIFIER.fullmatch(name):
-            words = [m for m in mods if _words(m["name"]) in CHOICE_MODIFIER_WORDS]
-            word = _words(words[0]["name"]) if len(words) == 1 else None
-            mods = [m for m in mods if m not in words] if word else mods
+            words = [m for m in mods if ENERGY_WORD.search(_words(m["name"]))]
+            energies = [CHOICE_WORDS.get(w, w) for w in (_words(m["name"]) for m in words)]
+            assert (
+                len(words) <= 1 and set(energies) <= CHOICE_MODIFIER_WORDS
+            ), f"{entry['name']}: modifiers {[m['name'] for m in words]} are not one energy"
+            word = energies[0] if energies else None
+            mods = [m for m in mods if m not in words]
         else:
             word = None
         fields = self._read_name({**entry, "name": name, "modifiers": mods}, edition, corpus)
@@ -1796,7 +1811,7 @@ class Resolver:
             else:
                 if words[i] in UNPRICED_MATERIALS:
                     raise Unresolved("unpriced material", words[i])
-                raise Unresolved("remainder", _energy_unmarked(" ".join(words[i:]))[0])
+                raise Unresolved("remainder", _energy_printed(" ".join(words[i:])))
         return runes, material
 
     def _material(self, words, host, kinds, edition):

@@ -4912,8 +4912,61 @@ def test_a_resistance_items_energy_printed_as_its_modifier(resolver):
         "resolved",
         "Potion of Resistance (Moderate)",
         FIRE,
-        "",  # the modifier is read, not left for the report
+        "",
     )
+
+
+@pytest.mark.parametrize(
+    "mods", [["fire", "cold"], ["fire; 2"]], ids=["two energies", "not one word"]
+)
+def test_a_resistance_items_modifier_that_is_not_one_energy_stops_the_parse(resolver, mods):
+    e = entry("moderate potion of resistance", mods=mods)
+    with pytest.raises(AssertionError, match="are not one energy"):
+        resolver.resolve(e, "legacy")
+
+
+def test_a_resistance_items_lightning_modifier_is_electricity(resolver):
+    e = entry("moderate potion of resistance", mods=["lightning"])
+    assert resolver.resolve(e, "legacy")[0]["choices"] == {"damage_type": "electricity"}
+
+
+def test_a_cocktails_word_must_be_one_of_its_additives(tmp_path):
+    with pytest.raises(AssertionError, match="'the' is none of its options"):
+        _resolver_of(tmp_path, _COCKTAIL).resolve(entry("the fury cocktail"), "remastered")
+
+
+def test_an_energy_must_be_named_as_a_word_in_the_records_rules(tmp_path):
+    ring = _item("Ring of Energy Resistance", "Equipment", 1, "legacy", text="firearm or cold")
+    with pytest.raises(AssertionError, match="'fire' is none of its options"):
+        _resolver_of(tmp_path, ring).resolve(entry("ring of fire resistance"), "legacy")
+
+
+def test_a_choice_on_an_entry_without_a_game_id_is_left_for_its_full_read(resolver):
+    assert resolver._choices({"name": "x", "_choice": "fire"}) == {"name": "x"}
+
+
+@pytest.mark.parametrize("grade", ["lesser", "moderate", "greater"])
+def test_a_cocktails_grade_is_not_its_additive(grade):
+    assert gear.ITEM_CHOICES[2].fullmatch(f"{grade} fury cocktail") is None
+
+
+def test_a_stand_ins_energy_rune_after_its_name_is_out_of_order(resolver):
+    e = entry("+1 jacket lightning-resistant", mods=["functions as leather armor"])
+    assert resolver.resolve(e, "legacy")[1:] == (
+        "unresolved",
+        "stand-in words out of order: +1 jacket lightning-resistant",
+    )
+
+
+def test_a_remainder_shows_the_energy_as_printed(resolver):
+    e = entry("notched +1 fire-resistant leather armor")
+    assert resolver.resolve(e, "legacy")[2] == "remainder: notched +1 fire-resistant"
+
+
+def test_the_report_names_an_attached_pieces_choice():
+    g = runpy.run_path(SCRIPT, run_name="pf2_gear")
+    piece = {"name": "p", "game_id": "s", "choices": FIRE}
+    assert g["attached_text"](piece, str.upper) == "p = S damage_type=fire"
 
 
 def test_a_printed_choice_that_is_none_of_the_records_options_stops_the_parse(tmp_path):

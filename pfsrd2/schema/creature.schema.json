@@ -1851,6 +1851,27 @@
       ],
       "type": "object"
     },
+    "gear_choice_answer": {
+      "description": "One answer to a gear choice: a string, or a list of 1-20 strings, 1-100 characters each.",
+      "oneOf": [
+        {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "additionalItems": false,
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
     "gear_choices": {
       "additionalProperties": false,
       "description": "A choice the item's rules leave open, as print makes it: the word the item's own rules use, lower case (\"lightning-resistant\" is electricity). Each answer a string or a list of 1-20 strings, 1-100 characters each. Left out when print states no choice; an item whose choice is its variant (aeon stones) has none. The keys are a closed list: one fixed key per item (521-Architect via PM, PFSRD2-Parser-xr15).",
@@ -1858,67 +1879,16 @@
       "minProperties": 1,
       "properties": {
         "additive": {
-          "description": "The additive chosen when the item is made (fury cocktail).",
-          "oneOf": [
-            {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "additionalItems": false,
-              "items": {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              "maxItems": 20,
-              "minItems": 1,
-              "type": "array"
-            }
-          ]
+          "$ref": "#/definitions/gear_choice_answer",
+          "description": "The additive chosen when the item is made (fury cocktail)."
         },
         "creature_trait": {
-          "description": "The creature trait chosen (bane).",
-          "oneOf": [
-            {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "additionalItems": false,
-              "items": {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              "maxItems": 20,
-              "minItems": 1,
-              "type": "array"
-            }
-          ]
+          "$ref": "#/definitions/gear_choice_answer",
+          "description": "The creature trait chosen (bane)."
         },
         "damage_type": {
-          "description": "The damage type chosen (energy-resistant, energy-absorbing, resistance rings, charms and potions, energy mutagen).",
-          "oneOf": [
-            {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "additionalItems": false,
-              "items": {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              "maxItems": 20,
-              "minItems": 1,
-              "type": "array"
-            }
-          ]
+          "$ref": "#/definitions/gear_choice_answer",
+          "description": "The damage type chosen (energy-resistant, energy-absorbing, resistance rings, charms and potions, energy mutagen)."
         }
       },
       "type": "object"
