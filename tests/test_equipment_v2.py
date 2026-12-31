@@ -1039,6 +1039,43 @@ def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
     assert activation["effect"] == "The spear injects venom."
 
 
+_TABLE = "<table><tr><td>d6</td><td>Effect</td></tr><tr><td>1</td><td>As bigger</td></tr></table>"
+
+
+def _variant(name, level, body):
+    return _heading("h2", "", name, level) + "<b>Price</b> 9 gp<br>" + body
+
+
+def test_a_variants_untitled_h2_keeps_its_table_and_the_text_after_it(parse_page):
+    # Magic Mushrooms (Equipment 5275): AoN puts an empty h2 before the wild variant's table.
+    wild = _variant(
+        "Venom Spear (Wild)", "Item 14", "Roll on the table.<h2></h2>" + _TABLE + "Reroll 6s."
+    )
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert variant["text"].startswith("Roll on the table.")
+    assert "| 1 | As bigger |" in variant["text"]
+    assert variant["text"].endswith("Reroll 6s.")
+
+
+def test_the_variant_after_an_untitled_h2_starts_at_its_own_heading(parse_page):
+    wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.<h2></h2>" + _TABLE)
+    greater = _variant("Venom Spear (Greater)", "Item 16", "Stronger.")
+    first, second = parse_page(_SPEAR + "<hr>A spear." + wild + greater)["stat_block"]["variants"]
+    assert (first["name"], second["name"], second["level"]) == (
+        "Venom Spear (Wild)",
+        "Venom Spear (Greater)",
+        16,
+    )
+    assert "Stronger" not in first["text"] and second["text"] == "Stronger."
+
+
+def test_a_table_under_neither_the_item_nor_a_variant_fails(parse_page):
+    wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.")
+    stray = '<h2 class="title">Notes</h2>' + _TABLE
+    with pytest.raises(AssertionError, match="a table is in neither the item nor any variant"):
+        parse_page(_SPEAR + "<hr>A spear." + wild + stray)
+
+
 def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
     body = "<hr>A book.<br><br><b>Doom</b> (curse, occult) <b>Saving Throw</b> DC 27 Will; "
     affliction = _affliction(parse_page, body + "<b>Effect</b> You are stupefied 2.")

@@ -939,6 +939,12 @@ def section_pass(struct, config, debug=False):
 
     # --- Variant processing ---
     if variant_h2s:
+        placed = len(main_bs.find_all("table")) + sum(
+            len(_collect_content_until_h2(h2).find_all("table")) for h2 in variant_h2s
+        )
+        assert placed == len(
+            bs.find_all("table")
+        ), f"{struct.get('name', '')}: a table is in neither the item nor any variant"
         variants = []
         for h2 in variant_h2s:
             variant_sb, _ = _parse_variant_section(
@@ -984,7 +990,9 @@ def _parse_variant_name_and_level(h2_tag):
 
 
 def _collect_content_until_h2(start_tag):
-    """Collect sibling content from a tag until the next h2 or end.
+    """Collect sibling content from a tag until the next titled h2 (the next variant) or end.
+
+    An untitled h2 is a table label inside the variant's text, so it and its table stay.
 
     Args:
         start_tag: Tag to start collecting from (exclusive)
@@ -995,7 +1003,7 @@ def _collect_content_until_h2(start_tag):
     content_parts = []
     current = start_tag.next_sibling
     while current:
-        if hasattr(current, "name") and current.name == "h2":
+        if is_tag_named(current, ["h2"]) and "title" in (current.get("class") or []):
             break
         content_parts.append(str(current))
         current = current.next_sibling
