@@ -62,7 +62,7 @@ PROTECTIONS = {"Immunities": "immunity", "Weaknesses": "weakness", "Resistances"
 PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)", re.S)
 # Only the two sentences that give it to the companion itself, always and to everyone
 IMMUNITY = re.compile(
-    r"(?:(?:^|(?<=\. ))It has (?:<a [^>]*>)?"
+    r"(?:It has (?:<a [^>]*>)?"
     r"|(?<= trait, )granting it <a [^>]*>void healing</a> and )"
     r"immunity(?:</a>)? to (.+?)\.",
     re.S,
@@ -123,7 +123,7 @@ def _read_requirement(advancement):
     """The companion that an option is limited to, which print says in the option's text."""
     match = REQUIREMENT.search(advancement["text"])
     rest = REQUIREMENT.sub("", advancement["text"], count=1)
-    assert " only be " not in rest, f"Unknown limit: {advancement}"
+    assert not re.search(r"\bonly\b", rest), f"Unknown limit: {advancement}"
     if not match:
         return
     requirement = _text_object("companion_requirement", match[0].strip())
@@ -145,11 +145,11 @@ def _read_genies(text):
     (burning,) = re.findall(r"this damage is (\w+) damage for an efreet-touched companion", text)
     resistances = {
         genie: energy
-        for energy, genies in re.findall(r"(\w+) for (\w+(?: or \w+)?)", resisted)
+        for energy, genies in _find_in_list(r"(\w+) for (\w+(?: or \w+)?)", resisted)
         for genie in genies.split(" or ")
     }
     choices = []
-    for name, trait in re.findall(r"(\w+) \(\s*(\w+)\s*\)", listed):
+    for name, trait in _find_in_list(r"(\w+) \(\s*(\w+)\s*\)", listed):
         (skill,) = [skill for *genies, skill in skills if name in genies]
         choice = build_object("stat_block_section", "companion_choice", name)
         choice["traits"] = [build_object("stat_block_section", "trait", trait)]
@@ -162,6 +162,12 @@ def _read_genies(text):
         choices.append(choice)
     assert len(choices) == 4 and not resistances, f"Unknown genies: {text}"
     return choices
+
+
+def _find_in_list(item, text):
+    """The groups of each match of item in a list that holds nothing else, "a, b, and c"."""
+    assert re.fullmatch(rf"{item}(?:,(?: and| or)? {item})*", text), f"Unknown genies: {text}"
+    return re.findall(item, text)
 
 
 def _start(filename, kind, game_objs):
@@ -407,6 +413,8 @@ def _read_unsteady_mount(companion, line):
 def _read_protections(companion, html):
     """The immunities, weaknesses and resistances that a Special entry gives."""
     found = PROTECTION.findall(html)
+    beside = PROTECTION.sub("", html).strip(", ")
+    assert not (found and beside), f"Unknown words beside a protection: {html}"
     found += [("Immunities", names) for names in IMMUNITY.findall(html)]
     unread = IMMUNITY.sub("", PROTECTION.sub("", html))
     unknown = re.search(r"immun|weakness|resistan", unread, re.I)

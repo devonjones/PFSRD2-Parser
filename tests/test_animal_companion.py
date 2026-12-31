@@ -267,7 +267,7 @@ def _traits(companion):
 
 
 def test_a_mindless_mount_has_no_skill(run):
-    """An undead companion's page has one menu, so its maneuver's rule is not the end of another."""
+    """The page of an undead companion has one menu, so the <hr> of its maneuver ends no second."""
     mindless = '<a href="Rules.aspx?ID=1690">mindless</a>'
     companion = run(
         traits=_MINDLESS + _UNDEAD,
@@ -372,6 +372,7 @@ def test_protections_are_read_and_the_special_stays(run, special, protections):
 
 
 _SICKENED = '<a href="Conditions.aspx?ID=91">sickened</a>'
+_VOID_HEALING = '<a href="MonsterAbilities.aspx?ID=83">void healing</a>'
 
 
 @pytest.mark.parametrize(
@@ -379,8 +380,7 @@ _SICKENED = '<a href="Conditions.aspx?ID=91">sickened</a>'
     [
         "It has immunity to {}.",
         "It bites. It has immunity to {}.",
-        'It lost the animal trait, granting it <a href="MonsterAbilities.aspx?ID=83">void healing</a>'
-        " and immunity to {}.",
+        f"It lost the animal trait, granting it {_VOID_HEALING} and immunity to {{}}.",
     ],
 )
 def test_an_immunity_keeps_its_link(run, special):
@@ -548,7 +548,12 @@ def test_a_special_keeps_its_links(run):
         ({"Special": f"It has no immunity to {_SICKENED}."}, "Unknown immunity"),
         ({"Special": f"Your rider has immunity to {_SICKENED}."}, "Unknown immunity"),
         ({"Special": f"In water, it has immunity to {_SICKENED}."}, "Unknown immunity"),
-        ({"Special": f"It bites, granting it immunity to {_SICKENED}."}, "Unknown immunity"),
+        ({"Special": f"It lost a trait, granting it immunity to {_SICKENED}."}, "Unknown immunity"),
+        (
+            {"Special": f"It rages, granting it {_VOID_HEALING} and immunity to {_SICKENED}."},
+            "Unknown immunity",
+        ),
+        ({"Special": "While raging, <i>Resistances</i> fire 5"}, "Unknown words beside"),
         ({"Hit_Points": "6 (4 squares)"}, "Hit Points with .'squares'."),
         ({"Hit_Points": "6 (4 segments)"}, "Hit Points with .'segments'."),
         ({"Hit_Points": "6 ([body])"}, "Hit Points with .'name'."),
@@ -635,10 +640,16 @@ def test_an_option_cannot_name_a_companion_as_its_other_version(run):
 
 def test_an_option_can_have_traits_and_access(run):
     access = '<b>Access</b> <a href="Archetypes.aspx?ID=101">Shadowcaster</a><br />'
-    option = _option(run, f"{access}Dark.", traits=_UNDEAD)["companion_advancement"]
+    option = _option(run, f"{access}Dark.<br />More.", traits=_UNDEAD)["companion_advancement"]
     assert _traits(option) == ["Undead"]
-    assert (option["access"], option["text"]) == ("Shadowcaster", "Dark.")
+    assert option["access"] == "Shadowcaster"
+    assert option["text"].split() == ["Dark.", "More."]
     assert _names(option["links"]) == [("Archetypes", 101, "Shadowcaster")]
+
+
+def test_access_below_the_text_of_an_option_fails(run):
+    with pytest.raises(AssertionError, match="Shade: a label"):
+        _option(run, "Dark.<br /><b>Access</b> Shadowcaster<br />More.")
 
 
 def test_an_option_for_one_kind_of_genie_touched_companion(run):
@@ -658,9 +669,14 @@ def test_an_option_for_megafauna_companions(run):
     assert requirement.keys() == {"type", "subtype", "text"}
 
 
-@pytest.mark.parametrize("kinds", [["snakes"], ["marid", "snakes"], ["marid", "djinni"]])
+@pytest.mark.parametrize(
+    "kinds", [["snakes"], ["others"], ["marid", "snakes"], ["marid", "djinni"]]
+)
 def test_an_unknown_or_a_second_limit_fails(run, kinds):
-    limits = {"snakes": "It can only be selected by snakes."}
+    limits = {
+        "snakes": "It can only be selected by snakes.",
+        "others": "It can be selected only by snakes.",
+    }
     text = " ".join(
         limits.get(kind, f"It can only be selected by {kind}-touched companions.") for kind in kinds
     )
@@ -705,6 +721,9 @@ def test_the_kinds_of_genie_are_choices(run):
     [
         ("acid for djinni", "acid for djinni, cold for jann"),
         ("marid (water), or shaitan (earth)", "marid (water)"),
+        ("acid for djinni", "cold and acid for djinni"),
+        ("electricity for shaitan", "electricity for shaitan in water"),
+        ("marid (water)", "marid (water) in the sea"),
     ],
 )
 def test_other_kinds_of_genie_fail(run, old, new):
