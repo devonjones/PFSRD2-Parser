@@ -74,7 +74,7 @@ def run(tmp_path, stub_database, monkeypatch):
         followed.append(struct["name"])
         seen.append(json.dumps(struct))
 
-    monkeypatch.setattr(module, "link_edition_pass", link_edition_pass)
+    monkeypatch.setattr("universal.supersede.link_edition_pass", link_edition_pass)
 
     def _write(parse, name, html):
         path = tmp_path / name

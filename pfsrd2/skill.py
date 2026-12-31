@@ -17,6 +17,7 @@ from universal.action_block import (
     extract_sample_tasks,
 )
 from universal.files import char_replace, makedirs
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.universal import (
     DEGREE_FIELDS,
@@ -82,6 +83,8 @@ def parse_skill(filename, options):
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
+    # Last, so links in everything embedded above follow the record's edition too.
+    link_edition_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "skill.schema.json")

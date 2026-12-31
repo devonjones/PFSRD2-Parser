@@ -33,6 +33,7 @@ from pfsrd2.sql.actions import (
     create_actions_table,
     insert_action,
 )
+from pfsrd2.sql.edition_entries import load_edition_entries
 from pfsrd2.sql.sources import insert_source
 from pfsrd2.sql.traits import insert_trait
 from universal.universal import parse_universal
@@ -425,7 +426,7 @@ def stores(tmp_path, monkeypatch):
     def path(name):
         return str(tmp_path / name)
 
-    for module in ("pfsrd2.sql", "pfsrd2.license"):
+    for module in ("pfsrd2.sql", "pfsrd2.license", "universal.link_edition"):
         monkeypatch.setattr(f"{module}.get_db_path", path)
     ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": []}
     (tmp_path / "open_game_license_version_10a.json").write_text(json.dumps(ogl))
@@ -438,6 +439,9 @@ def stores(tmp_path, monkeypatch):
         insert_trait(
             curs, {**attack, "edition": "legacy", "schema_version": 1.1, "sources": [book]}
         )
+        skill = {"game-obj": "Skills", "edition": "legacy"}
+        names = {1: "Acrobatics", 3: "Athletics"}
+        load_edition_entries(curs, [{**skill, "aonid": i, "name": n} for i, n in names.items()])
         conn.commit()
 
 

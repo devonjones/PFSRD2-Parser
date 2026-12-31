@@ -255,6 +255,24 @@ def _options(tmp_path):
     return SimpleNamespace(dryrun=False, stdout=False, output=str(tmp_path))
 
 
+@pytest.mark.parametrize("newer", [None, NOTE])
+def test_parse_and_write_runs_the_edition_pass_last_on_a_current_page(tmp_path, monkeypatch, newer):
+    """After the page's own passes, before the write; a superseded page writes nothing."""
+    calls = []
+    struct = {"name": "Heal", "game-obj": "Spells", "sources": []}
+    for name in ("link_edition_pass", "write_unless_superseded"):
+        monkeypatch.setattr(supersede, name, lambda *a, _n=name, **k: calls.append((_n, a[0])))
+    monkeypatch.setattr(supersede, "supersede_pass", lambda *a: newer)
+
+    def build(filename, options):
+        calls.append(("build", struct))
+        return struct
+
+    assert supersede.parse_and_write("x.html", _options(tmp_path), build) is struct
+    order = ["build", *([] if newer else ["link_edition_pass"]), "write_unless_superseded"]
+    assert calls == [(name, struct) for name in order]
+
+
 def test_a_superseded_page_is_not_written(tmp_path, monkeypatch):
     monkeypatch.setattr(creatures, "prune_usages", lambda struct: pytest.fail("pruned"))
     struct = {"name": "Tripkee Scout", "game-obj": "NPCs", "sources": [_source("NPC Core")]}

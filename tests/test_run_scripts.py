@@ -223,7 +223,17 @@ def test_deps_runs_every_store_loaded_type(tmp_path):
     assert code == 0
     own_table = {run for run, loader in LOADERS.items() if loader != "pf2_edition_entry_load"}
     assert {f"pf2_run_{run}.sh" for run in own_table} <= set(calls)
-    assert lines[-1] == f"pf2_edition_entry_load -o {tmp_path}"
+    # link_edition_pass runs in the first parse, so its two tables are filled before it
+    loads = [f"pf2_edition_entry_load -o {tmp_path}", f"pf2_spell_load -o {tmp_path}"]
+    assert lines[:2] == loads
+    assert lines[-1] == loads[0]
+
+
+@pytest.mark.parametrize("loader", ["pf2_edition_entry_load", "pf2_spell_load"])
+def test_deps_stops_when_the_published_records_do_not_load(tmp_path, loader):
+    code, calls, _ = _run(tmp_path, "pf2_run_deps.sh", **{f"FAIL_{loader}": "1"})
+    assert code != 0
+    assert calls[-1] == loader and not any(call.endswith(".sh") for call in calls)
 
 
 @pytest.mark.parametrize("kind", ["armor", "shield", "siege_weapon", "vehicle"])

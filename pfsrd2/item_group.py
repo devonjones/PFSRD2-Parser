@@ -8,6 +8,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from universal.creatures import write_creature
 from universal.files import char_replace, makedirs
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass
 from universal.universal import (
     aon_pass,
@@ -86,6 +87,8 @@ def parse_item_group(filename, options):
     markdown_pass(struct, struct["name"], "")
     remove_empty_sections_pass(struct)
 
+    # Last, so links in everything embedded above follow the record's edition too.
+    link_edition_pass(struct)
     # Schema validation and file output
     # Both armor_group and weapon_group use the same schema
     if not options.skip_schema:

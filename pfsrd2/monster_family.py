@@ -70,6 +70,7 @@ from pfsrd2.sql.sources import set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
 from universal.ability import label_in_text_pass
 from universal.files import char_replace, makedirs, sibling_page
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
 from universal.spells import (
@@ -191,6 +192,8 @@ def _parse_monster_family(filename, options):
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)
     image_clearance_pass(struct, "monster_family")
+    # Last, so links in everything embedded above follow the record's edition too.
+    link_edition_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "monster_family.schema.json")

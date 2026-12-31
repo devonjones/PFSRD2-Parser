@@ -14,6 +14,7 @@ from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.sources import fetch_source_by_name
 from universal.creatures import create_creature_filename, write_creature
 from universal.files import char_replace, makedirs
+from universal.link_edition import link_edition_pass
 
 MORE_RECENT = "more recent version"
 
@@ -28,6 +29,9 @@ def parse_and_write(filename, options, fxn_struct, subdir=None, unique=False):
         sys.stderr.write(f"{basename}\n")
     struct = fxn_struct(filename, options)
     newer = supersede_pass(struct, filename, lambda path: fxn_struct(path, options))
+    if not newer:
+        # After every pass of fxn_struct, so links in everything it embeds follow the edition too
+        link_edition_pass(struct)
     folder = subdir or struct["game-obj"]
     write_unless_superseded(struct, options, basename, newer, folder, unique=unique)
     return struct
