@@ -968,7 +968,7 @@
         },
         "damage": {
           "additionalItems": false,
-          "description": "A bomb grade's damage as printed; absent when print gives no amount (PFSRD2-Parser-1qo4). In print order: the first entry that is neither persistent nor splash is the main damage, and a fixed amount from the item's own text comes first or, as an extra effect on a hit, last.",
+          "description": "A bomb grade's damage as printed; absent when print gives no amount (PFSRD2-Parser-1qo4). In print order: the first entry that is neither persistent nor splash is the main damage, and a fixed amount from the item's own text comes first or, as an extra effect on a hit, last. On a snare (PFSRD2-Parser-lit9): what it deals when it triggers, at full value, or, if the text gives no amount there, what a failed save deals; never a critical failure's amount or what a failure adds on top. The entries add up to what the snare deals. A choice made when the snare is crafted is one entry with both types (\"bludgeoning or piercing\") and the choice in notes.",
           "items": {
             "$ref": "#/definitions/attack_damage"
           },
@@ -1028,6 +1028,10 @@
         },
         "save_results": {
           "$ref": "#/definitions/save_results"
+        },
+        "saving_throw": {
+          "$ref": "#/definitions/save_dc",
+          "description": "A snare's one saving throw (PFSRD2-Parser-lit9). A second printed DC, such as an Escape or a flat check, stays in the text."
         },
         "sections": {
           "$ref": "#/definitions/sections"
@@ -2000,6 +2004,9 @@
     "save_dc": {
       "additionalProperties": false,
       "properties": {
+        "basic": {
+          "type": "boolean"
+        },
         "dc": {
           "type": "integer"
         },
