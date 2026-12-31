@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from pfsrd2.license import license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -101,6 +102,7 @@ def _deity_struct(filename, options):
     deity_license_pass(struct)
     strip_block_tags(struct, extra_tags=["u"])
     universal_markdown_pass(struct, struct["name"], "")
+    link_edition_pass(struct)
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0

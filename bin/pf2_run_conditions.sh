@@ -24,4 +24,5 @@ else
 fi
 
 "$BIN_DIR/copy_schema.sh" condition || exit
-"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" conditions
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" conditions || exit
+"$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"

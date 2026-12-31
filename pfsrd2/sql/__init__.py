@@ -3,6 +3,7 @@ import sqlite3
 
 from pfsrd2.sql.actions import create_actions_index, create_actions_table
 from pfsrd2.sql.armor_groups import create_armor_groups_index, create_armor_groups_table
+from pfsrd2.sql.edition_entries import create_edition_entries_table
 from pfsrd2.sql.monster_abilities import (
     create_monster_abilities_index,
     create_monster_abilities_table,
@@ -221,6 +222,17 @@ def create_db_v_14(conn, curs, ver, source=None):
     return ver
 
 
+def create_db_v_15(conn, curs, ver, source=None):
+    if ver >= 15:
+        return ver
+    ver = 15
+    # Rows come from pf2_edition_entry_load, so run it after this migration.
+    create_edition_entries_table(curs)
+    set_version(curs, ver)
+    conn.commit()
+    return ver
+
+
 def dict_factory(cursor, row):
     d = {}
     for idx, col in enumerate(cursor.description):
@@ -242,6 +254,7 @@ _MIGRATIONS = (
     create_db_v_12,
     create_db_v_13,
     create_db_v_14,
+    create_db_v_15,
 )
 DB_VERSION = len(_MIGRATIONS) + 1
 

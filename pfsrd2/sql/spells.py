@@ -36,8 +36,20 @@ def fetch_spell_by_aonid(curs, aonid):
     return curs.fetchone()
 
 
+def fetch_spell_entry(curs, aonid):
+    """fetch_spell_by_aonid, but alternate_aonid is None if a remastered spell folds several."""
+    spell = fetch_spell_by_aonid(curs, aonid)
+    if spell and spell["edition"] == "remastered":
+        curs.execute(
+            "SELECT aonid FROM spells WHERE edition = 'legacy' AND alternate_aonid = ?", [aonid]
+        )
+        folded = [row["aonid"] for row in curs.fetchall()]
+        spell["alternate_aonid"] = folded[0] if len(folded) == 1 else None
+    return spell
+
+
 def alternates(spell):
-    """A spell or ritual record's alternate_link as a list (one is printed bare)."""
+    """A record's alternate_link as a list (one is printed bare)."""
     alts = spell.get("alternate_link") or []
     return [alts] if isinstance(alts, dict) else alts
 

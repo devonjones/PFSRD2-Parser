@@ -24,4 +24,5 @@ else
 fi
 
 "$BIN_DIR/copy_schema.sh" skill || exit
-"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" skills
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" skills || exit
+"$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"
