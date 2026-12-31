@@ -30,6 +30,7 @@ from universal.creatures import (
     universal_handle_range,
     universal_handle_save_dc,
 )
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass
 from universal.supersede import supersede_pass, write_unless_superseded
 from universal.universal import (
@@ -845,6 +846,8 @@ def _equipment_struct(filename, options):
     recursive_filter_entities(struct)
 
     image_clearance_pass(struct, "equipment")
+    # Last, so links in everything embedded above follow the item's edition too.
+    link_edition_pass(struct)
 
     # 5. Validate
     if not options.skip_schema:

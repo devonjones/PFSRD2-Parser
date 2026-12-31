@@ -27,7 +27,9 @@ LOADERS = {
     "domains": "pf2_edition_entry_load",
     "rituals": "pf2_edition_entry_load",
     "skills": "pf2_edition_entry_load",
+    "feats": "pf2_edition_entry_load",
     "equipment weapon": "pf2_edition_entry_load",
+    "equipment equipment": "pf2_edition_entry_load",
 }
 STUB = (
     '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\n'
@@ -208,8 +210,8 @@ def test_deps_runs_every_store_loaded_type(tmp_path):
     assert lines[-1] == f"pf2_edition_entry_load -o {tmp_path}"
 
 
-@pytest.mark.parametrize("kind", ["armor", "equipment", "shield", "siege_weapon", "vehicle"])
-def test_only_a_weapon_run_reloads_the_edition_entries(tmp_path, kind):
+@pytest.mark.parametrize("kind", ["armor", "shield", "siege_weapon", "vehicle"])
+def test_only_weapon_and_equipment_runs_reload_the_edition_entries(tmp_path, kind):
     code, steps, _ = _run(tmp_path, "pf2_run_equipment.sh", args=[kind])
     assert code == 0 and "pf2_edition_entry_load" not in steps
 

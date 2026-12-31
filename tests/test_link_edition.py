@@ -1,7 +1,9 @@
-"""Links follow the edition of the record they stand in (PFSRD2-Parser-gbvs)."""
+"""Links follow the edition of the record they stand in (PFSRD2-Parser-gbvs, -9glj)."""
 
+import importlib
 import importlib.machinery
 import importlib.util
+import inspect
 import json
 import sqlite3
 from pathlib import Path
@@ -16,8 +18,17 @@ from pfsrd2.sql.edition_entries import (
     fetch_edition_entry,
     load_edition_entries,
 )
+from pfsrd2.sql.edition_pairs import (
+    ACTIVATION,
+    DIFFERENT_RULE,
+    GRADE,
+    MISSING_TARGETS,
+    NO_PAGE,
+    RENAMED,
+    SUPERSEDED,
+)
 from pfsrd2.sql.spells import create_spells_table, insert_spell
-from universal.link_edition import link_edition_pass
+from universal.link_edition import NO_COUNTERPART, link_edition_pass
 
 LEGACY, REMASTERED = "legacy", "remastered"
 
@@ -47,7 +58,28 @@ RECORDS = [
     _record("Weapons", 34, "Pick", LEGACY, ("Weapons", 389)),
     _record("Weapons", 389, "Pick", REMASTERED, ("Weapons", 34)),
     _record("Weapons", 523, "Hand Cannon", REMASTERED, ("Weapons", 193)),
+    _record("Actions", 53, "Demoralize", LEGACY, ("Actions", 2395)),
+    _record("Actions", 2395, "Demoralize", REMASTERED, ("Actions", 53)),
+    _record("Traits", 9, "Animal", LEGACY, ("Traits", 1424)),
+    _record("Traits", 1424, "Animal", REMASTERED, ("Traits", 9)),
+    _record("Feats", 1, "Power Attack", LEGACY, ("Feats", 4790)),
+    _record("Feats", 4790, "Power Attack", REMASTERED, ("Feats", 1)),
+    _record("Equipment", 2, "Rope", LEGACY, ("Equipment", 2700)),
+    _record("Equipment", 2700, "Rope", REMASTERED, ("Equipment", 2)),
+    _record("MonsterAbilities", 12, "Darkvision", LEGACY),
+    _record("MonsterAbilities", 59, "Darkvision", REMASTERED),
+    _record("MonsterAbilities", 3, "Attack of Opportunity", LEGACY),
+    _record("MonsterAbilities", 48, "Reactive Strike", REMASTERED),
+    _record("MonsterAbilities", 27, "Improved Grab", LEGACY),
+    _record("MonsterAbilities", 28, "Improved Knockdown", LEGACY),
+    _record("MonsterAbilities", 29, "Improved Push", LEGACY),
+    _record(
+        "MonsterAbilities", 66, "Improved Grab, Improved Knockdown, or Improved Push", REMASTERED
+    ),
+    _record("MonsterAbilities", 44, "Troop Defenses", LEGACY),
+    _record("MonsterAbilities", 86, "Troop Defenses", REMASTERED),
 ]
+FOLDERS = {"MonsterAbilities": "monster_abilities"}
 SPELLS = [
     (148, LEGACY, 1554),
     (1554, REMASTERED, 148),
@@ -92,6 +124,12 @@ def _link(game_obj, aonid, name="x"):
         ("Skills", 1, 34),
         ("Spells", 148, 1554),
         ("Weapons", 34, 389),
+        ("Actions", 53, 2395),
+        ("Traits", 9, 1424),
+        ("Feats", 1, 4790),
+        ("Equipment", 2, 2700),
+        ("MonsterAbilities", 12, 59),  # by name
+        ("MonsterAbilities", 3, 48),  # renamed, edition_pairs.RENAMED
     ],
 )
 @pytest.mark.parametrize("edition", [LEGACY, REMASTERED])
@@ -117,7 +155,8 @@ def test_a_link_follows_its_record_both_ways(store, game_obj, legacy, remastered
 )
 def test_a_link_without_a_single_counterpart_stays_and_is_returned(store, game_obj, aonid, edition):
     link = _link(game_obj, aonid)
-    (stays,) = link_edition_pass({"edition": edition, "links": [link]})
+    ((stays, reason),) = link_edition_pass({"edition": edition, "links": [link]})
+    assert (stays, reason) == (link, NO_COUNTERPART)
     assert stays is link
     assert link == _link(game_obj, aonid)
 
@@ -148,7 +187,7 @@ def test_other_links_and_alternate_links_are_left_alone(store):
         "aonid": 148,
         "game-obj": "Spells",
         "alternate_link": _link("Spells", 148),
-        "links": [_link("Traits", 148)],
+        "links": [_link("Deities", 148)],
     }
     before = json.loads(json.dumps(struct))
     assert link_edition_pass(struct) == []
@@ -156,16 +195,66 @@ def test_other_links_and_alternate_links_are_left_alone(store):
 
 
 @pytest.mark.parametrize(
-    "game_obj, loader", [("Spells", "pf2_spell_load"), ("Weapons", "pf2_edition_entry_load")]
+    "game_obj, loader",
+    [
+        ("Spells", "pf2_spell_load"),
+        ("Weapons", "pf2_edition_entry_load"),
+        ("Actions", "pf2_edition_entry_load"),
+        ("Equipment", "pf2_edition_entry_load"),
+        ("MonsterAbilities", "pf2_edition_entry_load"),
+    ],
 )
 def test_a_link_to_no_record_stops(store, game_obj, loader):
     with pytest.raises(AssertionError, match=rf"{game_obj} 9999 \(x\) .* run {loader}"):
         link_edition_pass({"edition": LEGACY, "links": [_link(game_obj, 9999)]})
 
 
+@pytest.mark.parametrize("key", [("Actions", 639), ("Weapons", 120), ("Equipment", 3611)])
+@pytest.mark.parametrize("edition", [LEGACY, REMASTERED])
+def test_a_pinned_missing_target_stays_and_is_returned_with_its_class(store, key, edition):
+    link = _link(*key)
+    assert link_edition_pass({"edition": edition, "links": [link]}) == [
+        (_link(*key), MISSING_TARGETS[key])
+    ]
+
+
+def test_every_pin_has_a_known_class():
+    assert set(MISSING_TARGETS.values()) == {ACTIVATION, SUPERSEDED, GRADE, NO_PAGE}
+
+
+def test_every_rename_cites_its_print():
+    assert all(source for pairs in RENAMED.values() for *_, source in pairs)
+
+
+@pytest.mark.parametrize("name, aonid", [("Improved Grab", 27), ("improved push", 29)])
+def test_a_folded_record_goes_back_by_the_links_own_name(store, name, aonid):
+    links = [_link("MonsterAbilities", 27, name), _link("MonsterAbilities", 66, name)]
+    assert link_edition_pass({"edition": LEGACY, "links": links}) == []
+    assert [l["aonid"] for l in links] == [27, aonid]
+
+
+@pytest.mark.parametrize("aonid", [27, 28, 29])
+def test_each_folded_legacy_record_goes_forward_to_the_one_record(store, aonid):
+    link = _link("MonsterAbilities", aonid)
+    assert link_edition_pass({"edition": REMASTERED, "links": [link]}) == []
+    assert link["aonid"] == 66
+
+
+def test_a_folded_record_under_another_name_stops(store):
+    with pytest.raises(AssertionError, match="link name 'Grab' not in"):
+        link_edition_pass({"edition": LEGACY, "links": [_link("MonsterAbilities", 66, "Grab")]})
+
+
+@pytest.mark.parametrize("aonid, edition", [(44, REMASTERED), (86, LEGACY)])
+def test_troop_defenses_is_a_different_rule_in_each_edition(store, aonid, edition):
+    link = _link("MonsterAbilities", aonid)
+    assert link_edition_pass({"edition": edition, "links": [link]}) == [(link, DIFFERENT_RULE)]
+    assert link["aonid"] == aonid
+
+
 def test_a_record_without_such_links_needs_no_store(monkeypatch):
     monkeypatch.setattr(link_edition, "get_db_connection", None)
-    assert link_edition_pass({"edition": LEGACY, "links": [_link("Traits", 1)]}) == []
+    assert link_edition_pass({"edition": LEGACY, "links": [_link("Deities", 1)]}) == []
 
 
 def test_a_load_replaces_the_table():
@@ -208,9 +297,14 @@ def run_loader(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "get_db_path", lambda name: db)
     monkeypatch.setattr("sys.argv", ["load", "-o", str(tmp_path / "data")])
 
-    def run(records):
+    def run(records, extra=None):
+        """extra: {path under the data dir: record}, written as it stands."""
+        for path, record in (extra or {}).items():
+            (tmp_path / "data" / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / "data" / path).write_text(json.dumps(record))
         for number, record in enumerate(records):
-            folder = tmp_path / "data" / record["game-obj"].lower() / "book"
+            game_obj = record["game-obj"]
+            folder = tmp_path / "data" / FOLDERS.get(game_obj, game_obj.lower()) / "book"
             folder.mkdir(parents=True, exist_ok=True)
             (folder / f"{number}.json").write_text(json.dumps({**record, "entry-id": "1"}))
         module.main()
@@ -222,7 +316,9 @@ def run_loader(tmp_path, monkeypatch):
 @pytest.mark.parametrize("folder", EDITION_FOLDERS)
 def test_the_loader_stops_on_a_folder_without_records(run_loader, folder):
     with pytest.raises(AssertionError, match=f"no records: .*{folder}"):
-        run_loader([r for r in RECORDS if r["game-obj"].lower() != folder])
+        run_loader(
+            [r for r in RECORDS if FOLDERS.get(r["game-obj"], r["game-obj"].lower()) != folder]
+        )
 
 
 def test_the_loader_reads_every_folder_into_the_store(run_loader):
@@ -232,3 +328,64 @@ def test_the_loader_reads_every_folder_into_the_store(run_loader):
     finally:
         conn.close()
     assert count == len(RECORDS)
+
+
+UNIVERSAL_ANCESTRY = _record("Traits", 467, "Universal Ancestry", LEGACY)
+ALL_ANCESTRIES = {**UNIVERSAL_ANCESTRY, "name": "All Ancestries"}
+
+
+def _count(db):
+    conn = create_db(db)
+    try:
+        return conn.execute("SELECT COUNT(*) AS n FROM edition_entries").fetchone()["n"]
+    finally:
+        conn.close()
+
+
+def test_the_loader_leaves_out_custom_traits_and_the_one_orphan_by_name(run_loader):
+    extra = {
+        "traits/custom/any.json": {"game-obj": "Traits", "name": "Any", "edition": LEGACY},
+        "traits/core_rulebook/universal_ancestry.json": UNIVERSAL_ANCESTRY,
+        "traits/core_rulebook/all_ancestries.json": ALL_ANCESTRIES,  # PFSRD2-Parser-gjv6
+    }
+    assert _count(run_loader(RECORDS, extra)) == len(RECORDS) + 1
+
+
+@pytest.mark.parametrize(
+    "extra, error",
+    [
+        ({"traits/other_book/any.json": {"game-obj": "Traits", "name": "Any"}}, "Any: no aonid"),
+        (
+            {
+                "traits/core_rulebook/universal_ancestry.json": UNIVERSAL_ANCESTRY,
+                "traits/other_book/all_ancestries.json": ALL_ANCESTRIES,
+            },
+            "copies differ",
+        ),
+    ],
+)
+def test_any_other_record_without_an_aonid_or_disagreeing_copy_stops(run_loader, extra, error):
+    with pytest.raises(AssertionError, match=error):
+        run_loader(RECORDS, extra)
+
+
+@pytest.mark.parametrize("aonid", [44, 86])
+def test_the_table_pairs_no_rule_that_differs(aonid):
+    curs = _curs()
+    load_edition_entries(curs, RECORDS)
+    assert fetch_edition_entry(curs, "MonsterAbilities", aonid)["alternate_aonid"] is None
+
+
+@pytest.mark.parametrize(
+    "parse, before",
+    [
+        ("pfsrd2.equipment._equipment_struct", "image_clearance_pass(struct"),
+        ("pfsrd2.hazard.parse_hazard", "universal_markdown_pass(struct"),
+    ],
+)
+def test_items_and_hazards_run_the_pass_last_before_validation(parse, before):
+    """Last, so links in everything a parse embeds follow the record's edition too."""
+    module, name = parse.rsplit(".", 1)
+    source = inspect.getsource(getattr(importlib.import_module(module), name))
+    assert source.index(before) < source.index("link_edition_pass(struct)")
+    assert source.index("link_edition_pass(struct)") < source.index("validate_against_schema(")

@@ -25,4 +25,5 @@ else
 	done
 fi
 
-"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" feats
+"$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" feats || exit
+"$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"

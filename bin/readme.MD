@@ -8,7 +8,8 @@
 A run script for a type other records embed (traits, spells, actions, ...)
 reloads its pfsrd2.db table itself, seeded runs included. A bare `*_parse`
 call does not: run the type's `pf2_*_load` before parsing its dependents.
-Conditions, domains, rituals, skills and weapons share `pf2_edition_entry_load`.
+Actions, conditions, domains, equipment, feats, monster abilities, rituals, skills, traits
+and weapons share `pf2_edition_entry_load`.
 
 # Starfinder
 

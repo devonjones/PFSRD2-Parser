@@ -14,5 +14,5 @@ rm -f ~/.pfsrd2/pfsrd2.db
 "$BIN_DIR/pf2_run_armor_groups.sh"
 "$BIN_DIR/pf2_run_weapon_groups.sh"
 "$BIN_DIR/pf2_run_monster_families.sh"
-# conditions, domains, rituals, skills and weapons as last parsed: nothing here embeds them
+# the other types in edition_entries.EDITION_FOLDERS as last parsed: nothing here links them
 "$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"

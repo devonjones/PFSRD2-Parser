@@ -38,6 +38,7 @@ from universal.ability import (
 from universal.attack import parse_attack_action
 from universal.creatures import universal_handle_save_dc
 from universal.files import char_replace, disambiguated_filename, makedirs
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
 from universal.universal import (
@@ -182,6 +183,7 @@ def parse_hazard(filename, options):
     strip_block_tags(struct, extra_tags=["h2", "h3", "u"])
     stat_heading_pass(struct["hazard"])
     universal_markdown_pass(struct, struct["name"], "")
+    link_edition_pass(struct)
     remove_empty_fields(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
