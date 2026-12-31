@@ -13,7 +13,7 @@ import copy
 from pfsrd2.ability_dcs import level_dc_text, save_fills
 from pfsrd2.ability_placement import CATEGORY_TARGETS, ability_target
 from pfsrd2.enrichment.change_extractor import name_filter, trait_add_effects, trait_item
-from pfsrd2.enrichment.level_scaling import MAX_LEVEL, level_conditional, scale_added
+from pfsrd2.enrichment.level_scaling import scale_added
 from pfsrd2.family_additions import ADDED_NOT_OFFERED, ADDED_PICKS
 from pfsrd2.family_casters import CASTER_NOT_OFFERED, CASTER_PICKS
 from pfsrd2.family_effects import (
@@ -64,9 +64,8 @@ _STATISTICS = (
 _SKELETON_NOTES = (
     "Most skeletons have one of these abilities; if you give a skeleton more, you might want to "
     f"increase its level and adjust its statistics. {_STATISTICS} "
-    "Bloody gives no fast healing number below level 1, because print sets it to the skeleton's "
-    "level. Print gives no distance for the Aquatic Ambush of Aquatic Bones. The extra damage of "
-    "Blaze and Skeleton of Roses goes on Strikes, so a skeleton without Strikes does not get it."
+    "Print gives no distance for the Aquatic Ambush of Aquatic Bones. The extra damage of Blaze "
+    "and Skeleton of Roses goes on Strikes, so a skeleton without Strikes does not get it."
 )
 _SKELETON = (
     "Bloody",
@@ -389,10 +388,7 @@ def _action(name):
 
 def _bloody(edition):
     healing = universal_ability("fast healing", "automatic", edition)
-    target = CATEGORY_TARGETS["hp_automatic"]
-    return [
-        add_item(target, healing, value_from=LEVEL, conditional=level_conditional(1, MAX_LEVEL))
-    ]
+    return [add_item(CATEGORY_TARGETS["hp_automatic"], {**healing, "level_value": {"times": 1}})]
 
 
 def _blaze(_edition):
@@ -476,10 +472,8 @@ def _rotten(_edition):
 
 
 def _unkillable(_edition):
-    weakness = by_level(
-        lambda v: protection("weakness", "critical hits", v), lambda level: max(6, 2 * level)
-    )
-    resistance = {**protection("resistance", "all damage"), "value_from": LEVEL, "minimum": 3}
+    resistance = protection("resistance", "all damage", level_value={"times": 1, "minimum": 3})
+    weakness = protection("weakness", "critical hits", level_value={"times": 2, "minimum": 6})
     # Putrid Stench is a pick of its own, so it may have been added before the level changed
     stench = f"{CATEGORY_TARGETS['automatic']}{name_filter('Putrid Stench')}.saving_throw"
     dcs = [
@@ -490,7 +484,7 @@ def _unkillable(_edition):
         }
         for _, _, column in _PUTRID_STENCH
     ]
-    return [adjust(LEVEL, 1), loses("weaknesses", "slashing"), resistance, *weakness, *dcs]
+    return [adjust(LEVEL, 1), loses("weaknesses", "slashing"), resistance, weakness, *dcs]
 
 
 def _unholy_speed(_edition):

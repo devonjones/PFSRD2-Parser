@@ -1196,9 +1196,8 @@ class TestImmunityTo:
                         "name": f"except {but}; double resistance vs. non-magical",
                     }
                 ],
+                "level_value": {"times": 1, "minimum": 1},
             },
-            "value_from": "$.creature_type.level",
-            "minimum": 1,
         }
 
     @pytest.mark.parametrize("text", ["- Add immunity to fire.", "<li>Add immunity to fire.</li>"])

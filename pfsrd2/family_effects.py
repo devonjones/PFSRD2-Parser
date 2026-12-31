@@ -126,8 +126,9 @@ def strike_damage(strikes, damage_type, value, **more):
     return list(by_level(lambda v: add_item(target, damage(v, damage_type, **more)), value))
 
 
-def protection(subtype, name, value=None):
-    keys = {} if value is None else {"value": value}
+def protection(subtype, name, value=None, **keys):
+    if value is not None:
+        keys["value"] = value
     category = {"immunity": "immunities", "weakness": "weaknesses", "resistance": "resistances"}
     return add_protection(
         build_object("stat_block_section", subtype, name, keys), category[subtype]

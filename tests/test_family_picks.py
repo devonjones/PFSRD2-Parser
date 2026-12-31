@@ -278,9 +278,8 @@ def test_an_aquatic_skeletons_ambush_costs_one_action(no_stores):
 
 
 def test_unkillable_reads_the_new_level(no_stores):
-    level, _, resistance, *rest = family_picks._unkillable("legacy")
+    level, *rest = family_picks._unkillable("legacy")
     assert level == {"target": _LEVEL, "operation": "adjustment", "value": 1}
-    assert resistance["value_from"] == _LEVEL
     stench = "$.defense.automatic_abilities[?(@.name=='Putrid Stench')].saving_throw"
     assert rest[-2:] == [
         {
@@ -326,18 +325,14 @@ def test_a_bone_storm_deals_no_damage_at_level_1_or_lower():
 
 def test_unkillable_has_its_printed_minimums():
     effects = family_picks._unkillable("legacy")
-    weakness = [e for e in effects if e.get("item", {}).get("name") == "critical hits"]
-    held = {n: [e for e in weakness if _holds(e["conditional"], n)] for n in (0, 3, 4, 10)}
-    assert {n: [e["item"]["value"] for e in es] for n, es in held.items()} == {
-        0: [6],
-        3: [6],
-        4: [8],
-        10: [20],
-    }
+    (weakness,) = [e for e in effects if e.get("item", {}).get("name") == "critical hits"]
+    assert weakness["target"] == "$.defense.hitpoints[*].weaknesses"
+    assert weakness["item"]["level_value"] == {"times": 2, "minimum": 6}
+    assert "conditional" not in weakness
     assert effects[1]["target"] == "$.defense.hitpoints[*].weaknesses"
     assert (effects[1]["operation"], effects[1]["names"]) == ("remove_item", ["slashing"])
     (resistance,) = [e for e in effects if e.get("item", {}).get("name") == "all damage"]
-    assert resistance["minimum"] == 3
+    assert resistance["item"]["level_value"] == {"times": 1, "minimum": 3}
 
 
 def _change(effect):
@@ -448,11 +443,12 @@ def test_a_blazing_skeleton_trades_its_cold_resistance_for_a_weakness():
     ]
 
 
-def test_fast_healing_starts_at_level_1_and_keeps_no_license(no_stores):
+def test_fast_healing_follows_the_level_and_keeps_no_license(no_stores):
     (healing,) = family_picks._bloody("legacy")
     assert healing["item"]["ability_type"] == "automatic"
-    assert healing["conditional"] == "$.creature_type.level >= 1"
-    assert healing["value_from"] == "$.creature_type.level"
+    assert healing["target"] == "$.defense.hitpoints[*].automatic_abilities"
+    assert healing["item"]["level_value"] == {"times": 1}
+    assert not {"conditional", "value_from"} & healing.keys()
     assert "license" not in healing["item"]["universal_monster_ability"]
 
 

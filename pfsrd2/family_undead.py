@@ -1,5 +1,5 @@
-"""What a lich, a graveknight or a ghost may be given, as picks, and the mark that
-tells a family's own immunities from the creature's.
+"""What a lich, a graveknight or a ghost may be given, as picks, the floodslain's fire
+resistance, and the mark that tells a family's own immunities from the creature's.
 
 The app applies the picks in the order they are clicked, so every pick here must
 give the same creature before or after the others: it reads what the others have
@@ -21,6 +21,7 @@ from pfsrd2.family_effects import (
     fill,
     line_effects,
     loses,
+    one_own_ability,
     own_abilities,
     protection,
     removes,
@@ -245,7 +246,7 @@ def _betrayed_revivification(edition):
 
 def _dark_deliverance(edition):
     against = "positive" if edition == "legacy" else "vitality"
-    return [{**protection("resistance", against), "value_from": LEVEL}]
+    return [protection("resistance", against, level_value={"times": 1})]
 
 
 def _hand_deals(damage_type):
@@ -427,6 +428,21 @@ def limited_use_damage_pass(struct):
         return add_item(f"{_BLAST}.damage", untyped)
 
     change["effects"] += by_level(added, lambda level: dice.get(level, f"{level + 1}d6"))
+
+
+def hard_to_burn_pass(struct):
+    """Give the floodslain the fire resistance that its Hard to Burn states (Pathfinder #207 p. 85)."""
+    if struct["aonid"] != 557:
+        return
+    _, ability = one_own_ability(struct, "Hard to Burn")
+    assert "resistance to fire damage equal to its level (minimum 1)" in ability["text"]
+    (change,) = (
+        c
+        for c in struct["monster_family"]["changes"]
+        if any(e.get("item") is ability for e in c.get("effects", []))
+    )
+    mark = {"times": 1, "minimum": 1}
+    change["effects"].append(protection("resistance", "fire", level_value=mark))
 
 
 _GHOSTLY_HANDS = {51: "negative", 418: "void"}

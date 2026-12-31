@@ -388,7 +388,49 @@ def test_dark_deliverance_resists_as_much_as_the_level(edition, against):
     (resistance,) = family_undead.UNDEAD_EFFECTS["Dark Deliverance"](edition)
     assert resistance["target"] == "$.defense.hitpoints[*].resistances"
     assert (resistance["item"]["subtype"], resistance["item"]["name"]) == ("resistance", against)
-    assert resistance["value_from"] == "$.creature_type.level"
+    assert resistance["item"]["level_value"] == {"times": 1}
+
+
+def _floodslain(text, aonid=557):
+    burn = {"name": "Hard to Burn", "text": text}
+    own = {"operation": "add_items", "target": "$.defense.automatic_abilities", "item": burn}
+    changes = [{"text": "traits"}, {"text": "abilities", "effects": [own]}]
+    return {"name": "Floodslain", "aonid": aonid, "monster_family": {"changes": changes}}
+
+
+HARD_TO_BURN = "The creature gains resistance to fire damage equal to its level (minimum 1)."
+
+
+def test_hard_to_burn_gives_the_resistance_it_states():
+    struct = _floodslain(HARD_TO_BURN)
+    family_undead.hard_to_burn_pass(struct)
+    ability, resistance = struct["monster_family"]["changes"][1]["effects"]
+    assert ability["item"]["text"] == HARD_TO_BURN
+    assert resistance == {
+        "target": "$.defense.hitpoints[*].resistances",
+        "operation": "add_item",
+        "item": {
+            "type": "stat_block_section",
+            "subtype": "resistance",
+            "name": "fire",
+            "level_value": {"times": 1, "minimum": 1},
+        },
+    }
+
+
+@needs_site
+def test_a_parsed_floodslain_resists_fire(family):  # noqa: F811
+    resistances = "$.defense.hitpoints[*].resistances"
+    (fire,) = [e["item"] for e in family_effects(family(557)) if e["target"] == resistances]
+    assert (fire["name"], fire["level_value"]) == ("fire", {"times": 1, "minimum": 1})
+
+
+def test_hard_to_burn_is_the_floodslains_and_must_say_what_it_gives():
+    other = _floodslain(HARD_TO_BURN, aonid=558)
+    family_undead.hard_to_burn_pass(other)
+    assert len(other["monster_family"]["changes"][1]["effects"]) == 1
+    with pytest.raises(AssertionError):
+        family_undead.hard_to_burn_pass(_floodslain("It gains resistance to fire 5."))
 
 
 @pytest.mark.parametrize("name, dealt", [("Cold Beyond Cold", "cold"), ("Unholy Touch", "evil")])
