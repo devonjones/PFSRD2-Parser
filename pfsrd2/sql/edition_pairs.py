@@ -1,9 +1,10 @@
 """Checked-in pairings and pins for link_edition_pass (PFSRD2-Parser-9glj).
 
-Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31);
-a rename carries its printed source, a pin class its ticket where one exists. Remove a pin with
-its ticket's fix. pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and
-BY_LINK_NAME aonids against the records, and that no pinned target has a record.
+Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31),
+except the pinned Spells, which the PM decided on PFSRD2-Parser-2dxo (2026-12-31). A rename carries
+its printed source, a pin class its ticket where one exists. Remove a pin with its ticket's fix.
+pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and BY_LINK_NAME aonids against
+the records, and that no pinned target has a record; pf2_spell_load does the last for pinned spells.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -107,6 +108,14 @@ MISSING_TARGETS = {
     ("Equipment", 2906): SUPERSEDED,  # spider venom
     ("Equipment", 2909): SUPERSEDED,  # wyvern poison
     ("Equipment", 2911): SUPERSEDED,  # matchstick
+    ("Spells", 1052): SUPERSEDED,  # combustion
+    ("Spells", 1053): SUPERSEDED,  # crushing ground
+    ("Spells", 1054): SUPERSEDED,  # powerful inhalation
+    ("Spells", 1055): SUPERSEDED,  # pulverizing cascade
+    ("Spells", 1056): SUPERSEDED,  # rising surf
+    ("Spells", 1057): SUPERSEDED,  # stone lance
+    ("Spells", 1058): SUPERSEDED,  # updraft
+    ("Spells", 1059): SUPERSEDED,  # wildfire
     ("Weapons", 88): SUPERSEDED,  # Aldori dueling sword
     ("Weapons", 91): SUPERSEDED,  # bladed scarf
     ("Weapons", 92): SUPERSEDED,  # bola

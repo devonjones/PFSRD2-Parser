@@ -3,6 +3,7 @@ import json
 import os
 
 from pfsrd2.entry_ids import drop_entry_id
+from pfsrd2.sql.edition_pairs import MISSING_TARGETS
 
 
 def create_spells_table(curs):
@@ -108,6 +109,10 @@ def load_spells(curs, spells):
         row = spell_row(spell)
         assert rows.setdefault(row[0], row) == row, f"aonid {row[0]}: {rows[row[0]]} != {row}"
     assert rows, "no spells to load"
+    for obj, aonid in MISSING_TARGETS:
+        assert (
+            obj != "Spells" or aonid not in rows
+        ), f"Spells {aonid} is loaded: remove its MISSING_TARGETS pin"
     for aonid, edition, alt in rows.values():
         # The pass follows only legacy -> remastered, so that hop must land.
         assert (

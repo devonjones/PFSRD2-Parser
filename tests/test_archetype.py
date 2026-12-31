@@ -46,8 +46,10 @@ _FEATS = (
 
 
 @pytest.fixture
-def run(tmp_path, stub_database):
+def run(tmp_path, stub_database, monkeypatch):
     stub_database(lore_module)
+    seen = []
+    monkeypatch.setattr(archetype, "link_edition_pass", lambda s: seen.append(json.dumps(s)))
 
     def _run(
         body=_FIRST + _ADJUSTMENT,
@@ -73,6 +75,7 @@ def run(tmp_path, stub_database):
         (path,) = (tmp_path / "out/archetypes/core_rulebook").glob("*.json")
         return json.loads(path.read_text())
 
+    _run.seen = seen
     return _run
 
 
@@ -241,6 +244,13 @@ def test_the_rarity(run):
         assert [trait["name"] for trait in traits] == [name]
     with pytest.raises(AssertionError, match="has traits"):
         run(rarity=span("Bard"))
+
+
+def test_the_edition_pass_sees_the_embedded_traits(run):
+    """A trait's own links follow the record's edition too (9glj)."""
+    run(rarity='<span class="trait"><a href="/Traits.aspx?ID=7">Rare</a></span><br />')
+    (seen,) = run.seen
+    assert '"type": "trait"' in seen
 
 
 def test_a_space_before_the_source(run):
@@ -413,7 +423,9 @@ def _words(part):
         *((304, "Battle Harbinger"), (329, "Munitions Master")),
     ],
 )
-def test_the_linked_subclass_record_has_the_text(aonid, name):
+def test_the_linked_subclass_record_has_the_text(aonid, name, monkeypatch):
+    # The pass reads the developer's own store, and only changes aonids
+    monkeypatch.setattr(archetype, "link_edition_pass", lambda struct: None)
     (folder, subclass_id, title), repeated = archetype.REPRINTS[name]
     options = SimpleNamespace(dryrun=True, stdout=False, skip_schema=False)
 

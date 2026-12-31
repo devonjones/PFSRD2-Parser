@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from pfsrd2.sql import create_db
+from pfsrd2.sql.edition_pairs import MISSING_TARGETS
 from pfsrd2.sql.spells import (
     counterparts,
     create_spells_table,
@@ -103,6 +104,22 @@ def test_a_legacy_alternate_must_be_a_loaded_remastered_spell():
     create_spells_table(curs)
     with pytest.raises(AssertionError, match="legacy spell 148: alternate 1554"):
         load_spells(curs, [HEAL_LEGACY])
+
+
+def test_a_load_stops_when_a_pinned_spell_has_a_record():
+    """A pin must go once its target is loaded, or it hides the fix (h1mm)."""
+    updraft = {"name": "updraft", "aonid": 1058, "edition": "legacy"}
+    with pytest.raises(AssertionError, match="Spells 1058 is loaded: remove its"):
+        load_spells(None, [updraft])
+
+
+def test_a_pin_of_another_type_does_not_stop_a_spell():
+    """Aonids are per type: weapon 88 is pinned, spell 88 may load."""
+    assert ("Weapons", 88) in MISSING_TARGETS
+    curs = sqlite3.connect(":memory:").cursor()
+    create_spells_table(curs)
+    load_spells(curs, [{"name": "a spell", "aonid": 88, "edition": "legacy"}])
+    assert curs.execute("SELECT aonid FROM spells").fetchall() == [(88,)]
 
 
 def test_the_table_refuses_an_unknown_edition():
