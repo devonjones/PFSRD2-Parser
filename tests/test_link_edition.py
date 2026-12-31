@@ -251,6 +251,13 @@ def test_each_folded_legacy_record_goes_forward_to_the_one_record(store, aonid):
     assert link["aonid"] == 66
 
 
+def test_a_remastered_records_link_to_the_folded_record_stays(store):
+    """66 is itself remastered: only a legacy record's link goes back by its name."""
+    link = _link("MonsterAbilities", 66, "Improved Grab")
+    assert link_edition_pass({"edition": REMASTERED, "links": [link]}) == []
+    assert link["aonid"] == 66
+
+
 def test_a_folded_record_under_another_name_stops(store):
     with pytest.raises(AssertionError, match="link name 'Grab' not in"):
         link_edition_pass({"edition": LEGACY, "links": [_link("MonsterAbilities", 66, "Grab")]})
