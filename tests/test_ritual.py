@@ -17,6 +17,7 @@ from pfsrd2.ritual import (
     ritual_struct_pass,
 )
 from universal.universal import edition_pass
+from universal.utils import dos_filter
 
 _SOURCE = '<b>Source</b> <a aonid="1" game-obj="Sources"><i>Core Rulebook pg. 409</i></a><br/>'
 _DEGREES = (
@@ -599,3 +600,48 @@ def test_a_label_left_anywhere_in_a_page_fails(tmp_path, monkeypatch):
 def test_a_page_with_two_alternates(tmp_path, monkeypatch):
     struct = _parse_page(tmp_path, monkeypatch, alternates=(101, 102))
     assert [link["aonid"] for link in struct["alternate_link"]] == [101, 102]
+
+
+# Curse of True Form (Rituals 280, Feybound): AoN's current div.dos form of the degrees.
+_DOS = (
+    "You can Dismiss this ritual."
+    '<div class="dos">'
+    '<div class="dos-entry"><span class="dos-name">\nCritical Success</span>\nThe target transforms'
+    " fully into the animal.</div>"
+    '<div class="dos-entry"><span class="dos-name">\nSuccess</span>\nAs critical success, but the'
+    " target returns to its original form at the end of the duration.</div>"
+    '<div class="dos-entry"><span class="dos-name">\nFailure</span>\nThe target partially'
+    " transforms.</div>"
+    '<div class="dos-entry"><span class="dos-name">\nCritical Failure</span>\nThe ritual reflects'
+    " back on you, transforming you into an appropriate creature for 1 week.</div>"
+    "</div>"
+)
+
+
+def test_aons_div_dos_degrees_read_like_the_bold_form():
+    """parse_ritual's dos_filter rewrites div.dos to the <b> form the degrees are read from."""
+    soup = BeautifulSoup(f'<div id="main">{_DOS}</div>', "html.parser")
+    dos_filter(soup)
+    _, ritual = _parse(soup.find(id="main").decode_contents())
+    assert ritual["text"] == "You can Dismiss this ritual."
+    assert [ritual[k] for k in ("critical_success", "success", "failure", "critical_failure")] == [
+        "The target transforms fully into the animal.",
+        "As critical success, but the target returns to its original form at the end of the"
+        " duration.",
+        "The target partially transforms.",
+        "The ritual reflects back on you, transforming you into an appropriate creature for 1 week.",
+    ]
+
+
+def test_the_ritual_parse_runs_dos_filter(monkeypatch):
+    """Without it, a page in AoN's current form stops on its <span> (PFSRD2-Parser-zbwx)."""
+    seen = {}
+
+    def stop(filename, **kwargs):
+        seen.update(kwargs)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(ritual_module, "parse_universal", stop)
+    with pytest.raises(RuntimeError, match="stop"):
+        ritual_module._ritual_struct("Rituals.aspx.ID_280.html", SimpleNamespace())
+    assert dos_filter in seen["pre_filters"]

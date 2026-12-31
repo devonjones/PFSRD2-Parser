@@ -289,9 +289,13 @@ def content_filter(soup, hr_recursive=True):
             break
 
 
-def dos_filter(soup, main):
+def dos_filter(soup, main=None):
     """Rewrite AoN's current div.dos degrees of success as the snapshot's
-    "<br> <b>Success</b> text", the form extract_result_blocks reads."""
+    "<br> <b>Success</b> text", the form extract_result_blocks reads. Without main, works on
+    the page's #main, so it can be a parse_universal pre-filter."""
+    main = main or soup.find(id="main")
+    if not main:
+        return
     for entry in main.select("div.dos > div.dos-entry"):
         name = entry.find("span", class_="dos-name", recursive=False)
         name.name = "b"

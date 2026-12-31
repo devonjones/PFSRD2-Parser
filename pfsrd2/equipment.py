@@ -64,6 +64,7 @@ from universal.utils import (
     clear_garbage,
     clear_tags,
     content_filter,
+    dos_filter,
     extract_pfs_availability,
     extract_pfs_note,
     get_text,
@@ -768,7 +769,7 @@ def _equipment_struct(filename, options):
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[_nav_category_filter, _content_filter_v2, _affliction_filter],
+        pre_filters=[_nav_category_filter, _content_filter_v2, dos_filter, _affliction_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
