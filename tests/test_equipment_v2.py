@@ -1090,6 +1090,52 @@ def test_a_labelled_heading_after_a_variants_stat_is_not_the_stats_value(parse_p
     assert variant["bulk"]["text"] == "1"
 
 
+def test_a_table_right_after_a_variants_stat_is_in_its_text(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1" + _TABLE
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert (variant["bulk"]["text"], variant["text"].count("| d6 | Effect |")) == ("1", 1)
+
+
+_RAM = '<h2 class="title">Ram</h2>It rams.'
+
+
+@pytest.mark.parametrize(
+    "extract",
+    [
+        equipment._extract_vehicle_stats,
+        equipment._extract_siege_weapon_stats,
+        lambda bs, stats, recognized, _: equipment._extract_weapon_stats(
+            bs, stats, {"recognized_stats": recognized}
+        ),
+    ],
+    ids=["vehicle", "siege weapon", "weapon"],
+)
+def test_a_stats_removal_stops_where_its_value_does(extract):
+    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM, "html.parser")
+    stats = {}
+    extract(bs, stats, {"Bulk": "bulk"}, "vehicle")
+    assert (stats, str(bs)) == ({"bulk": "1"}, _RAM)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<b>Bulk</b> 1" + _MODES + "<hr>A musket.",
+        "<b>Bulk</b> 1<br><hr>A musket." + _MODES.replace("1d8 S<br>", "1d8 S"),
+    ],
+    ids=["shared stat", "mode stat"],
+)
+def test_a_stat_right_before_a_mode_keeps_that_mode(parse_page, body):
+    page = _heading("h1", "", "Hollow Musket", "Item 13") + body
+    sb = parse_page(page, "weapon")["stat_block"]
+    assert [m["weapon_type"] for m in sb["offense"]["weapon_modes"]] == ["Melee", "Ranged"]
+
+
+def test_a_heading_among_the_items_stats_fails(parse_page):
+    with pytest.raises(AssertionError, match="a heading among the item's stats"):
+        parse_page(_SPEAR + _RAM + "<hr>A spear.")
+
+
 def test_a_table_among_the_items_stats_fails(parse_page):
     with pytest.raises(AssertionError, match="a table was dropped or flattened"):
         parse_page(_SPEAR + _TABLE + "<hr>A spear.")

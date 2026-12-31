@@ -1580,7 +1580,7 @@ def _extract_vehicle_stats(bs, stats_dict, recognized_stats, equipment_type):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -1651,7 +1651,7 @@ def _extract_siege_weapon_stats(bs, stats_dict, recognized_stats, equipment_type
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2353,7 +2353,7 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
         # Mark tag and its value siblings for removal
         elements_to_remove.append(tag)
-        _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2460,7 +2460,7 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
             # Mark tag and its value siblings for removal
             elements_to_remove.append(tag)
-            _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+            _, nodes = _collect_siblings_until(tag.next_sibling, _STAT_VALUE_STOP_TAGS)
             elements_to_remove.extend(nodes)
 
         # Remove extracted stat elements from soup
@@ -2542,7 +2542,7 @@ def _extract_weapon_stats(bs, stats, config):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -4052,6 +4052,11 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
                         desc_section = activate_content + "<hr/>" + desc_section
                     else:
                         desc_section = activate_content
+
+            # What is left before the first <hr> is dropped, and a stat's value stops at an h2
+            assert not BeautifulSoup(sections[0], "html.parser").find(
+                "h2"
+            ), f"{struct.get('name', '')}: a heading among the item's stats, before its first <hr>"
 
         desc_soup = BeautifulSoup(desc_section, "html.parser")
 
