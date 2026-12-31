@@ -114,6 +114,16 @@ def test_a_record_new_to_aon_names_none_and_says_to_run_again(store, capsys):
     )
 
 
+def test_a_record_whose_edition_changed_since_the_load_names_none_and_says_to_run_again(
+    store, capsys
+):
+    assert _linked({**_BY_KEY["Conditions", 7], "edition": "remastered"}) is None
+    assert capsys.readouterr().err == (
+        "Conditions 7 (Blinded): legacy in edition_entries, no alternate_link;"
+        " run this script again after pf2_edition_entry_load\n"
+    )
+
+
 def test_a_counterpart_with_no_row_stops_the_parse(monkeypatch, tmp_path):
     _store(monkeypatch, tmp_path, delete=("Conditions", 59))
     with pytest.raises(AssertionError, match="Conditions 7: alternate 59 has no row"):

@@ -92,28 +92,34 @@ def alternate_link_pass(struct):
 
     The table is loaded from pfsrd2-data after a run, so it takes two runs: a record new to
     AoN has no row yet and gets no link, with a warning to run the same script again after
-    the load; an older record gets its link to a new counterpart only on that next run,
-    with no warning (PFSRD2-Parser-6qlr)."""
+    the load, and so does one whose row is of the other edition (its edition changed since);
+    an older record gets its link to a new counterpart only on that next run, with no
+    warning (PFSRD2-Parser-6qlr)."""
     assert "alternate_link" not in struct, f"{struct['name']}: alternate_link already set"
     row = _entry(struct["game-obj"], struct["aonid"])
     if row is None:
-        sys.stderr.write(
-            f"{struct['game-obj']} {struct['aonid']} ({struct['name']}): not in edition_entries,"
-            " no alternate_link; run this script again after pf2_edition_entry_load\n"
-        )
-        return
+        return _run_again(struct, "not in edition_entries")
     if row["alternate_aonid"] is None:
         return
+    if row["edition"] != struct["edition"]:
+        return _run_again(struct, f"{row['edition']} in edition_entries")
     other = _entry(struct["game-obj"], row["alternate_aonid"])
-    assert other, (
-        f"{struct['game-obj']} {struct['aonid']}: alternate {row['alternate_aonid']} has no row"
-    )
+    assert (
+        other
+    ), f"{struct['game-obj']} {struct['aonid']}: alternate {row['alternate_aonid']} has no row"
     struct["alternate_link"] = {
         "type": "alternate_link",
         "game-obj": struct["game-obj"],
         "aonid": other["aonid"],
         "alternate_type": other["edition"],
     }
+
+
+def _run_again(struct, why):
+    sys.stderr.write(
+        f"{struct['game-obj']} {struct['aonid']} ({struct['name']}): {why}, no alternate_link;"
+        " run this script again after pf2_edition_entry_load\n"
+    )
 
 
 def _entry(game_obj, aonid):
