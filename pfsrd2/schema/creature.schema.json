@@ -1753,6 +1753,9 @@
     "gear_attached": {
       "additionalProperties": false,
       "dependencies": {
+        "choices": [
+          "game_id"
+        ],
         "differs": [
           "game_id"
         ],
@@ -1787,6 +1790,9 @@
         ]
       },
       "properties": {
+        "choices": {
+          "$ref": "#/definitions/gear_choices"
+        },
         "differs": {
           "$ref": "#/definitions/gear_differs"
         },
@@ -1843,6 +1849,78 @@
       "required": [
         "name"
       ],
+      "type": "object"
+    },
+    "gear_choices": {
+      "additionalProperties": false,
+      "description": "A choice the item's rules leave open, as print makes it: the word the item's own rules use, lower case (\"lightning-resistant\" is electricity). Each answer a string or a list of 1-20 strings, 1-100 characters each. Left out when print states no choice; an item whose choice is its variant (aeon stones) has none. The keys are a closed list: one fixed key per item (521-Architect via PM, PFSRD2-Parser-xr15).",
+      "maxProperties": 8,
+      "minProperties": 1,
+      "properties": {
+        "additive": {
+          "description": "The additive chosen when the item is made (fury cocktail).",
+          "oneOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalItems": false,
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        },
+        "creature_trait": {
+          "description": "The creature trait chosen (bane).",
+          "oneOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalItems": false,
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        },
+        "damage_type": {
+          "description": "The damage type chosen (energy-resistant, energy-absorbing, resistance rings, charms and potions, energy mutagen).",
+          "oneOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalItems": false,
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "gear_differs": {
@@ -1922,6 +2000,9 @@
       },
       "description": "A rune on a gear entry's item: grade is the LEVEL of the rune's variant, omitted for a rune with no variants (PFSRD2-Parser-ow0r).",
       "properties": {
+        "choices": {
+          "$ref": "#/definitions/gear_choices"
+        },
         "entry_id": {
           "format": "uuid",
           "type": "string"
@@ -2118,6 +2199,9 @@
         "attached": [
           "game_id"
         ],
+        "choices": [
+          "game_id"
+        ],
         "differs": [
           "game_id"
         ],
@@ -2171,6 +2255,9 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "choices": {
+          "$ref": "#/definitions/gear_choices"
         },
         "differs": {
           "$ref": "#/definitions/gear_differs"

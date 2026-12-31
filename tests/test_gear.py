@@ -22,6 +22,10 @@ from pfsrd2 import entry_ids as ei
 from pfsrd2 import gear
 from pfsrd2.gear import FIELDS, ITEM_DIRS, Item, Items, Resolver, bad_splits, old_page
 
+# A choice record's options, as print gives them (PFSRD2-Parser-xr15)
+_ENERGIES = "resistance against acid, cold, electricity, fire, or sonic"
+FIRE = {"damage_type": "fire"}
+
 
 def _item(
     name,
@@ -35,8 +39,11 @@ def _item(
     price=None,
     ranged=False,
     subcategory=None,
+    text=None,
 ):
     sb = {"item_category": category}
+    if text:
+        sb["text"] = text
     if subcategory:
         sb["item_subcategory"] = subcategory
     if variants:
@@ -422,13 +429,17 @@ RECORDS = [
             "Runes",
             [("Energy-Resistant", 8), ("Energy-Resistant (Greater)", 12)],
             "armor",
+            text=_ENERGIES,
         ),
     ),
     (
         "equipment/crb/silver_weapon.json",
         _item("Silver Weapon", "Equipment", 617, "legacy", subcategory="Precious Material Items"),
     ),
-    ("equipment/crb/ring.json", _item("Ring of Energy Resistance", "Equipment", 618, "legacy")),
+    (
+        "equipment/crb/ring.json",
+        _item("Ring of Energy Resistance", "Equipment", 618, "legacy", text=_ENERGIES),
+    ),
     ("weapons/crb/longbow.json", _item("Longbow", "Weapons", 620, "legacy", ranged=True)),
     ("weapons/crb/battle_axe.json", _item("Battle Axe", "Weapons", 622, "legacy")),
     ("equipment/crb/wand_of_widening.json", _item("Wand of Widening", "Equipment", 623, "legacy")),
@@ -490,6 +501,7 @@ RECORDS = [
                 ("Potion of Resistance (Lesser)", 6),
                 ("Potion of Resistance (Moderate)", 10),
             ],
+            text=_ENERGIES,
         ),
     ),
     (
@@ -612,7 +624,7 @@ RECORDS = [
     ),
     (
         "equipment/crb/charm_of_resistance.json",
-        _item("Charm of Resistance", "Equipment", 749, "legacy"),
+        _item("Charm of Resistance", "Equipment", 749, "legacy", text=_ENERGIES),
     ),
     ("weapons/gg/bayonet.json", _item("Bayonet", "Weapons", 750, "legacy")),
     ("equipment/pc/cane.json", _item("Cane", "Equipment", 751, "remastered")),
@@ -2021,7 +2033,7 @@ def test_report_tsv_lists_what_is_not_resolved_and_all_lists_every_entry(tree, t
     assert [r[3] for r in rows[1:]] == ["cold iron wakizashi", "hip flask of ale"]
     rows = [line.split("\t") for line in every.read_text().splitlines()]
     assert len(rows) == 4
-    assert rows[0][-5:] == ["link case", "differs", "attached", "material", "spell"]
+    assert rows[0][-6:] == ["link case", "differs", "attached", "material", "spell", "choices"]
     assert rows[1][7] == "Composite Longbow [composite longbow/legacy]"
 
 
@@ -2033,7 +2045,20 @@ def test_report_all_lists_an_entrys_material(tree, tmp_path):
     every = tmp_path / "all.tsv"
     _run("--report", str(data), web, "monsters", "--all", str(every))
     rows = [line.split("\t") for line in every.read_text().splitlines()]
-    assert rows[1][-2] == "Adamantine Weapon [adamantine weapon/legacy] standard"
+    assert rows[1][-3] == "Adamantine Weapon [adamantine weapon/legacy] standard"
+
+
+def test_report_all_lists_an_entrys_choices_and_a_runes(tree, tmp_path):
+    data, path, web = tree
+    creature = json.loads(path.read_text())
+    gear_ = [entry("ring of fire resistance"), entry("greater cold-resistant breastplate", ARMOR)]
+    creature["stat_block"]["gear"] = gear_
+    path.write_text(ei.dump(creature))
+    every = tmp_path / "all.tsv"
+    _run("--report", str(data), web, "monsters", "--all", str(every))
+    rows = [line.split("\t") for line in every.read_text().splitlines()]
+    assert rows[1][-1] == "damage_type=fire"
+    assert rows[2][10].endswith(" grade 12 damage_type=cold")
 
 
 def test_report_all_lists_an_entrys_spell(tree, tmp_path):
@@ -2046,7 +2071,7 @@ def test_report_all_lists_an_entrys_spell(tree, tmp_path):
     rows = [line.split("\t") for line in every.read_text().splitlines()]
     assert rows[1][7] == "Magic Wand [magic wand/legacy]"
     assert rows[1][9] == "Magic Wand (5th-Level Spell)"
-    assert rows[1][-1] == "Fireball (legacy) [fireball/legacy/119] rank 5"
+    assert rows[1][-2] == "Fireball (legacy) [fireball/legacy/119] rank 5"
 
 
 ARMOR = link("breastplate", "Armor", 10)
@@ -2138,7 +2163,7 @@ ARMOR = link("breastplate", "Armor", 10)
             [link("ring", "Equipment", 618)],
             (),
             "legacy",
-            {"game_id": "ring of energy resistance/legacy"},
+            {"game_id": "ring of energy resistance/legacy", "choices": {"damage_type": "fire"}},
         ),
         # runes: an energy written in, a host by name, the rune link's edition
         (
@@ -2148,7 +2173,7 @@ ARMOR = link("breastplate", "Armor", 10)
             "legacy",
             {
                 "game_id": "breastplate/legacy",
-                "runes": [{"game_id": "energy-resistant/legacy", "grade": 12}],
+                "runes": [{"game_id": "energy-resistant/legacy", "grade": 12, "choices": FIRE}],
             },
         ),
         (
@@ -2156,7 +2181,7 @@ ARMOR = link("breastplate", "Armor", 10)
             [ARMOR],
             (),
             "legacy",
-            {"runes": [{"game_id": "energy-resistant/legacy", "grade": 12}]},
+            {"runes": [{"game_id": "energy-resistant/legacy", "grade": 12, "choices": FIRE}]},
         ),
         (
             "+1 handwraps of mighty blows",
@@ -2681,6 +2706,7 @@ def test_a_resistance_item_printed_with_its_energy(resolver):
         "game_id": "potion of resistance/legacy",
         "qty": 1,
         "variant": "Potion of Resistance (Lesser)",
+        "choices": FIRE,
     }
 
 
@@ -2847,7 +2873,11 @@ def test_runes_on_one_printed_entry_only(resolver):
 
 def test_lightning_resistant_is_the_energy_resistant_rune(resolver):
     fields = resolver.resolve(entry("+1 lightning-resistant leather armor"), "legacy")[0]
-    assert fields["runes"][1] == {"game_id": "energy-resistant/legacy", "grade": 8}
+    assert fields["runes"][1] == {
+        "game_id": "energy-resistant/legacy",
+        "grade": 8,
+        "choices": {"damage_type": "electricity"},  # the rune's own word
+    }
 
 
 def test_mantis_keepers_verdant_scythe_is_a_scythe(resolver):
@@ -3380,6 +3410,7 @@ def test_a_stand_in_carries_an_energy_resistant_rune(resolver):
         "armor potency/legacy",
         "energy-resistant/legacy",
     ]
+    assert fields["runes"][1]["choices"] == {"damage_type": "electricity"}
 
 
 @pytest.mark.parametrize(
@@ -3621,11 +3652,11 @@ def test_report_counts_differs_and_attached_apart_from_entries(tree, tmp_path):
     for line in ("1  differs broken", "1  attached game_id", "1  attached pending:link"):
         assert f"      {line}\n" in out, line
     rows = {r.split("\t")[3]: r.split("\t") for r in every.read_text().splitlines()[1:]}
-    assert rows["broken longsword"][-4:] == ["broken", "", "", ""]
-    assert rows["steel shield with a shield boss"][-3] == (
+    assert rows["broken longsword"][-5:] == ["broken", "", "", "", ""]
+    assert rows["steel shield with a shield boss"][-4] == (
         "shield boss = Shield Boss [shield boss/legacy]"
     )
-    assert rows["steel shield with gleaming aeon stone"][-3] == "gleaming aeon stone pending link"
+    assert rows["steel shield with gleaming aeon stone"][-4] == "gleaming aeon stone pending link"
 
 
 def test_bone_armor_as_hide_armor_by_ruling(resolver):
@@ -3684,6 +3715,7 @@ def test_each_way_print_says_what_it_works_as(resolver, mod):
 def test_a_charm_printed_with_its_energy(resolver):
     fields = resolver.resolve(entry("charm of electricity resistance"), "legacy")[0]
     assert fields["game_id"] == "charm of resistance/legacy"
+    assert fields["choices"] == {"damage_type": "electricity"}
 
 
 @pytest.mark.parametrize(
@@ -4811,3 +4843,126 @@ def test_resolve_names_the_record_in_the_creatures_edition(tmp_path):
     r = _edition(tmp_path, [old, new])
     fields, status, _ = r.resolve(entry("longsword", link("longsword", "Weapons", 5)), "remastered")
     assert (status, fields) == ("resolved", {**_gid(new), "qty": 1})
+
+
+# --- the choice print makes for an item whose rules leave one open (PFSRD2-Parser-xr15) ---
+
+_MUTAGEN = _item(
+    "Energy Mutagen",
+    "Equipment",
+    1,
+    "legacy",
+    variants=[("Energy Mutagen (Moderate)", 3)],
+    text="attuned to your choice of one of four energy types: acid, cold, electricity, or fire",
+)
+_COCKTAIL = _item(
+    "Fury Cocktail",
+    "Equipment",
+    2,
+    "remastered",
+    variants=[("Fury Cocktail (Moderate)", 6)],
+    text="\n* **Skeptical** A splash of bitters gives the drink a more complex flavor",
+)
+
+
+def _resolver_of(tmp_path, *records):
+    records = [(f"equipment/a/{i}.json", r) for i, r in enumerate(records)]
+    return Resolver(Items(_tree(tmp_path, records)))
+
+
+@pytest.mark.parametrize(
+    "name, edition, variant, choices",
+    [
+        (
+            "moderate acid energy mutagen",
+            "legacy",
+            "Energy Mutagen (Moderate)",
+            {"damage_type": "acid"},
+        ),
+        (
+            "moderate skeptical fury cocktail laced with azarpal poison",
+            "remastered",
+            "Fury Cocktail (Moderate)",
+            {"additive": "skeptical"},
+        ),
+    ],
+)
+def test_a_choice_printed_before_the_items_name(tmp_path, name, edition, variant, choices):
+    fields, status, reason = _resolver_of(tmp_path, _MUTAGEN, _COCKTAIL).resolve(
+        entry(name), edition
+    )
+    assert (status, fields.get("variant"), fields.get("choices")) == (
+        "resolved",
+        variant,
+        choices,
+    ), reason
+
+
+def test_no_choice_is_printed_on_the_plain_item(tmp_path):
+    fields, status, reason = _resolver_of(tmp_path, _COCKTAIL).resolve(
+        entry("moderate fury cocktail"), "remastered"
+    )
+    assert (status, "choices" in fields) == ("resolved", False), reason
+
+
+def test_a_resistance_items_energy_printed_as_its_modifier(resolver):
+    e = entry("moderate potion of resistance", mods=["fire"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, fields["variant"], fields["choices"], reason) == (
+        "resolved",
+        "Potion of Resistance (Moderate)",
+        FIRE,
+        "",  # the modifier is read, not left for the report
+    )
+
+
+def test_a_printed_choice_that_is_none_of_the_records_options_stops_the_parse(tmp_path):
+    ring = _item("Ring of Energy Resistance", "Equipment", 1, "legacy", text="acid or cold")
+    with pytest.raises(AssertionError, match="'fire' is none of its options"):
+        _resolver_of(tmp_path, ring).resolve(entry("ring of fire resistance"), "legacy")
+
+
+def test_a_choice_on_a_record_that_takes_none_stops_the_parse(resolver):
+    ref = {"game_id": "manacles/legacy", "entry_type": "equipment", "_choice": "fire"}
+    with pytest.raises(AssertionError, match="a choice 'fire' printed on a record that takes none"):
+        resolver._choices(ref)
+
+
+def test_an_attached_pieces_choice_is_checked_and_kept(resolver):
+    piece = {"name": "ring", "game_id": "ring of energy resistance/legacy"}
+    piece |= {"entry_type": "equipment", "qty": 1, "_choice": "fire"}
+    fields = resolver._choices({**GEAR_OK, "attached": [piece]})
+    assert fields["attached"][0]["choices"] == FIRE and "_choice" not in fields["attached"][0]
+
+
+RUNE_OK = {"game_id": "c" * 32, "entry_type": "equipment"}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"name": "x", "choices": FIRE},  # choices needs the item's game_id
+        {"name": "x", "pending": "link", "choices": FIRE},
+        {**GEAR_OK, "choices": {}},
+        {**GEAR_OK, "choices": {"energy": "fire"}},  # the keys are a closed list
+        {**GEAR_OK, "choices": {"damage_type": ""}},
+        {**GEAR_OK, "choices": {"damage_type": "x" * 101}},
+        {**GEAR_OK, "choices": {"damage_type": []}},
+        {**GEAR_OK, "choices": {"damage_type": ["fire"] * 21}},
+        {**GEAR_OK, "choices": {"damage_type": ["fire", ""]}},
+        {**GEAR_OK, "choices": {"damage_type": 3}},
+        {**GEAR_OK, "choices": ["fire"]},
+        {**GEAR_OK, "runes": [{**RUNE_OK, "choices": {"energy": "fire"}}]},
+        {**GEAR_OK, "attached": [{"name": "ring", "pending": "link", "choices": FIRE}]},
+    ],
+)
+def test_the_schema_refuses_bad_choices(bad):
+    with open(SCHEMA) as fp:
+        definitions = json.load(fp)["definitions"]
+    validator = Draft7Validator({"$ref": "#/definitions/item", "definitions": definitions})
+    printed = {"type": "stat_block_section", "subtype": "item"}
+    good = {**GEAR_OK, "choices": {"damage_type": ["fire", "cold"], "additive": "skeptical"}}
+    good |= {"runes": [{**RUNE_OK, "choices": {"damage_type": "cold"}}]}
+    good |= {"attached": [{**PIECE_OK, "choices": {"creature_trait": "undead"}}]}
+    assert not list(validator.iter_errors({**printed, **good}))
+    assert list(validator.iter_errors({**printed, **bad}))
