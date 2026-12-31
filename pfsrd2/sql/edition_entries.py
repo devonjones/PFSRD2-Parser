@@ -75,10 +75,11 @@ def _alternate_aonid(record, entries, by_name):
 
 
 def _check_pairs(entries):
-    """The renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME and the twins are loaded records
-    of their type, a general action also of the edition it stands for, so a typo there can't pass
-    as 'no counterpart'; a pinned target has no record, so a pin outlives no fix. Types not in
-    this load are not checked; BY_LINK_NAME's link names are link texts, not record names."""
+    """The renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME, GENERAL_TWINS and TWIN_OWNERS
+    are loaded records of their type, a general action also of the edition it stands for, so a typo
+    there can't pass as 'no counterpart' or leave a twin's link wrong; a pinned target has no
+    record, so a pin outlives no fix. Types not in this load are not checked; BY_LINK_NAME's link
+    names are link texts, not record names."""
     loaded = {obj for obj, _ in entries}
     names = {(obj, r["edition"], r["name"].lower()) for (obj, _), r in entries.items()}
     for obj, pairs in RENAMED.items():

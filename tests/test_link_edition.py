@@ -81,6 +81,7 @@ RECORDS = [
     _record("Equipment", 2, "Rope", LEGACY, ("Equipment", 2700)),
     _record("Equipment", 2700, "Rope", REMASTERED, ("Equipment", 2)),
     _record("Equipment", 1546, "Lady's Chalice", LEGACY),
+    _record("Equipment", 1167, "Not a twin", LEGACY),  # the number of the Strike twin
     _record("MonsterAbilities", 12, "Darkvision", LEGACY),
     _record("MonsterAbilities", 59, "Darkvision", REMASTERED),
     _record("MonsterAbilities", 3, "Attack of Opportunity", LEGACY),
@@ -197,9 +198,9 @@ def test_the_whole_tree_follows_the_outer_record(store):
 
 
 def test_the_caller_can_name_the_edition(store):
-    struct = {"link": _link("Skills", 1)}
+    struct = {"links": [_link("Skills", 1), _link("Actions", 1167)]}
     link_edition_pass(struct, REMASTERED)
-    assert struct == {"link": _link("Skills", 34)}
+    assert struct == {"links": [_link("Skills", 34), _link("Actions", 2306)]}
 
 
 def test_other_links_and_alternate_links_are_left_alone(store):
@@ -290,11 +291,20 @@ def test_a_folded_record_under_another_name_stops(store):
     "twin, edition, general",
     [(1167, LEGACY, 89), (1167, REMASTERED, 2306), (1434, LEGACY, 48), (1434, REMASTERED, 2390)],
 )
-def test_a_link_to_a_twin_goes_to_the_general_action(store, twin, edition, general):
-    link = _link("Actions", twin)
-    struct = {"game-obj": "Monsters", "aonid": 1167, "edition": edition, "links": [link]}
+@pytest.mark.parametrize("record", [("Monsters", 1167), ("Equipment", 1167), ("Actions", 1546)])
+def test_a_link_to_a_twin_goes_to_the_general_action(store, twin, edition, general, record):
+    """Every such link, in a record that shares only the type or only the number of an owner too."""
+    game_obj, aonid = record
+    links = [_link("Actions", twin), _link("Actions", twin)]
+    struct = {"game-obj": game_obj, "aonid": aonid, "edition": edition, "links": links}
     assert link_edition_pass(struct) == []
-    assert link == _link("Actions", general)
+    assert links == [_link("Actions", general)] * 2
+
+
+def test_a_link_of_another_type_with_a_twins_number_stays(store):
+    link = _link("Equipment", 1167)
+    assert link_edition_pass({"edition": LEGACY, "links": [link]}) == []
+    assert link == _link("Equipment", 1167)
 
 
 @pytest.mark.parametrize("game_obj, aonid", sorted(TWIN_OWNERS))
@@ -515,10 +525,18 @@ def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch, by_
         load_edition_entries(_curs(), RECORDS)
 
 
-@pytest.mark.parametrize("wrong", [{LEGACY: 9999}, {LEGACY: 2306}], ids=["no record", "edition"])
-def test_a_load_stops_when_a_general_action_is_no_record_of_its_edition(monkeypatch, wrong):
-    monkeypatch.setattr("pfsrd2.sql.edition_entries.GENERAL_TWINS", {("Actions", 1167): wrong})
-    with pytest.raises(AssertionError, match=f"Actions {wrong[LEGACY]}: no legacy record"):
+@pytest.mark.parametrize(
+    "twin, general, error",
+    [
+        (9999, {}, "Actions 9999: no record"),
+        (1167, {LEGACY: 9999}, "Actions 9999: no legacy record"),
+        (1167, {LEGACY: 2306}, "Actions 2306: no legacy record"),
+        (1167, {LEGACY: 89, REMASTERED: 48}, "Actions 48: no remastered record"),
+    ],
+)
+def test_a_load_stops_when_a_twin_or_its_general_action_is_wrong(monkeypatch, twin, general, error):
+    monkeypatch.setattr("pfsrd2.sql.edition_entries.GENERAL_TWINS", {("Actions", twin): general})
+    with pytest.raises(AssertionError, match=error):
         load_edition_entries(_curs(), RECORDS)
 
 

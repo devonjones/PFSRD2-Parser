@@ -4,9 +4,9 @@ Every entry is a decision on PFSRD2-Parser-9glj or its children 9glj.1 and 9glj.
 2026-12-29 or the PM's of 2026-12-31), except the pinned Spells 1052 to 1059, which the PM decided
 on PFSRD2-Parser-2dxo (2026-12-31). A rename carries its printed source, a pin class its ticket
 where one exists. Remove a pin with its ticket's fix.
-pf2_edition_entry_load checks the renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME and the
-twins against the records, and that no pinned target has a record; pf2_spell_load does the last for
-pinned spells.
+pf2_edition_entry_load checks the renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME,
+GENERAL_TWINS and TWIN_OWNERS against the records, and that no pinned target has a record;
+pf2_spell_load does the last for pinned spells.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -61,7 +61,7 @@ GENERAL_TWINS = {
     ("Actions", 1167): {"legacy": 89, "remastered": 2306},  # Strike of Lady's Chalice
     ("Actions", 1434): {"legacy": 48, "remastered": 2390},  # Feint of Kingmaker's armies
 }
-# The records that mean the twin: its own page, and the item that has it
+# The records that mean a twin: the twins' own pages, and Lady's Chalice (Equipment 1546)
 TWIN_OWNERS = {("Actions", 1167), ("Actions", 1434), ("Equipment", 1546)}
 
 # Link targets with no record of their own. The link keeps its target, and link_edition_pass
