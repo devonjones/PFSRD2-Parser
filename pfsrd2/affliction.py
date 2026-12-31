@@ -33,6 +33,7 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.creatures import parse_save_dc
 from universal.files import char_replace, disambiguated_filename, makedirs
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.universal import (
     aon_pass,
@@ -117,6 +118,8 @@ def parse_affliction(filename, options):
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = affliction_struct(filename, options.subtype)
+    # Last, so links in everything embedded above follow the record's edition too.
+    link_edition_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "affliction.schema.json")

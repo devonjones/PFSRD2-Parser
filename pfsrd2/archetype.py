@@ -14,7 +14,6 @@ from pfsrd2.feature import (
 )
 from pfsrd2.lore import finish_page, start_page
 from universal.action_block import HEADINGS
-from universal.link_edition import link_edition_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
     RESULT_LABELS,
@@ -113,8 +112,6 @@ def _archetype_struct(filename, options):
     page["sections"] += [first] + [_read_feature(heading) for heading in rest]
     _link_reprints(page)
     finish_page(struct, filename, options)
-    # After finish_page: its trait pass embeds the traits, whose links must follow too
-    link_edition_pass(struct)
     return struct
 
 

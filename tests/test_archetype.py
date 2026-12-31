@@ -49,7 +49,9 @@ _FEATS = (
 def run(tmp_path, stub_database, monkeypatch):
     stub_database(lore_module)
     seen = []
-    monkeypatch.setattr(archetype, "link_edition_pass", lambda s: seen.append(json.dumps(s)))
+    monkeypatch.setattr(
+        "universal.supersede.link_edition_pass", lambda s: seen.append(json.dumps(s))
+    )
 
     def _run(
         body=_FIRST + _ADJUSTMENT,
@@ -423,9 +425,7 @@ def _words(part):
         *((304, "Battle Harbinger"), (329, "Munitions Master")),
     ],
 )
-def test_the_linked_subclass_record_has_the_text(aonid, name, monkeypatch):
-    # The pass reads the developer's own store, and only changes aonids
-    monkeypatch.setattr(archetype, "link_edition_pass", lambda struct: None)
+def test_the_linked_subclass_record_has_the_text(aonid, name):
     (folder, subclass_id, title), repeated = archetype.REPRINTS[name]
     options = SimpleNamespace(dryrun=True, stdout=False, skip_schema=False)
 

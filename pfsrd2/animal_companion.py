@@ -18,7 +18,6 @@ from pfsrd2.trait import extract_starting_traits
 from universal.action_block import box_action_filter, extract_called_actions
 from universal.attack import parse_attack_damage
 from universal.creatures import universal_handle_special_senses
-from universal.link_edition import link_edition_pass
 from universal.supersede import cited_books, parse_and_write
 from universal.universal import (
     build_object,
@@ -238,8 +237,6 @@ def _read_front(struct, page, bs):
 def _finish(struct, options):
     # finish_page reads the ids from a file name, which for an option names another list's page
     finish_page(struct, f"{struct['game-obj']}.aspx.ID_{struct['aonid']}", options)
-    # After finish_page: its trait pass embeds the traits, whose links must follow too
-    link_edition_pass(struct)
     return struct
 
 

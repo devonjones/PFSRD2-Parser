@@ -6,6 +6,7 @@ import importlib.machinery
 import importlib.util
 import inspect
 import json
+import re
 import sqlite3
 import textwrap
 from pathlib import Path
@@ -31,10 +32,11 @@ from pfsrd2.sql.edition_pairs import (
     RENAMED,
     SUPERSEDED,
 )
-from pfsrd2.sql.spells import create_spells_table, insert_spell
+from pfsrd2.sql.spells import create_spells_table, insert_spell, load_spells
 from universal.link_edition import NO_COUNTERPART, link_edition_pass
 
 LEGACY, REMASTERED = "legacy", "remastered"
+_EDITION_LINKS = link_edition._edition_links
 
 
 def _record(game_obj, aonid, name, edition, *alternates):
@@ -115,6 +117,7 @@ def store(monkeypatch):
     load_edition_entries(curs, RECORDS)
     for row in SPELLS:
         insert_spell(curs, *row)
+    monkeypatch.setattr(link_edition, "_edition_links", _EDITION_LINKS)  # conftest.py stubs it
     monkeypatch.setattr(link_edition, "get_db_path", lambda name: name)
     monkeypatch.setattr(link_edition, "get_db_connection", lambda path: curs.connection)
 
@@ -201,6 +204,15 @@ def test_other_links_and_alternate_links_are_left_alone(store):
     before = json.loads(json.dumps(struct))
     assert link_edition_pass(struct) == []
     assert struct == before
+
+
+def test_a_feat_keeps_its_archetype_of_the_other_edition(store):
+    """Water Step (Feats 6007, remastered) is on the list of the legacy Elementalist (Secrets of
+    Magic) only; the remastered one, 207, prints a Water Step of its own (PFSRD2-Parser-9p1x)."""
+    archetype = {"type": "feat_archetype", "link": _link("Archetypes", 98, "Elementalist")}
+    struct = {"edition": REMASTERED, "feat": {"archetype": [archetype]}}
+    assert link_edition_pass(struct) == []
+    assert archetype["link"] == _link("Archetypes", 98, "Elementalist")
 
 
 @pytest.mark.parametrize(
@@ -398,26 +410,46 @@ def test_the_table_pairs_no_rule_that_differs(aonid):
     assert fetch_edition_entry(curs, "MonsterAbilities", aonid)["alternate_aonid"] is None
 
 
-@pytest.mark.parametrize(
-    "parse, before",
-    [
-        ("pfsrd2.equipment._equipment_struct", "image_clearance_pass"),
-        ("pfsrd2.hazard.parse_hazard", "universal_markdown_pass"),
-    ],
-)
-def test_items_and_hazards_run_the_pass_last_before_validation(parse, before):
-    """Last, so links in everything a parse embeds follow the record's edition too."""
-    module, name = parse.rsplit(".", 1)
-    source = textwrap.dedent(inspect.getsource(getattr(importlib.import_module(module), name)))
-    calls = sorted(
-        (node.lineno, node.func.id)
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+BIN = Path(__file__).resolve().parents[1] / "bin"
+# A source or a license is no edition's text: these two run no link_edition_pass
+NO_EDITION = {"pf2_license_parse", "pf2_source_parse"}
+
+
+def _parse_function(script):
+    """The function a bin script parses a page with, as (module, name)."""
+    ((module, name),) = re.findall(
+        r"^from (pfsrd2\.\w+) import .*?\b(parse_\w+)", script.read_text(), re.M
     )
-    order = [call for _, call in calls]
-    assert order.count("link_edition_pass") == 1
-    at = order.index("link_edition_pass")
-    assert before in order[:at] and "validate_against_schema" in order[at:]
+    return importlib.import_module(module), name
+
+
+def _calls(module, name, seen):
+    """The names a function uses, in order. A function of its own module, called or passed on
+    (parse_and_write gets the builder), is followed by the names it uses, the first time."""
+    seen.add(name)
+    tree = ast.parse(textwrap.dedent(inspect.getsource(getattr(module, name))))
+    nodes = (n for n in ast.walk(tree) if isinstance(n, ast.Name | ast.Attribute))
+    for node in sorted(nodes, key=lambda n: (n.lineno, n.col_offset)):
+        used = getattr(node, "attr", None) or node.id
+        yield used
+        local = getattr(module, used, None) if isinstance(node, ast.Name) else None
+        if inspect.isfunction(local) and local.__module__ == module.__name__ and used not in seen:
+            yield from _calls(module, used, seen)
+
+
+@pytest.mark.parametrize("script", sorted(BIN.glob("pf2_*_parse")), ids=lambda script: script.name)
+def test_every_parser_runs_the_pass_last(script):
+    """Last, so links in everything a parse embeds follow the record's edition too."""
+    calls = list(_calls(*_parse_function(script), set()))
+    if script.name in NO_EDITION:
+        assert "link_edition_pass" not in calls and "parse_and_write" not in calls
+    elif "parse_and_write" in calls:  # runs the pass itself, see test_supersede.py
+        assert "link_edition_pass" not in calls
+    else:
+        assert calls.count("link_edition_pass") == 1
+        before_schema = calls[: calls.index("validate_against_schema")]
+        passes = [call for call in before_schema if call.endswith("_pass")]
+        assert passes[-1] == "link_edition_pass"
 
 
 def _without(game_obj, aonid):
@@ -452,12 +484,15 @@ def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch, by_
         load_edition_entries(_curs(), RECORDS)
 
 
-def test_a_load_stops_when_a_pinned_target_has_a_record(monkeypatch):
+@pytest.mark.parametrize("key", MISSING_TARGETS, ids=lambda key: f"{key[0]} {key[1]}")
+def test_a_load_stops_when_a_pinned_target_has_a_record(key):
     """A pin must go once its target is loaded, or it hides the fix."""
-    pins = {("Conditions", 16): "superseded by a reprint"}
-    monkeypatch.setattr("pfsrd2.sql.edition_entries.MISSING_TARGETS", pins)
-    with pytest.raises(AssertionError, match="Conditions 16 is loaded: remove its"):
-        load_edition_entries(_curs(), RECORDS)
+    record = _record(*key, "found", LEGACY)
+    with pytest.raises(AssertionError, match=f"{key[0]} {key[1]} is loaded: remove its"):
+        if key[0] == "Spells":
+            load_spells(_curs(), [record])
+        else:
+            load_edition_entries(_curs(), [*RECORDS, record])
 
 
 def test_every_type_edition_pairs_names_is_a_linked_type():

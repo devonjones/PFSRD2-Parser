@@ -41,6 +41,17 @@ def stub_trait_items(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_edition_links(monkeypatch):
+    """Let link_edition_pass find no links, so a page parsed in this process never makes it read
+    the developer's own store. A bin script run as a subprocess is not covered.
+
+    It looks every link up in ~/.pfsrd2, which has other records on every machine and none in
+    CI. test_link_edition.py tests the pass, on a store of its own.
+    """
+    monkeypatch.setattr("universal.link_edition._edition_links", lambda struct: [])
+
+
+@pytest.fixture(autouse=True)
 def seeded_creature_types(monkeypatch):
     """Deterministic trait routing regardless of the local/CI DB state.
 

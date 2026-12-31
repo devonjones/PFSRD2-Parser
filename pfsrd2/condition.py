@@ -9,6 +9,7 @@ from pfsrd2.license import license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.sources import set_edition_from_db_pass
 from universal.files import char_replace, makedirs
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass
 from universal.universal import (
     aon_pass,
@@ -57,6 +58,8 @@ def parse_condition(filename, options):
     license_pass(struct)
     markdown_pass(struct, struct["name"], "")
     basename.split("_")
+    # Last, so links in everything embedded above follow the record's edition too.
+    link_edition_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "condition.schema.json")

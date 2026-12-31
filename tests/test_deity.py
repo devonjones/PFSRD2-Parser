@@ -586,7 +586,7 @@ def _mark_links(struct):
 def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LEGACY_TITLE):
     """Run parse_deity on a whole page and return the records it wrote."""
     monkeypatch.setattr(deity_module, "set_edition_from_db_pass", set_edition)
-    monkeypatch.setattr(deity_module, "link_edition_pass", _mark_links)
+    monkeypatch.setattr("universal.supersede.link_edition_pass", _mark_links)
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     monkeypatch.setattr("universal.universal._IMAGE_CLEARANCE", {"Deities/Abadar.png": _POSTS})
     monkeypatch.setattr(
