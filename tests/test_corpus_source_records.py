@@ -140,6 +140,13 @@ def test_section_15_entries_join_a_wrapped_credit_and_stop_at_the_staff_list():
     assert entries[-1][1] == f"<b>{_TITLE}</b> © 2019, Paizo Inc.; Author: Nobody Real."
 
 
+def test_first_entry_on_its_own_line_under_the_notice():
+    # print sets "15. COPYRIGHT NOTICE" on a line of its own (PFSRD2-Parser-lppt)
+    md = _SECTION_15.replace("NOTICE **Open", "NOTICE\n\n**Open", 1)
+    assert md != _SECTION_15
+    assert copyright_entries(md, "PZOPFS9999") == copyright_entries(_SECTION_15, "PZOPFS9999")
+
+
 def test_a_section_15_entry_broken_across_lines_reads_as_one_line():
     md = _SECTION_15.replace(
         "Paizo Inc.; Author:\n\nNobody Real.", "Paizo Inc.;\nAuthor:\n\nNobody  Real."
