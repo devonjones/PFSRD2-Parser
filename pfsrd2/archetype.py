@@ -1,8 +1,9 @@
 """Parse the pages of class archetypes, which change the features of a class."""
 
+import functools
 import re
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 
 from pfsrd2.feature import (
     read_feature,
@@ -41,7 +42,8 @@ from universal.utils import (
 LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \(?(?P<level>\d+)(?:st|nd|rd|th)\)?")
 # Headings that AoN prints inside a feat
 IN_FEATS = re.compile("Legacy Content$|This Feat may contain spoilers")
-FEAT_LEVEL = re.compile(r"Feat \d+$")
+FEAT_LEVEL = re.compile(r"Feat (\d+)$")
+FEAT_HREF = re.compile(r"Feats\.aspx\?ID=(\d+)(?:&ArchLevel=\d+)?$")
 # Archetype -> the subclass record that has some of its text too, and the outermost sections and
 # adjustments that repeat it, in page order. None is the adjustment with no name.
 REPRINTS = {
@@ -111,6 +113,25 @@ def _archetype_struct(filename, options):
     _link_reprints(page)
     finish_page(struct, filename, options)
     return struct
+
+
+@functools.cache
+def feat_levels(filename):
+    """The level at which an archetype's page offers each feat, by the feat's id."""
+    with open(filename) as fp:
+        # Only the headings: the misnested tags of the PFS icon would close a span around a heading
+        # and the heading with it
+        soup = BeautifulSoup(fp.read(), "html.parser", parse_only=SoupStrainer("h2"))
+    levels = {}
+    for heading in soup.find_all("h2"):
+        level = FEAT_LEVEL.search(get_text(heading).strip())
+        if level:
+            link = heading.find("a", href=FEAT_HREF)
+            assert link, f"No link to the feat: {heading}"
+            aonid, value = int(FEAT_HREF.match(link["href"])[1]), int(level[1])
+            assert levels.get(aonid, value) == value, f"Feat {aonid} at two levels: {filename}"
+            levels[aonid] = value
+    return levels
 
 
 # Pre-filters: run before parse_universal takes the page apart
