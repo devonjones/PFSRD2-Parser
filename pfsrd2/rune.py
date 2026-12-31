@@ -22,7 +22,6 @@ import copy
 import re
 
 from universal.attack import damage_object
-from universal.utils import split_sentences
 
 RUNE_CATEGORY = "Runes"
 
@@ -213,14 +212,15 @@ def parse_usage(text):
 #
 # ponytail: a static table can't notice errata that changes a number inside an
 # existing rune — only a new or renamed grade, via the coverage assert in
-# rune_pass. Upgrade path is the change_records enrichment sidecar
+# _fundamental_pass. (Property runes' on-hit dice are pinned to the page by
+# _PRINTED_DICE instead.) Upgrade path is the change_records enrichment sidecar
 # (source_type 'equipment_rune'), whose text hashing gives staleness
-# detection; property runes need that machinery anyway, so build it once there.
+# detection.
 
 
 # Targets are JSONPaths into a host item's document, and operations are drawn
 # from the vocabulary the template engine in pfsrd2-data-api already
-# implements (add_modifier, replace, adjustment). An item is a stat_block
+# implements (add_modifier, replace, adjustment, add_item). An item is a stat_block
 # document like a creature, so the same engine can apply these; a second
 # effect vocabulary would be accidental complexity.
 
@@ -373,6 +373,30 @@ _ON_HIT_GRADES = {
     ("ashen", "legacy", "ashen (greater)"): "1d8",
 }
 
+# Every dice the page prints, in page order: the base text, then each grade.
+# The tables above were written against exactly these pages, so any change to
+# a page's dice (new wording, a new clause, a changed crit rider) stops the run
+# for review instead of being read, or missed, by a phrase heuristic.
+_PRINTED_DICE = {
+    ("astral", "remastered"): ("1d6", "1d4"),
+    ("ashen", "legacy"): ("1d4", "1d8"),
+    ("corrosive", "legacy"): ("1d6", "3d6", "6d6"),
+    ("corrosive", "remastered"): ("1d6", "3d6", "6d6"),
+    ("decaying", "remastered"): ("1d4", "2d4", "4d4"),
+    ("flaming", "legacy"): ("1d6", "1d10", "2d10"),
+    ("flaming", "remastered"): ("1d6", "1d10", "2d10"),
+    ("frost", "legacy"): ("1d6",),
+    ("frost", "remastered"): ("1d6",),
+    ("impactful", "legacy"): ("1d6",),
+    ("nightmare", "legacy"): ("1d6",),
+    ("shock", "legacy"): ("1d6",),
+    ("shock", "remastered"): ("1d6",),
+    ("thundering", "legacy"): ("1d6",),
+    ("thundering", "remastered"): ("1d6",),
+    ("wounding", "legacy"): ("1d6",),
+    ("wounding", "remastered"): ("1d6",),
+}
+
 
 def _on_hit_effect(rune_name, damage_type, formula, persistent):
     item = damage_object(formula, damage_type)
@@ -403,25 +427,23 @@ def _printed_formulas(text, damage_type, persistent):
     return [before or after for before, after in dice.findall(text or "")]
 
 
-def _unread_dice(text, read):
-    """Dice outside a critical-hit sentence that the reader did not take as this damage."""
-    return [
-        dice
-        for sentence in split_sentences(text or "")
-        if "critical hit" not in sentence.lower()
-        for dice in re.findall(r"\d+d\d+", sentence)
-        if dice not in read
-    ]
+def _check_dice(struct, stat_block, variants):
+    """The page's dice, base text then each grade, must be exactly _PRINTED_DICE."""
+    key = (struct["name"].lower(), struct["edition"])
+    texts = [stat_block.get("text")] + [v.get("text") for v in variants]
+    dice = tuple(d for t in texts for d in re.findall(r"\d+d\d+", t or ""))
+    assert dice == _PRINTED_DICE[key], (
+        f"{struct['name']}: the page prints dice {list(dice)}, _PRINTED_DICE "
+        f"{list(_PRINTED_DICE[key])}; review the page and the tables"
+    )
 
 
 def _check_printed(struct, stat_block, variants, spec):
-    """Hold the table to the page; return each grade's formula.
+    """Hold the tables to the page; return each grade's formula.
 
     The base text's first damage of this type is the on-hit damage. A grade
-    that prints this damage must print exactly its table formula, and a grade
-    that prints none inherits the base formula. Any other dice in a grade's
-    text, outside a critical-hit sentence, also stop the run: they may be new
-    on-hit dice in wording the reader does not know.
+    in _ON_HIT_GRADES must print its own formula; any other grade must print
+    the base formula or none, and then inherits it.
     """
     damage_type, formula, persistent, _ = spec
     name, edition = struct["name"].lower(), struct["edition"]
@@ -440,11 +462,6 @@ def _check_printed(struct, stat_block, variants, spec):
     for variant in variants:
         expected = overrides.get(variant["name"].lower(), formula)
         printed = set(_printed_formulas(variant.get("text"), damage_type, persistent))
-        unread = _unread_dice(variant.get("text"), printed)
-        assert not unread, (
-            f"{variant['name']}: the page prints {unread} outside a critical hit, "
-            f"which the reader does not take as {damage_type} damage; review the grade"
-        )
         if printed or expected != formula:
             assert printed == {expected}, (
                 f"{variant['name']}: the page prints {sorted(printed) or 'no'} "
@@ -463,6 +480,7 @@ def _on_hit_pass(struct, stat_block, variants):
     spec = _ON_HIT.get((name, struct.get("edition")))
     assert spec, f"{struct['name']} ({struct.get('edition')}): not in _ON_HIT"
     damage_type, formula, persistent, complete = spec
+    _check_dice(struct, stat_block, variants)
     formulas = _check_printed(struct, stat_block, variants, spec)
     holders = variants or [stat_block]
     for holder, grade_formula in zip(holders, formulas or [formula], strict=True):

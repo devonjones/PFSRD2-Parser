@@ -7,6 +7,7 @@ import jsonschema
 import pytest
 
 import pfsrd2
+from pfsrd2 import rune
 from pfsrd2.rune import _ON_HIT, _ON_HIT_GRADES, parse_usage, rune_pass
 
 
@@ -417,12 +418,22 @@ def _damage(holder):
     return effect["item"]
 
 
+FLAMING = (
+    "This weapon is empowered by flickering flame. The weapon deals an additional "
+    "1d6 fire damage on a successful Strike, plus 1d10 persistent fire damage on a "
+    "critical hit."
+)
+FLAMING_GREATER = "Increase the persistent damage on a critical hit to 2d10."
+
+
 class TestOnHitDamage:
-    FLAMING = (
-        "This weapon is empowered by flickering flame. The weapon deals an additional "
-        "1d6 fire damage on a successful Strike, plus 1d10 persistent fire damage on a "
-        "critical hit."
-    )
+    """The per-grade checks, on made-up pages: TestPrintedDice covers the pin."""
+
+    FLAMING = FLAMING
+
+    @pytest.fixture(autouse=True)
+    def _unpinned(self, monkeypatch):
+        monkeypatch.setattr(rune, "_check_dice", lambda *args: None)
 
     def test_every_grade_carries_the_full_effect(self):
         struct = _property_rune(
@@ -574,35 +585,14 @@ class TestOnHitDamage:
         struct = _property_rune(
             "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
         )
-        struct["stat_block"]["variants"][1][
-            "text"
-        ] = "The persistent fire damage on a critical hit is 2d10."
+        struct["stat_block"]["variants"][1]["text"] = "The persistent fire damage is 2d10."
         rune_pass(struct)
         assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
 
-    def test_new_dice_in_unknown_wording_stop_the_run(self):
-        for text in (
-            "The fire damage increases to 2d6.",
-            "It deals 2d6 extra fire damage.",
-            "It deals 2d6 [fire](x) damage.",
-            "It deals 2d6 fire\ndamage.",
-        ):
-            struct = _property_rune(
-                "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
-            )
-            struct["stat_block"]["variants"][1]["text"] = text
-            with pytest.raises(AssertionError, match="outside a critical hit"):
-                rune_pass(struct)
-
-    def test_crit_dice_on_a_grade_do_not_stop_the_run(self):
-        struct = _property_rune(
-            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
-        )
-        struct["stat_block"]["variants"][1][
-            "text"
-        ] = "Increase the persistent damage on a critical hit to 2d10."
-        rune_pass(struct)
-        assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
+    def test_both_phrasings_are_read(self):
+        assert rune._printed_formulas(self.FLAMING, "fire", False) == ["1d6"]
+        assert rune._printed_formulas("Increase the Fire Damage to 1d8.", "fire", False) == ["1d8"]
+        assert rune._printed_formulas("The persistent fire damage is 1d8.", "fire", True) == ["1d8"]
 
     def test_exactly_the_seventeen_records_have_an_on_hit_effect(self):
         assert _ON_HIT == ON_HIT_RECORDS
@@ -617,8 +607,8 @@ class TestOnHitDamage:
                 f"It deals an extra {formula} {phrase}.",
                 variants=[title, f"{title} (Greater)"],
             )
-            for (rune, ed, grade), grade_formula in _ON_HIT_GRADES.items():
-                if (rune, ed) == (name, edition):
+            for (rune_name, ed, grade), grade_formula in _ON_HIT_GRADES.items():
+                if (rune_name, ed) == (name, edition):
                     greater = struct["stat_block"]["variants"][1]
                     assert grade == greater["name"].lower()
                     greater["text"] = f"The {phrase} is {grade_formula}."
@@ -651,3 +641,43 @@ class TestOnHitDamage:
             thin = json.loads(json.dumps(struct["stat_block"]["effects"][0]))
             del thin["item"][key]
             assert list(validator.iter_errors(thin)), key
+
+
+class TestPrintedDice:
+    def _flaming(self, base=FLAMING, greater=FLAMING_GREATER):
+        struct = _property_rune(
+            "Flaming", "legacy", base, variants=["Flaming", "Flaming (Greater)"]
+        )
+        struct["stat_block"]["variants"][1]["text"] = greater
+        return struct
+
+    def test_the_printed_page_passes(self):
+        struct = self._flaming()
+        rune_pass(struct)
+        assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
+
+    def test_every_table_rune_is_pinned(self):
+        assert set(rune._PRINTED_DICE) == set(rune._ON_HIT)
+
+    @pytest.mark.parametrize(
+        "base, greater",
+        [
+            # new on-hit dice on a grade, in wording no phrase reads
+            (FLAMING, FLAMING_GREATER + " The fire damage increases to 2d6."),
+            (FLAMING, FLAMING_GREATER + " It deals 2d6 extra fire damage."),
+            (FLAMING, FLAMING_GREATER + " It deals 2d6 [fire](x) damage."),
+            # new dice inside a critical-hit sentence
+            (FLAMING, "Increase the persistent damage on a critical hit to 2d10 and 2d6."),
+            # the base reworded, the old dice kept in a later clause
+            (
+                FLAMING.replace("an additional 1d6 fire", "2d6 extra fire")
+                + " It deals 1d6 fire damage to objects.",
+                FLAMING_GREATER,
+            ),
+            # a changed crit rider
+            (FLAMING, "Increase the persistent damage on a critical hit to 3d10."),
+        ],
+    )
+    def test_any_change_to_the_dice_stops_the_run(self, base, greater):
+        with pytest.raises(AssertionError, match="_PRINTED_DICE"):
+            rune_pass(self._flaming(base, greater))

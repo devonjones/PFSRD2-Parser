@@ -164,6 +164,7 @@ The operations used are drawn from the engine's existing set:
 | Armor potency, Resilient | `add_modifier` | `$.stat_block.defense.modifiers` |
 | Striking | `replace` | `$.stat_block.offense.weapon_modes[*].damage[*].dice_count` |
 | Reinforcing | `adjustment` | `$.stat_block.defense.hitpoints.{hardness,hp,break_threshold}` |
+| Property runes with on-hit damage (Flaming, Frost, Wounding, ...) | `add_item` | `$.stat_block.offense.weapon_modes[*].damage` |
 
 Notes that matter when applying them:
 
@@ -176,6 +177,15 @@ Notes that matter when applying them:
 - Striking targets `dice_count`, which weapon damage now exposes alongside
   `formula`: `{"formula":"1d8","dice_count":1,"die_size":8}`. Apply the rune by
   setting the count, then re-render the formula — don't string-munge `"1d8"`.
+- `add_item` appends `item`, an `attack_damage` entry such as
+  `{"formula":"1d6","dice_count":1,"die_size":6,"damage_type":"fire","rune":"flaming"}`.
+  `rune` is the base rune name (the same for every grade and both editions):
+  striking must not resize an entry that carries it, and etching the same rune
+  again replaces that entry rather than adding a second. `persistent: true`
+  marks persistent damage (Wounding, Ashen).
+- `rune.effects_complete` is `false` when the rune prints more than its on-hit
+  damage (crit riders, DCs, resistance bypass), which stays prose: don't show
+  the effect as the whole rune.
 - **`maximum` is not yet honoured by the engine.** Reinforcing caps ship in
   the data (`maximum: 8`) but the engine has `Minimum` and no `Maximum`, so a
   caller must clamp until that lands. Tracked as `PFSRD2-Parser-omdz`'s
@@ -309,9 +319,10 @@ Verified and tracked — not parser bugs:
 - **`humanoid transformation`** on the legacy Staff of Transmutation resolves
   to nothing — AoN writes it unlinked and publishes no page; the remaster
   renamed it *humanoid form*.
-- **Property rune effects are not extracted.** Only the 22 fundamental and
-  reinforcing grades carry `effects`; the other 124 property runes keep their
-  mechanics as prose (`PFSRD2-Parser-14ie`).
+- **Most property rune effects are not extracted.** The fundamental and
+  reinforcing grades carry `effects`, and so does the on-hit damage of the
+  property runes listed in `pfsrd2/rune.py` `_ON_HIT`; every other property
+  rune keeps its mechanics as prose (`PFSRD2-Parser-14ie`).
 - **`schema_version` is 1.0** though these fields would warrant 1.1 — a
   deliberate scoping choice (`PFSRD2-Parser-dx1g`). Don't infer field
   availability from the version.
