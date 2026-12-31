@@ -472,6 +472,27 @@ class TestOnHitDamage:
         assert _damage(greater)["formula"] == "1d8"
         assert _damage(greater)["die_size"] == 8
 
+    def test_an_override_grade_printing_no_dice_stops_the_run(self):
+        struct = _property_rune(
+            "Ashen",
+            "legacy",
+            "Burning ash deals 1d4 persistent fire damage.",
+            variants=["Ashen", "Ashen (Greater)"],
+        )
+        struct["stat_block"]["variants"][1]["text"] = "The save DC is 35."
+        with pytest.raises(AssertionError, match="the table 1d8"):
+            rune_pass(struct)
+
+    def test_a_grade_printing_the_table_dice_and_others_stops_the_run(self):
+        struct = _property_rune(
+            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+        )
+        struct["stat_block"]["variants"][1][
+            "text"
+        ] = "It deals 1d6 fire damage. Against objects, it deals 1d8 fire damage."
+        with pytest.raises(AssertionError, match="the table 1d6"):
+            rune_pass(struct)
+
     def test_changed_dice_on_the_page_stop_the_run(self):
         struct = _property_rune(
             "Flaming",

@@ -8,7 +8,12 @@ of the module was only ever exercised through full-corpus parser runs.
 
 import pytest
 
-from universal.attack import parse_attack_action, parse_attack_damage, remove_html_weapon
+from universal.attack import (
+    damage_object,
+    parse_attack_action,
+    parse_attack_damage,
+    remove_html_weapon,
+)
 
 MAP_LINK = '<a aonid="322" game-obj="Rules">+12/+8</a>'
 
@@ -230,3 +235,17 @@ class TestStrikeTraits:
             f" {_trait('reload 1', 254)}), Damage 1d6+3 modular"
         )
         assert [t["name"] for t in attack["traits"]] == ["modular B, P, or S", "reload 1"]
+
+
+@pytest.mark.parametrize(
+    "formula, damage_type, expected",
+    [
+        ("1d8", "fire", {"formula": "1d8", "dice_count": 1, "die_size": 8, "damage_type": "fire"}),
+        ("1", None, {"formula": "1"}),
+        ("1d8+2", "fire", {"formula": "1d8+2", "damage_type": "fire"}),
+        (None, None, {"formula": None}),
+    ],
+)
+def test_damage_object_breaks_out_only_bare_dice(formula, damage_type, expected):
+    base = {"type": "stat_block_section", "subtype": "attack_damage"}
+    assert damage_object(formula, damage_type) == {**base, **expected}
