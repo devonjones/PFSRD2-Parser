@@ -702,7 +702,7 @@
     },
     "choose_deity": {
       "additionalProperties": false,
-      "description": "An option that takes any published deity, in place of effects. except: entry ids of deities that give nothing to take. parts: what the page takes; replaces names the record's own selects that the deity's value wins over (c<change>/e<effect>).",
+      "description": "An option that takes any published deity, in place of effects. except: entry ids of deities that give nothing to take. parts: what the page takes.",
       "properties": {
         "except": {
           "items": {
@@ -772,12 +772,7 @@
                   "$ref": "#/definitions/link"
                 },
                 "replaces": {
-                  "items": {
-                    "pattern": "^c\\d+/e\\d+$",
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "type": "array"
+                  "$ref": "#/definitions/replaced_selects"
                 },
                 "spell": {
                   "$ref": "#/definitions/link"
@@ -871,12 +866,7 @@
                   "type": "object"
                 },
                 "replaces": {
-                  "items": {
-                    "pattern": "^c\\d+/e\\d+$",
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "type": "array"
+                  "$ref": "#/definitions/replaced_selects"
                 }
               },
               "required": [
@@ -911,12 +901,7 @@
                   "type": "object"
                 },
                 "replaces": {
-                  "items": {
-                    "pattern": "^c\\d+/e\\d+$",
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "type": "array"
+                  "$ref": "#/definitions/replaced_selects"
                 }
               },
               "required": [
@@ -1076,6 +1061,12 @@
           "properties": {
             "options": {
               "items": {
+                "not": {
+                  "required": [
+                    "choose_deity",
+                    "effects"
+                  ]
+                },
                 "properties": {
                   "choose_deity": {
                     "$ref": "#/definitions/choose_deity"
@@ -1541,6 +1532,15 @@
         "unit"
       ],
       "type": "object"
+    },
+    "replaced_selects": {
+      "description": "Ids (c<change>/e<effect>) of the record's own selects that the deity's value wins over.",
+      "items": {
+        "pattern": "^c\\d+/e\\d+$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
     },
     "save_dc": {
       "additionalProperties": false,

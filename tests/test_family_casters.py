@@ -690,22 +690,21 @@ def test_a_third_sanctification_is_not_dropped():
         family_picks_pass(struct)
 
 
-def _choose_deity_schema():
+def _validate(option):
+    """The option as the records hold it, in a select."""
     schema = get_schema("monster_family.schema.json")
-    return {**schema["definitions"]["choose_deity"], "definitions": schema["definitions"]}
-
-
-def _strict(choose):
-    """With what the schema asks of a trait, which the stub leaves out."""
-    for trait in choose["parts"].get("alignment", {}).get("traits", []):
-        trait["game-id"] = "0"
-    return choose
+    effect = {"target": _AUTOMATIC, "operation": "select", "selection": {"options": [option]}}
+    jsonschema.validate(
+        effect, {**schema["definitions"]["effect"], "definitions": schema["definitions"]}
+    )
 
 
 @pytest.mark.parametrize("aonid", [279, 581])
 def test_the_schema_takes_the_option_and_no_misspelled_part(aonid):
-    choose = _strict(_another(aonid)[1])
-    jsonschema.validate(choose, _choose_deity_schema())
+    _, choose = _another(aonid)
+    _validate({"name": "Another deity", "choose_deity": choose})
+    with pytest.raises(jsonschema.ValidationError):
+        _validate({"name": "Another deity", "choose_deity": choose, "effects": []})
     parts = choose["parts"]
     for bad in (
         {**parts, "weapons": parts["weapon"]},
@@ -714,7 +713,16 @@ def test_the_schema_takes_the_option_and_no_misspelled_part(aonid):
         {**parts, "cantrip": {**parts["cantrip"], "replaces": ["c3"]}},
     ):
         with pytest.raises(jsonschema.ValidationError):
-            jsonschema.validate({**choose, "parts": bad}, _choose_deity_schema())
+            _validate({"name": "Another deity", "choose_deity": {**choose, "parts": bad}})
+
+
+@pytest.mark.parametrize("aonid", [279, 581])
+def test_the_philosophies_of_both_editions_are_left_out(aonid):
+    # The data test below says which they are, but it is skipped without pfsrd2-data
+    left_out = _another(aonid)[1]["except"]
+    assert len(left_out) == 13
+    assert "9d4470ac-7283-4ada-ad1a-0c89cb8f4ef9" in left_out  # Atheism, legacy
+    assert "61a71be0-54a9-48be-8429-3ef946bfa41c" in left_out  # Atheism, remastered
 
 
 _DATA = next(

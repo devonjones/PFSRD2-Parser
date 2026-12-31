@@ -4,7 +4,6 @@ Both add spells: a ravener's to a rank of the dragon's own list, a warden's in
 blocks of their own.
 """
 
-import copy
 import re
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
@@ -156,8 +155,8 @@ def _ravener(ranks, traditions, notes):
 
 _DESTRUCTION = f"{_AUTOMATIC}{name_filter('Divine Destruction')}"
 _DESTRUCTION_DC = f"{_DESTRUCTION}.saving_throw[*].dc"
-# Not print's "Divine Innate Spells": a golem has a block of that name itself, and the sample
-# deity takes the cantrip pick's block away by its name
+# Not print's "Divine Innate Spells": a golem has a block of that name itself, and a
+# picked deity takes the cantrip pick's block away by its name
 _INNATE = "Divine Warden Innate Spells"
 _DOMAIN = "Divine Warden Domain Spells"
 
@@ -196,7 +195,7 @@ def _spell_block(struct, name, spell_type, build):
 
 
 def _no_innate_spells(struct):
-    """Take away the rule that the block carries out, and the cantrip pick's block."""
+    """Take away what a new cantrip block replaces: the printed rule and the cantrip pick's block."""
     target, _ = one_own_ability(struct, "Divine Innate Spells")
     return [
         {**removes(held, name), "conditional": f"{held}{name_filter(name)} != null"}
@@ -243,7 +242,7 @@ def _domain_spells(struct, basic, advanced):
 
 
 def _names_weapon(struct, weapon):
-    """(Faithful Weapon, its text that names the weapon)."""
+    """(the path of the ability Faithful Weapon, its text with the weapon named)."""
     wields = "always wields its patron deity's favored weapon"
     reworded = reword_own(
         struct, "Faithful Weapon", "text", f"{wields}.", f"{wields}, in this case {weapon}."
@@ -271,7 +270,7 @@ def _font(struct, energy):
     damage_type = f"{_DESTRUCTION}.damage[*].damage_type"
     other = {"Positive": "Negative", "Negative": "Positive"}[energy]
     return [
-        # After the other pick, a sample deity's font takes the place of the one chosen there
+        # After the other pick, a deity's font takes the place of the one chosen there
         *(
             {**removes(traits, name), "conditional": f"{traits}{name_filter(name)} != null"}
             for name in (energy, other)
@@ -391,7 +390,7 @@ def _select(struct, words):
 
 def _sanctification_part(struct):
     id_, options = _select(struct, "gaining the holy or unholy traits as preferred by their deity")
-    effects = {o["name"].lower(): copy.deepcopy(o["effects"]) for o in options}
+    effects = {o["name"].lower(): o["effects"] for o in options}
     assert set(effects) == {"holy", "unholy"}, f"{struct['name']}: sanctified as {set(effects)}"
     return {"replaces": [id_], "effects": effects}
 
