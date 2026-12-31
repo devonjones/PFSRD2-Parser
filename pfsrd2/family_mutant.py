@@ -55,15 +55,22 @@ _POISON = (
 # What the options take for granted, in every copy the page has
 _RULES = {
     "Energy Blast": (
+        "this ability gains that energy type as a trait",
         "foot line of energy or a 30-foot cone of energy",
         "The energy deals 1d6 damage per level with a basic Reflex save",
     ),
-    "Energy Resistance": ("| 2 or lower | 2 |", "| 3–7 | 5 |", "| 8–14 | 10 |", "| 15+ | 15 |"),
+    "Energy Resistance": (
+        "resistance to a single type of energy damage",
+        "| 2 or lower | 2 |",
+        "| 3–7 | 5 |",
+        "| 8–14 | 10 |",
+        "| 15+ | 15 |",
+    ),
     "Increased Speed": ("existing Speeds increases by 20 feet", "(such as fly or swim) of 15 feet"),
     "Magic Hunger": ("within 30 feet as an imprecise sense",),
     "Sprouted Limb": ("increasing their Speed by 10 feet",),
     "Too Many Eyes": ("They gain all-around vision",),
-    "Afflicting Strike": (_POISON,),
+    "Afflicting Strike": ("a jaws, claw, sting, or other melee Strike", _POISON),
     "Inoculation": (
         "+2 status bonus to saves against disease and poison",
         "you might choose to grant immunity instead",
@@ -301,4 +308,4 @@ def every_mutant_pass(struct):
             adjust("$.creature_type.knowledge[*].dc", 2),
         ],
     }
-    struct["monster_family"].setdefault("changes", []).append(change)
+    struct["monster_family"]["changes"].append(change)

@@ -25,10 +25,12 @@ _TWO_OR_THREE = (
 )
 _TABLE = "| 2 or lower | 2 |\n| 3–7 | 5 |\n| 8–14 | 10 |\n| 15+ | 15 |"
 _BLAST = (
+    "Choose an energy type; this ability gains that energy type as a trait. "
     "Choose whether the mutant creates a 60-foot line of energy or a 30-foot cone of energy when "
     "they activate this ability. The energy deals 1d6 damage per level with a basic Reflex save."
 )
 _AFFLICTING = (
+    "The mutant must have a jaws, claw, sting, or other melee Strike to gain this ability. "
     "That Strike now inflicts a disease, poison, or similar affliction on a hit, with a Fortitude "
     "save to resist. You can simply say the strike inflicts an additional 1d6 poison damage + an "
     "additional 1d6 points per 4 mutant levels on a hit, with a basic Fortitude save."
@@ -64,7 +66,9 @@ def _page():
     """The family, as the picks find it. The texts are short, with the words the rules need."""
     steps = [{"min_level": 8, "formula": "2d6"}, {"min_level": 15, "formula": "3d6"}]
     acid = [_dice(damage_type="acid", level_scaling={"steps": steps})]
-    resistance = _ability("Energy Resistance", f"Gains resistance to an energy.\n\n{_TABLE}")
+    resistance = _ability(
+        "Energy Resistance", f"Gains resistance to a single type of energy damage.\n\n{_TABLE}"
+    )
     feet = (
         "Either one of their existing Speeds increases by 20 feet or they gain a new Speed (such "
         "as fly or swim) of 15 feet."
@@ -413,16 +417,19 @@ def test_a_page_without_the_rule_for_every_mutant_fails():
 @pytest.mark.parametrize(
     "book, name, words",
     [
+        (0, "Energy Blast", "gains that energy type as a trait"),
         (0, "Energy Blast", "60-foot line of energy or a 30-foot cone of energy"),
         (0, "Energy Blast", "1d6 damage per level"),
         # the second book's copy too
         (1, "Energy Blast", "1d6 damage per level"),
+        (0, "Energy Resistance", "a single type of energy damage"),
         *((0, "Energy Resistance", row) for row in _TABLE.split("\n")),
         (0, "Increased Speed", "by 20 feet"),
         (1, "Increased Speed", "of 15 feet"),
         (0, "Magic Hunger", "within 30 feet"),
         (0, "Sprouted Limb", "by 10 feet"),
         (0, "Too Many Eyes", "all-around vision"),
+        (1, "Afflicting Strike", "jaws, claw, sting, or other melee Strike"),
         (1, "Afflicting Strike", "additional 1d6 poison damage"),
         (1, "Inoculation", "+2 status bonus"),
         (1, "Inoculation", "grant immunity"),
