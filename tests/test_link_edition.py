@@ -290,11 +290,21 @@ def test_a_link_to_a_superseded_page_goes_to_the_record_that_stands_for_it(
     assert kept == ([(link, reason)] if reason else [])
 
 
+def test_a_superseded_aonid_of_another_type_stays(store, monkeypatch):
+    """Aonids are per type: Actions 53 is Demoralize, whatever took the place of weapon 53."""
+    monkeypatch.setattr(link_edition, "SUPERSEDED", {("Weapons", 53): 433})
+    link = _link("Actions", 53)
+    link_edition_pass({"edition": LEGACY, "links": [link]})
+    assert link == _link("Actions", 53)
+
+
 def test_no_table_names_a_superseded_aonid():
-    """SUPERSEDED alone says where such an aonid goes, and never to another superseded one."""
-    chained = {(obj, new) for (obj, _), new in SUPERSEDED.items()}
-    others = {*MISSING_TARGETS, *GENERAL_TWINS, *TWIN_OWNERS, *NOT_PAIRED, *BY_LINK_NAME}
-    assert not SUPERSEDED.keys() & (chained | others)
+    """Outside the keys of SUPERSEDED, no table has one: not as a key, not as a target."""
+    targets = {(obj, new) for (obj, _), new in SUPERSEDED.items()}
+    for table in (GENERAL_TWINS, BY_LINK_NAME):
+        targets |= {(obj, new) for (obj, _), to in table.items() for new in to.values()}
+    keys = {*MISSING_TARGETS, *GENERAL_TWINS, *TWIN_OWNERS, *NOT_PAIRED, *BY_LINK_NAME}
+    assert not SUPERSEDED.keys() & (targets | keys)
 
 
 def test_every_rename_cites_its_print():
