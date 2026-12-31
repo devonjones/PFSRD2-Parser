@@ -16,7 +16,7 @@ from pfsrd2.bomb_grades import DAMAGE_ENTRY, damage_entry
 from pfsrd2.enrichment.regex_extractor import extract_save_dc
 
 # Snares that print dice but get no damage entry. A snare with dice and no entry that is
-# not here fails the parse, and so does one here that gets an entry.
+# not here fails the parse.
 NO_DAMAGE = {
     "Bomb Snare": "three times a component bomb's damage, which the snare doesn't fix",
     "Hampering Snare": "1d4 is how many rounds it lasts",
@@ -73,7 +73,7 @@ def read_damage(text, results):
         return damage
     failure = results.get("failure") or ""
     if failure.startswith("As success"):
-        return _read(results.get("success") or "") + _read(failure)
+        return _read(results["success"]) + _read(failure)
     return _read(failure)
 
 

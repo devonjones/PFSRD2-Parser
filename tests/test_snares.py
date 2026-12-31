@@ -187,3 +187,44 @@ def test_other_items_are_left_alone():
         "item_category": "Alchemical Bombs",
         "text": "It deals 2d6 fire damage (DC 17 Reflex).",
     }
+
+
+def test_a_dc_with_no_save_fails():
+    with pytest.raises(AssertionError, match="a DC with no save"):
+        _snare("Disarming it takes a DC 17 check.")
+
+
+def test_a_single_crafting_choice_fails():
+    with pytest.raises(AssertionError, match="Unread choice"):
+        _snare("If you choose stones, it deals 9d8 bludgeoning damage.")
+
+
+def test_additional_damage_fails():
+    with pytest.raises(AssertionError, match="Unread snare damage"):
+        _snare("It deals 2d6 additional fire damage.")
+
+
+def test_dice_only_in_a_critical_failure_must_be_named():
+    with pytest.raises(AssertionError, match="prints dice but no damage"):
+        _snare(
+            "The creature must attempt a DC 18 Reflex save.",
+            critical_failure="The target takes 4d6 piercing damage.",
+        )
+
+
+def test_a_critical_failure_in_the_text_is_not_trigger_damage():
+    sb = _snare(
+        "The creature must attempt a DC 18 Reflex save. On a critical failure, it takes 4d6"
+        " piercing damage.",
+        failure="It takes 1d6 piercing damage.",
+    )
+    assert sb["damage"] == [_d("1d6", damage_type="piercing")]
+
+
+@pytest.mark.parametrize("minus", ["-", "\u2212"])
+def test_any_minus_sign_is_a_penalty(minus):
+    sb = _snare(
+        "The creature must attempt a DC 18 Reflex save.",
+        failure=f"The target takes 1 fire damage and a {minus}1 penalty to damage rolls.",
+    )
+    assert sb["damage"] == [_d("1", damage_type="fire")]
