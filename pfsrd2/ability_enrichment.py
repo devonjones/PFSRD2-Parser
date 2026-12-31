@@ -13,7 +13,13 @@ from typing import NamedTuple
 from pfsrd2.ability_identity import ability_to_raw_json, compute_identity_hash
 from pfsrd2.ability_placement import deterministic_ability_category
 from pfsrd2.enrichment.level_scaling import extract_level_scaling
-from pfsrd2.enrichment.regex_extractor import ENRICHMENT_VERSION, dice_minus, extract_all
+from pfsrd2.enrichment.regex_extractor import (
+    ENRICHMENT_VERSION,
+    dc_formula,
+    dice_minus,
+    extract_all,
+    is_flat_check_dc,
+)
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
     NOTHING_EXTRACTED,
@@ -534,7 +540,26 @@ def _merge_enrichment(ability, enriched_json):
         if field in enriched and field not in ability:
             ability[field] = enriched[field]
 
+    _mark_flat_checks(ability)
     _annotate_level_scaling(ability)
+
+
+def _mark_flat_checks(ability):
+    """Give a flat check's DC its save_type, or templates would raise it (yu17).
+
+    At merge time like level_scaling, so stored records, human-verified ones
+    included, need no rewrite.
+    """
+    text = f"{ability.get('text', '')} {ability.get('effect', '')}"
+    for save in _normalize_to_list(ability.get("saving_throw")):
+        if "save_type" in save or "dc" not in save or not is_flat_check_dc(save["dc"], text):
+            continue
+        save["save_type"] = "Flat Check"
+        formula = dc_formula(save["dc"], text)
+        if formula:
+            # As parse_save_dc: the text it was published with, not a DC nobody wrote
+            del save["dc"]
+            save["text"] = formula
 
 
 def _annotate_level_scaling(ability):

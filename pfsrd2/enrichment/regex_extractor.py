@@ -150,6 +150,7 @@ _SKILL_WORDS = (
     r"counteract(?:s|ed|ing)?)"
 )
 _SAVE_WORD = r"\b(?:Fortitude|Reflex|Will|basic|saves?|saving|flat)\b"
+_OTHER_CHECK = rf"\b(?:Fortitude|Reflex|Will|saves?|saving|{_SKILL_WORDS})\b"
 _NOT_A_SAVE_AFTER = rf"(?!\s+{_SAVE_WORD})"
 _NON_SAVE_DC_PATTERNS = [
     # "DC 41 Acrobatics check", "DC 22 check to Escape", "a DC 26 check to
@@ -190,6 +191,36 @@ def non_save_dcs(text):
         if m.start(1) not in skill
     }
     return set(skill.values()) - other
+
+
+def is_flat_check_dc(dc, text):
+    """True when every place the text prints this DC is about a flat check.
+
+    "a DC 16 secret flat check", "an additional flat DC 15 check", "The flat check to
+    stop the bleeding starts at DC 20", "reduces the DC of this flat check by 2, to a
+    minimum of DC 5".
+    A save or another check named between the two makes it that check's DC:
+    "a DC 5 flat check ... with a basic Reflex save DC 25".
+    """
+    number = rf"(?:DC\s+)?{dc}\b"
+    gap = rf"(?:(?!{_OTHER_CHECK})[^.;])*?"
+    # Harrow Reader's sentence, the only one with the number a sentence after the words
+    limit = rf"flat check DC increases by \d+\. This is cumulative, to a maximum of {number}"
+    after = rf"flat check{gap}(?:at|is|of|to|than) {number}"
+    rest, found = re.subn(
+        rf"DC\s+{dc}\s+(?:\w+\s+)?flat check|flat DC\s+{dc}\s+check|{after}|{limit}",
+        "",
+        text,
+        flags=re.I,
+    )
+    return bool(found) and not re.search(rf"DC\s+(?:(?:of|is)\s+)?{dc}\b", rest)
+
+
+def dc_formula(dc, text):
+    """The flat check's printed formula this number is only a term of, or None: "a flat
+    check with a DC equal to 5 + the level of the spell it is attempting to cast"."""
+    m = re.search(rf"flat check with a (DC equal to {dc} \+ [^.;,]+)", text)
+    return m and m.group(1)
 
 
 def drop_non_save_dcs(saves, text):

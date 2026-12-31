@@ -5,6 +5,7 @@ import pytest
 from pfsrd2.enrichment.regex_extractor import (
     _apply_trailing_modifier,
     damage_text,
+    dc_formula,
     detect_keywords,
     extract_all,
     extract_area,
@@ -12,6 +13,7 @@ from pfsrd2.enrichment.regex_extractor import (
     extract_frequency,
     extract_range,
     extract_save_dc,
+    is_flat_check_dc,
     non_save_dcs,
 )
 
@@ -748,3 +750,93 @@ class TestApplyTrailingModifier:
         assert result["save_type"] == "Ref"
         assert result["dc"] == 25
         assert "modifiers" in result
+
+
+class TestFlatCheckDC:
+    """Flat checks whose number is not directly before the words (yu17)."""
+
+    @pytest.mark.parametrize(
+        "dc, text",
+        [
+            # Barbazu, Cornugon
+            (20, "The flat check to stop the bleeding starts at DC 20. The DC is reduced to 15."),
+            (
+                20,
+                "The DC of the flat check to stop the bleeding starts at 20 and is reduced to 15.",
+            ),
+            (15, "Flat check to stop the bleeding is DC 15."),
+            # Hurlilu: both numbers
+            (19, "the foe's flat check to recover is DC 19 instead of DC 15."),
+            (15, "the foe's flat check to recover is DC 19 instead of DC 15."),
+            # Turkek: both numbers
+            (16, "The flat check to stop persistent bleed damage is DC 16, rather than DC 15."),
+            (15, "The flat check to stop persistent bleed damage is DC 16, rather than DC 15."),
+            # Worm That Walks
+            (5, "reduces the DC of this flat check by 2, to a minimum of DC 5. If any"),
+            # Lorthact
+            (16, "only if the caster succeeds at a DC 16 secret flat check."),
+            # Shoony Tiller
+            (15, "can immediately attempt an additional flat DC 15 check to end"),
+            # Harrow Reader: the number is a sentence later
+            (14, "the flat check DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            # words that only contain another check's name: Will, Lore
+            (15, "The flat check for a willing creature is DC 15."),
+            (15, "The flat check to explore is DC 15."),
+            # another DC that starts with the same digit
+            (5, "It needs a DC 5 flat check, or the DC 50 ward holds."),
+            # Loreavor
+            (5, "a flat check with a DC equal to 5 + the level of the spell"),
+        ],
+    )
+    def test_flat(self, dc, text):
+        assert is_flat_check_dc(dc, text)
+
+    @pytest.mark.parametrize(
+        "dc, text",
+        [
+            (25, "a DC 5 flat check to avoid a basic Reflex save of DC 25"),
+            (25, "a DC 5 flat check, or Escape at DC 25"),
+            (25, "It must succeed at a DC 5 flat check. The aura is DC 25."),
+            (25, "It must succeed at a DC 5 flat check; the aura is DC 25."),
+            (25, "The flat check DC increases by 2. A save has a maximum of DC 25."),
+            (25, "The flat check DC increases by 2. The aura is DC 25."),
+            (14, "Attempt a flat check. The damage rises to a maximum of DC 14."),
+            (2, "The flat check starts at DC 20."),
+            # the same number is also another check's
+            (20, "The flat check starts at DC 20. Resisting the poison is DC 20."),
+            (20, "The flat check starts at DC 20 and the aura is DC 20."),
+            (20, "The flat check starts at DC 20. The Will save has a DC of 20."),
+            (20, "The flat check starts at DC 20. The save DC is 20."),
+            (20, "The creature is flat-footed to DC 20."),
+            (20, "The check to stop the bleeding starts at DC 20."),
+            (25, "The flat check DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            (14, "The aura DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            (
+                14,
+                "The flat check DC increases by 2. The aura increases by 1. This is cumulative, "
+                "to a maximum of DC 14.",
+            ),
+            (25, "The flat check DC increases by 2. It stacks. A leap has a maximum of DC 25."),
+            (25, "The flat check DC increases by 2. It ignores an aura of DC 25."),
+        ],
+    )
+    def test_not_flat(self, dc, text):
+        assert not is_flat_check_dc(dc, text)
+
+    @pytest.mark.parametrize(
+        "check", ["Fortitude", "Reflex", "Will", "a save", "saves", "a saving throw", "Stealth"]
+    )
+    def test_a_dc_after_another_check_is_not_flat(self, check):
+        assert not is_flat_check_dc(25, f"Attempt a DC 5 flat check, then {check} at DC 25.")
+
+    @pytest.mark.parametrize("stop", [", or", ". On", "; on"])
+    def test_a_formula_ends_with_its_clause_and_is_only_for_its_own_number(self, stop):
+        text = f"a flat check with a DC equal to 5 + the spell's level{stop} a DC 25 flat check"
+        assert dc_formula(5, text) == "DC equal to 5 + the spell's level"
+        assert dc_formula(25, text) is None
+        assert dc_formula(5, "a flat check with a DC equal to 5 for each ally") is None
+
+    def test_another_checks_formula_is_not_the_flat_checks(self):
+        text = "It needs a DC 5 flat check. The Will save has a DC equal to 5 + its level."
+        assert is_flat_check_dc(5, text)
+        assert dc_formula(5, text) is None
