@@ -418,6 +418,13 @@ def test_hard_to_burn_gives_the_resistance_it_states():
     }
 
 
+@needs_site
+def test_a_parsed_floodslain_resists_fire(family):  # noqa: F811
+    resistances = "$.defense.hitpoints[*].resistances"
+    (fire,) = [e["item"] for e in family_effects(family(557)) if e["target"] == resistances]
+    assert (fire["name"], fire["level_value"]) == ("fire", {"times": 1, "minimum": 1})
+
+
 def test_hard_to_burn_is_the_floodslains_and_must_say_what_it_gives():
     other = _floodslain(HARD_TO_BURN, aonid=558)
     family_undead.hard_to_burn_pass(other)
