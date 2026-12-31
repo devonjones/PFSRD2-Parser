@@ -68,6 +68,7 @@ INTERCESSION_LABELS = {
 ATTRIBUTES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]
 ALIGNMENTS = ["LG", "NG", "CG", "LN", "N", "CN", "LE", "NE", "CE"]
 OR = r",\s*|\s+or\s+"
+OWN_ALIGNMENTS = [*ALIGNMENTS, "No Alignment", "Any"]
 
 
 def parse_deity(filename, options):
@@ -93,6 +94,7 @@ def _deity_struct(filename, options):
     aon_pass(struct, basename)
     restructure_pass(struct, "deity", find_deity)
     struct["edition"] = edition_pass(struct.pop("sections"))
+    _check_alignment(struct)
     game_id_pass(struct)
     set_edition_from_db_pass(struct)
     image_clearance_pass(struct, "deity")
@@ -126,7 +128,7 @@ def deity_struct_pass(struct):
     sections = deity.pop("sections")
     bs = BeautifulSoup(deity["name"] + deity.pop("text"), "html.parser")
     # Three deities of one name can share a book (Nyarlathotep), so the whole title names the page
-    struct["name"] = extract_title_link(bs, "Deities")
+    struct["name"], deity["alignment"] = _split_alignment(extract_title_link(bs, "Deities"))
     deity["name"], deity["epithet"] = _split_epithet(struct["name"])
     extract_legacy_marker(bs, struct)
     images = extract_images(deity["name"], bs, "Deities")
@@ -139,6 +141,23 @@ def deity_struct_pass(struct):
     for section in sections:
         assert not section["sections"], f"{struct['name']}: a heading under {section['name']}"
         _add_section(deity, section)
+
+
+def _split_alignment(title):
+    """ "Alseta (The Welcomer) [LN]": a legacy title ends with the deity's own alignment."""
+    match = re.fullmatch(r"([^\[\]]+) \[([^\[\]]+)\]", title)
+    if match:
+        assert match[2] in OWN_ALIGNMENTS, f"Unknown alignment: {title!r}"
+        return match.groups()
+    assert "[" not in title and "]" not in title, f"Unknown title: {title!r}"
+    return title, None
+
+
+def _check_alignment(struct):
+    """Every legacy title prints the deity's own alignment, and no remastered one does."""
+    legacy = struct["edition"] == "legacy"
+    alignment = struct["deity"].get("alignment")
+    assert legacy == bool(alignment), f"{struct['edition']} {struct['name']}: {alignment}"
 
 
 def _split_epithet(title):

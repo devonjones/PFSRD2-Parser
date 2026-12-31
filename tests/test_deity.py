@@ -96,6 +96,44 @@ def test_a_title_without_an_epithet():
     assert "epithet" not in deity
 
 
+@pytest.mark.parametrize("alignment", ["LN", "No Alignment", "Any"])
+def test_a_legacy_title_ends_with_the_deitys_own_alignment(alignment):
+    title = _link(30, "Deities", f"Alseta (The Welcomer) [{alignment}]")
+    struct, deity = _parse(title=title)
+    assert struct["name"] == "Alseta (The Welcomer)"
+    assert (deity["name"], deity["epithet"]) == ("Alseta", "The Welcomer")
+    assert deity["alignment"] == alignment
+    _validate(deity)
+
+
+def test_an_alignment_behind_a_title_without_an_epithet():
+    struct, deity = _parse(title=_link(21, "Deities", "Atheism [No Alignment]"))
+    assert struct["name"] == deity["name"] == "Atheism"
+    assert deity["alignment"] == "No Alignment"
+
+
+def test_a_title_without_an_alignment():
+    _, deity = _parse()
+    assert "alignment" not in deity
+
+
+def test_an_unknown_alignment_in_a_title_fails():
+    with pytest.raises(AssertionError, match="Unknown alignment"):
+        _parse(title=_link(1, "Deities", "Abadar [XX]"))
+
+
+@pytest.mark.parametrize("title", ["Abadar[LN]", "Abadar [LN", "Abadar LN]", "Abadar [LN] [N]"])
+def test_a_misplaced_bracket_fails(title):
+    with pytest.raises(AssertionError, match="Unknown title"):
+        _parse(title=_link(1, "Deities", title))
+
+
+@pytest.mark.parametrize("edition, deity", [("legacy", {}), ("remastered", {"alignment": "LN"})])
+def test_only_and_every_legacy_deity_has_an_alignment(edition, deity):
+    with pytest.raises(AssertionError, match=f"{edition} Abadar"):
+        deity_module._check_alignment({"name": "Abadar", "edition": edition, "deity": deity})
+
+
 @pytest.mark.parametrize("title", ["Abadar (Master) of Vaults", "Abadar (Master) (Vaults)"])
 def test_an_unknown_title_fails(title):
     with pytest.raises(AssertionError, match="Unknown title"):
@@ -340,10 +378,11 @@ def test_the_schema_rejects_a_repeated_or_wrong_link(field, game_obj):
         _validate(deity)
 
 
-def test_the_schema_rejects_follower_alignments_on_a_remastered_deity():
+@pytest.mark.parametrize("field, value", [("follower_alignments", ["LG"]), ("alignment", "LG")])
+def test_the_schema_rejects_alignments_on_a_remastered_deity(field, value):
     schema = get_schema("deity.schema.json")
     rule = {key: schema[key] for key in ("$schema", "if", "then")}
-    deity = {"follower_alignments": ["LG"]}
+    deity = {field: value}
     jsonschema.validate({"edition": "legacy", "deity": deity}, rule)
     jsonschema.validate({"edition": "remastered", "deity": {}}, rule)
     with pytest.raises(jsonschema.ValidationError):
@@ -543,8 +582,9 @@ def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
     )
     marker = '<h3 class="title">Legacy Content</h3>'
     font = f"<b>Divine Font</b> <u>{_link(148, 'Spells', 'heal')}</u>"
+    title = _TITLE.replace("</a>", " [LN]</a>")
     body = (
-        f"{_TITLE}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
+        f"{title}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
         f'<h2 class="title">Devotee Benefits</h2>{font}<br><b>Divine Sanctification</b> none'
         f'<h2 class="title">Divine Intercession</h2>{_INTERCESSION}'
     )
@@ -582,6 +622,7 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     assert (record["aonid"], record["game-obj"], record["type"]) == (1, "Deities", "deity")
     assert len(editions) == 1
     assert record["edition"] == "legacy" and record["schema_version"] == 1.0
+    assert record["deity"]["alignment"] == "LN"
     assert record["pfs"]["availability"] == "Limited"
     assert record["alternate_link"]["aonid"] == 277
     assert "sections" not in record
