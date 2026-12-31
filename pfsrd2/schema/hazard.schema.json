@@ -25,6 +25,9 @@
           },
           "type": "array"
         },
+        "checks": {
+          "$ref": "#/definitions/checks"
+        },
         "context": {
           "type": "string"
         },
@@ -178,6 +181,61 @@
         "type",
         "subtype",
         "ability_type"
+      ],
+      "type": "object"
+    },
+    "action_check": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/check_action"
+        },
+        "dc": {
+          "type": "integer"
+        },
+        "modifiers": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/modifiers"
+            }
+          ],
+          "description": "A printed note that changes no number, \"attempted as a single action\". Never a second DC."
+        },
+        "proficiency": {
+          "enum": [
+            "trained",
+            "expert",
+            "master",
+            "legendary"
+          ]
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/definitions/check_skill"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "subtype": {
+          "enum": [
+            "action_check"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "text",
+        "dc",
+        "action"
       ],
       "type": "object"
     },
@@ -559,10 +617,82 @@
       ],
       "type": "object"
     },
+    "check_action": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "$ref": "#/definitions/link"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "check_action"
+          ]
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "name"
+      ],
+      "type": "object"
+    },
+    "check_skill": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "$ref": "#/definitions/link"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "check_skill"
+          ]
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "name"
+      ],
+      "type": "object"
+    },
+    "checks": {
+      "description": "The DCs of skill checks and named actions in an ability's text, once each. Not here: a saving throw or flat check (a save_dc in saving_throw), a counteract check, the DC printed with a spell's name, a DC that names no skill or action (Constrict's), and a hazard's disable line. A DC whose words stand in a degree's text is in that degree_effect's checks, any other on the ability, never in both. A DC printed inside an affliction stage is on the affliction ability's own list, since a stage has none. A second DC under a condition (\"DC 36 Perception check (DC 40 in forests)\") is its own entry, never a modifier; the condition stays in text. Where one printed number is both the save and the Escape DC (Engulf), saving_throw and checks each have an entry with that number. No published record has checks yet (PFSRD2-Parser-2cby), so until the data set that adds them, their absence says nothing about the text.",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/definitions/skill_check"
+          },
+          {
+            "$ref": "#/definitions/action_check"
+          }
+        ]
+      },
+      "minItems": 1,
+      "type": "array"
+    },
     "degree_effect": {
       "additionalProperties": false,
-      "description": "Structure extracted from one degree of success's text. A degree is a string field on its parent ability, so anything modelled about it lives here rather than on the degree itself. Deliberately extensible: `damage` is the only structured key today. saving_throw and skill_check wait on PFSRD2-Parser-2cby, because well under half the DCs that appear in degree text are saving throws at all -- most are Escape DCs or flat checks -- so typing a degree's DC as save_dc would claim something the source did not say. (The exact census lives on that ticket rather than here: it is measured from the corpus and moves whenever extraction changes, and a figure frozen into ten published descriptions has now gone stale twice.) `damage` is a CONSERVATIVE reading of the degree's text, not a complete one. Dice are omitted when the degree states them but they are not what it deals: an alternative (\"2d6 ... or 6d6 if legendary\" keeps only the base), Hit Points regained, dice carrying their own nested save, a per-unit rate rather than an amount, and a short list of degrees named in the parser where the damage lands on someone other than the degree's subject. Flat and splash damage are never extracted at all (PFSRD2-Parser-a1p7), and scaling stated inside a degree gives the base case only (PFSRD2-Parser-bsw3). So an absent entry means no DICE THIS DEGREE DEALS, not no damage, and a present entry is a floor rather than a total.",
+      "description": "Structure extracted from one degree of success's text. A degree is a string field on its parent ability, so anything modelled about it lives here rather than on the degree itself. `saving_throw` and `checks` hold the DCs whose words stand in this degree's text, each once: a saving throw or flat check in saving_throw, a skill check or named action in checks. No published record has either yet (PFSRD2-Parser-2cby), so until the data set that adds them, their absence says nothing about the text. `damage` is a CONSERVATIVE reading of the degree's text, not a complete one. Dice are omitted when the degree states them but they are not what it deals: an alternative (\"2d6 ... or 6d6 if legendary\" keeps only the base), Hit Points regained, dice carrying their own nested save, a per-unit rate rather than an amount, and a short list of degrees named in the parser where the damage lands on someone other than the degree's subject. Flat and splash damage are never extracted at all (PFSRD2-Parser-a1p7), and scaling stated inside a degree gives the base case only (PFSRD2-Parser-bsw3). So an absent entry means no DICE THIS DEGREE DEALS, not no damage, and a present entry is a floor rather than a total.",
       "properties": {
+        "checks": {
+          "$ref": "#/definitions/checks"
+        },
         "damage": {
           "additionalItems": false,
           "items": {
@@ -577,6 +707,12 @@
             "failure",
             "critical_failure"
           ]
+        },
+        "saving_throw": {
+          "items": {
+            "$ref": "#/definitions/save_dc"
+          },
+          "type": "array"
         },
         "subtype": {
           "enum": [
@@ -1522,6 +1658,58 @@
         "$ref": "#/definitions/section"
       },
       "type": "array"
+    },
+    "skill_check": {
+      "additionalProperties": false,
+      "properties": {
+        "dc": {
+          "type": "integer"
+        },
+        "modifiers": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/modifiers"
+            }
+          ],
+          "description": "A printed note that changes no number, \"attempted as a single action\". Never a second DC."
+        },
+        "proficiency": {
+          "enum": [
+            "trained",
+            "expert",
+            "master",
+            "legendary"
+          ]
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/definitions/check_skill"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "subtype": {
+          "enum": [
+            "skill_check"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "text",
+        "dc",
+        "skills"
+      ],
+      "type": "object"
     },
     "source": {
       "additionalProperties": false,
