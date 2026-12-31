@@ -103,7 +103,7 @@ def _energy_blast(struct, name, choice):
     ability = _printed(struct, name)
     ability["name"] = f"{name} ({energy} {shape})"  # the engine drops a second one of a name
     ability["area"] = [parse_area(_SHAPES[shape])]
-    ability.setdefault("traits", []).append(trait_item(energy.capitalize()))
+    ability["traits"].append(trait_item(energy.capitalize()))
     ability.pop("damage", None)
     dice = f"{OFFENSE}{name_filter(ability['name'])}.ability.damage"
     return [
@@ -129,7 +129,7 @@ def _increased_speed(struct, name, kind):
     has = f"{SPEEDS}{name_filter(kind, 'movement_type')}"
     printed = "15 feet" if kind == "walk" else f"{kind} 15 feet"
     return [
-        *_with_text(struct, name, CATEGORY_TARGETS["interaction"]),
+        *_with_text(struct, name, OFFENSE),
         {**adjust(f"{has}.value", 20), "conditional": f"{has} != null"},
         speed(kind, printed, 15),
     ]
@@ -144,7 +144,7 @@ def _magic_hunger(struct, name, _choice):
 
 def _sprouted_limb(struct, name, _choice):
     return [
-        *_with_text(struct, name, CATEGORY_TARGETS["interaction"]),
+        *_with_text(struct, name, OFFENSE),
         adjust(f"{SPEEDS}{name_filter('walk', 'movement_type')}.value", 10),
     ]
 
@@ -188,7 +188,7 @@ def _inoculation(struct, name, immune):
                 "$.defense.saves.modifiers", build_object("stat_block_section", "modifier", bonus)
             )
         ]
-    return [*_with_text(struct, name, CATEGORY_TARGETS["interaction"]), *changes]
+    return [*_with_text(struct, name, CATEGORY_TARGETS["automatic"]), *changes]
 
 
 _EFFECTS = {

@@ -13,6 +13,8 @@ from universal.creatures import universal_handle_range
 
 _ACTIONS = "$.offense.offensive_actions"
 _AUTOMATIC = "$.defense.automatic_abilities"
+_INTERACTION = "$.interaction_abilities"
+_ENERGIES = ("acid", "cold", "electricity", "fire", "sonic")
 _ALL_MUTANTS = (
     "All Mana Wastes mutants gain darkvision (replacing low-light vision if the creature had it), "
     "and the DC to Recall Knowledge about a mutant increases by 2."
@@ -59,7 +61,7 @@ def _blast():
 
 
 def _page():
-    """The family, as the picks find it. `_ability` texts are print's, cut short."""
+    """The family, as the picks find it. The texts are short, with the words the rules need."""
     steps = [{"min_level": 8, "formula": "2d6"}, {"min_level": 15, "formula": "3d6"}]
     acid = [_dice(damage_type="acid", level_scaling={"steps": steps})]
     resistance = _ability("Energy Resistance", f"Gains resistance to an energy.\n\n{_TABLE}")
@@ -140,6 +142,7 @@ def _holds(effect, level):
 def _added(effects, name, target):
     (ability,) = [e["item"] for e in effects if e["operation"] == "add_items"]
     (where,) = [e["target"] for e in effects if e["operation"] == "add_items"]
+    assert effects[0]["operation"] == "add_items"  # what targets the ability comes after it
     assert (ability["name"], where) == (name, target)
     return ability
 
@@ -161,12 +164,11 @@ def _final_formula(effects, level):
 
 
 def test_saved_picks_are_by_position_so_the_first_options_keep_their_places():
-    energies = ("acid", "cold", "electricity", "fire", "sonic")
     shapes = ("60-foot line", "30-foot cone")
     names = [
         *("Caustic Pustules", "Chameleon Skin", "Eldritch Attraction"),
-        *(f"Energy Blast ({e}, {s})" for e in energies for s in shapes),
-        *(f"Energy Resistance ({e})" for e in energies),
+        *(f"Energy Blast ({e}, {s})" for e in _ENERGIES for s in shapes),
+        *(f"Energy Resistance ({e})" for e in _ENERGIES),
         *(f"Increased Speed ({k})" for k in ("land", "burrow", "climb", "fly", "swim")),
         *("Magic Hunger", "Mirror Thing", "Revolting Appearance", "Sprouted Limb"),
         "Too Many Eyes",
@@ -198,7 +200,7 @@ def test_the_pustules_deal_more_at_8th_and_15th_level(options, level, formula):
 
 @pytest.mark.parametrize(
     "name, target",
-    [("Chameleon Skin", "$.interaction_abilities"), ("Mirror Thing", _ACTIONS)],
+    [("Chameleon Skin", _INTERACTION), ("Mirror Thing", _ACTIONS)],
 )
 def test_an_ability_without_a_save_is_only_added(options, name, target):
     _added(options[name], name, target)
@@ -245,12 +247,35 @@ def test_the_resistance_follows_the_printed_table(options, level, value):
     ]
 
 
+@pytest.mark.parametrize("energy", _ENERGIES)
+@pytest.mark.parametrize("shape, size", [("line", 60), ("cone", 30)])
+def test_each_blast_is_of_its_own_energy_and_shape(options, energy, shape, size):
+    effects = options[f"Energy Blast ({energy}, {size}-foot {shape})"]
+    blast = _added(effects, f"Energy Blast ({energy} {shape})", _ACTIONS)
+    assert [(a["shape"], a["size"]) for a in blast["area"]] == [(shape, size)]
+    assert blast["traits"][-1]["name"] == energy.capitalize()
+    dice = [e for e in effects if e["operation"] == "add_item"]
+    assert {(e["target"], e["item"]["damage_type"]) for e in dice} == {
+        (f"{_ACTIONS}[?(@.name=='Energy Blast ({energy} {shape})')].ability.damage", energy)
+    }
+
+
+@pytest.mark.parametrize("energy", _ENERGIES)
+def test_each_resistance_is_to_its_own_energy(options, energy):
+    names = [e["item"]["name"] for e in options[f"Energy Resistance ({energy})"]]
+    assert names == [energy] * 4
+
+
 @pytest.mark.parametrize(
-    "option, kind, name", [("land", "walk", "15 feet"), ("fly", "fly", "fly 15 feet")]
+    "option, kind, name",
+    [
+        ("land", "walk", "15 feet"),
+        *((k, k, f"{k} 15 feet") for k in ("burrow", "climb", "fly", "swim")),
+    ],
 )
 def test_a_speed_rises_by_20_or_is_new_at_15(options, option, kind, name):
     text, faster, new = options[f"Increased Speed ({option})"]
-    assert text["item"]["name"] == "Increased Speed"
+    assert (text["item"]["name"], text["target"]) == ("Increased Speed", _ACTIONS)
     path = f"$.offense.speed.movement[?(@.movement_type=='{kind}')]"
     assert faster == {
         "target": f"{path}.value",
@@ -260,6 +285,7 @@ def test_a_speed_rises_by_20_or_is_new_at_15(options, option, kind, name):
     }
     # Second: a creature that has the Speed is by now too fast for it
     assert new["operation"] == "add_item"
+    assert new["target"] == "$.offense.speed.movement"
     assert (new["item"]["name"], new["item"]["movement_type"], new["item"]["value"]) == (
         name,
         kind,
@@ -269,7 +295,7 @@ def test_a_speed_rises_by_20_or_is_new_at_15(options, option, kind, name):
 
 def test_a_sprouted_limb_adds_10_feet_to_the_land_speed(options):
     text, faster = options["Sprouted Limb"]
-    assert text["item"]["name"] == "Sprouted Limb"
+    assert (text["item"]["name"], text["target"]) == ("Sprouted Limb", _ACTIONS)
     assert faster == {
         "target": "$.offense.speed.movement[?(@.movement_type=='walk')].value",
         "operation": "adjustment",
@@ -282,7 +308,8 @@ def test_the_two_senses(options):
     hunger = _added(options["Magic Hunger"], "Magic Hunger", target)
     assert hunger["modifiers"] == [_modifier("imprecise")]
     assert hunger["range"]["text"] == "30 feet"
-    _added(options["Too Many Eyes"], "all-around vision", target)
+    eyes = _added(options["Too Many Eyes"], "all-around vision", target)
+    assert eyes["ability_type"] == "special_sense"
 
 
 @pytest.mark.parametrize(
@@ -313,7 +340,10 @@ def test_the_poison_goes_on_the_named_strike(options, strike, weapons):
 
 def test_for_another_strike_the_ability_has_the_poison(options):
     effects = options["Afflicting Strike (another melee Strike)"]
-    assert "damage" not in _added(effects, "Afflicting Strike", _ACTIONS)
+    ability = _added(effects, "Afflicting Strike", _ACTIONS)
+    assert "damage" not in ability
+    assert [(v["save_type"], v["basic"]) for v in ability["saving_throw"]] == [("Fort", True)]
+    assert _high_dc("Afflicting Strike", _ACTIONS) in effects
     for level, formula in ((3, "1d6"), (4, "2d6")):
         (added,) = [e for e in effects if e["operation"] == "add_item" and _holds(e, level)]
         assert added["target"] == f"{_ACTIONS}[?(@.name=='Afflicting Strike')].ability.damage"
@@ -327,11 +357,11 @@ def test_the_reader_is_told_to_choose_the_other_strike():
 
 def test_inoculation_is_a_bonus_or_an_immunity(options):
     text, bonus = options["Inoculation"]
-    assert text["item"]["name"] == "Inoculation"
+    assert (text["item"]["name"], text["target"]) == ("Inoculation", _AUTOMATIC)
     assert bonus["target"] == "$.defense.saves.modifiers"
     assert bonus["item"] == _modifier("+2 status to all saves vs. disease and poison")
     text, *immune = options["Inoculation (immunity)"]
-    assert text["item"]["name"] == "Inoculation"
+    assert (text["item"]["name"], text["target"]) == ("Inoculation", _AUTOMATIC)
     assert [(e["target"].split(".")[-1], e["item"]["name"]) for e in immune] == [
         ("immunities", "disease"),
         ("immunities", "poison"),
@@ -354,6 +384,7 @@ def test_every_mutant_sees_in_the_dark_and_is_harder_to_know(options):
     senses = "$.senses.special_senses"
     assert dim == {"target": senses, "operation": "remove_item", "name": "low-light vision"}
     assert (dark["target"], dark["item"]["name"]) == (senses, "darkvision")
+    assert dark["item"]["ability_type"] == "special_sense"
     assert dark["conditional"] == f"{senses}[?(@.name=='greater darkvision')] == null"
     assert knowledge == {
         "target": "$.creature_type.knowledge[*].dc",
