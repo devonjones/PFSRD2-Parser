@@ -4561,6 +4561,15 @@ def test_several_at_the_level_and_no_form_match_keep_the_linked_record(tmp_path)
     assert _edition(tmp_path, [old, new])._in_edition(fields, "remastered") == fields
 
 
+def test_several_at_the_level_on_the_counterpart_take_the_one_with_the_same_form(tmp_path):
+    old, new = _pair(
+        "Rod", "Equipment", 1, 2, lv=[("Rod (Iron)", 5)], rv=[("Rod (Oak)", 5), ("Rod (Iron)", 5)]
+    )
+    fields = {**_gid(old), "qty": 1, "variant": "Rod (Iron)"}
+    got = _edition(tmp_path, [old, new])._in_edition(fields, "remastered")
+    assert got == {**_gid(new), "qty": 1, "variant": "Rod (Iron)"}
+
+
 def test_several_at_the_level_on_the_linked_record_need_a_form_match(tmp_path):
     old, new = _pair(
         "Stone",
