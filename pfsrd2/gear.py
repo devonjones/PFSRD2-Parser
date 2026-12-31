@@ -380,6 +380,9 @@ SPELL_ITEM = re.compile(r"(scroll|wand)s? of (?:(\d+)(?:st|nd|rd|th)[- ](?:level
 SPELL_RANK = re.compile(
     r"(?:heightened to )?(\d+)(?:st|nd|rd|th)(?:[- ](?:level|rank)(?: spell)?)?"
 )
+# a rank on a wand or scroll with its own record, the spell's name maybe after it: "7th-level
+# fireball" (st2i, PM 2026-12-30)
+OWN_RANK = re.compile(SPELL_RANK.pattern + r"(?: .+)?")
 # a modifier that looks like a rank in a form SPELL_RANK doesn't read: never the lowest rank
 RANK_WORDS = re.compile(r"\b\d+(?:st|nd|rd|th)\b|\b(?:level|rank|heightened)\b")
 # The record that holds a spell, by the creature's edition, when the entry links none.
@@ -667,6 +670,20 @@ def _drop_dragon_colour(words):
     """The words without a dragon's colour printed just before "dragonhide" (DRAGON_COLOURS)."""
     i = words.index("dragonhide") if "dragonhide" in words else 0
     return words[: i - 1] + words[i:] if i and words[i - 1] in DRAGON_COLOURS else words
+
+
+def _ranked(item):
+    """Whether the record's variants are spell ranks: a wand or scroll's."""
+    return any(r is not None for r in item.spell_ranks.values())
+
+
+# a quantity modifier: "4", "×8", "×5 with blightburn resin"
+COUNT = re.compile(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)")
+
+
+def _count(mod):
+    """The modifier read as a quantity (a COUNT match), or None."""
+    return COUNT.fullmatch(_words(mod).removeprefix("with "))  # "with 20 arrows"
 
 
 def _durability(mods):
@@ -1216,6 +1233,11 @@ class Resolver:
             fields["qty"] = 1
         if differs:
             fields["differs"] = list(dict.fromkeys(differs))
+        if _ranked(base):  # a wand or scroll with its own record: say what was not read
+            unread = [m for m in mods if not (OWN_RANK.fullmatch(m.lower()) or _count(m))]
+            if unread:
+                note = "modifier not read: " + "; ".join(unread)
+                self.note = "; ".join(n for n in (self.note, note) if n)
         return fields
 
     def _differs(self, name, mods, links, edition):
@@ -1444,6 +1466,9 @@ class Resolver:
         reported once the rest of the name is accounted for."""
         if not base.variants:
             return " ".join(w for w in prefix.split() if w not in LOOSE_GRADES), None, None
+        by_rank = self._variant_by_rank(base, mods)
+        if by_rank:
+            return prefix, by_rank, None
         graded = self._printed_grade(base, prefix, text, mods)
         if graded:
             return (*graded, None)
@@ -1489,6 +1514,23 @@ class Resolver:
                 prefix = (prefix[: last.start()] + " " + prefix[last.end() :]).strip()
             return prefix, variant
         return None
+
+    @staticmethod
+    def _variant_by_rank(base, mods):
+        """A wand or scroll with its own record: the one variant for the rank a modifier
+        prints, the spell's name maybe after it ("7th-level fireball"), or None when no
+        modifier prints a rank. A rank the record has no one variant for: unresolved, never
+        a near rank (st2i)."""
+        ranks = {int(m.group(1)) for mod in mods if (m := OWN_RANK.fullmatch(mod.lower()))}
+        if not (ranks and _ranked(base)):
+            return None
+        if len(ranks) > 1:
+            raise Unresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
+        rank = ranks.pop()
+        variants = [v for v, r in base.spell_ranks.items() if r == rank]
+        if len(variants) != 1:
+            raise Unresolved("own record rank", f"{base.name}: no one variant for rank {rank}")
+        return variants[0]
 
     @staticmethod
     def _variant_by_durability(base, mods):
@@ -1610,8 +1652,8 @@ class Resolver:
         ammo = []
         for mod in mods:
             low = _words(mod).removeprefix("with ")  # "with 20 arrows"
-            m = re.fullmatch(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)", low)
-            if m:  # "4", "×8", "×5 with blightburn resin"
+            m = _count(mod)
+            if m:
                 if fields["qty"] is not None:
                     raise Unresolved("two quantities")
                 fields["qty"] = int(m.group(1) or m.group(2))

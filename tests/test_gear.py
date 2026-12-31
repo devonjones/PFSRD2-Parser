@@ -1284,6 +1284,55 @@ def test_a_wand_with_its_own_record_and_no_rank_has_no_variant(resolver):
     )
 
 
+ECHOES_LINK = link("wand", "Equipment", 1385)
+ECHOES_4TH = {
+    "game_id": "wand of thundering echoes/legacy",
+    "qty": 1,
+    "variant": "Wand of Thundering Echoes (4th-Level)",
+}
+
+
+@pytest.mark.parametrize("rank", ["4th-level shatter", "4th-rank shatter", "4th level"])
+def test_an_own_record_wand_reads_its_rank_with_the_spell_name_after_it(resolver, rank):
+    """st2i (PM 2026-12-30): "7th-level fireball" picks the 7th-level variant; no spell
+    field."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=[rank])
+    assert resolver.resolve(e, "legacy") == (ECHOES_4TH, "resolved", "")
+
+
+@pytest.mark.parametrize("mods", [["5th-level shatter"], ["2nd"]])
+def test_an_own_record_wand_with_no_variant_for_the_rank_is_unresolved(resolver, mods):
+    """st2i: no game_id and a report row, never a near rank. The item link makes it
+    pending "link"."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=mods)
+    rank = mods[0][0]
+    reason = f"own record rank: Wand of Thundering Echoes: no one variant for rank {rank}"
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", reason)
+
+
+def test_an_own_record_wand_with_two_ranks_is_unresolved(resolver):
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=["3rd", "4th-level shatter"])
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "spell ranks: 3, 4",
+    )
+
+
+@pytest.mark.parametrize(
+    "mods, qty, note",
+    [
+        (["4th", "Trick DC 20"], 1, "modifier not read: Trick DC 20"),
+        (["4th", "2"], 2, ""),
+        (["4th", "×2", "sealed", "Trick DC 20"], 2, "modifier not read: sealed; Trick DC 20"),
+    ],
+)
+def test_an_own_record_wand_reports_a_modifier_it_does_not_read(resolver, mods, qty, note):
+    """st2i: an unused modifier on a wand or scroll with its own record goes in the report."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=mods)
+    assert resolver.resolve(e, "legacy") == ({**ECHOES_4TH, "qty": qty}, "resolved", note)
+
+
 @pytest.mark.parametrize(
     "name,links,reason",
     [
