@@ -128,7 +128,9 @@ def feat_levels(filename):
         if level:
             link = heading.find("a", href=FEAT_HREF)
             assert link, f"No link to the feat: {heading}"
-            levels[int(FEAT_HREF.match(link["href"])[1])] = int(level[1])
+            aonid, value = int(FEAT_HREF.match(link["href"])[1]), int(level[1])
+            assert levels.get(aonid, value) == value, f"Feat {aonid} at two levels: {filename}"
+            levels[aonid] = value
     return levels
 
 

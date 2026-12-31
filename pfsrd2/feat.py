@@ -9,6 +9,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass, licensed_bo
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
+from universal.files import sibling_page
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import more_recent_link, parse_and_write
 from universal.universal import (
@@ -332,20 +333,19 @@ def feat_extract_pass(struct):
 
 
 def _archetype_level_pass(struct, filename):
-    """Give each archetype of the feat the level at which it offers the feat, from its own page.
+    """Give each archetype of the feat the level at which the archetype's page offers it.
 
-    A page can list the other edition of the feat, or both editions. The note on the feat's page
-    says that the level is another one than the feat's own. A page that a newer printing
-    replaces is not written, and archetypes list only the newer one."""
+    That page can list the other edition of the feat, or both editions. An entry has a note exactly
+    when its level differs from the feat's own. A feat page that a newer printing replaces is not
+    written, and archetypes list only the newer one."""
     if more_recent_link(struct["sources"]):
         return
     feat = find_feat(struct)
     twins = struct.get("alternate_links") or [struct.get("alternate_link")]
     ids = [struct["aonid"]] + [twin["aonid"] for twin in twins if twin]
-    pages = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(filename))), "Archetypes")
     for entry in feat.get("archetype", []):
         aonid = entry["link"]["aonid"]
-        listed = feat_levels(os.path.join(pages, f"Archetypes.aspx.ID_{aonid}"))
+        listed = feat_levels(sibling_page(filename, "Archetypes", aonid, suffix=""))
         levels = {listed[i] for i in ids if i in listed}
         fits = {level for level in levels if (level != feat["level"]) == ("note" in entry)}
         assert len(fits) == 1, (

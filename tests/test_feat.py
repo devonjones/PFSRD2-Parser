@@ -1,8 +1,11 @@
 """Unit tests for feat.py helper functions."""
 
+from types import SimpleNamespace
+
 import pytest
 from bs4 import BeautifulSoup
 
+from pfsrd2 import feat as feat_module
 from pfsrd2.archetype import feat_levels
 from pfsrd2.feat import (
     _archetype_level_pass,
@@ -15,6 +18,7 @@ from pfsrd2.feat import (
     _extract_called_actions_from_section,
     _extract_inline_actions,
     _extract_trailing_sections,
+    _feat_struct,
     _parse_called_action,
     _promote_feat_fields,
     feat_extract_pass,
@@ -1172,6 +1176,7 @@ class TestArchetypeLevelPass:
         """Run the pass on a level 1 feat with id 7. Each entry is the name of its archetype, the
         HTML of its page and whether it has a note."""
         (tmp_path / "Archetypes").mkdir()
+        (tmp_path / "Feats").mkdir()
 
         def _levels(*entries, **more):
             archetype = []
@@ -1238,6 +1243,34 @@ class TestArchetypeLevelPass:
     def test_a_heading_with_no_link_fails(self, levels):
         with pytest.raises(AssertionError, match="No link to the feat"):
             levels(("Warden", "<h2>Domain Initiate <span>Feat 4</span></h2>", True))
+
+    def test_a_feat_at_two_levels_on_one_page_fails(self, levels):
+        with pytest.raises(AssertionError, match="Feat 7 at two levels"):
+            levels(("Warden", _listed(7, 4) + _listed(7, 6), True))
+
+    def test_the_parsed_record_has_the_levels(self, tmp_path, stub_database):
+        stub_database(feat_module)
+        for kind in ("Archetypes", "Feats"):
+            (tmp_path / kind).mkdir()
+        for aonid, level in ((173, 4), (285, 1)):
+            (tmp_path / f"Archetypes/Archetypes.aspx.ID_{aonid}").write_text(_listed(4644, level))
+        page = tmp_path / "Feats/Feats.aspx.ID_4644.html"
+        page.write_text(
+            '<div id="main"><hr><span><h1 class="title"><a href="PFS.aspx"></a></h1></span>'
+            '<a href="Feats.aspx?ID=4644">Domain Initiate</a>'
+            '<span style="margin-left:auto; margin-right:0">Feat 1</span><br>'
+            '<b>Source</b> <a href="Sources.aspx?ID=216"><i>Player Core pg. 113</i></a><br>'
+            '<b>Archetypes</b> <u><a href="Archetypes.aspx?ID=173">Soul Warden</a></u>*, '
+            '<u><a href="Archetypes.aspx?ID=285">Vindicator</a></u><br>'
+            "* This archetype offers Domain Initiate at a different level than displayed here.<br>"
+            "<hr>You gain an initial domain spell.</div>"
+        )
+        feat = _feat_struct(str(page), SimpleNamespace(skip_schema=False))["feat"]
+        assert [(a["name"], a["level"]) for a in feat["archetype"]] == [
+            ("Soul Warden", 4),
+            ("Vindicator", 1),
+        ]
+        assert (feat["archetype_level"], feat["archetype_levels"]) == (4, [4])
 
     def test_a_misnested_icon_inside_a_span(self, levels):
         # As at Distracting Flattery on Archetypes 311

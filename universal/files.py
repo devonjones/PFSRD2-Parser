@@ -35,9 +35,9 @@ def char_replace(instr):
     return instr
 
 
-def sibling_page(filename, kind, aonid):
+def sibling_page(filename, kind, aonid, suffix=".html"):
     """The path of another AoN page, found from one page's own path."""
-    return os.path.join(os.path.dirname(filename), "..", kind, f"{kind}.aspx.ID_{aonid}.html")
+    return os.path.join(os.path.dirname(filename), "..", kind, f"{kind}.aspx.ID_{aonid}{suffix}")
 
 
 def makedirs(output, game_obj, source=None):
