@@ -2,7 +2,8 @@
 
 Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31);
 a rename carries its printed source, a pin class its ticket where one exists. Remove a pin with
-its ticket's fix. pf2_edition_entry_load checks every name and aonid here against the records.
+its ticket's fix. pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and
+BY_LINK_NAME aonids against the records, and that no pinned target has a record.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -50,8 +51,8 @@ BY_LINK_NAME = {
     ("MonsterAbilities", 66): {"improved grab": 27, "improved knockdown": 28, "improved push": 29},
 }
 
-# Link targets with no record of their own. The link keeps its target and is reported with
-# its class; any other target missing from the store stops the parse.
+# Link targets with no record of their own. The link keeps its target, and link_edition_pass
+# returns it with its class; any other target missing from the store stops the parse.
 ACTIVATION = "item activation page"  # PFSRD2-Parser-h563: most are wrong links on AoN
 SUPERSEDED = "superseded by a reprint"  # PFSRD2-Parser-h1mm
 GRADE = "grade without its own record"

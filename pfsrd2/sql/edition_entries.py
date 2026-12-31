@@ -1,7 +1,7 @@
 """The edition and other-edition counterpart of records that links name. Spells have a table of
 their own (pfsrd2/sql/spells.py)."""
 
-from pfsrd2.sql.edition_pairs import BY_LINK_NAME, NOT_PAIRED, RENAMED
+from pfsrd2.sql.edition_pairs import BY_LINK_NAME, MISSING_TARGETS, NOT_PAIRED, RENAMED
 from pfsrd2.sql.spells import alternates
 
 EDITION_FOLDERS = (
@@ -68,8 +68,10 @@ def _alternate_aonid(record, entries, by_name):
 
 
 def _check_pairs(entries):
-    """Every name and aonid edition_pairs names is a loaded record of its type, so a typo there
-    can't pass as 'no counterpart'. Types not in this load are not checked."""
+    """The renamed names and the NOT_PAIRED and BY_LINK_NAME aonids are loaded records of their
+    type, so a typo there can't pass as 'no counterpart'; a pinned target has no record, so a
+    pin outlives no fix. Types not in this load are not checked; BY_LINK_NAME's link names are
+    link texts, not record names."""
     loaded = {obj for obj, _ in entries}
     names = {(obj, r["edition"], r["name"].lower()) for (obj, _), r in entries.items()}
     for obj, pairs in RENAMED.items():
@@ -81,6 +83,8 @@ def _check_pairs(entries):
         *((o, a) for (o, k), v in BY_LINK_NAME.items() for a in (k, *v.values())),
     ]:
         assert obj not in loaded or (obj, aonid) in entries, f"{obj} {aonid}: no record"
+    for key in MISSING_TARGETS:
+        assert key not in entries, f"{key[0]} {key[1]} is loaded: remove its MISSING_TARGETS pin"
 
 
 def load_edition_entries(curs, records):

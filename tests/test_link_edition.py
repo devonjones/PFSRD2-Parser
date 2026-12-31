@@ -22,10 +22,12 @@ from pfsrd2.sql.edition_entries import (
 )
 from pfsrd2.sql.edition_pairs import (
     ACTIVATION,
+    BY_LINK_NAME,
     DIFFERENT_RULE,
     GRADE,
     MISSING_TARGETS,
     NO_PAGE,
+    NOT_PAIRED,
     RENAMED,
     SUPERSEDED,
 )
@@ -427,8 +429,30 @@ def test_a_load_stops_when_edition_pairs_names_no_record(records, error):
         load_edition_entries(_curs(), records)
 
 
-def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch):
-    by_name = {("MonsterAbilities", 66): {"improved grab": 9999}}
+@pytest.mark.parametrize(
+    "by_name",
+    [
+        {("MonsterAbilities", 66): {"improved grab": 9999}},
+        {("MonsterAbilities", 9999): {"improved grab": 27}},
+    ],
+    ids=["target", "folded record"],
+)
+def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch, by_name):
     monkeypatch.setattr("pfsrd2.sql.edition_entries.BY_LINK_NAME", by_name)
     with pytest.raises(AssertionError, match="MonsterAbilities 9999: no record"):
         load_edition_entries(_curs(), RECORDS)
+
+
+def test_a_load_stops_when_a_pinned_target_has_a_record(monkeypatch):
+    """A pin must go once its target is loaded, or it hides the fix."""
+    pins = {("Conditions", 16): "superseded by a reprint"}
+    monkeypatch.setattr("pfsrd2.sql.edition_entries.MISSING_TARGETS", pins)
+    with pytest.raises(AssertionError, match="Conditions 16 is loaded: remove its"):
+        load_edition_entries(_curs(), RECORDS)
+
+
+def test_every_type_edition_pairs_names_is_a_linked_type():
+    """A misspelled type key would make every check of it pass silently."""
+    keys = set(RENAMED) | {obj for obj, _ in NOT_PAIRED}
+    keys |= {obj for obj, _ in BY_LINK_NAME} | {obj for obj, _ in MISSING_TARGETS}
+    assert keys <= set(link_edition._LINK_TYPES)
