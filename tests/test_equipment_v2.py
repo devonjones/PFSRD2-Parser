@@ -1105,6 +1105,40 @@ def test_a_table_under_neither_the_item_nor_a_variant_fails(parse_page):
         parse_page(_SPEAR + "<hr>A spear." + wild + stray)
 
 
+def _drop_first_table(obj):
+    """Remove the first HTML table in a record's strings; True once one is gone."""
+    items = (
+        obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list) else ()
+    )
+    for key, value in items:
+        if isinstance(value, str) and "<table" in value:
+            start = value.index("<table")
+            obj[key] = value[:start] + value[value.index("</table>", start) + len("</table>") :]
+            return True
+        if _drop_first_table(value):
+            return True
+    return False
+
+
+def test_a_section_pass_that_drops_one_table_fails_naming_it(parse_page, monkeypatch):
+    section_pass = equipment.section_pass
+
+    def mutant(struct, config, **kwargs):
+        section_pass(struct, config, **kwargs)
+        assert _drop_first_table(struct)
+
+    monkeypatch.setattr(equipment, "section_pass", mutant)
+    with pytest.raises(
+        AssertionError, match=r"2 tables before.*1 after.*first lost: 'd8 \| Effect'"
+    ):
+        parse_page(_SPEAR + "<hr>A spear." + _TABLE.replace("d6", "d8") + "<br>" + _TABLE)
+
+
+def test_tables_counts_each_table_once_closed_or_not():
+    record = {"a": [_TABLE + "<table><tr><td>x</td></tr><table><tr>y"], "b": {"c": "<table><tr>"}}
+    assert len(equipment._tables(record)) == 4
+
+
 def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
     body = "<hr>A book.<br><br><b>Doom</b> (curse, occult) <b>Saving Throw</b> DC 27 Will; "
     affliction = _affliction(parse_page, body + "<b>Effect</b> You are stupefied 2.")

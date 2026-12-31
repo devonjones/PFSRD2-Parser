@@ -791,11 +791,13 @@ def _equipment_struct(filename, options):
 
     # 4. Standard pass pipeline
     aon_pass(struct, basename)
-    tables = _table_count(struct)
+    tables = _tables(struct)
     section_pass(struct, config)
-    assert _table_count(struct) == tables, (
-        f"{struct.get('name', '')}: {tables} tables before the section pass,"
-        f" {_table_count(struct)} after: a table was dropped or flattened (PFSRD2-Parser-2x6k)"
+    after = _tables(struct)
+    assert len(after) == len(tables), (
+        f"{struct.get('name', '')}: {len(tables)} tables before the section pass,"
+        f" {len(after)} after: a table was dropped or flattened (PFSRD2-Parser-2x6k);"
+        f" first lost: {_first_lost_table(tables, after)}"
     )
 
     for affliction in sidebar_afflictions:
@@ -872,9 +874,24 @@ def find_stat_block(struct):
     )
 
 
-def _table_count(struct):
-    """The HTML tables anywhere in a record: each must still be one after the section pass."""
-    return json.dumps(struct).count("<table")
+def _tables(obj):
+    """The HTML tables in every string of a record: each must still be one after the section pass."""
+    if isinstance(obj, str):
+        return re.findall(r"<table.*?(?:</table>|(?=<table)|$)", obj, re.S)
+    values = obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()
+    return [table for value in values for table in _tables(value)]
+
+
+def _first_lost_table(before, after):
+    """The first row's text of the first table in before that after no longer has."""
+    remaining = list(after)
+    for table in before:
+        if table in remaining:
+            remaining.remove(table)
+            continue
+        soup = BeautifulSoup(table, "html.parser")
+        return repr((soup.find("tr") or soup).get_text(" | ", strip=True)[:120])
+    return "none by content (a table was split or merged)"
 
 
 def section_pass(struct, config, debug=False):
