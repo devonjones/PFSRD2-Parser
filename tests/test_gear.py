@@ -1343,6 +1343,7 @@ def test_an_own_record_wand_with_two_ranks_is_unresolved(resolver):
         (["4th", "×2", "sealed", "Trick DC 20"], 2, "modifier not read: sealed; Trick DC 20"),
         (["4th", "×2 with dust", "sealed"], 2, "not read: with dust; modifier not read: sealed"),
         (["4th", "2 charges"], 1, "modifier not read: 2 charges"),
+        (["4th", "with 2"], 2, ""),
     ],
 )
 def test_an_own_record_wand_reports_a_modifier_it_does_not_read(resolver, mods, qty, note):
@@ -1362,6 +1363,8 @@ def test_an_own_record_wand_reports_a_modifier_it_does_not_read(resolver, mods, 
         "4th rank and below",
         "4th sealed",
         "4th-level sound burst or fireball",
+        "4th turning",  # "spell" is put back only after "4th-level spell"
+        "4th-level turning",
     ],
 )
 def test_an_own_record_wand_with_a_rank_it_cannot_read_is_unresolved(resolver, mod):
