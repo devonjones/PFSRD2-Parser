@@ -1141,8 +1141,15 @@ def test_a_heading_right_after_one_of_the_items_stats_fails(parse_page):
 
 @pytest.mark.parametrize(
     "page",
-    [_SPEAR + _RAM, _SPEAR + "<br>\n" + _RAM + "<hr>A spear."],
-    ids=["no hr", "after a br"],
+    [
+        _SPEAR + _RAM,
+        _SPEAR + "<br>\n" + _RAM + "<hr>A spear.",
+        _SPEAR + "<br><br>" + _RAM + "<hr>A spear.",
+        _SPEAR.replace("<b>Bulk</b> 1", '<b>Bulk</b> 1 (<a href="Rules.aspx?ID=1">L</a> each)')
+        + _RAM
+        + "<hr>A spear.",
+    ],
+    ids=["no hr", "after a br", "after two brs", "after a value of several nodes"],
 )
 def test_a_heading_after_one_of_the_items_stats_fails_with_no_hr_or_after_a_br(parse_page, page):
     with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
@@ -1156,11 +1163,11 @@ def test_a_heading_after_a_variants_stat_is_left_alone_with_an_hr_too():
     assert "It rams." in str(bs)
 
 
-def test_a_heading_right_after_a_stat_with_no_value_fails():
-    # the extractors stop on an empty value first; the helper still checks from the label
-    bold = BeautifulSoup("<b>Bulk</b>" + _RAM, "html.parser").b
-    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
-        equipment._assert_no_heading_after(bold, [], "Bulk")
+def test_a_heading_right_after_a_group_with_no_value_fails():
+    # an empty Group has no value nodes, so the check starts from its label
+    bs = BeautifulSoup("<b>Group</b>" + _RAM + "<hr>A spear.", "html.parser")
+    with pytest.raises(AssertionError, match="a heading right after the Group stat"):
+        equipment._extract_weapon_stats(bs, {}, equipment.EQUIPMENT_TYPES["weapon"])
 
 
 def test_a_heading_right_after_a_weapons_stat_fails():
