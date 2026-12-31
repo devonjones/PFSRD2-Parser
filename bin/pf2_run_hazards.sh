@@ -3,6 +3,9 @@ BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$BIN_DIR/dir.conf"
 
 rm -f "$BIN_DIR/errors.pf2.hazard.log"
+# Corpus records an AoN page left alone, one per line (pfsrd2-l6kg.1)
+export PFSRD2_CORPUS_KEPT="$BIN_DIR/corpus_kept.hazards"
+rm -f "$PFSRD2_CORPUS_KEPT"
 
 "$BIN_DIR/copy_schema.sh" hazard || exit
 
@@ -32,5 +35,9 @@ else
 		fi
 	done
 fi
+
+kept=0
+test -f "$PFSRD2_CORPUS_KEPT" && kept=$(wc -l < "$PFSRD2_CORPUS_KEPT")
+echo "$kept corpus records kept, not overwritten (pfsrd2-l6kg.1): $PFSRD2_CORPUS_KEPT" >&2
 
 "$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" hazards weatherhazards

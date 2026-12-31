@@ -476,3 +476,52 @@ def test_a_record_with_neither_an_aonid_nor_a_corpus_field_fails(tmp_path):
     _held(tmp_path, {"name": "X"})
     with pytest.raises(AssertionError, match="neither an aonid nor a corpus field"):
         _write_x(tmp_path)
+
+
+def _hazard_folder(tmp_path, files):
+    folder = tmp_path / "hazards" / "book"
+    folder.mkdir(parents=True)
+    for name, record in files.items():
+        (folder / name).write_text(json.dumps(record))
+    return folder
+
+
+def _write_hazard(folder, aonid=7):
+    from pfsrd2.hazard import write_hazard
+
+    struct = {"name": "X", "game-obj": "Hazards", "aonid": aonid, "game-id": f"g{aonid}"}
+    write_hazard(str(folder), struct, "book", "x.html")
+
+
+_CORPUS = {"name": "X", "corpus": {"book": "PZO1"}}
+
+
+def test_a_hazard_page_keeps_a_corpus_record_at_its_name(tmp_path, monkeypatch, capsys):
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    folder = _hazard_folder(tmp_path, {"x.json": _CORPUS})
+    _write_hazard(folder)
+    assert [p.name for p in folder.iterdir()] == ["x.json"]
+    assert json.loads((folder / "x.json").read_text()) == _CORPUS
+    assert f"x.html: kept {folder / 'x.json'}, a corpus record" in capsys.readouterr().err
+    assert kept.read_text() == f"x.html\t{folder / 'x.json'}\n"
+
+
+def test_a_hazard_page_keeps_a_corpus_twin_at_its_name_and_aonid(tmp_path, capsys):
+    # A twin is the corpus copy of one of two same-named AoN hazards: x_7.json (l6kg.1)
+    folder = _hazard_folder(tmp_path, {"x_7.json": _CORPUS})
+    _write_hazard(folder)
+    assert json.loads((folder / "x_7.json").read_text()) == _CORPUS
+    assert "a corpus record" in capsys.readouterr().err
+
+
+def test_a_hazard_page_overwrites_its_own_record(tmp_path):
+    folder = _hazard_folder(tmp_path, {"x.json": {"name": "X", "aonid": 7}})
+    _write_hazard(folder)
+    assert json.loads((folder / "x.json").read_text())["game-id"] == "g7"
+
+
+def test_a_hazard_file_with_neither_an_aonid_nor_a_corpus_field_fails(tmp_path):
+    folder = _hazard_folder(tmp_path, {"x.json": {"name": "X"}})
+    with pytest.raises(AssertionError, match="neither an aonid nor a corpus field"):
+        _write_hazard(folder)

@@ -41,6 +41,7 @@ from universal.files import char_replace, disambiguated_filename, makedirs
 from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.monster_ability import monster_ability_db_pass
+from universal.supersede import keep_corpus_record
 from universal.universal import (
     RESULT_LABELS,
     aon_pass,
@@ -193,7 +194,7 @@ def parse_hazard(filename, options):
         for source in struct["sources"]:
             name = char_replace(source["name"])
             jsondir = makedirs(output, struct["game-obj"], name)
-            write_hazard(jsondir, struct, name)
+            write_hazard(jsondir, struct, name, basename)
     elif options.stdout:
         print(json.dumps(struct, indent=2, sort_keys=True))
     return struct
@@ -224,9 +225,17 @@ def find_hazard(struct):
     raise AssertionError(f"No hazard stat block found in {struct.get('name')!r}")
 
 
-def write_hazard(jsondir, struct, source):
-    print("{} ({}): {}".format(struct["game-obj"], source, struct["name"]))
+def write_hazard(jsondir, struct, source, basename):
+    # The corpus writes a book's hazard in the same folder, at its name or, for a twin, at
+    # its name and aonid (pfsrd2-l6kg.1). The bare name first: disambiguated_filename
+    # stops on a file there without an aonid.
+    path = os.path.abspath(f"{jsondir}/{char_replace(struct['name'])}.json")
+    if keep_corpus_record(basename, path):
+        return
     filename = disambiguated_filename(jsondir, struct, "hazard")
+    if keep_corpus_record(basename, filename):
+        return
+    print("{} ({}): {}".format(struct["game-obj"], source, struct["name"]))
     with open(filename, "w") as fp:
         json.dump(struct, fp, indent=2, sort_keys=True)
 
