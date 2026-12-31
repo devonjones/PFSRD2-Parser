@@ -227,13 +227,17 @@ def removes(target, name):
     return {"target": target, "operation": "remove_item", "name": name}
 
 
-def page_ability(struct, name):
-    found = [
+def page_abilities(struct, name):
+    return [
         a
         for s in walk_sections(struct["sections"])
         for a in s.get("abilities", ())
         if a["name"] == name
     ]
+
+
+def page_ability(struct, name):
+    found = page_abilities(struct, name)
     assert len(found) == 1, f"{struct['name']}: {len(found)} abilities named {name!r}, not one"
     return found[0]
 
