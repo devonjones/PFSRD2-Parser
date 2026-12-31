@@ -1497,11 +1497,24 @@ def test_a_paragraph_after_an_unfinished_sentence_fails(stats, monkeypatch):
         'It says "Stop."',
         'It carries a <a href="E.aspx?ID=1"><i>wand.</i></a>',
         "It can choose:",
+        "It roars!",
+        "Who goes there?",
+        "It gains a bonus;",  # a finished entry, not a mid-line separator (#454 round 1)
+        "It says 'Stop.'",
+        "It says “Stop.”",
+        "It says ‘Stop.’",
+        "Choose one: <ol><li>Tremorsense</li><li>Darkvision</li></ol>",
+        "Choose one: <li>Tremorsense</li><li>Darkvision</li>",  # items with no list
     ],
 )
 def test_a_paragraph_after_a_finished_sentence_or_list_joins(first, monkeypatch):
     lines = _stat_lines(f"<b>Ward</b> {first}<br/>Two.<br/><b>Items</b> club", monkeypatch)
     assert lines[0][1] == f"{first}<br/>Two."
+
+
+def test_a_newline_between_a_br_and_the_next_label_is_no_paragraph(monkeypatch):
+    lines = _stat_lines("<b>Cha</b> +5<br/>\n<b>Items</b> club", monkeypatch)
+    assert [(label, text) for label, text, _, _ in lines] == [("Cha", "+5"), ("Items", "club")]
 
 
 def test_a_paragraph_right_before_a_label_joins_the_line_above(monkeypatch):
