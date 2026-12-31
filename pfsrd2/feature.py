@@ -1,4 +1,4 @@
-"""What the class and subclass parsers share: reading the headings, actions, named entries and
+"""What the class, subclass and archetype parsers share: reading headings, actions, entries and
 items of a feature. The equipment parser reads its sidebars with it."""
 
 import re
@@ -6,17 +6,35 @@ import re
 from bs4 import BeautifulSoup
 
 from pfsrd2.action import extract_action_type
-from universal.action_block import extract_called_actions
+from universal.action_block import HEADINGS, extract_called_actions
 from universal.universal import (
     extract_bold_fields,
     extract_field_links,
+    extract_link,
     extract_sources_from_bs,
     extract_span_traits,
     get_links,
 )
-from universal.utils import bold_cells_to_headers, get_text, nodes_after, opens_a_line, trim_breaks
+from universal.utils import (
+    bold_cells_to_headers,
+    get_text,
+    has_name,
+    nodes_after,
+    opens_a_line,
+    trim_breaks,
+)
 
 LEVEL = re.compile(r"(?:(?P<kind>Level|Item) )?(?P<level>\d+)(?(kind)|(?:st|nd|rd|th))")
+LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \((?P<level>\d+)(?:st|nd|rd|th)\)")
+# The stat block of a siege weapon: how its lines start after the traits, and its labels
+SIEGE_WEAPON_LINES = [
+    *("Source", "Ammunition", "Usage", "Crew", "AC", "Hardness", "Speed", "Nethys Note:"),
+    *("Aim", "Load", "Launch"),
+]
+SIEGE_WEAPON_LABELS = [
+    *("Source", "Ammunition", "Usage", "Space", "Crew", "Proficiency"),
+    *("AC", "Fort", "Ref", "Hardness", "HP", "Immunities", "Speed"),
+]
 # Words that print sets in bold in the middle of a sentence or a list. Any other bold is a
 # label, and one that is not read as a label fails.
 TERMS = {
@@ -89,14 +107,18 @@ def read_entries(section):
             bold.unwrap()
     section["sections"] = []
     for bold in bs.find_all("b"):
-        if not opens_a_line(bold):
+        in_entry = not any(parent is bs for parent in bold.parents)  # one that was read already
+        if in_entry or not opens_a_line(bold):
             continue
         links = get_links(bold, unwrap=True)
         entry = {"type": "section", "name": get_text(bold).strip().rstrip(":"), "links": links}
         nodes = [node.extract() for node in nodes_after(bold, stop=opens_a_line)]
         entry["text"] = trim_breaks("".join(map(str, nodes)).strip().removeprefix(":"))
         assert entry["text"], f"An entry with no text: {entry['name']}"
-        extract_field_links(entry, "text")
+        if re.search(r"<li>\s*<b>", entry["text"]):
+            read_entries(entry)  # a list of entries of its own
+        else:
+            extract_field_links(entry, "text")
         section["sections"].append(entry)
         bold.decompose()
     for tag in bs.find_all(["ul", "hr"]):
@@ -120,3 +142,79 @@ def _read_item(section, bs):
     bs.find("hr").replace_with(bs.new_tag("br"))
     extract_bold_fields(section, bs, {"Usage", "Bulk", "Activate"}, decompose=True, stop_at_br=True)
     section["activate"], section["action_type"] = extract_action_type(section["activate"])
+
+
+def sidebar_section_filter(soup):
+    """Move a sidebar to the end of the page, where its heading makes it a section."""
+    for sidebar in soup.select("#main div.sidebar"):
+        first = sidebar.find(string=lambda text: text.strip())
+        assert first and first.find_parent(HEADINGS), f"A sidebar with no heading: {sidebar}"
+        content = soup.select_one("#main h1.title").parent
+        content.append(sidebar.extract())
+        for div in [sidebar, *sidebar.find_all("div")]:
+            div.unwrap()
+
+
+def read_traits(section, bs):
+    """Take the traits before the source. Those after it are an action's."""
+    before_source = bs.new_tag("div")
+    for node in list(bs.contents):
+        if has_name(node, "b") and get_text(node) == "Source":
+            break
+        before_source.append(node.extract())
+    else:
+        raise AssertionError(f"{section['name']} has no source")
+    extract_span_traits(section, before_source)
+    extra = get_text(before_source).strip()
+    assert not extra, f"{section['name']} has text before the source: {extra}"
+
+
+def read_feature(heading):
+    """A headed feature, with the level it is gained at when the page prints one."""
+    name, kind, level = split_heading(heading["name"])
+    assert kind != "Item", f"An item outside a feature: {name}"
+    feature = {"type": "section", "name": name, "level": level}
+    subheadings = heading["sections"]
+    if subheadings and subheadings[0]["name"] == "Legacy Content":
+        assert not heading.get("text"), f"{name} has text before Legacy Content"
+        heading = subheadings[0] | {"sections": subheadings[1:]}  # an <h3> holds no headings
+    bs = BeautifulSoup(heading.get("text", ""), "html.parser")
+    if bs.find("b", string="Source", recursive=False):
+        read_traits(feature, bs)
+    return feature | read_text(heading | {"text": str(bs)})
+
+
+def split_siege_weapon(heading):
+    """The siege weapon an innovation or archetype prints in full, as a link to the weapon's own
+    page, and the HTML after its stat block. AoN prints the innovation's modifications there: a
+    list, or a paragraph that starts "Choose one " and a list. They belong to the text before the
+    block."""
+    _, link = extract_link(BeautifulSoup(heading["name"], "html.parser").find("a"))
+    name, kind, _ = split_heading(heading["name"])
+    assert (name, kind) == (link["name"], "Item"), f"Not a siege weapon: {heading['name']}"
+    assert not heading["sections"], f"{name} has headings under it: {heading['sections']}"
+    bs = BeautifulSoup(heading["text"], "html.parser")
+    block = bs.new_tag("div")
+    for node in list(bs.contents):
+        if has_name(node, "ul") or str(node).strip().startswith("Choose one "):
+            break
+        block.append(node.extract())
+    labels = [get_text(bold) for bold in block.find_all("b")]
+    assert labels == SIEGE_WEAPON_LABELS, f"{link['name']} has other labels: {labels}"
+    extract_span_traits({}, block)
+    for tag in block.find_all(["br", "hr"]):
+        tag.replace_with("\n")
+    lines = [line.strip() for line in get_text(block).split("\n") if line.strip()]
+    assert len(lines) == len(SIEGE_WEAPON_LINES) and all(
+        map(str.startswith, lines, SIEGE_WEAPON_LINES)
+    ), f"{link['name']} has other lines: {lines}"
+    return {"type": "section", "name": link["name"], "links": [link]}, str(bs)
+
+
+def read_entry(entry):
+    """Move the level in a name like "First Doctrine (1st)" to a field."""
+    match = LEVEL_IN_NAME.fullmatch(entry["name"])
+    if match:
+        return entry | {"name": match["name"], "level": int(match["level"])}
+    assert not re.search(r"\(.*\d", entry["name"]), f"Not a level: {entry['name']}"
+    return entry

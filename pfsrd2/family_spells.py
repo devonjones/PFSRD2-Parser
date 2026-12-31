@@ -22,7 +22,7 @@ from pfsrd2.family_effects import (
     replace,
 )
 from universal.creatures import universal_handle_save_dc
-from universal.universal import build_object, walk_sections
+from universal.universal import build_object, page_link, walk_sections
 
 _TRAITS = "$.creature_type.traits"
 _SKILLS = "$.statistics.skills"
@@ -38,10 +38,6 @@ def _blocks(name):
 
 _PREPARED = _blocks("Divine Prepared Spells")
 _INNATE = _blocks("Occult Innate Spells")
-
-
-def page_link(name, kind, aonid):
-    return {"type": "link", "name": name, "alt": name, "game-obj": kind, "aonid": aonid}
 
 
 def spell_item(name, links, times=None, note=None):

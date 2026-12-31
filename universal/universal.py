@@ -481,6 +481,11 @@ def img_details(detail):
     return []
 
 
+def page_link(name, kind, aonid):
+    """A link to a page of AoN, for one that the text does not print."""
+    return {"type": "link", "name": name, "alt": name, "game-obj": kind, "aonid": aonid}
+
+
 def extract_link(a):
     assert a.name == "a"
     name = get_text(a)

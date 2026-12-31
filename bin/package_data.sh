@@ -22,6 +22,7 @@ MAPPINGS=(
 	"action|actions"
 	"ancestry|ancestries"
 	"animal_companion|animal_companions"
+	"archetype|archetypes"
 	"item_group|armor_groups,weapon_groups"
 	"background|backgrounds"
 	"class|classes"

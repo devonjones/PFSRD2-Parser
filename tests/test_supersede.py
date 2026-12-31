@@ -403,6 +403,7 @@ _PARSERS = [
     ),
     ("pfsrd2.character_class", "parse_class", "_class_struct", "Classes", None, "classes"),
     ("pfsrd2.subclass", "parse_subclass", "_subclass_struct", "Muses", None, "subclasses"),
+    ("pfsrd2.archetype", "parse_archetype", "_archetype_struct", "Archetypes", None, "archetypes"),
 ]
 
 
