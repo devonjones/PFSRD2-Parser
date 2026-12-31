@@ -120,7 +120,7 @@ def _read_requirement(advancement):
     """The companion that an option is limited to, which print says in the option's text."""
     match = REQUIREMENT.search(advancement["text"])
     rest = REQUIREMENT.sub("", advancement["text"], count=1)
-    assert not re.search(r"\bonly\b", rest), f"Unknown limit: {advancement}"
+    assert not re.search(r"\bonly\b", rest, re.I), f"Unknown limit: {advancement}"
     if not match:
         return
     requirement = _text_object("companion_requirement", match[0])
@@ -212,10 +212,10 @@ def _take_headings(page):
         assert not text, f"unread section {section['name']}"
         level = re.fullmatch(r"Level (\d+)", section["name"])
         spoilers = SPOILERS.fullmatch(section["name"])
-        if level:
-            headings["level"] = int(level[1])
-        elif spoilers:
-            headings["spoilers"] = spoilers[1]
+        if level or spoilers:
+            name = "level" if level else "spoilers"
+            assert name not in headings, f"{name} twice: {section['name']}"
+            headings[name] = int(level[1]) if level else spoilers[1]
         else:
             assert section["name"] == "Legacy Content", f"unread section {section['name']}"
         text = section.get("text", "")
@@ -261,7 +261,7 @@ def _read_lines(companion, bs, readers, optional=frozenset()):
 
 def _check_traits(companion):
     """The rules all undead and all mindless companions share are known by the trait alone."""
-    special = " ".join(special["text"] for special in companion["special"])
+    special = " ".join(special["text"] for special in companion["special"]).lower()
     traits = {trait["name"].lower() for trait in companion["traits"]}
     for name in ("undead", "mindless"):
         assert name in traits or name not in special, f"No trait {name}: {special}"
@@ -348,6 +348,7 @@ def _add_mindless(companion, html):
 def _read_senses(companion, html):
     if html == "Normal":  # AoN's word where print has no line (Water Wraith)
         return
+    assert "Normal" not in html, f"Sense not parsed: {html}"
     named = re.fullmatch(r"<b>Motion Sense</b> (.+)", html)
     if named:  # printed as an ability (Oozeform Chair)
         _read_named_special(companion, html)

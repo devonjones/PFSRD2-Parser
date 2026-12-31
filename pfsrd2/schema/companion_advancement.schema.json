@@ -232,7 +232,7 @@
           "choice"
         ]
       },
-      "description": "The companion that print limits the option to. The text is print's own; the link and the choice are given where print names another option.",
+      "description": "The companion that print limits the option to. The text is print's own; the link and the choice are given where that companion must have one of another option's choices (a kind of Genie-Touched).",
       "properties": {
         "choice": {
           "description": "The name of one of the linked option's choices.",

@@ -170,10 +170,14 @@ def test_the_strikes_own_damage_keeps_its_note(run):
 
 def test_an_attacks_reach_is_the_value_of_its_trait():
     companion = {"attacks": []}
-    reach = '(<a aonid="684" game-obj="Traits">reach 10 feet</a>)'
+    agile = '<a aonid="170" game-obj="Traits">agile</a>'
+    reach = f'({agile}, <a aonid="684" game-obj="Traits">reach 10 feet</a>)'
     module._read_melee(companion, f"{_ICON}  vine {reach}, <b>Damage</b> 1d8 slashing")
     (attack,) = companion["attacks"]
-    assert [(t["name"], t["value"]) for t in attack["traits"]] == [("reach", "10 feet")]
+    assert [(t["name"], t.get("value")) for t in attack["traits"]] == [
+        ("agile", None),
+        ("reach", "10 feet"),
+    ]
 
 
 def test_the_maneuver_is_the_block_under_it(run):
@@ -389,6 +393,12 @@ def test_an_immunity_keeps_its_link(run, special):
     assert _names([immunity["link"]]) == [("Conditions", 91, "sickened")]
 
 
+def test_a_protection_beside_a_mount_is_read(run):
+    companion = run(Special=f"{_MOUNT}; <i>Resistances</i> fire 5")["animal_companion"]
+    assert _protections(companion) == {"resistances": [("fire", 5, None)]}
+    assert companion["mount"]["link"]["aonid"] == 3417
+
+
 def test_an_exception_to_a_resistance_stays_whole(run):
     special = "<i>Resistances</i> physical 5 (except silver and adamantine) and fire 5"
     physical, fire = run(Special=special)["animal_companion"]["resistances"]
@@ -399,6 +409,23 @@ def test_an_exception_to_a_resistance_stays_whole(run):
 
 def test_a_companion_without_senses(run):
     assert "senses" not in run(Senses="Normal")["animal_companion"]
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("imprecise", "precise"),
+        ("sense</a>", "feeling</a>"),
+        ("with a range of", "beyond"),
+        ("30 feet", "30 miles"),
+        ("Motion Sense", "Echo"),
+    ],
+)
+def test_a_sense_printed_as_an_ability_in_other_words_fails(run, old, new):
+    imprecise = '<a href="Rules.aspx?ID=412">imprecise sense</a>'
+    motion = f"<b>Motion Sense</b> This is an {imprecise} with a range of 30 feet."
+    with pytest.raises(AssertionError):
+        run(Senses=motion.replace(old, new))
 
 
 def test_a_sense_printed_as_an_ability(run):
@@ -554,6 +581,10 @@ def test_a_label_inside_a_line_fails(run, line):
         run(**line)
 
 
+def test_a_size_can_be_a_choice(run):
+    assert run(Size="Tiny or Small")["animal_companion"]["sizes"] == ["Tiny", "Small"]
+
+
 def test_a_special_keeps_its_links(run):
     grab = 'It can <a href="MonsterAbilities.aspx?ID=18">Grab</a>.'
     (special,) = run(Special=grab)["animal_companion"]["special"]
@@ -582,6 +613,7 @@ def test_a_special_keeps_its_links(run):
         ({"Special": "mindless, mount"}, "Unknown mount"),
         ({"Special": "It is mindless."}, "No trait mindless"),
         ({"Special": "It has the undead trait."}, "No trait undead"),
+        ({"Special": "Undead since its death, it is slow."}, "No trait undead"),
         ({"Special": "It resists fire. It is immune to it."}, "Unknown immunity"),
         ({"Special": "<i>Immunities</i> fire, <i>Immunities</i> cold"}, "Immunities twice"),
         ({"Special": "It has immunity to fire. It has weakness to cold."}, "Unknown immunity"),
@@ -604,12 +636,28 @@ def test_a_special_keeps_its_links(run):
             {"Special": "<i>Weaknesses</i> cold (equal to the elemental's level) and water"},
             "Unknown level",
         ),
+        (
+            {"Special": "<i>Weaknesses</i> cold (equal to half the elemental's level)"},
+            "Unknown level",
+        ),
+        ({"Senses": 'Normal, <a href="Rules.aspx?ID=1">darkvision</a>'}, "Sense not parsed"),
+        (
+            {"Special": "<i>Weaknesses</i> cold (equal to the elemental's speed)"},
+            "Unknown level",
+        ),
+        ({"Special": f"{_MOUNT} at 8th tier"}, "Unknown mount"),
+        ({"Special": f"{_MOUNT} until 8th level"}, "Unknown mount"),
+        ({"Special": f'<a href="Rules.aspx?ID=1">slow</a>, {_MOUNT}'}, "Unknown mount"),
         ({"Special": f"{_MOUNT} while raging"}, "Unknown mount"),
         ({"Special": f"It is a {_MOUNT}"}, "Unknown mount"),
         ({"Size": "Small or so"}, "Unknown size"),
+        ({"Size": "Small not Large"}, "Unknown size"),
+        ({"Melee": f"{_ICON} fang, <b>Reach</b> 1d6 piercing"}, "Unknown attack"),
+        ({"headings": "<h2>Tier 3</h2>"}, "unread section Tier 3"),
         ({"Melee": f"{_ICON} 2 fangs, <b>Damage</b> 1d6 piercing"}, "Unknown attack"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus rot (a) (b)"}, "Unknown damage"),
         ({"Str": f"{_LINES['Str']} (+4 at night)"}, "Unknown attributes"),
+        ({"headings": "<h2>Level 3</h2><h2>Level 5</h2>"}, "level twice: Level 5"),
         ({"headings": "<h2>Level 3 or so</h2>"}, "unread section Level 3 or so"),
         (
             {"headings": "<h2>No, This Animal Companion may contain spoilers from the Howl</h2>"},
@@ -644,10 +692,18 @@ def test_a_second_mount_line_fails(run):
         run(Special=mount, Unsteady_Mount=f"It has the {mount} ability but tires.")
 
 
-@pytest.mark.parametrize("text", ["It tires.", "It has the {} ability and tires."])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It tires.",
+        f"It has the {_MOUNT} ability and tires.",
+        f"It lacks the {_MOUNT} ability but tires.",
+        'It has the <a href="Rules.aspx?ID=1">flight</a> ability but tires.',
+    ],
+)
 def test_an_unsteady_mount_in_other_words_fails(run, text):
     with pytest.raises(ValueError):
-        run(Unsteady_Mount=text.format('<a href="Rules.aspx?ID=3417">mount</a>'))
+        run(Unsteady_Mount=text)
 
 
 @pytest.mark.parametrize("label", sorted(_LINES.keys() - {"text", "Special"}))
@@ -733,12 +789,21 @@ def test_an_option_for_megafauna_companions(run):
 
 @pytest.mark.parametrize(
     "kinds",
-    [["snakes"], ["others"], ["void"], ["efreet"], ["marid", "snakes"], ["marid", "djinni"]],
+    [
+        ["snakes"],
+        ["others"],
+        ["Only"],
+        ["void"],
+        ["efreet"],
+        ["marid", "snakes"],
+        ["marid", "djinni"],
+    ],
 )
 def test_an_unknown_or_a_second_limit_fails(run, kinds):
     limits = {
         "snakes": "It can only be selected by snakes.",
         "others": "It can be selected only by snakes.",
+        "Only": "Only marid-touched companions can select it.",
     }
     text = " ".join(
         limits.get(kind, f"It can only be selected by {kind}-touched companions.") for kind in kinds
@@ -773,8 +838,26 @@ def test_a_second_sentence_of_one_kind_about_genies_fails(run, second):
         _option(run, f"{_GENIES} {second}", "Genie-Touched", "Advanced")
 
 
-def test_genies_without_the_damage_of_the_efreeti_fail(run):
-    genies = _GENIES.replace("efreet-touched", "ifrit-touched")
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("efreet-touched", "ifrit-touched"),
+        ("Acrobatics to expert", "Acrobatics to master"),
+        ("resistance 5 to", "resistance 10 to"),
+        ("gains resistance", "loses resistance"),
+        ("depending on the genie:", "in all:"),
+        ("companion is djinni", "companion isn't djinni"),
+        ("djinni-touched or", "djinni-touched and"),
+        (
+            "increase its proficiency rank in Acrobatics",
+            "reduce its proficiency rank in Acrobatics",
+        ),
+        ("this damage is", "its other damage is"),
+        ("efreet-touched companion", "efreet-touched rider"),
+    ],
+)
+def test_genies_in_other_words_fail(run, old, new):
+    genies = _GENIES.replace(old, new)
     with pytest.raises(ValueError):
         _option(run, genies, "Genie-Touched", "Advanced")
 
