@@ -92,8 +92,9 @@ def alternate_link_pass(struct):
 
     The table is loaded from pfsrd2-data after a run, so it takes two runs: a record new to
     AoN has no row yet and gets no link, with a warning to run the same script again after
-    the load, and so does one whose row is of the other edition (its edition changed since);
-    an older record gets its link to a new counterpart only on that next run, with no
+    the load, and so does one whose row names a counterpart but is of the other edition (its
+    edition changed since); a row with no counterpart stays silent, whatever its edition. An
+    older record gets its link to a new counterpart only on that next run, with no
     warning (PFSRD2-Parser-6qlr)."""
     assert "alternate_link" not in struct, f"{struct['name']}: alternate_link already set"
     row = _entry(struct["game-obj"], struct["aonid"])

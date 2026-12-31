@@ -114,14 +114,23 @@ def test_a_record_new_to_aon_names_none_and_says_to_run_again(store, capsys):
     )
 
 
+@pytest.mark.parametrize(
+    "aonid, name, was, now",
+    [(7, "Blinded", "legacy", "remastered"), (59, "blinded", "remastered", "legacy")],
+)
 def test_a_record_whose_edition_changed_since_the_load_names_none_and_says_to_run_again(
-    store, capsys
+    store, capsys, aonid, name, was, now
 ):
-    assert _linked({**_BY_KEY["Conditions", 7], "edition": "remastered"}) is None
+    assert _linked({**_BY_KEY["Conditions", aonid], "edition": now}) is None
     assert capsys.readouterr().err == (
-        "Conditions 7 (Blinded): legacy in edition_entries, no alternate_link;"
+        f"Conditions {aonid} ({name}): {was} in edition_entries, no alternate_link;"
         " run this script again after pf2_edition_entry_load\n"
     )
+
+
+def test_a_stale_row_with_no_counterpart_stays_silent(store, capsys):
+    assert _linked({**_BY_KEY["Conditions", 90], "edition": "remastered"}) is None
+    assert capsys.readouterr().err == ""
 
 
 def test_a_counterpart_with_no_row_stops_the_parse(monkeypatch, tmp_path):
