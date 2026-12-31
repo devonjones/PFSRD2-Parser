@@ -15,6 +15,7 @@ from pfsrd2.enrichment.regex_extractor import (
     extract_save_dc,
     is_flat_check_dc,
     non_save_dcs,
+    save_formula,
 )
 
 
@@ -840,3 +841,30 @@ class TestFlatCheckDC:
         text = "It needs a DC 5 flat check. The Will save has a DC equal to 5 + its level."
         assert is_flat_check_dc(5, text)
         assert dc_formula(5, text) is None
+
+
+class TestSaveFormula:
+    TEXT = "attempt a {} save to resist the curse. The DC of this save is equal to 27 minus {}"
+
+    @pytest.mark.parametrize(
+        "save, save_type", [("Fortitude", "Fort"), ("Reflex", "Ref"), ("Will", "Will")]
+    )
+    @pytest.mark.parametrize("stop", ["", ".", ", or", "; on"])
+    def test_type_and_formula(self, save, save_type, stop):
+        text = self.TEXT.format(save, "the countdown") + stop
+        formula = "DC of this save is equal to 27 minus the countdown"
+        assert save_formula(27, text) == (save_type, formula)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            TEXT.format("Will", "x").replace("27", "28"),
+            TEXT.format("Will", "x").replace("27", "127"),
+            "attempt a Will save. The DC of this save is equal to 27.",
+            "attempt a Will save. It lasts a day. The DC of this save is equal to 27 minus x",
+            "attempt a Will save, then a save. The DC of this save is equal to 27 minus x",
+            "The DC of this save is equal to 27 minus x",
+        ],
+    )
+    def test_not_this_numbers_formula(self, text):
+        assert save_formula(27, text) is None
