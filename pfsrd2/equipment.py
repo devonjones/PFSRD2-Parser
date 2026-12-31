@@ -791,7 +791,7 @@ def _equipment_struct(filename, options):
 
     # 4. Standard pass pipeline
     aon_pass(struct, basename)
-    section_pass(struct, config)
+    _section_pass_keeping_tables(struct, config)
 
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
@@ -865,6 +865,38 @@ def find_stat_block(struct):
     raise AssertionError(
         f"No stat_block found in equipment structure. Type: {struct.get('type', 'unknown')}"
     )
+
+
+def _section_pass_keeping_tables(struct, config):
+    """section_pass, which must leave the record as many tables as it had (PFSRD2-Parser-2x6k)."""
+    tables = _tables(struct)
+    section_pass(struct, config)
+    after = _tables(struct)
+    assert len(after) == len(tables), (
+        f"{struct.get('name', '')}: {len(tables)} tables before the section pass,"
+        f" {len(after)} after: a table was dropped or flattened, or one added"
+        f" (PFSRD2-Parser-2x6k); first lost: {_first_lost_table(tables, after)}"
+    )
+
+
+def _tables(struct):
+    """The HTML tables in every string of a record: each must still be one after the section pass."""
+    tables = []
+    pattern = re.compile(r"<table.*?(?:</table>|(?=<table)|$)", re.S)
+    walk(struct, lambda o: isinstance(o, str), lambda s, _: tables.extend(pattern.findall(s)))
+    return tables
+
+
+def _first_lost_table(before, after):
+    """The first row's text of the first table in before that after no longer has."""
+    remaining = list(after)
+    for table in before:
+        if table in remaining:
+            remaining.remove(table)
+            continue
+        soup = BeautifulSoup(table, "html.parser")
+        return repr((soup.find("tr") or soup).get_text(" | ", strip=True)[:120])
+    return "none: every table is still there, so one was added or duplicated"
 
 
 def section_pass(struct, config, debug=False):
@@ -984,7 +1016,9 @@ def _parse_variant_name_and_level(h2_tag):
 
 
 def _collect_content_until_h2(start_tag):
-    """Collect sibling content from a tag until the next h2 or end.
+    """Collect sibling content from a tag until the next titled h2 or end.
+
+    An untitled h2 is a table label inside the variant's text, so it and its table stay.
 
     Args:
         start_tag: Tag to start collecting from (exclusive)
@@ -995,7 +1029,7 @@ def _collect_content_until_h2(start_tag):
     content_parts = []
     current = start_tag.next_sibling
     while current:
-        if hasattr(current, "name") and current.name == "h2":
+        if is_tag_named(current, ["h2"]) and "title" in (current.get("class") or []):
             break
         content_parts.append(str(current))
         current = current.next_sibling
@@ -1058,7 +1092,7 @@ def _parse_variant_section(
     recognized_stats = config["recognized_stats"]
     assert "recognized_stats" in config, "Config must contain 'recognized_stats'"
     group_subtype = config.get("group_subtype") if "Group" in recognized_stats else None
-    _extract_stats_to_dict(bs, stats, recognized_stats, "equipment", group_subtype)
+    _extract_stats_to_dict(bs, stats, recognized_stats, "equipment", group_subtype, variant=True)
     # Move unrecognized links from stats dict to variant stat block links
     unrec_links = stats.pop("_unrecognized_links", None)
     if unrec_links:
@@ -1551,7 +1585,7 @@ def _extract_vehicle_stats(bs, stats_dict, recognized_stats, equipment_type):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -1622,7 +1656,7 @@ def _extract_siege_weapon_stats(bs, stats_dict, recognized_stats, equipment_type
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2324,7 +2358,7 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
         # Mark tag and its value siblings for removal
         elements_to_remove.append(tag)
-        _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(tag.next_sibling, _STAT_VALUE_STOP_TAGS)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2431,7 +2465,7 @@ def _extract_combination_weapon(bs, sb, struct, config):
 
             # Mark tag and its value siblings for removal
             elements_to_remove.append(tag)
-            _, nodes = _collect_siblings_until(tag.next_sibling, stop_tags=("b", "hr", "br"))
+            _, nodes = _collect_siblings_until(tag.next_sibling, _STAT_VALUE_STOP_TAGS)
             elements_to_remove.extend(nodes)
 
         # Remove extracted stat elements from soup
@@ -2513,7 +2547,8 @@ def _extract_weapon_stats(bs, stats, config):
 
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
-        _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags=("b", "hr", "br"))
+        _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
+        _assert_no_heading_after(bold_tag, nodes, label)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2689,10 +2724,13 @@ def _extract_source(bs, struct):
             current = next_node
 
 
-def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, group_subtype):
+def _extract_stats_to_dict(
+    bs, stats_dict, recognized_stats, equipment_type, group_subtype, *, variant=False
+):
     """Extract stats into a dictionary and remove them from the soup.
 
-    Works for any equipment type based on configuration.
+    Works for any equipment type based on configuration. A variant keeps what
+    follows its stats, so only an item's own stats check for a heading after them.
     """
     # Find all bold tags that are stats (only in section[0], before first HR)
     # Stats are always in the stat block area before the first <hr>.
@@ -2704,6 +2742,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
         if hr and tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline:
             break
         bold_tags.append(tag)
+    stats_area = set() if variant else {id(tag) for tag in bold_tags}
 
     # Second pass: "Craft Requirements" and "Special" always appear after the
     # description/abilities section (after <hr>), so the main loop above won't
@@ -2822,6 +2861,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             value = _extract_stat_value(bold_tag)
 
         _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags)
+        _assert_no_heading_after(bold_tag, nodes, label, id(bold_tag) in stats_area)
         if value:
             stats_dict[field_name] = value
 
@@ -2859,7 +2899,23 @@ def _extract_armor_stats(bs, sb):
     _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
 
 
-_STAT_VALUE_STOP_TAGS = ("b", "hr", "br")
+# A heading or table after a stat is not its value
+_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "h2", "table")
+
+
+def _assert_no_heading_after(stat_tag, nodes, label, among_items_stats=True):
+    """An item's stats are dropped with what follows them up to its first <hr>,
+    so a heading there would lose its section (PFSRD2-Parser-2x6k)."""
+    if not among_items_stats:
+        return
+    node = next_content_sibling(nodes[-1] if nodes else stat_tag)
+    while is_tag_named(node, ["br"]):
+        node = next_content_sibling(node)
+    assert not is_tag_named(
+        node, ["h2"]
+    ), f"a heading right after the {label} stat, among the item's stats"
+
+
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 

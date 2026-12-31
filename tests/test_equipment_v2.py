@@ -1039,6 +1039,233 @@ def test_an_affliction_under_a_variants_activate_is_not_lost(parse_page):
     assert activation["effect"] == "The spear injects venom."
 
 
+_TABLE = "<table><tr><td>d6</td><td>Effect</td></tr><tr><td>1</td><td>As bigger</td></tr></table>"
+
+
+def _variant(name, level, body):
+    return _heading("h2", "", name, level) + "<b>Price</b> 9 gp<br>" + body
+
+
+def test_a_variants_untitled_h2_keeps_its_table_and_the_text_after_it(parse_page):
+    # Magic Mushrooms (Equipment 5275): AoN puts an empty h2 before the wild variant's table.
+    wild = _variant(
+        "Venom Spear (Wild)", "Item 14", "Roll on the table.<h2></h2>" + _TABLE + "Reroll 6s."
+    )
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert variant["text"].startswith("Roll on the table.")
+    assert "| 1 | As bigger |" in variant["text"]
+    assert variant["text"].endswith("Reroll 6s.")
+
+
+def test_the_variant_after_an_untitled_h2_starts_at_its_own_heading(parse_page):
+    wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.<h2></h2>" + _TABLE)
+    greater = _variant("Venom Spear (Greater)", "Item 16", "Stronger.")
+    first, second = parse_page(_SPEAR + "<hr>A spear." + wild + greater)["stat_block"]["variants"]
+    assert (first["name"], second["name"], second["level"]) == (
+        "Venom Spear (Wild)",
+        "Venom Spear (Greater)",
+        16,
+    )
+    assert "Stronger" not in first["text"] and second["text"] == "Stronger."
+
+
+def test_tables_on_the_item_and_a_later_variant_are_both_kept(parse_page):
+    first = _variant("Venom Spear (Greater)", "Item 14", "Stronger.")
+    wild = _variant("Venom Spear (Wild)", "Item 16", "Roll.<h2></h2>" + _TABLE)
+    stat_block = parse_page(_SPEAR + "<hr>A spear." + _TABLE + first + wild)["stat_block"]
+    assert "| 1 | As bigger |" in stat_block["text"]
+    assert "| 1 | As bigger |" in stat_block["variants"][1]["text"]
+
+
+def test_a_table_right_after_a_variants_stat_is_text_not_the_stats_value(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1<h2></h2>" + _TABLE
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert variant["bulk"]["text"] == "1"
+    assert "| 1 | As bigger |" in variant["text"]
+
+
+def test_a_labelled_heading_after_a_variants_stat_is_not_the_stats_value(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1<h2>Effects</h2>"
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild + _TABLE)["stat_block"]["variants"]
+    assert variant["bulk"]["text"] == "1"
+
+
+def test_a_table_right_after_a_variants_stat_is_in_its_text(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1" + _TABLE
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert (variant["bulk"]["text"], variant["text"].count("| d6 | Effect |")) == ("1", 1)
+
+
+_RAM = '<h2 class="title">Ram</h2>It rams.'
+
+
+def _weapon_stats(bs, stats, recognized, _):
+    equipment._extract_weapon_stats(bs, stats, {"recognized_stats": recognized})
+
+
+@pytest.mark.parametrize(
+    "extract,rest",
+    [
+        (equipment._extract_vehicle_stats, _RAM),
+        (equipment._extract_siege_weapon_stats, _RAM),
+        # a weapon's heading among its stats stops the parse, so a table shows the stop
+        (_weapon_stats, _TABLE),
+    ],
+    ids=["vehicle", "siege weapon", "weapon"],
+)
+def test_a_stats_removal_stops_where_its_value_does(extract, rest):
+    bs = BeautifulSoup("<b>Bulk</b> 1" + rest, "html.parser")
+    stats = {}
+    extract(bs, stats, {"Bulk": "bulk"}, "vehicle")
+    assert (stats, str(bs)) == ({"bulk": "1"}, str(BeautifulSoup(rest, "html.parser")))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<b>Bulk</b> 1" + _MODES + "<hr>A musket.",
+        "<b>Bulk</b> 1<br><hr>A musket." + _MODES.replace("1d8 S<br>", "1d8 S"),
+    ],
+    ids=["shared stat", "mode stat"],
+)
+def test_a_stat_right_before_a_mode_keeps_that_mode(parse_page, body):
+    page = _heading("h1", "", "Hollow Musket", "Item 13") + body
+    sb = parse_page(page, "weapon")["stat_block"]
+    assert [m["weapon_type"] for m in sb["offense"]["weapon_modes"]] == ["Melee", "Ranged"]
+
+
+def test_a_heading_right_after_one_of_the_items_stats_fails(parse_page):
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        parse_page(_SPEAR + _RAM + "<hr>A spear.")
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _SPEAR + _RAM,
+        _SPEAR + "<br>\n" + _RAM + "<hr>A spear.",
+        _SPEAR + "<br><br>" + _RAM + "<hr>A spear.",
+        _SPEAR.replace("<b>Bulk</b> 1", '<b>Bulk</b> 1 (<a href="Rules.aspx?ID=1">L</a> each)')
+        + _RAM
+        + "<hr>A spear.",
+    ],
+    ids=["no hr", "after a br", "after two brs", "after a value of several nodes"],
+)
+def test_a_heading_after_one_of_the_items_stats_fails_with_no_hr_or_after_a_br(parse_page, page):
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        parse_page(page)
+
+
+def test_a_heading_after_a_variants_stat_is_left_alone_with_an_hr_too():
+    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM + "<hr>After.", "html.parser")
+    stats = {}
+    equipment._extract_stats_to_dict(bs, stats, {"Bulk": "bulk"}, "equipment", None, variant=True)
+    assert "It rams." in str(bs)
+
+
+def test_a_heading_right_after_a_group_with_no_value_fails():
+    # an empty Group has no value nodes, so the check starts from its label
+    bs = BeautifulSoup("<b>Group</b>" + _RAM + "<hr>A spear.", "html.parser")
+    with pytest.raises(AssertionError, match="a heading right after the Group stat"):
+        equipment._extract_weapon_stats(bs, {}, equipment.EQUIPMENT_TYPES["weapon"])
+
+
+def test_a_heading_right_after_a_weapons_stat_fails():
+    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM + "<hr>A spear.", "html.parser")
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        _weapon_stats(bs, {}, {"Bulk": "bulk"}, "weapon")
+
+
+def test_a_heading_before_the_items_stats_is_not_one_after_them(parse_page):
+    # AoN's spoiler banner is an h2 between the title and the stats (Battle Lute, Weapons 153)
+    banner = '<h2 class="title">This Weapon may contain spoilers</h2>'
+    page = _heading("h1", "", "Venom Spear", "Item 11") + banner + "<b>Bulk</b> 1<hr>A spear."
+    assert parse_page(page)["stat_block"]["bulk"]["text"] == "1"
+
+
+def test_a_table_among_the_items_stats_fails(parse_page):
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
+        parse_page(_SPEAR + _TABLE + "<hr>A spear.")
+
+
+def test_a_table_flattened_into_a_variants_affliction_fails(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp<br>"
+    heading = f"Stronger.<br><br><b>Asp Venom</b> ({_POISON}) "
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
+        parse_page(
+            _SPEAR + "<hr>A spear." + variant + heading + _SAVE + _STAGES + "<h2></h2>" + _TABLE
+        )
+
+
+def test_a_table_under_neither_the_item_nor_a_variant_fails(parse_page):
+    wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.")
+    stray = '<h2 class="title">Notes</h2>' + _TABLE
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
+        parse_page(_SPEAR + "<hr>A spear." + wild + stray)
+
+
+def _drop_first_table(obj):
+    """Remove the first HTML table in a record's strings; True once one is gone."""
+    items = (
+        obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list) else ()
+    )
+    for key, value in items:
+        if isinstance(value, str) and "<table" in value:
+            start = value.index("<table")
+            obj[key] = value[:start] + value[value.index("</table>", start) + len("</table>") :]
+            return True
+        if _drop_first_table(value):
+            return True
+    return False
+
+
+_TWO_TABLES = _TABLE.replace("d6", "d8") + "<br>" + _TABLE
+
+
+@pytest.mark.parametrize("kind", ["equipment", "vehicle"])
+def test_a_section_pass_that_drops_one_table_fails_naming_it(parse_page, monkeypatch, kind):
+    page = {
+        "equipment": _SPEAR + "<hr>A spear." + _TWO_TABLES,
+        "vehicle": _CART + "An oak cart." + _TWO_TABLES + "<hr>" + _CART_STATS + _CART_ABILITY,
+    }[kind]
+    section_pass = equipment.section_pass
+
+    def mutant(struct, config, **kwargs):
+        section_pass(struct, config, **kwargs)
+        assert _drop_first_table(struct)
+
+    monkeypatch.setattr(equipment, "section_pass", mutant)
+    with pytest.raises(
+        AssertionError, match=r"2 tables before.*1 after.*first lost: 'd8 \| Effect'"
+    ):
+        parse_page(page, kind)
+
+
+def test_a_section_pass_that_adds_a_table_fails(parse_page, monkeypatch):
+    section_pass = equipment.section_pass
+
+    def mutant(struct, config, **kwargs):
+        section_pass(struct, config, **kwargs)
+        struct["copy"] = _TABLE
+
+    monkeypatch.setattr(equipment, "section_pass", mutant)
+    with pytest.raises(
+        AssertionError, match="Venom Spear: 1 tables before.*2 after.*one was added or duplicated"
+    ):
+        parse_page(_SPEAR + "<hr>A spear." + _TABLE)
+
+
+def test_the_lost_table_is_found_when_two_tables_are_the_same():
+    other = _TABLE.replace("d6", "d8")
+    lost = equipment._first_lost_table([_TABLE, _TABLE, other], [_TABLE, other])
+    assert lost == repr("d6 | Effect")
+
+
+def test_tables_counts_each_table_once_closed_or_not():
+    record = {"a": [_TABLE + "<table><tr><td>x</td></tr><table><tr>y"], "b": {"c": "<table><tr>"}}
+    assert len(equipment._tables(record)) == 4
+
+
 def test_a_curse_with_only_a_save_and_an_effect_is_an_affliction(parse_page):
     body = "<hr>A book.<br><br><b>Doom</b> (curse, occult) <b>Saving Throw</b> DC 27 Will; "
     affliction = _affliction(parse_page, body + "<b>Effect</b> You are stupefied 2.")
