@@ -12,7 +12,7 @@ from pfsrd2.sql.traits import trait_db_pass as universal_trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.creatures import write_creature
 from universal.files import char_replace, makedirs
-from universal.link_edition import link_edition_pass
+from universal.link_edition import alternate_link_pass, link_edition_pass
 from universal.markdown import markdown_pass
 from universal.universal import (
     DEGREE_FIELDS_WITH_EFFECTS,
@@ -56,6 +56,7 @@ def parse_monster_ability(filename, options):
     markdown_pass(struct, struct["name"], "")
     remove_empty_sections_pass(struct)
     basename.split("_")
+    alternate_link_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

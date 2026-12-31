@@ -82,3 +82,29 @@ def _follow_edition(curs, link, edition):
         return NO_COUNTERPART
     link["aonid"] = entry["alternate_aonid"]
     return None
+
+
+def alternate_link_pass(struct):
+    """Name the record's counterpart in the other edition (PFSRD2-Parser-9glj.4), for types
+    whose pages print none: the pair edition_entries holds (pfsrd2/sql/edition_pairs.py), so
+    renames and NOT_PAIRED apply, and a remastered record that folds several has none."""
+    assert "alternate_link" not in struct, f"{struct['name']}: alternate_link already set"
+    other = _counterpart(struct["game-obj"], struct["aonid"])
+    if other:
+        struct["alternate_link"] = {
+            "type": "alternate_link",
+            "game-obj": struct["game-obj"],
+            "aonid": other["aonid"],
+            "alternate_type": other["edition"],
+        }
+
+
+def _counterpart(game_obj, aonid):
+    """The edition_entries row of the record's one counterpart, or None."""
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
+        curs = conn.cursor()
+        row = fetch_edition_entry(curs, game_obj, aonid)
+        assert row, f"{game_obj} {aonid}: not in edition_entries; run pf2_edition_entry_load"
+        if row["alternate_aonid"] is None:
+            return None
+        return fetch_edition_entry(curs, game_obj, row["alternate_aonid"])
