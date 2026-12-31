@@ -27,7 +27,9 @@ LOADERS = {
     "domains": "pf2_edition_entry_load",
     "rituals": "pf2_edition_entry_load",
     "skills": "pf2_edition_entry_load",
+    "feats": "pf2_edition_entry_load",
     "equipment weapon": "pf2_edition_entry_load",
+    "equipment equipment": "pf2_edition_entry_load",
 }
 STUB = (
     '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\n'
@@ -208,8 +210,8 @@ def test_deps_runs_every_store_loaded_type(tmp_path):
     assert lines[-1] == f"pf2_edition_entry_load -o {tmp_path}"
 
 
-@pytest.mark.parametrize("kind", ["armor", "equipment", "shield", "siege_weapon", "vehicle"])
-def test_only_a_weapon_run_reloads_the_edition_entries(tmp_path, kind):
+@pytest.mark.parametrize("kind", ["armor", "shield", "siege_weapon", "vehicle"])
+def test_only_weapon_and_equipment_runs_reload_the_edition_entries(tmp_path, kind):
     code, steps, _ = _run(tmp_path, "pf2_run_equipment.sh", args=[kind])
     assert code == 0 and "pf2_edition_entry_load" not in steps
 
@@ -236,3 +238,12 @@ def test_copy_schema_fails_when_the_copy_fails(tmp_path, dest_exists):
     )
     assert (proc.returncode == 0) == dest_exists
     assert (data / "x.schema.1.0.json").exists() == dest_exists
+
+
+@pytest.mark.parametrize("run", ["traits", "actions", "monster_abilities", "feats"])
+@pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
+def test_a_run_of_a_type_links_name_reloads_the_edition_entries(tmp_path, run, seeded):
+    """Links to these types follow the edition (PFSRD2-Parser-9glj), so their run reloads
+    edition_entries."""
+    code, steps, _ = _run(tmp_path, f"pf2_run_{run}.sh", seeded)
+    assert code == 0 and "pf2_edition_entry_load" in steps

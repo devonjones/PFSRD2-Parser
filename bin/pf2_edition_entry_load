@@ -9,21 +9,33 @@ from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import create_db, get_db_path
 from pfsrd2.sql.edition_entries import EDITION_FOLDERS, load_edition_entries
 
+# Left out by name. Any other record without an aonid, or copy that disagrees, stops the load.
+SKIPPED_FOLDERS = ("traits/custom",)  # traits with no AoN page, so no aonid a link could name
+SKIPPED_FILES = (
+    "traits/core_rulebook/all_ancestries.json",  # PFSRD2-Parser-gjv6: orphan of Traits 467
+)
+
+
+def _skipped(relative):
+    return relative in SKIPPED_FILES or relative.startswith(
+        tuple(f + os.sep for f in SKIPPED_FOLDERS)
+    )
+
 
 def read_records(data_dir):
     for folder in EDITION_FOLDERS:
         pattern = os.path.join(data_dir, folder, "**", "*.json")
         paths = sorted(glob.glob(pattern, recursive=True))
         assert paths, f"no records: {pattern}"
-        for path in paths:
+        for path in (p for p in paths if not _skipped(os.path.relpath(p, data_dir))):
             with open(path) as fp:
                 yield json.load(fp, object_hook=drop_entry_id)
 
 
 def main():
     parser = argparse.ArgumentParser(
-        usage="%(prog)s -o DATA_DIR\nLoads the editions of condition, domain, ritual, skill and "
-        "weapon json into the db"
+        usage="%(prog)s -o DATA_DIR\nLoads the editions of the records links name "
+        "(edition_entries.EDITION_FOLDERS) into the db"
     )
     parser.add_argument("-o", "--output", required=True, help="Top level pfsrd2-data directory")
     options = parser.parse_args()

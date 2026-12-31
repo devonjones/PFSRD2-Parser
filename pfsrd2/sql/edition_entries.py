@@ -1,11 +1,23 @@
 """The edition and other-edition counterpart of records that links name. Spells have a table of
 their own (pfsrd2/sql/spells.py)."""
 
+from pfsrd2.sql.edition_pairs import BY_LINK_NAME, MISSING_TARGETS, NOT_PAIRED, RENAMED
 from pfsrd2.sql.spells import alternates
 
-EDITION_FOLDERS = ("conditions", "domains", "rituals", "skills", "weapons")
-# Conditions carry no alternate_link. They pair by name, and this one was renamed.
-_RENAMED_CONDITIONS = {"flat-footed": "off-guard"}
+EDITION_FOLDERS = (
+    "actions",
+    "conditions",
+    "domains",
+    "equipment",
+    "feats",
+    "monster_abilities",
+    "rituals",
+    "skills",
+    "traits",
+    "weapons",
+)
+# These carry no alternate_link: they pair by name, renames included (edition_pairs.py).
+_RENAMES = {obj: {old: new for old, new, _ in pairs} for obj, pairs in RENAMED.items()}
 
 
 def create_edition_entries_table(curs):
@@ -28,9 +40,9 @@ def fetch_edition_entry(curs, game_obj, aonid):
     return curs.fetchone()
 
 
-def _condition_key(record):
+def _name_key(record):
     name = record["name"].lower()
-    return _RENAMED_CONDITIONS.get(name, name)
+    return _RENAMES[record["game-obj"]].get(name, name)
 
 
 def _named_alternates(record, entries):
@@ -44,36 +56,55 @@ def _named_alternates(record, entries):
     return named - missing
 
 
-def _alternate_aonid(record, entries, conditions):
+def _alternate_aonid(record, entries, by_name):
     """The one counterpart in the other edition; None if there is none or more than one."""
     game_obj = record["game-obj"]
-    if game_obj == "Conditions":
-        named = conditions[_condition_key(record)]
+    if game_obj in _RENAMES:
+        named = {a for a in by_name[game_obj, _name_key(record)] if (game_obj, a) not in NOT_PAIRED}
     else:
         named = _named_alternates(record, entries)
     found = [a for a in named if entries[game_obj, a]["edition"] != record["edition"]]
     return found[0] if len(found) == 1 else None
 
 
+def _check_pairs(entries):
+    """The renamed names and the NOT_PAIRED and BY_LINK_NAME aonids are loaded records of their
+    type, so a typo there can't pass as 'no counterpart'; a pinned target has no record, so a
+    pin outlives no fix. Types not in this load are not checked; BY_LINK_NAME's link names are
+    link texts, not record names."""
+    loaded = {obj for obj, _ in entries}
+    names = {(obj, r["edition"], r["name"].lower()) for (obj, _), r in entries.items()}
+    for obj, pairs in RENAMED.items():
+        for old, new, _ in pairs if obj in loaded else ():
+            assert (obj, "legacy", old) in names, f"{obj}: no legacy record named {old!r}"
+            assert (obj, "remastered", new) in names, f"{obj}: no remastered record named {new!r}"
+    for obj, aonid in [
+        *NOT_PAIRED,
+        *((o, a) for (o, k), v in BY_LINK_NAME.items() for a in (k, *v.values())),
+    ]:
+        assert obj not in loaded or (obj, aonid) in entries, f"{obj} {aonid}: no record"
+    for key in MISSING_TARGETS:
+        assert key not in entries, f"{key[0]} {key[1]} is loaded: remove its MISSING_TARGETS pin"
+
+
 def load_edition_entries(curs, records):
     """Replace the table with one row per record. Several files can hold one aonid (a reprint
     writes every filename it owns); those copies must agree."""
-    entries, conditions = {}, {}
+    entries, by_name = {}, {}
     fields = ("name", "edition", "alternate_link")
     for record in records:
+        assert "aonid" in record, f"{record['game-obj']} {record['name']}: no aonid"
         key = record["game-obj"], record["aonid"]
         first = entries.setdefault(key, record)
         assert all(first.get(f) == record.get(f) for f in fields), f"{key}: copies differ"
-        if key[0] == "Conditions":
-            conditions.setdefault(_condition_key(record), set()).add(key[1])
+        if key[0] in _RENAMES:
+            by_name.setdefault((key[0], _name_key(record)), set()).add(key[1])
     assert entries, "no records to load"
+    _check_pairs(entries)
     curs.execute("DELETE FROM edition_entries")
     curs.executemany(
         "INSERT INTO edition_entries (game_obj, aonid, edition, alternate_aonid)"
         " VALUES (?, ?, ?, ?)",
-        [
-            (*key, r["edition"], _alternate_aonid(r, entries, conditions))
-            for key, r in entries.items()
-        ],
+        [(*key, r["edition"], _alternate_aonid(r, entries, by_name)) for key, r in entries.items()],
     )
     return len(entries)

@@ -67,6 +67,6 @@ fi
 
 "$BIN_DIR/copy_schema.sh" equipment || exit
 "$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" "$ERROR_SUFFIX" || exit
-if [[ "$EQUIPMENT_TYPE" == weapon ]]; then
+if [[ "$EQUIPMENT_TYPE" == weapon || "$EQUIPMENT_TYPE" == equipment ]]; then
 	"$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"
 fi

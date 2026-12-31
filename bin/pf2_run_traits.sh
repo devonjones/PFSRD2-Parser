@@ -25,5 +25,6 @@ fi
 
 "$BIN_DIR/copy_schema.sh" trait || exit
 "$BIN_DIR/pf2_entry_ids" --stamp "$PF2_DATA_DIR" traits || exit
+"$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR" || exit
 # dependents embed this table: reload it on every run, seeded ones too (vgzm)
 "$BIN_DIR/pf2_trait_load" -o "$PF2_DATA_DIR"

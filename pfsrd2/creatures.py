@@ -3,7 +3,6 @@ import json
 import os
 import re
 import sys
-from contextlib import closing
 from pprint import pprint
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -31,7 +30,6 @@ from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_aonid,
     fetch_monster_family_by_link,
 )
-from pfsrd2.sql.spells import fetch_spell_by_aonid
 from pfsrd2.sql.traits import (
     EXPECTED_TRAIT_SCHEMA_VERSION,
     fetch_trait_by_name,
@@ -57,6 +55,7 @@ from universal.creatures import (
     universal_handle_senses,
     universal_handle_special_senses,
 )
+from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass
 from universal.monster_ability import monster_ability_db_pass as universal_monster_ability_db_pass
 from universal.spells import (
@@ -341,7 +340,6 @@ def _finish_creature(struct, options):
     index_pass(struct, find_stat_block(struct))
     corpus_pass(struct, options)
     restructure_pass(struct, "stat_block", find_stat_block)
-    spell_link_edition_pass(struct)
     # md5("{source}: {page}: {name}") from sources[0], as every game object.
     # A corpus block cites the AoN source name, so it shares the id of the
     # same creature on AoN (PFSRD2-Parser-odnx).
@@ -383,6 +381,8 @@ def _finish_creature(struct, options):
     creature_options.options_pass(struct)
     # An option's trait comes from the trait DB with its license, to merge as the record's.
     license_consolidation_pass(struct)
+    # Last, so links in everything embedded above follow the creature's edition too.
+    link_edition_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.4
         validate_against_schema(struct, "creature.schema.json")
@@ -923,36 +923,6 @@ def stub_body_pass(struct):
             defense.setdefault(key, []).append(ability)
     if "automatic_abilities" in defense and not automatic:
         del defense["automatic_abilities"]
-
-
-def _spell_list_links(obj):
-    spells = []
-    walk(obj, test_key_is_value("subtype", "spell"), lambda spell, _parent: spells.append(spell))
-    return [l for s in spells for l in s.get("links", []) if l["game-obj"] == "Spells"]
-
-
-def spell_link_edition_pass(struct):
-    """Point a remastered creature's spell-list links at remastered spells.
-
-    AoN often links a remastered stat block's spells to the legacy page (heal
-    148, not 1554). The legacy spell's alternate_link names its remastered
-    counterpart; a legacy spell without one keeps its link. A legacy creature
-    keeps what AoN prints (PFSRD2-Parser-dzgy).
-    """
-    if struct["edition"] != "remastered":
-        return
-    links = _spell_list_links(struct["stat_block"])
-    if not links:
-        return
-    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
-        curs = conn.cursor()
-        for link in links:
-            spell = fetch_spell_by_aonid(curs, link["aonid"])
-            assert (
-                spell
-            ), f"Spell {link['aonid']} ({link['name']}) not in pfsrd2.db: run pf2_spell_load"
-            if spell["edition"] == "legacy" and spell["alternate_aonid"]:
-                link["aonid"] = spell["alternate_aonid"]
 
 
 def monster_family_db_pass(struct):

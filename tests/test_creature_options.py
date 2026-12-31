@@ -709,7 +709,13 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
     creatures._finish_creature(
         {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
     )
-    assert calls[-3:] == ["options_pass", "license_consolidation_pass", "validate_against_schema"]
+    # link_edition_pass last, so links in everything embedded follow the creature's edition
+    assert calls[-4:] == [
+        "options_pass",
+        "license_consolidation_pass",
+        "link_edition_pass",
+        "validate_against_schema",
+    ]
     assert calls.index("stash") + 1 == calls.index("monster_family_db_pass")
 
 
