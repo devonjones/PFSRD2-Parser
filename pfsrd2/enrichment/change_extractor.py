@@ -616,6 +616,7 @@ def immunity_to_effects(text):
                 "name": f"except {match[2]}",
             }
         ],
+        "level_value": {"times": 1, "minimum": 1},
     }
     # The books print no amount for the family. The creature's level is Devon's
     # reading of the published phantoms, 2026-12-27.
@@ -624,8 +625,6 @@ def immunity_to_effects(text):
             "target": "$.defense.hitpoints[*].resistances",
             "operation": "add_item",
             "item": resistance,
-            "value_from": "$.creature_type.level",
-            "minimum": 1,
         }
     )
     return effects

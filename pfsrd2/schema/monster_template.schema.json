@@ -110,6 +110,9 @@
         "frequency": {
           "type": "string"
         },
+        "level_value": {
+          "$ref": "#/definitions/level_value"
+        },
         "link": {
           "$ref": "#/definitions/link"
         },
@@ -684,11 +687,35 @@
     },
     "effect": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "item": {
+            "required": [
+              "level_value"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
       "properties": {
         "conditional": {
           "type": "string"
         },
         "item": {
+          "not": {
+            "required": [
+              "level_value",
+              "value"
+            ]
+          },
+          "properties": {
+            "level_value": {
+              "$ref": "#/definitions/level_value"
+            }
+          },
           "type": [
             "object",
             "string"
@@ -752,6 +779,27 @@
         "target",
         "operation"
       ],
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "minimum"
+              ]
+            },
+            {
+              "required": [
+                "value"
+              ]
+            },
+            {
+              "required": [
+                "value_from"
+              ]
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "equivalent_link": {
@@ -865,6 +913,26 @@
       "required": [
         "type",
         "subtype"
+      ],
+      "type": "object"
+    },
+    "level_value": {
+      "additionalProperties": false,
+      "description": "A number print makes equal to the creature's level, half of it or twice it: times x level, rounded down, never below minimum (0 when absent). An item with it follows every later level change. On a creature it stands beside value; in an effect it stands in place of it.",
+      "properties": {
+        "minimum": {
+          "type": "integer"
+        },
+        "times": {
+          "enum": [
+            0.5,
+            1,
+            2
+          ]
+        }
+      },
+      "required": [
+        "times"
       ],
       "type": "object"
     },
