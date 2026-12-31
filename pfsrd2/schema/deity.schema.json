@@ -150,6 +150,22 @@
         ]
       },
       "properties": {
+        "alignment": {
+          "description": "Legacy deities only: the deity's own alignment, not its followers'.",
+          "enum": [
+            "LG",
+            "NG",
+            "CG",
+            "LN",
+            "N",
+            "CN",
+            "LE",
+            "NE",
+            "CE",
+            "No Alignment",
+            "Any"
+          ]
+        },
         "anathema": {
           "type": "string"
         },
@@ -1034,8 +1050,17 @@
     "properties": {
       "deity": {
         "not": {
-          "required": [
-            "follower_alignments"
+          "anyOf": [
+            {
+              "required": [
+                "alignment"
+              ]
+            },
+            {
+              "required": [
+                "follower_alignments"
+              ]
+            }
           ]
         }
       }

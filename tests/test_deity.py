@@ -16,6 +16,7 @@ from universal.utils import remove_empty_fields
 
 _ICON = '<a href="PFS.aspx"></a>'
 _TITLE = '<a aonid="1" game-obj="Deities">Abadar (Master of the First Vault)</a>'
+_LEGACY_TITLE = _TITLE.replace("</a>", " [LN]</a>")
 _IMAGE = (
     '<a href="Images\\Deities\\Abadar.png"><img class="thumbnail" '
     'src="Images\\Deities\\Abadar.png"/></a>'
@@ -94,6 +95,55 @@ def test_a_title_without_an_epithet():
     struct, deity = _parse(title=_link(21, "Deities", " Atheism "))
     assert struct["name"] == deity["name"] == "Atheism"
     assert "epithet" not in deity
+
+
+@pytest.mark.parametrize("alignment", ["LN", "No Alignment", "Any"])
+def test_a_legacy_title_ends_with_the_deitys_own_alignment(alignment):
+    title = _link(30, "Deities", f"Alseta (The Welcomer) [{alignment}]")
+    struct, deity = _parse(title=title)
+    assert struct["name"] == "Alseta (The Welcomer)"
+    assert (deity["name"], deity["epithet"]) == ("Alseta", "The Welcomer")
+    assert deity["alignment"] == alignment
+    _validate(deity)
+
+
+def test_an_alignment_behind_a_title_without_an_epithet():
+    struct, deity = _parse(title=_link(21, "Deities", "Atheism [No Alignment]"))
+    assert struct["name"] == deity["name"] == "Atheism"
+    assert deity["alignment"] == "No Alignment"
+
+
+@pytest.mark.parametrize("edition, deity", [("legacy", {"alignment": "LN"}), ("remastered", {})])
+def test_the_alignment_check_passes_a_deity_that_fits_its_edition(edition, deity):
+    deity_module._check_alignment({"name": "Abadar", "edition": edition, "deity": deity})
+
+
+def test_the_schema_and_the_parser_know_the_same_alignments():
+    schema = get_schema("deity.schema.json")
+    enum = schema["definitions"]["deity"]["properties"]["alignment"]["enum"]
+    assert enum == deity_module.OWN_ALIGNMENTS
+
+
+def test_a_title_without_an_alignment():
+    _, deity = _parse()
+    assert "alignment" not in deity
+
+
+def test_an_unknown_alignment_in_a_title_fails():
+    with pytest.raises(AssertionError, match="Unknown alignment"):
+        _parse(title=_link(1, "Deities", "Abadar [XX]"))
+
+
+@pytest.mark.parametrize("title", ["Abadar[LN]", "Abadar [LN", "Abadar LN]", "Abadar [LN] [N]"])
+def test_a_misplaced_bracket_fails(title):
+    with pytest.raises(AssertionError, match="Unknown title"):
+        _parse(title=_link(1, "Deities", title))
+
+
+@pytest.mark.parametrize("edition, deity", [("legacy", {}), ("remastered", {"alignment": "LN"})])
+def test_only_and_every_legacy_deity_has_an_alignment(edition, deity):
+    with pytest.raises(AssertionError, match=f"{edition} Abadar"):
+        deity_module._check_alignment({"name": "Abadar", "edition": edition, "deity": deity})
 
 
 @pytest.mark.parametrize("title", ["Abadar (Master) of Vaults", "Abadar (Master) (Vaults)"])
@@ -340,10 +390,11 @@ def test_the_schema_rejects_a_repeated_or_wrong_link(field, game_obj):
         _validate(deity)
 
 
-def test_the_schema_rejects_follower_alignments_on_a_remastered_deity():
+@pytest.mark.parametrize("field, value", [("follower_alignments", ["LG"]), ("alignment", "LG")])
+def test_the_schema_rejects_alignments_on_a_remastered_deity(field, value):
     schema = get_schema("deity.schema.json")
     rule = {key: schema[key] for key in ("$schema", "if", "then")}
-    deity = {"follower_alignments": ["LG"]}
+    deity = {field: value}
     jsonschema.validate({"edition": "legacy", "deity": deity}, rule)
     jsonschema.validate({"edition": "remastered", "deity": {}}, rule)
     with pytest.raises(jsonschema.ValidationError):
@@ -527,7 +578,7 @@ def test_a_page_of_more_than_one_section_fails(count, message):
 _POSTS = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
 
 
-def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
+def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LEGACY_TITLE):
     """Run parse_deity on a whole page and return the records it wrote."""
     monkeypatch.setattr(deity_module, "set_edition_from_db_pass", set_edition)
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
@@ -544,7 +595,7 @@ def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
     marker = '<h3 class="title">Legacy Content</h3>'
     font = f"<b>Divine Font</b> <u>{_link(148, 'Spells', 'heal')}</u>"
     body = (
-        f"{_TITLE}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
+        f"{title}{marker}{_IMAGE}{_SOURCE}A <i>rich</i> <u>god</u>.<br/><br/>{_FIELDS}"
         f'<h2 class="title">Devotee Benefits</h2>{font}<br><b>Divine Sanctification</b> none'
         f'<h2 class="title">Divine Intercession</h2>{_INTERCESSION}'
     )
@@ -563,13 +614,26 @@ def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False):
 
 
 def test_the_pipeline_validates_unless_told_to_skip(tmp_path, monkeypatch):
-    def set_edition(struct):
-        struct["edition"] = "bogus"
+    def add_unknown_field(struct):
+        struct["bogus"] = True
 
     with pytest.raises(jsonschema.ValidationError):
-        _parse_page(tmp_path, monkeypatch, set_edition)
+        _parse_page(tmp_path, monkeypatch, add_unknown_field)
     assert not list(tmp_path.rglob("*.json"))
-    assert _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=True)
+    assert _parse_page(tmp_path, monkeypatch, add_unknown_field, skip_schema=True)
+
+
+def test_the_pipeline_stops_on_a_legacy_title_without_an_alignment(tmp_path, monkeypatch):
+    with pytest.raises(AssertionError, match="legacy Abadar"):
+        _parse_page(tmp_path, monkeypatch, lambda struct: None, title=_TITLE)
+
+
+def test_the_pipeline_checks_the_alignment_against_the_edition_it_writes(tmp_path, monkeypatch):
+    def remaster(struct):
+        struct["edition"] = "remastered"
+
+    with pytest.raises(AssertionError, match="remastered Abadar"):
+        _parse_page(tmp_path, monkeypatch, remaster)
 
 
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
@@ -582,6 +646,7 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     assert (record["aonid"], record["game-obj"], record["type"]) == (1, "Deities", "deity")
     assert len(editions) == 1
     assert record["edition"] == "legacy" and record["schema_version"] == 1.0
+    assert record["deity"]["alignment"] == "LN"
     assert record["pfs"]["availability"] == "Limited"
     assert record["alternate_link"]["aonid"] == 277
     assert "sections" not in record
