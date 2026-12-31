@@ -371,6 +371,7 @@ def test_protections_are_read_and_the_special_stays(run, special, protections):
     assert len(companion["special"]) == 1
 
 
+_MOUNT = '<a href="Rules.aspx?ID=3417">mount</a>'
 _SICKENED = '<a href="Conditions.aspx?ID=91">sickened</a>'
 _VOID_HEALING = '<a href="MonsterAbilities.aspx?ID=83">void healing</a>'
 
@@ -503,10 +504,54 @@ def test_a_companion_without_a_special(run):
     assert "special" not in run(Special="")["animal_companion"]
 
 
-def test_a_special_about_a_rider_is_no_mount(run):
-    companion = run(Special="It helps you while you are mounted.")["animal_companion"]
+@pytest.mark.parametrize("text", ["It helps you while you are mounted.", "You can dismount."])
+def test_a_special_about_a_rider_is_no_mount(run, text):
+    companion = run(Special=text)["animal_companion"]
     assert "mount" not in companion
-    assert [s["text"] for s in companion["special"]] == ["It helps you while you are mounted."]
+    assert [s["text"] for s in companion["special"]] == [text]
+
+
+def test_mindless_inside_a_sentence_stays_there(run):
+    special = 'It is <a href="Rules.aspx?ID=1690">mindless</a>, and slow.'
+    companion = run(traits=_TRAITS + _MINDLESS, Special=special)["animal_companion"]
+    assert [s["text"] for s in companion["special"]] == ["It is mindless, and slow."]
+
+
+def test_mindless_beside_a_skill_keeps_the_skill(run):
+    skill = '<a href="Skills.aspx?ID=15">Stealth</a> (mindless)'
+    (stealth,) = run(traits=_TRAITS + _MINDLESS, Skill=skill)["animal_companion"]["skills"]
+    assert (stealth["name"], stealth["modifiers"][0]["name"]) == ("Stealth", "mindless")
+
+
+def test_a_companion_can_have_two_skills(run):
+    skills = '<a href="Skills.aspx?ID=15">Stealth</a>, <a href="Skills.aspx?ID=17">Thievery</a>'
+    found = run(Skill=skills)["animal_companion"]["skills"]
+    assert [(skill["name"], "modifiers" in skill) for skill in found] == [
+        ("Stealth", False),
+        ("Thievery", False),
+    ]
+
+
+@pytest.mark.parametrize("second", [_MANEUVER, '<h1 class="title">Snake</h1>It bites.'])
+def test_a_second_maneuver_or_title_fails(run, second):
+    with pytest.raises(ValueError):
+        run(maneuver=_MANEUVER + second)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        {"text": "It is <b>big</b> now."},
+        {"Unsteady_Mount": f"It has the {_MOUNT} ability but <b>often</b> tires."},
+        {
+            "Senses": '<a href="MonsterAbilities.aspx?ID=12">darkvision</a>, <b>Motion Sense</b> This'
+            ' is an <a href="Rules.aspx?ID=412">imprecise sense</a> with a range of 30 feet.'
+        },
+    ],
+)
+def test_a_label_inside_a_line_fails(run, line):
+    with pytest.raises((AssertionError, ValueError)):
+        run(**line)
 
 
 def test_a_special_keeps_its_links(run):
@@ -554,6 +599,22 @@ def test_a_special_keeps_its_links(run):
             "Unknown immunity",
         ),
         ({"Special": "While raging, <i>Resistances</i> fire 5"}, "Unknown words beside"),
+        ({"Special": "It is tough. Resistance 5 to cold."}, "Unknown immunity"),
+        (
+            {"Special": "<i>Weaknesses</i> cold (equal to the elemental's level) and water"},
+            "Unknown level",
+        ),
+        ({"Special": f"{_MOUNT} while raging"}, "Unknown mount"),
+        ({"Special": f"It is a {_MOUNT}"}, "Unknown mount"),
+        ({"Size": "Small or so"}, "Unknown size"),
+        ({"Melee": f"{_ICON} 2 fangs, <b>Damage</b> 1d6 piercing"}, "Unknown attack"),
+        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus rot (a) (b)"}, "Unknown damage"),
+        ({"Str": f"{_LINES['Str']} (+4 at night)"}, "Unknown attributes"),
+        ({"headings": "<h2>Level 3 or so</h2>"}, "unread section Level 3 or so"),
+        (
+            {"headings": "<h2>No, This Animal Companion may contain spoilers from the Howl</h2>"},
+            "unread section No, This",
+        ),
         ({"Hit_Points": "6 (4 squares)"}, "Hit Points with .'squares'."),
         ({"Hit_Points": "6 (4 segments)"}, "Hit Points with .'segments'."),
         ({"Hit_Points": "6 ([body])"}, "Hit Points with .'name'."),
@@ -652,13 +713,14 @@ def test_access_below_the_text_of_an_option_fails(run):
         _option(run, "Dark.<br /><b>Access</b> Shadowcaster<br />More.")
 
 
-def test_an_option_for_one_kind_of_genie_touched_companion(run):
-    limit = "This specialization can only be selected by marid-touched companions."
-    option = _option(run, f"It swims. {limit}", name="Deep Diver")["companion_advancement"]
+@pytest.mark.parametrize("genie", ["djinni", "efreeti", "marid", "shaitan"])
+def test_an_option_for_one_kind_of_genie_touched_companion(run, genie):
+    limit = f"This specialization can only be selected by {genie}-touched companions."
+    option = _option(run, f"It commonly swims. {limit}")["companion_advancement"]
     requirement = option["companion_requirement"]
-    assert (requirement["text"], requirement["choice"]) == (limit, "marid")
+    assert (requirement["text"], requirement["choice"]) == (limit, genie)
     assert _names([requirement["link"]]) == [("AdvancedCompanions", 4, "Genie-Touched")]
-    assert option["text"] == f"It swims. {limit}"
+    assert option["text"] == f"It commonly swims. {limit}"
 
 
 def test_an_option_for_megafauna_companions(run):
@@ -670,7 +732,8 @@ def test_an_option_for_megafauna_companions(run):
 
 
 @pytest.mark.parametrize(
-    "kinds", [["snakes"], ["others"], ["marid", "snakes"], ["marid", "djinni"]]
+    "kinds",
+    [["snakes"], ["others"], ["void"], ["efreet"], ["marid", "snakes"], ["marid", "djinni"]],
 )
 def test_an_unknown_or_a_second_limit_fails(run, kinds):
     limits = {
@@ -694,6 +757,26 @@ _GENIES = (
     "Acrobatics to expert; if it is marid-touched or shaitan-touched, increase its proficiency rank "
     "in Athletics to expert."
 )
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "Other elemental traits are as follows: jann (air).",
+        "It gains resistance 5 to damage depending on the genie: cold for jann.",
+        "In water, this damage is cold damage for an efreet-touched companion.",
+        "If it is djinni-touched or jann-touched, increase its proficiency rank in Stealth to expert.",
+    ],
+)
+def test_a_second_sentence_of_one_kind_about_genies_fails(run, second):
+    with pytest.raises((AssertionError, ValueError)):
+        _option(run, f"{_GENIES} {second}", "Genie-Touched", "Advanced")
+
+
+def test_genies_without_the_damage_of_the_efreeti_fail(run):
+    genies = _GENIES.replace("efreet-touched", "ifrit-touched")
+    with pytest.raises(ValueError):
+        _option(run, genies, "Genie-Touched", "Advanced")
 
 
 def test_the_kinds_of_genie_are_choices(run):
@@ -722,6 +805,7 @@ def test_the_kinds_of_genie_are_choices(run):
         ("acid for djinni", "acid for djinni, cold for jann"),
         ("marid (water), or shaitan (earth)", "marid (water)"),
         ("acid for djinni", "cold and acid for djinni"),
+        ("acid for djinni", "cold for djinni, acid for djinni"),
         ("electricity for shaitan", "electricity for shaitan in water"),
         ("marid (water)", "marid (water) in the sea"),
     ],

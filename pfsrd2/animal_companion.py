@@ -53,24 +53,21 @@ SIZES = re.compile(r"(?:Tiny|Small|Medium|Large|Huge)(?: or (?:Small|Medium|Larg
 ATTRIBUTES = re.compile(
     ", ".join(rf"{name.capitalize()} ([+-]\d+)" for name in CREATURE_ATTRIBUTES)
 )
-ATTACK = re.compile(
-    r"(?P<weapon>[a-z ]+?)(?: (?P<traits>\(.+?\)))?, <b>Damage</b> (?P<damage>.+)", re.S
-)
+ATTACK = re.compile(r"(?P<weapon>[a-z ]+?)(?: (?P<traits>\(.+?\)))?, <b>Damage</b> (?P<damage>.+)")
 EFFECT_NOTE = re.compile(r"(?P<effect>[^()]+?)(?: \((?P<note>[^()]+)\))?")
-MOUNT = re.compile(r"(<a [^>]*>mount</a>)(?: at (?P<level>\d+)th level)?(?:; (?P<rest>.+))?", re.S)
+MOUNT = re.compile(r"(<a [^>]*>mount</a>)(?: at (?P<level>\d+)th level)?(?:; (?P<rest>.+))?")
 PROTECTIONS = {"Immunities": "immunity", "Weaknesses": "weakness", "Resistances": "resistance"}
-PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)", re.S)
+PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)")
 # Only the two sentences that give it to the companion itself, always and to everyone
 IMMUNITY = re.compile(
     r"(?:It has (?:<a [^>]*>)?"
     r"|(?<= trait, )granting it <a [^>]*>void healing</a> and )"
     r"immunity(?:</a>)? to (.+?)\.",
-    re.S,
 )
-EQUAL_TO_LEVEL = re.compile(r"(.+) \(equal to the [a-z ]+'s level\)", re.S)
+EQUAL_TO_LEVEL = re.compile(r"(.+) \(equal to the [a-z ]+'s level\)")
 MOTION_SENSE = re.compile(r"an (<a [^>]*>imprecise) sense(</a>) with a range of (\d+ feet)\.")
 REQUIREMENT = re.compile(
-    r"[^.]*(?: can only be selected by (?P<choice>\w+)-touched companions"
+    r"[^.]*(?: can only be selected by (?P<choice>djinni|efreeti|marid|shaitan)-touched companions"
     r"|, a megafauna companion instead can choose to become a [^.]+)\."
 )
 
@@ -126,7 +123,7 @@ def _read_requirement(advancement):
     assert not re.search(r"\bonly\b", rest), f"Unknown limit: {advancement}"
     if not match:
         return
-    requirement = _text_object("companion_requirement", match[0].strip())
+    requirement = _text_object("companion_requirement", match[0])
     if match["choice"]:
         requirement["choice"] = match["choice"]
         requirement["link"] = page_link("Genie-Touched", "AdvancedCompanions", 4)
@@ -143,13 +140,14 @@ def _read_genies(text):
         re.I,
     )
     (burning,) = re.findall(r"this damage is (\w+) damage for an efreet-touched companion", text)
-    resistances = {
-        genie: energy
+    pairs = [
+        (genie, energy)
         for energy, genies in _find_in_list(r"(\w+) for (\w+(?: or \w+)?)", resisted)
         for genie in genies.split(" or ")
-    }
+    ]
+    resistances = dict(pairs)
     choices = []
-    for name, trait in _find_in_list(r"(\w+) \(\s*(\w+)\s*\)", listed):
+    for name, trait in _find_in_list(r"(\w+) \((\w+)\)", listed):
         (skill,) = [skill for *genies, skill in skills if name in genies]
         choice = build_object("stat_block_section", "companion_choice", name)
         choice["traits"] = [build_object("stat_block_section", "trait", trait)]
@@ -160,7 +158,7 @@ def _read_genies(text):
         if name == "efreeti":
             choice["damage_type"] = burning
         choices.append(choice)
-    assert len(choices) == 4 and not resistances, f"Unknown genies: {text}"
+    assert len(choices) == len(pairs) == 4, f"Unknown genies: {text}"
     return choices
 
 
@@ -242,12 +240,12 @@ def _read_lines(companion, bs, readers, optional=frozenset()):
     """Read the description and the labelled lines, one to a line."""
     companion["attacks"], companion["special"], text, seen = [], [], [], set()
     for line in split_lines(str(bs)):
-        label = re.match(r"<b>([^<]+)</b>\s*", line)
+        label = re.match(r"<b>([^<]+)</b>", line)
         if not label:
             assert not seen, f"Text below the statistics: {line}"
             text.append(line)
             continue
-        name, value = label[1].strip(), line[label.end() :].strip()
+        name, value = label[1], line[label.end() :].strip()
         assert name in readers, f"Unknown label: {name}"
         assert value, f"{name} is empty"
         assert name not in seen or name == "Melee", f"{name} is printed twice"
@@ -266,7 +264,7 @@ def _check_traits(companion):
     special = " ".join(special["text"] for special in companion["special"])
     traits = {trait["name"].lower() for trait in companion["traits"]}
     for name in ("undead", "mindless"):
-        assert name in traits or name not in plain_text(special), f"No trait {name}: {special}"
+        assert name in traits or name not in special, f"No trait {name}: {special}"
 
 
 def _read_access(companion, html):
@@ -281,7 +279,7 @@ def _read_size(companion, html):
 
 def _read_melee(companion, html):
     text, action_type = extract_action_type(html)
-    match = ATTACK.fullmatch(text.strip())
+    match = ATTACK.fullmatch(text)
     assert action_type and match, f"Unknown attack: {html}"
     attack = build_object("stat_block_section", "attack", "Melee", {"attack_type": "melee"})
     attack["weapon"], attack["action_type"] = match["weapon"], action_type
@@ -350,7 +348,7 @@ def _add_mindless(companion, html):
 def _read_senses(companion, html):
     if html == "Normal":  # AoN's word where print has no line (Water Wraith)
         return
-    named = re.fullmatch(r"<b>Motion Sense</b> (.+)", html, re.S)
+    named = re.fullmatch(r"<b>Motion Sense</b> (.+)", html)
     if named:  # printed as an ability (Oozeform Chair)
         _read_named_special(companion, html)
         precision = MOTION_SENSE.search(named[1])
@@ -371,7 +369,7 @@ def _read_speed(companion, html):
 
 
 def _read_special(companion, html):
-    mindless = re.fullmatch(r"(<a [^>]*>mindless</a>), (.+)", html, re.S)
+    mindless = re.fullmatch(r"(<a [^>]*>mindless</a>), (.+)", html)
     if mindless:
         companion["special"].append(_text_object("companion_special", mindless[1]))
         html = mindless[2]
@@ -396,7 +394,7 @@ def _read_mount(companion, html, level=None):
 
 def _read_named_special(companion, line):
     """An ability under its own name, as "<b>Fiery Pelt</b> (fire) Creatures that ..."."""
-    name, text = re.fullmatch(r"<b>(.+?)</b> (.+)", line, re.S).groups()
+    name, text = re.fullmatch(r"<b>(.+?)</b> (.+)", line).groups()
     text, traits = extract_starting_traits(text)
     special = {**_text_object("companion_special", text), "name": name}
     if traits:
@@ -421,7 +419,10 @@ def _read_protections(companion, html):
     assert not unknown, f"Unknown immunity, weakness or resistance: {html}"
     for label, names in found:
         level = EQUAL_TO_LEVEL.fullmatch(names)
-        protections = _protections(PROTECTIONS[label], level[1] if level else names)
+        if level:
+            names = level[1]
+        assert "equal to" not in names, f"Unknown level: {html}"
+        protections = _protections(PROTECTIONS[label], names)
         if level:
             for protection in protections:
                 protection["level_value"] = {"times": 1}
