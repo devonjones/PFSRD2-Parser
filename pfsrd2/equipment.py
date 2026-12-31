@@ -791,14 +791,7 @@ def _equipment_struct(filename, options):
 
     # 4. Standard pass pipeline
     aon_pass(struct, basename)
-    tables = _tables(struct)
-    section_pass(struct, config)
-    after = _tables(struct)
-    assert len(after) == len(tables), (
-        f"{struct.get('name', '')}: {len(tables)} tables before the section pass,"
-        f" {len(after)} after: a table was dropped or flattened (PFSRD2-Parser-2x6k);"
-        f" first lost: {_first_lost_table(tables, after)}"
-    )
+    _section_pass_keeping_tables(struct, config)
 
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
@@ -874,12 +867,24 @@ def find_stat_block(struct):
     )
 
 
-def _tables(obj):
+def _section_pass_keeping_tables(struct, config):
+    """section_pass, which must leave the record as many tables as it had (PFSRD2-Parser-2x6k)."""
+    tables = _tables(struct)
+    section_pass(struct, config)
+    after = _tables(struct)
+    assert len(after) == len(tables), (
+        f"{struct.get('name', '')}: {len(tables)} tables before the section pass,"
+        f" {len(after)} after: a table was dropped or flattened, or one added"
+        f" (PFSRD2-Parser-2x6k); first lost: {_first_lost_table(tables, after)}"
+    )
+
+
+def _tables(struct):
     """The HTML tables in every string of a record: each must still be one after the section pass."""
-    if isinstance(obj, str):
-        return re.findall(r"<table.*?(?:</table>|(?=<table)|$)", obj, re.S)
-    values = obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()
-    return [table for value in values for table in _tables(value)]
+    tables = []
+    pattern = re.compile(r"<table.*?(?:</table>|(?=<table)|$)", re.S)
+    walk(struct, lambda o: isinstance(o, str), lambda s, _: tables.extend(pattern.findall(s)))
+    return tables
 
 
 def _first_lost_table(before, after):
@@ -891,7 +896,7 @@ def _first_lost_table(before, after):
             continue
         soup = BeautifulSoup(table, "html.parser")
         return repr((soup.find("tr") or soup).get_text(" | ", strip=True)[:120])
-    return "none by content (a table was split or merged)"
+    return "none: every table is still there, so one was added or duplicated"
 
 
 def section_pass(struct, config, debug=False):

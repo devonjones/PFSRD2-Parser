@@ -1179,7 +1179,15 @@ def _drop_first_table(obj):
     return False
 
 
-def test_a_section_pass_that_drops_one_table_fails_naming_it(parse_page, monkeypatch):
+_TWO_TABLES = _TABLE.replace("d6", "d8") + "<br>" + _TABLE
+
+
+@pytest.mark.parametrize("kind", ["equipment", "vehicle"])
+def test_a_section_pass_that_drops_one_table_fails_naming_it(parse_page, monkeypatch, kind):
+    page = {
+        "equipment": _SPEAR + "<hr>A spear." + _TWO_TABLES,
+        "vehicle": _CART + "An oak cart." + _TWO_TABLES + "<hr>" + _CART_STATS + _CART_ABILITY,
+    }[kind]
     section_pass = equipment.section_pass
 
     def mutant(struct, config, **kwargs):
@@ -1190,7 +1198,21 @@ def test_a_section_pass_that_drops_one_table_fails_naming_it(parse_page, monkeyp
     with pytest.raises(
         AssertionError, match=r"2 tables before.*1 after.*first lost: 'd8 \| Effect'"
     ):
-        parse_page(_SPEAR + "<hr>A spear." + _TABLE.replace("d6", "d8") + "<br>" + _TABLE)
+        parse_page(page, kind)
+
+
+def test_a_section_pass_that_adds_a_table_fails(parse_page, monkeypatch):
+    section_pass = equipment.section_pass
+
+    def mutant(struct, config, **kwargs):
+        section_pass(struct, config, **kwargs)
+        struct["copy"] = _TABLE
+
+    monkeypatch.setattr(equipment, "section_pass", mutant)
+    with pytest.raises(
+        AssertionError, match="Venom Spear: 1 tables before.*2 after.*one was added or duplicated"
+    ):
+        parse_page(_SPEAR + "<hr>A spear." + _TABLE)
 
 
 def test_tables_counts_each_table_once_closed_or_not():
