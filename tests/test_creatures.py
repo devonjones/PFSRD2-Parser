@@ -1427,10 +1427,13 @@ def test_two_paragraphs_after_an_ability_keep_their_break(monkeypatch):
 
 def test_a_paragraph_keeps_the_ability_link_and_action(monkeypatch):
     lines = _stat_lines(
-        '<b><a href="A.aspx?ID=7">Ward</a></b> One.<br/>Two.<br/><b>Items</b> dagger', monkeypatch
+        '<b><a href="A.aspx?ID=7">Ward</a> <span class="action" title="Reaction">[reaction]</span></b>'
+        " One.<br/>Two.<br/><b>Items</b> dagger",
+        monkeypatch,
     )
-    label, text, link, _ = lines[0]
+    label, text, link, action = lines[0]
     assert (label, text, link["name"]) == ("Ward", "One.<br/>Two.", "Ward")
+    assert action["name"] == "Reaction"
 
 
 def test_a_paragraph_before_the_section_break_stays_with_its_ability(monkeypatch):
@@ -1477,6 +1480,8 @@ def test_text_before_the_first_label_stays_for_it(monkeypatch):
         "<b>Nimble Dodge</b> It gains a +2 circumstance<br/>bonus to AC.<br/><b>Items</b> club",
         # a lost label after the attributes (Peerless Healer): the value is no sentence
         "<b>Cha</b> +5<br/>Doctor's Hand It gets a failure instead.<br/><b>Items</b> club",
+        # a period earlier in the line is not the end of it
+        "<b>Ward</b> It gains a bonus. It can also<br/>move.<br/><b>Items</b> club",
     ],
 )
 def test_a_paragraph_after_an_unfinished_sentence_fails(stats, monkeypatch):

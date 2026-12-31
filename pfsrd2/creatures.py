@@ -1204,7 +1204,7 @@ def _label_bold(obj):
     return obj.b
 
 
-_INLINE_TAG = re.compile(r"</?(?:a|b|i|u|span|sup|sub|strong|em)\b[^>]*>")
+_INLINE_TAGS = ["a", "b", "i", "u", "span", "sup", "sub", "strong", "em"]
 _PARAGRAPH_END = re.compile(r"(?:[.!?:;][\"'”’]?|</(?:ul|ol|li)>)$")
 
 
@@ -1214,19 +1214,17 @@ def _add_continuation(value, data):
     line above, an image link stays for the first label (the thumbnail before Source:
     process_source); any other text there stops.
 
-    A paragraph starts after a finished sentence (or a list). A line above that ends
+    A paragraph starts after a finished sentence, a colon or semicolon, or a list. A line above that ends
     mid-sentence means a stray <br> or a lost label in the HTML: stop, don't guess."""
     text = "".join(str(v) for v in value).strip()
     if not text:
         return [], data
     if not data:
-        assert not re.sub(
-            r"<[^>]*>", "", text
-        ).strip(), f"text before the first label: {text[:80]!r}"
+        assert not plain_text(text), f"text before the first label: {text[:80]!r}"
         return value, data
     key, prior, link, action = data.pop()
     assert not prior or _PARAGRAPH_END.search(
-        _INLINE_TAG.sub("", prior).strip()
+        clear_tags(prior, _INLINE_TAGS).strip()
     ), f"{key}: continuation after unfinished sentence: {prior[-80:]!r} / {text[:80]!r}"
     data.append((key, f"{prior}<br/>{text}" if prior else text, link, action))
     return [], data
