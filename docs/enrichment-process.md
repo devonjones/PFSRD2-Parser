@@ -449,6 +449,7 @@ Each effect object can have these fields:
 | `conditional` | JSONPath condition that must be true for the effect to apply |
 | `minimum` | Floor value for adjustments (e.g., "increase by 10 or to 40, whichever is higher") |
 | `value_from` | Computed value source (e.g., `"$.skills[*].value \| max"`) |
+| `item.level_value` | A number equal to the level, half of it or twice it, that follows later level changes (see `monster-templates.md`) |
 | `movement_type` | Speed type for speed operations |
 | `selection` | Choice specification for `select` operations |
 | `source` | Source path for `add_items` (bulk copy from template); a family's grants and picks have an inline `item` instead |

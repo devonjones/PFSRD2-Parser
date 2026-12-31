@@ -197,6 +197,21 @@ The `value_from` field is a JSONPath expression with optional operators (`/ 2`, 
 Speed divisions round down to the nearest 5-foot increment, per the halved-Speed
 convention in the building rules.
 
+### Numbers That Follow the Level
+
+A number that print makes equal to the creature's level, half of it or twice it has the mark `level_value` on the added item, in place of `value`:
+
+```json
+{
+  "target": "$.defense.hitpoints[*].resistances",
+  "operation": "add_item",
+  "item": {"type": "stat_block_section", "subtype": "resistance", "name": "fire",
+           "level_value": {"times": 1, "minimum": 1}}
+}
+```
+
+The number is `times` x level, rounded down, never below `minimum` (0 when absent). The creature keeps the mark beside its `value`, so Elite, Weak or any later level change moves the number. `value_from` reads the level once and stays. The effect has no `value`, `value_from` or `minimum` of its own; the schemas refuse them.
+
 ## Selection Framework
 
 Some template changes require human decisions. These use `operation: "select"` with a `selection` descriptor that tells the UI what to present.
