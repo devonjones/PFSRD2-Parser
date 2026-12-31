@@ -35,6 +35,7 @@ from universal.universal import (
 )
 from universal.utils import (
     content_filter,
+    dos_filter,
     get_text,
     is_tag_named,
     next_content_sibling,
@@ -97,7 +98,7 @@ def _action_struct(filename, options):
         filename,
         max_title=4,
         cssclass="main",
-        pre_filters=[content_filter, action_icon_filter],
+        pre_filters=[content_filter, dos_filter, action_icon_filter],
     )
     struct = restructure_action_pass(details)
     action_struct_pass(struct)

@@ -37,6 +37,7 @@ from universal.universal import (
 from universal.utils import (
     clean_html_fields,
     content_filter,
+    dos_filter,
     get_text,
     has_name,
     next_content_sibling,
@@ -62,7 +63,7 @@ def _feat_struct(filename, options):
         filename,
         max_title=4,
         cssclass="main",
-        pre_filters=[pfs_icon_filter(pfs_found), _content_filter, sidebar_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), _content_filter, dos_filter, sidebar_filter],
     )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]

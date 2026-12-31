@@ -453,6 +453,45 @@ class TestDosFilter:
         html = '<div id="main">Save.<br/><b>Success</b> Fine.</div>'
         assert self._filtered(html) == html
 
+    def test_without_main_it_works_on_the_pages_main(self):
+        soup = BeautifulSoup(f"<html>{self.DOS}</html>", "html.parser")
+        dos_filter(soup)
+        assert str(soup) == (
+            '<html><div id="main">Save.<br/><b>Success</b> Fine.<br/><b>Failure</b> Not fine.'
+            "</div></html>"
+        )
+
+    def test_a_page_without_main_is_untouched(self):
+        html = '<div class="dos"><div class="dos-entry"><span class="dos-name">Success</span>A.</div></div>'
+        soup = BeautifulSoup(html, "html.parser")
+        dos_filter(soup)
+        assert str(soup) == html
+
+    @pytest.mark.parametrize(
+        "module, parse",
+        [
+            ("pfsrd2.feat", "parse_feat"),
+            ("pfsrd2.action_page", "parse_action"),
+            ("pfsrd2.equipment", "parse_equipment_v2"),
+        ],
+    )
+    def test_the_parse_runs_it_as_a_pre_filter(self, monkeypatch, module, parse):
+        """Without it, a page in AoN's current form stops on its <span> (PFSRD2-Parser-zbwx)."""
+        seen = {}
+
+        def stop(filename, **kwargs):
+            seen.update(kwargs)
+            raise RuntimeError("stop")
+
+        mod = importlib.import_module(module)
+        monkeypatch.setattr(mod, "parse_universal", stop)
+        options = SimpleNamespace(
+            equipment_type="equipment", output=None, dryrun=True, stdout=False
+        )
+        with pytest.raises(RuntimeError, match="stop"):
+            getattr(mod, parse)("x/Page.aspx.ID_1.html", options)
+        assert dos_filter in seen["pre_filters"]
+
 
 def test_split_lines_trims_each_line_and_drops_blank_ones():
     assert split_lines(" Small <br/><br> <br/>Medium") == ["Small", "Medium"]

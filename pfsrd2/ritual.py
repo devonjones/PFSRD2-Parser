@@ -38,6 +38,7 @@ from universal.universal import (
 from universal.utils import (
     bold_cells_to_headers,
     content_filter,
+    dos_filter,
     extract_named_items,
     get_text,
     nodes_after,
@@ -86,7 +87,7 @@ def _ritual_struct(filename, options):
         filename,
         max_title=1,
         cssclass="main",
-        pre_filters=[pfs_icon_filter(pfs_found), content_filter],
+        pre_filters=[pfs_icon_filter(pfs_found), content_filter, dos_filter],
     )
     alternate_link = handle_alternate_link(details, allow_multiple=True)
     struct = restructure_ritual_pass(details)
