@@ -218,7 +218,9 @@ def test_a_link_to_no_record_stops(store, game_obj, loader):
         link_edition_pass({"edition": LEGACY, "links": [_link(game_obj, 9999)]})
 
 
-@pytest.mark.parametrize("key", [("Actions", 639), ("Weapons", 120), ("Equipment", 3611)])
+@pytest.mark.parametrize(
+    "key", [("Actions", 639), ("Weapons", 120), ("Equipment", 3611), ("Spells", 1058)]
+)
 @pytest.mark.parametrize("edition", [LEGACY, REMASTERED])
 def test_a_pinned_missing_target_stays_and_is_returned_with_its_class(store, key, edition):
     link = _link(*key)
