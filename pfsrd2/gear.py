@@ -38,8 +38,9 @@ ones too, which must link back and be of the same type; with none, the linked re
 A variant is read on the counterpart, never copied: the one at the linked variant's level,
 and where several share it, the one whose name adds the same words (form, grade) to its
 record's name. Not exactly one: the entry keeps the linked record with its own variant. A
-rune's grade must be a level the counterpart has. A counterpart with variants where the
-linked record had none gets no variant (521-Architect and PM, ow0r 2026-12-31).
+rune's grade must be a level the counterpart has, and a material's grade a variant of it. A
+counterpart with variants where the linked record had none gets no variant (521-Architect
+and PM, ow0r 2026-12-31).
 
 An entry is in one of three states: game_id (fully described), pending (consumers wait),
 or neither (never an item; shown as printed). Never both. Nothing is guessed: anything a
@@ -55,7 +56,7 @@ import re
 from bs4 import BeautifulSoup
 
 from pfsrd2.entry_ids import read_records
-from pfsrd2.sql.spells import alternates, counterparts
+from pfsrd2.sql.spells import alternate_keys, counterparts
 from universal.files import char_replace
 
 FIELDS = (
@@ -533,9 +534,7 @@ class Items:
             alts = {"edition": o["edition"], "alternate_link": o.get("alternate_link")}
             seen = self.alternates.setdefault((spell.game_obj, spell.aonid), alts)
             assert seen == alts, f"{rec.path}: {spell.aonid}'s alternate_link differs"
-        dangling = {
-            (a["game-obj"], a["aonid"]) for o in self.alternates.values() for a in alternates(o)
-        } - self.spells.keys()
+        dangling = set().union(*map(alternate_keys, self.alternates.values())) - self.spells.keys()
         assert not dangling, f"alternate_link to no record: {sorted(dangling)}"
         for item in self.by_path.values():  # reprint copies too: Resolver.item reads them
             base = self.by_link.get(item.base_weapon)
@@ -664,10 +663,6 @@ def _ammo_shaped(word):
     return word in AMMO_WORDS or word.split()[-1] in GENERIC_AMMO
 
 
-def _keys(alts):
-    return {(a["game-obj"], a["aonid"]) for a in alternates(alts)}
-
-
 def _added(variant, name):
     """The words a variant's name adds to its record's: form and grade."""
     return set(_words(variant).split()) - set(_words(name).split())
@@ -776,6 +771,8 @@ class Resolver:
         self.web_dir = web_dir
         self.superseded = {}  # (game_obj, aonid) -> (old page, item or None), for the report
         self.by_gid = {i.game_id: i for i in items.by_link.values()}
+        # game_id is not unique across types (Griffon Cane is a Weapons and an Equipment page)
+        self.by_ref = {(i.entry_type, i.game_id): i for i in items.by_link.values()}
         self.strict = False  # own record first: no aliases, description words or other edition
         self.materials = {
             i.name.lower() for i in items.by_link.values() if i.category == "Materials"
@@ -803,8 +800,7 @@ class Resolver:
         self.counterpart_links = {}
         for key, alts in items.item_alternates.items():
             named = []
-            for a in alternates(alts):
-                k = (a["game-obj"], a["aonid"])
+            for k in sorted(alternate_keys(alts)):
                 rec = items.by_link.get(k) or self._by_old_page(k)[1]
                 assert rec, f"{key}: alternate_link to no record: {k}"
                 named.append({"game-obj": rec.game_obj, "aonid": rec.aonid})
@@ -890,10 +886,10 @@ class Resolver:
         if "material" in out:
             out["material"] = self._moved(out["material"], edition)
             grade = out["material"].get("grade")
-            to = self.by_gid[out["material"]["game_id"]]
+            to = self._record(out["material"])
             assert not grade or _grade_variant(to, grade) in dict(to.variants), (
                 f"{to.path}: no {_grade_variant(to, grade)}, the grade on "
-                f"{self.by_gid[fields['material']['game_id']].path}"
+                f"{self._record(fields['material']).path}"
             )
         for key in ("ammunition", "attached"):
             if key in out:
@@ -903,7 +899,7 @@ class Resolver:
     def _moved(self, ref, edition, rune=False):
         """ref on the counterpart, its variant read there; ref itself when there is none, or
         when the variant does not read on it exactly once."""
-        linked = self.by_gid[ref["game_id"]]
+        linked = self._record(ref)
         to = self._counterpart(linked, edition)
         if to is linked:
             return dict(ref)
@@ -918,6 +914,9 @@ class Resolver:
             ), f"{to.path}: no variant at level {ref['grade']}, the grade on {linked.path}"
         return out
 
+    def _record(self, ref):
+        return self.by_ref[(ref["entry_type"], ref["game_id"])]
+
     def _counterpart(self, item, edition):
         """The one record of item in edition by alternate_link, renamed ones too, else item."""
         if item.edition == edition:
@@ -929,7 +928,7 @@ class Resolver:
             return item
         to = self.items.by_link[other[0]]
         links = self.counterpart_links
-        back = key in _keys(links[other[0]]) and other[0] in _keys(links[key])
+        back = key in alternate_keys(links[other[0]]) and other[0] in alternate_keys(links[key])
         assert back, f"{item.path}, {to.path}: linked one way only"
         assert to.game_obj == item.game_obj, f"{item.path} -> {to.path}: another type"
         return to

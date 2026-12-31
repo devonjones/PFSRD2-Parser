@@ -55,6 +55,11 @@ def alternates(spell):
     return [alts] if isinstance(alts, dict) else alts
 
 
+def alternate_keys(record):
+    """The (game-obj, aonid) keys a record's alternate_link names."""
+    return {(a["game-obj"], a["aonid"]) for a in alternates(record)}
+
+
 def counterparts(spells, key, edition):
     """The (game-obj, aonid) keys of the record's counterparts in that edition, sorted.
 
@@ -66,10 +71,8 @@ def counterparts(spells, key, edition):
     (Spells 2421 -> 1418, both remastered). The record's own link to a record not in
     spells stops the run.
     """
-    found = {(a["game-obj"], a["aonid"]) for a in alternates(spells[key])}
-    found |= {
-        k for k, s in spells.items() if key in {(a["game-obj"], a["aonid"]) for a in alternates(s)}
-    }
+    found = alternate_keys(spells[key])
+    found |= {k for k, s in spells.items() if key in alternate_keys(s)}
     missing = found - spells.keys()
     assert not missing, f"{key}: alternate_link to no record: {sorted(missing)}"
     return sorted(k for k in found - {key} if spells[k]["edition"] == edition)

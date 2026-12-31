@@ -4724,6 +4724,25 @@ def test_reprint_copies_whose_alternate_links_differ_stop_the_run(tmp_path):
         Items(data)
 
 
+def test_a_record_in_the_creatures_edition_stays_whatever_it_links(tmp_path):
+    """An alternate_link within one edition (as Spells 2421 -> 1418) is not a counterpart."""
+    one, two = _pair("Lamp", "Equipment", 1, 2)
+    one["edition"] = "remastered"
+    one["game-id"] = "lamp-one/remastered"
+    r = _edition(tmp_path, [one, two])
+    assert r._in_edition({**_gid(one), "qty": 1}, "remastered") == {**_gid(one), "qty": 1}
+
+
+def test_a_game_id_on_two_types_moves_by_its_entry_type(tmp_path):
+    """Griffon Cane is a Weapons page and an Equipment page with one game-id."""
+    old, new = _pair("Cane", "Weapons", 228, 229)
+    twin = _item("Cane", "Equipment", 1345, "legacy")
+    assert twin["game-id"] == old["game-id"]
+    r = _edition(tmp_path, [old, new, twin])
+    assert r._in_edition({**_gid(old), "qty": 1}, "remastered") == {**_gid(new), "qty": 1}
+    assert r._in_edition({**_gid(twin), "qty": 1}, "remastered") == {**_gid(twin), "qty": 1}
+
+
 def test_a_counterpart_of_another_type_stops_the_run(tmp_path):
     old, new = _pair("Club", "Weapons", 20, 21)
     new["game-obj"] = "Equipment"
