@@ -4925,9 +4925,10 @@ def test_a_resistance_items_modifier_that_is_not_one_energy_stops_the_parse(reso
         resolver.resolve(e, "legacy")
 
 
-def test_a_resistance_items_lightning_modifier_is_electricity(resolver):
-    e = entry("moderate potion of resistance", mods=["lightning"])
-    assert resolver.resolve(e, "legacy")[0]["choices"] == {"damage_type": "electricity"}
+@pytest.mark.parametrize("mod, energy", [("lightning", "electricity"), ("sonic", "sonic")])
+def test_a_resistance_items_modifier_names_its_energy(resolver, mod, energy):
+    e = entry("moderate potion of resistance", mods=[mod])
+    assert resolver.resolve(e, "legacy")[0]["choices"] == {"damage_type": energy}
 
 
 def test_a_cocktails_word_must_be_one_of_its_additives(tmp_path):
@@ -5019,3 +5020,84 @@ def test_the_schema_refuses_bad_choices(bad):
     good |= {"attached": [{**PIECE_OK, "choices": {"creature_trait": "undead"}}]}
     assert not list(validator.iter_errors({**printed, **good}))
     assert list(validator.iter_errors({**printed, **bad}))
+
+
+def test_a_stand_ins_carried_energy_rune_is_printed_as_it_was(resolver):
+    assert resolver._carried("+1 fire-resistant jacket") == "+1 fire-resistant"
+    e = entry("+1 fire-resistant jacket", mods=["functions as zzz armor"])
+    assert resolver.resolve(e, "legacy")[2] == (
+        "stand-in unresolved: +1 fire-resistant zzz armor: no link"
+    )
+
+
+POTIONS = link("potions of resistance", "Equipment", 704)
+
+
+@pytest.mark.parametrize(
+    "name, mods",
+    [
+        ("2 moderate potions of resistance", ["fire"]),
+        ("2 moderate potions of fire resistance", []),
+        ("moderate potion of resistance", ["fire", "2"]),
+    ],
+    ids=["plural with modifier", "plural with name", "other modifiers kept"],
+)
+def test_a_resistance_potions_energy_keeps_its_count(resolver, name, mods):
+    fields, status, reason = resolver.resolve(entry(name, POTIONS, mods=mods), "legacy")
+    assert (status, fields["choices"], fields["qty"]) == ("resolved", FIRE, 2), reason
+
+
+def test_a_plural_resistance_items_modifiers_are_checked(resolver):
+    e = entry("moderate potions of resistance", POTIONS, mods=["fire", "cold"])
+    with pytest.raises(AssertionError, match="are not one energy"):
+        resolver.resolve(e, "legacy")
+
+
+@pytest.mark.parametrize(
+    "name, mods, choice",
+    [
+        ("ring of energy resistance", ["acid"], "acid"),
+        ("charm of resistance", ["fire", "broken"], "fire"),
+    ],
+)
+def test_each_resistance_item_reads_its_energy_modifier(resolver, name, mods, choice):
+    fields, status, reason = resolver.resolve(entry(name, mods=mods), "legacy")
+    assert (status, fields["choices"]) == ("resolved", {"damage_type": choice}), reason
+
+
+def test_cold_iron_on_a_resistance_item_is_not_the_energy_cold(resolver):
+    fields, status, reason = resolver.resolve(
+        entry("charm of resistance", mods=["cold iron"]), "legacy"
+    )
+    assert (status, "choices" in fields) == ("resolved", False), reason
+    assert gear.ENERGY_WORD.search("cold iron") is None and gear.ENERGY_WORD.search("cold")
+
+
+@pytest.mark.parametrize(
+    "name, choices",
+    [
+        ("infused fury cocktail", None),
+        ("infused skeptical fury cocktail", {"additive": "skeptical"}),
+    ],
+)
+def test_infused_is_not_a_cocktails_additive(tmp_path, name, choices):
+    fields, status, reason = _resolver_of(tmp_path, _COCKTAIL).resolve(entry(name), "remastered")
+    assert (status, fields.get("choices")) == ("resolved", choices), reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["\nMix **Skeptical** in", "\n* **Skepticals** A splash"],
+    ids=["not a list item", "longer label"],
+)
+def test_an_additive_must_be_a_list_items_whole_label(tmp_path, text):
+    cocktail = _item(
+        "Fury Cocktail",
+        "Equipment",
+        2,
+        "remastered",
+        variants=[("Fury Cocktail (Moderate)", 6)],
+        text=text,
+    )
+    with pytest.raises(AssertionError, match="'skeptical' is none of its options"):
+        _resolver_of(tmp_path, cocktail).resolve(entry("skeptical fury cocktail"), "remastered")

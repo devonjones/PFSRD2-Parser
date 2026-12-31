@@ -389,19 +389,20 @@ RESISTANCE["potion"] = "potion of resistance"
 # A choice the item's rules leave open, printed in its name (PFSRD2-Parser-xr15): the
 # name is read without it, and the word is the entry's choices under its record's key.
 ITEM_CHOICES = [
-    re.compile(r"(.*\b(?:ring|charm|potion) of) (acid|cold|electricity|fire|sonic) (resistance)"),
+    re.compile(r"(.*\b(?:ring|charm|potion)s? of) (acid|cold|electricity|fire|sonic) (resistance)"),
     re.compile(r"(.*?) ?\b(acid|cold|electricity|fire) (energy mutagen)"),
-    re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater)\b)([a-z]+) (fury cocktail\b.*)"),
+    re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater|infused)\b)([a-z]+) (fury cocktail\b.*)"),
 ]
 # "moderate potion of resistance" with a modifier "fire": the energy is its choice
-CHOICE_MODIFIER = re.compile(r".*\b(?:ring of energy|charm of|potion of) resistance")
+# ("cold iron" is a material, not the energy)
+CHOICE_MODIFIER = re.compile(r".*\b(?:rings? of energy|charms? of|potions? of) resistance")
 CHOICE_MODIFIER_WORDS = {"acid", "cold", "electricity", "fire", "sonic"}
 # The word the item's own rules use for a printed one ("lightning-resistant")
 CHOICE_WORDS = {"lightning": "electricity"}
 # How a record's text offers each option: an additive is one of its labelled list items
 # ("* **Skeptical** A splash of bitters"); an energy is named in its rules.
 CHOICE_OPTIONS = {"additive": r"^\* \*\*{}\*\*", "damage_type": r"\b{}\b"}
-ENERGY_WORD = re.compile(r"\b(?:acid|cold|electricity|lightning|fire|sonic)\b")
+ENERGY_WORD = re.compile(r"\b(?:acid|cold(?! iron\b)|electricity|lightning|fire|sonic)\b")
 # The one choices key each record takes (521-Architect via PM, xr15). The schema's
 # list is closed: a key not there fails validation; one an item needs is 521-Architect's.
 CHOICE_KEYS = {
@@ -1329,13 +1330,13 @@ class Resolver:
             word = choice.group(2)
             name = " ".join(g for g in (choice.group(1), choice.group(3)) if g)
         elif CHOICE_MODIFIER.fullmatch(name):
-            words = [m for m in mods if ENERGY_WORD.search(_words(m["name"]))]
-            energies = [CHOICE_WORDS.get(w, w) for w in (_words(m["name"]) for m in words)]
+            energy_mods = [m for m in mods if ENERGY_WORD.search(_words(m["name"]))]
+            energies = [CHOICE_WORDS.get(w, w) for w in (_words(m["name"]) for m in energy_mods)]
             assert (
-                len(words) <= 1 and set(energies) <= CHOICE_MODIFIER_WORDS
-            ), f"{entry['name']}: modifiers {[m['name'] for m in words]} are not one energy"
+                len(energy_mods) <= 1 and set(energies) <= CHOICE_MODIFIER_WORDS
+            ), f"{entry['name']}: modifiers {[m['name'] for m in energy_mods]} are not one energy"
             word = energies[0] if energies else None
-            mods = [m for m in mods if m not in words]
+            mods = [m for m in mods if m not in energy_mods]
         else:
             word = None
         fields = self._read_name({**entry, "name": name, "modifiers": mods}, edition, corpus)
