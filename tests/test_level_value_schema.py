@@ -41,6 +41,9 @@ def test_the_mark(schema, mark, valid):
 def test_a_marked_effect_has_no_other_number(schema):
     assert _valid(schema, "effect", _effect(conditional="$.x >= 1"))
     assert not _valid(schema, "effect", _effect({"value": 5}))
+    text = {"target": "$.x", "operation": "add_item", "item": "a line of print"}
+    assert _valid(schema, "effect", text)
+    assert _valid(schema, "effect", {**text, "value": 5})
     for key, number in (("value", 5), ("value_from", "$.creature_type.level"), ("minimum", 1)):
         assert not _valid(schema, "effect", _effect(**{key: number}))
         unmarked = {"target": "$.x", "operation": "add_item", "item": {"name": "fire"}, key: number}

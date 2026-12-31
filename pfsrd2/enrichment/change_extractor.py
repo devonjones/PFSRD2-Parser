@@ -28,7 +28,7 @@ from pfsrd2.sql.traits import (
 from universal.universal import build_object
 from universal.utils import normalize_dashes, plain_text
 
-ENRICHMENT_VERSION = 40
+ENRICHMENT_VERSION = 41
 
 # HTML says "land Speed" but creature data uses "walk" for walking speed
 _MOVEMENT_TYPE_NORMALIZE = {"land": "walk"}
@@ -616,10 +616,10 @@ def immunity_to_effects(text):
                 "name": f"except {match[2]}",
             }
         ],
+        # The books print no amount for the family. The creature's level is Devon's
+        # reading of the published phantoms, 2026-12-27.
         "level_value": {"times": 1, "minimum": 1},
     }
-    # The books print no amount for the family. The creature's level is Devon's
-    # reading of the published phantoms, 2026-12-27.
     effects.append(
         {
             "target": "$.defense.hitpoints[*].resistances",

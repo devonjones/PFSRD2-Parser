@@ -761,7 +761,8 @@
             "required": [
               "level_value",
               "value"
-            ]
+            ],
+            "type": "object"
           },
           "properties": {
             "level_value": {
