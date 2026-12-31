@@ -1072,7 +1072,7 @@ def statblocks(md):
     return [(body, page) for body, page, _ in _statblocks(md)]
 
 
-_COPYRIGHT = re.compile(r"^15\. COPYRIGHT NOTICE (.*)$", re.M)
+_COPYRIGHT = re.compile(r"^15\. COPYRIGHT NOTICE\s+(.*)$", re.M)
 _ENTRY = re.compile(r"(\*{0,2})([^*©]+)\1 ?© \d{4},")
 # what the books print after their last entry: the staff list, alone or in a
 # panel, or the compatibility line
