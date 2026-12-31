@@ -48,12 +48,19 @@ def test_script_imports_its_own_checkout(name, tmp_path):
     copy = _checkout(tmp_path / "copy")
     (copy / "bin").mkdir()
     shutil.copy(BIN / name, copy / "bin")
+    # Started through a link from outside, as from a directory on PATH
+    link = tmp_path / "links" / name
+    link.parent.mkdir()
+    link.symlink_to(copy / "bin" / name)
+    # -S keeps the venv's .pth out. With it, a script without its sys.path line would
+    # run for real on the developer's main checkout, and not stop at the stubs in `main`.
+    path = os.pathsep.join([str(main), *filter(None, sys.path)])
     result = subprocess.run(
-        [sys.executable, str(copy / "bin" / name)],
+        [sys.executable, "-S", str(link)],
         capture_output=True,
         text=True,
         timeout=60,
         cwd=main,
-        env={**os.environ, "PYTHONPATH": str(main)},
+        env={**os.environ, "HOME": str(tmp_path), "PYTHONPATH": path},
     )
-    assert result.stdout.strip() == str(copy), result.stderr
+    assert result.stdout.strip() == str(copy.resolve()), result.stderr

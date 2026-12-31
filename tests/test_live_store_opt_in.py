@@ -11,15 +11,7 @@ from pfsrd2.enrichment import llm_cache
 from pfsrd2.sql import enrichment
 
 REPO = Path(__file__).resolve().parent.parent
-# Runs bin/pf2_enrich_abilities on this checkout's pfsrd2: an editable install's
-# finder would otherwise import another checkout's.
-RUN_FROM_THIS_CHECKOUT = f"""
-import runpy, sys
-sys.meta_path[:] = [f for f in sys.meta_path if "__editable__" not in repr(f)]
-sys.path.insert(0, {str(REPO)!r})
-sys.argv[0] = {str(REPO / "bin" / "pf2_enrich_abilities")!r}
-runpy.run_path(sys.argv[0], run_name="__main__")
-"""
+SCRIPT = str(REPO / "bin" / "pf2_enrich_abilities")
 RESOLVERS = [
     (enrichment.DB_PATH_ENV_VAR, enrichment._get_db_path),
     (llm_cache.DB_PATH_ENV_VAR, llm_cache._get_db_path),
@@ -52,7 +44,7 @@ def _stats(tmp_path, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PFSRD2_", "PYTEST_"))}
     env["HOME"] = str(tmp_path)
     return subprocess.run(
-        [sys.executable, "-c", RUN_FROM_THIS_CHECKOUT, "--stats", *args],
+        [sys.executable, SCRIPT, "--stats", *args],
         env=env,
         capture_output=True,
         text=True,

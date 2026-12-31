@@ -42,7 +42,6 @@ def test_a_file_without_a_game_id_is_reported_not_raised(tmp_path):
 
 
 def _check(capsys, *dirs):
-    # In-process: a subprocess can import another checkout through a .pth file.
     script = Path(__file__).resolve().parent.parent / "bin" / "pf2_check_game_ids"
     main = runpy.run_path(str(script))["main"]
     argv = sys.argv
