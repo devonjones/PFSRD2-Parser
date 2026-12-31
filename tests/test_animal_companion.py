@@ -104,7 +104,7 @@ def run(tmp_path, stub_database, monkeypatch):
 
 
 def test_the_edition_pass_sees_the_embedded_traits(run):
-    # A trait's own links (Recall Knowledge 26 in Uncommon or Rare) follow the edition too (9glj)
+    # A trait's own links (Recall Knowledge 26 in a rarity trait such as Uncommon) follow the edition too (9glj)
     run()
     assert '"type": "trait"' in run.seen[0]
 
