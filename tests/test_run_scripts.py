@@ -23,6 +23,11 @@ LOADERS = {
     "armor_groups": "pf2_armor_group_load",
     "weapon_groups": "pf2_weapon_group_load",
     "monster_families": "pf2_monster_family_load",
+    "conditions": "pf2_edition_entry_load",
+    "domains": "pf2_edition_entry_load",
+    "rituals": "pf2_edition_entry_load",
+    "skills": "pf2_edition_entry_load",
+    "equipment weapon": "pf2_edition_entry_load",
 }
 STUB = (
     '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\n'
@@ -77,17 +82,21 @@ def test_every_loader_has_a_run_script():
 @pytest.mark.parametrize("run,loader", LOADERS.items())
 @pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
 def test_a_run_ends_by_reloading_its_table(tmp_path, run, loader, seeded):
-    code, _, lines = _run(tmp_path, f"pf2_run_{run}.sh", seeded)
+    name, *args = run.split()
+    code, _, lines = _run(tmp_path, f"pf2_run_{name}.sh", seeded, args)
     assert code == 0
     assert lines[-1] == f"{loader} -o {tmp_path}"
 
 
 @pytest.mark.parametrize("run", LOADERS)
 def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
-    script = f"pf2_run_{run}.sh"
-    _, steps, _ = _run(tmp_path, script)
+    name, *args = run.split()
+    script = f"pf2_run_{name}.sh"
+    _, steps, _ = _run(tmp_path, script, args=args)
     for step in sorted(set(steps) - set(CHECKS.values())):
-        code, calls, _ = _run(tmp_path, script, **{"FAIL_" + re.sub(r"\W", "_", step): "1"})
+        code, calls, _ = _run(
+            tmp_path, script, args=args, **{"FAIL_" + re.sub(r"\W", "_", step): "1"}
+        )
         assert code != 0, step
         assert calls[-1] == step, step  # nothing after a failed step runs
 
@@ -189,9 +198,17 @@ def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
 
 
 def test_deps_runs_every_store_loaded_type(tmp_path):
-    code, calls, _ = _run(tmp_path, "pf2_run_deps.sh")
+    code, calls, lines = _run(tmp_path, "pf2_run_deps.sh")
     assert code == 0
-    assert {f"pf2_run_{run}.sh" for run in LOADERS} <= set(calls)
+    own_table = {run for run, loader in LOADERS.items() if loader != "pf2_edition_entry_load"}
+    assert {f"pf2_run_{run}.sh" for run in own_table} <= set(calls)
+    assert lines[-1] == f"pf2_edition_entry_load -o {tmp_path}"
+
+
+@pytest.mark.parametrize("kind", ["armor", "equipment", "shield", "siege_weapon", "vehicle"])
+def test_only_a_weapon_run_reloads_the_edition_entries(tmp_path, kind):
+    code, steps, _ = _run(tmp_path, "pf2_run_equipment.sh", args=[kind])
+    assert code == 0 and "pf2_edition_entry_load" not in steps
 
 
 def test_deps_stops_at_a_failed_run_script(tmp_path):

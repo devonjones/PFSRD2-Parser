@@ -578,9 +578,15 @@ def test_a_page_of_more_than_one_section_fails(count, message):
 _POSTS = [{"name": "Gods", "type": "blog_post", "url": "https://x", "date": "2024-01-01"}]
 
 
+def _mark_links(struct):
+    for spell in struct["deity"]["devotee_benefits"]["divine_font"]:
+        spell["aonid"] += {"legacy": 1000, "remastered": 2000}[struct["edition"]]
+
+
 def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LEGACY_TITLE):
     """Run parse_deity on a whole page and return the records it wrote."""
     monkeypatch.setattr(deity_module, "set_edition_from_db_pass", set_edition)
+    monkeypatch.setattr(deity_module, "link_edition_pass", _mark_links)
     monkeypatch.setattr("pfsrd2.license.book_is_orc", lambda _sources: False)
     monkeypatch.setattr("universal.universal._IMAGE_CLEARANCE", {"Deities/Abadar.png": _POSTS})
     monkeypatch.setattr(
@@ -636,6 +642,15 @@ def test_the_pipeline_checks_the_alignment_against_the_edition_it_writes(tmp_pat
         _parse_page(tmp_path, monkeypatch, remaster)
 
 
+def test_links_follow_the_edition_the_store_sets(tmp_path, monkeypatch):
+    def remaster(struct):
+        struct["edition"] = "remastered"
+
+    (record,) = _parse_page(tmp_path, monkeypatch, remaster, title=_TITLE).values()
+    (heal,) = record["deity"]["devotee_benefits"]["divine_font"]
+    assert heal["aonid"] == 2148  # _mark_links
+
+
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     editions = []
     ((path, record),) = _parse_page(tmp_path, monkeypatch, editions.append).items()
@@ -652,7 +667,8 @@ def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
     assert "sections" not in record
     assert record["deity"]["text"] == "A *rich* god."
     assert record["deity"]["image"]["blog_clearance"]["posts"] == _POSTS
-    assert _names(record["deity"]["devotee_benefits"]["divine_font"]) == ["heal"]
+    (heal,) = record["deity"]["devotee_benefits"]["divine_font"]
+    assert (heal["name"], heal["aonid"]) == ("heal", 1148)  # _mark_links
     books = [{"name": "Core Rulebook"}, {"name": "Gods & Magic"}]
     assert record["license"] == {"name": "OGL", "sections": books}
     jsonschema.validate(record, get_schema("deity.schema.json"))
