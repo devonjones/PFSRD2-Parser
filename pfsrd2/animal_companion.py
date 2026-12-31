@@ -236,9 +236,10 @@ def _read_front(struct, page, bs):
 
 
 def _finish(struct, options):
-    link_edition_pass(struct)
     # finish_page reads the ids from a file name, which for an option names another list's page
     finish_page(struct, f"{struct['game-obj']}.aspx.ID_{struct['aonid']}", options)
+    # After finish_page: its trait pass embeds the traits, whose links must follow too
+    link_edition_pass(struct)
     return struct
 
 

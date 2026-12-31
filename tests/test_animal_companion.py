@@ -68,8 +68,13 @@ def _page(title, body, banner="", menu=_MENU):
 @pytest.fixture
 def run(tmp_path, stub_database, monkeypatch):
     stub_database(lore_module)
-    followed = []
-    monkeypatch.setattr(module, "link_edition_pass", lambda struct: followed.append(struct["name"]))
+    followed, seen = [], []
+
+    def link_edition_pass(struct):
+        followed.append(struct["name"])
+        seen.append(json.dumps(struct))
+
+    monkeypatch.setattr(module, "link_edition_pass", link_edition_pass)
 
     def _write(parse, name, html):
         path = tmp_path / name
@@ -94,7 +99,14 @@ def run(tmp_path, stub_database, monkeypatch):
         return _write(module.parse_animal_companion, "AnimalCompanions.aspx.ID_78", html)[1]
 
     _run.write = _write
+    _run.seen = seen
     return _run
+
+
+def test_the_edition_pass_sees_the_embedded_traits(run):
+    # A trait's own links (Recall Knowledge 26 in a rarity trait such as Uncommon) follow the edition too (9glj)
+    run()
+    assert '"type": "trait"' in run.seen[0]
 
 
 def _names(links):
