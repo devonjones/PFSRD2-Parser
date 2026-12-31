@@ -1135,12 +1135,15 @@ class TestProcessItems:
             ),
             # jh75: the space before an <i> in a link (Horde Lich before PFSRD2-Web #160)
             ('<a href="S.aspx?ID=1">wand of <i>dispel magic</i></a>', "wand of dispel magic"),
+            # spaces on both sides of a tag edge, and AoN's newlines inside the link
+            ('<a href="E.aspx?ID=1">lesser <i> potion</i></a>', "lesser potion"),
+            ('<a href="E.aspx?ID=1">\nlesser\n<i>\npotion</i>\n</a>', "lesser potion"),
         ],
     )
     def test_a_space_at_a_tag_edge_is_kept(self, html, name):
         (item,) = process_items(["Items", html, None, None])
         assert item["name"] == name
-        assert all(l["name"] == l["name"].strip() for l in item.get("links", []))
+        assert all(l["name"] == " ".join(l["name"].split()) for l in item.get("links", []))
 
     def test_shield_stats_become_modifiers(self):
         html = '<a href="Equipment.aspx?ID=327"><i>lesser sturdy shield</i></a> (Hardness 10, HP 80, BT 40)'
@@ -1388,16 +1391,20 @@ def test_options_with_sections_of_their_own_fail():
         split_named_options(section)
 
 
-def _stat_lines(stats, monkeypatch):
-    """The (label, text, link, action) lines creature_stat_block_pass splits the stats into."""
+def _sections(text, monkeypatch):
+    """The three sections of (label, text, link, action) lines creature_stat_block_pass makes."""
     got = []
     monkeypatch.setattr(
         creatures, "process_stat_block", lambda sb, sections, aonid: got.extend(sections)
     )
-    text = f"{stats}<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet"
     sb = {"type": "stat_block", "text": text, "sections": [], "creature_type": {}}
     creatures.creature_stat_block_pass({"sections": [sb], "aonid": 1})
-    return [(label, text, link, action) for label, text, link, action in got[0]]
+    return got
+
+
+def _stat_lines(stats, monkeypatch):
+    """The lines of the statistics section."""
+    return _sections(f"{stats}<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet", monkeypatch)[0]
 
 
 def test_a_paragraph_after_an_ability_stays_with_it_not_the_items(monkeypatch):
@@ -1428,21 +1435,16 @@ def test_a_paragraph_keeps_the_ability_link_and_action(monkeypatch):
 
 def test_a_paragraph_before_the_section_break_stays_with_its_ability(monkeypatch):
     """The paragraph before the <hr> joins the line above, with its link (was: the link dropped)."""
-    got = []
-    monkeypatch.setattr(
-        creatures, "process_stat_block", lambda sb, sections, aonid: got.extend(sections)
-    )
-    text = '<b><a href="A.aspx?ID=7">Ward</a></b> One.<br/>Two.<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet'
-    sb = {"type": "stat_block", "text": text, "sections": [], "creature_type": {}}
-    creatures.creature_stat_block_pass({"sections": [sb], "aonid": 1})
-    label, text, link, _ = got[0][0]
+    label, text, link, _ = _stat_lines(
+        '<b><a href="A.aspx?ID=7">Ward</a></b> One.<br/>Two.', monkeypatch
+    )[0]
     assert (label, text, link["name"]) == ("Ward", "One.<br/>Two.", "Ward")
 
 
 def test_a_bold_name_inside_a_link_is_an_ability(monkeypatch):
     """9v2h: <a><b>Light Blindness</b></a> (Morlock Thrall) is an ability, not Items text."""
     lines = _stat_lines(
-        '<b>Str</b> +1<br/><a game-obj="MonsterAbilities" aonid="9"><b>Light Blindness</b></a><br/><b>Items</b> club',
+        '<b>Str</b> +1<br/><a game-obj="MonsterAbilities" aonid="9">\n<b>Light Blindness</b>\n</a><br/><b>Items</b> club',
         monkeypatch,
     )
     assert [(label, text) for label, text, _, _ in lines] == [
@@ -1495,3 +1497,32 @@ def test_a_paragraph_after_an_unfinished_sentence_fails(stats, monkeypatch):
 def test_a_paragraph_after_a_finished_sentence_or_list_joins(first, monkeypatch):
     lines = _stat_lines(f"<b>Ward</b> {first}<br/>Two.<br/><b>Items</b> club", monkeypatch)
     assert lines[0][1] == f"{first}<br/>Two."
+
+
+def test_a_paragraph_right_before_a_label_joins_the_line_above(monkeypatch):
+    lines = _stat_lines("<b>Ward</b> One.<br/>Two.<b>Items</b> club", monkeypatch)
+    assert [(label, text) for label, text, _, _ in lines] == [
+        ("Ward", "One.<br/>Two."),
+        ("Items", "club"),
+    ]
+
+
+def test_a_paragraph_at_the_end_of_the_block_joins_the_line_above(monkeypatch):
+    sections = _sections(
+        "<b>Str</b> +1<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet<br/><b>Ward</b> One.<br/>Two.",
+        monkeypatch,
+    )
+    assert sections[2][-1][:2] == ("Ward", "One.<br/>Two.")
+
+
+def test_a_paragraph_under_a_name_only_ability_becomes_its_text(monkeypatch):
+    lines = _stat_lines("<b>Ward</b><br/>It is bound.<br/><b>Items</b> club", monkeypatch)
+    assert lines[0][:2] == ("Ward", "It is bound.")
+
+
+def test_text_before_the_first_label_of_a_section_fails(monkeypatch):
+    """9v2h: it would join the next label (here AC) instead."""
+    with pytest.raises(AssertionError, match="text before the first label"):
+        _sections(
+            "<b>Str</b> +1<hr/>It can climb.<br/><b>AC</b> 20<hr/><b>Speed</b> 25 feet", monkeypatch
+        )

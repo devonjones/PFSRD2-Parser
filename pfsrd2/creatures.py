@@ -1211,7 +1211,8 @@ _PARAGRAPH_END = re.compile(r"(?:[.!?:;][\"'”’]?|</(?:ul|ol|li)>)$")
 def _add_continuation(value, data):
     """Text after a <br> with no label of its own is a paragraph of the line above
     (PFSRD2-Parser-9v2h): it joins that line, and never runs into the next label. With no
-    line above, it stays for the first label (the thumbnail before Source: process_source).
+    line above, an image link stays for the first label (the thumbnail before Source:
+    process_source); any other text there stops.
 
     A paragraph starts after a finished sentence (or a list). A line above that ends
     mid-sentence means a stray <br> or a lost label in the HTML: stop, don't guess."""
@@ -1219,6 +1220,9 @@ def _add_continuation(value, data):
     if not text:
         return [], data
     if not data:
+        assert not re.sub(
+            r"<[^>]*>", "", text
+        ).strip(), f"text before the first label: {text[:80]!r}"
         return value, data
     key, prior, link, action = data.pop()
     assert not prior or _PARAGRAPH_END.search(
@@ -1318,8 +1322,7 @@ def creature_stat_block_pass(struct):
             data = _strip_br(data)
             sections.append(data)
             data = []
-        elif _label_bold(obj):
-            bold = _label_bold(obj)
+        elif bold := _label_bold(obj):
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
             value, data = _add_continuation(value, data)
@@ -1954,6 +1957,7 @@ def unwrap_formatting(bs):
     while bs.u:
         bs.u.unwrap()
     for a in bs.find_all("a"):
+        a.smooth()
         for child in list(a.children):
             if isinstance(child, NavigableString):
                 # One space, not none: "lesser <i>potion" keeps its space (9v2h, jh75)
