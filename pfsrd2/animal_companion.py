@@ -97,9 +97,9 @@ def _start(filename, kind, game_objs):
     alternate_link = handle_alternate_link(details)
     (page,) = details
     struct = {"type": kind, kind: start_page(page, kind)}
-    for section in page["sections"]:  # start_page took the text of Legacy Content
-        read = section["name"] == "Legacy Content" and not section["sections"]
-        assert read, f"{filename}: unread section {section['name']}"
+    for section in page["sections"]:  # start_page takes the text of Legacy Content
+        read = section["name"] == "Legacy Content" and "text" not in section
+        assert read and not section["sections"], f"{filename}: unread section {section['name']}"
     if alternate_link:
         struct["alternate_link"] = alternate_link
     struct["edition"] = edition_pass(page["sections"])

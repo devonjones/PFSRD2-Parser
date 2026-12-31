@@ -62,14 +62,14 @@ def run(tmp_path, stub_database, monkeypatch):
         ((written),) = out.rglob("*.json")
         return written.relative_to(out).as_posix(), json.loads(written.read_text())
 
-    def _run(maneuver=_MANEUVER, extra="", **lines):
+    def _run(maneuver=_MANEUVER, **lines):
         lines = {**_LINES, **{key.replace("_", " "): value for key, value in lines.items()}}
         body = "<br />".join(
             value if label == "text" else f"<b>{label}</b> {value}"
             for label, value in lines.items()
             if value
         )
-        body = f"{_TRAITS}<br />{_SOURCE.format(page=210)}<br />{body}{extra}{maneuver}"
+        body = f"{_TRAITS}<br />{_SOURCE.format(page=210)}<br />{body}{maneuver}"
         title = '<a href="AnimalCompanions.aspx?ID=78">Scorpion</a>'
         html = _page(title, body, _BANNER)
         return _write(module.parse_animal_companion, "AnimalCompanions.aspx.ID_78", html)[1]
@@ -179,6 +179,24 @@ def test_the_description_keeps_its_paragraphs_and_links(run):
     assert _names(companion["links"]) == [("Traits", 1, "fast")]
 
 
+@pytest.mark.parametrize(
+    "size, sizes",
+    [("Tiny", ["Tiny"]), ("Small or Medium", ["Small", "Medium"]), ("Large", ["Large"])],
+)
+def test_a_companion_has_one_size_or_a_choice(run, size, sizes):
+    assert run(Size=size)["animal_companion"]["sizes"] == sizes
+
+
+def test_a_companion_without_a_special(run):
+    assert "special" not in run(Special="")["animal_companion"]
+
+
+def test_a_special_about_a_rider_is_no_mount(run):
+    companion = run(Special="It helps you while you are mounted.")["animal_companion"]
+    assert "mount" not in companion
+    assert [s["text"] for s in companion["special"]] == ["It helps you while you are mounted."]
+
+
 def test_a_special_keeps_its_links(run):
     grab = 'It can <a href="MonsterAbilities.aspx?ID=18">Grab</a>.'
     (special,) = run(Special=grab)["animal_companion"]["special"]
@@ -193,6 +211,7 @@ def test_a_special_keeps_its_links(run):
     [
         ({"Size": "Huge"}, "Unknown size"),
         ({"Melee": "stinger, <b>Damage</b> 1d6 piercing"}, "Unknown attack"),
+        ({"Melee": f"{_ICON} stinger"}, "Unknown attack"),
         ({"Melee": f"{_ICON} fang (sharp), <b>Damage</b> 1d6 piercing"}, "traits not parsed"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus poison"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
@@ -264,7 +283,12 @@ def test_a_page_without_a_source_fails(run):
 
 @pytest.mark.parametrize(
     "below, fails",
-    [("", False), ("<h2>Rules</h2>", True), ("<h3>Rules</h3>More.", True)],
+    [
+        ("", False),
+        ("<h2>Rules</h2>", True),
+        ("<h3>Rules</h3>More.", True),
+        ("<h2>Legacy Content</h2>More.", True),
+    ],
 )
 def test_only_legacy_content_may_split_a_page(run, below, fails):
     title = '<a href="AnimalCompanions.aspx?ID=9&Specialized=true">Shade</a>'
