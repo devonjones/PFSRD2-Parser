@@ -169,7 +169,7 @@ def _read_melee(companion, html):
         rest, attack["traits"] = extract_starting_traits(match["traits"])
         assert not rest, f"Attack traits not parsed: {html}"
     attack["damage"] = parse_attack_damage(match["damage"])
-    assert "damage_type" in attack["damage"][0], f"Unknown damage: {html}"
+    assert attack["damage"][0].get("damage_type"), f"Unknown damage: {html}"
     for damage in attack["damage"][1:]:
         _read_added_effect(damage, html)
     companion["attacks"].append(attack)
@@ -190,6 +190,7 @@ def _read_attributes(companion, html):
 
 def _read_hit_points(companion, html):
     companion["hit_points"] = int(html)
+    assert companion["hit_points"] > 0, f"Unknown Hit Points: {html}"
 
 
 def _read_skills(companion, html):
@@ -210,6 +211,8 @@ def _read_senses(companion, html):
 
 def _read_speed(companion, html):
     companion["speed"] = process_speed(("Speed", html, None, None))
+    kinds = [movement["movement_type"] for movement in companion["speed"]["movement"]]
+    assert len(kinds) == len(set(kinds)), f"Two Speeds of one type: {html}"
 
 
 def _read_special(companion, html):
