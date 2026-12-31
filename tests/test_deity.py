@@ -113,6 +113,17 @@ def test_an_alignment_behind_a_title_without_an_epithet():
     assert deity["alignment"] == "No Alignment"
 
 
+@pytest.mark.parametrize("edition, deity", [("legacy", {"alignment": "LN"}), ("remastered", {})])
+def test_the_alignment_check_passes_a_deity_that_fits_its_edition(edition, deity):
+    deity_module._check_alignment({"name": "Abadar", "edition": edition, "deity": deity})
+
+
+def test_the_schema_and_the_parser_know_the_same_alignments():
+    schema = get_schema("deity.schema.json")
+    enum = schema["definitions"]["deity"]["properties"]["alignment"]["enum"]
+    assert enum == deity_module.OWN_ALIGNMENTS
+
+
 def test_a_title_without_an_alignment():
     _, deity = _parse()
     assert "alignment" not in deity
@@ -603,18 +614,26 @@ def _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=False, title=_LE
 
 
 def test_the_pipeline_validates_unless_told_to_skip(tmp_path, monkeypatch):
-    def set_edition(struct):
-        struct["edition"] = "bogus"
+    def add_unknown_field(struct):
+        struct["bogus"] = True
 
     with pytest.raises(jsonschema.ValidationError):
-        _parse_page(tmp_path, monkeypatch, set_edition)
+        _parse_page(tmp_path, monkeypatch, add_unknown_field)
     assert not list(tmp_path.rglob("*.json"))
-    assert _parse_page(tmp_path, monkeypatch, set_edition, skip_schema=True)
+    assert _parse_page(tmp_path, monkeypatch, add_unknown_field, skip_schema=True)
 
 
 def test_the_pipeline_stops_on_a_legacy_title_without_an_alignment(tmp_path, monkeypatch):
     with pytest.raises(AssertionError, match="legacy Abadar"):
         _parse_page(tmp_path, monkeypatch, lambda struct: None, title=_TITLE)
+
+
+def test_the_pipeline_checks_the_alignment_against_the_edition_it_writes(tmp_path, monkeypatch):
+    def remaster(struct):
+        struct["edition"] = "remastered"
+
+    with pytest.raises(AssertionError, match="remastered Abadar"):
+        _parse_page(tmp_path, monkeypatch, remaster)
 
 
 def test_parse_deity_writes_a_valid_record(tmp_path, monkeypatch):
