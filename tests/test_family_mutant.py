@@ -420,6 +420,15 @@ def test_the_tentacle_copies_an_agile_strike_and_grabs(options):
     )
 
 
+@pytest.mark.usefixtures("options")
+def test_a_tentacle_without_its_link_to_grab_fails():
+    struct = _page()
+    (tentacle,) = [a for a in _section(struct, 0) if a["name"] == "Grasping Tentacle"]
+    tentacle["links"].remove(_GRAB_LINK)
+    with pytest.raises(AssertionError, match="Grasping Tentacle has 0 links to Grab"):
+        family_picks_pass(struct)
+
+
 def test_the_maw_copies_the_most_damaging_strike_and_brings_its_reaction(options):
     added, bite = options["Hungry Maw"]
     assert _strike(added) == (
@@ -456,8 +465,12 @@ def test_a_hulk_is_larger_tougher_easier_to_hit_and_reaches_further(options):
 def test_the_reader_is_told_how_the_new_strikes_are_made():
     (pick,) = _PICKS[315]
     assert "(generally by 1 or 2)" in pick.notes
-    assert "Only a Strike's first damage entry counts" in pick.notes
-    assert "A creature without a melee Strike gets neither Strike" in pick.notes
+    assert (
+        "Hungry Maw copies the most damaging melee Strike; Grasping Tentacle copies the most "
+        "damaging agile one or, without one, deals three-quarters of the most damaging Strike's "
+        "damage. Only a Strike's first damage entry counts and is copied. A creature without a "
+        "melee Strike gets neither Strike, and one that has a maw or tentacle Strike keeps its own."
+    ) in pick.notes
     assert "Not offered" not in pick.notes
 
 

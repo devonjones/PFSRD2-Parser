@@ -21,6 +21,7 @@ from pfsrd2.family_effects import (
     assert_printed,
     by_level,
     damage,
+    grab,
     larger,
     page_abilities,
     protection,
@@ -231,10 +232,10 @@ def _copied_strike(weapon, damage_type, traits, source, **more):
 # Like print's Mutant Gnoll Hulk (p. 333), these three show in the statistics, not as an ability
 def _grasping_tentacle(struct, name, _choice):
     links = [link for link in _printed(struct, name)["links"] if link["name"] == "Grab"]
-    grab = {"type": "stat_block_section", "subtype": "attack_damage", "effect": "Grab"}
-    grab["links"] = links
+    assert len(links) == 1, f"{struct['name']}: {name} has {len(links)} links to Grab, not one"
+    plus = [grab(links=links)]
     traits = ("Agile", "Unarmed")
-    return [_copied_strike("tentacle", "bludgeoning", traits, "agile", extra_damage=[grab])]
+    return [_copied_strike("tentacle", "bludgeoning", traits, "agile", extra_damage=plus)]
 
 
 def _hulking_form(struct, name, _choice):
@@ -339,7 +340,7 @@ MUTANT_PICKS = {
             "most damaging melee Strike; Grasping Tentacle copies the most damaging agile one "
             "or, without one, deals three-quarters of the most damaging Strike's damage. Only a "
             "Strike's first damage entry counts and is copied. A creature without a melee Strike "
-            "gets neither Strike.",
+            "gets neither Strike, and one that has a maw or tentacle Strike keeps its own.",
             most=3,
             option=_option,
         ),

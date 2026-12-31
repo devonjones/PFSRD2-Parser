@@ -29,6 +29,7 @@ from pfsrd2.family_effects import (
     by_level,
     damage,
     fill,
+    grab,
     loses,
     protection,
     replace,
@@ -546,8 +547,7 @@ def _giant(_edition):
 
 
 def _entangling(_edition):
-    grab = {"type": "stat_block_section", "subtype": "attack_damage", "effect": "Grab"}
-    return [add_item(f"{OFFENSE}[*].attack.damage", grab)]
+    return [add_item(f"{OFFENSE}[*].attack.damage", grab())]
 
 
 def _lifesense(ability):
