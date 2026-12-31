@@ -222,6 +222,13 @@ def test_the_headings_give_the_level_and_the_adventure(run):
     assert [t["name"] for t in companion["traits"]] == ["Animal"]
 
 
+def test_the_text_can_follow_the_level_without_legacy_content(run):
+    record = run(headings='<h2 class="title">Level 10</h2>')
+    companion = record["animal_companion"]
+    assert (companion["level"], companion["text"]) == (10, "It is a scorpion.")
+    assert record["edition"] == "remastered"
+
+
 def test_a_mount_is_a_field_and_not_a_special(run):
     companion = run(
         Special='<a href="Rules.aspx?ID=3417">mount</a>',
@@ -300,12 +307,19 @@ def test_every_undead_companion_has_its_traits(run, aonid):
     assert ("Mindless" in _traits(companion), "skills" not in companion) == (mindless, mindless)
 
 
-def test_a_skill_with_a_limit_has_a_note(run):
+def test_a_skill_with_a_limit_has_a_modifier(run):
     steal = '<a href="Actions.aspx?ID=68">Steal</a>'
     skill = f'<a href="Skills.aspx?ID=17">Thievery</a> ({steal} only)'
     (skill,) = run(Skill=skill)["animal_companion"]["skills"]
-    assert (skill["name"], skill["note"]) == ("Thievery", "Steal only")
-    assert _names(skill["links"]) == [("Actions", 68, "Steal")]
+    (modifier,) = skill["modifiers"]
+    assert (skill["name"], modifier["name"]) == ("Thievery", "Steal only")
+    assert _names(modifier["links"]) == [("Actions", 68, "Steal")]
+
+
+@pytest.mark.parametrize("skill", ["{} (only", "{0}, {0} (only)"])
+def test_a_limit_that_is_not_one_skills_own_fails(run, skill):
+    with pytest.raises((AssertionError, ValueError)):
+        run(Skill=skill.format('<a href="Skills.aspx?ID=17">Thievery</a>'))
 
 
 def _protections(companion):
@@ -328,6 +342,13 @@ def _protections(companion):
             },
         ),
         (
+            "<i>Weaknesses</i> cold (equal to the elemental's level), <i>Resistances</i> fire 5",
+            {
+                "weaknesses": [("cold", None, {"times": 1})],
+                "resistances": [("fire", 5, None)],
+            },
+        ),
+        (
             "<i>Resistances</i> fire (equal to the elemental's level)",
             {"resistances": [("fire", None, {"times": 1})]},
         ),
@@ -346,6 +367,7 @@ def _protections(companion):
 def test_protections_are_read_and_the_special_stays(run, special, protections):
     companion = run(Special=special)["animal_companion"]
     assert _protections(companion) == protections
+    assert not any("modifiers" in p for kind in protections for p in companion[kind])
     assert len(companion["special"]) == 1
 
 
@@ -484,7 +506,11 @@ def test_a_special_keeps_its_links(run):
         ({"Special": "It has the undead trait."}, "No trait undead"),
         ({"Special": "It resists fire. It is immune to it."}, "Unknown immunity"),
         ({"Special": "<i>Immunities</i> fire, <i>Immunities</i> cold"}, "Immunities twice"),
+        ({"Special": "It has immunity to fire. It has weakness to cold."}, "Unknown immunity"),
+        ({"Special": "<i>Immunities</i> fire. It can burrow 10 feet."}, "Text after the last"),
+        ({"Special": "<i>Resistances</i> fire 5; it can swim"}, "Text after the last resistance"),
         ({"Skill": "none (mindless)"}, "No trait mindless"),
+        ({"Skill": 'none (<a href="Rules.aspx?ID=1690">mindless</a>)'}, "No trait mindless"),
         ({"Skill": "none"}, "Text between the links"),
         ({"Senses": "<b>Motion Sense</b> It senses vibration."}, "Sense not parsed"),
         ({"Hit_Points": "6 or 8"}, "Unknown Hit Points"),
@@ -501,6 +527,17 @@ def test_a_special_keeps_its_links(run):
 def test_an_unknown_line_fails(run, lines, message):
     with pytest.raises(AssertionError, match=message):
         run(**lines)
+
+
+def test_a_second_mount_line_fails(run):
+    mount = '<a href="Rules.aspx?ID=3417">mount</a>'
+    with pytest.raises(AssertionError, match="mount twice"):
+        run(Special=mount, Unsteady_Mount=f"It has the {mount} ability but tires.")
+
+
+def test_an_unsteady_mount_in_other_words_fails(run):
+    with pytest.raises(ValueError):
+        run(Unsteady_Mount="It tires.")
 
 
 @pytest.mark.parametrize("label", sorted(_LINES.keys() - {"text", "Special"}))
@@ -563,7 +600,7 @@ def test_an_option_can_have_traits_and_access(run):
 def test_an_option_for_one_kind_of_genie_touched_companion(run):
     limit = "This specialization can only be selected by marid-touched companions."
     option = _option(run, f"It swims. {limit}", name="Deep Diver")["companion_advancement"]
-    requirement = option["requirement"]
+    requirement = option["companion_requirement"]
     assert (requirement["text"], requirement["choice"]) == (limit, "marid")
     assert _names([requirement["link"]]) == [("AdvancedCompanions", 4, "Genie-Touched")]
     assert option["text"] == f"It swims. {limit}"
@@ -572,14 +609,19 @@ def test_an_option_for_one_kind_of_genie_touched_companion(run):
 def test_an_option_for_megafauna_companions(run):
     limit = "If you take a feat, a megafauna companion instead can choose to become a savage one."
     option = _option(run, f"It is big. {limit} It grows.", "Indomitable", "Advanced")
-    requirement = option["companion_advancement"]["requirement"]
+    requirement = option["companion_advancement"]["companion_requirement"]
     assert requirement["text"] == limit
     assert requirement.keys() == {"type", "subtype", "text"}
 
 
-def test_an_unknown_limit_fails(run):
+@pytest.mark.parametrize("kinds", [["snakes"], ["marid", "snakes"], ["marid", "djinni"]])
+def test_an_unknown_or_a_second_limit_fails(run, kinds):
+    limits = {"snakes": "It can only be selected by snakes."}
+    text = " ".join(
+        limits.get(kind, f"It can only be selected by {kind}-touched companions.") for kind in kinds
+    )
     with pytest.raises(AssertionError, match="Unknown limit"):
-        _option(run, "It can only be selected by snakes.")
+        _option(run, text)
 
 
 _GENIES = (
@@ -614,8 +656,17 @@ def test_the_kinds_of_genie_are_choices(run):
     ]
 
 
-def test_a_fifth_kind_of_genie_fails(run):
-    genies = _GENIES.replace("acid for djinni", "acid for djinni, cold for jann")
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("acid for djinni", "acid for djinni, cold for jann"),
+        ("marid (water), or shaitan (earth)", "marid (water)"),
+    ],
+)
+def test_other_kinds_of_genie_fail(run, old, new):
+    genies = _GENIES.replace(old, new)
+    if "shaitan (earth)" in old:
+        genies = genies.replace(", and electricity for shaitan", "")
     with pytest.raises(AssertionError, match="Unknown genies"):
         _option(run, genies, "Genie-Touched", "Advanced")
 

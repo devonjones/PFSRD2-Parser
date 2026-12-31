@@ -2,8 +2,8 @@
 them (Nimble, Savage, the specializations).
 
 AoN serves all their lists from AnimalCompanions.aspx. Each has its own ids, except that the
-undead share the companions'. So href_filter gives each list its own game-obj, and a page's title
-link says which one it is on."""
+undead share the companions'. So href_filter gives the undead the companions' game-obj and each
+other list its own, and a page's title link says which one it is on."""
 
 import re
 
@@ -25,17 +25,20 @@ from universal.universal import (
     edition_pass,
     extract_field_links,
     extract_link_list,
+    extract_modifiers,
     extract_sources_from_bs,
     extract_span_traits,
     extract_title_link,
     get_links,
     handle_alternate_link,
-    link_values,
+    link_objects,
+    page_link,
     parse_universal,
-    string_with_modifiers_from_string_list,
+    walk_sections,
 )
 from universal.utils import (
     content_filter,
+    parse_defense_line,
     pfs_icon_filter,
     pfs_pass,
     plain_text,
@@ -45,7 +48,7 @@ from universal.utils import (
 )
 
 OPTIONS = {"AdvancedCompanions": "advanced", "SpecializedCompanions": "specialization"}
-SPOILERS = re.compile(r"This (?:Animal|Undead) Companion may contain spoilers from the (.+)")
+SPOILERS = re.compile(r"This Animal Companion may contain spoilers from the (.+)")
 SIZES = re.compile(r"(?:Tiny|Small|Medium|Large|Huge)(?: or (?:Small|Medium|Large))*")
 ATTRIBUTES = re.compile(
     ", ".join(rf"{name.capitalize()} ([+-]\d+)" for name in CREATURE_ATTRIBUTES)
@@ -60,7 +63,6 @@ PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)", r
 IMMUNITY = re.compile(r"\bimmunity(?:</a>)? to (.+?)\.", re.S)
 EQUAL_TO_LEVEL = re.compile(r"(.+) \(equal to the [a-z ]+'s level\)", re.S)
 MOTION_SENSE = re.compile(r"an (<a [^>]*>imprecise) sense(</a>) with a range of (\d+ feet)\.")
-GENIE_TOUCHED = {"game-obj": "AdvancedCompanions", "aonid": 4}
 REQUIREMENT = re.compile(
     r"[^.]*(?: can only be selected by (?P<choice>\w+)-touched companions"
     r"|, a megafauna companion instead can choose to become a [^.]+)\."
@@ -114,16 +116,15 @@ def _advancement_struct(filename, options):
 def _read_requirement(advancement):
     """The companion that an option is limited to, which print says in the option's text."""
     match = REQUIREMENT.search(advancement["text"])
-    assert match or " only be " not in advancement["text"], f"Unknown limit: {advancement}"
+    rest = REQUIREMENT.sub("", advancement["text"], count=1)
+    assert " only be " not in rest, f"Unknown limit: {advancement}"
     if not match:
         return
-    requirement = {"type": "stat_block_section", "subtype": "companion_requirement"}
-    requirement["text"] = match[0].strip()
+    requirement = _text_object("companion_requirement", match[0].strip())
     if match["choice"]:
-        name = "Genie-Touched"
         requirement["choice"] = match["choice"]
-        requirement["link"] = {"type": "link", "name": name, "alt": name, **GENIE_TOUCHED}
-    advancement["requirement"] = requirement
+        requirement["link"] = page_link("Genie-Touched", "AdvancedCompanions", 4)
+    advancement["companion_requirement"] = requirement
 
 
 def _read_genies(text):
@@ -197,10 +198,8 @@ def _take_headings(page):
     last one to the page."""
     headings, text, sections = {}, "", page["sections"]
     page["sections"] = []  # start_page would look for Legacy Content there
-    while sections:
-        section, *sections = sections
+    for section in walk_sections(sections):
         assert not text, f"unread section {section['name']}"
-        sections = section["sections"] + sections
         level = re.fullmatch(r"Level (\d+)", section["name"])
         spoilers = SPOILERS.fullmatch(section["name"])
         if level:
@@ -313,16 +312,14 @@ def _read_skills(companion, html):
         _add_mindless(companion, html)
         return
     # "Thievery (Palm an Object or Steal only)"
-    html, _, note = html.partition(" (")
+    html, modifiers = extract_modifiers(html)
     companion["skills"] = [
         build_object("stat_block_section", "skill", link["name"], {"link": link})
         for link in extract_link_list(html, "Skills")
     ]
-    if note:
+    if modifiers:
         (skill,) = companion["skills"]
-        assert note.endswith(")"), f"Unknown skill: {html} ({note}"
-        skill["note"] = note[:-1]
-        extract_field_links(skill, "note")
+        skill["modifiers"] = modifiers
 
 
 def _add_mindless(companion, html):
@@ -376,6 +373,7 @@ def _read_special(companion, html):
 
 
 def _read_mount(companion, html, level=None):
+    assert "mount" not in companion, f"mount twice: {html}"
     (link,) = extract_link_list(html, "Rules")
     companion["mount"] = {"type": "stat_block_section", "subtype": "companion_mount", "link": link}
     if level:
@@ -401,15 +399,14 @@ def _read_unsteady_mount(companion, line):
 def _read_protections(companion, html):
     """The immunities, weaknesses and resistances that a Special entry gives."""
     found = PROTECTION.findall(html)
-    level = EQUAL_TO_LEVEL.fullmatch(found[-1][1]) if found else None
-    if level:
-        found[-1] = (found[-1][0], level[1])
     found += [("Immunities", names) for names in IMMUNITY.findall(html)]
-    unread = re.search(r"immun|weakness|resistan", html, re.I)
-    assert found or not unread, f"Unknown immunity, weakness or resistance: {html}"
+    unread = IMMUNITY.sub("", PROTECTION.sub("", html))
+    unknown = re.search(r"immun|weakness|resistan", unread, re.I)
+    assert not unknown, f"Unknown immunity, weakness or resistance: {html}"
     for label, names in found:
-        protections = _protections(PROTECTIONS[label], names)
-        if level and label != "Immunities":
+        level = EQUAL_TO_LEVEL.fullmatch(names)
+        protections = _protections(PROTECTIONS[label], level[1] if level else names)
+        if level:
             for protection in protections:
                 protection["level_value"] = {"times": 1}
         assert label.lower() not in companion, f"{label} twice: {html}"
@@ -417,15 +414,9 @@ def _read_protections(companion, html):
 
 
 def _protections(subtype, names):
-    names = re.split(r",? and |, ", names)
-    protections = link_values(
-        string_with_modifiers_from_string_list(names, subtype), singleton=True
-    )
-    for protection in protections:
-        value = re.fullmatch(r"(.+) (\d+)", protection["name"])
-        if value:
-            protection["name"], protection["value"] = value[1], int(value[2])
-    return protections
+    assert not re.search("[.;:]", plain_text(names)), f"Text after the last {subtype}: {names}"
+    names = re.sub(r",? and (?![^(]*\))", ", ", names)
+    return link_objects(parse_defense_line(names, subtype))
 
 
 def _read_base_companion(companion, html):

@@ -124,6 +124,9 @@
           },
           "type": "array"
         },
+        "companion_requirement": {
+          "$ref": "#/definitions/companion_requirement"
+        },
         "kind": {
           "enum": [
             "advanced",
@@ -135,9 +138,6 @@
         },
         "name": {
           "type": "string"
-        },
-        "requirement": {
-          "$ref": "#/definitions/companion_requirement"
         },
         "subtype": {
           "enum": [

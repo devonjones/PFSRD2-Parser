@@ -201,7 +201,7 @@
           ]
         }
       ],
-      "description": "A young animal companion as its type prints it. One with a base_companion has only what print changes from that companion. Without skills, it is mindless and can't be trained in more; without senses, print names none.",
+      "description": "A young animal companion as its type prints it. One with a base_companion has only what print changes from that companion. On any other, no skills means that it is mindless and can't be trained in more, and no senses that print names none.",
       "properties": {
         "access": {
           "type": "string"
@@ -585,7 +585,7 @@
     },
     "companion_mount": {
       "additionalProperties": false,
-      "description": "Print names the companion a mount in its Special entry.",
+      "description": "Print names the companion a mount in its Special or Unsteady Mount entry.",
       "properties": {
         "level": {
           "description": "The level from which the companion is a mount.",
@@ -1117,17 +1117,11 @@
         "link": {
           "$ref": "#/definitions/link"
         },
-        "links": {
-          "$ref": "#/definitions/links"
-        },
         "modifiers": {
-          "$ref": "#/definitions/modifiers"
+          "$ref": "#/definitions/modifiers",
+          "description": "What limits the skill, as \"Palm an Object or Steal only\"."
         },
         "name": {
-          "type": "string"
-        },
-        "note": {
-          "description": "What limits the skill, as \"Palm an Object or Steal only\".",
           "type": "string"
         },
         "subtype": {

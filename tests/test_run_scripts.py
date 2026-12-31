@@ -194,6 +194,22 @@ def test_a_run_stamps_the_types_it_wrote(tmp_path, run, types):
     assert _run_type(tmp_path, run, FAIL_pf2_entry_ids="1")[0] != 0
 
 
+def test_the_companion_runs_share_the_pages_of_one_folder(tmp_path):
+    folder = tmp_path / "web" / "AnimalCompanions"
+    folder.mkdir(parents=True)
+    pages = ("7", "38", "38.Undead_true", "1.Unique_true", "7.Advanced_true", "7.Specialized_true")
+    for page in ("", *pages):
+        (folder / f"AnimalCompanions.aspx.ID_{page}").touch()
+
+    def parsed(script):
+        lines = _run(tmp_path, script, seeded=False)[2]
+        return {line.rsplit("ID_", 1)[1] for line in lines if "_parse " in line}
+
+    assert parsed("pf2_run_animal_companions.sh") == {"7", "38.Undead_true", "1.Unique_true"}
+    options = {"7.Advanced_true", "7.Specialized_true"}
+    assert parsed("pf2_run_companion_advancements.sh") == options
+
+
 @pytest.mark.parametrize("run", STAMPS)
 def test_a_failed_schema_copy_fails_the_run(tmp_path, run):
     code, steps, _ = _run_type(tmp_path, run, FAIL_copy_schema_sh="1")
