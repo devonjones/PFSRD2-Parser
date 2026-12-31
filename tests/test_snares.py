@@ -228,3 +228,17 @@ def test_any_minus_sign_is_a_penalty(minus):
         failure=f"The target takes 1 fire damage and a {minus}1 penalty to damage rolls.",
     )
     assert sb["damage"] == [_d("1", damage_type="fire")]
+
+
+def test_a_success_in_the_text_is_not_trigger_damage():
+    sb = _snare(
+        "The creature must attempt a DC 18 Reflex save. On a success, it takes 1d4 piercing"
+        " damage.",
+        failure="It takes 2d6 piercing damage.",
+    )
+    assert sb["damage"] == [_d("2d6", damage_type="piercing")]
+
+
+def test_the_snare_deals_is_a_crafting_choice():
+    with pytest.raises(AssertionError, match="Unread choice"):
+        _snare("If you choose stones, the snare deals 9d8 bludgeoning damage.")
