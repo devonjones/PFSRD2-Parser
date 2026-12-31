@@ -238,3 +238,12 @@ def test_copy_schema_fails_when_the_copy_fails(tmp_path, dest_exists):
     )
     assert (proc.returncode == 0) == dest_exists
     assert (data / "x.schema.1.0.json").exists() == dest_exists
+
+
+@pytest.mark.parametrize("run", ["traits", "actions", "monster_abilities", "feats"])
+@pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
+def test_a_run_of_a_type_links_name_reloads_the_edition_entries(tmp_path, run, seeded):
+    """Links to these types follow the edition (PFSRD2-Parser-9glj), so their run reloads
+    edition_entries before its own table."""
+    code, steps, _ = _run(tmp_path, f"pf2_run_{run}.sh", seeded)
+    assert code == 0 and "pf2_edition_entry_load" in steps

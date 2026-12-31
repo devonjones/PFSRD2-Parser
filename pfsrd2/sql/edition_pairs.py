@@ -1,7 +1,8 @@
 """Checked-in pairings and pins for link_edition_pass (PFSRD2-Parser-9glj).
 
-Everything here is a decision made with a printed source or a ticket beside it. Remove a pin
-with the fix its ticket names.
+Every entry is a decision on PFSRD2-Parser-9glj (Devon's of 2026-12-29 or the PM's of 2026-12-31);
+a rename carries its printed source, a pin class its ticket where one exists. Remove a pin with
+its ticket's fix. pf2_edition_entry_load checks every name and aonid here against the records.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -33,7 +34,8 @@ RENAMED = {
     ],
 }
 
-# Records of the same (or a renamed) name that are not the same rule: never paired.
+# Never paired: Troop Defenses is two different rules under one name, and Form Up and
+# Troop Movement have no counterpart.
 DIFFERENT_RULE = "different rule, keep"
 NOT_PAIRED = {
     ("MonsterAbilities", 44): "Troop Defenses: Bestiary 3 p. 306 counts squares",

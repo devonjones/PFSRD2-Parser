@@ -1,11 +1,13 @@
 """Links follow the edition of the record they stand in (PFSRD2-Parser-gbvs, -9glj)."""
 
+import ast
 import importlib
 import importlib.machinery
 import importlib.util
 import inspect
 import json
 import sqlite3
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -76,6 +78,10 @@ RECORDS = [
     _record(
         "MonsterAbilities", 66, "Improved Grab, Improved Knockdown, or Improved Push", REMASTERED
     ),
+    _record("MonsterAbilities", 42, "Negative Healing", LEGACY),
+    _record("MonsterAbilities", 83, "Void Healing", REMASTERED),
+    _record("MonsterAbilities", 43, "Form Up", LEGACY),
+    _record("MonsterAbilities", 85, "Troop Movement", REMASTERED),
     _record("MonsterAbilities", 44, "Troop Defenses", LEGACY),
     _record("MonsterAbilities", 86, "Troop Defenses", REMASTERED),
 ]
@@ -130,6 +136,7 @@ def _link(game_obj, aonid, name="x"):
         ("Equipment", 2, 2700),
         ("MonsterAbilities", 12, 59),  # by name
         ("MonsterAbilities", 3, 48),  # renamed, edition_pairs.RENAMED
+        ("MonsterAbilities", 42, 83),
     ],
 )
 @pytest.mark.parametrize("edition", [LEGACY, REMASTERED])
@@ -226,7 +233,9 @@ def test_every_rename_cites_its_print():
     assert all(source for pairs in RENAMED.values() for *_, source in pairs)
 
 
-@pytest.mark.parametrize("name, aonid", [("Improved Grab", 27), ("improved push", 29)])
+@pytest.mark.parametrize(
+    "name, aonid", [("Improved Grab", 27), ("Improved Knockdown", 28), ("improved push", 29)]
+)
 def test_a_folded_record_goes_back_by_the_links_own_name(store, name, aonid):
     links = [_link("MonsterAbilities", 27, name), _link("MonsterAbilities", 66, name)]
     assert link_edition_pass({"edition": LEGACY, "links": links}) == []
@@ -245,8 +254,10 @@ def test_a_folded_record_under_another_name_stops(store):
         link_edition_pass({"edition": LEGACY, "links": [_link("MonsterAbilities", 66, "Grab")]})
 
 
-@pytest.mark.parametrize("aonid, edition", [(44, REMASTERED), (86, LEGACY)])
-def test_troop_defenses_is_a_different_rule_in_each_edition(store, aonid, edition):
+@pytest.mark.parametrize(
+    "aonid, edition", [(44, REMASTERED), (86, LEGACY), (43, REMASTERED), (85, LEGACY)]
+)
+def test_troop_rules_are_kept_as_different_rules(store, aonid, edition):
     link = _link("MonsterAbilities", aonid)
     assert link_edition_pass({"edition": edition, "links": [link]}) == [(link, DIFFERENT_RULE)]
     assert link["aonid"] == aonid
@@ -379,13 +390,45 @@ def test_the_table_pairs_no_rule_that_differs(aonid):
 @pytest.mark.parametrize(
     "parse, before",
     [
-        ("pfsrd2.equipment._equipment_struct", "image_clearance_pass(struct"),
-        ("pfsrd2.hazard.parse_hazard", "universal_markdown_pass(struct"),
+        ("pfsrd2.equipment._equipment_struct", "image_clearance_pass"),
+        ("pfsrd2.hazard.parse_hazard", "universal_markdown_pass"),
     ],
 )
 def test_items_and_hazards_run_the_pass_last_before_validation(parse, before):
     """Last, so links in everything a parse embeds follow the record's edition too."""
     module, name = parse.rsplit(".", 1)
-    source = inspect.getsource(getattr(importlib.import_module(module), name))
-    assert source.index(before) < source.index("link_edition_pass(struct)")
-    assert source.index("link_edition_pass(struct)") < source.index("validate_against_schema(")
+    source = textwrap.dedent(inspect.getsource(getattr(importlib.import_module(module), name)))
+    calls = sorted(
+        (node.lineno, node.func.id)
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    )
+    order = [call for _, call in calls]
+    assert order.count("link_edition_pass") == 1
+    at = order.index("link_edition_pass")
+    assert before in order[:at] and "validate_against_schema" in order[at:]
+
+
+def _without(game_obj, aonid):
+    return [r for r in RECORDS if (r["game-obj"], r["aonid"]) != (game_obj, aonid)]
+
+
+@pytest.mark.parametrize(
+    "records, error",
+    [
+        (_without("MonsterAbilities", 83), "no remastered record named 'void healing'"),
+        (_without("Conditions", 16), "no legacy record named 'flat-footed'"),
+        (_without("MonsterAbilities", 86), "MonsterAbilities 86: no record"),
+    ],
+)
+def test_a_load_stops_when_edition_pairs_names_no_record(records, error):
+    """A typo in edition_pairs.py must not pass as 'no counterpart'."""
+    with pytest.raises(AssertionError, match=error):
+        load_edition_entries(_curs(), records)
+
+
+def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch):
+    by_name = {("MonsterAbilities", 66): {"improved grab": 9999}}
+    monkeypatch.setattr("pfsrd2.sql.edition_entries.BY_LINK_NAME", by_name)
+    with pytest.raises(AssertionError, match="MonsterAbilities 9999: no record"):
+        load_edition_entries(_curs(), RECORDS)

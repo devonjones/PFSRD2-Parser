@@ -16,17 +16,18 @@ SKIPPED_FILES = (
 )
 
 
+def _skipped(relative):
+    return relative in SKIPPED_FILES or relative.startswith(
+        tuple(f + os.sep for f in SKIPPED_FOLDERS)
+    )
+
+
 def read_records(data_dir):
     for folder in EDITION_FOLDERS:
         pattern = os.path.join(data_dir, folder, "**", "*.json")
         paths = sorted(glob.glob(pattern, recursive=True))
         assert paths, f"no records: {pattern}"
-        for path in paths:
-            relative = os.path.relpath(path, data_dir)
-            if relative in SKIPPED_FILES or relative.startswith(
-                tuple(f + os.sep for f in SKIPPED_FOLDERS)
-            ):
-                continue
+        for path in (p for p in paths if not _skipped(os.path.relpath(p, data_dir))):
             with open(path) as fp:
                 yield json.load(fp, object_hook=drop_entry_id)
 

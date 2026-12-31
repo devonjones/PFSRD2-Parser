@@ -1,7 +1,7 @@
 """The edition and other-edition counterpart of records that links name. Spells have a table of
 their own (pfsrd2/sql/spells.py)."""
 
-from pfsrd2.sql.edition_pairs import NOT_PAIRED, RENAMED
+from pfsrd2.sql.edition_pairs import BY_LINK_NAME, NOT_PAIRED, RENAMED
 from pfsrd2.sql.spells import alternates
 
 EDITION_FOLDERS = (
@@ -67,6 +67,22 @@ def _alternate_aonid(record, entries, by_name):
     return found[0] if len(found) == 1 else None
 
 
+def _check_pairs(entries):
+    """Every name and aonid edition_pairs names is a loaded record of its type, so a typo there
+    can't pass as 'no counterpart'. Types not in this load are not checked."""
+    loaded = {obj for obj, _ in entries}
+    names = {(obj, r["edition"], r["name"].lower()) for (obj, _), r in entries.items()}
+    for obj, pairs in RENAMED.items():
+        for old, new, _ in pairs if obj in loaded else ():
+            assert (obj, "legacy", old) in names, f"{obj}: no legacy record named {old!r}"
+            assert (obj, "remastered", new) in names, f"{obj}: no remastered record named {new!r}"
+    for obj, aonid in [
+        *NOT_PAIRED,
+        *((o, a) for (o, k), v in BY_LINK_NAME.items() for a in (k, *v.values())),
+    ]:
+        assert obj not in loaded or (obj, aonid) in entries, f"{obj} {aonid}: no record"
+
+
 def load_edition_entries(curs, records):
     """Replace the table with one row per record. Several files can hold one aonid (a reprint
     writes every filename it owns); those copies must agree."""
@@ -80,6 +96,7 @@ def load_edition_entries(curs, records):
         if key[0] in _RENAMES:
             by_name.setdefault((key[0], _name_key(record)), set()).add(key[1])
     assert entries, "no records to load"
+    _check_pairs(entries)
     curs.execute("DELETE FROM edition_entries")
     curs.executemany(
         "INSERT INTO edition_entries (game_obj, aonid, edition, alternate_aonid)"
