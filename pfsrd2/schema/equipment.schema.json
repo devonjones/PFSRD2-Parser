@@ -538,6 +538,10 @@
         "persistent": {
           "type": "boolean"
         },
+        "rune": {
+          "description": "Which rune added this entry: its base name in lower case, without grade, the same in both editions (\"flaming\" for Flaming (Greater) too). Consumers match on it, so striking does not resize these dice and etching the same rune again replaces it rather than adding it twice.",
+          "type": "string"
+        },
         "splash": {
           "type": "boolean"
         },
@@ -1844,6 +1848,10 @@
           },
           "type": "array"
         },
+        "effects_complete": {
+          "description": "Whether this grade's effects carry everything the rune prints. false: some printed effect (a critical-hit rider, a DC, resistance bypass) is only in the text. Absent: nobody has judged it, which does not mean complete.",
+          "type": "boolean"
+        },
         "form": {
           "enum": [
             "fundamental",
@@ -1906,7 +1914,21 @@
     },
     "rune_effect": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "add_item"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
       "properties": {
+        "item": {
+          "$ref": "#/definitions/attack_damage",
+          "description": "What add_item appends to the target array: for property runes, the extra damage each Strike deals."
+        },
         "maximum": {
           "type": "integer"
         },
@@ -1917,7 +1939,8 @@
           "enum": [
             "add_modifier",
             "replace",
-            "adjustment"
+            "adjustment",
+            "add_item"
           ]
         },
         "subtype": {
@@ -1943,6 +1966,20 @@
         "operation",
         "target"
       ],
+      "then": {
+        "properties": {
+          "item": {
+            "required": [
+              "damage_type",
+              "formula",
+              "rune"
+            ]
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
       "type": "object"
     },
     "rune_effects": {
