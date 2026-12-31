@@ -446,6 +446,7 @@ def test_a_blazing_skeleton_trades_its_cold_resistance_for_a_weakness():
 def test_fast_healing_follows_the_level_and_keeps_no_license(no_stores):
     (healing,) = family_picks._bloody("legacy")
     assert healing["item"]["ability_type"] == "automatic"
+    assert healing["target"] == "$.defense.hitpoints[*].automatic_abilities"
     assert healing["item"]["level_value"] == {"times": 1}
     assert not {"conditional", "value_from"} & healing.keys()
     assert "license" not in healing["item"]["universal_monster_ability"]
