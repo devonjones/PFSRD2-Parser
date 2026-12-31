@@ -1,0 +1,256 @@
+"""Parse the pages of class archetypes, which change the features of a class."""
+
+import re
+
+from bs4 import BeautifulSoup
+
+from pfsrd2.feature import (
+    read_feature,
+    read_text,
+    read_traits,
+    sidebar_section_filter,
+    split_siege_weapon,
+)
+from pfsrd2.lore import finish_page, start_page
+from universal.action_block import box_action_filter
+from universal.supersede import parse_and_write
+from universal.universal import (
+    edition_pass,
+    extract_bold_fields,
+    extract_field_links,
+    extract_sources_from_bs,
+    extract_title_link,
+    handle_alternate_link,
+    parse_universal,
+)
+from universal.utils import (
+    collapse_breaks,
+    content_filter,
+    get_text,
+    nodes_after,
+    opens_a_line,
+    pfs_icon_filter,
+    pfs_pass,
+    trim_breaks,
+)
+
+# "Vindicator 1st", and "Wellspring Magic (1st)" in older books
+LEVEL_IN_NAME = re.compile(r"(?P<name>.+) \(?(?P<level>\d+)(?:st|nd|rd|th)\)?")
+FEAT_LEVEL = re.compile(r"Feat \d+$")
+DEGREES = {"Critical Success", "Success", "Failure", "Critical Failure"}
+# Archetype -> the subclass record that has some of its text too, and the outermost sections and
+# adjustments that repeat it. None is the adjustment with no name.
+REPRINTS = {
+    "Avenger": (("Rackets", 10, "Avenger"), ["Avenger Racket"]),
+    "Battle Harbinger": (
+        ("Doctrines", 6, "Battle Creed"),
+        [
+            *(None, "Spellcasting Adjustment", "Divine Font Adjustment", "Doctrine Adjustment"),
+            "Battle Creed",
+        ],
+    ),
+    "Bloodrager": (("Instincts", 14, "Bloodrager Instinct"), ["Bloodrager Instinct"]),
+    "Munitions Master": (
+        ("Innovations", 4, "Light Mortar Innovation"),
+        [
+            *("Contained Shrapnel", "Enhanced Shrapnel", "Spring-Loaded"),
+            *("Blanching Chamber", "Earthbreaker", "Narrow Blast"),
+            *("Enhanced Damage", "Impossible Alloy", "Precise Blast"),
+        ],
+    ),
+    "Spellshot": (
+        ("Ways", 5, "Way of the Spellshot"),
+        [
+            *("Way Of The Spellshot", "Slinger's Reload"),
+            *("Initial Deed", "Advanced Deed", "Greater Deed"),
+        ],
+    ),
+    "Vindicator": (("HuntersEdge", 7, "Vindication"), ["Vindication Edge", "Vindication"]),
+}
+
+
+def parse_archetype(filename, options):
+    return parse_and_write(filename, options, _archetype_struct, "archetypes", unique=True)
+
+
+def _archetype_struct(filename, options):
+    """Every pass up to a validated archetype; parse_and_write decides whether to write it."""
+    dedications, pfs_found = [], []
+    details = parse_universal(
+        filename,
+        max_title=4,
+        cssclass="main",
+        pre_filters=[
+            _feat_list_filter(dedications),
+            _rules_link_filter,
+            pfs_icon_filter(pfs_found),
+            content_filter,
+            sidebar_section_filter,
+            box_action_filter,
+        ],
+    )
+    alternate_link = handle_alternate_link(details)
+    (opening,) = details
+    page = start_page(opening, "archetype") | {"category": "class"}
+    struct = {"type": "archetype", "archetype": page, "alternate_link": alternate_link}
+    struct["edition"] = edition_pass(opening["sections"])
+    pfs_pass(struct, page, pfs_found, stop_at_br=True)
+    _read_opening(struct)
+    (page["dedication"],) = dedications
+    headings = opening["sections"]
+    if headings[0]["name"] == "Legacy Content":
+        headings = headings[0]["sections"] + headings[1:]  # start_page took its text
+    page |= read_text({"text": page["text"], "sections": []})
+    first, *rest = headings
+    # AoN prints some of the features one heading level below the first
+    rest = first["sections"] + rest
+    first = _read_first_feature(page, first | {"sections": []}, rest)
+    page["sections"] += [first] + [_read_feature(heading) for heading in rest]
+    _link_reprints(page)
+    finish_page(struct, filename, options)
+    return struct
+
+
+# Pre-filters: run before parse_universal takes the page apart
+
+
+def _feat_list_filter(dedications):
+    """A pre-filter that cuts the feats off the page and appends a link to the dedication feat.
+
+    Each feat has a record that names its archetypes."""
+
+    def cut_feats(soup):
+        main = soup.find(id="main")
+        feats = [h for h in main.find_all("h2") if FEAT_LEVEL.search(get_text(h).strip())]
+        assert feats, "The page has no feats"
+        for heading in feats:
+            traits = [get_text(tag) for tag in _tags_up_to(heading, "b") if tag.name == "span"]
+            if "Dedication" in traits:
+                dedications.append(_feat_link(heading))
+        titles = main.find_all("h1", class_="title", string="Additional Feats")
+        start = titles[0] if titles else feats[0]
+        assert start.parent is main and all(feat.parent is main for feat in feats), "Feats in a box"
+        for node in [start, *start.next_siblings]:
+            node.extract()
+
+    return cut_feats
+
+
+def _tags_up_to(tag, name):
+    """The tags after this one, up to the first with the name."""
+    for sibling in tag.find_next_siblings():
+        if sibling.name == name:
+            return
+        yield sibling
+
+
+def _feat_link(heading):
+    link = heading.find("a", href=re.compile(r"^Feats\.aspx\?ID=\d+$"))
+    assert link, f"No link to the feat: {heading}"
+    name = get_text(link).strip()
+    aonid = int(link["href"].split("=")[1])
+    return {"type": "link", "name": name, "alt": name, "game-obj": "Feats", "aonid": aonid}
+
+
+def _rules_link_filter(soup):
+    """Drop AoN's own pointer to the general rules on the archetype."""
+    pointer = "Click here for more rules on using this archetype."
+    for link in soup.find_all("a", string=pointer):
+        assert link["href"].startswith("Rules.aspx?ID="), f"Not a link to the rules: {link}"
+        link.decompose()
+
+
+# The page
+
+
+def _read_opening(struct):
+    """Take the title, rarity and source from the text."""
+    page = struct["archetype"]
+    bs = BeautifulSoup(page["text"], "html.parser")
+    struct["name"] = page["name"] = extract_title_link(bs, "Archetypes")
+    read_traits(page, bs)
+    names = {trait["name"] for trait in page.get("traits", [])}
+    assert names <= {"Uncommon", "Rare", "Unique"}, f"{struct['name']} has traits: {names}"
+    struct["sources"] = extract_sources_from_bs(bs)
+    assert struct["sources"], f"{struct['name']} has no source"
+    page["text"] = collapse_breaks(str(bs))
+
+
+def _read_feature(heading):
+    """A headed feature. The first has its level in the heading's own text."""
+    feature = read_feature(heading)
+    match = LEVEL_IN_NAME.fullmatch(feature["name"])
+    if match:
+        assert feature["level"] is None, f"Two levels: {heading['name']}"
+        feature |= {"name": match["name"], "level": int(match["level"])}
+    return feature
+
+
+def _read_first_feature(page, heading, others):
+    """The feature that holds the archetype's prerequisites and its adjustments to the class.
+    Take both from its text."""
+    bs = BeautifulSoup(heading["text"], "html.parser")
+    labels = [bold for bold in bs.find_all("b") if _is_label(bold)]
+    (prerequisites,) = [bold for bold in labels if _label(bold) == "Prerequisites"]
+    adjustments = [bold for bold in labels if re.search(r"\bAdjustments?$", _label(bold))]
+    assert adjustments, f"{page['name']} has no adjustments"
+    value = "".join(str(n.extract()) for n in nodes_after(prerequisites, stop_at_br=True))
+    page["prerequisite"] = value.strip().removeprefix(":").strip()
+    assert page["prerequisite"], f"{page['name']} has empty prerequisites"
+    extract_field_links(page, "prerequisite")
+    # Print goes on with changes under no label of their own
+    page["adjustments"] = [
+        adjustment
+        for bold in [prerequisites, *adjustments]
+        if (adjustment := _take_adjustment(bold, bold is not prerequisites))
+    ]
+    rest = str(bs)
+    siege_weapons = [h for h in others if 'game-obj="SiegeWeapons"' in h["name"]]
+    for weapon in siege_weapons:
+        others.remove(weapon)
+        entry, text = split_siege_weapon(weapon)
+        rest += f"<br/><br/>{text}"
+        page["adjustments"][-1]["sections"] = [entry]
+    return _read_feature(heading | {"text": trim_breaks(collapse_breaks(rest))})
+
+
+def _label(bold):
+    return get_text(bold).strip().removesuffix(":")
+
+
+def _is_label(bold):
+    return opens_a_line(bold) and _label(bold) not in DEGREES
+
+
+def _take_adjustment(bold, named):
+    """The text after a label up to the next one, with the results of a check it calls for."""
+    bs = BeautifulSoup("", "html.parser")
+    bs.extend([node.extract() for node in nodes_after(bold, stop=_is_label)])
+    name = _label(bold) if named else None
+    bold.decompose()
+    adjustment = {"type": "section", "name": name}
+    extract_bold_fields(adjustment, bs, DEGREES, decompose=True, stop_at_br=True)
+    adjustment["text"] = trim_breaks(str(bs).strip().removeprefix(":"))
+    if not adjustment["text"]:
+        assert not named, f"An adjustment with no text: {name}"
+        return None
+    extract_field_links(adjustment, "text")
+    return adjustment
+
+
+def _link_reprints(page):
+    """Link the sections whose text a subclass record has too, so that an app can show it once."""
+    if page["name"] not in REPRINTS:
+        return
+    (game_obj, aonid, name), repeated = REPRINTS[page["name"]]
+    link = {"type": "link", "name": name, "alt": name, "game-obj": game_obj, "aonid": aonid}
+    linked = []
+    sections = page["adjustments"] + page["sections"]
+    while sections:
+        section = sections.pop(0)
+        if section["name"] in repeated:
+            section["link"] = dict(link)
+            linked.append(section["name"])
+        else:
+            sections = section.get("sections", []) + sections
+    assert linked == repeated, f"{page['name']} links {linked}, not {repeated}"

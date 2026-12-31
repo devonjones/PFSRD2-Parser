@@ -163,6 +163,7 @@ STAMPS = {
     "sources": "sources",
     "spells": "spells",
     "subclasses": "subclasses",
+    "archetypes": "archetypes",
     "traits": "traits",
     "weapon_groups": "weapon_groups",
 }
