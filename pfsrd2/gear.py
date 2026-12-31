@@ -383,15 +383,12 @@ DEITY_CHOICE = {"Religious Symbol", "Religious Text"}
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
 # Energy-Resistant is printed with the energy chosen: "greater fire resistant".
 ENERGY_RESISTANT = re.compile(r"\b(acid|cold|electricity|lightning|fire|sonic)[- ]resistant\b")
-# Resistance items printed with the energy chosen: "lesser potion of fire resistance".
-RESISTANCE = {"ring": "ring of energy resistance", "charm": "charm of resistance"}
-RESISTANCE["potion"] = "potion of resistance"
 # A choice the item's rules leave open, printed in its name (PFSRD2-Parser-xr15): the
 # name is read without it, and the word is the entry's choices under its record's key.
 ITEM_CHOICES = [
     re.compile(r"(.*\b(?:ring|charm|potion)s? of) (acid|cold|electricity|fire|sonic) (resistance)"),
     re.compile(r"(.*?) ?\b(acid|cold|electricity|fire) (energy mutagen)"),
-    re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater|infused)\b)([a-z]+) (fury cocktail\b.*)"),
+    re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater|infused)\b)([a-z]+) (fury cocktail.*)"),
 ]
 # "moderate potion of resistance" with a modifier "fire": the energy is its choice
 CHOICE_MODIFIER = re.compile(r".*\b(?:rings? of energy|charms? of|potions? of) resistance")
@@ -1330,6 +1327,15 @@ class Resolver:
         if choice:
             word = choice.group(2)
             name = " ".join(g for g in (choice.group(1), choice.group(3)) if g)
+            if choice.re is ITEM_CHOICES[0]:  # a modifier may not name another energy
+                named = {
+                    CHOICE_WORDS.get(w, w)
+                    for m in mods
+                    for w in ENERGY_WORD.findall(_words(m["name"]))
+                }
+                assert named <= {
+                    word
+                }, f"{entry['name']}: modifiers name {sorted(named)}, not {word}"
         elif CHOICE_MODIFIER.fullmatch(name):
             energy_mods = [m for m in mods if ENERGY_WORD.search(_words(m["name"]))]
             energies = [CHOICE_WORDS.get(w, w) for w in (_words(m["name"]) for m in energy_mods)]
@@ -1537,11 +1543,8 @@ class Resolver:
         """The printed name left to read once its spell and deity are accounted for."""
         if kinds["Spells"] or kinds["Rituals"]:
             raise Unresolved("spell link", "not a scroll or wand of a spell")
-        name = re.sub(
-            r"\b(ring|charm|potion) of resistance$",  # its energy is a choice (_read)
-            lambda m: RESISTANCE[m.group(1)],
-            name,
-        )
+        # "ring of fire resistance" read without its energy (_read): the record's name
+        name = re.sub(r"\bring of resistance$", "ring of energy resistance", name)
         deity = kinds["Deities"]
         if not deity and not kinds["base"]:  # "religious symbol of angazhan", no links
             for choice in DEITY_CHOICE:

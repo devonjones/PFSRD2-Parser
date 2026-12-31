@@ -4930,8 +4930,9 @@ def test_a_cocktails_word_must_be_one_of_its_additives(tmp_path):
         _resolver_of(tmp_path, _COCKTAIL).resolve(entry("the fury cocktail"), "remastered")
 
 
-def test_an_energy_must_be_named_as_a_word_in_the_records_rules(tmp_path):
-    ring = _item("Ring of Energy Resistance", "Equipment", 1, "legacy", text="firearm or cold")
+@pytest.mark.parametrize("text", ["firearm or cold", "wildfire or cold"])
+def test_an_energy_must_be_named_as_a_word_in_the_records_rules(tmp_path, text):
+    ring = _item("Ring of Energy Resistance", "Equipment", 1, "legacy", text=text)
     with pytest.raises(AssertionError, match="'fire' is none of its options"):
         _resolver_of(tmp_path, ring).resolve(entry("ring of fire resistance"), "legacy")
 
@@ -5150,3 +5151,95 @@ def test_each_energy_printed_on_an_energy_resistant_rune(resolver, printed, ener
     fields, status, reason = resolver.resolve(e, "legacy")
     assert status == "resolved", reason
     assert fields["runes"][1]["choices"] == {"damage_type": energy}
+
+
+def test_a_modifier_naming_another_energy_than_the_name_stops_the_parse(resolver):
+    with pytest.raises(AssertionError, match=r"modifiers name \['cold'\], not fire"):
+        resolver.resolve(entry("ring of fire resistance", mods=["cold"]), "legacy")
+
+
+@pytest.mark.parametrize("mod", ["fire", "Fire"])
+def test_a_modifier_naming_the_names_energy_still_reads(resolver, mod):
+    fields, status, reason = resolver.resolve(
+        entry("ring of fire resistance", mods=[mod]), "legacy"
+    )
+    assert (status, fields["choices"]) == ("resolved", FIRE), reason
+
+
+def test_a_capitalised_modifier_is_a_resistance_items_energy(resolver):
+    fields, status, reason = resolver.resolve(
+        entry("moderate potion of resistance", mods=["Fire"]), "legacy"
+    )
+    assert (status, fields["choices"]) == ("resolved", FIRE), reason
+
+
+# Each \b, ^ and $ in the xr15 patterns: a near miss is not the item or its energy
+@pytest.mark.parametrize(
+    "name, mods, reason",
+    [
+        ("+1 wildfire resistant leather armor", [], "remainder: wildfire resistant"),
+        ("+1 fire-resistantly leather armor", [], "remainder: fire-resistantly"),
+    ],
+)
+def test_an_energy_resistant_rune_is_whole_words(resolver, name, mods, reason):
+    assert resolver.resolve(entry(name, mods=mods), "legacy")[1:] == ("unresolved", reason)
+
+
+@pytest.mark.parametrize("mod", ["wildfire", "acidic"])
+def test_a_modifier_with_an_energy_inside_a_word_is_no_energy(resolver, mod):
+    fields, status, reason = resolver.resolve(
+        entry("moderate potion of resistance", mods=[mod]), "legacy"
+    )
+    assert (status, "choices" in fields) == ("resolved", False), reason
+
+
+def test_a_modifier_with_cold_before_a_word_that_is_not_iron_is_cold(resolver):
+    with pytest.raises(AssertionError, match=r"\['cold ironclad'\] are not one energy"):
+        resolver.resolve(entry("moderate potion of resistance", mods=["cold ironclad"]), "legacy")
+
+
+def test_a_mutagens_energy_is_a_whole_word(tmp_path):
+    resolver = _resolver_of(tmp_path, _MUTAGEN)
+    e = entry("moderate antacid energy mutagen")
+    assert resolver.resolve(e, "legacy")[1:] == ("unresolved", "remainder: antacid")
+
+
+def test_a_cocktails_grade_is_a_whole_word(tmp_path):
+    resolver = _resolver_of(tmp_path, _COCKTAIL)
+    with pytest.raises(AssertionError, match="'greaterskeptical' is none of its options"):
+        resolver.resolve(entry("greaterskeptical fury cocktail"), "remastered")
+
+
+def test_fury_cocktails_plural_reads_its_additive(tmp_path):
+    e = entry("2 skeptical fury cocktails")
+    fields, status, reason = _resolver_of(tmp_path, _COCKTAIL).resolve(e, "remastered")
+    assert (status, fields["choices"]) == ("resolved", {"additive": "skeptical"}), reason
+
+
+_EARRINGS = [
+    _item("Earring of Resistance", "Equipment", 901, "legacy"),
+    _item("Earring of Energy Resistance", "Equipment", 902, "legacy"),
+    _item("Ring of Energy Resistance Band", "Equipment", 903, "legacy"),
+]
+
+
+@pytest.mark.parametrize(
+    "name, mods, game_id",
+    [
+        ("earring of resistance", [], "earring of resistance/legacy"),
+        ("earring of energy resistance", ["fire"], "earring of energy resistance/legacy"),
+    ],
+)
+def test_a_word_ending_in_ring_is_not_a_resistance_item(tmp_path, name, mods, game_id):
+    fields, status, reason = _resolver_of(tmp_path, *_EARRINGS).resolve(
+        entry(name, mods=mods), "legacy"
+    )
+    assert (status, fields["game_id"], "choices" in fields) == ("resolved", game_id, False), reason
+
+
+@pytest.mark.parametrize("name", ["earring of fire resistance", "ring of resistance band"])
+def test_a_near_miss_of_a_resistance_items_name_is_not_read_as_one(tmp_path, name):
+    assert _resolver_of(tmp_path, *_EARRINGS).resolve(entry(name), "legacy")[1:] == (
+        "unresolved",
+        "no link",
+    )
