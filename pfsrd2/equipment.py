@@ -2725,7 +2725,7 @@ def _extract_source(bs, struct):
 
 
 def _extract_stats_to_dict(
-    bs, stats_dict, recognized_stats, equipment_type, group_subtype, variant=False
+    bs, stats_dict, recognized_stats, equipment_type, group_subtype, *, variant=False
 ):
     """Extract stats into a dictionary and remove them from the soup.
 
@@ -2742,7 +2742,7 @@ def _extract_stats_to_dict(
         if hr and tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline:
             break
         bold_tags.append(tag)
-    stats_area = {id(tag) for tag in bold_tags} if hr or not variant else set()
+    stats_area = set() if variant else {id(tag) for tag in bold_tags}
 
     # Second pass: "Craft Requirements" and "Special" always appear after the
     # description/abilities section (after <hr>), so the main loop above won't
@@ -2908,9 +2908,9 @@ def _assert_no_heading_after(stat_tag, nodes, label, among_items_stats=True):
     so a heading there would lose its section (PFSRD2-Parser-2x6k)."""
     if not among_items_stats:
         return
-    node = (nodes[-1] if nodes else stat_tag).next_sibling
-    while is_tag_named(node, ["br"]) or (isinstance(node, NavigableString) and not node.strip()):
-        node = node.next_sibling
+    node = next_content_sibling(nodes[-1] if nodes else stat_tag)
+    while is_tag_named(node, ["br"]):
+        node = next_content_sibling(node)
     assert not is_tag_named(
         node, ["h2"]
     ), f"a heading right after the {label} stat, among the item's stats"

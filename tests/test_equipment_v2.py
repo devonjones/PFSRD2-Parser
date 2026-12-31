@@ -1149,6 +1149,20 @@ def test_a_heading_after_one_of_the_items_stats_fails_with_no_hr_or_after_a_br(p
         parse_page(page)
 
 
+def test_a_heading_after_a_variants_stat_is_left_alone_with_an_hr_too():
+    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM + "<hr>After.", "html.parser")
+    stats = {}
+    equipment._extract_stats_to_dict(bs, stats, {"Bulk": "bulk"}, "equipment", None, variant=True)
+    assert "It rams." in str(bs)
+
+
+def test_a_heading_right_after_a_stat_with_no_value_fails():
+    # the extractors stop on an empty value first; the helper still checks from the label
+    bold = BeautifulSoup("<b>Bulk</b>" + _RAM, "html.parser").b
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        equipment._assert_no_heading_after(bold, [], "Bulk")
+
+
 def test_a_heading_right_after_a_weapons_stat_fails():
     bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM + "<hr>A spear.", "html.parser")
     with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
