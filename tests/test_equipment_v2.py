@@ -1099,22 +1099,25 @@ def test_a_table_right_after_a_variants_stat_is_in_its_text(parse_page):
 _RAM = '<h2 class="title">Ram</h2>It rams.'
 
 
+def _weapon_stats(bs, stats, recognized, _):
+    equipment._extract_weapon_stats(bs, stats, {"recognized_stats": recognized})
+
+
 @pytest.mark.parametrize(
-    "extract",
+    "extract,rest",
     [
-        equipment._extract_vehicle_stats,
-        equipment._extract_siege_weapon_stats,
-        lambda bs, stats, recognized, _: equipment._extract_weapon_stats(
-            bs, stats, {"recognized_stats": recognized}
-        ),
+        (equipment._extract_vehicle_stats, _RAM),
+        (equipment._extract_siege_weapon_stats, _RAM),
+        # a weapon's heading among its stats stops the parse, so a table shows the stop
+        (_weapon_stats, _TABLE),
     ],
     ids=["vehicle", "siege weapon", "weapon"],
 )
-def test_a_stats_removal_stops_where_its_value_does(extract):
-    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM, "html.parser")
+def test_a_stats_removal_stops_where_its_value_does(extract, rest):
+    bs = BeautifulSoup("<b>Bulk</b> 1" + rest, "html.parser")
     stats = {}
     extract(bs, stats, {"Bulk": "bulk"}, "vehicle")
-    assert (stats, str(bs)) == ({"bulk": "1"}, _RAM)
+    assert (stats, str(bs)) == ({"bulk": "1"}, str(BeautifulSoup(rest, "html.parser")))
 
 
 @pytest.mark.parametrize(
@@ -1134,6 +1137,22 @@ def test_a_stat_right_before_a_mode_keeps_that_mode(parse_page, body):
 def test_a_heading_right_after_one_of_the_items_stats_fails(parse_page):
     with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
         parse_page(_SPEAR + _RAM + "<hr>A spear.")
+
+
+@pytest.mark.parametrize(
+    "page",
+    [_SPEAR + _RAM, _SPEAR + "<br>\n" + _RAM + "<hr>A spear."],
+    ids=["no hr", "after a br"],
+)
+def test_a_heading_after_one_of_the_items_stats_fails_with_no_hr_or_after_a_br(parse_page, page):
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        parse_page(page)
+
+
+def test_a_heading_right_after_a_weapons_stat_fails():
+    bs = BeautifulSoup("<b>Bulk</b> 1" + _RAM + "<hr>A spear.", "html.parser")
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
+        _weapon_stats(bs, {}, {"Bulk": "bulk"}, "weapon")
 
 
 def test_a_heading_before_the_items_stats_is_not_one_after_them(parse_page):
@@ -1213,6 +1232,12 @@ def test_a_section_pass_that_adds_a_table_fails(parse_page, monkeypatch):
         AssertionError, match="Venom Spear: 1 tables before.*2 after.*one was added or duplicated"
     ):
         parse_page(_SPEAR + "<hr>A spear." + _TABLE)
+
+
+def test_the_lost_table_is_found_when_two_tables_are_the_same():
+    other = _TABLE.replace("d6", "d8")
+    lost = equipment._first_lost_table([_TABLE, _TABLE, other], [_TABLE, other])
+    assert lost == repr("d6 | Effect")
 
 
 def test_tables_counts_each_table_once_closed_or_not():

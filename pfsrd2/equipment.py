@@ -1092,7 +1092,7 @@ def _parse_variant_section(
     recognized_stats = config["recognized_stats"]
     assert "recognized_stats" in config, "Config must contain 'recognized_stats'"
     group_subtype = config.get("group_subtype") if "Group" in recognized_stats else None
-    _extract_stats_to_dict(bs, stats, recognized_stats, "equipment", group_subtype)
+    _extract_stats_to_dict(bs, stats, recognized_stats, "equipment", group_subtype, variant=True)
     # Move unrecognized links from stats dict to variant stat block links
     unrec_links = stats.pop("_unrecognized_links", None)
     if unrec_links:
@@ -2548,6 +2548,7 @@ def _extract_weapon_stats(bs, stats, config):
         # Mark bold tag and its value siblings for removal
         elements_to_remove.append(bold_tag)
         _, nodes = _collect_siblings_until(bold_tag.next_sibling, _STAT_VALUE_STOP_TAGS)
+        _assert_no_heading_after(bold_tag, nodes, label)
         elements_to_remove.extend(nodes)
 
     # Remove extracted stat elements from soup
@@ -2723,10 +2724,13 @@ def _extract_source(bs, struct):
             current = next_node
 
 
-def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, group_subtype):
+def _extract_stats_to_dict(
+    bs, stats_dict, recognized_stats, equipment_type, group_subtype, variant=False
+):
     """Extract stats into a dictionary and remove them from the soup.
 
-    Works for any equipment type based on configuration.
+    Works for any equipment type based on configuration. A variant keeps what
+    follows its stats, so only an item's own stats check for a heading after them.
     """
     # Find all bold tags that are stats (only in section[0], before first HR)
     # Stats are always in the stat block area before the first <hr>.
@@ -2738,7 +2742,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
         if hr and tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline:
             break
         bold_tags.append(tag)
-    stats_area = {id(tag) for tag in bold_tags} if hr else set()
+    stats_area = {id(tag) for tag in bold_tags} if hr or not variant else set()
 
     # Second pass: "Craft Requirements" and "Special" always appear after the
     # description/abilities section (after <hr>), so the main loop above won't
@@ -2857,11 +2861,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             value = _extract_stat_value(bold_tag)
 
         _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags)
-        # What follows the item's own stats before its first <hr> is dropped with them
-        stop = (nodes[-1] if nodes else bold_tag).next_sibling
-        assert not (
-            id(bold_tag) in stats_area and is_tag_named(stop, ["h2"])
-        ), f"a heading right after the {label} stat, among the item's stats"
+        _assert_no_heading_after(bold_tag, nodes, label, id(bold_tag) in stats_area)
         if value:
             stats_dict[field_name] = value
 
@@ -2901,6 +2901,21 @@ def _extract_armor_stats(bs, sb):
 
 # A heading or table after a stat is not its value
 _STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "h2", "table")
+
+
+def _assert_no_heading_after(stat_tag, nodes, label, among_items_stats=True):
+    """An item's stats are dropped with what follows them up to its first <hr>,
+    so a heading there would lose its section (PFSRD2-Parser-2x6k)."""
+    if not among_items_stats:
+        return
+    node = (nodes[-1] if nodes else stat_tag).next_sibling
+    while is_tag_named(node, ["br"]) or (isinstance(node, NavigableString) and not node.strip()):
+        node = node.next_sibling
+    assert not is_tag_named(
+        node, ["h2"]
+    ), f"a heading right after the {label} stat, among the item's stats"
+
+
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 
