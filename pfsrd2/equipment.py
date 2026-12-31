@@ -791,7 +791,12 @@ def _equipment_struct(filename, options):
 
     # 4. Standard pass pipeline
     aon_pass(struct, basename)
+    tables = _table_count(struct)
     section_pass(struct, config)
+    assert _table_count(struct) == tables, (
+        f"{struct.get('name', '')}: {tables} tables before the section pass,"
+        f" {_table_count(struct)} after: a table was dropped or flattened (PFSRD2-Parser-2x6k)"
+    )
 
     for affliction in sidebar_afflictions:
         assert "affliction" not in find_stat_block(struct), f"{struct['name']}: two afflictions"
@@ -867,6 +872,11 @@ def find_stat_block(struct):
     )
 
 
+def _table_count(struct):
+    """The HTML tables anywhere in a record: each must still be one after the section pass."""
+    return json.dumps(struct).count("<table")
+
+
 def section_pass(struct, config, debug=False):
     """Extract equipment-specific fields from the stat block HTML.
 
@@ -929,12 +939,6 @@ def section_pass(struct, config, debug=False):
             sb["links"].extend(unrec_links)
         _route_fields_to_destinations(sb, stats, config)
 
-    # Only what follows the first hr becomes the item's text (PFSRD2-Parser-36sn)
-    hr = main_bs.find("hr")
-    assert not (
-        hr and hr.find_all_previous("table")
-    ), f"{struct.get('name', '')}: a table among the stats, where nothing reads it"
-
     # --- Intelligent item extraction (generic/equipment only) ---
     _extract_intelligent_item_section(main_bs, sb, debug=debug)
 
@@ -945,12 +949,6 @@ def section_pass(struct, config, debug=False):
 
     # --- Variant processing ---
     if variant_h2s:
-        placed = len(main_bs.find_all("table")) + sum(
-            len(_collect_content_until_h2(h2).find_all("table")) for h2 in variant_h2s
-        )
-        assert placed == len(
-            bs.find_all("table")
-        ), f"{struct.get('name', '')}: a table is in neither the item nor any variant"
         variants = []
         for h2 in variant_h2s:
             variant_sb, _ = _parse_variant_section(
@@ -2873,7 +2871,7 @@ def _extract_armor_stats(bs, sb):
     _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
 
 
-_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "h2", "table")  # a table after a stat isn't its value
+_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "table")  # a table after a stat isn't its value
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 

@@ -1085,14 +1085,23 @@ def test_a_table_right_after_a_variants_stat_is_text_not_the_stats_value(parse_p
 
 
 def test_a_table_among_the_items_stats_fails(parse_page):
-    with pytest.raises(AssertionError, match="a table among the stats"):
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
         parse_page(_SPEAR + _TABLE + "<hr>A spear.")
+
+
+def test_a_table_flattened_into_a_variants_affliction_fails(parse_page):
+    variant = _heading("h2", "", "Venom Spear (Greater)", "Item 14") + "<b>Price</b> 9 gp<br>"
+    heading = f"Stronger.<br><br><b>Asp Venom</b> ({_POISON}) "
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
+        parse_page(
+            _SPEAR + "<hr>A spear." + variant + heading + _SAVE + _STAGES + "<h2></h2>" + _TABLE
+        )
 
 
 def test_a_table_under_neither_the_item_nor_a_variant_fails(parse_page):
     wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.")
     stray = '<h2 class="title">Notes</h2>' + _TABLE
-    with pytest.raises(AssertionError, match="a table is in neither the item nor any variant"):
+    with pytest.raises(AssertionError, match="a table was dropped or flattened"):
         parse_page(_SPEAR + "<hr>A spear." + wild + stray)
 
 
