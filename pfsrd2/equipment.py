@@ -929,6 +929,12 @@ def section_pass(struct, config, debug=False):
             sb["links"].extend(unrec_links)
         _route_fields_to_destinations(sb, stats, config)
 
+    # Only what follows the first hr becomes the item's text (PFSRD2-Parser-36sn)
+    hr = main_bs.find("hr")
+    assert not (
+        hr and hr.find_all_previous("table")
+    ), f"{struct.get('name', '')}: a table among the stats, where nothing reads it"
+
     # --- Intelligent item extraction (generic/equipment only) ---
     _extract_intelligent_item_section(main_bs, sb, debug=debug)
 
@@ -990,7 +996,7 @@ def _parse_variant_name_and_level(h2_tag):
 
 
 def _collect_content_until_h2(start_tag):
-    """Collect sibling content from a tag until the next titled h2 (the next variant) or end.
+    """Collect sibling content from a tag until the next titled h2 or end.
 
     An untitled h2 is a table label inside the variant's text, so it and its table stay.
 
@@ -2867,7 +2873,7 @@ def _extract_armor_stats(bs, sb):
     _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
 
 
-_STAT_VALUE_STOP_TAGS = ("b", "hr", "br")
+_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "h2", "table")  # a table after a stat isn't its value
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 

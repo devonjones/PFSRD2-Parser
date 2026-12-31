@@ -1069,6 +1069,26 @@ def test_the_variant_after_an_untitled_h2_starts_at_its_own_heading(parse_page):
     assert "Stronger" not in first["text"] and second["text"] == "Stronger."
 
 
+def test_tables_on_the_item_and_a_later_variant_are_both_kept(parse_page):
+    first = _variant("Venom Spear (Greater)", "Item 14", "Stronger.")
+    wild = _variant("Venom Spear (Wild)", "Item 16", "Roll.<h2></h2>" + _TABLE)
+    stat_block = parse_page(_SPEAR + "<hr>A spear." + _TABLE + first + wild)["stat_block"]
+    assert "| 1 | As bigger |" in stat_block["text"]
+    assert "| 1 | As bigger |" in stat_block["variants"][1]["text"]
+
+
+def test_a_table_right_after_a_variants_stat_is_text_not_the_stats_value(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1<h2></h2>" + _TABLE
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild)["stat_block"]["variants"]
+    assert variant["bulk"]["text"] == "1"
+    assert "| 1 | As bigger |" in variant["text"]
+
+
+def test_a_table_among_the_items_stats_fails(parse_page):
+    with pytest.raises(AssertionError, match="a table among the stats"):
+        parse_page(_SPEAR + _TABLE + "<hr>A spear.")
+
+
 def test_a_table_under_neither_the_item_nor_a_variant_fails(parse_page):
     wild = _variant("Venom Spear (Wild)", "Item 14", "Roll.")
     stray = '<h2 class="title">Notes</h2>' + _TABLE
