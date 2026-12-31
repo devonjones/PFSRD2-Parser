@@ -19,6 +19,7 @@ from pfsrd2.enrichment.regex_extractor import (
     dice_minus,
     extract_all,
     is_flat_check_dc,
+    save_formula,
 )
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.enrichment import (
@@ -541,6 +542,7 @@ def _merge_enrichment(ability, enriched_json):
             ability[field] = enriched[field]
 
     _mark_flat_checks(ability)
+    _mark_formula_saves(ability)
     _annotate_level_scaling(ability)
 
 
@@ -560,6 +562,17 @@ def _mark_flat_checks(ability):
             # As parse_save_dc: the text it was published with, not a DC nobody wrote
             del save["dc"]
             save["text"] = formula
+
+
+def _mark_formula_saves(ability):
+    """The First Faithful's Refocus Curse: its DC is "27 minus the Curse Countdown's
+    current value", not 27 (kbd1). At merge time, as _mark_flat_checks."""
+    text = f"{ability.get('text', '')} {ability.get('effect', '')}"
+    for save in _normalize_to_list(ability.get("saving_throw")):
+        found = "dc" in save and save_formula(save["dc"], text)
+        if found and save.get("save_type") in (None, found[0]):
+            del save["dc"]
+            save["save_type"], save["text"] = found
 
 
 def _annotate_level_scaling(ability):

@@ -223,6 +223,18 @@ def dc_formula(dc, text):
     return m and m.group(1)
 
 
+def save_formula(dc, text):
+    """(save type, printed formula) when this number is only a term of a save's DC, or
+    None: "attempt a Will save to resist the curse's effects. The DC of this save is equal
+    to 27 minus the Curse Countdown's current value"."""
+    m = re.search(
+        rf"\b(Fortitude|Reflex|Will) save\b(?:(?!\bsave)[^.])*\. "
+        rf"The (DC of this save is equal to {dc} minus [^.;,]+)",
+        text,
+    )
+    return m and (_SAVE_TYPE_MAP[m.group(1).lower()], m.group(2))
+
+
 def drop_non_save_dcs(saves, text):
     skill = non_save_dcs(text)
     return [s for s in saves if s["dc"] not in skill]

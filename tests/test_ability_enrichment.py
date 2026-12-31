@@ -756,3 +756,37 @@ def test_a_flat_check_dc_given_as_a_formula_has_no_number():
     }
     _merge_enrichment(ability, json.dumps({"saving_throw": [{"text": "DC 5", "dc": 5}]}))
     assert ability["saving_throw"] == [{"text": formula, "save_type": "Flat Check"}]
+
+
+FIRST_FAITHFUL = (
+    "the targeted PC must immediately attempt a Will save to resist the curse's effects. The "
+    "DC of this save is equal to 27 minus the Curse Countdown's current value."
+)
+
+
+@pytest.mark.parametrize("field", ["text", "effect"])
+@pytest.mark.parametrize("stored_type", [{}, {"save_type": "Will"}])
+def test_a_save_dc_given_as_a_formula_has_no_number(field, stored_type):
+    """The First Faithful's Refocus Curse: 27 is a term of the DC, not the DC (kbd1)."""
+    ability = {field: FIRST_FAITHFUL}
+    save = {"subtype": "save_dc", "text": "DC 27", "dc": 27, **stored_type}
+    _merge_enrichment(ability, json.dumps({"saving_throw": [save]}))
+    assert ability["saving_throw"] == [
+        {
+            "subtype": "save_dc",
+            "text": "DC of this save is equal to 27 minus the Curse Countdown's current value",
+            "save_type": "Will",
+        }
+    ]
+
+
+def test_a_formula_leaves_the_other_saves_as_they_are():
+    saves = [
+        {"dc": 25, "text": "DC 25"},
+        {"dc": 27, "text": "DC 27 Fortitude", "save_type": "Fort"},
+        {"text": "varies"},
+    ]
+    ability = {"text": FIRST_FAITHFUL}
+    _merge_enrichment(ability, json.dumps({"saving_throw": [*saves, {"dc": 27, "text": "DC 27"}]}))
+    formula = "DC of this save is equal to 27 minus the Curse Countdown's current value"
+    assert ability["saving_throw"] == [*saves, {"text": formula, "save_type": "Will"}]
