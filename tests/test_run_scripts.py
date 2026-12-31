@@ -223,7 +223,7 @@ def test_deps_runs_every_store_loaded_type(tmp_path):
     assert code == 0
     own_table = {run for run, loader in LOADERS.items() if loader != "pf2_edition_entry_load"}
     assert {f"pf2_run_{run}.sh" for run in own_table} <= set(calls)
-    # link_edition_pass runs in the first parse, so its two tables are filled before it
+    # the two tables link_edition_pass reads are filled before any page is parsed
     loads = [f"pf2_edition_entry_load -o {tmp_path}", f"pf2_spell_load -o {tmp_path}"]
     assert lines[:2] == loads
     assert lines[-1] == loads[0]

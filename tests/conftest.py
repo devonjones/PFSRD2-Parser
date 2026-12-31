@@ -42,7 +42,8 @@ def stub_trait_items(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_edition_links(monkeypatch):
-    """Let link_edition_pass find no links, so no parsed page reads the developer's own store.
+    """Let link_edition_pass find no links, so a page parsed in this process never makes it read
+    the developer's own store. A bin script run as a subprocess is not covered.
 
     It looks every link up in ~/.pfsrd2, which has other records on every machine and none in
     CI. test_link_edition.py tests the pass, on a store of its own.
