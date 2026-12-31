@@ -17,7 +17,7 @@ _BONUS = re.compile(
     r"^The item bonus is \+(?P<w>\d+)\.$"
 )
 _DEALS = re.compile(r"^(?:The (?:bomb|ampoule) deals|It deals|The target takes) (?=\d)")
-_ENTRY = re.compile(
+DAMAGE_ENTRY = re.compile(
     r"(?P<amount>\d+d\d+|\d+) (?:points of )?"
     r"(?P<words>(?:(?:persistent|nonlethal|additional|[a-z]+) )*?)"
     r"(?P<splash>splash )?damage"
@@ -152,9 +152,9 @@ def read_main(text):
         if m:
             assert len(_NUMBER.findall(sentence)) == 1, f"Unread bomb damage: {sentence!r}"
             rest = sentence[m.end() :]
-            e = _ENTRY.match(rest)
+            e = DAMAGE_ENTRY.match(rest)
             assert e, f"Unread bomb damage: {sentence!r}"
-            entry = _entry(e, sentence)
+            entry = damage_entry(e, sentence)
             assert not entry.pop("_additional", False), f"Unread bomb damage: {sentence!r}"
             if m.re is _MAIN_FIRST:
                 assert _MAIN_FIRST_TAIL.match(rest[e.end() :]), f"Unread bomb damage: {sentence!r}"
@@ -208,9 +208,9 @@ def read_grade(text):
 def _entries(rest, sentence):
     out = []
     while True:
-        m = _ENTRY.match(rest)
+        m = DAMAGE_ENTRY.match(rest)
         assert m, f"Unread bomb damage: {sentence!r}"
-        out.append(_entry(m, sentence))
+        out.append(damage_entry(m, sentence))
         rest = rest[m.end() :]
         tail = _TAIL.match(rest)
         if tail:
@@ -220,7 +220,7 @@ def _entries(rest, sentence):
         rest = rest[j.end() :]
 
 
-def _entry(m, sentence):
+def damage_entry(m, sentence):
     entry = {"type": "stat_block_section", "subtype": "attack_damage", "formula": m["amount"]}
     dice = re.fullmatch(r"(\d+)d(\d+)", m["amount"])
     if dice:

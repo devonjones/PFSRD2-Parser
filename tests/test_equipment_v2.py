@@ -1749,3 +1749,16 @@ def test_an_abilitys_results_are_not_in_a_vehicles_text(parse_page):
     assert "text" not in cart
     [ability, _] = cart["offense"]["offensive_abilities"]
     assert (ability["critical_success"], ability["failure"]) == ("It flies.", "It stops.")
+
+
+def test_a_snare_page_gets_its_save_and_damage(parse_page):
+    page = _heading("h1", "", "Spike Snare", "Item 1") + (
+        "<hr>Spikes deal 2d8 piercing damage (DC 17 basic Reflex save)."
+    )
+    stat_block = parse_page(page, category="Snares")["stat_block"]
+    assert stat_block["saving_throw"]["dc"] == 17
+    assert stat_block["damage"][0]["formula"] == "2d8"
+    schema = get_schema("equipment.schema.json")["definitions"]
+    for field in ("saving_throw", "damage"):
+        prop = schema["equipment_stat_block"]["properties"][field]
+        jsonschema.validate(stat_block[field], {"definitions": schema, **prop})
