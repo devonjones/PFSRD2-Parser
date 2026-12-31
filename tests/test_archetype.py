@@ -55,12 +55,13 @@ def run(tmp_path, stub_database):
         legacy="",
         feats=_FEATS,
         note="",
+        source=_SOURCE,
         aonid=1,
     ):
         html = (
             '<span><h1><a href="Archetypes.aspx">All Archetypes</a></h1></span><span></span><hr />'
             f'<span>{note}<h1 class="title">{_ICON}<a href="Archetypes.aspx?ID={aonid}">Piper</a></h1>'
-            f"{legacy}{rarity}{_SOURCE}You march.<br />"
+            f"{legacy}{rarity}{source}You march.<br />"
             f"{body}{feats}"
         )
         page = tmp_path / f"Archetypes.aspx.ID_{aonid}"
@@ -123,6 +124,7 @@ def test_a_page_without_one_dedication_fails(run):
     [
         (_FEATS.replace("Feats.aspx?ID=9", "Feats.aspx?ID=x"), "No link to the feat"),
         (f"<div>{_FEATS}</div>", "Feats in a box"),
+        (_FEATS.replace("<h1", "<div><h1").replace("</h1>", "</h1></div>"), "Feats in a box"),
         (_FEATS.replace("<h2", "<div><h2", 1) + "</div>", "Feats in a box"),
         (_FEATS + '<h3 class="title">Encore 5th</h3>Again.', "After the feats: .*Encore 5th"),
         (
@@ -141,6 +143,25 @@ def test_headings_inside_the_feats_are_cut_with_them(run):
     record = run(feats=_FEATS + _LEGACY + spoilers)
     assert record["edition"] == "remastered"
     assert "spoilers" not in json.dumps(record)
+
+
+def test_the_opening_is_read(run):
+    page = run(f"See {_BARD}.<br /><br /><b>Home</b> Ustalav" + _FIRST + _ADJUSTMENT)["archetype"]
+    assert re.split(r"\s*\n\s*", page["text"]) == ["You march.", "See bard."]
+    assert page["links"][0]["aonid"] == 32
+    assert _brief(page["sections"][0]) == ("Home", None, "Ustalav")
+
+
+def test_a_source_that_names_no_book_fails(run):
+    with pytest.raises(AssertionError, match="Piper has no source"):
+        run(source="<b>Source</b> Core Rulebook<br />")
+
+
+def test_a_label_with_the_colon_outside_the_bold(run):
+    first = _FIRST.replace("Prerequisites:</b>", "Prerequisites</b>:")
+    page = run(first + "<b>Piper Adjustments</b>: You pipe.")["archetype"]
+    assert page["prerequisite"] == "You must be a bard."
+    assert _brief(page["adjustments"][0]) == ("Piper Adjustments", None, "You pipe.")
 
 
 def test_the_pfs_note(run):

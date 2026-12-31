@@ -28,6 +28,7 @@ from universal.utils import (
     collapse_breaks,
     content_filter,
     get_text,
+    has_name,
     nodes_after,
     opens_a_line,
     pfs_icon_filter,
@@ -127,7 +128,7 @@ def _feat_list_filter(dedications):
         feats = [h for h in main.find_all("h2") if FEAT_LEVEL.search(get_text(h).strip())]
         assert feats, "The page has no feats"
         for heading in feats:
-            traits = [get_text(tag) for tag in _tags_up_to(heading, "b") if tag.name == "span"]
+            traits = [get_text(node) for node in nodes_after(heading) if has_name(node, "span")]
             if "Dedication" in traits:
                 dedications.append(_feat_link(heading))
         titles = main.find_all("h1", class_="title", string="Additional Feats")
@@ -143,14 +144,6 @@ def _feat_list_filter(dedications):
             node.extract()
 
     return cut_feats
-
-
-def _tags_up_to(tag, name):
-    """The tags after this one, up to the first with the name."""
-    for sibling in tag.find_next_siblings():
-        if sibling.name == name:
-            return
-        yield sibling
 
 
 def _feat_link(heading):
