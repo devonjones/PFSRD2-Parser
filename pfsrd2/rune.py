@@ -328,6 +328,101 @@ _FUNDAMENTAL_EFFECTS = {
 }
 
 
+WEAPON_DAMAGE = "$.stat_block.offense.weapon_modes[*].damage"
+
+# Property runes that add plain damage on every hit, with no target, crit or
+# choice gate on that damage (vqjp). Runes whose extra damage is gated wait
+# for ec7r. Keyed by (lowercased rune name, edition): the editions print their
+# own text, and Holy/Unholy (ec7r) differ in dice and type between them.
+#
+# Value: (damage_type, formula, persistent, complete). complete is False when
+# the rune prints more than its on-hit damage (crit riders, DCs, resistance
+# bypass) that stays prose; it rides on the grade's rune block as
+# effects_complete, so no consumer shows the on-hit damage as the whole rune.
+#
+# Every grade carries the full effect, since a variant's effects replace the
+# base rune's outright; a grade whose on-hit dice differ is in _ON_HIT_GRADES.
+# rune_pass asserts each formula against the printed sentence, so a changed
+# page stops the run instead of shipping old dice.
+_ON_HIT = {
+    ("flaming", "legacy"): ("fire", "1d6", False, False),
+    ("flaming", "remastered"): ("fire", "1d6", False, False),
+    ("frost", "legacy"): ("cold", "1d6", False, False),
+    ("frost", "remastered"): ("cold", "1d6", False, False),
+    ("shock", "legacy"): ("electricity", "1d6", False, False),
+    ("shock", "remastered"): ("electricity", "1d6", False, False),
+    ("thundering", "legacy"): ("sonic", "1d6", False, False),
+    ("thundering", "remastered"): ("sonic", "1d6", False, False),
+    ("corrosive", "legacy"): ("acid", "1d6", False, False),
+    ("corrosive", "remastered"): ("acid", "1d6", False, False),
+    ("decaying", "remastered"): ("void", "1d4", False, False),
+    ("impactful", "legacy"): ("force", "1d6", False, False),
+    ("nightmare", "legacy"): ("mental", "1d6", False, False),
+    ("astral", "remastered"): ("spirit", "1d6", False, False),
+    ("wounding", "legacy"): ("bleed", "1d6", True, True),
+    ("wounding", "remastered"): ("bleed", "1d6", True, True),
+    ("ashen", "legacy"): ("fire", "1d4", True, False),
+}
+
+# (rune, edition, grade) -> formula, for grades that print their own dice.
+_ON_HIT_GRADES = {
+    ("ashen", "legacy", "ashen (greater)"): "1d8",
+}
+
+
+def _on_hit_effect(rune_name, damage_type, formula, persistent):
+    dice_count, die_size = formula.split("d")
+    item = {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "damage_type": damage_type,
+        "formula": formula,
+        "dice_count": int(dice_count),
+        "die_size": int(die_size),
+    }
+    if persistent:
+        item["persistent"] = True
+    # The base name, the same for every grade and both editions: consumers
+    # use it to stop striking resizing these dice and to replace a rune that
+    # is etched again rather than adding it twice.
+    item["rune"] = rune_name
+    return {
+        "type": "stat_block_section",
+        "subtype": "rune_effect",
+        "operation": "add_item",
+        "target": WEAPON_DAMAGE,
+        "item": item,
+    }
+
+
+def _assert_printed(name, text, formula, damage_type, persistent):
+    """The formula and its damage type must share one printed sentence."""
+    phrase = f"{'persistent ' if persistent else ''}{damage_type} damage"
+    sentences = re.split(r"(?<=\.)\s+", (text or "").replace("*", ""))
+    assert any(re.search(rf"\b{formula}\b", s) and phrase in s for s in sentences), (
+        f"{name}: no printed sentence names {formula} {phrase}; the page changed, "
+        "so update _ON_HIT or _ON_HIT_GRADES"
+    )
+
+
+def _on_hit_pass(struct, stat_block, variants):
+    name = struct["name"].lower()
+    edition = struct.get("edition")
+    spec = _ON_HIT.get((name, edition))
+    if not spec:
+        return
+    damage_type, formula, persistent, complete = spec
+    for grade in variants or [None]:
+        grade_name = grade["name"].lower() if grade else None
+        grade_formula = _ON_HIT_GRADES.get((name, edition, grade_name), formula)
+        printed = grade.get("text") if grade_formula != formula else stat_block.get("text")
+        _assert_printed(struct["name"], printed, grade_formula, damage_type, persistent)
+        holder = grade if grade else stat_block
+        assert not holder.get("effects"), f"{struct['name']}: effects already set"
+        holder["effects"] = [_on_hit_effect(name, damage_type, grade_formula, persistent)]
+        holder["rune"]["effects_complete"] = complete
+
+
 def _property_slots_for(name, variant_name):
     return _PROPERTY_SLOTS.get((name.lower(), variant_name.lower() if variant_name else None))
 
@@ -433,6 +528,7 @@ def rune_pass(struct):
         slots = _property_slots_for(name, variant.get("name"))
         if slots:
             variant["rune"]["grants_property_slots"] = slots
+    _on_hit_pass(struct, stat_block, variants)
 
     if form == "fundamental":
         # Every fundamental rune grade is hand-authored, and every consumer

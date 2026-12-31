@@ -2,7 +2,7 @@
 
 import pytest
 
-from pfsrd2.rune import parse_usage, rune_pass
+from pfsrd2.rune import _ON_HIT, _ON_HIT_GRADES, parse_usage, rune_pass
 
 
 def _stat_block(name, subcategory, usage=None, variants=None):
@@ -371,3 +371,160 @@ class TestRunePass:
         struct = {"name": "Longsword", "stat_block": {"item_category": "Weapons"}}
         rune_pass(struct)
         assert "rune" not in struct["stat_block"]
+
+
+# The 17 weapon property rune records with plain on-hit damage (vqjp table A).
+ON_HIT_RECORDS = {
+    ("flaming", "legacy"),
+    ("flaming", "remastered"),
+    ("frost", "legacy"),
+    ("frost", "remastered"),
+    ("shock", "legacy"),
+    ("shock", "remastered"),
+    ("thundering", "legacy"),
+    ("thundering", "remastered"),
+    ("corrosive", "legacy"),
+    ("corrosive", "remastered"),
+    ("decaying", "remastered"),
+    ("impactful", "legacy"),
+    ("nightmare", "legacy"),
+    ("astral", "remastered"),
+    ("wounding", "legacy"),
+    ("wounding", "remastered"),
+    ("ashen", "legacy"),
+}
+
+
+def _property_rune(name, edition, text, variants=None):
+    struct = _stat_block(
+        name, "Weapon Property Runes", usage="etched onto a weapon", variants=variants
+    )
+    struct["edition"] = edition
+    struct["stat_block"]["text"] = text
+    return struct
+
+
+def _damage(holder):
+    (effect,) = holder["effects"]
+    assert effect["operation"] == "add_item"
+    assert effect["target"] == "$.stat_block.offense.weapon_modes[*].damage"
+    return effect["item"]
+
+
+class TestOnHitDamage:
+    FLAMING = (
+        "This weapon is empowered by flickering flame. The weapon deals an additional "
+        "1d6 fire damage on a successful Strike, plus 1d10 persistent fire damage on a "
+        "critical hit."
+    )
+
+    def test_every_grade_carries_the_full_effect(self):
+        struct = _property_rune(
+            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+        )
+        rune_pass(struct)
+        for variant in struct["stat_block"]["variants"]:
+            assert _damage(variant) == {
+                "type": "stat_block_section",
+                "subtype": "attack_damage",
+                "damage_type": "fire",
+                "formula": "1d6",
+                "dice_count": 1,
+                "die_size": 6,
+                "rune": "flaming",
+            }
+            assert variant["rune"]["effects_complete"] is False
+        assert "effects" not in struct["stat_block"]
+        assert "effects_complete" not in struct["stat_block"]["rune"]
+
+    def test_a_rune_without_grades_carries_it_on_the_stat_block(self):
+        struct = _property_rune(
+            "Wounding",
+            "remastered",
+            "When you hit a creature with a wounding weapon, you deal an extra 1d6 "
+            "persistent bleed damage.",
+        )
+        rune_pass(struct)
+        item = _damage(struct["stat_block"])
+        assert item["persistent"] is True
+        assert item["damage_type"] == "bleed"
+        assert struct["stat_block"]["rune"]["effects_complete"] is True
+
+    def test_a_grade_that_prints_its_own_dice_uses_them(self):
+        struct = _property_rune(
+            "Ashen",
+            "legacy",
+            "A creature hit by an attack from an *ashen* weapon becomes surrounded by "
+            "burning ash, which deals 1d4 persistent fire damage.",
+            variants=["Ashen", "Ashen (Greater)"],
+        )
+        greater_grade = struct["stat_block"]["variants"][1]
+        greater_grade["text"] = "The persistent fire damage is 1d8. The save DC is 35."
+        rune_pass(struct)
+        base, greater = struct["stat_block"]["variants"]
+        assert _damage(base)["formula"] == "1d4"
+        assert _damage(greater)["formula"] == "1d8"
+        assert _damage(greater)["die_size"] == 8
+
+    def test_changed_dice_on_the_page_stop_the_run(self):
+        struct = _property_rune(
+            "Flaming",
+            "remastered",
+            self.FLAMING.replace("1d6 fire", "1d8 fire"),
+            variants=["Flaming"],
+        )
+        with pytest.raises(AssertionError, match="1d6 fire damage"):
+            rune_pass(struct)
+
+    def test_changed_grade_dice_stop_the_run(self):
+        struct = _property_rune(
+            "Ashen",
+            "legacy",
+            "Burning ash deals 1d4 persistent fire damage.",
+            variants=["Ashen", "Ashen (Greater)"],
+        )
+        struct["stat_block"]["variants"][1]["text"] = "The persistent fire damage is 2d6."
+        with pytest.raises(AssertionError, match="1d8 persistent fire damage"):
+            rune_pass(struct)
+
+    def test_dice_and_type_must_share_a_sentence(self):
+        struct = _property_rune(
+            "Frost", "legacy", "It deals 1d6 extra damage. It deals cold damage.", ["Frost"]
+        )
+        with pytest.raises(AssertionError, match="Frost"):
+            rune_pass(struct)
+
+    def test_edition_is_part_of_the_key(self):
+        struct = _property_rune(
+            "Decaying", "legacy", "When you hit, add 1d4 void damage.", ["Decaying"]
+        )
+        rune_pass(struct)
+        assert "effects" not in struct["stat_block"]["variants"][0]
+
+    def test_gated_runes_get_no_effect(self):
+        for name in ("Holy", "Unholy", "Brilliant", "Disrupting"):
+            struct = _property_rune(name, "remastered", "Deals an extra 1d4 spirit damage.")
+            rune_pass(struct)
+            assert "effects" not in struct["stat_block"], name
+
+    def test_exactly_the_seventeen_records_have_an_on_hit_effect(self):
+        assert set(_ON_HIT) == ON_HIT_RECORDS
+
+    def test_rune_marker_is_the_base_name_on_every_record_and_grade(self):
+        for (name, edition), (damage_type, formula, persistent, _) in _ON_HIT.items():
+            phrase = f"{'persistent ' if persistent else ''}{damage_type} damage"
+            title = name.title()
+            struct = _property_rune(
+                title,
+                edition,
+                f"It deals an extra {formula} {phrase}.",
+                variants=[title, f"{title} (Greater)"],
+            )
+            for (rune, ed, grade), grade_formula in _ON_HIT_GRADES.items():
+                if (rune, ed) == (name, edition):
+                    greater = struct["stat_block"]["variants"][1]
+                    assert grade == greater["name"].lower()
+                    greater["text"] = f"The {phrase} is {grade_formula}."
+            rune_pass(struct)
+            for variant in struct["stat_block"]["variants"]:
+                assert _damage(variant)["rune"] == name, (name, edition, variant["name"])
