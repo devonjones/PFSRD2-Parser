@@ -21,6 +21,8 @@ from pfsrd2.family_effects import (
     assert_printed,
     by_level,
     damage,
+    grab,
+    larger,
     page_abilities,
     protection,
     speed,
@@ -37,6 +39,7 @@ _EVERY_MUTANT = (
     "All Mana Wastes mutants gain darkvision (replacing low-light vision if the creature had it), "
     "and the DC to Recall Knowledge about a mutant increases by 2."
 )
+_LEVEL_ADVICE = "by increasing its level (generally by 1 or 2)"
 _ENERGIES = ("acid", "cold", "electricity", "fire", "sonic")
 _SHAPES = {"line": "60-foot line", "cone": "30-foot cone"}
 # Print's "jaws, claw, sting", as stat blocks name them (the Giant Toad's jaws are a bite)
@@ -65,6 +68,22 @@ _RULES = {
         "| 3–7 | 5 |",
         "| 8–14 | 10 |",
         "| 15+ | 15 |",
+    ),
+    "Grasping Tentacle": (
+        "a tentacle Strike (an agile unarmed attack that deals bludgeoning damage), and the Grab "
+        "ability with that Strike",
+        "any agile attacks, the damage dealt by their tentacle should be roughly the same",
+        "only non-agile attacks, their tentacle should deal three-quarters that damage",
+    ),
+    "Hulking Form": (
+        "size by one category",
+        "AC by 1",
+        "HP by 1/10 their normal maximum HP",
+        "reach of all their melee Strikes by 5 feet",
+    ),
+    "Hungry Maw": (
+        "a maw Strike (an unarmed attack that does piercing damage roughly the same as the damage "
+        "dealt by their most damaging melee attack), and they gain the Vengeful Bite reaction",
     ),
     "Increased Speed": ("existing Speeds increases by 20 feet", "(such as fly or swim) of 15 feet"),
     "Magic Hunger": ("within 30 feet as an imprecise sense",),
@@ -198,6 +217,53 @@ def _inoculation(struct, name, immune):
     return [*_with_text(struct, name, CATEGORY_TARGETS["automatic"]), *changes]
 
 
+def _copied_strike(weapon, damage_type, traits, source, **more):
+    """A Strike with the attack bonus and first damage entry of the creature's `source` one."""
+    item = {
+        "weapon": weapon,
+        "damage_type": damage_type,
+        "traits": [trait_item(name) for name in traits],
+        "copy": source,
+        **more,
+    }
+    return {"target": OFFENSE, "operation": "add_strike", "item": item}
+
+
+# Like print's Mutant Gnoll Hulk (p. 333), these three show in the statistics, not as an ability
+def _grasping_tentacle(struct, name, _choice):
+    links = [link for link in _printed(struct, name)["links"] if link["name"] == "Grab"]
+    assert len(links) == 1, f"{struct['name']}: {name} has {len(links)} links to Grab, not one"
+    plus = [grab(links=links)]
+    traits = ("Agile", "Unarmed")
+    return [_copied_strike("tentacle", "bludgeoning", traits, "agile", extra_damage=plus)]
+
+
+def _hulking_form(struct, name, _choice):
+    _printed(struct, name)
+    # The body's: heads and limbs with Hit Points of their own come after it
+    hp = "$.defense.hitpoints[0].hp"
+    return [
+        larger(),
+        adjust("$.defense.ac.value", -1),
+        {"target": hp, "operation": "adjustment", "value_from": f"{hp} | max * 0.1"},
+        {
+            "target": f"{OFFENSE}[*].attack",
+            "operation": "increase_reach",
+            "value": 5,
+            "item": trait_item("Reach"),
+        },
+    ]
+
+
+def _hungry_maw(struct, name, _choice):
+    _printed(struct, name)
+    bite = _printed(struct, "Vengeful Bite")
+    return [
+        _copied_strike("maw", "piercing", ("Unarmed",), "highest"),
+        add_ability(bite, CATEGORY_TARGETS["reactive"]),
+    ]
+
+
 _EFFECTS = {
     "Caustic Pustules": _plain("automatic", "high"),
     "Chameleon Skin": _plain("interaction"),
@@ -212,6 +278,9 @@ _EFFECTS = {
     "Too Many Eyes": _too_many_eyes,
     "Afflicting Strike": _afflicting_strike,
     "Inoculation": _inoculation,
+    "Grasping Tentacle": _grasping_tentacle,
+    "Hulking Form": _hulking_form,
+    "Hungry Maw": _hungry_maw,
 }
 
 
@@ -224,7 +293,7 @@ def _one(name):
     return (name, name, None)
 
 
-# Saved picks are stored by position: PFSRD2-Parser-03mm's three abilities go at the end
+# Saved picks are stored by position: a new option goes at the end
 _OFFERED = (
     _one("Caustic Pustules"),
     _one("Chameleon Skin"),
@@ -247,6 +316,9 @@ _OFFERED = (
     *((f"Afflicting Strike ({s})", "Afflicting Strike", s) for s in (*_AFFLICTED, _OTHER)),
     ("Inoculation", "Inoculation", False),
     ("Inoculation (immunity)", "Inoculation", True),
+    _one("Grasping Tentacle"),
+    _one("Hulking Form"),
+    _one("Hungry Maw"),
 )
 
 MUTANT_PICKS = {
@@ -256,29 +328,28 @@ MUTANT_PICKS = {
             "mutant is 9th level or higher.",
             _OFFERED,
             "Mutants usually have one or two of these abilities, or potentially three at 9th "
-            "level or higher. For an existing creature, also raise its level and adjust its "
-            "statistics, or remove some of its abilities. Energy Blast, Energy Resistance, "
-            "Increased Speed, Afflicting Strike and Inoculation are one ability each, with an "
-            "option for each choice; a GM may choose another energy. Print gives no DCs: these "
-            "are the high spell DC for the mutant's level, as its sample mutants use. Afflicting "
-            "Strike deals print's 1d6 poison damage, plus 1d6 per 4 levels; print also allows a "
-            "disease or poison of another monster, and says to reduce the mutant's damage in "
-            "other ways. For another melee Strike, choose which one it is: its poison stands in the "
-            "ability, not in the Strike's damage. Not offered yet: Grasping Tentacle, Hulking "
-            "Form and Hungry Maw.",
+            "level or higher. For an existing creature, also raise its level (generally by 1 or "
+            "2) and adjust its statistics, or remove some of its abilities. Energy Blast, Energy "
+            "Resistance, Increased Speed, Afflicting Strike and Inoculation are one ability "
+            "each, with an option for each choice; a GM may choose another energy. Print gives "
+            "no DCs: these are the high spell DC for the mutant's level, as its sample mutants "
+            "use. Afflicting Strike deals print's 1d6 poison damage, plus 1d6 per 4 levels; "
+            "print also allows a disease or poison of another monster, and says to reduce the "
+            "mutant's damage in other ways. For another melee Strike, choose which one it is: "
+            "its poison stands in the ability, not in the Strike's damage. Hungry Maw copies the "
+            "most damaging melee Strike; Grasping Tentacle copies the most damaging agile one "
+            "or, without one, deals three-quarters of the most damaging Strike's damage. Only a "
+            "Strike's first damage entry counts and is copied. A creature without a melee Strike "
+            "gets neither Strike, and one that has a maw or tentacle Strike keeps its own.",
             most=3,
             option=_option,
         ),
     ),
 }
 
-# The three that wait for the engine (PFSRD2-Parser-03mm) and Hungry Maw's reaction; and those
-# that both books print, which _printed reads
+# Hungry Maw's reaction; and those that both books print, which _printed reads
 MUTANT_NOT_OFFERED = {
     MUTANT: {
-        "Grasping Tentacle",
-        "Hulking Form",
-        "Hungry Maw",
         "Vengeful Bite",
         "Energy Blast",
         "Energy Resistance",
@@ -293,6 +364,7 @@ def every_mutant_pass(struct):
     if struct["aonid"] != MUTANT:
         return
     assert_printed(struct, _EVERY_MUTANT)
+    assert_printed(struct, _LEVEL_ADVICE)  # which the pick's description repeats
     darkvision = add_ability(
         universal_ability("darkvision", "special_sense", struct["edition"]), _SENSES
     )

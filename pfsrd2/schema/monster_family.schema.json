@@ -770,6 +770,8 @@
             "add_item",
             "add_items",
             "add_modifier",
+            "add_strike",
+            "increase_reach",
             "no_op",
             "replace",
             "remove_all_except",

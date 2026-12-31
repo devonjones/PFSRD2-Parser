@@ -18,6 +18,7 @@ from pfsrd2.family_effects import (
     adjust,
     assert_printed,
     bare_ability,
+    larger,
     line_effects,
     own_abilities,
     removes,
@@ -155,8 +156,7 @@ def _broken_prophet(struct, name):
 
 
 def _larger(_struct, name):
-    size = {"target": "$.creature_type.size", "operation": "size_increment", "value": 1}
-    return {"name": name, "effects": [size]}
+    return {"name": name, "effects": [larger()]}
 
 
 _LARGER = (
