@@ -427,3 +427,15 @@ def test_what_the_schema_refuses_in_a_part(run, part, key, value):
         section[key] = value
     with pytest.raises(ValidationError):
         validate(record, _schema())
+
+
+def test_only_a_link_to_a_siege_weapon_can_stand_without_text(run):
+    record = run()
+    section = record["archetype"]["sections"][0]
+    del section["text"]
+    link = {"type": "link", "name": "Mortar", "alt": "Mortar", "aonid": 36}
+    section["links"] = [link | {"game-obj": "SiegeWeapons"}]
+    validate(record, _schema())
+    section["links"] = [link | {"game-obj": "Weapons"}]
+    with pytest.raises(ValidationError):
+        validate(record, _schema())
