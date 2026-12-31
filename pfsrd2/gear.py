@@ -394,7 +394,6 @@ ITEM_CHOICES = [
     re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater|infused)\b)([a-z]+) (fury cocktail\b.*)"),
 ]
 # "moderate potion of resistance" with a modifier "fire": the energy is its choice
-# ("cold iron" is a material, not the energy)
 CHOICE_MODIFIER = re.compile(r".*\b(?:rings? of energy|charms? of|potions? of) resistance")
 CHOICE_MODIFIER_WORDS = {"acid", "cold", "electricity", "fire", "sonic"}
 # The word the item's own rules use for a printed one ("lightning-resistant")
@@ -402,6 +401,7 @@ CHOICE_WORDS = {"lightning": "electricity"}
 # How a record's text offers each option: an additive is one of its labelled list items
 # ("* **Skeptical** A splash of bitters"); an energy is named in its rules.
 CHOICE_OPTIONS = {"additive": r"^\* \*\*{}\*\*", "damage_type": r"\b{}\b"}
+# "cold iron" is a material, not the energy
 ENERGY_WORD = re.compile(r"\b(?:acid|cold(?! iron\b)|electricity|lightning|fire|sonic)\b")
 # The one choices key each record takes (521-Architect via PM, xr15). The schema's
 # list is closed: a key not there fails validation; one an item needs is 521-Architect's.
@@ -803,7 +803,8 @@ def _energy_unmarked(text):
 
 
 def _energy_printed(text):
-    """text with each mark as print has it again: "fire-resistant"."""
+    """text with each mark as the hyphenated rune name: "energy-resistant=fire" is
+    "fire-resistant" (also where print had "fire resistant")."""
     return re.sub(r"energy-resistant=([a-z]+)", r"\1-resistant", text)
 
 

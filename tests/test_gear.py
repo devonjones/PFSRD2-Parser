@@ -4925,12 +4925,6 @@ def test_a_resistance_items_modifier_that_is_not_one_energy_stops_the_parse(reso
         resolver.resolve(e, "legacy")
 
 
-@pytest.mark.parametrize("mod, energy", [("lightning", "electricity"), ("sonic", "sonic")])
-def test_a_resistance_items_modifier_names_its_energy(resolver, mod, energy):
-    e = entry("moderate potion of resistance", mods=[mod])
-    assert resolver.resolve(e, "legacy")[0]["choices"] == {"damage_type": energy}
-
-
 def test_a_cocktails_word_must_be_one_of_its_additives(tmp_path):
     with pytest.raises(AssertionError, match="'the' is none of its options"):
         _resolver_of(tmp_path, _COCKTAIL).resolve(entry("the fury cocktail"), "remastered")
@@ -5101,3 +5095,45 @@ def test_an_additive_must_be_a_list_items_whole_label(tmp_path, text):
     )
     with pytest.raises(AssertionError, match="'skeptical' is none of its options"):
         _resolver_of(tmp_path, cocktail).resolve(entry("skeptical fury cocktail"), "remastered")
+
+
+RINGS = link("rings of energy resistance", "Equipment", 618)
+CHARMS = link("charms of resistance", "Equipment", 749)
+
+
+@pytest.mark.parametrize(
+    "name, links",
+    [
+        ("2 rings of energy resistance", [RINGS]),
+        ("2 charms of resistance", [CHARMS]),
+        ("2 charms of fire resistance", [link("charms of fire resistance", "Equipment", 749)]),
+    ],
+)
+def test_plural_rings_and_charms_read_their_energy(resolver, name, links):
+    mods = [] if "fire" in name else ["fire"]
+    fields, status, reason = resolver.resolve(entry(name, *links, mods=mods), "legacy")
+    assert (status, fields["choices"], fields["qty"]) == ("resolved", FIRE, 2), reason
+
+
+@pytest.mark.parametrize("energy", ["acid", "cold", "electricity", "fire", "sonic"])
+def test_each_energy_printed_in_a_resistance_items_name(resolver, energy):
+    fields, status, reason = resolver.resolve(entry(f"ring of {energy} resistance"), "legacy")
+    assert (status, fields["choices"]) == ("resolved", {"damage_type": energy}), reason
+
+
+@pytest.mark.parametrize("energy", ["acid", "cold", "electricity", "fire"])
+def test_each_energy_printed_in_a_mutagens_name(tmp_path, energy):
+    resolver = _resolver_of(tmp_path, _MUTAGEN)
+    fields, status, reason = resolver.resolve(entry(f"moderate {energy} energy mutagen"), "legacy")
+    assert (status, fields["choices"]) == ("resolved", {"damage_type": energy}), reason
+
+
+@pytest.mark.parametrize(
+    "mod, energy",
+    [(e, e) for e in ("acid", "cold", "electricity", "fire", "sonic")]
+    + [("lightning", "electricity")],
+)
+def test_each_energy_printed_as_a_resistance_items_modifier(resolver, mod, energy):
+    e = entry("moderate potion of resistance", mods=[mod])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, fields["choices"]) == ("resolved", {"damage_type": energy}), reason
