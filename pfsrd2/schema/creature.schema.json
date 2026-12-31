@@ -1668,7 +1668,7 @@
           ]
         },
         "game_id": {
-          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
+          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else, or when its variant does not read on that counterpart, the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -2053,7 +2053,7 @@
           ]
         },
         "game_id": {
-          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
+          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else, or when its variant does not read on that counterpart, the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },

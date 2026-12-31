@@ -4442,7 +4442,7 @@ def _pair(name, game_obj, legacy, remastered, *, renamed=None, lv=(), rv=(), **k
 
 
 def _edition(tmp_path, records, pages=()):
-    """A Resolver over just these records (path from the name) and these old Weapons pages."""
+    """A Resolver over just these records (path from the aonid) and these old Weapons pages."""
     data = _tree(
         tmp_path / "data",
         [(f"{ITEM_DIRS[r['game-obj']]}/b/{r['aonid']}.json", r) for r in records],
@@ -4462,7 +4462,8 @@ def _grades(base, levels):
     return [(f"{base} ({g})", lvl) for g, lvl in levels]
 
 
-# The nine cases 521-Architect named, as (legacy, remastered, linked variant, read variant).
+# The records of the nine cases 521-Architect named, as (legacy, remastered) pairs; the
+# variants linked and read are the parametrized rows below.
 _STRIKE = [("+1", 2), ("+1 striking", 4), ("+2 striking", 10)]
 NAMED = {
     "handwraps": _pair(
@@ -4543,7 +4544,6 @@ def test_a_variant_is_read_again_on_the_counterpart(tmp_path, case, linked, read
     r = _edition(tmp_path, [old, new])
     fields = {**_gid(old), "qty": 1, "variant": linked}
     assert r._in_edition(fields, "remastered") == {**_gid(new), "qty": 1, "variant": read}
-    # and back: a remastered link on a legacy creature
     assert r._in_edition({**_gid(new), "qty": 1, "variant": read}, "legacy") == fields
 
 
@@ -4559,6 +4559,50 @@ def test_several_at_the_level_and_no_form_match_keep_the_linked_record(tmp_path)
     )
     fields = {**_gid(old), "qty": 1, "variant": "Rod (Iron)"}
     assert _edition(tmp_path, [old, new])._in_edition(fields, "remastered") == fields
+
+
+def test_several_at_the_level_with_the_same_form_keep_the_linked_record(tmp_path):
+    old, new = _pair(
+        "Rod", "Equipment", 1, 2, lv=[("Rod (Iron)", 5)], rv=[("Rod (Iron)", 5), ("Rod (Iron)", 5)]
+    )
+    fields = {**_gid(old), "qty": 1, "variant": "Rod (Iron)"}
+    assert _edition(tmp_path, [old, new])._in_edition(fields, "remastered") == fields
+
+
+def test_runes_and_material_move_when_the_item_variant_does_not_read(tmp_path):
+    old, new = _pair("Lamp", "Equipment", 1, 2, lv=[("Lamp (Bright)", 5)], rv=[("Lamp (Dim)", 6)])
+    rune_l, rune_r = _pair(
+        "Striking", "Equipment", 3, 4, lv=[("Striking", 4)], rv=[("Striking", 4)]
+    )
+    grade = [("Silver Item (Low-Grade)", 2)]
+    silver_l, silver_r = _pair("Silver Item", "Equipment", 5, 6, lv=grade, rv=grade)
+    r = _edition(tmp_path, [old, new, rune_l, rune_r, silver_l, silver_r])
+    fields = {**_gid(old), "qty": 1, "variant": "Lamp (Bright)"}
+    got = r._in_edition(
+        {
+            **fields,
+            "runes": [{**_gid(rune_l), "grade": 4}],
+            "material": {**_gid(silver_l), "grade": "low"},
+        },
+        "remastered",
+    )
+    assert got == {
+        **fields,
+        "runes": [{**_gid(rune_r), "grade": 4}],
+        "material": {**_gid(silver_r), "grade": "low"},
+    }
+
+
+def test_a_material_grade_the_counterpart_lacks_stops_the_run(tmp_path):
+    old, new = _pair(
+        "Cold Iron Weapon", "Equipment", 16, 17, lv=[("Cold Iron Weapon (Low-Grade)", 2)]
+    )
+    bow = _item("Shortbow", "Weapons", 10, "remastered")
+    r = _edition(tmp_path, [old, new, bow])
+    with pytest.raises(AssertionError, match=r"no Cold Iron Weapon \(Low-Grade\)"):
+        r._in_edition(
+            {**_gid(bow), "qty": 1, "material": {**_gid(old), "grade": "low"}}, "remastered"
+        )
 
 
 def test_a_counterpart_with_variants_where_the_linked_one_had_none_gets_no_variant(tmp_path):
@@ -4587,7 +4631,14 @@ def test_runes_material_ammunition_and_attached_pieces_move_too(tmp_path):
     striking_l, striking_r = _pair(
         "Striking", "Equipment", 14, 15, lv=strike, rv=strike, rune="weapon"
     )
-    iron_l, iron_r = _pair("Cold Iron Weapon", "Equipment", 16, 17)
+    iron_l, iron_r = _pair(
+        "Cold Iron Weapon",
+        "Equipment",
+        16,
+        17,
+        lv=[("Cold Iron Weapon (Low-Grade)", 2)],
+        rv=[("Cold Iron Weapon (Low-Grade)", 2)],
+    )
     spikes_l, spikes_r = _pair("Shield Spikes", "Weapons", 18, 19)
     r = _edition(
         tmp_path,
@@ -4654,9 +4705,28 @@ def test_a_counterpart_that_does_not_link_back_stops_the_run(tmp_path):
         r._in_edition({**_gid(old), "qty": 1}, "remastered")
 
 
+def test_a_record_whose_counterpart_does_not_link_back_stops_the_run(tmp_path):
+    old = _item("Necklace", "Equipment", 449, "legacy")
+    old["alternate_link"] = {"aonid": 3020, "game-obj": "Equipment", "type": "alternate_link"}
+    other = _item("Eruption", "Equipment", 3020, "remastered")
+    r = _edition(tmp_path, [old, other])
+    with pytest.raises(AssertionError, match="linked one way only"):
+        r._in_edition({**_gid(old), "qty": 1}, "remastered")
+
+
+def test_reprint_copies_whose_alternate_links_differ_stop_the_run(tmp_path):
+    one = _item("Lamp", "Equipment", 1, "legacy")
+    two = {**one, "alternate_link": {"aonid": 2, "game-obj": "Equipment", "type": "alternate_link"}}
+    data = _tree(
+        tmp_path / "data", [("equipment/a/lamp.json", one), ("equipment/b/lamp.json", two)]
+    )
+    with pytest.raises(AssertionError, match="alternate_link differs"):
+        Items(data)
+
+
 def test_a_counterpart_of_another_type_stops_the_run(tmp_path):
     old, new = _pair("Club", "Weapons", 20, 21)
-    new.update({"game-obj": "Equipment", "alternate_link": {**new["alternate_link"]}})
+    new["game-obj"] = "Equipment"
     old["alternate_link"]["game-obj"] = "Equipment"
     new["alternate_link"]["game-obj"] = "Weapons"
     r = _edition(tmp_path, [old, new])

@@ -673,6 +673,11 @@ def _added(variant, name):
     return set(_words(variant).split()) - set(_words(name).split())
 
 
+def _grade_variant(record, grade):
+    """A material record's variant for a printed grade: "Cold Iron Weapon (Low-Grade)"."""
+    return f"{record.name} ({grade.title()}-Grade)"
+
+
 def _ref(item):
     return {"game_id": item.game_id, "entry_type": item.entry_type}
 
@@ -884,6 +889,12 @@ class Resolver:
             out["runes"] = [self._moved(r, edition, rune=True) for r in out["runes"]]
         if "material" in out:
             out["material"] = self._moved(out["material"], edition)
+            grade = out["material"].get("grade")
+            to = self.by_gid[out["material"]["game_id"]]
+            assert not grade or _grade_variant(to, grade) in dict(to.variants), (
+                f"{to.path}: no {_grade_variant(to, grade)}, the grade on "
+                f"{self.by_gid[fields['material']['game_id']].path}"
+            )
         for key in ("ammunition", "attached"):
             if key in out:
                 out[key] = [self._in_edition(piece, edition) for piece in out[key]]
@@ -1734,7 +1745,7 @@ class Resolver:
             raise Pending("material")
         material = _ref(record)
         if grade:
-            variant = f"{record.name} ({grade.title()}-Grade)"
+            variant = _grade_variant(record, grade)
             if variant not in dict(record.variants):
                 raise Unresolved("material grade", variant)
             material["grade"] = grade
