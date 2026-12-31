@@ -25,12 +25,14 @@ from pfsrd2.sql.edition_pairs import (
     ACTIVATION,
     BY_LINK_NAME,
     DIFFERENT_RULE,
+    GENERAL_TWINS,
     GRADE,
     MISSING_TARGETS,
     NO_PAGE,
     NOT_PAIRED,
     RENAMED,
     SUPERSEDED,
+    TWIN_OWNERS,
 )
 from pfsrd2.sql.spells import create_spells_table, insert_spell, load_spells
 from universal.link_edition import NO_COUNTERPART, link_edition_pass
@@ -66,12 +68,19 @@ RECORDS = [
     _record("Weapons", 523, "Hand Cannon", REMASTERED, ("Weapons", 193)),
     _record("Actions", 53, "Demoralize", LEGACY, ("Actions", 2395)),
     _record("Actions", 2395, "Demoralize", REMASTERED, ("Actions", 53)),
+    _record("Actions", 89, "Strike", LEGACY, ("Actions", 2306)),
+    _record("Actions", 2306, "Strike", REMASTERED, ("Actions", 89)),
+    _record("Actions", 1167, "Strike", LEGACY),
+    _record("Actions", 48, "Feint", LEGACY, ("Actions", 2390)),
+    _record("Actions", 2390, "Feint", REMASTERED, ("Actions", 48)),
+    _record("Actions", 1434, "Feint", LEGACY),
     _record("Traits", 9, "Animal", LEGACY, ("Traits", 1424)),
     _record("Traits", 1424, "Animal", REMASTERED, ("Traits", 9)),
     _record("Feats", 1, "Power Attack", LEGACY, ("Feats", 4790)),
     _record("Feats", 4790, "Power Attack", REMASTERED, ("Feats", 1)),
     _record("Equipment", 2, "Rope", LEGACY, ("Equipment", 2700)),
     _record("Equipment", 2700, "Rope", REMASTERED, ("Equipment", 2)),
+    _record("Equipment", 1546, "Lady's Chalice", LEGACY),
     _record("MonsterAbilities", 12, "Darkvision", LEGACY),
     _record("MonsterAbilities", 59, "Darkvision", REMASTERED),
     _record("MonsterAbilities", 3, "Attack of Opportunity", LEGACY),
@@ -278,6 +287,26 @@ def test_a_folded_record_under_another_name_stops(store):
 
 
 @pytest.mark.parametrize(
+    "twin, edition, general",
+    [(1167, LEGACY, 89), (1167, REMASTERED, 2306), (1434, LEGACY, 48), (1434, REMASTERED, 2390)],
+)
+def test_a_link_to_a_twin_goes_to_the_general_action(store, twin, edition, general):
+    link = _link("Actions", twin)
+    struct = {"game-obj": "Monsters", "aonid": 1167, "edition": edition, "links": [link]}
+    assert link_edition_pass(struct) == []
+    assert link == _link("Actions", general)
+
+
+@pytest.mark.parametrize("game_obj, aonid", sorted(TWIN_OWNERS))
+def test_a_twins_owner_keeps_its_link(store, game_obj, aonid):
+    """Lady's Chalice (Equipment 1546) and the twins' own pages mean the twin."""
+    links = [_link(*twin) for twin in GENERAL_TWINS]
+    struct = {"game-obj": game_obj, "aonid": aonid, "edition": LEGACY, "links": links}
+    assert link_edition_pass(struct) == []
+    assert links == [_link(*twin) for twin in GENERAL_TWINS]
+
+
+@pytest.mark.parametrize(
     "aonid, edition", [(44, REMASTERED), (86, LEGACY), (43, REMASTERED), (85, LEGACY)]
 )
 def test_troop_rules_are_kept_as_different_rules(store, aonid, edition):
@@ -462,6 +491,8 @@ def _without(game_obj, aonid):
         (_without("MonsterAbilities", 83), "no remastered record named 'void healing'"),
         (_without("Conditions", 16), "no legacy record named 'flat-footed'"),
         (_without("MonsterAbilities", 86), "MonsterAbilities 86: no record"),
+        (_without("Actions", 1167), "Actions 1167: no record"),
+        (_without("Equipment", 1546), "Equipment 1546: no record"),
     ],
 )
 def test_a_load_stops_when_edition_pairs_names_no_record(records, error):
@@ -484,6 +515,13 @@ def test_a_load_stops_when_a_folded_records_target_is_no_record(monkeypatch, by_
         load_edition_entries(_curs(), RECORDS)
 
 
+@pytest.mark.parametrize("wrong", [{LEGACY: 9999}, {LEGACY: 2306}], ids=["no record", "edition"])
+def test_a_load_stops_when_a_general_action_is_no_record_of_its_edition(monkeypatch, wrong):
+    monkeypatch.setattr("pfsrd2.sql.edition_entries.GENERAL_TWINS", {("Actions", 1167): wrong})
+    with pytest.raises(AssertionError, match=f"Actions {wrong[LEGACY]}: no legacy record"):
+        load_edition_entries(_curs(), RECORDS)
+
+
 @pytest.mark.parametrize("key", MISSING_TARGETS, ids=lambda key: f"{key[0]} {key[1]}")
 def test_a_load_stops_when_a_pinned_target_has_a_record(key):
     """A pin must go once its target is loaded, or it hides the fix."""
@@ -499,4 +537,5 @@ def test_every_type_edition_pairs_names_is_a_linked_type():
     """A misspelled type key would make every check of it pass silently."""
     keys = set(RENAMED) | {obj for obj, _ in NOT_PAIRED}
     keys |= {obj for obj, _ in BY_LINK_NAME} | {obj for obj, _ in MISSING_TARGETS}
+    keys |= {obj for obj, _ in GENERAL_TWINS} | {obj for obj, _ in TWIN_OWNERS}
     assert keys <= set(link_edition._LINK_TYPES)

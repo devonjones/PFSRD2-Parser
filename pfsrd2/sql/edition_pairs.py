@@ -1,11 +1,12 @@
 """Checked-in pairings and pins for link_edition_pass (PFSRD2-Parser-9glj).
 
-Every entry is a decision on PFSRD2-Parser-9glj or its child 9glj.1 (Devon's of 2026-12-29 or the
-PM's of 2026-12-31), except the pinned Spells 1052 to 1059, which the PM decided on
-PFSRD2-Parser-2dxo (2026-12-31). A rename carries its printed source, a pin class its ticket where
-one exists. Remove a pin with its ticket's fix.
-pf2_edition_entry_load checks the renamed names and the NOT_PAIRED and BY_LINK_NAME aonids against
-the records, and that no pinned target has a record; pf2_spell_load does the last for pinned spells.
+Every entry is a decision on PFSRD2-Parser-9glj or its children 9glj.1 and 9glj.2 (Devon's of
+2026-12-29 or the PM's of 2026-12-31), except the pinned Spells 1052 to 1059, which the PM decided
+on PFSRD2-Parser-2dxo (2026-12-31). A rename carries its printed source, a pin class its ticket
+where one exists. Remove a pin with its ticket's fix.
+pf2_edition_entry_load checks the renamed names and the aonids of NOT_PAIRED, BY_LINK_NAME and the
+twins against the records, and that no pinned target has a record; pf2_spell_load does the last for
+pinned spells.
 """
 
 # Types without alternate_link pair by name (case ignored) across editions. A rename maps the
@@ -52,6 +53,16 @@ NOT_PAIRED = {
 BY_LINK_NAME = {
     ("MonsterAbilities", 66): {"improved grab": 27, "improved knockdown": 28, "improved push": 29},
 }
+
+# AoN links the general action by name and hits the same-named action of one item or subsystem.
+# Such a link goes to the general action of the record's edition, in every record but those in
+# TWIN_OWNERS (PM on 9glj.2, 2026-12-31: every link was read in its sentence).
+GENERAL_TWINS = {
+    ("Actions", 1167): {"legacy": 89, "remastered": 2306},  # Strike of Lady's Chalice
+    ("Actions", 1434): {"legacy": 48, "remastered": 2390},  # Feint of Kingmaker's armies
+}
+# The records that mean the twin: its own page, and the item that has it
+TWIN_OWNERS = {("Actions", 1167), ("Actions", 1434), ("Equipment", 1546)}
 
 # Link targets with no record of their own. The link keeps its target, and link_edition_pass
 # returns it with its class; any other target missing from the store stops the parse.
