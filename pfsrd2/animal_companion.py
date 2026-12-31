@@ -99,7 +99,7 @@ def _companion_struct(filename, options):
 
 
 def _advancement_struct(filename, options):
-    struct, advancement, bs = _start(filename, "companion_advancement", tuple(OPTIONS))
+    struct, advancement, bs = _start(filename, "companion_advancement", OPTIONS)
     advancement["kind"] = OPTIONS[struct["game-obj"]]
     _read_front(struct, advancement, bs)
     html = trim_breaks(str(bs))
@@ -346,9 +346,9 @@ def _add_mindless(companion, html):
 
 
 def _read_senses(companion, html):
-    if html == "Normal":  # AoN's word where print has no line (Water Wraith)
+    if html.lower() == "normal":  # AoN's word where print has no line (Water Wraith)
         return
-    assert "Normal" not in html, f"Sense not parsed: {html}"
+    assert "normal" not in html.lower(), f"Sense not parsed: {html}"
     named = re.fullmatch(r"<b>Motion Sense</b> (.+)", html)
     if named:  # printed as an ability (Oozeform Chair)
         _read_named_special(companion, html)

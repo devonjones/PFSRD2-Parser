@@ -28,6 +28,7 @@ needs_site = pytest.mark.skipif(_SITE is None, reason="needs pfsrd2-web beside t
 _ICON = "<span class='action' title='Single Action'>[one-action]</span>"
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=216"><i>Player Core pg. {page}</i></a>'
 _BANNER = '<div class="siderbarlook">There is a Legacy version <a href="AnimalCompanions.aspx?ID=22&NoRedirect=1">here</a>.</div>'
+_DARKVISION = '<a href="MonsterAbilities.aspx?ID=12">darkvision</a>'
 _LINES = {
     "text": "It is a scorpion.",
     "Size": "Small",
@@ -35,7 +36,7 @@ _LINES = {
     "Str": "+3, <b>Dex</b> +3, <b>Con</b> +1, <b>Int</b> -4, <b>Wis</b> +1, <b>Cha</b> +0",
     "Hit Points": "6",
     "Skill": '<u><a href="Skills.aspx?ID=15">Stealth</a></u> ',
-    "Senses": '<a href="MonsterAbilities.aspx?ID=12">darkvision</a>',
+    "Senses": _DARKVISION,
     "Speed": "30 feet",
     "Special": "The stinger deals 1d4 poison damage.",
     "Support Benefit": 'It makes them <a href="Conditions.aspx?ID=58">off-guard</a>.',
@@ -159,6 +160,16 @@ def test_a_strike_can_add_an_effect_without_a_note(run):
     assert _names(effect["links"]) == [("MonsterAbilities", 45, "Grab")]
 
 
+def test_a_strike_can_add_two_effects(run):
+    added = "plus Grab plus poison (see Special)"
+    companion = run(Melee=f"{_ICON}  talon, <b>Damage</b> 1d8 slashing {added}")["animal_companion"]
+    _, *effects = companion["attacks"][0]["damage"]
+    assert [(e["joiner"], e["effect"], e.get("notes")) for e in effects] == [
+        ("plus", "Grab", None),
+        ("plus", "poison", "see Special"),
+    ]
+
+
 def test_the_strikes_own_damage_keeps_its_note(run):
     note = "doesn't apply the ghost's Strength modifier"
     (attack,) = run(Melee=f"{_ICON}  touch, <b>Damage</b> 1d8 negative ({note})")[
@@ -168,15 +179,19 @@ def test_the_strikes_own_damage_keeps_its_note(run):
     assert (damage["damage_type"], damage["notes"]) == ("negative", note)
 
 
-def test_an_attacks_reach_is_the_value_of_its_trait():
+def test_a_distance_is_the_value_of_an_attacks_trait():
     companion = {"attacks": []}
     agile = '<a aonid="170" game-obj="Traits">agile</a>'
-    reach = f'({agile}, <a aonid="684" game-obj="Traits">reach 10 feet</a>)'
-    module._read_melee(companion, f"{_ICON}  vine {reach}, <b>Damage</b> 1d8 slashing")
+    reach = '<a aonid="684" game-obj="Traits">reach 10 feet</a>'
+    thrown = '<a aonid="717" game-obj="Traits">thrown 20 feet</a>'
+    module._read_melee(
+        companion, f"{_ICON}  vine ({reach}, {agile}, {thrown}), <b>Damage</b> 1d8 slashing"
+    )
     (attack,) = companion["attacks"]
     assert [(t["name"], t.get("value")) for t in attack["traits"]] == [
-        ("agile", None),
         ("reach", "10 feet"),
+        ("agile", None),
+        ("thrown", "20 feet"),
     ]
 
 
@@ -407,8 +422,9 @@ def test_an_exception_to_a_resistance_stays_whole(run):
     assert (fire["name"], fire["value"]) == ("fire", 5)
 
 
-def test_a_companion_without_senses(run):
-    assert "senses" not in run(Senses="Normal")["animal_companion"]
+@pytest.mark.parametrize("normal", ["Normal", "normal"])
+def test_a_companion_without_senses(run, normal):
+    assert "senses" not in run(Senses=normal)["animal_companion"]
 
 
 @pytest.mark.parametrize(
@@ -594,6 +610,9 @@ def test_a_special_keeps_its_links(run):
     )
 
 
+_UNSTEADY = f"It has the {_MOUNT} ability but tires."
+
+
 @pytest.mark.parametrize(
     "lines, message",
     [
@@ -603,8 +622,10 @@ def test_a_special_keeps_its_links(run):
         ({"Melee": f"{_ICON} fang (sharp), <b>Damage</b> 1d6 piercing"}, "traits not parsed"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
-        ({"Senses": '<a href="Rules.aspx?ID=1">darkvision</a> scent 30 feet'}, "Sense not parsed"),
-        ({"Senses": "scent (imprecise, 30)"}, "Sense range not parsed"),
+        ({"Senses": f"{_DARKVISION} scent 30 feet, scent"}, "Sense not parsed"),
+        ({"Senses": f"{_DARKVISION}, scent (imprecise, 30)"}, "Sense range not parsed"),
+        ({"Senses": f"{_DARKVISION}, {_DARKVISION} scent 30 feet"}, "Sense not parsed"),
+        ({"Senses": "scent (30, imprecise)"}, "Sense range not parsed"),
         ({"Senses": "scent (imprecise, 30 feet, only in water)"}, "Bad special sense range"),
         ({"Access": " "}, "Access is empty"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
@@ -615,14 +636,18 @@ def test_a_special_keeps_its_links(run):
         ({"Special": "mindless, mount"}, "Unknown mount"),
         ({"Special": "It is mindless."}, "No trait mindless"),
         ({"Special": "It has the undead trait."}, "No trait undead"),
+        ({"Special": "It is undead.", "Unsteady_Mount": _UNSTEADY}, "No trait undead"),
+        ({"Unsteady_Mount": f"{_UNSTEADY} It is undead."}, "No trait undead"),
         ({"Special": "Undead since its death, it is slow."}, "No trait undead"),
         ({"Special": "It resists fire. It is immune to it."}, "Unknown immunity"),
         ({"Special": "<i>Immunities</i> fire, <i>Immunities</i> cold"}, "Immunities twice"),
+        ({"Special": "It has immunity to fire. It has immunity to cold."}, "Immunities twice"),
         ({"Special": "It has immunity to fire. It has weakness to cold."}, "Unknown immunity"),
         ({"Special": "<i>Immunities</i> fire. It can burrow 10 feet."}, "Unknown immunity: fire"),
         ({"Special": "<i>Resistances</i> fire 5; it can swim"}, "Unknown resistance: it can"),
         ({"Special": "<i>Immunities</i> fire, and it can swim"}, "Unknown immunity: it can"),
         ({"Special": "<i>Immunities</i> fire: always"}, "Unknown immunity: fire: always"),
+        ({"Special": "<i>Immunities</i> fire: always, cold"}, "Unknown immunity: fire: always"),
         ({"Special": f"It has immunity to {_SICKENED} in water."}, "Unknown immunity: sickened in"),
         ({"Special": f"It has no immunity to {_SICKENED}."}, "Unknown immunity"),
         ({"Special": f"Your rider has immunity to {_SICKENED}."}, "Unknown immunity"),
@@ -736,7 +761,7 @@ def test_an_option_takes_its_list_and_id_from_its_title(run, option, game_obj, k
 
 def _option(run, body, name="Shade", option="Specialized", banner="", traits=""):
     title = f'<a href="AnimalCompanions.aspx?ID=9&{option}=true">{name}</a>'
-    html = _page(title, f"{traits}{_SOURCE.format(page=211)}<br />{body}", banner)
+    html = _page(title, f"{traits}<br />{_SOURCE.format(page=211)}<br />{body}", banner)
     return run.write(module.parse_companion_advancement, "A.aspx.ID_9", html)[1]
 
 
