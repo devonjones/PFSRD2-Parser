@@ -1591,7 +1591,7 @@
           ]
         },
         "game_id": {
-          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "description": "The game-id of the record this names, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -1668,7 +1668,7 @@
           ]
         },
         "game_id": {
-          "description": "The base item's game-id (PFSRD2-Parser-ow0r).",
+          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -1700,7 +1700,7 @@
           "type": "array"
         },
         "variant": {
-          "description": "The exact name in the item's stat_block.variants.",
+          "description": "The exact name in the item's stat_block.variants. On a counterpart it is read there, never copied: the variant at the linked variant's level, and where several share it, the one whose name adds the same words (form, grade); with not exactly one, the entry keeps the linked record and its variant (PFSRD2-Parser-ow0r 2026-12-31).",
           "type": "string"
         }
       },
@@ -1753,7 +1753,7 @@
           ]
         },
         "game_id": {
-          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "description": "The game-id of the record this names, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -1800,7 +1800,7 @@
           ]
         },
         "game_id": {
-          "description": "The game-id of the record this names (PFSRD2-Parser-ow0r).",
+          "description": "The game-id of the record this names, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -2053,7 +2053,7 @@
           ]
         },
         "game_id": {
-          "description": "The base item's game-id (PFSRD2-Parser-ow0r).",
+          "description": "The base item's game-id, in the creature's edition: the linked record's one counterpart by alternate_link (renamed ones too), else the linked record (521-Architect and PM, PFSRD2-Parser-ow0r 2026-12-31).",
           "pattern": "^[0-9a-f]{32}$",
           "type": "string"
         },
@@ -2108,7 +2108,7 @@
           ]
         },
         "variant": {
-          "description": "The exact name in the item's stat_block.variants.",
+          "description": "The exact name in the item's stat_block.variants. On a counterpart it is read there, never copied: the variant at the linked variant's level, and where several share it, the one whose name adds the same words (form, grade); with not exactly one, the entry keeps the linked record and its variant (PFSRD2-Parser-ow0r 2026-12-31).",
           "type": "string"
         }
       },
