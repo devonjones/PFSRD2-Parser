@@ -655,6 +655,10 @@ class TestOnHitDamage:
             thin = json.loads(json.dumps(struct["stat_block"]["effects"][0]))
             del thin["item"][key]
             assert list(validator.iter_errors(thin)), key
+        # item is an attack_damage: only its $ref rejects an unknown key
+        extra = json.loads(json.dumps(struct["stat_block"]["effects"][0]))
+        extra["item"]["bogus"] = 1
+        assert list(validator.iter_errors(extra))
 
 
 class TestPrintedDice:
