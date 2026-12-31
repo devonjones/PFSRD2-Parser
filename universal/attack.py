@@ -17,6 +17,30 @@ from pfsrd2.trait import extract_starting_traits
 from universal.universal import extract_link, get_links
 from universal.utils import get_text, split_list
 
+_DICE_FORMULA = re.compile(r"^(\d+)d(\d+)$")
+
+
+def damage_object(formula, damage_type=None):
+    """An attack_damage object with the dice broken out of the formula.
+
+    The formula string is the display form; dice_count and die_size are the
+    mechanics. A striking rune sets the number of weapon damage dice, so a
+    consumer applying it needs the count as a field rather than embedded in
+    "1d8". Flat damage ("1") carries neither, since there are no dice.
+    """
+    damage = {
+        "type": "stat_block_section",
+        "subtype": "attack_damage",
+        "formula": formula,
+    }
+    match = _DICE_FORMULA.match(formula or "")
+    if match:
+        damage["dice_count"] = int(match.group(1))
+        damage["die_size"] = int(match.group(2))
+    if damage_type:
+        damage["damage_type"] = damage_type
+    return damage
+
 
 def parse_attack_damage(text):
     def _parse_attack_effect(parts):

@@ -1,7 +1,12 @@
 """Tests for rune slot decoration (pfsrd2/rune.py)."""
 
+import json
+from pathlib import Path
+
+import jsonschema
 import pytest
 
+import pfsrd2
 from pfsrd2.rune import _ON_HIT, _ON_HIT_GRADES, parse_usage, rune_pass
 
 
@@ -373,25 +378,26 @@ class TestRunePass:
         assert "rune" not in struct["stat_block"]
 
 
-# The 17 weapon property rune records with plain on-hit damage (vqjp table A).
+# The 17 weapon property rune records with plain on-hit damage (vqjp table A):
+# (damage_type, formula, persistent, effects_complete).
 ON_HIT_RECORDS = {
-    ("flaming", "legacy"),
-    ("flaming", "remastered"),
-    ("frost", "legacy"),
-    ("frost", "remastered"),
-    ("shock", "legacy"),
-    ("shock", "remastered"),
-    ("thundering", "legacy"),
-    ("thundering", "remastered"),
-    ("corrosive", "legacy"),
-    ("corrosive", "remastered"),
-    ("decaying", "remastered"),
-    ("impactful", "legacy"),
-    ("nightmare", "legacy"),
-    ("astral", "remastered"),
-    ("wounding", "legacy"),
-    ("wounding", "remastered"),
-    ("ashen", "legacy"),
+    ("flaming", "legacy"): ("fire", "1d6", False, False),
+    ("flaming", "remastered"): ("fire", "1d6", False, False),
+    ("frost", "legacy"): ("cold", "1d6", False, False),
+    ("frost", "remastered"): ("cold", "1d6", False, False),
+    ("shock", "legacy"): ("electricity", "1d6", False, False),
+    ("shock", "remastered"): ("electricity", "1d6", False, False),
+    ("thundering", "legacy"): ("sonic", "1d6", False, False),
+    ("thundering", "remastered"): ("sonic", "1d6", False, False),
+    ("corrosive", "legacy"): ("acid", "1d6", False, False),
+    ("corrosive", "remastered"): ("acid", "1d6", False, False),
+    ("decaying", "remastered"): ("void", "1d4", False, False),
+    ("impactful", "legacy"): ("force", "1d6", False, False),
+    ("nightmare", "legacy"): ("mental", "1d6", False, False),
+    ("astral", "remastered"): ("spirit", "1d6", False, False),
+    ("wounding", "legacy"): ("bleed", "1d6", True, True),
+    ("wounding", "remastered"): ("bleed", "1d6", True, True),
+    ("ashen", "legacy"): ("fire", "1d4", True, False),
 }
 
 
@@ -473,7 +479,7 @@ class TestOnHitDamage:
             self.FLAMING.replace("1d6 fire", "1d8 fire"),
             variants=["Flaming"],
         )
-        with pytest.raises(AssertionError, match="1d6 fire damage"):
+        with pytest.raises(AssertionError, match="the table 1d6; update _ON_HIT"):
             rune_pass(struct)
 
     def test_changed_grade_dice_stop_the_run(self):
@@ -484,31 +490,75 @@ class TestOnHitDamage:
             variants=["Ashen", "Ashen (Greater)"],
         )
         struct["stat_block"]["variants"][1]["text"] = "The persistent fire damage is 2d6."
-        with pytest.raises(AssertionError, match="1d8 persistent fire damage"):
+        with pytest.raises(AssertionError, match="the table 1d8; update _ON_HIT_GRADES"):
             rune_pass(struct)
 
-    def test_dice_and_type_must_share_a_sentence(self):
+    def test_dice_must_stand_next_to_their_damage_type(self):
         struct = _property_rune(
             "Frost", "legacy", "It deals 1d6 extra damage. It deals cold damage.", ["Frost"]
         )
         with pytest.raises(AssertionError, match="Frost"):
             rune_pass(struct)
 
-    def test_edition_is_part_of_the_key(self):
+    def test_a_known_rune_in_an_edition_the_table_lacks_stops_the_run(self):
         struct = _property_rune(
             "Decaying", "legacy", "When you hit, add 1d4 void damage.", ["Decaying"]
         )
-        rune_pass(struct)
-        assert "effects" not in struct["stat_block"]["variants"][0]
-
-    def test_gated_runes_get_no_effect(self):
-        for name in ("Holy", "Unholy", "Brilliant", "Disrupting"):
-            struct = _property_rune(name, "remastered", "Deals an extra 1d4 spirit damage.")
+        with pytest.raises(AssertionError, match="not in _ON_HIT"):
             rune_pass(struct)
-            assert "effects" not in struct["stat_block"], name
+
+    def test_a_known_rune_without_an_edition_stops_the_run(self):
+        struct = _property_rune("Flaming", "remastered", self.FLAMING, ["Flaming"])
+        del struct["edition"]
+        with pytest.raises(AssertionError, match="not in _ON_HIT"):
+            rune_pass(struct)
+
+    def test_a_grade_printing_new_dice_without_an_override_stops_the_run(self):
+        struct = _property_rune(
+            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+        )
+        struct["stat_block"]["variants"][1]["text"] = "Increase the fire damage to 1d8."
+        with pytest.raises(AssertionError, match="Flaming \\(Greater\\)"):
+            rune_pass(struct)
+
+    def test_an_override_for_a_grade_the_page_lacks_stops_the_run(self):
+        struct = _property_rune(
+            "Ashen",
+            "legacy",
+            "Burning ash deals 1d4 persistent fire damage.",
+            variants=["Ashen", "Greater Ashen"],
+        )
+        with pytest.raises(AssertionError, match="ashen \\(greater\\)"):
+            rune_pass(struct)
+
+    def test_old_dice_left_in_a_later_clause_do_not_hide_a_change(self):
+        struct = _property_rune(
+            "Flaming",
+            "remastered",
+            "The weapon deals an additional 1d8 fire damage on a successful Strike, "
+            "and 1d6 fire damage to objects.",
+            ["Flaming"],
+        )
+        with pytest.raises(AssertionError, match="the table 1d6"):
+            rune_pass(struct)
+
+    def test_dice_are_read_whole(self):
+        struct = _property_rune(
+            "Frost", "legacy", "It deals an additional 11d6 cold damage.", ["Frost"]
+        )
+        with pytest.raises(AssertionError, match="11d6"):
+            rune_pass(struct)
+
+    def test_persistent_crit_damage_is_not_read_as_on_hit_damage(self):
+        struct = _property_rune(
+            "Flaming", "legacy", self.FLAMING, variants=["Flaming", "Flaming (Greater)"]
+        )
+        struct["stat_block"]["variants"][1]["text"] = "The persistent fire damage is 2d10."
+        rune_pass(struct)
+        assert _damage(struct["stat_block"]["variants"][1])["formula"] == "1d6"
 
     def test_exactly_the_seventeen_records_have_an_on_hit_effect(self):
-        assert set(_ON_HIT) == ON_HIT_RECORDS
+        assert _ON_HIT == ON_HIT_RECORDS
 
     def test_rune_marker_is_the_base_name_on_every_record_and_grade(self):
         for (name, edition), (damage_type, formula, persistent, _) in _ON_HIT.items():
@@ -528,3 +578,25 @@ class TestOnHitDamage:
             rune_pass(struct)
             for variant in struct["stat_block"]["variants"]:
                 assert _damage(variant)["rune"] == name, (name, edition, variant["name"])
+
+    def test_effects_and_flag_validate_against_the_schema(self):
+        schema_path = Path(pfsrd2.__file__).parent / "schema" / "equipment.schema.json"
+        definitions = json.loads(schema_path.read_text())["definitions"]
+        struct = _property_rune(
+            "Wounding", "legacy", "You deal an extra 1d6 persistent bleed damage."
+        )
+        rune_pass(struct)
+        for name, value in (
+            ("rune_effect", struct["stat_block"]["effects"][0]),
+            ("rune", struct["stat_block"]["rune"]),
+        ):
+            validator = jsonschema.Draft7Validator(
+                {**definitions[name], "definitions": definitions}
+            )
+            assert not list(validator.iter_errors(value)), name
+        no_item = dict(struct["stat_block"]["effects"][0])
+        del no_item["item"]
+        validator = jsonschema.Draft7Validator(
+            {**definitions["rune_effect"], "definitions": definitions}
+        )
+        assert list(validator.iter_errors(no_item))

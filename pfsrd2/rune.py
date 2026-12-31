@@ -21,6 +21,8 @@ partial requirement list that would silently exclude legal items.
 import copy
 import re
 
+from universal.attack import damage_object
+
 RUNE_CATEGORY = "Runes"
 
 # item_subcategory -> (host, form). Host is what the rune goes ON; form decides
@@ -342,8 +344,8 @@ WEAPON_DAMAGE = "$.stat_block.offense.weapon_modes[*].damage"
 #
 # Every grade carries the full effect, since a variant's effects replace the
 # base rune's outright; a grade whose on-hit dice differ is in _ON_HIT_GRADES.
-# rune_pass asserts each formula against the printed sentence, so a changed
-# page stops the run instead of shipping old dice.
+# _check_printed holds each formula to the page, so a changed page stops the
+# run instead of shipping old dice.
 _ON_HIT = {
     ("flaming", "legacy"): ("fire", "1d6", False, False),
     ("flaming", "remastered"): ("fire", "1d6", False, False),
@@ -363,6 +365,7 @@ _ON_HIT = {
     ("wounding", "remastered"): ("bleed", "1d6", True, True),
     ("ashen", "legacy"): ("fire", "1d4", True, False),
 }
+_ON_HIT_RUNES = frozenset(name for name, _ in _ON_HIT)
 
 # (rune, edition, grade) -> formula, for grades that print their own dice.
 _ON_HIT_GRADES = {
@@ -371,15 +374,7 @@ _ON_HIT_GRADES = {
 
 
 def _on_hit_effect(rune_name, damage_type, formula, persistent):
-    dice_count, die_size = formula.split("d")
-    item = {
-        "type": "stat_block_section",
-        "subtype": "attack_damage",
-        "damage_type": damage_type,
-        "formula": formula,
-        "dice_count": int(dice_count),
-        "die_size": int(die_size),
-    }
+    item = damage_object(formula, damage_type)
     if persistent:
         item["persistent"] = True
     # The base name, the same for every grade and both editions: consumers
@@ -395,30 +390,63 @@ def _on_hit_effect(rune_name, damage_type, formula, persistent):
     }
 
 
-def _assert_printed(name, text, formula, damage_type, persistent):
-    """The formula and its damage type must share one printed sentence."""
-    phrase = f"{'persistent ' if persistent else ''}{damage_type} damage"
-    sentences = re.split(r"(?<=\.)\s+", (text or "").replace("*", ""))
-    assert any(re.search(rf"\b{formula}\b", s) and phrase in s for s in sentences), (
-        f"{name}: no printed sentence names {formula} {phrase}; the page changed, "
-        "so update _ON_HIT or _ON_HIT_GRADES"
+def _printed_formulas(text, damage_type, persistent):
+    """Dice printed against this damage, in page order.
+
+    Both phrasings count: "1d6 fire damage" and "the persistent fire damage
+    is 1d8". Plain damage never matches its persistent form, so Flaming's
+    1d10 persistent crit damage is not read as its on-hit fire damage.
+    """
+    phrase = ("persistent " if persistent else "(?<!persistent )") + f"{damage_type} damage"
+    dice = re.compile(rf"(\d+d\d+) {phrase}\b|{phrase} (?:is|to) (\d+d\d+)", re.I)
+    return [before or after for before, after in dice.findall(text or "")]
+
+
+def _check_printed(struct, stat_block, variants, formula, damage_type, persistent):
+    """Hold the table to the page; return each grade's formula.
+
+    The base text's first damage of this type is the on-hit damage. A grade
+    that prints this damage must print exactly its table formula, and a grade
+    that prints none inherits the base formula, so changed dice on any grade
+    stop the run.
+    """
+    name, edition = struct["name"].lower(), struct["edition"]
+    base = _printed_formulas(stat_block.get("text"), damage_type, persistent)
+    assert base and base[0] == formula, (
+        f"{struct['name']}: the page prints {base or 'no'} {damage_type} damage, "
+        f"the table {formula}; update _ON_HIT"
     )
+    overrides = {g: f for (n, e, g), f in _ON_HIT_GRADES.items() if (n, e) == (name, edition)}
+    grades = {v["name"].lower() for v in variants}
+    assert set(overrides) <= grades, (
+        f"{struct['name']}: _ON_HIT_GRADES names {sorted(set(overrides) - grades)}, "
+        f"which the page does not print"
+    )
+    formulas = []
+    for variant in variants:
+        expected = overrides.get(variant["name"].lower(), formula)
+        printed = set(_printed_formulas(variant.get("text"), damage_type, persistent))
+        if printed or expected != formula:
+            assert printed == {expected}, (
+                f"{variant['name']}: the page prints {sorted(printed) or 'no'} "
+                f"{damage_type} damage, the table {expected}; update _ON_HIT_GRADES"
+            )
+        formulas.append(expected)
+    return formulas
 
 
 def _on_hit_pass(struct, stat_block, variants):
     name = struct["name"].lower()
-    edition = struct.get("edition")
-    spec = _ON_HIT.get((name, edition))
-    if not spec:
+    if name not in _ON_HIT_RUNES:
         return
+    # A known rune in an edition the table lacks is a new printing to review,
+    # not a rune without on-hit damage.
+    spec = _ON_HIT.get((name, struct.get("edition")))
+    assert spec, f"{struct['name']} ({struct.get('edition')}): not in _ON_HIT"
     damage_type, formula, persistent, complete = spec
-    for grade in variants or [None]:
-        grade_name = grade["name"].lower() if grade else None
-        grade_formula = _ON_HIT_GRADES.get((name, edition, grade_name), formula)
-        printed = grade.get("text") if grade_formula != formula else stat_block.get("text")
-        _assert_printed(struct["name"], printed, grade_formula, damage_type, persistent)
-        holder = grade if grade else stat_block
-        assert not holder.get("effects"), f"{struct['name']}: effects already set"
+    formulas = _check_printed(struct, stat_block, variants, formula, damage_type, persistent)
+    holders = variants or [stat_block]
+    for holder, grade_formula in zip(holders, formulas or [formula], strict=True):
         holder["effects"] = [_on_hit_effect(name, damage_type, grade_formula, persistent)]
         holder["rune"]["effects_complete"] = complete
 
@@ -450,6 +478,39 @@ def _usage_text(stat_block):
 
 def is_rune(stat_block):
     return stat_block.get("item_category") == RUNE_CATEGORY
+
+
+def _fundamental_pass(name, stat_block, rune, variants, form):
+    """Attach the hand-authored fundamental effects and property slots."""
+    base_effects = _effects_for(name, None)
+    if base_effects:
+        stat_block["effects"] = base_effects
+    base_slots = _property_slots_for(name, None)
+    if base_slots:
+        rune["grants_property_slots"] = base_slots
+    for variant in variants:
+        variant_effects = _effects_for(name, variant.get("name"))
+        if variant_effects:
+            variant["effects"] = variant_effects
+        slots = _property_slots_for(name, variant.get("name"))
+        if slots:
+            variant["rune"]["grants_property_slots"] = slots
+
+    if form == "fundamental":
+        # Every fundamental rune grade is hand-authored, and every consumer
+        # depends on them — a new or renamed one must fail the parse rather
+        # than ship silently undecorated.
+        undecorated = [
+            v["name"]
+            for v in variants
+            if not v.get("effects") and not v["rune"].get("grants_property_slots")
+        ]
+        if not variants and not base_effects and not base_slots:
+            undecorated = [name]
+        assert not undecorated, (
+            f"Fundamental rune {name!r} has grades with no effects: {undecorated}. "
+            "Add them to _FUNDAMENTAL_EFFECTS."
+        )
 
 
 def rune_pass(struct):
@@ -515,33 +576,5 @@ def rune_pass(struct):
         # conflicts_with lists across the base block and every variant.
         variant["rune"] = copy.deepcopy(rune)
 
-    base_effects = _effects_for(name, None)
-    if base_effects:
-        stat_block["effects"] = base_effects
-    base_slots = _property_slots_for(name, None)
-    if base_slots:
-        rune["grants_property_slots"] = base_slots
-    for variant in variants:
-        variant_effects = _effects_for(name, variant.get("name"))
-        if variant_effects:
-            variant["effects"] = variant_effects
-        slots = _property_slots_for(name, variant.get("name"))
-        if slots:
-            variant["rune"]["grants_property_slots"] = slots
+    _fundamental_pass(name, stat_block, rune, variants, form)
     _on_hit_pass(struct, stat_block, variants)
-
-    if form == "fundamental":
-        # Every fundamental rune grade is hand-authored, and every consumer
-        # depends on them — a new or renamed one must fail the parse rather
-        # than ship silently undecorated.
-        undecorated = [
-            v["name"]
-            for v in variants
-            if not v.get("effects") and not v["rune"].get("grants_property_slots")
-        ]
-        if not variants and not base_effects and not base_slots:
-            undecorated = [name]
-        assert not undecorated, (
-            f"Fundamental rune {name!r} has grades with no effects: {undecorated}. "
-            "Add them to _FUNDAMENTAL_EFFECTS."
-        )

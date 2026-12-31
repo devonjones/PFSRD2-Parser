@@ -1914,6 +1914,16 @@
     },
     "rune_effect": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "add_item"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
       "properties": {
         "item": {
           "$ref": "#/definitions/attack_damage",
@@ -1956,6 +1966,11 @@
         "operation",
         "target"
       ],
+      "then": {
+        "required": [
+          "item"
+        ]
+      },
       "type": "object"
     },
     "rune_effects": {
