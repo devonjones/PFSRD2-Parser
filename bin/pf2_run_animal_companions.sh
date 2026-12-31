@@ -15,10 +15,13 @@ if test -f "$BIN_DIR/errors.pf2.animal_companion"; then
 		fi
 	done
 else
-	# Player Core only, so far; the pages of the other books are still to be checked against print
-	for id in {66..80} 83
+	# An undead companion's page can be stored a second time, without Undead_true
+	for i in "$PF2_WEB_DIR"/AnimalCompanions/AnimalCompanions.aspx.ID_*
 	do
-		i="$PF2_WEB_DIR/AnimalCompanions/AnimalCompanions.aspx.ID_$id"
+		case "$i" in *Advanced_true | *Specialized_true) continue ;; esac
+		if [[ -e "$i.Undead_true" ]]; then
+			continue
+		fi
 		if ! "$BIN_DIR/pf2_animal_companion_parse" -o "$PF2_DATA_DIR" "$i" ; then
 			echo "$i" >> "$BIN_DIR/errors.pf2.animal_companion.log"
 		fi

@@ -3,14 +3,27 @@ replace, and returns the record it writes."""
 
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
+from jsonschema.exceptions import ValidationError
 
 from pfsrd2 import animal_companion as module
 from pfsrd2 import lore as lore_module
 from universal.universal import href_filter
+
+# pfsrd2-web is beside the parser, which a worktree is inside of
+_SITE = next(
+    (
+        parent / "pfsrd2-web" / "2e.aonprd.com"
+        for parent in Path(__file__).resolve().parents
+        if (parent / "pfsrd2-web").is_dir()
+    ),
+    None,
+)
+needs_site = pytest.mark.skipif(_SITE is None, reason="needs pfsrd2-web beside the parser")
 
 _ICON = "<span class='action' title='Single Action'>[one-action]</span>"
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=216"><i>Player Core pg. {page}</i></a>'
@@ -37,10 +50,13 @@ _MANEUVER = (
 _TRAITS = '<span class="trait"><a href="/Traits.aspx?ID=531">Animal</a></span>'
 
 
-def _page(title, body, banner=""):
+_MENU = '<span><h2><a href="AnimalCompanions.aspx">Main List</a></h2></span><hr />'
+
+
+def _page(title, body, banner="", menu=_MENU):
     return (
         '<html><body><div id="main"><span><h1><a href="Classes.aspx">Classes</a></h1><hr /></span>'
-        '<span><h2><a href="AnimalCompanions.aspx">Main List</a></h2></span><hr /><span></span>'
+        f"{menu}<span></span>"
         f'<span>{banner}<h1 class="title"><a href="PFS.aspx"><img alt="PFS Standard" src="P.png">'
         f"</a>{title}</h1>{body}</span></div></body></html>"
     )
@@ -62,16 +78,16 @@ def run(tmp_path, stub_database, monkeypatch):
         ((written),) = out.rglob("*.json")
         return written.relative_to(out).as_posix(), json.loads(written.read_text())
 
-    def _run(maneuver=_MANEUVER, **lines):
+    def _run(maneuver=_MANEUVER, headings="", traits=_TRAITS, menu=_MENU, **lines):
         lines = {**_LINES, **{key.replace("_", " "): value for key, value in lines.items()}}
         body = "<br />".join(
             value if label == "text" else f"<b>{label}</b> {value}"
             for label, value in lines.items()
             if value
         )
-        body = f"{_TRAITS}<br />{_SOURCE.format(page=210)}<br />{body}{maneuver}"
+        body = f"{headings}{traits}<br />{_SOURCE.format(page=210)}<br />{body}{maneuver}"
         title = '<a href="AnimalCompanions.aspx?ID=78">Scorpion</a>'
-        html = _page(title, body, _BANNER)
+        html = _page(title, body, _BANNER, menu)
         return _write(module.parse_animal_companion, "AnimalCompanions.aspx.ID_78", html)[1]
 
     _run.write = _write
@@ -102,7 +118,7 @@ def test_a_page_becomes_a_valid_record(run):
     ]
     assert companion["speed"]["movement"][0]["value"] == 30
     assert [s["text"] for s in companion["special"]] == ["The stinger deals 1d4 poison damage."]
-    assert "mount" not in companion
+    assert companion.keys().isdisjoint({"mount", "level", "spoilers", "automatic_abilities"})
     assert companion["support_benefit"]["text"] == "It makes them off-guard."
     assert _names(companion["support_benefit"]["links"]) == [("Conditions", 58, "off-guard")]
 
@@ -133,6 +149,33 @@ def test_each_melee_line_is_an_attack_with_its_traits(run):
     ]
 
 
+def test_a_strike_can_add_an_effect_without_a_note(run):
+    grab = 'plus <a href="MonsterAbilities.aspx?ID=45">Grab</a>'
+    (attack,) = run(Melee=f"{_ICON}  talon, <b>Damage</b> 1d8 slashing {grab}")["animal_companion"][
+        "attacks"
+    ]
+    effect = attack["damage"][1]
+    assert (effect["joiner"], effect["effect"], "notes" in effect) == ("plus", "Grab", False)
+    assert _names(effect["links"]) == [("MonsterAbilities", 45, "Grab")]
+
+
+def test_the_strikes_own_damage_keeps_its_note(run):
+    note = "doesn't apply the ghost's Strength modifier"
+    (attack,) = run(Melee=f"{_ICON}  touch, <b>Damage</b> 1d8 negative ({note})")[
+        "animal_companion"
+    ]["attacks"]
+    (damage,) = attack["damage"]
+    assert (damage["damage_type"], damage["notes"]) == ("negative", note)
+
+
+def test_an_attacks_reach_is_the_value_of_its_trait():
+    companion = {"attacks": []}
+    reach = '(<a aonid="684" game-obj="Traits">reach 10 feet</a>)'
+    module._read_melee(companion, f"{_ICON}  vine {reach}, <b>Damage</b> 1d8 slashing")
+    (attack,) = companion["attacks"]
+    assert [(t["name"], t["value"]) for t in attack["traits"]] == [("reach", "10 feet")]
+
+
 def test_the_maneuver_is_the_block_under_it(run):
     maneuver = run()["animal_companion"]["advanced_maneuver"]
     assert _names([maneuver["link"]]) == [("Actions", 2283, "Sting")]
@@ -145,6 +188,40 @@ def test_the_maneuver_is_the_block_under_it(run):
     assert "sources" not in maneuver
 
 
+def test_a_maneuver_can_have_a_trigger_and_degrees_of_success(run):
+    fields = {
+        "Trigger": "A foe moves.",
+        "Critical Success": "Best.",
+        "Success": "Good.",
+        "Failure": "Bad.",
+        "Critical Failure": "Worst.",
+    }
+    trigger, *degrees = (f"<b>{label}</b> {text}" for label, text in fields.items())
+    maneuver = (
+        _MANEUVER.replace("<hr />", f"<br />{trigger}<hr />") + "<br />" + "<br />".join(degrees)
+    )
+    maneuver = run(maneuver=maneuver)["animal_companion"]["advanced_maneuver"]
+    read = {label: maneuver[label.lower().replace(" ", "_")] for label in fields}
+    assert (read, maneuver["text"]) == (fields, "It stings.")
+
+
+def test_the_headings_give_the_level_and_the_adventure(run):
+    level = '<h2 class="title">Level 10</h2>'
+    spoilers = (
+        '<h2 class="title">This Animal Companion may contain spoilers from the Triumph of the '
+        "Tusk Adventure Path</h2>"
+    )
+    legacy = '<h3 class="title">Legacy Content</h3>'
+    record = run(headings=level + spoilers + legacy)
+    companion = record["animal_companion"]
+    assert (companion["level"], companion["spoilers"], record["edition"]) == (
+        10,
+        "Triumph of the Tusk Adventure Path",
+        "legacy",
+    )
+    assert [t["name"] for t in companion["traits"]] == ["Animal"]
+
+
 def test_a_mount_is_a_field_and_not_a_special(run):
     companion = run(
         Special='<a href="Rules.aspx?ID=3417">mount</a>',
@@ -154,6 +231,181 @@ def test_a_mount_is_a_field_and_not_a_special(run):
     assert _names([companion["mount"]["link"]]) == [("Rules", 3417, "mount")]
     assert "special" not in companion
     assert companion["sizes"] == ["Medium", "Large"]
+
+
+def test_a_mount_from_a_level_with_more_text(run):
+    special = '<a href="Rules.aspx?ID=3417">mount</a> at 8th level; its fangs are poisonous'
+    companion = run(Special=special)["animal_companion"]
+    assert (companion["mount"]["level"], companion["mount"]["link"]["aonid"]) == (8, 3417)
+    assert [s["text"] for s in companion["special"]] == ["its fangs are poisonous"]
+
+
+def test_an_unsteady_mount_is_a_mount_and_a_named_special(run):
+    unsteady = 'It has the <a href="Rules.aspx?ID=3417">mount</a> ability but tires.'
+    companion = run(Unsteady_Mount=unsteady)["animal_companion"]
+    assert companion["mount"].keys() == {"type", "subtype", "link"}
+    special = [(s.get("name"), s["text"]) for s in companion["special"]]
+    assert special == [
+        (None, "The stinger deals 1d4 poison damage."),
+        ("Unsteady Mount", "It has the mount ability but tires."),
+    ]
+
+
+_UNDEAD = '<span class="trait"><a href="/Traits.aspx?ID=160">Undead</a></span>'
+_MINDLESS = '<span class="trait"><a href="/Traits.aspx?ID=108">Mindless</a></span>'
+
+
+def _traits(companion):
+    return [trait["name"] for trait in companion["traits"]]
+
+
+def test_a_mindless_mount_has_no_skill(run):
+    """An undead companion's page has one menu, so its maneuver's rule is not the end of another."""
+    mindless = '<a href="Rules.aspx?ID=1690">mindless</a>'
+    companion = run(
+        traits=_MINDLESS + _UNDEAD,
+        menu="",
+        Skill="none (mindless)",
+        Special=f'{mindless}, <a href="Rules.aspx?ID=150">mount</a>',
+    )["animal_companion"]
+    assert "skills" not in companion
+    assert _traits(companion) == ["Mindless", "Undead"]
+    assert [s["text"] for s in companion["special"]] == ["mindless"]
+    assert companion["mount"]["link"]["aonid"] == 150
+    assert companion["advanced_maneuver"]["text"] == "It stings."
+
+
+def test_mindless_becomes_a_trait_when_only_the_skill_line_has_it(run):
+    companion = run(
+        traits=_UNDEAD,
+        Skill='none (<a href="Traits.aspx?ID=108">mindless</a>)',
+        Special="It has the undead trait. It's also mindless.",
+        Hit_Points='4 (<a href="MonsterAbilities.aspx?ID=83">void healing</a>)',
+    )["animal_companion"]
+    assert _traits(companion) == ["Undead", "Mindless"]
+    assert companion["hit_points"] == 4
+    (healing,) = companion["automatic_abilities"]
+    assert (healing["name"], healing["links"][0]["aonid"]) == ("void healing", 83)
+
+
+@needs_site
+@pytest.mark.parametrize("aonid", [38, 41, 43, 44, 45, 48, 49, 50, 51, 52, 120, 121])
+def test_every_undead_companion_has_its_traits(run, aonid):
+    """Print gives the rules all of them share in one place, so the records only name the trait."""
+    name = f"AnimalCompanions.aspx.ID_{aonid}.Undead_true"
+    html = (_SITE / "AnimalCompanions" / name).read_text()
+    companion = run.write(module.parse_animal_companion, name, html)[1]["animal_companion"]
+    mindless = aonid not in (38, 41, 120)  # Ghost, Vampiric Animal, Gray Bladeling
+    assert "Undead" in _traits(companion)
+    assert ("Mindless" in _traits(companion), "skills" not in companion) == (mindless, mindless)
+
+
+def test_a_skill_with_a_limit_has_a_note(run):
+    steal = '<a href="Actions.aspx?ID=68">Steal</a>'
+    skill = f'<a href="Skills.aspx?ID=17">Thievery</a> ({steal} only)'
+    (skill,) = run(Skill=skill)["animal_companion"]["skills"]
+    assert (skill["name"], skill["note"]) == ("Thievery", "Steal only")
+    assert _names(skill["links"]) == [("Actions", 68, "Steal")]
+
+
+def _protections(companion):
+    kinds = ("immunities", "weaknesses", "resistances")
+    return {
+        kind: [(p["name"], p.get("value"), p.get("level_value")) for p in companion[kind]]
+        for kind in kinds
+        if kind in companion
+    }
+
+
+@pytest.mark.parametrize(
+    "special, protections",
+    [
+        (
+            "<i>Immunities</i> fire, <i>Weaknesses</i> cold and water (equal to the elemental's level)",
+            {
+                "immunities": [("fire", None, None)],
+                "weaknesses": [("cold", None, {"times": 1}), ("water", None, {"times": 1})],
+            },
+        ),
+        (
+            "<i>Resistances</i> fire (equal to the elemental's level)",
+            {"resistances": [("fire", None, {"times": 1})]},
+        ),
+        (
+            'It has <a href="Rules.aspx?ID=2312">immunity</a> to disease, sleep, and poison. It bites.',
+            {
+                "immunities": [
+                    ("disease", None, None),
+                    ("sleep", None, None),
+                    ("poison", None, None),
+                ]
+            },
+        ),
+    ],
+)
+def test_protections_are_read_and_the_special_stays(run, special, protections):
+    companion = run(Special=special)["animal_companion"]
+    assert _protections(companion) == protections
+    assert len(companion["special"]) == 1
+
+
+def test_an_immunity_keeps_its_link(run):
+    special = 'It has immunity to <a href="Conditions.aspx?ID=91">sickened</a>.'
+    (immunity,) = run(Special=special)["animal_companion"]["immunities"]
+    assert _names([immunity["link"]]) == [("Conditions", 91, "sickened")]
+
+
+def test_a_companion_without_senses(run):
+    assert "senses" not in run(Senses="Normal")["animal_companion"]
+
+
+def test_a_sense_printed_as_an_ability(run):
+    imprecise = '<a href="Rules.aspx?ID=412">imprecise sense</a>'
+    motion = f"<b>Motion Sense</b> It feels. This is an {imprecise} with a range of 30 feet."
+    companion = run(Senses=motion, Special="")["animal_companion"]
+    (sense,), (special,) = companion["senses"], companion["special"]
+    assert (sense["name"], sense["range"]["range"]) == ("motion sense", 30)
+    assert [m["name"] for m in sense["modifiers"]] == ["imprecise"]
+    assert (special["name"], special["text"][:9]) == ("Motion Sense", "It feels.")
+
+
+_UNIQUE = {
+    "Base Animal Companion": '<u><a href="AnimalCompanions.aspx?ID=4">Cat</a></u>',
+    "Immunities": "fire; <b>Weaknesses</b> cold 5",
+    "Flaming Attacks": '(<a href="Traits.aspx?ID=72">fire</a>) Its attacks burn.',
+    "Fiery Pelt": '(<a href="Traits.aspx?ID=72">fire</a>) It burns.',
+    "Burning Glow": "It sheds light.",
+}
+
+
+def _unique_page(**changed):
+    title = '<a href="AnimalCompanions.aspx?ID=1&Unique=true">Fiery Leopard</a>'
+    lines = {**_UNIQUE, **{key.replace("_", " "): value for key, value in changed.items()}}
+    body = "<br />".join(f"<b>{label}</b> {value}" for label, value in lines.items() if value)
+    return _page(title, f"{_SOURCE.format(page=57)}<br />{body}")
+
+
+def test_a_unique_companion_has_what_differs_from_its_base(run):
+    html = _unique_page().replace("<b>Source", '<span class="trait">Unique</span><b>Source')
+    _, record = run.write(module.parse_animal_companion, "A.aspx.ID_1.Unique_true", html)
+    companion = record["animal_companion"]
+    assert (record["game-obj"], record["aonid"]) == ("UniqueCompanions", 1)
+    assert record["type"] == "animal_companion"
+    assert _names([companion["base_companion"]]) == [("AnimalCompanions", 4, "Cat")]
+    assert _protections(companion) == {
+        "immunities": [("fire", None, None)],
+        "weaknesses": [("cold", 5, None)],
+    }
+    assert [(s["name"], s["text"], len(s.get("traits", []))) for s in companion["special"]] == [
+        ("Flaming Attacks", "Its attacks burn.", 1),
+        ("Fiery Pelt", "It burns.", 1),
+        ("Burning Glow", "It sheds light.", 0),
+    ]
+
+
+def test_a_unique_companion_without_a_line_fails(run):
+    with pytest.raises(AssertionError, match="No line for .'Fiery Pelt'."):
+        run.write(module.parse_animal_companion, "A.aspx.ID_1", _unique_page(Fiery_Pelt=""))
 
 
 def test_a_range_beside_the_precision_of_a_sense(run):
@@ -181,7 +433,12 @@ def test_the_description_keeps_its_paragraphs_and_links(run):
 
 @pytest.mark.parametrize(
     "size, sizes",
-    [("Tiny", ["Tiny"]), ("Small or Medium", ["Small", "Medium"]), ("Large", ["Large"])],
+    [
+        ("Huge", ["Huge"]),
+        ("Tiny", ["Tiny"]),
+        ("Small or Medium", ["Small", "Medium"]),
+        ("Large", ["Large"]),
+    ],
 )
 def test_a_companion_has_one_size_or_a_choice(run, size, sizes):
     assert run(Size=size)["animal_companion"]["sizes"] == sizes
@@ -209,11 +466,10 @@ def test_a_special_keeps_its_links(run):
 @pytest.mark.parametrize(
     "lines, message",
     [
-        ({"Size": "Huge"}, "Unknown size"),
+        ({"Size": "Gargantuan"}, "Unknown size"),
         ({"Melee": "stinger, <b>Damage</b> 1d6 piercing"}, "Unknown attack"),
         ({"Melee": f"{_ICON} stinger"}, "Unknown attack"),
         ({"Melee": f"{_ICON} fang (sharp), <b>Damage</b> 1d6 piercing"}, "traits not parsed"),
-        ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing plus poison"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
         ({"Senses": '<a href="Rules.aspx?ID=1">darkvision</a> scent 30 feet'}, "Sense not parsed"),
@@ -224,6 +480,14 @@ def test_a_special_keeps_its_links(run):
         ({"Hit_Points": "-6"}, "Unknown Hit Points"),
         ({"Speed": "30 feet, 40 feet"}, "Two Speeds of one type"),
         ({"Special": "mindless, mount"}, "Unknown mount"),
+        ({"Special": "It is mindless."}, "No trait mindless"),
+        ({"Special": "It has the undead trait."}, "No trait undead"),
+        ({"Special": "It resists fire. It is immune to it."}, "Unknown immunity"),
+        ({"Special": "<i>Immunities</i> fire, <i>Immunities</i> cold"}, "Immunities twice"),
+        ({"Skill": "none (mindless)"}, "No trait mindless"),
+        ({"Skill": "none"}, "Text between the links"),
+        ({"Senses": "<b>Motion Sense</b> It senses vibration."}, "Sense not parsed"),
+        ({"Hit_Points": "6 or 8"}, "Unknown Hit Points"),
         ({"Special": '<a href="Rules.aspx?ID=3417">Mount</a>'}, "Unknown mount"),
         ({"maneuver": f"{_MANEUVER}<h2>Rules</h2>More."}, "unread section Rules"),
         ({"Str": "+3, <b>Dex</b> +3"}, "Unknown attributes"),
@@ -263,6 +527,97 @@ def test_an_option_takes_its_list_and_id_from_its_title(run, option, game_obj, k
     assert (advancement["kind"], advancement["name"]) == (kind, "Nimble")
     assert advancement["text"].splitlines() == ["It gains:", "* Acrobatics."]
     assert _names(advancement["links"]) == [("Skills", 34, "Acrobatics")]
+
+
+def _option(run, body, name="Shade", option="Specialized", banner="", traits=""):
+    title = f'<a href="AnimalCompanions.aspx?ID=9&{option}=true">{name}</a>'
+    html = _page(title, f"{traits}{_SOURCE.format(page=211)}<br />{body}", banner)
+    return run.write(module.parse_companion_advancement, "A.aspx.ID_9", html)[1]
+
+
+@pytest.mark.parametrize(
+    "option, game_obj",
+    [("Advanced", "AdvancedCompanions"), ("Specialized", "SpecializedCompanions")],
+)
+def test_an_options_other_version_is_an_option(run, option, game_obj):
+    """?ID=2 alone is a companion, so the link must name the option's own list."""
+    href = f"AnimalCompanions.aspx?ID=2&{option}=true&NoRedirect=1"
+    banner = f'<div class="siderbarlook">There is a Legacy version <a href="{href}">here</a>.</div>'
+    link = _option(run, "Dark.", option=option, banner=banner)["alternate_link"]
+    assert (link["game-obj"], link["aonid"], link["alternate_type"]) == (game_obj, 2, "legacy")
+
+
+def test_an_option_cannot_name_a_companion_as_its_other_version(run):
+    with pytest.raises(ValidationError, match="AnimalCompanions"):
+        _option(run, "Dark.", banner=_BANNER)
+
+
+def test_an_option_can_have_traits_and_access(run):
+    access = '<b>Access</b> <a href="Archetypes.aspx?ID=101">Shadowcaster</a><br />'
+    option = _option(run, f"{access}Dark.", traits=_UNDEAD)["companion_advancement"]
+    assert _traits(option) == ["Undead"]
+    assert (option["access"], option["text"]) == ("Shadowcaster", "Dark.")
+    assert _names(option["links"]) == [("Archetypes", 101, "Shadowcaster")]
+
+
+def test_an_option_for_one_kind_of_genie_touched_companion(run):
+    limit = "This specialization can only be selected by marid-touched companions."
+    option = _option(run, f"It swims. {limit}", name="Deep Diver")["companion_advancement"]
+    requirement = option["requirement"]
+    assert (requirement["text"], requirement["choice"]) == (limit, "marid")
+    assert _names([requirement["link"]]) == [("AdvancedCompanions", 4, "Genie-Touched")]
+    assert option["text"] == f"It swims. {limit}"
+
+
+def test_an_option_for_megafauna_companions(run):
+    limit = "If you take a feat, a megafauna companion instead can choose to become a savage one."
+    option = _option(run, f"It is big. {limit} It grows.", "Indomitable", "Advanced")
+    requirement = option["companion_advancement"]["requirement"]
+    assert requirement["text"] == limit
+    assert requirement.keys() == {"type", "subtype", "text"}
+
+
+def test_an_unknown_limit_fails(run):
+    with pytest.raises(AssertionError, match="Unknown limit"):
+        _option(run, "It can only be selected by snakes.")
+
+
+_GENIES = (
+    "The genies and their elemental traits are as follows: "
+    'djinni (<a href="Traits.aspx?ID=6">air</a>), efreeti (fire), marid (water), or shaitan (earth). '
+    "It deals 3 additional damage; this damage is fire damage for an efreet-touched companion or of "
+    "the same type as the unarmed attack for the others. It gains resistance 5 to damage of a type "
+    "depending on the genie: acid for djinni, fire for efreeti or marid, and electricity for shaitan. "
+    "If the companion is djinni-touched or efreeti-touched, increase its proficiency rank in "
+    "Acrobatics to expert; if it is marid-touched or shaitan-touched, increase its proficiency rank "
+    "in Athletics to expert."
+)
+
+
+def test_the_kinds_of_genie_are_choices(run):
+    option = _option(run, _GENIES, "Genie-Touched", "Advanced")["companion_advancement"]
+    choices = [
+        (
+            choice["name"],
+            _traits(choice)[0].lower(),
+            [(r["name"], r["value"]) for r in choice["resistances"]],
+            [(s["name"], s["proficiency"]) for s in choice["skills"]],
+            choice.get("damage_type"),
+        )
+        for choice in option["choices"]
+    ]
+    assert choices == [
+        ("djinni", "air", [("acid", 5)], [("Acrobatics", "expert")], None),
+        ("efreeti", "fire", [("fire", 5)], [("Acrobatics", "expert")], "fire"),
+        ("marid", "water", [("fire", 5)], [("Athletics", "expert")], None),
+        ("shaitan", "earth", [("electricity", 5)], [("Athletics", "expert")], None),
+    ]
+
+
+def test_a_fifth_kind_of_genie_fails(run):
+    genies = _GENIES.replace("acid for djinni", "acid for djinni, cold for jann")
+    with pytest.raises(AssertionError, match="Unknown genies"):
+        _option(run, genies, "Genie-Touched", "Advanced")
 
 
 @pytest.mark.parametrize("parse", ["parse_animal_companion", "parse_companion_advancement"])
@@ -330,6 +685,14 @@ def test_each_parser_refuses_the_other_lists_pages(run):
         (
             "/AnimalCompanions.aspx?ID=7&Specialized=true",
             {"game-obj": "SpecializedCompanions", "aonid": "7"},
+        ),
+        (
+            "AnimalCompanions.aspx?ID=1&Unique=true",
+            {"game-obj": "UniqueCompanions", "aonid": "1"},
+        ),
+        (
+            "AnimalCompanions.aspx?ID=7&Undead=true",
+            {"game-obj": "AnimalCompanions", "aonid": "7"},
         ),
         ("AnimalCompanions.aspx?Advanced=true", {"href": "AnimalCompanions.aspx?Advanced=true"}),
         ("Feats.aspx?Advanced=true&ID=7", {"href": "Feats.aspx?Advanced=true&ID=7"}),

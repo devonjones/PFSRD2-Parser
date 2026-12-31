@@ -63,7 +63,11 @@ class Heading:
 
 # Lists that AoN serves from AnimalCompanions.aspx beside the companions, each with ids of
 # its own: ?ID=7 is a snake and ?ID=7&Advanced=true is Nimble
-_COMPANION_OPTIONS = {"Advanced": "AdvancedCompanions", "Specialized": "SpecializedCompanions"}
+_COMPANION_OPTIONS = {
+    "Advanced": "AdvancedCompanions",
+    "Specialized": "SpecializedCompanions",
+    "Unique": "UniqueCompanions",
+}
 
 
 def _type_link(link, url, query, option):
@@ -73,6 +77,8 @@ def _type_link(link, url, query, option):
     for key, game_obj in _COMPANION_OPTIONS.items():
         if option and query.pop(key, None):
             link["game-obj"] = game_obj
+    if option:  # the undead have a menu of their own, but share the companions' ids
+        query.pop("Undead", None)
     for key, values in query.items():
         link[key.lower() if key != "ID" else "aonid"] = values[-1]
 
