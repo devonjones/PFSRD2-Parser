@@ -2888,7 +2888,8 @@ def _extract_armor_stats(bs, sb):
     _extract_stats(bs, sb, EQUIPMENT_TYPES["armor"]["recognized_stats"], "armor", "armor_group")
 
 
-_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "table")  # a table after a stat isn't its value
+# A heading or table after a stat is not its value
+_STAT_VALUE_STOP_TAGS = ("b", "hr", "br", "h2", "table")
 _DESTRUCTION_STOP_TAGS = ("b", "hr", "h2", "h3")  # it can have a second paragraph
 
 

@@ -1084,6 +1084,12 @@ def test_a_table_right_after_a_variants_stat_is_text_not_the_stats_value(parse_p
     assert "| 1 | As bigger |" in variant["text"]
 
 
+def test_a_labelled_heading_after_a_variants_stat_is_not_the_stats_value(parse_page):
+    wild = _heading("h2", "", "Venom Spear (Wild)", "Item 14") + "<b>Bulk</b> 1<h2>Effects</h2>"
+    (variant,) = parse_page(_SPEAR + "<hr>A spear." + wild + _TABLE)["stat_block"]["variants"]
+    assert variant["bulk"]["text"] == "1"
+
+
 def test_a_table_among_the_items_stats_fails(parse_page):
     with pytest.raises(AssertionError, match="a table was dropped or flattened"):
         parse_page(_SPEAR + _TABLE + "<hr>A spear.")
