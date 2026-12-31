@@ -787,5 +787,6 @@ def test_a_formula_leaves_the_other_saves_as_they_are():
         {"text": "varies"},
     ]
     ability = {"text": FIRST_FAITHFUL}
-    _merge_enrichment(ability, json.dumps({"saving_throw": saves}))
-    assert ability["saving_throw"] == saves
+    _merge_enrichment(ability, json.dumps({"saving_throw": [*saves, {"dc": 27, "text": "DC 27"}]}))
+    formula = "DC of this save is equal to 27 minus the Curse Countdown's current value"
+    assert ability["saving_throw"] == [*saves, {"text": formula, "save_type": "Will"}]

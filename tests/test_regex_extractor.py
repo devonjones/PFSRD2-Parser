@@ -861,6 +861,7 @@ class TestSaveFormula:
             TEXT.format("Will", "x").replace("27", "28"),
             TEXT.format("Will", "x").replace("27", "127"),
             "attempt a Will save. The DC of this save is equal to 27.",
+            "attempt a Will save. The DC of this save is equal to 27 for one round",
             "attempt a Will save. It lasts a day. The DC of this save is equal to 27 minus x",
             "attempt a Will save, then a save. The DC of this save is equal to 27 minus x",
             "The DC of this save is equal to 27 minus x",
