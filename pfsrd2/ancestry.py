@@ -26,6 +26,7 @@ from universal.utils import (
     pfs_icon_filter,
     pfs_pass,
     plain_text,
+    split_lines,
 )
 
 ATTRIBUTES = {"Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"}
@@ -139,10 +140,6 @@ def _join_tables(sections):
     return joined
 
 
-def _lines(html):
-    return [line.strip() for line in re.split(r"<br/?>", html) if line.strip()]
-
-
 def _read_hit_points(ancestry, html):
     text = plain_text(html)
     if text.isdigit():
@@ -161,7 +158,7 @@ def _read_hit_points(ancestry, html):
 
 
 def _read_size(ancestry, html):
-    match = SIZES.fullmatch(" ".join(_lines(html)))
+    match = SIZES.fullmatch(" ".join(split_lines(html)))
     assert match, f"Unknown size: {html}"
     ancestry["sizes"] = re.findall(SIZE, match["sizes"])
     ancestry["size_note"] = match["note"] and match["note"].strip(": ")
@@ -171,7 +168,7 @@ def _read_speed(ancestry, html):
     if plain_text(html) == "Determined by your heritage":
         ancestry["speed_note"] = plain_text(html)
         return
-    matches = [SPEED.fullmatch(line) for line in _lines(html)]
+    matches = [SPEED.fullmatch(line) for line in split_lines(html)]
     assert matches and all(matches), f"Unknown speed: {html}"
     kinds = [(match["type"] or "walk").lower() for match in matches]
     assert len(kinds) == len(set(kinds)), f"Two speeds of one type: {html}"
@@ -191,7 +188,7 @@ def _read_speed(ancestry, html):
 
 
 def _read_boosts(ancestry, html):
-    lines = _lines(html)
+    lines = split_lines(html)
     boosts = {"type": "stat_block_section", "subtype": "ancestry_attribute_boosts"}
     if lines in (["Two free ability boosts"], ["Two free attribute boosts"]):
         boosts["free"] = 2
@@ -207,12 +204,12 @@ def _are_attributes(names):
 
 
 def _read_flaw(ancestry, html):
-    ancestry["attribute_flaws"] = _lines(html)
+    ancestry["attribute_flaws"] = split_lines(html)
     assert _are_attributes(ancestry["attribute_flaws"]), f"Unknown flaw: {html}"
 
 
 def _read_languages(ancestry, html):
-    *granted, more = _lines(html)
+    *granted, more = split_lines(html)
     match = MORE_LANGUAGES.fullmatch(more)
     assert match, f"Unknown additional languages: {more}"
     additional = {"type": "stat_block_section", "subtype": "additional_languages", "text": more}
