@@ -156,6 +156,20 @@ class TestRunePass:
         assert all(a["operation"] == "add_modifier" for a in attack)
         assert all(a["target"] == "$.stat_block.offense.weapon_modes[*].modifiers" for a in attack)
 
+    @pytest.mark.parametrize(
+        "name, subcategory, host",
+        [
+            ("Mythic Weapon Potency", "Fundamental Weapon Runes", "weapon"),
+            ("Mythic Armor Potency", "Fundamental Armor Runes", "armor"),
+        ],
+    )
+    def test_a_potency_rune_without_grades_grants_slots_on_the_stat_block(
+        self, name, subcategory, host
+    ):
+        struct = _stat_block(name, subcategory, usage=f"etched onto {host}")
+        rune_pass(struct)
+        assert struct["stat_block"]["rune"]["grants_property_slots"] == 4
+
     def test_armor_potency_grants_an_item_bonus_to_ac(self):
         struct = _stat_block(
             "Armor Potency",
@@ -676,6 +690,16 @@ class TestPrintedDice:
             ),
             # a changed crit rider
             (FLAMING, "Increase the persistent damage on a critical hit to 3d10."),
+            # a dropped dice
+            (FLAMING, "Increase the persistent damage on a critical hit."),
+            # a repeated dice: the same set, one more entry
+            (FLAMING, FLAMING_GREATER + " The 1d6 fire damage is unchanged."),
+            # the same dice in a different order
+            (
+                "The weapon deals 1d10 persistent fire damage on a critical hit, "
+                "and an additional 1d6 fire damage on a successful Strike.",
+                FLAMING_GREATER,
+            ),
         ],
     )
     def test_any_change_to_the_dice_stops_the_run(self, base, greater):

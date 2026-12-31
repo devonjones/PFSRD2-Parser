@@ -185,7 +185,10 @@ Notes that matter when applying them:
   marks persistent damage (Wounding, Ashen).
 - `rune.effects_complete` is `false` when the rune prints more than its on-hit
   damage (crit riders, DCs, resistance bypass), which stays prose: don't show
-  the effect as the whole rune.
+  the effect as the whole rune. An absent flag means no one has judged it.
+- A graded rune carries `effects` and `rune.effects_complete` on each
+  `stat_block.variants[i]`, since a grade's effects replace the base rune's
+  outright; a rune without grades carries them on the stat block itself.
 - **`maximum` is not yet honoured by the engine.** Reinforcing caps ship in
   the data (`maximum: 8`) but the engine has `Minimum` and no `Maximum`, so a
   caller must clamp until that lands. Tracked as `PFSRD2-Parser-omdz`'s
