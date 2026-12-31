@@ -779,6 +779,11 @@ class TestFlatCheckDC:
             (15, "can immediately attempt an additional flat DC 15 check to end"),
             # Harrow Reader: the number is a sentence later
             (14, "the flat check DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            # words that only contain another check's name: Will, Lore
+            (15, "The flat check for a willing creature is DC 15."),
+            (15, "The flat check to explore is DC 15."),
+            # another DC that starts with the same digit
+            (5, "It needs a DC 5 flat check, or the DC 50 ward holds."),
             # Loreavor
             (5, "a flat check with a DC equal to 5 + the level of the spell"),
         ],
@@ -794,9 +799,12 @@ class TestFlatCheckDC:
             (25, "It must succeed at a DC 5 flat check. The aura is DC 25."),
             (25, "It must succeed at a DC 5 flat check; the aura is DC 25."),
             (25, "The flat check DC increases by 2. A save has a maximum of DC 25."),
+            (25, "The flat check DC increases by 2. The aura is DC 25."),
+            (14, "Attempt a flat check. The damage rises to a maximum of DC 14."),
             (2, "The flat check starts at DC 20."),
             # the same number is also another check's
             (20, "The flat check starts at DC 20. Resisting the poison is DC 20."),
+            (20, "The flat check starts at DC 20 and the aura is DC 20."),
             (20, "The flat check starts at DC 20. The Will save has a DC of 20."),
             (20, "The flat check starts at DC 20. The save DC is 20."),
             (20, "The creature is flat-footed until it beats DC 20."),
@@ -805,7 +813,15 @@ class TestFlatCheckDC:
     def test_not_flat(self, dc, text):
         assert not is_flat_check_dc(dc, text)
 
-    def test_a_formula_is_the_text_up_to_the_comma_and_only_for_its_own_number(self):
-        text = "a flat check with a DC equal to 5 + the spell's level, or a DC 25 flat check"
+    @pytest.mark.parametrize(
+        "check", ["Fortitude", "Reflex", "Will", "a save", "saves", "a saving throw", "Stealth"]
+    )
+    def test_a_dc_after_another_check_is_not_flat(self, check):
+        assert not is_flat_check_dc(25, f"Attempt a DC 5 flat check, then {check} at DC 25.")
+
+    @pytest.mark.parametrize("stop", [", or", ". On", "; on"])
+    def test_a_formula_ends_with_its_clause_and_is_only_for_its_own_number(self, stop):
+        text = f"a flat check with a DC equal to 5 + the spell's level{stop} a DC 25 flat check"
         assert dc_formula(5, text) == "DC equal to 5 + the spell's level"
         assert dc_formula(25, text) is None
+        assert dc_formula(5, "a flat check with a DC equal to 5 for each ally") is None

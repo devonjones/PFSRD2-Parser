@@ -205,21 +205,21 @@ def is_flat_check_dc(dc, text):
     number = rf"(?:DC\s+)?{dc}\b"
     gap = rf"(?:(?!{_OTHER_CHECK})[^.;])*?"
     # "The flat check DC increases by 2. This is cumulative, to a maximum of DC 14"
-    limit = rf"flat check DC{gap}\.{gap}\bmaximum of {number}"
-    after = rf"flat check{gap}\b(?:at|is|of|to|than) {number}"
+    limit = rf"flat check DC{gap}\.{gap}maximum of {number}"
+    after = rf"flat check{gap}(?:at|is|of|to|than) {number}"
     rest, found = re.subn(
-        rf"\bDC\s+{dc}\s+(?:\w+\s+)?flat check|\bflat DC\s+{dc}\s+check|{after}|{limit}",
+        rf"DC\s+{dc}\s+(?:\w+\s+)?flat check|flat DC\s+{dc}\s+check|{after}|{limit}",
         "",
         text,
         flags=re.I,
     )
-    return bool(found) and not re.search(rf"\bDC\s+(?:(?:of|is)\s+)?{dc}\b", rest, re.I)
+    return bool(found) and not re.search(rf"DC\s+(?:(?:of|is)\s+)?{dc}\b", rest)
 
 
 def dc_formula(dc, text):
     """The printed formula this number is only a term of, or None: "DC equal to 5 + the
     level of the spell it is attempting to cast"."""
-    m = re.search(rf"\bDC equal to {dc} \+ [^.;,]+", text)
+    m = re.search(rf"DC equal to {dc} \+ [^.;,]+", text)
     return m and m.group(0)
 
 
