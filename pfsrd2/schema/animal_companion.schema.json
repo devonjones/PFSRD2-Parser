@@ -51,6 +51,15 @@
         "action_type": {
           "$ref": "#/definitions/action_type"
         },
+        "critical_failure": {
+          "type": "string"
+        },
+        "critical_success": {
+          "type": "string"
+        },
+        "failure": {
+          "type": "string"
+        },
         "frequency": {
           "type": "string"
         },
@@ -71,6 +80,9 @@
             "ability"
           ]
         },
+        "success": {
+          "type": "string"
+        },
         "text": {
           "type": "string"
         },
@@ -80,6 +92,9 @@
             "$ref": "#/definitions/trait"
           },
           "type": "array"
+        },
+        "trigger": {
+          "type": "string"
         },
         "type": {
           "enum": [
@@ -161,7 +176,32 @@
     },
     "animal_companion": {
       "additionalProperties": false,
-      "description": "A young animal companion as its type prints it.",
+      "anyOf": [
+        {
+          "required": [
+            "text",
+            "sizes",
+            "attacks",
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha",
+            "hit_points",
+            "speed",
+            "support_benefit",
+            "advanced_maneuver"
+          ]
+        },
+        {
+          "required": [
+            "base_companion",
+            "special"
+          ]
+        }
+      ],
+      "description": "A young animal companion as its type prints it. One with a base_companion has only what print changes from that companion. On any other, no skills means that it is mindless and can't be trained in more, and no senses that print names none.",
       "properties": {
         "access": {
           "type": "string"
@@ -177,6 +217,16 @@
           "minItems": 1,
           "type": "array"
         },
+        "automatic_abilities": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/automatic_ability"
+          },
+          "type": "array"
+        },
+        "base_companion": {
+          "$ref": "#/definitions/link"
+        },
         "cha": {
           "type": "integer"
         },
@@ -190,7 +240,15 @@
           "description": "The type's own Hit Points, to which print adds the ones for its level.",
           "type": "integer"
         },
+        "immunities": {
+          "$ref": "#/definitions/protections"
+        },
         "int": {
+          "type": "integer"
+        },
+        "level": {
+          "description": "The lowest level at which the companion can be chosen; without it there is no level limit.",
+          "minimum": 1,
           "type": "integer"
         },
         "links": {
@@ -201,6 +259,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "resistances": {
+          "$ref": "#/definitions/protections"
         },
         "senses": {
           "additionalItems": false,
@@ -236,6 +297,10 @@
         "speed": {
           "$ref": "#/definitions/speeds"
         },
+        "spoilers": {
+          "description": "The adventure that the entry may spoil.",
+          "type": "string"
+        },
         "str": {
           "type": "integer"
         },
@@ -262,6 +327,9 @@
             "stat_block_section"
           ]
         },
+        "weaknesses": {
+          "$ref": "#/definitions/protections"
+        },
         "wis": {
           "type": "integer"
         }
@@ -270,22 +338,7 @@
         "type",
         "subtype",
         "name",
-        "text",
-        "traits",
-        "sizes",
-        "attacks",
-        "str",
-        "dex",
-        "con",
-        "int",
-        "wis",
-        "cha",
-        "hit_points",
-        "skills",
-        "senses",
-        "speed",
-        "support_benefit",
-        "advanced_maneuver"
+        "traits"
       ],
       "type": "object"
     },
@@ -394,6 +447,40 @@
       ],
       "type": "object"
     },
+    "automatic_ability": {
+      "additionalProperties": false,
+      "description": "An ability print names beside the Hit Points, as \"(void healing)\".",
+      "properties": {
+        "ability_type": {
+          "enum": [
+            "automatic"
+          ]
+        },
+        "links": {
+          "$ref": "#/definitions/links"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "ability"
+          ]
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "subtype",
+        "ability_type",
+        "name"
+      ],
+      "type": "object"
+    },
     "blog_clearance": {
       "additionalProperties": false,
       "description": "Present only when this image's own art appeared on the Paizo blog, so it may be shown under the Community Use Policy. Absent means don't show the image.",
@@ -498,8 +585,13 @@
     },
     "companion_mount": {
       "additionalProperties": false,
-      "description": "Print names the companion a mount in its Special entry.",
+      "description": "Print names the companion a mount in its Special or Unsteady Mount entry.",
       "properties": {
+        "level": {
+          "description": "The level from which the companion is a mount.",
+          "minimum": 1,
+          "type": "integer"
+        },
         "link": {
           "$ref": "#/definitions/link"
         },
@@ -527,6 +619,9 @@
         "links": {
           "$ref": "#/definitions/links"
         },
+        "name": {
+          "type": "string"
+        },
         "subtype": {
           "enum": [
             "companion_special"
@@ -534,6 +629,13 @@
         },
         "text": {
           "type": "string"
+        },
+        "traits": {
+          "additionalItems": false,
+          "items": {
+            "$ref": "#/definitions/trait"
+          },
+          "type": "array"
         },
         "type": {
           "enum": [
@@ -647,6 +749,21 @@
       "required": [
         "type",
         "subtype"
+      ],
+      "type": "object"
+    },
+    "level_value": {
+      "additionalProperties": false,
+      "description": "A number print makes equal to the companion's level: times x level. It stands in place of value.",
+      "properties": {
+        "times": {
+          "enum": [
+            1
+          ]
+        }
+      },
+      "required": [
+        "times"
       ],
       "type": "object"
     },
@@ -844,6 +961,51 @@
       ],
       "type": "object"
     },
+    "protection": {
+      "additionalProperties": false,
+      "properties": {
+        "level_value": {
+          "$ref": "#/definitions/level_value"
+        },
+        "link": {
+          "$ref": "#/definitions/link"
+        },
+        "modifiers": {
+          "$ref": "#/definitions/modifiers"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtype": {
+          "enum": [
+            "immunity",
+            "resistance",
+            "weakness"
+          ]
+        },
+        "type": {
+          "enum": [
+            "stat_block_section"
+          ]
+        },
+        "value": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "subtype"
+      ],
+      "type": "object"
+    },
+    "protections": {
+      "additionalItems": false,
+      "items": {
+        "$ref": "#/definitions/protection"
+      },
+      "type": "array"
+    },
     "range": {
       "additionalProperties": false,
       "properties": {
@@ -945,7 +1107,8 @@
         "Tiny",
         "Small",
         "Medium",
-        "Large"
+        "Large",
+        "Huge"
       ]
     },
     "skill": {
@@ -955,7 +1118,8 @@
           "$ref": "#/definitions/link"
         },
         "modifiers": {
-          "$ref": "#/definitions/modifiers"
+          "$ref": "#/definitions/modifiers",
+          "description": "What limits the skill, as \"Palm an Object or Steal only\"."
         },
         "name": {
           "type": "string"
@@ -1243,7 +1407,8 @@
     },
     "game-obj": {
       "enum": [
-        "AnimalCompanions"
+        "AnimalCompanions",
+        "UniqueCompanions"
       ]
     },
     "license": {

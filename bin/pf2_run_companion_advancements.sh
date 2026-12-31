@@ -15,10 +15,8 @@ if test -f "$BIN_DIR/errors.pf2.companion_advancement"; then
 		fi
 	done
 else
-	# Player Core only, so far; the pages of the other books are still to be checked against print
-	for page in {7,8}.Advanced_true {13..18}.Specialized_true
+	for i in "$PF2_WEB_DIR"/AnimalCompanions/AnimalCompanions.aspx.ID_[0-9]*{Advanced,Specialized}_true
 	do
-		i="$PF2_WEB_DIR/AnimalCompanions/AnimalCompanions.aspx.ID_$page"
 		if ! "$BIN_DIR/pf2_companion_advancement_parse" -o "$PF2_DATA_DIR" "$i" ; then
 			echo "$i" >> "$BIN_DIR/errors.pf2.companion_advancement.log"
 		fi
