@@ -1327,7 +1327,7 @@ class Resolver:
         if choice:
             word = choice.group(2)
             name = " ".join(g for g in (choice.group(1), choice.group(3)) if g)
-            if choice.re is ITEM_CHOICES[0]:  # a modifier may not name another energy
+            if word in CHOICE_MODIFIER_WORDS:  # an energy: a modifier may not name another
                 named = {
                     CHOICE_WORDS.get(w, w)
                     for m in mods
@@ -1343,7 +1343,6 @@ class Resolver:
                 len(energy_mods) <= 1 and set(energies) <= CHOICE_MODIFIER_WORDS
             ), f"{entry['name']}: modifiers {[m['name'] for m in energy_mods]} are not one energy"
             word = energies[0] if energies else None
-            mods = [m for m in mods if m not in energy_mods]
         else:
             word = None
         fields = self._read_name({**entry, "name": name, "modifiers": mods}, edition, corpus)

@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import runpy
 import sys
 import types
@@ -3195,6 +3196,13 @@ def test_the_report_names_a_pieces_variant_runes_and_never_items():
     assert counts == {("aon", "attached", "game_id"): 1, ("aon", "attached", "pending:none"): 1}
 
 
+def test_the_report_shows_every_choice_key():
+    g = runpy.run_path(SCRIPT, run_name="pf2_gear")
+    assert g["choices_text"]({"damage_type": "fire", "additive": "skeptical"}) == (
+        "damage_type=fire; additive=skeptical"
+    )
+
+
 def test_a_rerun_keeps_a_materials_entry_id():
     """material carries the runes' id fields (521-Architect, ow0r 2026-12-30)."""
     g = runpy.run_path(SCRIPT, run_name="pf2_gear")
@@ -5164,6 +5172,35 @@ def test_a_modifier_naming_the_names_energy_still_reads(resolver, mod):
         entry("ring of fire resistance", mods=[mod]), "legacy"
     )
     assert (status, fields["choices"]) == ("resolved", FIRE), reason
+
+
+@pytest.mark.parametrize(
+    "name, mods, named, word",
+    [
+        ("ring of fire resistance", ["Cold"], ["cold"], "fire"),
+        ("ring of fire resistance", ["fire or cold"], ["cold", "fire"], "fire"),
+        ("ring of fire resistance", ["broken", "cold"], ["cold"], "fire"),
+        ("ring of fire resistance", ["lightning"], ["electricity"], "fire"),
+        ("moderate acid energy mutagen", ["cold"], ["cold"], "acid"),
+    ],
+    ids=["capitalised", "two in one modifier", "second modifier", "lightning", "mutagen"],
+)
+def test_every_energy_in_every_modifier_must_be_the_names(resolver, name, mods, named, word):
+    with pytest.raises(AssertionError, match=re.escape(f"modifiers name {named}, not {word}")):
+        resolver.resolve(entry(name, mods=mods), "legacy")
+
+
+def test_lightning_as_a_modifier_is_the_names_electricity(resolver):
+    fields, status, reason = resolver.resolve(
+        entry("ring of electricity resistance", mods=["lightning"]), "legacy"
+    )
+    assert (status, fields["choices"]) == ("resolved", {"damage_type": "electricity"}), reason
+
+
+def test_a_fury_cocktails_modifiers_are_not_checked_for_an_energy(tmp_path):
+    _resolver_of(tmp_path, _COCKTAIL).resolve(
+        entry("skeptical fury cocktail", mods=["cold"]), "remastered"
+    )
 
 
 def test_a_capitalised_modifier_is_a_resistance_items_energy(resolver):
