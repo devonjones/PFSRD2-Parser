@@ -36,6 +36,7 @@ from pfsrd2.sql.spells import create_spells_table, insert_spell, load_spells
 from universal.link_edition import NO_COUNTERPART, link_edition_pass
 
 LEGACY, REMASTERED = "legacy", "remastered"
+_EDITION_LINKS = link_edition._edition_links
 
 
 def _record(game_obj, aonid, name, edition, *alternates):
@@ -116,6 +117,7 @@ def store(monkeypatch):
     load_edition_entries(curs, RECORDS)
     for row in SPELLS:
         insert_spell(curs, *row)
+    monkeypatch.setattr(link_edition, "_edition_links", _EDITION_LINKS)  # conftest.py stubs it
     monkeypatch.setattr(link_edition, "get_db_path", lambda name: name)
     monkeypatch.setattr(link_edition, "get_db_connection", lambda path: curs.connection)
 
@@ -422,19 +424,17 @@ def _parse_function(script):
 
 
 def _calls(module, name, seen):
-    """The names a function calls, in order; a call of a function of its module is followed by
-    that function's own calls, the first time."""
+    """The names a function uses, in order. A function of its own module, called or passed on
+    (parse_and_write gets the builder), is followed by the names it uses, the first time."""
     seen.add(name)
     tree = ast.parse(textwrap.dedent(inspect.getsource(getattr(module, name))))
-    nodes = (n for n in ast.walk(tree) if isinstance(n, ast.Call))
+    nodes = (n for n in ast.walk(tree) if isinstance(n, ast.Name | ast.Attribute))
     for node in sorted(nodes, key=lambda n: (n.lineno, n.col_offset)):
-        if not isinstance(node.func, ast.Name | ast.Attribute):
-            continue  # a call of a call's result has no name
-        called = getattr(node.func, "attr", None) or node.func.id
-        yield called
-        local = getattr(module, called, None) if isinstance(node.func, ast.Name) else None
-        if inspect.isfunction(local) and local.__module__ == module.__name__ and called not in seen:
-            yield from _calls(module, called, seen)
+        used = getattr(node, "attr", None) or node.id
+        yield used
+        local = getattr(module, used, None) if isinstance(node, ast.Name) else None
+        if inspect.isfunction(local) and local.__module__ == module.__name__ and used not in seen:
+            yield from _calls(module, used, seen)
 
 
 @pytest.mark.parametrize("script", sorted(BIN.glob("pf2_*_parse")), ids=lambda script: script.name)

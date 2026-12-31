@@ -41,14 +41,13 @@ def stub_trait_items(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def stub_edition_pass(monkeypatch):
-    """Keep pages parsed through parse_and_write off the developer's own store.
+def no_edition_links(monkeypatch):
+    """Let link_edition_pass find no links, so no parsed page reads the developer's own store.
 
-    link_edition_pass looks every link up in ~/.pfsrd2, which is empty in CI and holds other
-    records elsewhere. test_link_edition.py tests the pass itself, test_supersede.py the call;
-    a test that needs to see the call sets its own stand-in.
+    It looks every link up in ~/.pfsrd2, which has other records on every machine and none in
+    CI. test_link_edition.py tests the pass, on a store of its own.
     """
-    monkeypatch.setattr("universal.supersede.link_edition_pass", lambda struct: [])
+    monkeypatch.setattr("universal.link_edition._edition_links", lambda struct: [])
 
 
 @pytest.fixture(autouse=True)

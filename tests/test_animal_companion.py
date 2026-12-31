@@ -1033,7 +1033,8 @@ def test_other_kinds_of_genie_fail(run, old, new):
 
 @pytest.mark.parametrize("parse", ["parse_animal_companion", "parse_companion_advancement"])
 def test_a_file_of_another_page_is_not_overwritten(tmp_path, monkeypatch, parse):
-    struct = {"name": "Snake", "game-obj": "AnimalCompanions", "sources": [{"name": "Book"}]}
+    struct = {"name": "Snake", "game-obj": "AnimalCompanions", "edition": "legacy"}
+    struct["sources"] = [{"name": "Book"}]
     options = SimpleNamespace(output=str(tmp_path), dryrun=False, stdout=False)
     for aonid in (7, 80):
         page = lambda filename, options, aonid=aonid: {**struct, "aonid": aonid}  # noqa: E731

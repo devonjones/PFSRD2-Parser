@@ -430,7 +430,8 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
     tmp_path, monkeypatch, module, parse, build, obj, equipment_type, folder
 ):
     mod = importlib.import_module(module)
-    struct = {"name": "Item", "game-obj": obj, "aonid": 1, "sources": [_source("Book")]}
+    struct = {"name": "Item", "game-obj": obj, "aonid": 1, "edition": "legacy"}
+    struct["sources"] = [_source("Book")]
     built = []
     monkeypatch.setattr(mod, build, lambda path, options: built.append(path) or struct)
 

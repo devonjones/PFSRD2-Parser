@@ -5,8 +5,8 @@ source "$BIN_DIR/dir.conf"
 
 rm -f ~/.pfsrd2/pfsrd2.db
 
-# Every type parsed below runs link_edition_pass, which reads these two tables: the published
-# records fill them first, and each run script reloads its own type after parsing it
+# link_edition_pass reads these two tables in every parse from the traits on: fill them from
+# the published records first
 "$BIN_DIR/pf2_edition_entry_load" -o "$PF2_DATA_DIR"
 "$BIN_DIR/pf2_spell_load" -o "$PF2_DATA_DIR"
 
