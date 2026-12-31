@@ -17,6 +17,8 @@ entry's printed name, links and modifiers exactly as they are, and sets beside t
               (Cold Iron Weapon), grade "low", "standard" or "high" only where printed; never
               on a shield: a precious-material shield is a record of its own, its form and
               grade a variant (521-Architect 2026-12-30)
+  choices     {key: word}: a choice the item's rules leave open, as print makes it ("ring of
+              fire resistance": {damage_type: "fire"}); also on runes and attached pieces (xr15)
   ammunition  [{name, qty, game_id? | pending?}], one per kind, from a modifier like "20 arrows";
               pending "ammunition" when it names ammunition we have no record for yet
   pending     "material" or "link": pfsrd2 expects to describe the whole entry
@@ -64,6 +66,7 @@ FIELDS = (
     "entry_type",
     "qty",
     "variant",
+    "choices",
     "runes",
     "material",
     "spell",
@@ -186,7 +189,6 @@ REWRITES = {
     "ritual notes and journals held within a glove of storing": "glove of storing",
     "potion of minor healing": "minor healing potion",
     "potion of true seeing": "truesight potion",
-    "moderate acid energy mutagen": "moderate energy mutagen",  # the energy is chosen
     "map of skywatch": "map",
     "assorted maps": "map",
     "spellbook containing their prepared spells": "spellbook",
@@ -233,7 +235,7 @@ REWRITES = {
     "integrated dragon-mouth pistol": "dragon-mouth pistol",
     "integrated +1 striking mace multipistol": "+1 striking mace multipistol",
     # group 10: the poison can be removed; the item is the cocktail or fizz
-    "moderate skeptical fury cocktail laced with azarpal poison": "moderate fury cocktail",
+    "moderate fury cocktail laced with azarpal poison": "moderate fury cocktail",  # "skeptical": choices
     "moderate poison fizz laced with azarpal poison": "moderate poison fizz",
     # group 11
     "100 feet of erinys-hair rope": "2 rope",  # Rope is 50 feet
@@ -380,10 +382,34 @@ UNPRICED_MATERIALS = {"voidglass"}
 DEITY_CHOICE = {"Religious Symbol", "Religious Text"}
 HOSTS = {"Handwraps of Mighty Blows": "weapon"}  # an Equipment record that takes weapon runes
 # Energy-Resistant is printed with the energy chosen: "greater fire resistant".
-ENERGY_RESISTANT = re.compile(r"\b(?:acid|cold|electricity|lightning|fire|sonic)[- ]resistant\b")
-# Resistance items printed with the energy chosen: "lesser potion of fire resistance".
-RESISTANCE = {"ring": "ring of energy resistance", "charm": "charm of resistance"}
-RESISTANCE["potion"] = "potion of resistance"
+ENERGY_RESISTANT = re.compile(r"\b(acid|cold|electricity|lightning|fire|sonic)[- ]resistant\b")
+# A choice the item's rules leave open, printed in its name (PFSRD2-Parser-xr15): the
+# name is read without it, and the word is the entry's choices under its record's key.
+ITEM_CHOICES = [
+    re.compile(r"(.*\b(?:ring|charm|potion)s? of) (acid|cold|electricity|fire|sonic) (resistance)"),
+    re.compile(r"(.*?) ?\b(acid|cold|electricity|fire) (energy mutagen)"),
+    re.compile(r"(.*?) ?\b(?!(?:lesser|moderate|greater|infused)\b)([a-z]+) (fury cocktail.*)"),
+]
+# "moderate potion of resistance" with a modifier "fire": the energy is its choice
+CHOICE_MODIFIER = re.compile(r".*\b(?:rings? of energy|charms? of|potions? of) resistance")
+CHOICE_MODIFIER_WORDS = {"acid", "cold", "electricity", "fire", "sonic"}
+# The word the item's own rules use for a printed one ("lightning-resistant")
+CHOICE_WORDS = {"lightning": "electricity"}
+# How a record's text offers each option: an additive is one of its labelled list items
+# ("* **Skeptical** A splash of bitters"); an energy is named in its rules.
+CHOICE_OPTIONS = {"additive": r"^\* \*\*{}\*\*", "damage_type": r"\b{}\b"}
+# "cold iron" is a material, not the energy
+ENERGY_WORD = re.compile(r"\b(?:acid|cold(?! iron\b)|electricity|lightning|fire|sonic)\b")
+# The one choices key each record takes (521-Architect via PM, xr15). The schema's
+# list is closed: a key not there fails validation; one an item needs is 521-Architect's.
+CHOICE_KEYS = {
+    "Energy-Resistant": "damage_type",
+    "Ring of Energy Resistance": "damage_type",
+    "Charm of Resistance": "damage_type",
+    "Potion of Resistance": "damage_type",
+    "Energy Mutagen": "damage_type",
+    "Fury Cocktail": "additive",
+}
 # "scroll of fly", "scrolls of heal" (a count is read off first), "wand of 2nd-level magic missile"
 SPELL_ITEM = re.compile(r"(scroll|wand)s? of (?:(\d+)(?:st|nd|rd|th)[- ](?:level|rank) )?(.+)")
 # a rank in a modifier: "2nd", "7th level", "5th-rank", "5th-level spell", "heightened to 4th level"
@@ -418,6 +444,7 @@ class Item:
             "Precious Material"
         )  # "Cold Iron Weapon (Low-Grade)" is the material too
         self.level = sb.get("level")
+        self.text = sb.get("text") or ""  # a printed choice must be one of its words (xr15)
         self.price = (sb.get("price") or {}).get("text")
         self.variants = [(v["name"], v.get("level")) for v in sb.get("variants") or []]
         self.spell_ranks = {v["name"]: v.get("spell_rank") for v in sb.get("variants") or []}
@@ -761,6 +788,23 @@ def _ends_with(text, phrase):
     return text.split()[-n:] == phrase.split()
 
 
+def _energy_marked(text):
+    """text with each "fire resistant" one word "energy-resistant=fire": a rune phrase that
+    still carries the energy printed with it (xr15)."""
+    return ENERGY_RESISTANT.sub(lambda m: "energy-resistant=" + m.group(1), text)
+
+
+def _energy_unmarked(text):
+    """(text as the rune tables print it, [the energies its marks carried])."""
+    return re.sub(r"=[a-z]+", "", text), re.findall(r"=([a-z]+)", text)
+
+
+def _energy_printed(text):
+    """text with each mark as the hyphenated rune name: "energy-resistant=fire" is
+    "fire-resistant" (also where print had "fire resistant")."""
+    return re.sub(r"energy-resistant=([a-z]+)", r"\1-resistant", text)
+
+
 def _words(text):
     return " ".join(text.lower().replace("\u2019", "'").split())
 
@@ -865,7 +909,7 @@ class Resolver:
         try:
             if split:
                 raise Unresolved("bad comma split")
-            fields = self._in_edition(self._resolve(entry, edition, corpus), edition)
+            fields = self._choices(self._in_edition(self._resolve(entry, edition, corpus), edition))
         except Pending as p:
             return {"pending": p.value}, f"pending:{p.value}", ""
         except Unresolved as u:
@@ -877,6 +921,27 @@ class Resolver:
                 return {"pending": "link"}, "pending:link", reason
             return {}, "unresolved", reason
         return fields, "resolved", self.note
+
+    def _choices(self, fields):
+        """fields with each printed choice (_choice, on the entry, a rune or an attached
+        piece) as choices {key: word} under its record's key (xr15). The word must be one
+        the record's own text uses, and the record one that takes a choice: else the parse
+        stops. An entry left without a game_id loses nothing: it is read later in full."""
+        out = dict(fields)
+        word = out.pop("_choice", None)
+        if word and "game_id" in out:
+            record = self._record(out)
+            word = CHOICE_WORDS.get(word, word)
+            key = CHOICE_KEYS.get(record.name)
+            assert key, f"{record.path}: a choice {word!r} printed on a record that takes none"
+            assert re.search(
+                CHOICE_OPTIONS[key].format(re.escape(word)), record.text, re.I | re.M
+            ), f"{record.path}: {word!r} is none of its options"
+            out["choices"] = {key: word}
+        for part in ("runes", "attached"):
+            if part in out:
+                out[part] = [self._choices(piece) for piece in out[part]]
+        return out
 
     # --- the creature's edition (521-Architect and PM, ow0r 2026-12-31) ---
 
@@ -1193,20 +1258,25 @@ class Resolver:
         scissors"). A material is not carried: X must print it (_works_as). Any +N,
         differs word or (after a +N) rune left after the carried words: unresolved, as X
         would lose it ("rusty +1 striking spoon", "+1 rusty striking spoon")."""
-        words, i, runes = ENERGY_RESISTANT.sub("energy-resistant", name).split(), 0, False
+        words, i, runes = _energy_marked(name).split(), 0, False
         while i < len(words):
             if words[i] in DIFFERS_WORDS or re.fullmatch(r"\+[1-3]", words[i]):
                 runes = runes or words[i].startswith("+")
                 i += 1
                 continue
             n = runes and next(
-                (n for n in (3, 2, 1) if " ".join(words[i : i + n]) in self.rune_words), None
+                (
+                    n
+                    for n in (3, 2, 1)
+                    if _energy_unmarked(" ".join(words[i : i + n]))[0] in self.rune_words
+                ),
+                None,
             )
             if not n:
                 break
             i += n
         rest = words[i:]
-        grams = self._grams(" ".join(rest))
+        grams = self._grams(_energy_unmarked(" ".join(rest))[0])
         if (
             any(re.fullmatch(r"\+[1-3]", w) for w in rest)
             or grams & DIFFERS_WORDS.keys()
@@ -1214,7 +1284,7 @@ class Resolver:
             and grams & self.rune_words
         ):
             raise Unresolved("stand-in words out of order", name)
-        return " ".join(words[:i])
+        return _energy_printed(" ".join(words[:i]))
 
     def _attached(self, entry, a, b, edition, corpus):
         """ "steel shield with +2 striking shield spikes": the spikes, with their own runes,
@@ -1249,6 +1319,36 @@ class Resolver:
         return fields
 
     def _read(self, entry, edition, corpus):
+        """The entry read as printed, with the choice its name or a modifier prints for an
+        item whose rules leave one open (xr15): "ring of fire resistance" is Ring of Energy
+        Resistance, choices {damage_type: "fire"}. resolve checks the word on the record."""
+        name, mods = _words(entry["name"]), entry.get("modifiers") or []
+        choice = next((m for p in ITEM_CHOICES if (m := p.fullmatch(name))), None)
+        if choice:
+            word = choice.group(2)
+            name = " ".join(g for g in (choice.group(1), choice.group(3)) if g)
+            if word in CHOICE_MODIFIER_WORDS:  # an energy: a modifier may not name another
+                named = {
+                    CHOICE_WORDS.get(w, w)
+                    for m in mods
+                    for w in ENERGY_WORD.findall(_words(m["name"]))
+                }
+                assert named <= {
+                    word
+                }, f"{entry['name']}: modifiers name {sorted(named)}, not {word}"
+        elif CHOICE_MODIFIER.fullmatch(name):
+            energy_mods = [m for m in mods if ENERGY_WORD.search(_words(m["name"]))]
+            energies = [CHOICE_WORDS.get(w, w) for w in (_words(m["name"]) for m in energy_mods)]
+            assert (
+                len(energy_mods) <= 1 and set(energies) <= CHOICE_MODIFIER_WORDS
+            ), f"{entry['name']}: modifiers {[m['name'] for m in energy_mods]} are not one energy"
+            word = energies[0] if energies else None
+        else:
+            word = None
+        fields = self._read_name({**entry, "name": name}, edition, corpus)
+        return {**fields, "_choice": word} if word else fields
+
+    def _read_name(self, entry, edition, corpus):
         printed = _words(entry["name"])
         links = entry.get("links") or []
         mods = _mods(entry)
@@ -1442,11 +1542,8 @@ class Resolver:
         """The printed name left to read once its spell and deity are accounted for."""
         if kinds["Spells"] or kinds["Rituals"]:
             raise Unresolved("spell link", "not a scroll or wand of a spell")
-        name = re.sub(
-            r"\b(ring|charm|potion) of (?:acid|cold|electricity|fire|sonic) resistance$",
-            lambda m: RESISTANCE[m.group(1)],
-            name,
-        )
+        # "ring of fire resistance" read without its energy (_read): the record's name
+        name = re.sub(r"\bring of resistance$", "ring of energy resistance", name)
         deity = kinds["Deities"]
         if not deity and not kinds["base"]:  # "religious symbol of angazhan", no links
             for choice in DEITY_CHOICE:
@@ -1693,7 +1790,7 @@ class Resolver:
         if len(set(rune_editions)) > 1:
             raise Unresolved("runes of two editions")
         ed = rune_editions[0] if rune_editions else edition
-        words = ENERGY_RESISTANT.sub("energy-resistant", prefix).split()
+        words = _energy_marked(prefix).split()
         if not words:
             return runes, None
         host = ENTRY_HOSTS.get(self.printed) or base.host
@@ -1708,16 +1805,17 @@ class Resolver:
         i = 0
         while i < len(words):
             for n in range(min(4, len(words) - i), 0, -1):
-                phrase = " ".join(words[i : i + n])
+                phrase, energies = _energy_unmarked(" ".join(words[i : i + n]))
                 if phrase in table:
                     item, variant = table[phrase]
-                    runes.append(self._rune(item, variant))
+                    rune = self._rune(item, variant)
+                    runes.append({**rune, "_choice": energies[0]} if energies else rune)
                     i += n
                     break
             else:
                 if words[i] in UNPRICED_MATERIALS:
                     raise Unresolved("unpriced material", words[i])
-                raise Unresolved("remainder", " ".join(words[i:]))
+                raise Unresolved("remainder", _energy_printed(" ".join(words[i:])))
         return runes, material
 
     def _material(self, words, host, kinds, edition):

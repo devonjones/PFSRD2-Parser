@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Resolve creature and NPC gear entries to items: game_id, qty, variant, runes, material,
-spell, ammunition, differs and attached pieces.
+spell, choices, ammunition, differs and attached pieces.
 
   pf2_gear --report DATA_DIR WEB_DIR [TYPE ...] [--tsv FILE] [--all FILE]
       Writes no records. Prints counts: resolved, pending per value (on the entry and
@@ -31,7 +31,9 @@ import sys
 
 from jsonschema import Draft7Validator
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+sys.path.insert(
+    0, os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+)  # this checkout first (rtu0)
 
 from pfsrd2 import entry_ids as ei
 from pfsrd2.gear import FIELDS, Items, Resolver, bad_splits
@@ -91,7 +93,12 @@ def count_pieces(counts, side, fields):
 
 
 def rune_text(rune, named):
-    return named(rune["game_id"]) + (f" grade {rune['grade']}" if "grade" in rune else "")
+    text = named(rune["game_id"]) + (f" grade {rune['grade']}" if "grade" in rune else "")
+    return text + (f" {choices_text(rune['choices'])}" if "choices" in rune else "")
+
+
+def choices_text(choices):
+    return "; ".join(f"{k}={v}" for k, v in choices.items())
 
 
 def material_text(material, named):
@@ -107,6 +114,7 @@ def attached_text(piece, named):
         piece["name"]
         + (f" = {named(piece['game_id'])}" if "game_id" in piece else "")
         + (f" {piece['variant']}" if "variant" in piece else "")
+        + (f" {choices_text(piece['choices'])}" if "choices" in piece else "")
         + "".join(f" + {rune_text(r, named)}" for r in piece.get("runes") or [])
         + (f" of {material_text(piece['material'], named)}" if "material" in piece else "")
         + (f" pending {piece['pending']}" if "pending" in piece else "")
@@ -188,6 +196,7 @@ def resolve_all(args):
                     "; ".join(attached_text(a, named) for a in fields.get("attached") or []),
                     material_text(fields["material"], named) if "material" in fields else "",
                     spell_text(fields["spell"], named) if "spell" in fields else "",
+                    choices_text(fields["choices"]) if "choices" in fields else "",
                 )
             )
         out.append((path, text, record))
@@ -214,6 +223,7 @@ def resolve_all(args):
                     "attached",
                     "material",
                     "spell",
+                    "choices",
                 )
             )
             w.writerows(every)
