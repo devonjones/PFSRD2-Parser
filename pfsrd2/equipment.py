@@ -2733,6 +2733,7 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
         if hr and tag.sourceline and hr.sourceline and tag.sourceline > hr.sourceline:
             break
         bold_tags.append(tag)
+    stats_area = {id(tag) for tag in bold_tags} if hr else set()
 
     # Second pass: "Craft Requirements" and "Special" always appear after the
     # description/abilities section (after <hr>), so the main loop above won't
@@ -2851,6 +2852,11 @@ def _extract_stats_to_dict(bs, stats_dict, recognized_stats, equipment_type, gro
             value = _extract_stat_value(bold_tag)
 
         _, nodes = _collect_siblings_until(bold_tag.next_sibling, stop_tags)
+        # What follows the item's own stats before its first <hr> is dropped with them
+        stop = (nodes[-1] if nodes else bold_tag).next_sibling
+        assert not (
+            id(bold_tag) in stats_area and is_tag_named(stop, ["h2"])
+        ), f"a heading right after the {label} stat, among the item's stats"
         if value:
             stats_dict[field_name] = value
 
@@ -4052,11 +4058,6 @@ def _extract_description(bs, struct, h3_ability_trait_spans, debug=False):
                         desc_section = activate_content + "<hr/>" + desc_section
                     else:
                         desc_section = activate_content
-
-            # What is left before the first <hr> is dropped, and a stat's value stops at an h2
-            assert not BeautifulSoup(sections[0], "html.parser").find(
-                "h2"
-            ), f"{struct.get('name', '')}: a heading among the item's stats, before its first <hr>"
 
         desc_soup = BeautifulSoup(desc_section, "html.parser")
 

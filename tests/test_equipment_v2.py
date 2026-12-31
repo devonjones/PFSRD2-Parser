@@ -1131,9 +1131,16 @@ def test_a_stat_right_before_a_mode_keeps_that_mode(parse_page, body):
     assert [m["weapon_type"] for m in sb["offense"]["weapon_modes"]] == ["Melee", "Ranged"]
 
 
-def test_a_heading_among_the_items_stats_fails(parse_page):
-    with pytest.raises(AssertionError, match="a heading among the item's stats"):
+def test_a_heading_right_after_one_of_the_items_stats_fails(parse_page):
+    with pytest.raises(AssertionError, match="a heading right after the Bulk stat"):
         parse_page(_SPEAR + _RAM + "<hr>A spear.")
+
+
+def test_a_heading_before_the_items_stats_is_not_one_after_them(parse_page):
+    # AoN's spoiler banner is an h2 between the title and the stats (Battle Lute, Weapons 153)
+    banner = '<h2 class="title">This Weapon may contain spoilers</h2>'
+    page = _heading("h1", "", "Venom Spear", "Item 11") + banner + "<b>Bulk</b> 1<hr>A spear."
+    assert parse_page(page)["stat_block"]["bulk"]["text"] == "1"
 
 
 def test_a_table_among_the_items_stats_fails(parse_page):
