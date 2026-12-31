@@ -807,7 +807,17 @@ class TestFlatCheckDC:
             (20, "The flat check starts at DC 20 and the aura is DC 20."),
             (20, "The flat check starts at DC 20. The Will save has a DC of 20."),
             (20, "The flat check starts at DC 20. The save DC is 20."),
-            (20, "The creature is flat-footed until it beats DC 20."),
+            (20, "The creature is flat-footed to DC 20."),
+            (20, "The check to stop the bleeding starts at DC 20."),
+            (25, "The flat check DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            (14, "The aura DC increases by 2. This is cumulative, to a maximum of DC 14."),
+            (
+                14,
+                "The flat check DC increases by 2. The aura increases by 1. This is cumulative, "
+                "to a maximum of DC 14.",
+            ),
+            (25, "The flat check DC increases by 2. It stacks. A leap has a maximum of DC 25."),
+            (25, "The flat check DC increases by 2. It ignores an aura of DC 25."),
         ],
     )
     def test_not_flat(self, dc, text):
@@ -825,3 +835,8 @@ class TestFlatCheckDC:
         assert dc_formula(5, text) == "DC equal to 5 + the spell's level"
         assert dc_formula(25, text) is None
         assert dc_formula(5, "a flat check with a DC equal to 5 for each ally") is None
+
+    def test_another_checks_formula_is_not_the_flat_checks(self):
+        text = "It needs a DC 5 flat check. The Will save has a DC equal to 5 + its level."
+        assert is_flat_check_dc(5, text)
+        assert dc_formula(5, text) is None

@@ -204,8 +204,8 @@ def is_flat_check_dc(dc, text):
     """
     number = rf"(?:DC\s+)?{dc}\b"
     gap = rf"(?:(?!{_OTHER_CHECK})[^.;])*?"
-    # "The flat check DC increases by 2. This is cumulative, to a maximum of DC 14"
-    limit = rf"flat check DC{gap}\.{gap}maximum of {number}"
+    # Harrow Reader's sentence, the only one with the number a sentence after the words
+    limit = rf"flat check DC increases by \d+\. This is cumulative, to a maximum of {number}"
     after = rf"flat check{gap}(?:at|is|of|to|than) {number}"
     rest, found = re.subn(
         rf"DC\s+{dc}\s+(?:\w+\s+)?flat check|flat DC\s+{dc}\s+check|{after}|{limit}",
@@ -217,10 +217,10 @@ def is_flat_check_dc(dc, text):
 
 
 def dc_formula(dc, text):
-    """The printed formula this number is only a term of, or None: "DC equal to 5 + the
-    level of the spell it is attempting to cast"."""
-    m = re.search(rf"DC equal to {dc} \+ [^.;,]+", text)
-    return m and m.group(0)
+    """The flat check's printed formula this number is only a term of, or None: "a flat
+    check with a DC equal to 5 + the level of the spell it is attempting to cast"."""
+    m = re.search(rf"flat check with a (DC equal to {dc} \+ [^.;,]+)", text)
+    return m and m.group(1)
 
 
 def drop_non_save_dcs(saves, text):
