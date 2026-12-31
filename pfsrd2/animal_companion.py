@@ -361,6 +361,8 @@ def _read_senses(companion, html):
     for sense in companion["senses"]:  # text beside the link is a second sense, or lost
         link = sense.get("link", sense)
         assert sense["name"] == link["name"], f"Sense not parsed: {html}"
+        ranges = [m["name"] for m in sense.get("modifiers", []) if re.search(r"\d", m["name"])]
+        assert not ranges, f"Sense range not parsed: {html}"
 
 
 def _read_speed(companion, html):

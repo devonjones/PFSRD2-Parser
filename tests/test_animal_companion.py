@@ -604,6 +604,8 @@ def test_a_special_keeps_its_links(run):
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and 1d4 fire"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
         ({"Senses": '<a href="Rules.aspx?ID=1">darkvision</a> scent 30 feet'}, "Sense not parsed"),
+        ({"Senses": "scent (imprecise, 30)"}, "Sense range not parsed"),
+        ({"Senses": "scent (imprecise, 30 feet, only in water)"}, "Bad special sense range"),
         ({"Access": " "}, "Access is empty"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6"}, "Unknown damage"),
