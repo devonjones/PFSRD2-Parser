@@ -1,5 +1,6 @@
 """Links follow the edition of the record they stand in."""
 
+import sys
 from contextlib import closing
 
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -100,3 +101,47 @@ def _follow_edition(curs, link, edition):
         return NO_COUNTERPART
     link["aonid"] = entry["alternate_aonid"]
     return None
+
+
+def alternate_link_pass(struct):
+    """Name the record's counterpart in the other edition (PFSRD2-Parser-9glj.4), for types
+    whose pages print none: the pair edition_entries holds (pfsrd2/sql/edition_pairs.py), so
+    renames and NOT_PAIRED apply, and a remastered record that folds several has none.
+
+    The table is loaded from pfsrd2-data after a run, so it takes two runs: a record new to
+    AoN has no row yet and gets no link, with a warning to run the same script again after
+    the load, and so does one whose row names a counterpart but is of the other edition (its
+    edition changed since); a row with no counterpart stays silent, whatever its edition. An
+    older record gets its link to a new counterpart only on that next run, with no
+    warning (PFSRD2-Parser-6qlr)."""
+    assert "alternate_link" not in struct, f"{struct['name']}: alternate_link already set"
+    row = _entry(struct["game-obj"], struct["aonid"])
+    if row is None:
+        return _run_again(struct, "not in edition_entries")
+    if row["alternate_aonid"] is None:
+        return
+    if row["edition"] != struct["edition"]:
+        return _run_again(struct, f"{row['edition']} in edition_entries")
+    other = _entry(struct["game-obj"], row["alternate_aonid"])
+    assert (
+        other
+    ), f"{struct['game-obj']} {struct['aonid']}: alternate {row['alternate_aonid']} has no row"
+    struct["alternate_link"] = {
+        "type": "alternate_link",
+        "game-obj": struct["game-obj"],
+        "aonid": other["aonid"],
+        "alternate_type": other["edition"],
+    }
+
+
+def _run_again(struct, why):
+    sys.stderr.write(
+        f"{struct['game-obj']} {struct['aonid']} ({struct['name']}): {why}, no alternate_link;"
+        " run this script again after pf2_edition_entry_load\n"
+    )
+
+
+def _entry(game_obj, aonid):
+    """The record's edition_entries row, or None."""
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
+        return fetch_edition_entry(conn.cursor(), game_obj, aonid)

@@ -52,6 +52,15 @@ def no_edition_links(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_alternate_links(monkeypatch):
+    """Give every record a row without a counterpart, for the same reason as no_edition_links.
+    test_alternate_link.py tests the pass, on a store of its own."""
+    monkeypatch.setattr(
+        "universal.link_edition._entry", lambda game_obj, aonid: {"alternate_aonid": None}
+    )
+
+
+@pytest.fixture(autouse=True)
 def seeded_creature_types(monkeypatch):
     """Deterministic trait routing regardless of the local/CI DB state.
 
