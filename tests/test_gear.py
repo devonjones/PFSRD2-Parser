@@ -231,6 +231,9 @@ SPELLS = [
         _spell("Planar Binding", 20, "legacy", 6, game_obj="Rituals"),
     ),
     ("spells/crb/sound_burst.json", _spell("Sound Burst", 292, "legacy", 2)),
+    ("spells/apg/natures_enmity.json", _spell("Nature’s Enmity", 900, "legacy", 9)),
+    ("spells/crb/spell_turning.json", _spell("Spell Turning", 910, "legacy", 7)),
+    ("spells/som/spellwrack.json", _spell("Spellwrack", 911, "legacy", 6)),
     # two legacy spells of one name
     ("spells/a/twin.json", _spell("Twin", 801, "legacy", 1)),
     ("spells/b/twin.json", _spell("Twin", 802, "legacy", 1)),
@@ -964,6 +967,7 @@ def test_a_wand_takes_magic_wand_of_its_edition(resolver):
         ("wand of fireball", ("5th",), 5, 1),
         ("wand of fireball", ("5th level",), 5, 1),
         ("wand of fireball", ("5th rank",), 5, 1),
+        ("wand of fireball", ("5th  level",), 5, 1),
         ("wand of fireball", ("5th-rank", "×2"), 5, 2),
         ("wand of fireball", ("heightened to 5th level",), 5, 1),
         ("wand of fireball", ("5th-level spell",), 5, 1),
@@ -1282,6 +1286,172 @@ def test_a_wand_with_its_own_record_and_no_rank_has_no_variant(resolver):
         {"game_id": "wand of thundering echoes/legacy", "qty": 1},
         "resolved",
     )
+
+
+ECHOES_LINK = link("wand", "Equipment", 1385)
+ECHOES_4TH = {
+    "game_id": "wand of thundering echoes/legacy",
+    "qty": 1,
+    "variant": "Wand of Thundering Echoes (4th-Level)",
+}
+
+
+@pytest.mark.parametrize(
+    "rank",
+    [
+        "4th-level sound burst",
+        "4th-rank sound burst",
+        "4th level",
+        "4th-Level  Sound Burst",
+        "4th-level nature’s enmity",
+        "4th-level spell",
+        "4th-level spell turning",
+        "4th-rank spellwrack",
+    ],
+)
+def test_an_own_record_wand_reads_its_rank_with_the_spell_name_after_it(resolver, rank):
+    """st2i (PM 2026-12-30): "7th-level fireball" picks the 7th-level variant; no spell
+    field."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=[rank])
+    assert resolver.resolve(e, "legacy") == (ECHOES_4TH, "resolved", "")
+
+
+@pytest.mark.parametrize("mods", [["5th-level sound burst"], ["2nd"]])
+def test_an_own_record_wand_with_no_variant_for_the_rank_is_unresolved(resolver, mods):
+    """st2i: no game_id and a report row, never a near rank. The item link makes it
+    pending "link"."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=mods)
+    rank = mods[0][0]
+    reason = f"own record rank: Wand of Thundering Echoes: no one variant for rank {rank}"
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", reason)
+
+
+def test_an_own_record_wand_with_two_ranks_is_unresolved(resolver):
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=["3rd", "4th-level sound burst"])
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        "spell ranks: 3, 4",
+    )
+
+
+@pytest.mark.parametrize(
+    "mods, qty, note",
+    [
+        (["4th", "Trick DC 20"], 1, "modifier not read: Trick DC 20"),
+        (["4th", "2"], 2, ""),
+        (["4th", "×2", "sealed", "Trick DC 20"], 2, "modifier not read: sealed; Trick DC 20"),
+        (["4th", "×2 with dust", "sealed"], 2, "not read: with dust; modifier not read: sealed"),
+        (["4th", "2 charges"], 1, "modifier not read: 2 charges"),
+        (["4th", "with 2"], 2, ""),
+    ],
+)
+def test_an_own_record_wand_reports_a_modifier_it_does_not_read(resolver, mods, qty, note):
+    """st2i: an unused modifier on a wand or scroll with its own record goes in the report."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=mods)
+    assert resolver.resolve(e, "legacy") == ({**ECHOES_4TH, "qty": qty}, "resolved", note)
+
+
+@pytest.mark.parametrize(
+    "mod",
+    [
+        "4th or 5th",
+        "4th level and 3rd level",
+        "4th-level sound burst ×2",
+        "rank 4",
+        "4th level or higher",
+        "4th rank and below",
+        "4th sealed",
+        "4th-level sound burst or fireball",
+        "4th turning",  # "spell" is put back only after "4th-level spell"
+        "4th-level turning",
+    ],
+)
+def test_an_own_record_wand_with_a_rank_it_cannot_read_is_unresolved(resolver, mod):
+    """Only a spell name may follow the rank; a rank in another form is never a near one."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=[mod])
+    assert resolver.resolve(e, "legacy") == (
+        {"pending": "link"},
+        "pending:link",
+        f"spell rank text: {mod}",
+    )
+
+
+@pytest.mark.parametrize("other", ["functions as a club", "worth 2 sp"])
+@pytest.mark.parametrize(
+    "rank, reason",
+    [
+        (
+            ["5th-level sound burst"],
+            "own record rank: Wand of Thundering Echoes: no one variant for rank 5",
+        ),
+        (["rank 4"], "spell rank text: rank 4"),
+        (["3rd", "4th"], "spell ranks: 3, 4"),
+    ],
+)
+def test_an_own_record_wands_bad_rank_is_never_read_as_something_else(
+    resolver, other, rank, reason
+):
+    """A rank that does not read stays in the report: no stand-in, no valuables."""
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=[*rank, other])
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", reason)
+
+
+def test_an_own_record_wand_with_one_rank_printed_twice_reads_it(resolver):
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=["4th", "4th-level sound burst"])
+    assert resolver.resolve(e, "legacy") == (ECHOES_4TH, "resolved", "")
+
+
+@pytest.mark.parametrize(
+    "name, ranks, own",
+    [
+        ("Cyrusian Wand", {"Cyrusian Wand (5th-Level Spell)": 5}, True),
+        ("Cyrusian Wand", {"Cyrusian Wand": None}, False),
+        ("Wand of Fey Flames", {}, True),
+        ("Magic Wand", {"Magic Wand (3rd-Level Spell)": 3}, False),
+    ],
+)
+def test_an_own_spell_record_is_named_for_its_spell_or_has_spell_ranks(name, ranks, own):
+    item = types.SimpleNamespace(name=name, spell_ranks=ranks)
+    assert gear._own_spell_record(item) is own
+
+
+def test_an_own_record_wand_with_two_variants_for_the_rank_is_unresolved(resolver, monkeypatch):
+    wand = resolver.items.by_link[("Equipment", 1385)]
+    monkeypatch.setitem(wand.spell_ranks, "Wand of Thundering Echoes (4th-Level, Again)", 4)
+    e = entry("wand of thundering echoes", ECHOES_LINK, mods=["4th"])
+    reason = "own record rank: Wand of Thundering Echoes: no one variant for rank 4"
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", reason)
+
+
+def test_an_own_record_wand_with_no_variants_and_a_rank_is_unresolved(resolver):
+    """st2i: the record has no variant for the printed rank."""
+    e = entry(
+        "wand of widening",
+        link("wand of widening", "Equipment", 623),
+        mods=["2nd-level sound burst"],
+    )
+    reason = "own record rank: Wand of Widening: no one variant for rank 2"
+    assert resolver.resolve(e, "legacy") == ({"pending": "link"}, "pending:link", reason)
+
+
+def test_a_rank_on_an_item_that_is_no_wand_or_scroll_is_not_read_as_one(resolver):
+    """Only an own-record wand or scroll reads a rank: a religious symbol keeps its old read."""
+    e = entry(
+        "religious symbol", link("religious symbol", "Equipment", 41), mods=["4th-level heal"]
+    )
+    assert resolver.resolve(e, "legacy") == (
+        {"game_id": "religious symbol/legacy", "qty": 1},
+        "resolved",
+        "",
+    )
+
+
+def test_a_holder_printed_as_an_item_reads_no_rank(resolver):
+    """ "magic wand (3rd-level fireball)" is not an own-record wand: no variant picked."""
+    e = entry("magic wand", link("magic wand", "Equipment", 368), mods=["3rd-level fireball"])
+    fields, status, _ = resolver.resolve(e, "legacy")
+    assert "variant" not in fields
 
 
 @pytest.mark.parametrize(

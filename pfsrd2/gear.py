@@ -500,6 +500,7 @@ class Items:
         }
         # spells and rituals by (game-obj, aonid): what a scroll or wand holds
         self.spells, self.alternates = {}, {}
+        self.spell_names = set()  # _words of every spell's and ritual's name
         for rec in read_records(data_dir, SPELL_DIRS.values()):
             o = rec.obj
             body = o.get("spell") or o.get("ritual")
@@ -515,6 +516,7 @@ class Items:
             )
             seen = self.spells.setdefault((spell.game_obj, spell.aonid), spell)
             assert seen == spell, f"{rec.path}: {spell.aonid} differs from its other copy"
+            self.spell_names.add(_words(spell.name))
             alts = {"edition": o["edition"], "alternate_link": o.get("alternate_link")}
             seen = self.alternates.setdefault((spell.game_obj, spell.aonid), alts)
             assert seen == alts, f"{rec.path}: {spell.aonid}'s alternate_link differs"
@@ -599,7 +601,7 @@ class Unresolved(Exception):
 
 
 class SpellUnresolved(Unresolved):
-    """A scroll or wand whose spell does not read: never read as something else instead
+    """A scroll or wand whose spell or rank does not read: never read as something else instead
     (a stand-in's X, valuables)."""
 
 
@@ -667,6 +669,40 @@ def _drop_dragon_colour(words):
     """The words without a dragon's colour printed just before "dragonhide" (DRAGON_COLOURS)."""
     i = words.index("dragonhide") if "dragonhide" in words else 0
     return words[: i - 1] + words[i:] if i and words[i - 1] in DRAGON_COLOURS else words
+
+
+def _own_spell_record(item):
+    """Whether the record is a wand or scroll with a record of its own, not a holder (HOLDERS):
+    named "wand of …" or "scroll of …", or with spell-rank variants ("Cyrusian Wand")."""
+    if item.name in HOLDERS.values():
+        return False
+    return bool(SPELL_ITEM.fullmatch(item.name.lower())) or any(
+        r is not None for r in item.spell_ranks.values()
+    )
+
+
+# a quantity modifier: "4", "×8", "×5 with blightburn resin"
+COUNT = re.compile(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)")
+
+
+def _count(mod):
+    """The modifier read as a quantity (a COUNT match), or None."""
+    return COUNT.fullmatch(_words(mod).removeprefix("with "))
+
+
+def _read_ranks(mods, read):
+    """(ranks, the modifiers left): read(mod) is a modifier's rank or None. A modifier that
+    looks like a rank but does not read as one: unresolved, never a near rank."""
+    ranks, rest = set(), []
+    for mod in mods:
+        rank = read(mod)
+        if rank is not None:
+            ranks.add(rank)
+        elif RANK_WORDS.search(_words(mod)):
+            raise SpellUnresolved("spell rank text", mod)
+        else:
+            rest.append(mod)
+    return ranks, rest
 
 
 def _durability(mods):
@@ -920,8 +956,8 @@ class Resolver:
     def _stand_in(self, entry, printed, mods, edition, corpus):
         """An entry printed as working "as X": its own record if the exact printed name (or
         OWN_RECORDS) names one, else X with differs [stand_in]. X unresolved: the entry is
-        read as printed (_read), unless X is a scroll or wand whose spell does not read,
-        which stops with X's reason."""
+        read as printed (_read), unless X is a scroll or wand whose spell or rank does not
+        read, which stops with X's reason."""
         count, name = _quantity(printed)
         links = entry.get("links") or []
         if {l["game-obj"] for l in links} - set(ITEM_DIRS) - {"Conditions"}:
@@ -961,8 +997,8 @@ class Resolver:
 
     def _own_read(self, entry, edition, corpus):
         """A stand-in's fields when its printed name reads as a record's own or as a scroll
-        or wand of a spell, else None. Pending a material, or a spell that does not read: the
-        entry stays so."""
+        or wand of a spell, else None. Pending a material, or a spell or rank that does not
+        read: the entry stays so."""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
@@ -1216,7 +1252,14 @@ class Resolver:
             fields["qty"] = 1
         if differs:
             fields["differs"] = list(dict.fromkeys(differs))
+        if _own_spell_record(base):
+            unread = [m for m in mods if not (self._own_rank(m) or _count(m))]
+            if unread:
+                self._add_note("modifier not read: " + "; ".join(unread))
         return fields
+
+    def _add_note(self, note):
+        self.note = "; ".join(n for n in (self.note, note) if n)
 
     def _differs(self, name, mods, links, edition):
         """(name, mods, links, differs): the printed words that say how the item differs
@@ -1254,7 +1297,7 @@ class Resolver:
         """An entry printed with its own value (in its name, or a modifier that is only
         "worth N gp"): the item when the value is the record's price, else valuables, never
         an item (G1: "hourglass worth 10 gp", record 3 gp). A scroll or wand whose spell
-        does not read stays unresolved with the spell's reason. A pending material
+        or rank does not read stays unresolved with its reason. A pending material
         under the item stays pending; with no record it is valuables, pending "link"
         or not (PM, jnvc 2026-12-30). A value split at a comma ("worth 2") is no price."""
         name = _words(entry["name"])
@@ -1352,7 +1395,7 @@ class Resolver:
             fields["differs"] = list(dict.fromkeys(differs))
         if spell is not linked:
             moved = f"spell link moved: {linked.game_obj} {linked.aonid} -> {spell.aonid}"
-            self.note = "; ".join(n for n in (self.note, moved) if n)
+            self._add_note(moved)
         return fields
 
     @staticmethod
@@ -1375,16 +1418,11 @@ class Resolver:
         spell's lowest. Two different ranks, a rank under the spell's own, or a modifier that
         looks like a rank but does not read as one: unresolved."""
         assert spell.rank, f"{spell.name} ({spell.aonid}): no rank"
-        ranks = {int(name_rank)} if name_rank else set()
-        rest = []
-        for mod in mods:
-            m = SPELL_RANK.fullmatch(mod.lower())
-            if m:
-                ranks.add(int(m.group(1)))
-            elif RANK_WORDS.search(mod.lower()):
-                raise SpellUnresolved("spell rank text", mod)
-            else:  # left for _modifiers: a count ("2", "×2"); "Trick DC 20" is no count
-                rest.append(mod)
+        # the modifiers left are for _modifiers: a count ("2", "×2"); "Trick DC 20" is no count
+        ranks, rest = _read_ranks(
+            mods, lambda mod: int(m.group(1)) if (m := SPELL_RANK.fullmatch(_words(mod))) else None
+        )
+        ranks |= {int(name_rank)} if name_rank else set()
         if len(ranks) > 1:
             raise SpellUnresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
         rank = ranks.pop() if ranks else spell.rank
@@ -1442,6 +1480,9 @@ class Resolver:
         """(prefix left, variant name, why the grade is unprinted). Variants come before
         runes and material ('silver religious symbol'); an unprinted grade is only
         reported once the rest of the name is accounted for."""
+        by_rank = self._variant_by_rank(base, mods)
+        if by_rank:
+            return prefix, by_rank, None
         if not base.variants:
             return " ".join(w for w in prefix.split() if w not in LOOSE_GRADES), None, None
         graded = self._printed_grade(base, prefix, text, mods)
@@ -1489,6 +1530,38 @@ class Resolver:
                 prefix = (prefix[: last.start()] + " " + prefix[last.end() :]).strip()
             return prefix, variant
         return None
+
+    def _own_rank(self, mod):
+        """The rank a wand or scroll with its own record prints in a modifier, the name of a
+        spell maybe after it ("7th-level fireball", st2i PM 2026-12-30), else None."""
+        low = _words(mod)
+        m = SPELL_RANK.match(low)
+        if not m:
+            return None
+        rest = low[m.end() :]
+        tails = {rest.strip()}
+        if m.group(0).endswith(" spell"):  # the match took the name's first word: "spellwrack"
+            tails.add(("spell" + rest).strip())
+        if "" in tails or tails & self.items.spell_names:
+            return int(m.group(1))
+        return None
+
+    def _variant_by_rank(self, base, mods):
+        """A wand or scroll with its own record: the one variant for the rank a modifier
+        prints, or None when no modifier prints a rank. A rank the record has no one variant
+        for: unresolved, never a near rank, and never read as something else instead."""
+        if not _own_spell_record(base):
+            return None
+        ranks, _ = _read_ranks(mods, self._own_rank)
+        if not ranks:
+            return None
+        if len(ranks) > 1:
+            raise SpellUnresolved("spell ranks", ", ".join(map(str, sorted(ranks))))
+        rank = ranks.pop()
+        variants = [v for v, r in base.spell_ranks.items() if r == rank]
+        if len(variants) != 1:
+            raise SpellUnresolved("own record rank", f"{base.name}: no one variant for rank {rank}")
+        return variants[0]
 
     @staticmethod
     def _variant_by_durability(base, mods):
@@ -1610,8 +1683,8 @@ class Resolver:
         ammo = []
         for mod in mods:
             low = _words(mod).removeprefix("with ")  # "with 20 arrows"
-            m = re.fullmatch(r"(?:[×x] ?)?(\d+)|[×x] ?(\d+) (.+)", low)
-            if m:  # "4", "×8", "×5 with blightburn resin"
+            m = _count(mod)
+            if m:
                 if fields["qty"] is not None:
                     raise Unresolved("two quantities")
                 fields["qty"] = int(m.group(1) or m.group(2))
