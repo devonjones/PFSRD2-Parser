@@ -232,6 +232,8 @@ SPELLS = [
     ),
     ("spells/crb/sound_burst.json", _spell("Sound Burst", 292, "legacy", 2)),
     ("spells/apg/natures_enmity.json", _spell("Nature’s Enmity", 900, "legacy", 9)),
+    ("spells/crb/spell_turning.json", _spell("Spell Turning", 910, "legacy", 7)),
+    ("spells/som/spellwrack.json", _spell("Spellwrack", 911, "legacy", 6)),
     # two legacy spells of one name
     ("spells/a/twin.json", _spell("Twin", 801, "legacy", 1)),
     ("spells/b/twin.json", _spell("Twin", 802, "legacy", 1)),
@@ -965,6 +967,7 @@ def test_a_wand_takes_magic_wand_of_its_edition(resolver):
         ("wand of fireball", ("5th",), 5, 1),
         ("wand of fireball", ("5th level",), 5, 1),
         ("wand of fireball", ("5th rank",), 5, 1),
+        ("wand of fireball", ("5th  level",), 5, 1),
         ("wand of fireball", ("5th-rank", "×2"), 5, 2),
         ("wand of fireball", ("heightened to 5th level",), 5, 1),
         ("wand of fireball", ("5th-level spell",), 5, 1),
@@ -1302,6 +1305,8 @@ ECHOES_4TH = {
         "4th-Level  Sound Burst",
         "4th-level nature’s enmity",
         "4th-level spell",
+        "4th-level spell turning",
+        "4th-rank spellwrack",
     ],
 )
 def test_an_own_record_wand_reads_its_rank_with_the_spell_name_after_it(resolver, rank):

@@ -1536,7 +1536,13 @@ class Resolver:
         spell maybe after it ("7th-level fireball", st2i PM 2026-12-30), else None."""
         low = _words(mod)
         m = SPELL_RANK.match(low)
-        if m and low[m.end() :].strip() in {""} | self.items.spell_names:
+        if not m:
+            return None
+        rest = low[m.end() :]
+        tails = {rest.strip()}
+        if m.group(0).endswith(" spell"):  # the match took the name's first word: "spellwrack"
+            tails.add(("spell" + rest).strip())
+        if "" in tails or tails & self.items.spell_names:
             return int(m.group(1))
         return None
 
