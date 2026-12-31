@@ -764,10 +764,12 @@ FIRST_FAITHFUL = (
 )
 
 
-def test_a_save_dc_given_as_a_formula_has_no_number():
+@pytest.mark.parametrize("field", ["text", "effect"])
+@pytest.mark.parametrize("stored_type", [{}, {"save_type": "Will"}])
+def test_a_save_dc_given_as_a_formula_has_no_number(field, stored_type):
     """The First Faithful's Refocus Curse: 27 is a term of the DC, not the DC (kbd1)."""
-    ability = {"effect": FIRST_FAITHFUL}
-    save = {"subtype": "save_dc", "text": "DC 27", "dc": 27}
+    ability = {field: FIRST_FAITHFUL}
+    save = {"subtype": "save_dc", "text": "DC 27", "dc": 27, **stored_type}
     _merge_enrichment(ability, json.dumps({"saving_throw": [save]}))
     assert ability["saving_throw"] == [
         {
