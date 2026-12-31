@@ -939,11 +939,11 @@ class Resolver:
     @staticmethod
     def _variant_on(linked, variant, to):
         """The variant of to for linked's variant: the one at its level; where several share
-        it, the one whose name adds the same words (form, grade) to its record's name. None
-        when not exactly one."""
+        it on either record, the one whose name adds the same words (form, grade) to its
+        record's name. None when not exactly one."""
         level = dict(linked.variants)[variant]
         same = [name for name, lvl in to.variants if lvl == level]
-        if len(same) > 1:
+        if len(same) > 1 or sum(lvl == level for _, lvl in linked.variants) > 1:
             same = [n for n in same if _added(n, to.name) == _added(variant, linked.name)]
         return same[0] if len(same) == 1 else None
 
