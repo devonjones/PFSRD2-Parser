@@ -371,10 +371,29 @@ def test_protections_are_read_and_the_special_stays(run, special, protections):
     assert len(companion["special"]) == 1
 
 
-def test_an_immunity_keeps_its_link(run):
-    special = 'It has immunity to <a href="Conditions.aspx?ID=91">sickened</a>.'
-    (immunity,) = run(Special=special)["animal_companion"]["immunities"]
+_SICKENED = '<a href="Conditions.aspx?ID=91">sickened</a>'
+
+
+@pytest.mark.parametrize(
+    "special",
+    [
+        "It has immunity to {}.",
+        "It bites. It has immunity to {}.",
+        'It lost the animal trait, granting it <a href="MonsterAbilities.aspx?ID=83">void healing</a>'
+        " and immunity to {}.",
+    ],
+)
+def test_an_immunity_keeps_its_link(run, special):
+    (immunity,) = run(Special=special.format(_SICKENED))["animal_companion"]["immunities"]
     assert _names([immunity["link"]]) == [("Conditions", 91, "sickened")]
+
+
+def test_an_exception_to_a_resistance_stays_whole(run):
+    special = "<i>Resistances</i> physical 5 (except silver and adamantine) and fire 5"
+    physical, fire = run(Special=special)["animal_companion"]["resistances"]
+    assert [m["name"] for m in physical["modifiers"]] == ["except silver and adamantine"]
+    assert (physical["name"], physical["value"]) == ("physical", 5)
+    assert (fire["name"], fire["value"]) == ("fire", 5)
 
 
 def test_a_companion_without_senses(run):
@@ -391,8 +410,9 @@ def test_a_sense_printed_as_an_ability(run):
     assert (special["name"], special["text"][:9]) == ("Motion Sense", "It feels.")
 
 
+_CAT = '<u><a href="AnimalCompanions.aspx?ID=4">Cat</a></u>'
 _UNIQUE = {
-    "Base Animal Companion": '<u><a href="AnimalCompanions.aspx?ID=4">Cat</a></u>',
+    "Base Animal Companion": _CAT,
     "Immunities": "fire; <b>Weaknesses</b> cold 5",
     "Flaming Attacks": '(<a href="Traits.aspx?ID=72">fire</a>) Its attacks burn.',
     "Fiery Pelt": '(<a href="Traits.aspx?ID=72">fire</a>) It burns.',
@@ -428,6 +448,19 @@ def test_a_unique_companion_has_what_differs_from_its_base(run):
 def test_a_unique_companion_without_a_line_fails(run):
     with pytest.raises(AssertionError, match="No line for .'Fiery Pelt'."):
         run.write(module.parse_animal_companion, "A.aspx.ID_1", _unique_page(Fiery_Pelt=""))
+
+
+@pytest.mark.parametrize(
+    "changed, error",
+    [
+        ({"Base_Animal_Companion": f"{_CAT}, {_CAT}"}, ValueError),
+        ({"Base_Animal_Companion": "Cat"}, AssertionError),
+        ({"Immunities": "fire"}, ValueError),
+    ],
+)
+def test_a_unique_companion_with_a_line_in_another_form_fails(run, changed, error):
+    with pytest.raises(error):
+        run.write(module.parse_animal_companion, "A.aspx.ID_1", _unique_page(**changed))
 
 
 def test_a_range_beside_the_precision_of_a_sense(run):
@@ -507,8 +540,18 @@ def test_a_special_keeps_its_links(run):
         ({"Special": "It resists fire. It is immune to it."}, "Unknown immunity"),
         ({"Special": "<i>Immunities</i> fire, <i>Immunities</i> cold"}, "Immunities twice"),
         ({"Special": "It has immunity to fire. It has weakness to cold."}, "Unknown immunity"),
-        ({"Special": "<i>Immunities</i> fire. It can burrow 10 feet."}, "Text after the last"),
-        ({"Special": "<i>Resistances</i> fire 5; it can swim"}, "Text after the last resistance"),
+        ({"Special": "<i>Immunities</i> fire. It can burrow 10 feet."}, "Unknown immunity: fire"),
+        ({"Special": "<i>Resistances</i> fire 5; it can swim"}, "Unknown resistance: it can"),
+        ({"Special": "<i>Immunities</i> fire, and it can swim"}, "Unknown immunity: it can"),
+        ({"Special": "<i>Immunities</i> fire: always"}, "Unknown immunity: fire: always"),
+        ({"Special": f"It has immunity to {_SICKENED} in water."}, "Unknown immunity: sickened in"),
+        ({"Special": f"It has no immunity to {_SICKENED}."}, "Unknown immunity"),
+        ({"Special": f"Your rider has immunity to {_SICKENED}."}, "Unknown immunity"),
+        ({"Special": f"In water, it has immunity to {_SICKENED}."}, "Unknown immunity"),
+        ({"Special": f"It bites, granting it immunity to {_SICKENED}."}, "Unknown immunity"),
+        ({"Hit_Points": "6 (4 squares)"}, "Hit Points with .'squares'."),
+        ({"Hit_Points": "6 (4 segments)"}, "Hit Points with .'segments'."),
+        ({"Hit_Points": "6 ([body])"}, "Hit Points with .'name'."),
         ({"Skill": "none (mindless)"}, "No trait mindless"),
         ({"Skill": 'none (<a href="Rules.aspx?ID=1690">mindless</a>)'}, "No trait mindless"),
         ({"Skill": "none"}, "Text between the links"),
@@ -535,9 +578,10 @@ def test_a_second_mount_line_fails(run):
         run(Special=mount, Unsteady_Mount=f"It has the {mount} ability but tires.")
 
 
-def test_an_unsteady_mount_in_other_words_fails(run):
+@pytest.mark.parametrize("text", ["It tires.", "It has the {} ability and tires."])
+def test_an_unsteady_mount_in_other_words_fails(run, text):
     with pytest.raises(ValueError):
-        run(Unsteady_Mount="It tires.")
+        run(Unsteady_Mount=text.format('<a href="Rules.aspx?ID=3417">mount</a>'))
 
 
 @pytest.mark.parametrize("label", sorted(_LINES.keys() - {"text", "Special"}))
@@ -748,6 +792,7 @@ def test_each_parser_refuses_the_other_lists_pages(run):
         ("AnimalCompanions.aspx?Advanced=true", {"href": "AnimalCompanions.aspx?Advanced=true"}),
         ("Feats.aspx?Advanced=true&ID=7", {"href": "Feats.aspx?Advanced=true&ID=7"}),
         ("Feats.aspx?ID=7&Advanced=true", {"game-obj": "Feats", "aonid": "7", "advanced": "true"}),
+        ("Feats.aspx?ID=7&Undead=true", {"game-obj": "Feats", "aonid": "7", "undead": "true"}),
     ],
 )
 def test_links_to_the_lists_get_a_type_of_their_own(href, attributes):

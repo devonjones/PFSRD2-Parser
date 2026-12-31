@@ -60,7 +60,13 @@ EFFECT_NOTE = re.compile(r"(?P<effect>[^()]+?)(?: \((?P<note>[^()]+)\))?")
 MOUNT = re.compile(r"(<a [^>]*>mount</a>)(?: at (?P<level>\d+)th level)?(?:; (?P<rest>.+))?", re.S)
 PROTECTIONS = {"Immunities": "immunity", "Weaknesses": "weakness", "Resistances": "resistance"}
 PROTECTION = re.compile(rf"<i>({'|'.join(PROTECTIONS)})</i> (.+?)(?=, <i>|$)", re.S)
-IMMUNITY = re.compile(r"\bimmunity(?:</a>)? to (.+?)\.", re.S)
+# Only the two sentences that give it to the companion itself, always and to everyone
+IMMUNITY = re.compile(
+    r"(?:(?:^|(?<=\. ))It has (?:<a [^>]*>)?"
+    r"|(?<= trait, )granting it <a [^>]*>void healing</a> and )"
+    r"immunity(?:</a>)? to (.+?)\.",
+    re.S,
+)
 EQUAL_TO_LEVEL = re.compile(r"(.+) \(equal to the [a-z ]+'s level\)", re.S)
 MOTION_SENSE = re.compile(r"an (<a [^>]*>imprecise) sense(</a>) with a range of (\d+ feet)\.")
 REQUIREMENT = re.compile(
@@ -303,6 +309,8 @@ def _read_attributes(companion, html):
 def _read_hit_points(companion, html):
     assert re.fullmatch(r"[1-9]\d*(?: \(.+\))?", html), f"Unknown Hit Points: {html}"
     hit_points = process_hp(("HP", html, None, None), "hitpoints")
+    unread = hit_points.keys() - {"type", "subtype", "hp", "automatic_abilities"}
+    assert not unread, f"Hit Points with {sorted(unread)}: {html}"
     companion["hit_points"] = hit_points["hp"]
     companion["automatic_abilities"] = hit_points.get("automatic_abilities", [])
 
@@ -414,9 +422,13 @@ def _read_protections(companion, html):
 
 
 def _protections(subtype, names):
-    assert not re.search("[.;:]", plain_text(names)), f"Text after the last {subtype}: {names}"
     names = re.sub(r",? and (?![^(]*\))", ", ", names)
-    return link_objects(parse_defense_line(names, subtype))
+    protections = link_objects(parse_defense_line(names, subtype))
+    for protection in protections:  # any other words are a condition, or text after the list
+        name = protection["name"]
+        known = name == protection.get("link", {}).get("name") or re.fullmatch("[a-z]+", name)
+        assert known, f"Unknown {subtype}: {name}"
+    return protections
 
 
 def _read_base_companion(companion, html):

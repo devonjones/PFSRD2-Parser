@@ -247,7 +247,7 @@
           "type": "integer"
         },
         "level": {
-          "description": "The lowest level at which the companion can be chosen; without it there is no limit.",
+          "description": "The lowest level at which the companion can be chosen; without it there is no level limit.",
           "minimum": 1,
           "type": "integer"
         },
