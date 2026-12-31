@@ -27,6 +27,7 @@ from pfsrd2.equipment import (
     _merge_links_dedup,
     _normalize_activate_to_ability,
     _normalize_bulk,
+    _normalize_damage,
     _normalize_price,
     _parse_activation_content,
     _parse_activation_types,
@@ -2581,3 +2582,23 @@ def test_a_trait_link_is_not_kept_as_a_link_too(trait):
     [built] = ability["traits"]
     assert (built["type"], built["subtype"]) == ("stat_block_section", "trait")
     assert "links" not in ability
+
+
+@pytest.mark.parametrize(
+    "printed, expected",
+    [
+        (
+            "1d4 B + 1d4 F",
+            [
+                {"formula": "1d4", "dice_count": 1, "die_size": 4, "damage_type": "bludgeoning"},
+                {"formula": "1d4", "dice_count": 1, "die_size": 4, "damage_type": "fire"},
+            ],
+        ),
+        ("1d8", [{"formula": "1d8", "dice_count": 1, "die_size": 8}]),
+    ],
+)
+def test_normalize_damage_builds_damage_objects(printed, expected):
+    base = {"type": "stat_block_section", "subtype": "attack_damage"}
+    sb = {"damage": printed}
+    _normalize_damage(sb)
+    assert sb["damage"] == [{**base, **e} for e in expected]
