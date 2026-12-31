@@ -1116,6 +1116,32 @@ class TestProcessItems:
             ("dagger", []),
         ]
 
+    @pytest.mark.parametrize(
+        "html, name",
+        [
+            # 9v2h: spaces at the edges of a tag inside a link (Alyce Quinley, Ziondriel, Zaiho)
+            (
+                '<a href="E.aspx?ID=1">lesser <i>potion of healing</i></a>',
+                "lesser potion of healing",
+            ),
+            (
+                '<a href="W.aspx?ID=1">+1 striking </a><a href="W.aspx?ID=2">composite</a>',
+                "+1 striking composite",
+            ),
+            ('+1 <a href="W.aspx?ID=1">\n rapier</a>', "+1 rapier"),
+            (
+                '<a href="W.aspx?ID=1"><i>Gun Sword</i>\n with 20 rounds</a>',
+                "Gun Sword with 20 rounds",
+            ),
+            # jh75: the space before an <i> in a link (Horde Lich before PFSRD2-Web #160)
+            ('<a href="S.aspx?ID=1">wand of <i>dispel magic</i></a>', "wand of dispel magic"),
+        ],
+    )
+    def test_a_space_at_a_tag_edge_is_kept(self, html, name):
+        (item,) = process_items(["Items", html, None, None])
+        assert item["name"] == name
+        assert all(l["name"] == l["name"].strip() for l in item.get("links", []))
+
     def test_shield_stats_become_modifiers(self):
         html = '<a href="Equipment.aspx?ID=327"><i>lesser sturdy shield</i></a> (Hardness 10, HP 80, BT 40)'
         assert _items(html) == [("lesser sturdy shield", ["Hardness 10", "HP 80", "BT 40"])]
@@ -1360,3 +1386,112 @@ def test_options_with_sections_of_their_own_fail():
     section = {**_breath(f"It breathes.<br/>{_COLD}<br/>{_ACID}"), "sections": [{"name": "X"}]}
     with pytest.raises(AssertionError, match="options with sections"):
         split_named_options(section)
+
+
+def _stat_lines(stats, monkeypatch):
+    """The (label, text, link, action) lines creature_stat_block_pass splits the stats into."""
+    got = []
+    monkeypatch.setattr(
+        creatures, "process_stat_block", lambda sb, sections, aonid: got.extend(sections)
+    )
+    text = f"{stats}<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet"
+    sb = {"type": "stat_block", "text": text, "sections": [], "creature_type": {}}
+    creatures.creature_stat_block_pass({"sections": [sb], "aonid": 1})
+    return [(label, text, link, action) for label, text, link, action in got[0]]
+
+
+def test_a_paragraph_after_an_ability_stays_with_it_not_the_items(monkeypatch):
+    """9v2h: the kami Ward's second paragraph is the Ward's, not the first Items entry."""
+    lines = _stat_lines(
+        "<b>Str</b> +1<br/><b>Ward</b> A kami is bound.<br/>It can leave.<br/><b>Items</b> dagger",
+        monkeypatch,
+    )
+    assert [(label, text) for label, text, _, _ in lines] == [
+        ("Str", "+1"),
+        ("Ward", "A kami is bound.<br/>It can leave."),
+        ("Items", "dagger"),
+    ]
+
+
+def test_two_paragraphs_after_an_ability_keep_their_break(monkeypatch):
+    lines = _stat_lines("<b>Ward</b> One.<br/>Two.<br/>Three.<br/><b>Items</b> dagger", monkeypatch)
+    assert lines[0][1] == "One.<br/>Two.<br/>Three."
+
+
+def test_a_paragraph_keeps_the_ability_link_and_action(monkeypatch):
+    lines = _stat_lines(
+        '<b><a href="A.aspx?ID=7">Ward</a></b> One.<br/>Two.<br/><b>Items</b> dagger', monkeypatch
+    )
+    label, text, link, _ = lines[0]
+    assert (label, text, link["name"]) == ("Ward", "One.<br/>Two.", "Ward")
+
+
+def test_a_paragraph_before_the_section_break_stays_with_its_ability(monkeypatch):
+    """The paragraph before the <hr> joins the line above, with its link (was: the link dropped)."""
+    got = []
+    monkeypatch.setattr(
+        creatures, "process_stat_block", lambda sb, sections, aonid: got.extend(sections)
+    )
+    text = '<b><a href="A.aspx?ID=7">Ward</a></b> One.<br/>Two.<hr/><b>AC</b> 20<hr/><b>Speed</b> 25 feet'
+    sb = {"type": "stat_block", "text": text, "sections": [], "creature_type": {}}
+    creatures.creature_stat_block_pass({"sections": [sb], "aonid": 1})
+    label, text, link, _ = got[0][0]
+    assert (label, text, link["name"]) == ("Ward", "One.<br/>Two.", "Ward")
+
+
+def test_a_bold_name_inside_a_link_is_an_ability(monkeypatch):
+    """9v2h: <a><b>Light Blindness</b></a> (Morlock Thrall) is an ability, not Items text."""
+    lines = _stat_lines(
+        '<b>Str</b> +1<br/><a game-obj="MonsterAbilities" aonid="9"><b>Light Blindness</b></a><br/><b>Items</b> club',
+        monkeypatch,
+    )
+    assert [(label, text) for label, text, _, _ in lines] == [
+        ("Str", "+1"),
+        ("Light Blindness", ""),
+        ("Items", "club"),
+    ]
+    assert lines[1][2]["aonid"] == 9
+
+
+def test_a_link_with_a_bold_and_more_fails(monkeypatch):
+    with pytest.raises(AssertionError, match="A link holds a bold and more"):
+        _stat_lines(
+            '<a href="A.aspx?ID=9"><b>Light</b> Blindness</a><br/><b>Items</b> club', monkeypatch
+        )
+
+
+def test_text_before_the_first_label_stays_for_it(monkeypatch):
+    """The thumbnail before Source is read by process_source, so it stays with Source."""
+    lines = _stat_lines(
+        '<a href="x.png"><img src="x.png"/></a><b>Source</b> Book<br/><b>Str</b> +1', monkeypatch
+    )
+    assert lines[0][:2] == ("Source", '<a href="x.png"><img src="x.png"/></a> Book')
+
+
+@pytest.mark.parametrize(
+    "stats",
+    [
+        # 9v2h: a stray <br> in mid-sentence (Hero Hunter, Tyrafdir before PFSRD2-Web #162)
+        "<b>Nimble Dodge</b> It gains a +2 circumstance<br/>bonus to AC.<br/><b>Items</b> club",
+        # a lost label after the attributes (Peerless Healer): the value is no sentence
+        "<b>Cha</b> +5<br/>Doctor's Hand It gets a failure instead.<br/><b>Items</b> club",
+    ],
+)
+def test_a_paragraph_after_an_unfinished_sentence_fails(stats, monkeypatch):
+    with pytest.raises(AssertionError, match="continuation after unfinished sentence"):
+        _stat_lines(stats, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Choose one: <ul><li>Tremorsense</li><li>Darkvision</li></ul>",  # The Shadow Prince
+        'It carries a <a href="E.aspx?ID=1"><i>wand</i></a>.',
+        'It says "Stop."',
+        'It carries a <a href="E.aspx?ID=1"><i>wand.</i></a>',
+        "It can choose:",
+    ],
+)
+def test_a_paragraph_after_a_finished_sentence_or_list_joins(first, monkeypatch):
+    lines = _stat_lines(f"<b>Ward</b> {first}<br/>Two.<br/><b>Items</b> club", monkeypatch)
+    assert lines[0][1] == f"{first}<br/>Two."
