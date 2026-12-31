@@ -1875,7 +1875,6 @@
     "gear_choices": {
       "additionalProperties": false,
       "description": "A choice the item's rules leave open, as print makes it: the word the item's own rules use, lower case (\"lightning-resistant\" is electricity). Left out when print states no choice; an item whose choice is its variant (aeon stones) has none. The keys are a closed list: one fixed key per item (521-Architect via PM, PFSRD2-Parser-xr15).",
-      "maxProperties": 8,
       "minProperties": 1,
       "properties": {
         "additive": {

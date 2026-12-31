@@ -5007,10 +5007,15 @@ RUNE_OK = {"game_id": "c" * 32, "entry_type": "equipment"}
         {**GEAR_OK, "choices": {"damage_type": []}},
         {**GEAR_OK, "choices": {"damage_type": ["fire"] * 21}},
         {**GEAR_OK, "choices": {"damage_type": ["fire", ""]}},
+        {**GEAR_OK, "choices": {"damage_type": ["x" * 101]}},
+        {**GEAR_OK, "choices": {"damage_type": [3]}},
+        {**GEAR_OK, "choices": {"additive": ""}},
+        {**GEAR_OK, "choices": {"creature_trait": ""}},
         {**GEAR_OK, "choices": {"damage_type": 3}},
         {**GEAR_OK, "choices": ["fire"]},
         {**GEAR_OK, "runes": [{**RUNE_OK, "choices": {"energy": "fire"}}]},
         {**GEAR_OK, "attached": [{"name": "ring", "pending": "link", "choices": FIRE}]},
+        {**GEAR_OK, "attached": [{**PIECE_OK, "choices": {"energy": "fire"}}]},
     ],
 )
 def test_the_schema_refuses_bad_choices(bad):
@@ -5198,9 +5203,40 @@ def test_lightning_as_a_modifier_is_the_names_electricity(resolver):
 
 
 def test_a_fury_cocktails_modifiers_are_not_checked_for_an_energy(tmp_path):
-    _resolver_of(tmp_path, _COCKTAIL).resolve(
+    fields, status, reason = _resolver_of(tmp_path, _COCKTAIL).resolve(
         entry("skeptical fury cocktail", mods=["cold"]), "remastered"
     )
+    assert (status, fields["choices"]) == ("resolved", {"additive": "skeptical"}), reason
+
+
+def test_a_choice_moves_with_its_item_to_the_creatures_edition(tmp_path):
+    rings = _pair("Ring of Energy Resistance", "Equipment", 618, 2618, text=_ENERGIES)
+    e = entry("ring of fire resistance", link("ring of fire resistance", "Equipment", 618))
+    fields, status, reason = _edition(tmp_path, rings).resolve(e, "remastered")
+    assert (status, fields["game_id"], fields["choices"]) == (
+        "resolved",
+        "ring of energy resistance/remastered",
+        FIRE,
+    ), reason
+
+
+def test_a_stand_in_keeps_its_choice(resolver):
+    e = entry("trinket", mods=["functions as a ring of fire resistance"])
+    fields, status, reason = resolver.resolve(e, "legacy")
+    assert (status, fields["game_id"], fields["choices"]) == (
+        "resolved",
+        "ring of energy resistance/legacy",
+        FIRE,
+    ), reason
+
+
+def test_an_attached_piece_keeps_its_choice(resolver, monkeypatch):
+    monkeypatch.setattr(gear, "ATTACHABLE", re.compile(r"(?:resistance)$"))
+    fields, status, reason = resolver.resolve(
+        entry("steel shield with ring of fire resistance"), "legacy"
+    )
+    assert status == "resolved", reason
+    assert fields["attached"][0]["choices"] == FIRE
 
 
 def test_a_capitalised_modifier_is_a_resistance_items_energy(resolver):

@@ -1345,7 +1345,7 @@ class Resolver:
             word = energies[0] if energies else None
         else:
             word = None
-        fields = self._read_name({**entry, "name": name, "modifiers": mods}, edition, corpus)
+        fields = self._read_name({**entry, "name": name}, edition, corpus)
         return {**fields, "_choice": word} if word else fields
 
     def _read_name(self, entry, edition, corpus):
