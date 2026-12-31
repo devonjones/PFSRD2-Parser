@@ -612,6 +612,24 @@ def test_a_load_stops_when_a_superseded_aonid_goes_to_no_record():
         )
 
 
+@pytest.mark.parametrize(
+    "records, error",
+    [
+        (RECORDS, "Weapons 158 is loaded"),
+        (
+            [dict(r, alternate_link=[]) for r in _without("Weapons", 158)],
+            r"Weapons 158 \(for 120\): no record",
+        ),
+    ],
+    ids=["with a record", "without"],
+)
+def test_a_load_stops_when_a_superseded_aonid_goes_to_a_superseded_one(monkeypatch, records, error):
+    chain = {("Weapons", 120): 158, ("Weapons", 158): 543}
+    monkeypatch.setattr("pfsrd2.sql.edition_pairs.SUPERSEDED", chain)
+    with pytest.raises(AssertionError, match=error):
+        load_edition_entries(_curs(), records)
+
+
 def test_every_type_edition_pairs_names_is_a_linked_type():
     """A misspelled type key would make every check of it pass silently."""
     keys = set(RENAMED) | {obj for obj, _ in NOT_PAIRED}
