@@ -956,8 +956,8 @@ class Resolver:
     def _stand_in(self, entry, printed, mods, edition, corpus):
         """An entry printed as working "as X": its own record if the exact printed name (or
         OWN_RECORDS) names one, else X with differs [stand_in]. X unresolved: the entry is
-        read as printed (_read), unless X is a scroll or wand whose spell does not read,
-        which stops with X's reason."""
+        read as printed (_read), unless X is a scroll or wand whose spell or rank does not
+        read, which stops with X's reason."""
         count, name = _quantity(printed)
         links = entry.get("links") or []
         if {l["game-obj"] for l in links} - set(ITEM_DIRS) - {"Conditions"}:
@@ -997,8 +997,8 @@ class Resolver:
 
     def _own_read(self, entry, edition, corpus):
         """A stand-in's fields when its printed name reads as a record's own or as a scroll
-        or wand of a spell, else None. Pending a material, or a spell that does not read: the
-        entry stays so."""
+        or wand of a spell, else None. Pending a material, or a spell or rank that does not
+        read: the entry stays so."""
         strict, self.strict = self.strict, True
         try:
             return self._read(entry, edition, corpus)
