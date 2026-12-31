@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.enrichment.llm_extractor import (
     extract_area_llm,
     extract_damage_llm,

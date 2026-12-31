@@ -16,8 +16,7 @@ import argparse
 import os
 import sys
 
-script_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(script_dir, ".."))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
 
 from pfsrd2.enrichment.overrides import (
     load_overrides,

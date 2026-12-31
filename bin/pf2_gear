@@ -31,6 +31,8 @@ import sys
 
 from jsonschema import Draft7Validator
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2 import entry_ids as ei
 from pfsrd2.gear import FIELDS, Items, Resolver, bad_splits
 

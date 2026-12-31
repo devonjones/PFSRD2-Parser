@@ -5,6 +5,8 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import create_db, get_db_path
 from pfsrd2.sql.edition_entries import EDITION_FOLDERS, load_edition_entries

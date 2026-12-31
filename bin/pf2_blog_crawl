@@ -10,6 +10,8 @@ its .json is written (full HTML is never kept). Resumable: rerun to continue.
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.blog_crawl import run
 
 

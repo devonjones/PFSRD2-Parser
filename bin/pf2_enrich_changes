@@ -16,10 +16,7 @@ import json
 import os
 import sys
 
-# Add parent directories to path
-script_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(script_dir, ".."))
-sys.path.insert(0, os.path.join(script_dir, "..", "lib"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
 
 from pfsrd2.enrichment.change_extractor import (
     ENRICHMENT_VERSION,

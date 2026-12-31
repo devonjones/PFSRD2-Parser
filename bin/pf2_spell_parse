@@ -2,6 +2,8 @@
 import sys
 import os
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.spell import parse_spell
 from universal.options import exec_main, option_parser
 

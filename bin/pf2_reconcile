@@ -21,6 +21,8 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.reconcile import plan_layers, write_layers
 from pfsrd2.reconcile_books import BadInput, check_checked_in, check_checkout, check_printings
 

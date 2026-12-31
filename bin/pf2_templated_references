@@ -14,6 +14,8 @@ import sys
 
 import jsonschema
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.corpus_creatures import book_meta, load_ledger
 from pfsrd2.templated_references import assert_not_creature_keys, generate
 from universal.files import load_game_id_aliases

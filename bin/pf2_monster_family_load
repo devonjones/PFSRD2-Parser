@@ -7,6 +7,8 @@ import argparse
 
 from sh import find
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # this checkout first (rtu0)
+
 from pfsrd2.entry_ids import drop_entry_id
 from pfsrd2.sql import get_db_path, create_db
 from pfsrd2.sql.monster_families import (
