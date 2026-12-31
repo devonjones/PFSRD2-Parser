@@ -1192,6 +1192,44 @@ def _take_action_glyph(bold):
     return action
 
 
+def _label_bold(obj):
+    """The <b> of an ability name: the tag itself, or one that is all of an <a>
+    (<a><b>Light Blindness</b></a>, PFSRD2-Parser-9v2h); else None."""
+    if obj.name == "b":
+        return obj
+    if obj.name != "a" or not obj.b:
+        return None
+    rest = [c for c in obj.contents if c is not obj.b and str(c).strip()]
+    assert not rest, f"A link holds a bold and more: {obj}"
+    return obj.b
+
+
+_INLINE_TAGS = ["a", "b", "i", "u", "span", "sup", "sub", "strong", "em"]
+_PARAGRAPH_END = re.compile(r"(?:[.!?:;][\"'”’]?|</(?:ul|ol|li)>)$")
+
+
+def _add_continuation(value, data):
+    """Text after a <br> with no label of its own is a paragraph of the line above
+    (PFSRD2-Parser-9v2h): it joins that line, and never runs into the next label. With no
+    line above, an image link stays for the first label (the thumbnail before Source:
+    process_source); any other text there stops.
+
+    A paragraph starts after a finished sentence, a colon or semicolon, or a list. A line above that ends
+    mid-sentence means a stray <br> or a lost label in the HTML: stop, don't guess."""
+    text = "".join(str(v) for v in value).strip()
+    if not text:
+        return [], data
+    if not data:
+        assert not plain_text(text), f"text before the first label: {text[:80]!r}"
+        return value, data
+    key, prior, link, action = data.pop()
+    assert not prior or _PARAGRAPH_END.search(
+        clear_tags(prior, _INLINE_TAGS).strip()
+    ), f"{key}: continuation after unfinished sentence: {prior[-80:]!r} / {text[:80]!r}"
+    data.append((key, f"{prior}<br/>{text}" if prior else text, link, action))
+    return [], data
+
+
 def creature_stat_block_pass(struct):
     def add_to_data(key, value, data, link, action):
         if key:
@@ -1201,13 +1239,6 @@ def creature_stat_block_pass(struct):
             link = None
             action = None
         return key, value, data, link, action
-
-    def add_remnants(value, data):
-        k, v, _, _ = data.pop()
-        newvalue = [v]
-        newvalue.extend(value)
-        data.append((k, "".join([str(v) for v in newvalue]).strip(), link, None))
-        return [], data
 
     def _handle_sections(sb, struct):
         if "sections" in sb:
@@ -1281,27 +1312,30 @@ def creature_stat_block_pass(struct):
                 key = "Graft"
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
+            value, data = _add_continuation(value, data)
         elif obj.name == "hr":
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
-            if len(value) > 0:
-                assert link is None
-                value, data = add_remnants(value, data)
+            value, data = _add_continuation(value, data)
             data = _strip_br(data)
             sections.append(data)
             data = []
-        elif obj.name == "b":
+        elif bold := _label_bold(obj):
             last_key = key
             key, value, data, link, action = add_to_data(key, value, data, link, action)
-            if obj.span:
-                action = _take_action_glyph(obj)
-            key = get_text(obj)
-            if obj.a:
+            value, data = _add_continuation(value, data)
+            if bold.span:
+                action = _take_action_glyph(bold)
+            key = get_text(bold)
+            if obj.name == "a":
+                _, link = extract_link(obj)
+            elif obj.a:
                 _, link = extract_link(obj.a)
         else:
             value.append(obj)
     if key:
         key, value, data, link, action = add_to_data(key, value, data, link, action)
+    value, data = _add_continuation(value, data)
     data = _strip_br(data)
     sections.append(data)
     assert len(sections) == 3, sections
@@ -1921,9 +1955,11 @@ def unwrap_formatting(bs):
     while bs.u:
         bs.u.unwrap()
     for a in bs.find_all("a"):
-        for child in a.children:
+        a.smooth()
+        for child in list(a.children):
             if isinstance(child, NavigableString):
-                child.replace_with(child.strip())
+                # One space, not none: "lesser <i>potion" keeps its space (9v2h, jh75)
+                child.replace_with(re.sub(r"\s+", " ", child))
     return bs
 
 
@@ -1938,8 +1974,8 @@ def process_items(section):
         assert parens_balanced(part), f"Items entry has unbalanced parentheses: {part!r}"
         text, modifier = extract_modifier(part)
         bs = unwrap_formatting(BeautifulSoup(text, "html.parser"))
-        name = get_text(bs)
-        item = {"type": "stat_block_section", "subtype": "item", "name": name.strip()}
+        name = " ".join(get_text(bs).split())
+        item = {"type": "stat_block_section", "subtype": "item", "name": name}
         assert parens_balanced(item["name"]), f"Items entry has unbalanced parentheses: {part!r}"
         if modifier:
             item["modifiers"] = link_modifiers(

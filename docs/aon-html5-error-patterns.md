@@ -331,9 +331,9 @@ HTML5 omits class prefix from spell type names. Parser requires full name.
 **Files**: M 3811 (Failed Prophet)
 
 ### 31. Missing `<b>` wrapper on interaction ability name after stats
-**Pattern**: After the last stat (Cha) value and `<br>`, the interaction ability text begins as plain text without a `<b>` tag around the ability name. The parser expects `<b>AbilityName</b> description...` format — without `<b>`, the ability text gets concatenated onto the Cha stat value via `add_remnants()`, causing `process_attr` to fail with `ValueError: invalid literal for int()`.
+**Pattern**: After the last stat (Cha) value and `<br>`, the interaction ability text begins as plain text without a `<b>` tag around the ability name. The parser expects `<b>AbilityName</b> description...` format — without `<b>`, the parser stops with `continuation after unfinished sentence` (the Cha value is no sentence; PFSRD2-Parser-9v2h). Before 9v2h the text was glued onto the Cha value and `process_attr` failed with `ValueError: invalid literal for int()`, or, when a label such as Items followed, silently ran into that label's text.
 **Fix**: Wrap the ability name in `<b>` tags. E.g., `Deep Breath The elasmosaurus...` → `<b>Deep Breath</b> The elasmosaurus...`
-**Variant**: When the ability name is wrapped as `<a><b>Name</b></a>` (link outside bold), swap to `<b><a>Name</a></b>` so the parser sees `<b>` at the sibling level.
+**Variant**: An ability name wrapped as `<a><b>Name</b></a>` (link outside bold) needs no swap since 9v2h: `_label_bold` reads it as a label.
 **Files**: M 3823 (Firefly's Remembrance), 3863 (Sloth), 3907 (Wind-Up — a/b swap), 3936 (Smoke Vision), 4377 (Deep Breath), 4436 (Coven)
 
 ### 32. Troop spell block missing `<span class="hanging-indent">` wrapper (pattern 16 continuation)
