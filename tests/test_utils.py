@@ -17,6 +17,7 @@ from universal.utils import (
     pfs_icon_filter,
     pfs_pass,
     recursive_filter_entities,
+    split_lines,
     strip_block_tags,
     trim_breaks,
 )
@@ -451,3 +452,7 @@ class TestDosFilter:
     def test_a_page_without_dos_is_untouched(self):
         html = '<div id="main">Save.<br/><b>Success</b> Fine.</div>'
         assert self._filtered(html) == html
+
+
+def test_split_lines_trims_each_line_and_drops_blank_ones():
+    assert split_lines(" Small <br/><br> <br/>Medium") == ["Small", "Medium"]

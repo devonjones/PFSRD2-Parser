@@ -143,6 +143,8 @@ def _read_lines(companion, bs):
         seen.add(name)
         # the attributes share a line, so they are read with their labels
         _READERS[name](companion, line if name == "Str" else value)
+    missing = _READERS.keys() - _OPTIONAL - seen
+    assert not missing, f"No line for {sorted(missing)}"
     companion["text"] = "<br/><br/>".join(text)
     extract_field_links(companion, "text")
 
@@ -167,6 +169,7 @@ def _read_melee(companion, html):
         rest, attack["traits"] = extract_starting_traits(match["traits"])
         assert not rest, f"Attack traits not parsed: {html}"
     attack["damage"] = parse_attack_damage(match["damage"])
+    assert "damage_type" in attack["damage"][0], f"Unknown damage: {html}"
     for damage in attack["damage"][1:]:
         _read_added_effect(damage, html)
     companion["attacks"].append(attack)
@@ -218,6 +221,7 @@ def _read_special(companion, html):
             "link": link,
         }
         return
+    assert not re.search(r"\bmount\b", html, re.I), f"Unknown mount: {html}"
     companion["special"].append(_text_object("companion_special", html))
 
 
@@ -256,3 +260,4 @@ _READERS = {
     "Support Benefit": _read_support_benefit,
     "Advanced Maneuver": _read_maneuver_name,
 }
+_OPTIONAL = {"Access", "Special"}

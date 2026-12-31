@@ -2,6 +2,7 @@
 replace, and returns the record it writes."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -198,6 +199,9 @@ def test_a_special_keeps_its_links(run):
         ({"Melee": f"{_ICON} fang, <b>Damage</b> 1d6 piercing and rot (see it)"}, "Unknown damage"),
         ({"Senses": '<a href="Rules.aspx?ID=1">darkvision</a> scent 30 feet'}, "Sense not parsed"),
         ({"Access": " "}, "Access is empty"),
+        ({"Melee": f"{_ICON} fang, <b>Damage</b> piercing 1d6"}, "Unknown damage"),
+        ({"Special": "mindless, mount"}, "Unknown mount"),
+        ({"Special": '<a href="Rules.aspx?ID=3417">Mount</a>'}, "Unknown mount"),
         ({"maneuver": f"{_MANEUVER}<h2>Rules</h2>More."}, "unread section Rules"),
         ({"Str": "+3, <b>Dex</b> +3"}, "Unknown attributes"),
         ({"Speed": "30 feet<br /><b>Speed</b> 40 feet"}, "printed twice"),
@@ -210,6 +214,12 @@ def test_a_special_keeps_its_links(run):
 def test_an_unknown_line_fails(run, lines, message):
     with pytest.raises(AssertionError, match=message):
         run(**lines)
+
+
+@pytest.mark.parametrize("label", sorted(_LINES.keys() - {"text", "Special"}))
+def test_a_page_without_a_line_that_all_companions_have_fails(run, label):
+    with pytest.raises(AssertionError, match=re.escape(f"No line for ['{label}']")):
+        run(**{label: ""})
 
 
 @pytest.mark.parametrize(
