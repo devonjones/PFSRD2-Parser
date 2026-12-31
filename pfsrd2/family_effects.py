@@ -145,6 +145,11 @@ def adjust(target, value):
     return {"target": target, "operation": "adjustment", "value": value}
 
 
+def larger():
+    """One size up, in the traits too."""
+    return {"target": "$.creature_type.size", "operation": "size_increment", "value": 1}
+
+
 def fill(target, value):
     """Set what is not there yet."""
     return {"target": target, "operation": "fill", "value": value}

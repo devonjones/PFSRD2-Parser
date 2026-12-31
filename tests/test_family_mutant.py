@@ -37,6 +37,24 @@ _AFFLICTING = (
 )
 
 
+_ADVICE = "turned into a mutant by increasing its level (generally by 1 or 2)."
+_TENTACLE = (
+    "Granting them a tentacle Strike (an agile unarmed attack that deals bludgeoning damage), and "
+    "the Grab ability with that Strike. If they had any agile attacks, the damage dealt by their "
+    "tentacle should be roughly the same as the damage dealt by those attacks. If they had only "
+    "non-agile attacks, their tentacle should deal three-quarters that damage."
+)
+_HULK = (
+    "Increase the mutant's size by one category. Decrease their AC by 1, increase their HP by 1/10 "
+    "their normal maximum HP, and increase the reach of all their melee Strikes by 5 feet."
+)
+_MAW = (
+    "They gain a maw Strike (an unarmed attack that does piercing damage roughly the same as the "
+    "damage dealt by their most damaging melee attack), and they gain the Vengeful Bite reaction."
+)
+_GRAB_LINK = {"type": "link", "name": "Grab", "game-obj": "MonsterAbilities", "aonid": 18}
+
+
 def _dice(**keys):
     return {
         "type": "stat_block_section",
@@ -79,16 +97,19 @@ def _page():
         "you might choose to grant immunity instead."
     )
     hunger = "Can detect the source of any magic within 30 feet as an imprecise sense."
+    # As the page has it: a reaction has its trigger and effect in place of a text
+    bite = _ability("Vengeful Bite", "", effect="The mutant makes a maw Strike.")
+    del bite["text"]
     impossible_lands = [
         _ability("Caustic Pustules", "They take 1d6 acid damage (basic Reflex save).", damage=acid),
         _ability("Chameleon Skin", "The mutant can change their coloration."),
         _ability("Eldritch Attraction", "A creature must succeed at a Will save."),
         _blast(),
         resistance,
-        _ability("Grasping Tentacle", "The mutant grows a writhing, serpentine appendage."),
-        _ability("Hulking Form", "Increase the mutant's size by one category."),
-        _ability("Hungry Maw", "They gain a maw Strike."),
-        _ability("Vengeful Bite", "The mutant makes a maw Strike."),
+        _ability("Grasping Tentacle", _TENTACLE, links=[{"name": "agile"}, _GRAB_LINK]),
+        _ability("Hulking Form", _HULK),
+        _ability("Hungry Maw", _MAW),
+        bite,
         faster,
         _ability("Magic Hunger", hunger, range=universal_handle_range("within 30 feet")),
         _ability("Mirror Thing", "The mutant takes on the appearance of a humanoid."),
@@ -107,7 +128,7 @@ def _page():
     ]
     books = [
         {"name": "Lost Omens Impossible Lands", "text": "", "abilities": impossible_lands},
-        {"name": "Cradle Of Quartz", "text": "", "abilities": quartz},
+        {"name": "Cradle Of Quartz", "text": _ADVICE, "abilities": quartz},
     ]
     text = f"{_ALL_MUTANTS} The creature gains the mutant trait. {_TWO_OR_THREE}"
     return {
@@ -178,6 +199,7 @@ def test_saved_picks_are_by_position_so_the_first_options_keep_their_places():
         "Too Many Eyes",
         *(f"Afflicting Strike ({s})" for s in ("jaws", "claw", "sting", "another melee Strike")),
         *("Inoculation", "Inoculation (immunity)"),
+        *("Grasping Tentacle", "Hulking Form", "Hungry Maw"),
     ]
     (pick,) = _PICKS[315]
     assert [label for label, _name, _choice in pick.offered][: len(names)] == names
@@ -372,6 +394,73 @@ def test_inoculation_is_a_bonus_or_an_immunity(options):
     ]
 
 
+def _strike(effect):
+    assert (effect["operation"], effect["target"]) == ("add_strike", _ACTIONS)
+    item = dict(effect["item"])
+    return [t["name"] for t in item.pop("traits")], item
+
+
+def test_the_tentacle_copies_an_agile_strike_and_grabs(options):
+    (added,) = options["Grasping Tentacle"]
+    assert _strike(added) == (
+        ["Agile", "Unarmed"],
+        {
+            "weapon": "tentacle",
+            "damage_type": "bludgeoning",
+            "copy": "agile",
+            "extra_damage": [
+                {
+                    "type": "stat_block_section",
+                    "subtype": "attack_damage",
+                    "effect": "Grab",
+                    "links": [_GRAB_LINK],
+                }
+            ],
+        },
+    )
+
+
+def test_the_maw_copies_the_most_damaging_strike_and_brings_its_reaction(options):
+    added, bite = options["Hungry Maw"]
+    assert _strike(added) == (
+        ["Unarmed"],
+        {"weapon": "maw", "damage_type": "piercing", "copy": "highest"},
+    )
+    assert (bite["operation"], bite["target"]) == ("add_items", "$.defense.reactive_abilities")
+    assert bite["item"]["name"] == "Vengeful Bite"
+    assert bite["item"]["effect"] == "The mutant makes a maw Strike."
+
+
+def test_a_hulk_is_larger_tougher_easier_to_hit_and_reaches_further(options):
+    size, ac, hp, reach = options["Hulking Form"]
+    assert size == {
+        "target": "$.creature_type.size",
+        "operation": "size_increment",
+        "value": 1,
+    }
+    assert ac == {"target": "$.defense.ac.value", "operation": "adjustment", "value": -1}
+    # Only the body's: heads and limbs with Hit Points of their own come after it
+    assert hp == {
+        "target": "$.defense.hitpoints[0].hp",
+        "operation": "adjustment",
+        "value_from": "$.defense.hitpoints[0].hp | max * 0.1",
+    }
+    assert reach.pop("item")["name"] == "Reach"
+    assert reach == {
+        "target": f"{_ACTIONS}[*].attack",
+        "operation": "increase_reach",
+        "value": 5,
+    }
+
+
+def test_the_reader_is_told_how_the_new_strikes_are_made():
+    (pick,) = _PICKS[315]
+    assert "(generally by 1 or 2)" in pick.notes
+    assert "Only a Strike's first damage entry counts" in pick.notes
+    assert "A creature without a melee Strike gets neither Strike" in pick.notes
+    assert "Not offered" not in pick.notes
+
+
 def test_every_mutant_sees_in_the_dark_and_is_harder_to_know(options):
     struct = _page()
     struct["monster_family"]["changes"] = [{"text": "The creature gains the mutant trait."}]
@@ -414,6 +503,13 @@ def test_a_page_without_the_rule_for_every_mutant_fails():
         every_mutant_pass(struct)
 
 
+def test_a_page_without_the_level_advice_fails():
+    struct = _page()
+    struct["sections"][0]["sections"][1]["text"] = ""
+    with pytest.raises(AssertionError, match="no longer says 'by increasing its level"):
+        every_mutant_pass(struct)
+
+
 @pytest.mark.parametrize(
     "book, name, words",
     [
@@ -424,6 +520,17 @@ def test_a_page_without_the_rule_for_every_mutant_fails():
         (1, "Energy Blast", "1d6 damage per level"),
         (0, "Energy Resistance", "a single type of energy damage"),
         *((0, "Energy Resistance", row) for row in _TABLE.split("\n")),
+        (0, "Grasping Tentacle", "an agile unarmed attack that deals bludgeoning damage"),
+        (0, "Grasping Tentacle", "the Grab ability with that Strike"),
+        (0, "Grasping Tentacle", "roughly the same"),
+        (0, "Grasping Tentacle", "three-quarters"),
+        (0, "Hulking Form", "size by one category"),
+        (0, "Hulking Form", "AC by 1"),
+        (0, "Hulking Form", "HP by 1/10 their normal maximum HP"),
+        (0, "Hulking Form", "melee Strikes by 5 feet"),
+        (0, "Hungry Maw", "piercing damage"),
+        (0, "Hungry Maw", "most damaging melee attack"),
+        (0, "Hungry Maw", "the Vengeful Bite reaction"),
         (0, "Increased Speed", "by 20 feet"),
         (1, "Increased Speed", "of 15 feet"),
         (0, "Magic Hunger", "within 30 feet"),
