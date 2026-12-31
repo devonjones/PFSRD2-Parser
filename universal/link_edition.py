@@ -1,5 +1,6 @@
 """Links follow the edition of the record they stand in."""
 
+import sys
 from contextlib import closing
 
 from pfsrd2.sql import get_db_connection, get_db_path
@@ -87,24 +88,35 @@ def _follow_edition(curs, link, edition):
 def alternate_link_pass(struct):
     """Name the record's counterpart in the other edition (PFSRD2-Parser-9glj.4), for types
     whose pages print none: the pair edition_entries holds (pfsrd2/sql/edition_pairs.py), so
-    renames and NOT_PAIRED apply, and a remastered record that folds several has none."""
+    renames and NOT_PAIRED apply, and a remastered record that folds several has none.
+
+    The table is loaded from pfsrd2-data after a run, so it takes two runs: a record new to
+    AoN has no row yet and gets no link, with a warning to run the same script again after
+    the load; an older record gets its link to a new counterpart only on that next run,
+    with no warning (PFSRD2-Parser-6qlr)."""
     assert "alternate_link" not in struct, f"{struct['name']}: alternate_link already set"
-    other = _counterpart(struct["game-obj"], struct["aonid"])
-    if other:
-        struct["alternate_link"] = {
-            "type": "alternate_link",
-            "game-obj": struct["game-obj"],
-            "aonid": other["aonid"],
-            "alternate_type": other["edition"],
-        }
+    row = _entry(struct["game-obj"], struct["aonid"])
+    if row is None:
+        sys.stderr.write(
+            f"{struct['game-obj']} {struct['aonid']} ({struct['name']}): not in edition_entries,"
+            " no alternate_link; run this script again after pf2_edition_entry_load\n"
+        )
+        return
+    if row["alternate_aonid"] is None:
+        return
+    other = _entry(struct["game-obj"], row["alternate_aonid"])
+    assert other, (
+        f"{struct['game-obj']} {struct['aonid']}: alternate {row['alternate_aonid']} has no row"
+    )
+    struct["alternate_link"] = {
+        "type": "alternate_link",
+        "game-obj": struct["game-obj"],
+        "aonid": other["aonid"],
+        "alternate_type": other["edition"],
+    }
 
 
-def _counterpart(game_obj, aonid):
-    """The edition_entries row of the record's one counterpart, or None."""
+def _entry(game_obj, aonid):
+    """The record's edition_entries row, or None."""
     with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
-        curs = conn.cursor()
-        row = fetch_edition_entry(curs, game_obj, aonid)
-        assert row, f"{game_obj} {aonid}: not in edition_entries; run pf2_edition_entry_load"
-        if row["alternate_aonid"] is None:
-            return None
-        return fetch_edition_entry(curs, game_obj, row["alternate_aonid"])
+        return fetch_edition_entry(conn.cursor(), game_obj, aonid)

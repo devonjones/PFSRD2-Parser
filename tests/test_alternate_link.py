@@ -1,8 +1,10 @@
 """Conditions and monster abilities name their counterpart in the other edition
 (PFSRD2-Parser-9glj.4): the pair edition_entries holds."""
 
+import ast
 import inspect
 import sqlite3
+import textwrap
 from contextlib import closing
 
 import pytest
@@ -14,14 +16,14 @@ from pfsrd2.sql.edition_entries import create_edition_entries_table, load_editio
 from tests.test_link_edition import RECORDS as LINK_RECORDS
 from universal.link_edition import alternate_link_pass
 
-_COUNTERPART = link_edition._counterpart  # conftest.py stubs it
+_ENTRY = link_edition._entry  # conftest.py stubs it
 
 
 def _record(game_obj, aonid, name, edition):
     return {"game-obj": game_obj, "aonid": aonid, "name": name, "edition": edition}
 
 
-# The pairs table needs every renamed pair's records; these types carry no alternate_link
+# The pairs table needs every renamed pair's records
 RECORDS = [r for r in LINK_RECORDS if r["game-obj"] in ("Conditions", "MonsterAbilities")]
 _BY_KEY = {(r["game-obj"], r["aonid"]): r for r in RECORDS}
 
@@ -42,15 +44,21 @@ def _connect(path):
     return conn
 
 
-@pytest.fixture
-def store(monkeypatch, tmp_path):
+def _store(monkeypatch, tmp_path, delete=None):
     db = str(tmp_path / "pfsrd2.db")
     with closing(_connect(db)) as conn:
         _load(conn.cursor(), RECORDS)
+        if delete:
+            conn.execute("DELETE FROM edition_entries WHERE game_obj = ? AND aonid = ?", delete)
         conn.commit()
-    monkeypatch.setattr(link_edition, "_counterpart", _COUNTERPART)
+    monkeypatch.setattr(link_edition, "_entry", _ENTRY)
     monkeypatch.setattr(link_edition, "get_db_path", lambda name: db)
     monkeypatch.setattr(link_edition, "get_db_connection", _connect)
+
+
+@pytest.fixture
+def store(monkeypatch, tmp_path):
+    _store(monkeypatch, tmp_path)
 
 
 def _linked(record):
@@ -88,17 +96,28 @@ def test_a_record_names_its_counterpart(store, game_obj, aonid, other, edition):
         "troop movement",
     ],
 )
-def test_a_monster_ability_with_no_one_counterpart_names_none(store, aonid):
+def test_a_monster_ability_with_no_one_counterpart_names_none(store, capsys, aonid):
     assert _linked(_record("MonsterAbilities", aonid, "x", "legacy")) is None
+    assert capsys.readouterr().err == ""
 
 
-def test_a_condition_with_no_counterpart_names_none(store):
+def test_a_condition_with_no_counterpart_names_none(store, capsys):
     assert _linked(_BY_KEY["Conditions", 90]) is None
+    assert capsys.readouterr().err == ""
 
 
-def test_a_record_not_in_the_table_stops_the_parse(store):
-    with pytest.raises(AssertionError, match="not in edition_entries"):
-        _linked(_record("Conditions", 999, "New", "remastered"))
+def test_a_record_new_to_aon_names_none_and_says_to_run_again(store, capsys):
+    assert _linked(_record("Conditions", 999, "New", "remastered")) is None
+    assert capsys.readouterr().err == (
+        "Conditions 999 (New): not in edition_entries, no alternate_link;"
+        " run this script again after pf2_edition_entry_load\n"
+    )
+
+
+def test_a_counterpart_with_no_row_stops_the_parse(monkeypatch, tmp_path):
+    _store(monkeypatch, tmp_path, delete=("Conditions", 59))
+    with pytest.raises(AssertionError, match="Conditions 7: alternate 59 has no row"):
+        _linked(_BY_KEY["Conditions", 7])
 
 
 def test_a_record_that_already_names_one_stops_the_parse(store):
@@ -112,9 +131,16 @@ def test_the_links_leave_the_pairs_as_they_were(store):
     assert _table(linked).execute(rows).fetchall() == _table(RECORDS).execute(rows).fetchall()
 
 
+def _statement(node):
+    return ast.unparse(node).split("\n")[0]
+
+
 @pytest.mark.parametrize(
     "parse", [condition.parse_condition, monster_ability.parse_monster_ability]
 )
-def test_both_parsers_name_the_counterpart_before_the_schema_check(parse):
-    source = inspect.getsource(parse)
-    assert 0 < source.find("alternate_link_pass(struct)") < source.find("validate_against_schema")
+def test_both_parsers_always_name_the_counterpart_before_the_schema_check(parse):
+    """A statement of the parse function itself, so never commented out or under an if."""
+    body = ast.parse(textwrap.dedent(inspect.getsource(parse))).body[0].body
+    lines = [_statement(node) for node in body]
+    assert lines.count("alternate_link_pass(struct)") == 1
+    assert lines.index("alternate_link_pass(struct)") < lines.index("if not options.skip_schema:")

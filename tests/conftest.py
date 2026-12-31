@@ -53,9 +53,11 @@ def no_edition_links(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_alternate_links(monkeypatch):
-    """Let alternate_link_pass find no counterpart, for the same reason as no_edition_links.
+    """Give every record a row without a counterpart, for the same reason as no_edition_links.
     test_alternate_link.py tests the pass, on a store of its own."""
-    monkeypatch.setattr("universal.link_edition._counterpart", lambda game_obj, aonid: None)
+    monkeypatch.setattr(
+        "universal.link_edition._entry", lambda game_obj, aonid: {"alternate_aonid": None}
+    )
 
 
 @pytest.fixture(autouse=True)
