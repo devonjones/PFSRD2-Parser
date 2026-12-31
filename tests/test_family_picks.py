@@ -63,7 +63,7 @@ def test_each_printed_ability_is_offered_and_none_is_picked(family, aonid):
         names = [o if isinstance(o, str) else o[0] for o in pick.offered]
         assert [o["name"] for o in select["options"]] == names
         assert not any("default" in o for o in select["options"])
-        assert all(o["effects"] for o in select["options"])
+        assert all(o.get("effects") or o.get("choose_deity") for o in select["options"])
         assert (select["min"], select["max"]) == (0, pick.most or len(names))
         assert select["description"] == pick.notes
 

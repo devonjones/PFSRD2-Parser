@@ -4,6 +4,7 @@ Both add spells: a ravener's to a rank of the dragon's own list, a warden's in
 blocks of their own.
 """
 
+import copy
 import re
 
 from pfsrd2.ability_placement import CATEGORY_TARGETS
@@ -194,15 +195,20 @@ def _spell_block(struct, name, spell_type, build):
     return [*by_level(_add_block, block), _destruction_dc(dc)]
 
 
+def _no_innate_spells(struct):
+    """Take away the rule that the block carries out, and the cantrip pick's block."""
+    target, _ = one_own_ability(struct, "Divine Innate Spells")
+    return [
+        {**removes(held, name), "conditional": f"{held}{name_filter(name)} != null"}
+        for held, name in ((target, "Divine Innate Spells"), (OFFENSE, _INNATE))
+    ]
+
+
 def _innate_spells(struct, cantrip):
-    target, rule = one_own_ability(struct, "Divine Innate Spells")
+    _, rule = one_own_ability(struct, "Divine Innate Spells")
     spell = spell_item(cantrip, rule["links"])
     effects = [
-        # The rule that the block carries out, and the cantrip pick's block
-        *(
-            {**removes(held, name), "conditional": f"{held}{name_filter(name)} != null"}
-            for held, name in ((target, "Divine Innate Spells"), (OFFENSE, _INNATE))
-        ),
+        *_no_innate_spells(struct),
         *_spell_block(
             struct,
             _INNATE,
@@ -216,13 +222,17 @@ def _innate_spells(struct, cantrip):
     return effects
 
 
-def _domain_spells(struct, basic, advanced):
-    """`basic`, `advanced`: (spell, aonid) for each of the two domains."""
+def _assert_domain_rule(struct):
     assert_printed(
         struct,
         "If the divine warden is at least 10th level, it also gains the advanced domain spells for "
         "its chosen domains, and its focus pool increases to 2 Focus Points.",
     )
+
+
+def _domain_spells(struct, basic, advanced):
+    """`basic`, `advanced`: (spell, aonid) for each of the two domains."""
+    _assert_domain_rule(struct)
 
     def build(level, rank):
         known = basic + advanced if level >= 10 else basic
@@ -232,13 +242,21 @@ def _domain_spells(struct, basic, advanced):
     return _spell_block(struct, _DOMAIN, "Cleric Domain Spells", build)
 
 
-def _faithful_weapon(struct, weapon, aonid):
+def _names_weapon(struct, weapon):
+    """(Faithful Weapon, its text that names the weapon)."""
     wields = "always wields its patron deity's favored weapon"
     reworded = reword_own(
-        struct, "Faithful Weapon", "text", f"{wields}.", f"{wields}, in this case a {weapon}."
+        struct, "Faithful Weapon", "text", f"{wields}.", f"{wields}, in this case {weapon}."
     )
-    links = reworded["target"].removesuffix(".text") + ".links"
-    return [reworded, add_item(links, page_link(weapon, "Weapons", aonid))]
+    return reworded["target"].removesuffix(".text"), reworded["value"]
+
+
+def _faithful_weapon(struct, weapon, aonid):
+    held, text = _names_weapon(struct, f"a {weapon}")
+    return [
+        replace(f"{held}.text", text),
+        add_item(f"{held}.links", page_link(weapon, "Weapons", aonid)),
+    ]
 
 
 def _font(struct, energy):
@@ -338,9 +356,123 @@ def _pharasma(struct, name):
     return {"name": name, "effects": effects}
 
 
+_ANOTHER = "Another deity"
+# Entry ids. Print gives these philosophies no domains, divine font or favored weapon
+_NOTHING_TO_TAKE = {
+    # legacy
+    "9d4470ac-7283-4ada-ad1a-0c89cb8f4ef9": "Atheism",
+    "5eb58bf7-007c-48b1-b404-f56cb7b1ec9c": "Esoteric Order of the Palatine Eye",
+    "4c8ee0e1-5833-4609-90f5-2c2e98afad9b": "God Calling",
+    "d0b09b0d-78cb-4b37-a6b9-acced7a6b890": "Green Faith",
+    "7a089561-5e88-427d-a2e4-1df6497fbd33": "Laws of Mortality",
+    "13184370-9ebc-49a3-8d37-40de718f8763": "Prophecies of Kalistrade",
+    "dc5dedbe-4943-4528-920c-77c4a4b943af": "Sangpotshi",
+    "ef285dd1-4385-4254-a05f-cd62e950f581": "Shoanti Animism",
+    "4b5b357a-0799-4b01-a125-0c19b22fabf1": "Whispering Way",
+    # remastered
+    "61a71be0-54a9-48be-8429-3ef946bfa41c": "Atheism",
+    "036a2796-175e-4854-a702-480d92d413b7": "Laws of Mortality",
+    "686ea284-6690-4711-bd3e-c1db81ecf551": "Prophecies of Kalistrade",
+    "7ff5046e-99e7-4cf0-b5f6-990748366204": "Whispering Way",
+}
+
+
+def _select(struct, words):
+    """(id, options) of the page's own select. The id is what saved picks and `replaces` name."""
+    found = [
+        (f"c{i}/e{j}", e["selection"]["options"])
+        for i, change in enumerate(struct["monster_family"]["changes"])
+        for j, e in enumerate(change.get("effects", []))
+        if words in change["text"] and e["operation"] == "select"
+    ]
+    assert len(found) == 1, f"{struct['name']}: {len(found)} selects say {words!r}"
+    return found[0]
+
+
+def _sanctification_part(struct):
+    id_, options = _select(struct, "gaining the holy or unholy traits as preferred by their deity")
+    effects = {o["name"].lower(): copy.deepcopy(o["effects"]) for o in options}
+    assert set(effects) == {"holy", "unholy"}, f"{struct['name']}: sanctified as {set(effects)}"
+    return {"replaces": [id_], "effects": effects}
+
+
+def _cantrip_part(struct, neutral=None):
+    _destruction(struct)
+    _, rule = one_own_ability(struct, "Divine Innate Spells")
+    cantrips = {"spell": "divine lance", **({"neutral": neutral} if neutral else {})}
+    return {
+        "effects": _no_innate_spells(struct),
+        "name": _INNATE,
+        "spell_type": "Innate Spells",
+        "dc": f"{_DESTRUCTION_DC} | max",
+        "attack": f"{_DESTRUCTION_DC} | max - 8",
+        **{key: spell_item(name, rule["links"])["links"][0] for key, name in cantrips.items()},
+    }
+
+
+def _domains_part(struct):
+    assert_printed(struct, "The divine warden selects two of its patron deity's domains.")
+    assert_printed(struct, "The divine warden has a focus pool of 1 Focus Point.")
+    _assert_domain_rule(struct)
+    return {
+        "count": 2,
+        "name": _DOMAIN,
+        "spell_type": "Cleric Domain Spells",
+        "focus_points": 1,
+        "advanced": {"level": 10, "focus_points": 2},
+        "dc": f"{_DESTRUCTION_DC} | max",
+    }
+
+
+def _another_deity(struct, name, parts):
+    """Any published deity: the engine reads its record, `parts` says what this page takes.
+
+    The shape is in 521-engine docs/design/07-pf2e-integration.md, under choose_deity.
+    """
+    weapon, text = _names_weapon(struct, "{weapon}")
+    choose = {
+        # The edition that the list opens on; the other is allowed
+        "from": {"type": "deity", "edition": struct["edition"]},
+        "except": list(_NOTHING_TO_TAKE),
+        "parts": {
+            **parts,
+            "domains": _domains_part(struct),
+            "weapon": {"target": weapon, "text": text},
+        },
+    }
+    return {"name": name, "choose_deity": choose}
+
+
+def _legacy_patron(struct, name):
+    if name != _ANOTHER:
+        return _nethys(struct, name)
+    line_effects(struct, "Its alignment changes to match that of its patron deity.")
+    words = ("Lawful", "Neutral", "Chaotic", "Good", "Evil")
+    font, _ = _select(struct, _FONT_RULE)
+    cantrip, _ = _select(struct, _CANTRIP_RULE)
+    parts = {
+        "alignment": {"traits": [trait_item(word) for word in words]},
+        "font": {
+            "replaces": [font],
+            "effects": {"heal": _font(struct, "Positive"), "harm": _font(struct, "Negative")},
+        },
+        "cantrip": {"replaces": [cantrip], **_cantrip_part(struct, neutral="daze")},
+    }
+    return _another_deity(struct, name, parts)
+
+
+def _remastered_patron(struct, name):
+    if name != _ANOTHER:
+        return _pharasma(struct, name)
+    parts = {"sanctification": _sanctification_part(struct), "cantrip": _cantrip_part(struct)}
+    return _another_deity(struct, name, parts)
+
+
+_FONT_RULE = "determined by the patron deity's divine font"
+_CANTRIP_RULE = "whose patron deity has any alignment components gains *divine lance*"
 _NO_STRIKE = (
-    "Faithful Weapon names the {}, but no Strike is added: print gives no attack bonus or damage "
-    "for a construct that becomes a divine warden, only for its own sample."
+    "Faithful Weapon names the favored weapon, but no Strike is added: print gives no attack bonus "
+    "or damage for a construct that becomes a divine warden, only for its own sample."
 )
 _SPELL_NUMBERS = (
     "The spells are at half the warden's level, rounded up, and use Divine Destruction's DC{}. If "
@@ -361,44 +493,51 @@ CASTER_PICKS = {
     # Bestiary 3 p. 72-73
     279: (
         Pick(
-            "determined by the patron deity's divine font",
+            _FONT_RULE,
             ("Positive", "Negative"),
             "The patron deity's divine font: the damage type and the trait of Divine Destruction. "
-            "Leave this empty if you choose the sample deity, whose font would replace it.",
+            "Leave this empty if you choose a deity below, whose font would replace it.",
             most=1,
             option=_font_option,
         ),
         Pick(
-            "whose patron deity has any alignment components gains *divine lance*",
+            _CANTRIP_RULE,
             ("divine lance", "daze"),
             "Divine lance if the patron deity's alignment has any component, daze if the deity is "
             f"neutral. {_SPELL_NUMBERS.format(' (for divine lance, an attack of that less 8)')} "
-            "Leave this empty if you choose the sample deity, whose cantrip would replace it.",
+            "Leave this empty if you choose a deity below, whose cantrip would replace it.",
             most=1,
             option=_cantrip_option,
         ),
         Pick(
             "This deity is the divine warden's patron deity.",
-            ("Nethys",),
-            "The deity of print's sample warden, neutral, with negative energy, daze and the "
-            "spells of the destruction and protection domains. "
+            ("Nethys", _ANOTHER),
+            "Nethys is the deity of print's sample warden, neutral, with negative energy, daze and "
+            "the spells of the destruction and protection domains. "
             f"{_ADVANCED.format("destructive aura and protector's sphere")} "
-            f"It wins over a divine font or cantrip picked above. {_SPELL_NUMBERS.format('')} "
-            f"{_NO_STRIKE.format('staff')}",
-            option=_nethys,
+            "Another deity is any other: the warden takes its alignment, divine font, cantrip, "
+            "two of its domains and its favored weapon. "
+            "The deity wins over a divine font or cantrip picked above. "
+            f"{_SPELL_NUMBERS.format(' (for divine lance, an attack of that less 8)')} "
+            f"{_NO_STRIKE}",
+            most=1,
+            option=_legacy_patron,
         ),
     ),
     # Monster Core 2 p. 114-115
     581: (
         Pick(
             "This deity is the divine warden's patron deity.",
-            ("Pharasma",),
-            "The deity of print's sample warden, with divine lance, the spells of the death and "
-            f"healing domains, and Mask of Fate. "
+            ("Pharasma", _ANOTHER),
+            "Pharasma is the deity of print's sample warden, with divine lance, the spells of the "
+            "death and healing domains, and Mask of Fate. "
             f"{_ADVANCED.format('eradicate undeath and rebuke death')} "
-            f"{_SPELL_NUMBERS.format(', with an attack of that less 8')} "
-            f"The same goes for Mask of Fate's DC. {_NO_STRIKE.format('dagger')}",
-            option=_pharasma,
+            "Another deity is any other: the warden takes its sanctification, two of its domains "
+            "and its favored weapon, with divine lance. Its sanctification wins over one picked "
+            f"above. {_SPELL_NUMBERS.format(', with an attack of that less 8')} "
+            f"The same goes for Mask of Fate's DC. {_NO_STRIKE}",
+            most=1,
+            option=_remastered_patron,
         ),
     ),
 }
