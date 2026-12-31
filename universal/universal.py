@@ -61,17 +61,26 @@ class Heading:
             return f"<Heading {self.level}:{self.name} {self.details}>"
 
 
+# Lists that AoN serves from AnimalCompanions.aspx beside the companions, each with ids of
+# its own: ?ID=7 is a snake and ?ID=7&Advanced=true is Nimble
+_COMPANION_OPTIONS = {"Advanced": "AdvancedCompanions", "Specialized": "SpecializedCompanions"}
+
+
 def href_filter(soup):
     for href in soup.findAll("a"):
         if not href.has_attr("href"):
             href.decompose()
             continue
-        if ".aspx?ID=" in href["href"]:
-            o = urlparse(href["href"])
+        o = urlparse(href["href"])
+        q = parse_qs(o.query)
+        option = o.path.endswith("AnimalCompanions.aspx") and "ID" in q
+        if option or ".aspx?ID=" in href["href"]:
             for a in list(href.attrs):
                 del href[a]
             href["game-obj"] = o.path.split(".")[0].lstrip("/")
-            q = parse_qs(o.query)
+            for k, game_obj in _COMPANION_OPTIONS.items():
+                if option and q.pop(k, None):
+                    href["game-obj"] = game_obj
             for k, vs in q.items():
                 for v in vs:
                     href[k.lower() if k != "ID" else "aonid"] = v

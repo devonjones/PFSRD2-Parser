@@ -634,6 +634,7 @@
         "game-obj": {
           "enum": [
             "Actions",
+            "AdvancedCompanions",
             "Ancestries",
             "AnimalCompanions",
             "ArcaneSchools",
@@ -687,6 +688,7 @@
             "Shields",
             "Skills",
             "Sources",
+            "SpecializedCompanions",
             "SpellLists",
             "Spells",
             "Styles",

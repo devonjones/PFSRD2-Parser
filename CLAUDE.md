@@ -229,6 +229,8 @@ As pipelines run, errors are recorded in `bin/errors.pf2.<type>.log` files. **AL
 | `pf2_run_rituals.sh` | `errors.pf2.ritual.log` |
 | `pf2_run_ancestries.sh` | `errors.pf2.ancestry.log` |
 | `pf2_run_heritages.sh` | `errors.pf2.heritage.log` |
+| `pf2_run_animal_companions.sh` | `errors.pf2.animal_companion.log` |
+| `pf2_run_companion_advancements.sh` | `errors.pf2.companion_advancement.log` |
 | `pf2_run_classes.sh` | `errors.pf2.class.log` |
 | `pf2_run_subclasses.sh` | `errors.pf2.subclass.log` |
 | `pf2_run_backgrounds.sh` | `errors.pf2.background.log` |

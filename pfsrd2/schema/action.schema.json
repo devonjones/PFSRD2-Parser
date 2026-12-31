@@ -685,7 +685,9 @@
             "WeaponGroups",
             "SpellLists",
             "KMEvents",
-            "KMWarTactics"
+            "KMWarTactics",
+            "AdvancedCompanions",
+            "SpecializedCompanions"
           ]
         },
         "href": {

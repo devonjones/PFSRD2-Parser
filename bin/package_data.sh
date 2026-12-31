@@ -21,10 +21,12 @@ fi
 MAPPINGS=(
 	"action|actions"
 	"ancestry|ancestries"
+	"animal_companion|animal_companions"
 	"item_group|armor_groups,weapon_groups"
 	"background|backgrounds"
 	"class|classes"
 	"subclass|subclasses"
+	"companion_advancement|companion_advancements"
 	"condition|conditions"
 	"creature|monsters,npcs"
 	"deity|deities"
