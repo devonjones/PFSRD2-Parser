@@ -94,6 +94,7 @@ MISSING_TARGETS = {
     ("Equipment", 939): SUPERSEDED,  # stupor poison
     ("Equipment", 1527): SUPERSEDED,  # sure-step crampons
     ("Equipment", 1541): SUPERSEDED,  # peachwood
+    ("Equipment", 1543): SUPERSEDED,  # peachwood weapon
     ("Equipment", 2875): SUPERSEDED,  # acid flask/greater acid flask
     ("Equipment", 2885): SUPERSEDED,  # darkvision elixir
     ("Equipment", 2887): SUPERSEDED,  # elixir of life
