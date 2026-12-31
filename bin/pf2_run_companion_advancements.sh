@@ -15,7 +15,7 @@ if test -f "$BIN_DIR/errors.pf2.companion_advancement"; then
 		fi
 	done
 else
-	for i in "$PF2_WEB_DIR"/AnimalCompanions/AnimalCompanions.aspx.ID_*{Advanced,Specialized}_true
+	for i in "$PF2_WEB_DIR"/AnimalCompanions/AnimalCompanions.aspx.ID_[0-9]*{Advanced,Specialized}_true
 	do
 		if ! "$BIN_DIR/pf2_companion_advancement_parse" -o "$PF2_DATA_DIR" "$i" ; then
 			echo "$i" >> "$BIN_DIR/errors.pf2.companion_advancement.log"
