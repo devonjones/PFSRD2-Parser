@@ -12,6 +12,7 @@ from pfsrd2.family_effects import (
     HP,
     LEVEL,
     OFFENSE,
+    SPEEDS,
     Pick,
     add_item,
     build_select,
@@ -443,6 +444,44 @@ def hard_to_burn_pass(struct):
     )
     mark = {"times": 1, "minimum": 1}
     change["effects"].append(protection("resistance", "fire", level_value=mark))
+
+
+def ghost_fly_speed_pass(struct):
+    """Turn the ghost's "Fly Speed equal to its Speed" from an ability into the Speed itself.
+
+    The creature's highest Speed of any kind becomes its one fly Speed; the others go, a slower
+    fly Speed too.
+    """
+    if struct["aonid"] not in _GHOSTLY_HANDS:
+        return
+    found = [
+        (change["effects"], i)
+        for change in struct["monster_family"]["changes"]
+        for i, e in enumerate(change.get("effects", []))
+        if isinstance(e.get("item"), dict) and e["item"].get("name") == "Fly Speed"
+    ]
+    if not found:
+        return  # the store has not read this change yet
+    ((effects, i),) = found
+    assert effects[i]["item"]["text"] == "equal to its Speed", effects[i]["item"]
+    item = {"type": "stat_block_section", "subtype": "speed", "movement_type": "fly"}
+    fly = f"{SPEEDS}{name_filter('fly', 'movement_type')}"
+    effects[i : i + 1] = [
+        # Only without a fly Speed: a slower one would stay beside the new one
+        {
+            "target": SPEEDS,
+            "operation": "replace_highest_with",
+            "movement_type": "fly",
+            "item": item,
+            "conditional": f"{fly} == null",
+        },
+        {
+            "target": f"{fly}.value",
+            "operation": "replace",
+            "value_from": f"{SPEEDS}[*].value | max",
+        },
+        {"target": SPEEDS, "operation": "remove_all_except", "movement_type": "fly"},
+    ]
 
 
 _GHOSTLY_HANDS = {51: "negative", 418: "void"}
