@@ -1,6 +1,7 @@
 """pfsrd2/data/additional_ogl.json: OGL credits that AoN's Licenses page lacks (mckg)."""
 
 import pytest
+from bs4 import BeautifulSoup
 
 import pfsrd2.license as lic
 from pfsrd2.data import get_data
@@ -43,13 +44,24 @@ def test_a_credit_the_page_already_has_is_an_error():
 def test_the_blog_credits(name, line):
     assert ENTRIES[name]["text"] == f"<b><i>Pathfinder Blog</i></b> {line}"
     assert ENTRIES[name]["evidence"]
-    assert not lic.source_is_orc(name)  # an ORC source never reads these
+    assert not lic.source_is_orc(name)
 
 
-def test_tomorrows_feast_has_dark_archives_credit():
+def test_tomorrows_feast_has_the_words_dark_archive_prints():
+    """Its section 15 as printed (PZO2111), without markup."""
     entry = ENTRIES["Tomorrow's Feast"]
-    assert "Pathfinder Dark Archive</b></i> © 2022, Paizo Inc.; Authors: Rigby" in entry["text"]
-    assert "Pathfinder Core Rulebook (Second Edition)</b></i> © 2019" in entry["text"]
+    words = BeautifulSoup(entry["text"], "html.parser").get_text().split()
+    printed = (
+        "Pathfinder Core Rulebook (Second Edition) © 2019, Paizo Inc.; Authors: Logan Bonner,"
+        " Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter. Pathfinder Dark Archive"
+        " © 2022, Paizo Inc.; Authors: Rigby Bendele, Logan Bonner, James Case, Dan Cascone, "
+        "Jessica Catalan, Banana Chan, Kay Hashimoto, Sen H.H.S., Patrick Hurley, Joshua Kim,"
+        " Avi Kool, Daniel Kwan, Kendra Leigh Speedling, Luis Loza, Ron Lundeen, Liane "
+        "Merciel, Jacob W. Michaels, Andrew Mullen, Quinn Murphy, K. Tessa Newton, Mikhail "
+        "Rekun, Patrick Renie, Solomon St. John, Michael Sayre, Mark Seifter, Shay Snow, Alex"
+        " Speidel, Geoffrey Suthers, Ruvaid Virk, Jabari Weathers, and Isis Wozniakowska."
+    )
+    assert words == printed.split()
     assert entry["evidence"]
     assert not lic.source_is_orc("Tomorrow's Feast")
 
