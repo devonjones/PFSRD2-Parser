@@ -567,12 +567,10 @@
     "license": "OGL"
   },
   "Organized Play Foundation": {
-    "date": "2026-12-29",
-    "decided_by": "Devon",
     "evidence": {
-      "kind": "decision",
-      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
-      "ref": "PFSRD2-Parser-vzq2"
+      "kind": "paizo_page",
+      "note": "The online Guide to Organized Play's legal page, read 2027-01-01, prints the OGL 1.0a; its section 15 lists the Pathfinder Society guides of 2019 and 2020. AoN links this source to that guide.",
+      "ref": "https://lorespire.paizo.com/tiki-index.php?page=site._.Licenses-And-Trademarks"
     },
     "license": "OGL"
   },

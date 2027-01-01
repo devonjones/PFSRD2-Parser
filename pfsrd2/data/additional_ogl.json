@@ -15,6 +15,12 @@
 		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2020, Paizo Inc.; Author: Luis Loza."
 	},
 	{
+		"name": "GM's Toolkit: Secret Keeper's Mask",
+		"type": "section",
+		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2021, Paizo Inc.; Author: Ron Lundeen.",
+		"evidence": "The post (paizo.com/blog/gm-s-toolkit-secret-keeper-s-mask, 2021-01-15) prints no licence or copyright notice and isn't signed. The author comes from the page's author field (ron_lundeen), not from its text. Put together in the form of the other blog credits here (PFSRD2-Parser-mckg)"
+	},
+	{
 		"name": "Gods of the Expanse",
 		"type": "section",
 		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2021, Paizo Inc.; Author: Luis Loza."
@@ -70,6 +76,24 @@
 		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2021, Paizo Inc.; Author: Vanessa Hoskins."
 	},
 	{
+		"name": "Organized Play Foundation",
+		"type": "section",
+		"text": "<b><i>Pathfinder Core Rulebook (Second Edition)</i></b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/> <b><i>Pathfinder Society Guide to Play (Second Edition)</i></b> \u00a9 2019, Paizo Inc.; Authors: John Compton, Michael Sayre, Tonya Woldridge, and Linda Zayas-Palmer.<br/> <b><i>Pathfinder Society (Second Edition) Guide to Organized Play</i></b> \u00a9 2020, Paizo Inc.; Authors: John Compton, Michael Sayre, Tonya Woldridge, and Linda Zayas-Palmer.",
+		"evidence": "Section 15 of the OGL on the online Guide to Organized Play's legal page (https://lorespire.paizo.com/tiki-index.php?page=site._.Licenses-And-Trademarks), read 2027-01-01, without its Starfinder line. AoN links this source to that guide's Legacy Backgrounds page, which answered \"Page not found\" that day (PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "PFS Character Options",
+		"type": "section",
+		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2020, Paizo Inc.; Author: Tonya Woldridge.",
+		"evidence": "The post (paizo.com/blog/pathfinder-society-second-edition-character-options, 2020-01-30) prints no licence or copyright notice. It is signed \"Tonya Woldridge, Organized Play Manager\". Put together in the form of the other blog credits here (PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Beginner Box: Game Master's Guide",
+		"type": "section",
+		"text": "<b><i>Pathfinder Beginner Box: Game Master's Guide</i></b> \u00a9 2020, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Lyz Liddell, and Mark Seifter; Additional Writing: James Jacobs, Ron Lundeen, and Stephen Radney-MacFarland.",
+		"evidence": "Neither book of the Beginner Box (PZO2106) prints a licence notice. This credit is put together from the Game Master's Guide's credits box, on its contents page (PDF page 3). Devon's decision, 2027-01-01 (PFSRD2-Parser-mckg)"
+	},
+	{
 		"name": "Pathfinder Bestiary 3 Bonus Monster",
 		"type": "section",
 		"text": "<b>Flumph from the <i>Tome of Horrors Complete</i></b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Ian McDowell and Douglas Naismith.<br/> <i><b>Pathfinder Core Rulebook (Second Edition)</b></i> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/> <i><b>Pathfinder Bestiary 3 (Second Edition)</b></i> \u00a9 2021, Paizo Inc.; Authors: Logan Bonner, James Case, Jessica Catalan, John Compton, Paris Crenshaw, Adam Daigle, Katina Davis, Erik Scott de Bie, Jesse Decker, Brian Duckwitz, Hexe Fey, Keith Garrett, Matthew Goodall, Violet Gray, Alice Grizzle, Steven Hammond, Sasha Laranoa Harving, Joan Hong, James Jacobs, Michelle Jones, Virginia Jordan, TJ Kahn, Mikko Kallio, Jason Keeley, Joshua Kim, Avi Kool, Jeff Lee, Lyz Liddell, Luis Loza, Ron Lundeen, Philippe-Antoine Menard, Patchen Mortimer, Dennis Muldoon, Andrew Mullen, Quinn Murphy, Dave Nelson, Jason Nelson, Samantha Phelan, Stephen Radney-MacFarland, Danita Rambo, Shiv Ramdas, BJ Recio, Jessica Redekop, Mikhail Rekun, Patrick Renie, Alex Riggs, David N. Ross, Simone D. Sall\u00e9, Michael Sayre, Mark Seifter, Sen.H.H.S, Abigail Slater, Rodney Sloan, Shay Snow, Pidj Sorensen, Kendra Leigh Speedling, Tan Shao Han, William Thompson, Jason Tondro, Clark Valentine, Ruvaid Virk, Skylar Wall, Andrew White, and Landon Winkler."
@@ -83,5 +107,17 @@
 		"name": "Pathfinder Encounter: Phinelli's Miracle Elixir",
 		"type": "section",
 		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2021, Paizo Inc.; Author: Vanessa Hoskins."
+	},
+	{
+		"name": "Pathfinder Society Year 4 Rule Updates",
+		"type": "section",
+		"text": "<b><i>Pathfinder Blog</i></b> \u00a9 2022, Paizo Inc.; Authors: Mike Kimmel, Alex Speidel.",
+		"evidence": "The post (paizo.com/blog/pathfinder-society-year-4-rule-updates, 2022-06-30) prints no licence or copyright notice. It is signed \"Mike Kimmel, Pathfinder Society Developer\" and \"Alex Speidel, Organized Play Coordinator\". Put together in the form of the other blog credits here (PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Tomorrow's Feast",
+		"type": "section",
+		"text": "<div> <i><b>Pathfinder Core Rulebook (Second Edition)</b></i> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/> <i><b>Pathfinder Dark Archive</b></i> \u00a9 2022, Paizo Inc.; Authors: Rigby Bendele, Logan Bonner, James Case, Dan Cascone, Jessica Catalan, Banana Chan, Kay Hashimoto, Sen H.H.S., Patrick Hurley, Joshua Kim, Avi Kool, Daniel Kwan, Kendra Leigh Speedling, Luis Loza, Ron Lundeen, Liane Merciel, Jacob W. Michaels, Andrew Mullen, Quinn Murphy, K. Tessa Newton, Mikhail Rekun, Patrick Renie, Solomon St. John, Michael Sayre, Mark Seifter, Shay Snow, Alex Speidel, Geoffrey Suthers, Ruvaid Virk, Jabari Weathers, and Isis Wozniakowska.    </div>",
+		"evidence": "The adventure on p. 190 of Dark Archive (PZO2111, 2022-07-27). This is the text of AoN's licence entry \"Dark Archive\"; its words match that book's printed section 15 (PFSRD2-Parser-mckg)"
 	}
 ]
