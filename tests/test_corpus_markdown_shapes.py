@@ -5,7 +5,7 @@ import collections
 import pytest
 
 from pfsrd2.corpus_creatures import ledger_creature_skill_names
-from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
+from pfsrd2.corpus_markdown import _printed_to_aon, _section_rules, join_wrapped, statblock_html
 from pfsrd2.creatures import process_grafts, process_skills
 from universal.creatures import universal_handle_special_senses
 
@@ -30,6 +30,29 @@ def test_a_page_cite_does_not_hide_a_strikes_semicolon():
 def test_a_strike_wrapped_with_no_punctuation_still_gets_a_comma():
     lines = join_wrapped(["**Melee** [one-action] fist +9 (agile)", "**Damage** 1d6 fire"])
     assert lines == ["**Melee** [one-action] fist +9 (agile), **Damage** 1d6 fire"]
+
+
+@pytest.mark.parametrize(
+    "strike, before, entry",
+    [
+        ("Melee", "torch +7 (fire)", "**Damage** 1d4 fire"),
+        ("Melee", "torch +7", "**Damage** 1d4 fire"),
+        ("Ranged", "sling +8 (range 50 feet)", "**Damage** 1d4 bludgeoning"),
+        ("Melee", "pincer +9 (agile)", "**Effect** Grab"),
+    ],
+)
+def test_a_strike_printed_with_no_comma_before_damage_gets_one(strike, before, entry):
+    counts = collections.Counter()
+    line = _printed_to_aon(f"**{strike}** [one-action] {before} {entry}", counts)
+    assert line == f"**{strike}** [one-action] {before}, {entry}"
+    assert counts["strike-no-comma"] == 1
+
+
+def test_attribute_modifiers_printed_with_semicolons_take_commas():
+    counts = collections.Counter()
+    line = "**Str** +2; **Dex** +3; **Con** +3; **Int** –4; **Wis** +1; **Cha** –2"
+    assert _printed_to_aon(line, counts) == line.replace("; ", ", ")
+    assert counts["attribute-semicolon"] == 5
 
 
 @pytest.mark.parametrize("joiner", ["or", "to"])
@@ -268,3 +291,152 @@ def test_a_subtitle_gives_its_words_as_grafts():
 def test_a_graft_without_a_letter_fails(text):
     with pytest.raises(AssertionError, match="a graft without a letter"):
         process_grafts({"creature_type": {}}, [("Graft", text, None, None)])
+
+
+@pytest.mark.parametrize(
+    "abilities",
+    [["**Natural Camouflage** Hides."], ["**Natural Camouflage** Hides.", "**Slither** Slides."]],
+)
+def test_a_rule_printed_above_an_ability_before_ac_moves_below_it(abilities):
+    # nmx1b, PZOPFB0001 Ssalarn: the book's rule stands above the abilities, not AC
+    counts = collections.Counter()
+    lines = ["**Str** +4", "---", *abilities, "**AC** 18", "**HP** 30"]
+    lines += ["---", "**Speed** 30 feet"]
+    out = _section_rules(lines, counts)
+    assert out == [
+        "**Str** +4",
+        *abilities,
+        "---",
+        "**AC** 18",
+        "**HP** 30",
+    ] + [
+        "---",
+        "**Speed** 30 feet",
+    ]
+    assert counts["section-rule-dropped"] == counts["section-rule-added"] == 1
+
+
+def test_a_block_with_no_rule_above_its_abilities_gets_one_before_ac_only():
+    counts = collections.Counter()
+    lines = [
+        "**Items** a net",
+        "**Natural Camouflage** Hides.",
+        "**AC** 18",
+        "---",
+        "**Speed** 30 feet",
+    ]
+    assert _section_rules(lines, counts) == lines[:2] + ["---"] + lines[2:]
+    assert counts["section-rule-dropped"] == 0
+
+
+@pytest.mark.parametrize(
+    "printed,aon,rule",
+    [
+        (
+            "**Damage** 1d6+3 bludgeoning, slashing, or piercing damage",
+            "**Damage** 1d6+3 bludgeoning, piercing, or slashing damage",
+            "damage-bps-order",
+        ),
+        (
+            "**Damage** 1d8 piercing or bola bolt",
+            "**Damage** 1d8 piercing (or bola bolt)",
+            "damage-or-bola-bolt",
+        ),
+        (
+            "**Damage** 1d8+2 piercing or bola bolt",
+            "**Damage** 1d8+2 piercing (or bola bolt)",
+            "damage-or-bola-bolt",
+        ),
+    ],
+)
+def test_a_damage_printed_in_another_shape_reads_as_aon_has_it(printed, aon, rule):
+    counts = collections.Counter()
+    line = _printed_to_aon(f"**Melee** [one-action] mayhem +9 (nonlethal), {printed}", counts)
+    assert line == f"**Melee** [one-action] mayhem +9 (nonlethal), {aon}"
+    assert counts[rule] == 1
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # the types in another order outside a Damage entry are prose, not a shape
+        "**Effect** it deals bludgeoning, slashing, or piercing damage",
+        # nor in a later entry after a Damage entry on the same line
+        "**Damage** 1d6 fire, **Effect** it deals bludgeoning, slashing, or piercing damage",
+        # bola bolt in the middle of a Damage entry is no ammunition note
+        "**Damage** 1d8 piercing or bola bolt plus 1d6 fire",
+    ],
+)
+def test_a_damage_shape_reads_only_where_it_is_printed(printed):
+    counts = collections.Counter()
+    line = f"**Melee** [one-action] mayhem +9 (nonlethal), {printed}"
+    assert _printed_to_aon(line, counts) == line
+    assert not counts["damage-bps-order"] and not counts["damage-or-bola-bolt"]
+
+
+@pytest.mark.parametrize(
+    "top", ["**Skills** Stealth +8", "**Languages** Tien", "**Perception** +8; darkvision"]
+)
+def test_a_rule_above_the_attributes_goes_when_ac_has_its_own(top):
+    # nmx1b, PZOPFS0106 Soulbound Dolls printed 21: rules above Str and above AC
+    counts = collections.Counter()
+    lines = [
+        top,
+        "---",
+        "**Str** –2",
+        "**Fragments** Text.",
+        "---",
+        "**AC** 20",
+    ]
+    lines += ["**HP** 23", "**Speed** 20 feet"]
+    out = _section_rules(lines, counts)
+    assert out == [top, "**Str** –2", "**Fragments** Text.", "---"] + [
+        "**AC** 20",
+        "**HP** 23",
+        "---",
+        "**Speed** 20 feet",
+    ]
+    assert counts["section-rule-dropped"] == counts["section-rule-added"] == 1
+
+
+def test_a_rule_under_the_speed_line_goes_before_an_ability_too():
+    # nmx1b, PZOPFS0104 Frog Swarm printed 18: rules above HP and under Speed, no Strike
+    counts = collections.Counter()
+    lines = ["**Str** –2", "---", "**AC** 13", "---", "**HP** 12", "**Speed** 30 feet", "---"]
+    lines += ["**Distraction** [two-actions] Text."]
+    out = _section_rules(lines, counts)
+    assert out == ["**Str** –2", "---", "**AC** 13", "**HP** 12", "---", "**Speed** 30 feet"] + [
+        "**Distraction** [two-actions] Text."
+    ]
+    assert counts["section-rule-dropped"] == 2 and counts["section-rule-added"] == 1
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # nmx1b: a rule above Str that no top stat stands over is no PZOPFS0106 rule
+        "**Initiative** Perception +5|---|**Str** +1|---|**AC** 15|**HP** 8|---|**Speed** 35 feet",
+        # a plain line between the rule and an unruled AC is no ability (Ssalarn)
+        "**Str** +1|---|a plain line|**AC** 15|**HP** 8|---|**Speed** 35 feet",
+    ],
+)
+def test_a_rule_the_book_rules_dont_cover_stays(printed):
+    counts = collections.Counter()
+    ruled = "|".join(_section_rules(printed.split("|"), counts))
+    assert ruled.startswith(printed.split("|---|")[0] + "|---|")
+    assert counts["section-rule-dropped"] == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # a semicolon after words, not a modifier, stays
+        "**Str** +1, **Dex** +2 (see below); **Con** +3, **Int** +0, **Wis** +1, **Cha** +0",
+        # a Strike named inside another entry is no Strike line
+        "**Effect** it makes a **Melee** jaws +9 **Damage** 1d6 piercing",
+    ],
+)
+def test_a_separator_form_reads_only_where_it_is_printed(line):
+    counts = collections.Counter()
+    assert _printed_to_aon(line, counts) == line
+    assert not counts["attribute-semicolon"] and not counts["strike-no-comma"]

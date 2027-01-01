@@ -3103,6 +3103,46 @@
       "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (PM ruling 2026-12-28, PFSRD2-Parser-v6br): no book-wide alias."
     },
     {
+      "id": "pzopfs0101-crowd-leaders-intimidate",
+      "book": "PZOPFS0101",
+      "creature": "Crowd Leaders",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFS0101 printed 32: the skills line prints 'Intimidate +5', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (as PM ruling 2026-12-28, PFSRD2-Parser-v6br; PFSRD2-Parser-nmx1b): no book-wide alias."
+    },
+    {
+      "id": "pzopfs0101-crowd-agitators-intimidate",
+      "book": "PZOPFS0101",
+      "creature": "Crowd Agitators",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFS0101 printed 39: the skills line prints 'Intimidate +7', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (as PM ruling 2026-12-28, PFSRD2-Parser-v6br; PFSRD2-Parser-nmx1b): no book-wide alias."
+    },
+    {
+      "id": "pzopfs0105-ogre-intimidate",
+      "book": "PZOPFS0105",
+      "creature": "Ogre",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFS0105 printed 28: the skills line prints 'Intimidate +7', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (as PM ruling 2026-12-28, PFSRD2-Parser-v6br; PFSRD2-Parser-nmx1b): no book-wide alias."
+    },
+    {
+      "id": "pzopfs0105-ogre-glutton-intimidate",
+      "book": "PZOPFS0105",
+      "creature": "Ogre Glutton",
+      "field": "statistics.skills[].name",
+      "printed": "Intimidate",
+      "aon": "Intimidation",
+      "evidence": "PZOPFS0105 printed 29: the skills line prints 'Intimidate +10', checked in the PDF. Intimidate is the action; the skill is Intimidation. AoN has no record of this creature.",
+      "encoding": "As printed, 'Intimidate', linked to Intimidation for this creature only (as PM ruling 2026-12-28, PFSRD2-Parser-v6br; PFSRD2-Parser-nmx1b): no book-wide alias."
+    },
+    {
       "id": "pzopfs0106-jinkin-corpus-name",
       "book": "PZOPFS0106",
       "creature": "Jinkins",

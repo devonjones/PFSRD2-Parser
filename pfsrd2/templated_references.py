@@ -51,12 +51,19 @@ def parse_citations(text):
 
     Italic spans are book labels; adjacent spans are one label ("*Pathfinder
     Monster* *Core*"); a page number printed inside the span is split off
-    ("*Pathfinder Monster Core 349*"). "page N" and "see sidebar" cite the
-    citing book itself.
+    ("*Pathfinder Monster Core 349*"). "page N", "Pages N–M", "Pages N & M" and
+    "see sidebar" cite the citing book itself. A "pages" not read as such a
+    pair fails, and so does a pair followed by one more page, bare or after one
+    joining word ("Pages 27 & 31 or 35").
     """
     text = re.sub(r"\*\s+\*", " ", text.replace(" ", " "))
     out = []
-    for m in re.finditer(r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)", text):
+    pattern = (
+        r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)"
+        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,;&–-]*(?:[a-z]+ )?\d)"
+    )
+    pages_cited = len(re.findall(r"\bpages\b", text, re.I))
+    for m in re.finditer(pattern, text):
         if m[1] is not None:
             label, run = _volume_outside(m[1].strip(), m[2])
             label, lead = _adjustments_page_inside(label)
@@ -68,8 +75,14 @@ def parse_citations(text):
             out.append((label, pages))
         elif m[3] is not None:
             out.append((None, [int(m[3])]))
+        elif m[5] is not None:  # "Pages 92–93" (PZO90149), "Pages 27 & 31" (PZOPFS0103)
+            first, last = int(m[5]), int(m[7])
+            assert first < last, f"pages out of order: {m[0]!r}"
+            out.append((None, list(range(first, last + 1)) if m[6] == "–" else [first, last]))
+            pages_cited -= 1
         else:
             out.append((None, []))
+    assert not pages_cited, f"unparsed pages cite: {text!r}"
     return out
 
 
@@ -219,8 +232,8 @@ def parse_count(text):
 # ---------------------------------------------------------------- blocks
 
 REF_LINE = re.compile(
-    r"^(?!\*\*)(.*(\bpage \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
-)  # pfsrd2-corpus tools/health.py REFERENCE: the citation line of a reference block
+    r"^(?!\*\*)(.*(\bpages? \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
+)
 _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
 
 
@@ -228,12 +241,20 @@ def reference_lines(lines):
     """A block's lines without the traits line some books print between a
     reference's header and its cite, nor the "---" our markdown can hold under
     it: "CROWD WITH TRASH HAZARD 2 / [COMPLEX] [MECHANICAL] / Page 32" reads as
-    "CROWD WITH TRASH HAZARD 2 / Page 32". The cited base carries the traits."""
+    "CROWD WITH TRASH HAZARD 2 / Page 32". The cited base carries the traits.
+    A cite printed at the end of the Initiative line under the traits is its own
+    line: "**Initiative** Perception +9 (*Pathfinder Bestiary* 21, see page 12)"
+    (PZOPFQ0001 Animated Statue)."""
     if len(lines) > 2 and lines[1].startswith("["):
         rest = lines[3:] if lines[2] == "---" else lines[2:]
         if rest and REF_LINE.match(rest[0]):
             return [lines[0], *rest]
+        if rest and (m := _INITIATIVE_CITE.match(rest[0])):
+            return [lines[0], m[2], m[1], *rest[1:]]
     return lines
+
+
+_INITIATIVE_CITE = re.compile(r"^(\*\*Initiative\*\* [^(]*?) \((\*[^*]+\*[^()]*)\)$")
 
 
 def is_reference_block(lines):
@@ -549,22 +570,33 @@ def _assert_no_tie(phrase, rec, recs, book, page):
     assert not tied, f"{phrase!r} names {[rec['name'], *tied]} equally near {book} {page}"
 
 
-def _in_book_block(ctx, citations, index):
+# The label a block's name takes to tell its subtiers or encounters apart
+# ("Prefect (Encounter A2, Subtier 3–4)", PZOPFQ0009); the page cited names it.
+_BLOCK_LABEL = re.compile(r" \((?:Subtier|Encounter) [^)]*\)$")
+
+
+def _in_book_block(ctx, citations, *indexes):
     """(book, page, record, []) for a reference that prints only a page of its
-    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of its own
-    name on that page, which tells same-named blocks apart (PZOPFS0103's level
-    2 and level 4 Ralthiss; PM 2026-12-18). None if there is none."""
+    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of that name
+    on that page, which tells same-named blocks apart (PZOPFS0103's level
+    2 and level 4 Ralthiss; PM 2026-12-18), looked up in every index at once
+    so no index hides a block as good in another. None if there is none."""
     pages = [p for label, ps in citations if label is None for p in ps]
     want = _words(ctx["name"])
     found = {
         rec["game-id"]: (p, rec)
         for p in pages
+        for index in indexes
         for rec in index.by_page.get((ctx["source"], p), [])
-        if len(_words(rec["name"])) == len(want) and _tail_match(want, _words(rec["name"]))
-    }  # plurals allowed: "Fen Skulkers" is the Fen Skulker block
+        for have in [_words(_BLOCK_LABEL.sub("", rec["name"]))]
+        if len(have) >= len(want) and _tail_match(want, have[len(have) - len(want) :])
+    }  # plurals allowed: "Fen Skulkers" is the Fen Skulker block; so is a short
+    # name: "THOUGHTMAW (3) / Page 85" is the Xulgath Thoughtmaw block (PZO90156)
     found = list(found.values())
     if not found:
         return None
+    exact = [f for f in found if len(_words(_BLOCK_LABEL.sub("", f[1]["name"]))) == len(want)]
+    found = exact or found  # "SKULKER / Page 9" is the Skulker, not the Fen Skulker
     assert (
         len(found) == 1
     ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"
@@ -609,7 +641,9 @@ def build_reference(raw, shape, ctx, index, own=None):
             found and found[1] is not None and not found[3]
         ), f"{ctx['name']!r}: ledgered base {ctx['ruled_base']!r} is not in a cited book"
     if not found and own is not None and not raw["descriptor"]:
-        found = _in_book_block(ctx, raw["citations"], own)
+        # the book's block may be on AoN under a longer name: "KHAROSTAN / Page
+        # 88" is AoN's War Champion Kharostan (PZO90155)
+        found = _in_book_block(ctx, raw["citations"], own, index)
     base_rec = None
     ruled = not raw["descriptor"] or self_cited
     if found:
