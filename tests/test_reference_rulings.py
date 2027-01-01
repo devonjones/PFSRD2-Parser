@@ -78,6 +78,14 @@ def test_an_in_book_page_cite_is_the_book_block_of_that_name_on_that_page():
     assert [row["base"] for _, _, row in out] == ["2" * 32, "4" * 32]
 
 
+def test_an_in_book_page_cite_finds_the_books_block_on_aon_by_a_longer_name():
+    # nmx1b: "KHAROSTAN / Page 88" is AoN's War Champion Kharostan, not a new block
+    aon = _index(_creature("War Champion Kharostan", "k" * 32, 88, book="Battlecry!"))
+    out, failures = _classify(_ref("KHAROSTAN CREATURE 1", "Page 88\n**Items** a whip"), [], aon)
+    assert failures == []
+    assert [row["base"] for _, _, row in out] == ["k" * 32]
+
+
 def test_an_in_book_page_with_no_block_of_that_name_fails():
     out, [(name, error)] = _classify(
         _ref("RALTHISS CREATURE 2", "Page 29"),
@@ -628,6 +636,16 @@ def test_page_six_inside_the_italics_is_a_page(cite, want):
     assert tr.parse_citations(cite) == want
 
 
+@pytest.mark.parametrize(
+    "cite, want",
+    [("Pages 92–93", [(None, [92, 93])]), ("Pages 27 & 31", [(None, [27, 31])])],
+)
+def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
+    # nmx1b: PZO90149 Uri Zandivar, PZOPFS0103 Larraz Virtanne
+    assert tr.parse_citations(cite) == want
+    assert is_reference_block(["URI ZANDIVAR CREATURE 19", cite, "**Initiative** Perception +35"])
+
+
 def test_a_page_six_cite_resolves_the_base_on_the_cited_page():
     index = _index(
         _creature("Crocodile", "c" * 32, 67), _creature("Crocodile", "d" * 32, 5, "Bestiary 2")
@@ -659,3 +677,18 @@ def test_no_bestiary_6_is_registered(label):
     # If PF1's real Bestiary 6 is registered, the rule would stop firing for the
     # PF2 books that print the overrun: guard them before registering it.
     assert tr.find_source_name_for_label(label) is None
+
+
+def test_a_cite_printed_in_the_initiative_line_is_the_references_cite():
+    # nmx1b, PZOPFQ0001 Animated Statue: traits, then the cite inside Initiative
+    lines = [
+        "ANIMATED STATUE CREATURE 3",
+        "[N] [MEDIUM] [CONSTRUCT]",
+        "**Initiative** Perception +9 (*Pathfinder Bestiary* 21, see page 12)",
+    ]
+    assert is_reference_block(lines)
+    assert tr.reference_lines(lines) == [
+        "ANIMATED STATUE CREATURE 3",
+        "*Pathfinder Bestiary* 21, see page 12",
+        "**Initiative** Perception +9",
+    ]

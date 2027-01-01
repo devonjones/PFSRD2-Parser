@@ -300,6 +300,16 @@ _PRINTED_FORMS = [
         r"^(\*\*(?:Melee|Ranged)\*\* [^;]*(?:\)|[+-]\d+)); (\*\*(?:Damage|Effect)\*\*)",
         r"\1, \2",
     ),
+    # "torch +7 (fire) **Damage**" -> "(fire), **Damage**": no comma printed on
+    # one line (PZOPFS0101 Goblin Pyro printed 34, 41); join_wrapped adds it
+    # when **Damage** is wrapped
+    (
+        "strike-no-comma",
+        r"^(\*\*(?:Melee|Ranged)\*\* [^;]*(?:\)|[+-]\d+)) (\*\*(?:Damage|Effect)\*\*)",
+        r"\1, \2",
+    ),
+    # "**Str** +2; **Dex** +3; ..." -> "+2, **Dex** +3, ..." (PZOPFB0006 Blindheim printed 7)
+    ("attribute-semicolon", r"(?<=\d); (?=\*\*(?:Dex|Con|Int|Wis|Cha)\*\* )", ", "),
     # "plus 1d6 evil, Improved Grab, and whip" -> "plus 1d6 evil and Improved Grab and whip"
     # (Balor, Phistophilus, Black Pudding): the book lists riders with an Oxford comma
     (
@@ -357,6 +367,16 @@ _PRINTED_SHAPES = [
         r"^\*\*Rituals \((\d+(?:st|nd|rd|th))\)\*\* (DC \d+; )(?=\*\w)",
         r"**Rituals** \2**\1** ",
     ),
+    # "1d6+3 bludgeoning, slashing, or piercing damage" (PZOPFQ0004 Port Peril Bar
+    # Fight printed 13-18): AoN and the schema list the three in one order
+    (
+        "damage-bps-order",
+        r"(\*\*Damage\*\* [^*]*)\bbludgeoning, slashing, or piercing\b",
+        r"\1bludgeoning, piercing, or slashing",
+    ),
+    # "1d8 piercing or bola bolt" -> "1d8 piercing (or bola bolt)", as AoN has it
+    # (Duergar Sharpshooter, Bestiary; PZOPFQ0013): the other ammunition, not a type
+    ("damage-or-bola-bolt", r"(\*\*Damage\*\* \d+d\d+(?:[+–-]\d+)? \w+) or bola bolt$", r"\1 (or bola bolt)"),
     # "modular prosthesis +20 (see below), **Damage**" (Dynamo): a pointer where
     # the traits go, which AoN drops
     ("strike-see-below", r" \(see below\)(?=, \*\*Damage\*\*)", ""),
@@ -666,8 +686,8 @@ def _printed_to_aon(line, counts):
 
 
 # Where a book prints a section's rule instead, by the section it stands for: above
-# the attributes or the hit points (PZOPFS0106), or between Speed and the Strikes
-# (PZOPF1001).
+# the attributes or the hit points (PZOPFS0106), or under the Speed line, above the
+# Strikes or the first ability (PZOPF1001, PZOPFS0104).
 _MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP", "Melee")}
 
 
@@ -681,10 +701,19 @@ def _section_rules(lines, counts):
         k for i, k in enumerate(keys) if k in _MISPLACED_RULES and i and keys[i - 1] != "---"
     }
     misplaced = {k for section in unruled for k in _MISPLACED_RULES[section]}
+    above_abilities = _rule_above_abilities(keys) if "AC" in unruled else None
     out = []
     for i, line in enumerate(lines):
         below = keys[i + 1]
-        if line == "---" and below in misplaced and (below != "Melee" or keys[i - 1] == "Speed"):
+        if i == above_abilities or (
+            line == "---"
+            and (
+                # PZOPFS0106 rules under the top stats even when AC has its own
+                (below == "Str" and i and keys[i - 1] in _TOP_STATS)
+                or (below in misplaced and below != "Melee")
+                or (keys[i - 1] == "Speed" and "Speed" in unruled)  # PZOPFS0104 Frog Swarm
+            )
+        ):
             counts["section-rule-dropped"] += 1
             continue
         if keys[i] in _MISPLACED_RULES and out and out[-1] != "---":
@@ -692,6 +721,21 @@ def _section_rules(lines, counts):
             counts["section-rule-added"] += 1
         out.append(line)
     return out
+
+
+# The stats above the attributes' rule; a bold label that is none of these is an ability.
+_TOP_STATS = {"Perception", "Languages", "Skills", "Str", "Items"}
+
+
+def _rule_above_abilities(keys):
+    """Index of a rule printed above abilities that stand just before an unruled
+    **AC**, or None. The book's defense rule, printed above the abilities AoN
+    lists with the stats (PZOPFB0001 Ssalarn printed 7: "---", **Natural
+    Camouflage**, **AC**): the abilities stay with the stats."""
+    i = keys.index("AC") - 1
+    while i > 0 and keys[i] not in _TOP_STATS and keys[i] not in ("---", None):
+        i -= 1
+    return i if keys[i] == "---" and i < keys.index("AC") - 1 else None
 
 
 def _label_skills(lines, counts):

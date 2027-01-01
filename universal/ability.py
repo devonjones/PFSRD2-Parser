@@ -337,6 +337,14 @@ def parse_ability_from_html(
             ability.setdefault("traits", []).extend(extracted_traits)
             bs = BeautifulSoup(text, "html.parser")
 
+    # The glyph printed after the traits: "**Follow Trespasser** (move) [reaction]"
+    # (PZOPFS0106 guardian statues)
+    if "action_type" not in ability:
+        remaining_html, extracted_action = extract_action_type(str(bs))
+        if extracted_action:
+            ability["action_type"] = extracted_action
+            bs = BeautifulSoup(remaining_html, "html.parser")
+
     # Extract bold fields (addons)
     page_end = next((s for s in reversed(list(bs.strings)) if s.strip()), None)
     extract_bold_fields(
