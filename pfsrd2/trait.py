@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+from functools import partial
 
 import html2markdown
 from bs4 import BeautifulSoup
@@ -36,7 +37,13 @@ def parse_trait(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
-    details = parse_universal(filename, max_title=4, cssclass="main", pre_filters=[content_filter])
+    # an <hr> inside the text must not take the words before it
+    details = parse_universal(
+        filename,
+        max_title=4,
+        cssclass="main",
+        pre_filters=[partial(content_filter, hr_recursive=False)],
+    )
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     alternate_link = handle_alternate_link(details)
