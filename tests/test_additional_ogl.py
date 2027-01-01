@@ -80,3 +80,15 @@ def test_organized_play_has_both_guides_credits():
     ]
     assert entry["evidence"]
     assert not lic.source_is_orc("Organized Play Foundation")
+
+
+def test_the_beginner_box_credits_its_seven_writers():
+    """The box prints no licence notice; Devon decided the credit (mckg)."""
+    entry = ENTRIES["Pathfinder Beginner Box: Game Master's Guide"]
+    assert entry["text"] == (
+        "<b><i>Pathfinder Beginner Box: Game Master's Guide</i></b> © 2020, Paizo Inc.;"
+        " Authors: Logan Bonner, Jason Bulmahn, Lyz Liddell, and Mark Seifter;"
+        " Additional Writing: James Jacobs, Ron Lundeen, and Stephen Radney-MacFarland."
+    )
+    assert entry["evidence"]
+    assert not lic.source_is_orc("Pathfinder Beginner Box: Game Master's Guide")
