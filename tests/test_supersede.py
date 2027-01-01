@@ -15,7 +15,7 @@ import universal.supersede as supersede
 from pfsrd2.hazard import write_hazard
 from pfsrd2.sql import create_db_v_12, dict_factory
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
-from pfsrd2.sql.sources import add_source_date_columns, create_sources_table, insert_source
+from pfsrd2.sql.sources import add_source_columns, create_sources_table, insert_source
 from tests.test_dryrun_enrichment_read_only import _SITE, _rows, needs_site
 from universal.supersede import (
     assert_printed_earlier,
@@ -129,7 +129,7 @@ def test_migration_12_adds_the_date_columns_to_an_old_table():
 def test_the_date_columns_are_not_added_twice():
     curs = sqlite3.connect(":memory:").cursor()
     create_sources_table(curs)
-    add_source_date_columns(curs)
+    add_source_columns(curs)
 
 
 def _web(tmp_path, linked=True):

@@ -1,6 +1,8 @@
 import json
 import os
+import re
 import sys
+from datetime import datetime
 from hashlib import md5
 
 from bs4 import BeautifulSoup
@@ -19,7 +21,7 @@ from universal.universal import (
     restructure_pass,
     source_pass,
 )
-from universal.utils import bs_pop_spaces, content_filter, get_text
+from universal.utils import bs_pop_spaces, content_filter, get_text, nodes_after, nodes_to_text
 
 
 def _details(filename):
@@ -56,7 +58,7 @@ def parse_source(filename, options):
     remove_empty_sections_pass(struct)
     drop_sources_fields_pass(struct)
     if not options.skip_schema:
-        struct["schema_version"] = 1.0
+        struct["schema_version"] = 1.1
         validate_against_schema(struct, "source.schema.json")
     if not options.dryrun:
         output = options.output
@@ -153,6 +155,22 @@ def link_pass(struct):
     _handle_text_field("name", False)
 
 
+def _latest_errata(label):
+    """A book's errata level and date from "4.0 - 1/3/2023", linked or not. The
+    level can be words ("Summer 2026, 1st Printing"): then there is no version."""
+    line = nodes_to_text(nodes_after(label, stop_at_br=True))
+    match = re.fullmatch(r"(.+) - (\d+/\d+/\d{4})", " ".join(line.split()))
+    assert match, f"Latest Errata is not '<level> - <m/d/yyyy>': {line!r}"
+    level, day = match.groups()
+    errata = {
+        "label": level,
+        "errata_date": datetime.strptime(day, "%m/%d/%Y").date().isoformat(),
+    }
+    if re.fullmatch(r"\d+(\.\d+)?", level):
+        errata["version"] = float(level)
+    return errata
+
+
 def extract_product_page_fields_pass(struct):
     # Only run if there is at least one section
     if not struct.get("sections") or not struct["sections"]:
@@ -167,27 +185,8 @@ def extract_product_page_fields_pass(struct):
         if tag.name == "b":
             label = tag.get_text(strip=True)
             next_sib = tag.next_sibling
-            if label == "Latest Errata" and next_sib:
-                # Find the next <a> for errata version
-                a = tag.find_next("a")
-                if a:
-                    version_text = a.get_text(strip=True)
-                    try:
-                        version = float(version_text)
-                    except Exception:
-                        version = None
-                    # Try to extract the date after the dash
-                    errata_date = None
-                    if a.next_sibling:
-                        after = a.next_sibling
-                        if isinstance(after, str) and "-" in after:
-                            date_part = after.split("-", 1)[-1].strip()
-                            try:
-                                date_obj = dateparser.parse(date_part, fuzzy=True)
-                                errata_date = date_obj.date().isoformat()
-                            except Exception:
-                                errata_date = date_part
-                    struct["errata"] = {"version": version, "errata_date": errata_date}
+            if label == "Latest Errata":
+                struct["errata"] = _latest_errata(tag)
             elif label == "Release Date" and next_sib:
                 # The release date is after the <b>Release Date</b>
                 date = next_sib.strip() if isinstance(next_sib, str) else ""

@@ -90,12 +90,17 @@
           "format": "date",
           "type": "string"
         },
+        "label": {
+          "description": "The errata level as Archives of Nethys prints it, e.g. 4.0 or Summer 2026, 1st Printing.",
+          "type": "string"
+        },
         "version": {
+          "description": "The level as a number. Absent when the label is not one.",
           "type": "number"
         }
       },
       "required": [
-        "version",
+        "label",
         "errata_date"
       ],
       "type": "object"
@@ -161,7 +166,7 @@
     },
     "schema_version": {
       "enum": [
-        1.0
+        1.1
       ]
     },
     "sections": {

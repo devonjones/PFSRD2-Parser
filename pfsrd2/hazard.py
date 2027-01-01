@@ -29,6 +29,7 @@ from bs4 import BeautifulSoup, NavigableString
 from pfsrd2.action import extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import fetch_trait_by_name, trait_db_pass
 from universal.ability import (
     ADDON_LABELS_WITH_RESULTS,
@@ -184,6 +185,7 @@ def parse_hazard(filename, options):
     strip_block_tags(struct, extra_tags=["h2", "h3", "u"])
     stat_heading_pass(struct["hazard"])
     universal_markdown_pass(struct, struct["name"], "")
+    errata_from_book_pass(struct)
     link_edition_pass(struct)
     remove_empty_fields(struct)
     if not options.skip_schema:

@@ -67,7 +67,7 @@ from pfsrd2.printed_strikes import take_strikes
 from pfsrd2.prose_changes import _prose_changes_for_line
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from pfsrd2.uma_usage import family_uma_usage_pass
 from universal.ability import label_in_text_pass
 from universal.files import char_replace, makedirs, sibling_page
@@ -194,6 +194,7 @@ def _parse_monster_family(filename, options):
     label_in_text_pass(struct, basename)
     _strip_image_links(struct)
     image_clearance_pass(struct, "monster_family")
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

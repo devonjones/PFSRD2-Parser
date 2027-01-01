@@ -3,6 +3,7 @@ replace, and returns the record it writes."""
 
 import json
 import re
+from hashlib import md5
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -86,14 +87,15 @@ def run(tmp_path, stub_database, monkeypatch):
         ((written),) = out.rglob("*.json")
         return written.relative_to(out).as_posix(), json.loads(written.read_text())
 
-    def _run(maneuver=_MANEUVER, headings="", traits=_TRAITS, menu=_MENU, **lines):
+    def _run(maneuver=_MANEUVER, headings="", traits=_TRAITS, menu=_MENU, source=None, **lines):
         lines = {**_LINES, **{key.replace("_", " "): value for key, value in lines.items()}}
         body = "<br />".join(
             value if label == "text" else f"<b>{label}</b> {value}"
             for label, value in lines.items()
             if value
         )
-        body = f"{headings}{traits}<br />{_SOURCE.format(page=210)}<br />{body}{maneuver}"
+        source = source or _SOURCE.format(page=210)
+        body = f"{headings}{traits}<br />{source}<br />{body}{maneuver}"
         title = '<a href="AnimalCompanions.aspx?ID=78">Scorpion</a>'
         html = _page(title, body, _BANNER, menu)
         return _write(module.parse_animal_companion, "AnimalCompanions.aspx.ID_78", html)[1]
@@ -136,6 +138,15 @@ def test_a_page_becomes_a_valid_record(run):
     assert companion.keys().isdisjoint({"mount", "level", "spoilers", "automatic_abilities"})
     assert companion["support_benefit"]["text"] == "It makes them off-guard."
     assert _names(companion["support_benefit"]["links"]) == [("Conditions", 58, "off-guard")]
+
+
+def test_a_remastered_page_takes_the_remastered_half_of_a_split_book(run):
+    source = '<b>Source</b> <a href="Sources.aspx?ID=191"><i>Treasure Vault pg. 90</i></a>'
+    maneuver = _MANEUVER.replace("ID=216", "ID=191").replace("Player Core", "Treasure Vault")
+    record = run(maneuver, source=source)
+    assert record["sources"][0]["name"] == "Treasure Vault (Remastered)"
+    pre_id = f"Treasure Vault (Remastered): 90: {record['name']}"
+    assert record["game-id"] == md5(pre_id.encode()).hexdigest()
 
 
 def test_what_a_strike_adds_is_an_effect_with_its_note(run):

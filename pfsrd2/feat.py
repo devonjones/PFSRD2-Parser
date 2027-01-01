@@ -7,6 +7,7 @@ from pfsrd2.action import ACTION_TITLE_MAP
 from pfsrd2.archetype import feat_levels
 from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.files import sibling_page
@@ -101,6 +102,7 @@ def _feat_struct(filename, options):
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "feat.schema.json")

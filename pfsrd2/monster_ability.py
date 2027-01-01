@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup, Tag
 from pfsrd2.action import extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass as universal_trait_db_pass
 from universal.ability import parse_ability_from_html
 from universal.creatures import write_creature
@@ -57,6 +57,7 @@ def parse_monster_ability(filename, options):
     remove_empty_sections_pass(struct)
     basename.split("_")
     alternate_link_pass(struct)
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

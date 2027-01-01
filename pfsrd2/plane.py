@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.casting import split_on_hr
 from universal.markdown import forbid_labels
@@ -70,6 +70,7 @@ def _plane_struct(filename, options):
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "plane.schema.json")

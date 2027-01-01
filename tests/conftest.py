@@ -61,6 +61,14 @@ def no_alternate_links(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_book_errata(monkeypatch):
+    """Leave errata as the page has it, for the same reason as no_edition_links.
+    test_errata_from_book.py tests the pass, on a store of its own."""
+    monkeypatch.setattr("pfsrd2.sql.sources._book_levels", dict)
+    monkeypatch.setattr("pfsrd2.sql.sources._set_errata", lambda struct, levels: None)
+
+
+@pytest.fixture(autouse=True)
 def seeded_creature_types(monkeypatch):
     """Deterministic trait routing regardless of the local/CI DB state.
 

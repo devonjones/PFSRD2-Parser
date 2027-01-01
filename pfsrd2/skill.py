@@ -9,7 +9,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql import get_db_connection, get_db_path
 from pfsrd2.sql.actions import fetch_action_by_aonid
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.action_block import (
     extract_action_text,
@@ -83,6 +83,7 @@ def parse_skill(filename, options):
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

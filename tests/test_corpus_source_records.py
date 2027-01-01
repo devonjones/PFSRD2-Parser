@@ -15,6 +15,7 @@ import pytest
 from pfsrd2 import corpus_creatures
 from pfsrd2.corpus_creatures import book_meta, convert_book, printed_orc
 from pfsrd2.corpus_markdown import copyright_entries
+from pfsrd2.data import get_data
 from pfsrd2.license import (
     POR_SECTION,
     get_ogl_license,
@@ -25,6 +26,7 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.source import license_pass_source
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
+from pfsrd2.sql.sources import _set_errata
 from tests.aon_data import aon_data
 
 _DATA = aon_data()
@@ -338,8 +340,18 @@ def test_an_edit_to_a_license_never_reaches_the_printed_entry():
     assert printed == _ENTRY
 
 
+@pytest.fixture
+def errata_pass(monkeypatch):
+    """The real pass, over a store that has every AoN book and no level."""
+    monkeypatch.setattr("pfsrd2.sql.sources._set_errata", _set_errata)
+    levels = dict.fromkeys(get_data("source_names.json"))
+    monkeypatch.setattr("pfsrd2.sql.sources._book_levels", lambda: levels)
+
+
 @_needs_data
-def test_a_hazard_from_a_book_not_on_aon_cites_its_source_record(tmp_path, monkeypatch):
+def test_a_hazard_from_a_book_not_on_aon_cites_its_source_record(
+    tmp_path, monkeypatch, errata_pass
+):
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
     out = tmp_path / "json"
 
@@ -356,7 +368,9 @@ def test_a_hazard_from_a_book_not_on_aon_cites_its_source_record(tmp_path, monke
 
 
 @_needs_data
-def test_a_creature_from_a_book_not_on_aon_is_licensed_by_its_section_15(tmp_path, monkeypatch):
+def test_a_creature_from_a_book_not_on_aon_is_licensed_by_its_section_15(
+    tmp_path, monkeypatch, errata_pass
+):
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))  # never the real store
     out = tmp_path / "json"
 

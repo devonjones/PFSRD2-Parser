@@ -20,7 +20,7 @@ from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.prose_changes import prose_changes_from_text
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.sql.enrichment import enrichment_read_only
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from universal.ability import ADDON_LABELS_WITH_RESULTS, parse_abilities_from_nodes
 from universal.files import char_replace, makedirs
 from universal.link_edition import link_edition_pass
@@ -94,6 +94,7 @@ def _parse_monster_template(filename, options):
     level_scaling_effects_pass(struct["monster_template"])
     ability_dcs_pass(struct, "monster_template")
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

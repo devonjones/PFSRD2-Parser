@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.license import license_consolidation_pass, license_pass, licensed_books
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.markdown import forbid_labels, markdown_pass
 from universal.universal import (
@@ -17,6 +18,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     image_clearance_pass,
+    source_edition_override_pass,
     test_key_is_value,
     walk,
 )
@@ -46,6 +48,7 @@ def finish_page(struct, filename, options):
     """Every pass after the page is read, up to a validated record."""
     kind = struct["type"]
     aon_pass(struct, filename.split("/")[-1])
+    source_edition_override_pass(struct)
     game_id_pass(struct)
     books = licensed_books(struct["sources"], credited_sources(struct[kind]))
     trait_db_pass(struct)
@@ -55,6 +58,7 @@ def finish_page(struct, filename, options):
     strip_block_tags(struct, extra_tags=["u"])  # AoN underlines links, print does not
     markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, f"{kind}.schema.json")

@@ -18,6 +18,7 @@ from pfsrd2.schema import validate_against_schema
 from pfsrd2.snares import snare_pass
 from pfsrd2.spell_slot import spell_slot_pass, staff_list_pass
 from pfsrd2.sql import get_db_connection, get_db_path
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import (
     fetch_trait_by_name,
 )
@@ -847,6 +848,7 @@ def _equipment_struct(filename, options):
     recursive_filter_entities(struct)
 
     image_clearance_pass(struct, "equipment")
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the item's edition too.
     link_edition_pass(struct)
 
