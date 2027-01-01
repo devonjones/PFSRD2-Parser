@@ -106,6 +106,57 @@ def _convert(
     return counts, review, out, failures
 
 
+_LONG = (
+    "Gears in the walls grind toward the middle of the room. They never stop."
+    " The floor shakes. Dust falls from the ceiling."
+)
+
+
+def _described(text):
+    return _GRINDER.replace("Gears in the walls grind toward the middle of the room.", text)
+
+
+@_needs_data
+@pytest.mark.parametrize(
+    "text, layer, kept",
+    [
+        (_LONG, False, False),  # four sentences: left out of pfsrd2-data
+        (_LONG, True, True),  # the corpus layer keeps it
+        (_LONG.rsplit(" Dust", 1)[0], False, True),  # three sentences pass (PFS 1-01's crowds)
+    ],
+)
+def test_a_long_book_only_description_is_left_out_and_printed(
+    tmp_path, monkeypatch, capsys, text, layer, kept
+):
+    md = "<!-- page pdf=11 printed=10 -->\n" + _described(text) + "\n"
+    counts, _, out, _ = _convert(tmp_path, monkeypatch, md, layer=layer)
+    hazard = json.loads((out / "clatter_grinder.json").read_text())["hazard"]
+    assert hazard["description"] == (text if kept else "")
+    assert counts["description-left-out"] == (0 if kept else 1)
+    printed = capsys.readouterr().err
+    assert ("left out Clatter Grinder" in printed and "4 sentences" in printed) != kept
+    # ability and rules text are never touched
+    assert hazard["disable"].startswith("Thievery DC 22")
+    (lurch,) = hazard["abilities"]
+    assert lurch["effect"] == "The grinder rolls initiative."
+
+
+@_needs_data
+def test_a_hazard_that_prints_no_description_still_fails(tmp_path, monkeypatch):
+    # "" comes only from the limit: a block with no Description is not published
+    md = (
+        "<!-- page pdf=11 printed=10 -->\n"
+        + _GRINDER.replace(
+            "**Description** Gears in the walls grind toward the middle of the room.\n", ""
+        )
+        + "\n"
+    )
+    counts, _, out, failures = _convert(tmp_path, monkeypatch, md, failures_ok=True)
+    ((name, error),) = failures
+    assert name == "CLATTER GRINDER" and "description" in error
+    assert not out.exists() and counts["description-left-out"] == 0
+
+
 def _trait(name):
     return {"auditory": 1, "complex": 2, "mechanical": 3, "trap": 4}.get(name.lower())
 
