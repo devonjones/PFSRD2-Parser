@@ -53,6 +53,7 @@ from pfsrd2.family_forms import family_forms_pass
 from pfsrd2.family_mutant import every_mutant_pass
 from pfsrd2.family_picks import NAMES_WITH_COLONS, family_picks_pass
 from pfsrd2.family_undead import (
+    ghost_fly_speed_pass,
     ghostly_hand_pass,
     hard_to_burn_pass,
     limited_use_damage_pass,
@@ -182,6 +183,7 @@ def _parse_monster_family(filename, options):
     family_forms_pass(struct)
     limited_use_damage_pass(struct)
     ghostly_hand_pass(struct)
+    ghost_fly_speed_pass(struct)
     hard_to_burn_pass(struct)
     marked_immunities_pass(struct)
     every_mutant_pass(struct)

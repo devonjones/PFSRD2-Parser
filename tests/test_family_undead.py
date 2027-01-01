@@ -10,6 +10,7 @@ from pfsrd2.enrichment import change_extractor
 from pfsrd2.family_effects import family_effects
 from pfsrd2.family_picks import _PICKS
 from pfsrd2.family_undead import (
+    ghost_fly_speed_pass,
     ghostly_hand_pass,
     limited_use_damage_pass,
     marked_immunities_pass,
@@ -275,10 +276,10 @@ def test_a_parsed_graveknights_immunities_are_marked(family):  # noqa: F811
 
 
 @needs_site
-def test_a_parsed_ghost_goes_through_the_hand_pass(family, monkeypatch):  # noqa: F811
-    """The pass itself has nothing to fill here: the test store has not read the change."""
+@pytest.mark.parametrize("name", ["ghostly_hand_pass", "ghost_fly_speed_pass"])
+def test_a_parsed_ghost_goes_through_its_passes(family, monkeypatch, name):  # noqa: F811
     seen = []
-    monkeypatch.setattr(monster_family, "ghostly_hand_pass", lambda s: seen.append(s["aonid"]))
+    monkeypatch.setattr(monster_family, name, lambda s: seen.append(s["aonid"]))
     family(51)
     assert seen == [51]
 
@@ -541,4 +542,61 @@ def test_a_family_without_a_hand_is_left_alone():
     struct = {**_ghost(), "aonid": 419}
     before = str(struct)
     ghostly_hand_pass(struct)
+    assert str(struct) == before
+
+
+def _ghost_abilities(aonid, text="equal to its Speed"):
+    fly = {"operation": "add_items", "item": {"name": "Fly Speed", "text": text}}
+    hand = {"operation": "add_items", "item": {"name": "Ghostly Hand"}}
+    changes = [{"text": "Level."}, {"text": "Gain.", "effects": [fly, hand]}]
+    return {"name": "Ghost", "aonid": aonid, "monster_family": {"changes": changes}}
+
+
+@pytest.mark.parametrize("aonid", [51, 418])
+def test_a_ghosts_fly_speed_replaces_its_speeds(aonid):
+    struct = _ghost_abilities(aonid)
+    ghost_fly_speed_pass(struct)
+    change, raise_own, others, hand = struct["monster_family"]["changes"][1]["effects"]
+    speeds = "$.offense.speed.movement"
+    fly = f"{speeds}[?(@.movement_type=='fly')]"
+    assert change == {
+        "target": speeds,
+        "operation": "replace_highest_with",
+        "movement_type": "fly",
+        "item": {"type": "stat_block_section", "subtype": "speed", "movement_type": "fly"},
+        # Without it, a flier with a faster land Speed gets a second fly Speed
+        "conditional": f"{fly} == null",
+    }
+    assert raise_own == {
+        "target": f"{fly}.value",
+        "operation": "replace",
+        "value_from": f"{speeds}[*].value | max",
+    }
+    # Last: the effect before it reads the other Speeds
+    assert others == {
+        "target": speeds,
+        "operation": "remove_all_except",
+        "movement_type": "fly",
+    }
+    assert hand["item"]["name"] == "Ghostly Hand"
+
+
+def test_a_fly_speed_in_other_words_fails():
+    with pytest.raises(AssertionError, match="half its Speed"):
+        ghost_fly_speed_pass(_ghost_abilities(51, "half its Speed"))
+
+
+def test_a_ghost_without_one_fly_speed_fails():
+    with pytest.raises(AssertionError, match="0 Fly Speed abilities"):
+        ghost_fly_speed_pass(_ghost())
+    twice = _ghost_abilities(51)
+    twice["monster_family"]["changes"] *= 2
+    with pytest.raises(AssertionError, match="2 Fly Speed abilities"):
+        ghost_fly_speed_pass(twice)
+
+
+def test_another_familys_fly_speed_is_left_alone():
+    struct = _ghost_abilities(419)
+    before = str(struct)
+    ghost_fly_speed_pass(struct)
     assert str(struct) == before
