@@ -885,6 +885,26 @@ def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
     assert [p.name for p in out.iterdir()] == ["cornugon.json"]
 
 
+@pytest.mark.parametrize("layer", [False, True])
+def test_a_counted_plural_twin_is_written_only_to_the_corpus_layer(tmp_path, monkeypatch, layer):
+    # Bestiary's Goblin Warrior (p180), printed as an encounter's "GOBLIN WARRIORS (2)":
+    # AoN's twin, so pfsrd2-data gets nothing, but the corpus layer keeps the book's copy
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "GOBLIN WARRIORS (2) CREATURE –1"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(out), layer=layer)
+    assert failures == [] and counts["full-present"] == 1
+    assert (sorted(p.name for p in out.iterdir()) if out.exists() else []) == (
+        ["goblin_warrior.json"] if layer else []
+    )
+
+
 def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):
     """convert_book on `md` with one ledger misprint of `creature`, "Stealth+8"."""
     import pfsrd2.corpus_creatures as corpus_creatures
