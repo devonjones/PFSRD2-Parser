@@ -12,6 +12,18 @@
       "type": "section",
       "text": "<b><i>Pathfinder Impossible Magic</i></b> © 2026 Paizo Inc., Authors: Kate Baker, Minty Belmont, Rigby Bendele, Joshua Birdsong, Chris Bissette, Logan Bonner, James Case, Jessica Catalan, Katina Davis, Jesse Decker, Caryn DiMarco, Chris Eng, Ivis K. Flanagan, Leo Glass, Sen H.H.S., Joan Hong, Joshua Kim, Daniel Kwan, Luis Loza, Ron Lundeen, Derry Luttrell, Jonathan “Ryomasa” Mendoza, Jacob W. Michaels, Jaime Reyes Mondragon, Ianara Natividad, Kenneth Olson, Chesley Oxendine, Collette Quach, Stephen Radney-MacFarland, Mikhail Rekun, David N. Ross, Simone D. Sallé, Mark Seifter, Shay Snow, Kendra Leigh Speedling, Shu Qing Tan, Tan Shao Han, Mari Tokuda, Ruvaid Virk, Grady Wang, Andrew White, Landon Winkler, and Isis Wozniakowska",
       "evidence": "PZO12014 printed ORC Notice, printed page 255 (PDF page 256); author list checked against the PDF text"
+    },
+    {
+      "name": "Dark Archive (Remastered)",
+      "type": "section",
+      "text": "<b><i>Pathfinder Dark Archive (Remastered)</i></b> © 2026, Paizo Inc. Authors: James Case, Mikhail Rekun, and Mark Seifter, with Rigby Bendele, Logan Bonner, Dan Cascone, Jessica Catalan, Banana Chan, Ivis K. Flanagan, Sen H.H.S., Kay Hashimoto, Patrick Hurley, Jason Keeley, Joshua Kim, Avi Kool, Daniel Kwan, Luis Loza, Ron Lundeen, Liane Merciel, Jacob W. Michaels, Andrew Mullen, Quinn Murphy, K. Tessa Newton, Patrick Renie, Ember Rose, Solomon St. John, Michael Sayre, Shay Snow, Kendra Leigh Speedling, Alex Speidel, Ruvaid Virk, Jabari Weathers, and Isis Wozniakowska",
+      "evidence": "PZO12012 printed ORC Notice, printed page 223 (PDF page 224); author list checked against the PDF text"
+    },
+    {
+      "name": "High Seas",
+      "type": "section",
+      "text": "<b><i>Pathfinder Lost Omens High Seas</i></b> © 2026, Authors: Logan Bonner, Luis Castro, Carlos Cisco, Amber M. Davies, Alice Grizzle, Laura Lynn Horst, Jason Keeley, Aaron Lascano, Monte Lin, Stephanie Lundeen, Derry Luttrell, Jacob W. Michaels, Jaime Reyes Mondragon, Zac Moran, Daniel “Drakoniques” Oleh, Jessica Redekop, and Erin Tierney",
+      "evidence": "PZO13009 printed ORC Notice, printed page 127 (PDF page 128); author list checked against the PDF text"
     }
   ]
 }

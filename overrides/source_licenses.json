@@ -172,6 +172,13 @@
     },
     "license": "OGL"
   },
+  "Dark Archive (Remastered)": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO12012"
+    },
+    "license": "ORC"
+  },
   "Divine Mysteries": {
     "evidence": {
       "kind": "print",
@@ -336,6 +343,13 @@
       "ref": "PZO2109"
     },
     "license": "OGL"
+  },
+  "High Seas": {
+    "evidence": {
+      "kind": "print",
+      "ref": "PZO13009"
+    },
+    "license": "ORC"
   },
   "Highhelm": {
     "evidence": {
