@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import pfsrd2.creatures as creatures
+import pfsrd2.hazard as hazard
 import universal.supersede as supersede
 from pfsrd2.hazard import write_hazard
 from pfsrd2.sql import create_db_v_12, dict_factory
@@ -541,6 +542,36 @@ def test_a_hazard_that_would_move_another_onto_a_corpus_twin_fails(tmp_path):
     with pytest.raises(AssertionError, match=r"x\.json would move onto .*x_5\.json, a corpus"):
         _write_hazard(folder)
     assert json.loads((folder / "x_5.json").read_text()) == _CORPUS
+
+
+def test_a_hazard_moves_an_aon_record_onto_an_aon_twin(tmp_path):
+    # x.json is AoN hazard 5 and x_5.json an older copy of it: the move replaces that copy
+    moved = {"name": "X", "aonid": 5, "game-id": "g5"}
+    folder = _hazard_folder(tmp_path, {"x.json": moved, "x_5.json": {"name": "X", "aonid": 5}})
+    _write_hazard(folder)
+    assert sorted(p.name for p in folder.iterdir()) == ["x_5.json", "x_7.json"]
+    assert json.loads((folder / "x_5.json").read_text()) == moved
+    assert json.loads((folder / "x_7.json").read_text())["game-id"] == "g7"
+
+
+def test_parse_hazard_keeps_a_corpus_record_under_its_page_name(tmp_path, monkeypatch):
+    # every other call in parse_hazard is stubbed: the struct goes straight to the writer
+    struct = {"name": "X", "game-obj": "Hazards", "aonid": 7, "hazard": {}, "sections": []}
+    struct["sources"] = [{"name": "Book"}]
+    real = {"write_hazard", "makedirs", "char_replace"}
+    for name in hazard.parse_hazard.__code__.co_names:
+        if name not in real and callable(getattr(hazard, name, None)):
+            monkeypatch.setattr(hazard, name, lambda *a, **k: None)
+    stubs = {"parse_universal": [], "entity_pass": [], "restructure_hazard_pass": struct}
+    for name, value in stubs.items():
+        monkeypatch.setattr(hazard, name, lambda *a, _v=value, **k: _v)
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    folder = _hazard_folder(tmp_path, {"x.json": _CORPUS})
+    options = SimpleNamespace(stdout=True, dryrun=False, skip_schema=True, output=str(tmp_path))
+    hazard.parse_hazard("site/Hazards.aspx.ID_7.html", options)
+    assert json.loads((folder / "x.json").read_text()) == _CORPUS
+    assert kept.read_text().split("\t")[0] == "Hazards.aspx.ID_7.html"
 
 
 def test_a_hazard_page_overwrites_its_own_record(tmp_path):

@@ -93,8 +93,8 @@ def keep_corpus_record(basename, path):
     A corpus record has no aonid and has a corpus field. It stays until reconcile merges the
     two (pfsrd2-l6kg.1). A record with neither field is nobody's, and stops the parse.
     A kept record is reported on stderr, and listed when the run names a list in
-    PFSRD2_CORPUS_KEPT. The creature, NPC and hazard writers call this; sources/ is not
-    guarded yet (PFSRD2-Parser-pkvuc).
+    PFSRD2_CORPUS_KEPT. write_source and write_affliction do not call this yet, so
+    sources/, curses/ and diseases/ are unguarded (PFSRD2-Parser-pkvuc).
     """
     if not os.path.exists(path):
         return False
