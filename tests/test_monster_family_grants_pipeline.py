@@ -84,7 +84,16 @@ def test_ghost_family_changes_grant_its_abilities_and_immunities(tmp_path, monke
     struct = json.loads(path.read_text())
     changes = struct["monster_family"]["changes"]
     granted = [e["item"] for c in changes for e in c.get("effects", []) if _adds_inline(e)]
-    assert granted == dict(_abilities_by_section(struct["sections"]))["Ghost Abilities"]
+    printed = dict(_abilities_by_section(struct["sections"]))["Ghost Abilities"]
+    assert "Fly Speed" in [a["name"] for a in printed]
+    assert granted == [a for a in printed if a["name"] != "Fly Speed"]
+    # The Fly Speed changes the creature's Speed instead (3wcd)
+    speed = [e for c in changes for e in c.get("effects", []) if ".speed." in e["target"]]
+    assert [e["operation"] for e in speed] == [
+        "replace_highest_with",
+        "replace",
+        "remove_all_except",
+    ]
     assert [c.get("change_category") for c in changes].count("immunities") == 1
     assert "Ghost: not granted (choice list): Special Abilities" in capsys.readouterr().err
 
