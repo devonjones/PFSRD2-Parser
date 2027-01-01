@@ -122,8 +122,7 @@ def test_an_in_book_page_cite_strips_only_subtier_and_encounter_labels():
     assert [name for name, _ in failures] == ["Prefect"]
 
 
-def test_an_in_book_page_cite_takes_the_books_new_block_before_aon():
-    # nmx1b: the book's own new block wins over an AoN block on the same page
+def test_an_in_book_page_cite_takes_the_exact_name_over_a_longer_aon_name():
     own = [_creature("Kharostan", "o" * 32, 88, book="Battlecry!")]
     aon = _index(_creature("War Champion Kharostan", "k" * 32, 88, book="Battlecry!"))
     out, failures = _classify(_ref("KHAROSTAN CREATURE 1", "Page 88\n**Items** a whip"), own, aon)
