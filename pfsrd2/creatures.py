@@ -1014,8 +1014,7 @@ def _fetch_edition_matched_family(curs, struct, aonid):
 def drop_legacy_sneak_attack_pass(struct):
     """Take the Bestiary's Sneak Attack rule off a remastered creature (Devon 2027-01-01).
 
-    Its own line states the rule, and the Bestiary adds a weapon limit that no
-    remastered book prints.
+    Its own line states the rule.
     """
     if struct["edition"] != "remastered":
         return
