@@ -118,8 +118,9 @@ def test_every_mark_is_checked(books):
         errata_from_book_pass(record)
 
 
-def test_a_remastered_record_under_the_legacy_half_of_a_split_book_fails(books):
-    record = _record(_source("Treasure Vault", 191, _link(191, "2.0")), edition="remastered")
+@pytest.mark.parametrize("others", [[], [_source("Core Rulebook", 1)]], ids=["only", "second"])
+def test_a_remastered_record_under_the_legacy_half_of_a_split_book_fails(books, others):
+    record = _record(*others, _source("Treasure Vault", 191), edition="remastered")
     with pytest.raises(AssertionError, match="still called Treasure Vault"):
         errata_from_book_pass(record)
 
@@ -132,6 +133,8 @@ def test_a_book_the_store_does_not_know_fails(books):
 
 def test_a_corpus_book_the_store_does_not_have_yet_has_no_level(books, monkeypatch):
     monkeypatch.setattr(universal, "_SOURCE_NAMES", universal._source_names())
+    monkeypatch.setattr(universal, "CORPUS_BOOKS", corpus_books := set())
+    monkeypatch.setattr("pfsrd2.sql.sources.CORPUS_BOOKS", corpus_books)
     universal.register_source_name("The Invented Vault")
     record = _record(_source("The Invented Vault", 1), _source("Core Rulebook", 1))
     errata_from_book_pass(record)

@@ -1,4 +1,5 @@
 import json
+from contextlib import closing
 
 from universal.universal import CORPUS_BOOKS, SPLIT_SOURCES, test_key_is_value, walk
 
@@ -39,7 +40,7 @@ def _book_levels():
     # pfsrd2.sql imports this module
     from pfsrd2.sql import get_db_connection, get_db_path
 
-    with get_db_connection(get_db_path("pfsrd2.db")) as conn:
+    with closing(get_db_connection(get_db_path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
         curs.execute("SELECT name, errata_date, errata_label FROM sources")
         rows = curs.fetchall()
