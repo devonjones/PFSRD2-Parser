@@ -15,7 +15,7 @@
 # extraction_method, and silently changing it splits the corpus across two
 # models with nothing in the data saying which produced what.
 
-url = "http://valid.evilsoft:11434/api/generate"
+url = "http://athena.evilsoft:11434/api/generate"
 model = "qwen2.5:7b"
 
 # The system prompt. Ollama's /api/generate takes this separately from the
