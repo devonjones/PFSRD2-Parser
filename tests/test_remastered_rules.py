@@ -180,6 +180,7 @@ def test_a_remastered_golem_names_the_older_family_without_its_text(
         ({"legacy": 12, "remastered": 34}, "remastered", 34),
         ({"legacy": 12, "remastered": 34}, "legacy", 12),
         ({"legacy": 12, "remastered": None}, "remastered", 12),  # ours: the other edition's page
+        ({"legacy": None, "remastered": 34}, "legacy", 34),
         ({"legacy": 12}, "remastered", 12),
         ({}, "remastered", None),
     ],

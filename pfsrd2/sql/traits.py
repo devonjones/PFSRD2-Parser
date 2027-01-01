@@ -207,10 +207,7 @@ SELECT t.*
 
 
 def fetch_trait_page(curs, name, edition):
-    """The AoN page of the trait, the given edition's if it has one, or None for an unknown trait.
-
-    The traits we wrote ourselves (traits/custom) have no page, so the other
-    edition's stands in: good for a link that only marks the trait by name."""
+    """The trait's AoN page, the given edition's or else the other's; None for an unknown trait."""
     first = fetch_trait_by_name_preferring_edition(curs, name, edition)
     if not first:
         return None

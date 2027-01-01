@@ -6,6 +6,9 @@ shapes and a continuation fence past a sidebar.
 
 import json
 import os
+import shutil
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -92,6 +95,27 @@ def test_a_markdown_block_converts_to_a_valid_cited_creature(tmp_path, monkeypat
     assert strike["action_type"]["name"] == "One Action"
     assert strike["bonus"]["bonuses"] == [12, 8, 4]
     assert strike["damage"][0]["formula"] == "1d8+6"
+
+
+def test_a_trait_record_without_an_aon_page_converts(tmp_path, monkeypatch):
+    # PFSRD2-Parser-hihsr: the remastered traits we wrote ourselves have no page
+    store = tmp_path / "pfsrd2.db"
+    shutil.copy(get_db_path("pfsrd2.db"), store)
+    with closing(sqlite3.connect(store)) as conn:
+        changed = conn.execute(
+            "UPDATE traits SET trait = json_remove(trait, '$.aonid')"
+            " WHERE name = 'Agile' COLLATE NOCASE AND edition = 'legacy'"
+        )
+        assert changed.rowcount == 1
+        conn.commit()
+    monkeypatch.setattr("pfsrd2.corpus_creatures.get_db_path", lambda name: str(store))
+
+    failures, creatures = _convert_md(tmp_path, monkeypatch, "ours", _MD)
+
+    assert failures == []
+    (creature,) = creatures
+    (strike,) = [a for a in _walk(json.loads(creature)) if a.get("attack_type") == "melee"]
+    assert [t["name"] for t in strike["traits"]] == ["Agile"]
 
 
 def _convert_md(tmp_path, monkeypatch, name, md):
