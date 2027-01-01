@@ -905,6 +905,35 @@ def test_a_counted_plural_twin_is_written_only_to_the_corpus_layer(tmp_path, mon
     )
 
 
+@pytest.mark.parametrize(
+    "header, miss",
+    [
+        ("GOBLIN WARRIORS (2) CREATURE –1", False),  # AoN's Goblin Warrior, p180
+        ("GOBLIN WARRIORS (2) CREATURE 3", True),  # the level disagrees
+        ("GOBLIN WRANGLERS (2) CREATURE –1", True),  # no such record on the page
+    ],
+)
+def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(
+    tmp_path, monkeypatch, header, miss
+):
+    # is_miss gets corpus_game_ids' twin, so a counted plural convert_book
+    # leaves to AoN needs no identity.unmatched entry (nmx1b)
+    from pfsrd2.corpus_aliases import is_miss, published
+    from pfsrd2.corpus_creatures import corpus_game_ids
+
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace("FEN SKULKER CREATURE 1", header)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    ledger = {"standing_rules": [], "entries": []}
+    ((name, _, level, gid, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger)
+    aon, corpus_ids, aon_name_levels = published(_DATA)
+    sets = {"ids": {g for _, g, _ in aon.values()}, "permanent": set()}
+    sets |= {"corpus_ids": corpus_ids, "aon_name_levels": aon_name_levels}
+    assert is_miss(gid, name, level, None, twin, **sets) is miss
+
+
 def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):
     """convert_book on `md` with one ledger misprint of `creature`, "Stealth+8"."""
     import pfsrd2.corpus_creatures as corpus_creatures

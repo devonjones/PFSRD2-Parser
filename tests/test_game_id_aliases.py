@@ -142,8 +142,17 @@ _SETS = {
 }
 
 
-def _miss(gid, level=1, entry=None, name="Wolf"):
-    return is_miss(gid, name, level, entry, **_SETS)
+def _miss(gid, level=1, entry=None, name="Wolf", twin=None):
+    return is_miss(gid, name, level, entry, twin, **_SETS)
+
+
+def test_a_block_with_an_aon_twin_is_not_a_miss_unless_it_has_an_entry():
+    twin = {"game-id": "aon-enforcer"}  # "ENFORCERS (2)": convert_book keeps AoN's record
+    assert not _miss("other", name="Enforcers", twin=twin)
+    # Shredskins: the entry's alias is published, so the entry is not stale
+    assert _miss("other", name="Shredskins", twin=twin, entry={"reason": "aon_title"})
+    # a failed match (a str) is no twin: convert_book fails the block instead
+    assert _miss("other", name="Enforcers", twin="matches AoN x at level 2, printed 1")
 
 
 def test_an_aon_id_or_a_permanent_alias_key_is_not_a_miss():
@@ -196,7 +205,7 @@ def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
 
 def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
     def rec(name, gid, level=1, **extra):
-        return {"game-id": gid, "name": name, "stat_block": _sb(level), **extra}
+        return {"game-id": gid, "name": name, "stat_block": _sb(level), "sources": [], **extra}
 
     (tmp_path / "monsters").mkdir()
     records = {
@@ -216,7 +225,7 @@ def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
     ]
     monkeypatch.setattr(ca, "wave_books", lambda _: ["PZO1"])
     monkeypatch.setattr(
-        ca, "corpus_game_ids", lambda *_: [(n, 10, lvl, gid) for n, lvl, gid in blocks]
+        ca, "corpus_game_ids", lambda *_: [(n, 10, lvl, gid, None) for n, lvl, gid in blocks]
     )
     existing = [
         {"alias": "old-id", "game-id": "aon-wolf", "reason": PERMANENT},

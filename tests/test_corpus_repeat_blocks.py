@@ -82,7 +82,7 @@ def _convert(tmp_path, monkeypatch, md, *entries):
     written = {p.name: json.loads(p.read_text()) for p in out.iterdir()} if out.exists() else {}
     ids = set()
     if not failures:
-        ids = {gid for *_, gid in corpus_game_ids(_BOOK, str(corpus), _DATA, ledger)}
+        ids = {gid for _, _, _, gid, _ in corpus_game_ids(_BOOK, str(corpus), _DATA, ledger)}
     return failures, written, ids, review
 
 
