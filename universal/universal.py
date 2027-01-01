@@ -1322,6 +1322,8 @@ def test_key_is_value(k, v):
 
 
 _SOURCE_NAMES = None
+# Books register_source_name added in this run. The store may not have them yet.
+CORPUS_BOOKS = set()
 
 
 def _source_names():
@@ -1356,6 +1358,7 @@ def register_source_name(name):
     """
     global _SOURCE_NAMES
     _SOURCE_NAMES = _source_names() | {name}
+    CORPUS_BOOKS.add(name)
 
 
 _SOURCE_LABELS = None

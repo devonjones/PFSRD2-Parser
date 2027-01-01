@@ -1,6 +1,6 @@
 import json
 
-from universal.universal import SPLIT_SOURCES, test_key_is_value, walk
+from universal.universal import CORPUS_BOOKS, SPLIT_SOURCES, test_key_is_value, walk
 
 
 def set_edition_from_db_pass(struct):
@@ -29,7 +29,9 @@ def errata_from_book_pass(struct):
     Where a page still has one on its own sources, it must name one of its books
     and that book's level. Nested sources are only set.
     """
-    _set_errata(struct, _book_levels())
+    # A corpus book's source record has no errata, and its first conversion runs
+    # before the store has the book.
+    _set_errata(struct, {**dict.fromkeys(CORPUS_BOOKS), **_book_levels()})
 
 
 def _book_levels():
@@ -49,7 +51,7 @@ def _book_levels():
     return levels
 
 
-def _set_errata(struct, levels):
+def _check_page_marks(struct, levels):
     own = struct["sources"]
     edition = struct.get("edition")
     for source in own:
@@ -68,6 +70,8 @@ def _set_errata(struct, levels):
             f" with errata {sorted(found)}"
         )
 
+
+def _set_errata(struct, levels):
     def _set(source, _parent):
         name = source["name"]
         assert name in levels, f"{struct['name']}: {name!r} is not a book in pfsrd2.db"
@@ -79,6 +83,7 @@ def _set_errata(struct, levels):
                 link["aonid"] = source["link"]["aonid"]
             source["errata"] = link
 
+    _check_page_marks(struct, levels)
     walk(struct, test_key_is_value("type", "source"), _set)
 
 

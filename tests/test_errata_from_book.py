@@ -12,6 +12,7 @@ import pytest
 from pfsrd2.source import extract_product_page_fields_pass
 from pfsrd2.sql import get_db_connection
 from pfsrd2.sql.sources import _book_levels, _set_errata, errata_from_book_pass, insert_source
+from universal import universal
 
 PARSERS = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "*.py")
 
@@ -129,6 +130,14 @@ def test_a_book_the_store_does_not_know_fails(books):
         errata_from_book_pass(record)
 
 
+def test_a_corpus_book_the_store_does_not_have_yet_has_no_level(books, monkeypatch):
+    monkeypatch.setattr(universal, "_SOURCE_NAMES", universal._source_names())
+    universal.register_source_name("The Invented Vault")
+    record = _record(_source("The Invented Vault", 1), _source("Core Rulebook", 1))
+    errata_from_book_pass(record)
+    assert [s.get("errata", {}).get("name") for s in record["sources"]] == [None, "4.0"]
+
+
 def test_an_empty_store_fails(books):
     with closing(sqlite3.connect(books)) as conn, conn:
         conn.execute("DELETE FROM sources")
@@ -168,6 +177,13 @@ def test_a_store_loaded_before_levels_fails(books):
         errata_from_book_pass(_record(_source("Bestiary", 2)))
 
 
+def test_a_store_with_one_date_without_a_level_fails(books):
+    with closing(sqlite3.connect(books)) as conn, conn:
+        conn.execute("UPDATE sources SET errata_label = NULL WHERE name = 'Core Rulebook'")
+    with pytest.raises(AssertionError, match="dates without levels"):
+        errata_from_book_pass(_record(_source("Bestiary", 2)))
+
+
 def _errata(html):
     struct = {
         "sections": [{"text": f"<b>Latest Errata</b> {html}<br/><b>Release Date</b> 1/1/2020"}]
@@ -183,13 +199,14 @@ def _errata(html):
             '<a href="https://paizo.com/pathfinder/faq"><u>\n4.0</u>\n</a> - 1/3/2023',
             {"label": "4.0", "version": 4.0, "errata_date": "2023-01-03"},
         ),
+        ("3 - 1/3/2023", {"label": "3", "version": 3.0, "errata_date": "2023-01-03"}),
         ("2.1 - 12/16/2024", {"label": "2.1", "version": 2.1, "errata_date": "2024-12-16"}),
         (
             "Summer 2026, 1st Printing - 7/30/2026",
             {"label": "Summer 2026, 1st Printing", "errata_date": "2026-07-30"},
         ),
     ],
-    ids=["linked", "plain", "words"],
+    ids=["linked", "whole", "plain", "words"],
 )
 def test_latest_errata_on_a_source_page(html, expected):
     assert _errata(html) == expected

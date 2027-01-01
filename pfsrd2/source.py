@@ -166,7 +166,7 @@ def _latest_errata(label):
         "label": level,
         "errata_date": datetime.strptime(day, "%m/%d/%Y").date().isoformat(),
     }
-    if re.fullmatch(r"\d+\.\d+", level):
+    if re.fullmatch(r"\d+(\.\d+)?", level):
         errata["version"] = float(level)
     return errata
 
