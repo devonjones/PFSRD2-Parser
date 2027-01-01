@@ -29,25 +29,14 @@ from universal.universal import (
     source_edition_override_pass,
     source_pass,
 )
-from universal.utils import bs_pop_spaces, get_text, split_maintain_parens
-
-
-def _content_filter(soup):
-    """Unwrap the content span so h1/h2/etc become direct children of main."""
-    main = soup.find(id="main")
-    if not main:
-        return
-    for span in main.find_all("span", recursive=False):
-        if span.find("h1"):
-            span.unwrap()
-            break
+from universal.utils import bs_pop_spaces, content_filter, get_text, split_maintain_parens
 
 
 def parse_trait(filename, options):
     basename = os.path.basename(filename)
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
-    details = parse_universal(filename, max_title=4, cssclass="main", pre_filters=[_content_filter])
+    details = parse_universal(filename, max_title=4, cssclass="main", pre_filters=[content_filter])
     details = entity_pass(details)
     details = [d for d in details if not (isinstance(d, str) and not d.strip())]
     alternate_link = handle_alternate_link(details)
