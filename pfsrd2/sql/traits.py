@@ -65,9 +65,6 @@ def trait_db_pass(struct, pre_process=None):
     def _handle_trait_link(db_trait):
         trait = json.loads(db_trait["trait"])
         edition = trait["edition"]
-        assert (
-            "edition" in struct
-        ), f"struct missing 'edition' for trait DB lookup (trait: {trait['name']})"
         if edition == struct["edition"]:
             return trait
         if "alternate_link" not in trait:
@@ -86,7 +83,10 @@ def trait_db_pass(struct, pre_process=None):
     def _check_trait(trait, parent):
         if pre_process and pre_process(trait, parent, curs):
             return
-        data = fetch_trait_by_name(curs, trait["name"])
+        assert (
+            "edition" in struct
+        ), f"struct missing 'edition' for trait DB lookup (trait: {trait['name']})"
+        data = fetch_trait_by_name_preferring_edition(curs, trait["name"], struct["edition"])
         assert data, f"Trait not found in database: {trait}"
         db_trait = _handle_trait_link(data)
         _merge_classes(trait, db_trait)
