@@ -339,6 +339,22 @@ def test_a_damage_printed_in_another_shape_reads_as_aon_has_it(printed, aon, rul
     assert counts[rule] == 1
 
 
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # the types in another order outside a Damage entry are prose, not a shape
+        "**Effect** it deals bludgeoning, slashing, or piercing damage",
+        # bola bolt in the middle of a Damage entry is no ammunition note
+        "**Damage** 1d8 piercing or bola bolt plus 1d6 fire",
+    ],
+)
+def test_a_damage_shape_reads_only_where_it_is_printed(printed):
+    counts = collections.Counter()
+    line = f"**Melee** [one-action] mayhem +9 (nonlethal), {printed}"
+    assert _printed_to_aon(line, counts) == line
+    assert not counts["damage-bps-order"] and not counts["damage-or-bola-bolt"]
+
+
 def test_a_rule_above_the_attributes_goes_when_ac_has_its_own():
     # nmx1b, PZOPFS0106 Soulbound Dolls printed 21: rules above Str and above AC
     counts = collections.Counter()
