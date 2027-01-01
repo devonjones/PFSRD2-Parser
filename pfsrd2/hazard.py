@@ -36,7 +36,7 @@ from universal.ability import (
     stat_heading_pass,
 )
 from universal.attack import parse_attack_action
-from universal.creatures import universal_handle_save_dc
+from universal.creatures import create_creature_filename, universal_handle_save_dc
 from universal.files import char_replace, disambiguated_filename, makedirs
 from universal.link_edition import link_edition_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
@@ -229,8 +229,7 @@ def write_hazard(jsondir, struct, source, basename):
     # The corpus writes a book's hazard in the same folder, at its name or, for a twin, at
     # its name and aonid (pfsrd2-l6kg.1). The bare name first: disambiguated_filename
     # stops on a file there without an aonid.
-    path = os.path.abspath(f"{jsondir}/{char_replace(struct['name'])}.json")
-    if keep_corpus_record(basename, path):
+    if keep_corpus_record(basename, create_creature_filename(jsondir, struct)):
         return
     filename = disambiguated_filename(jsondir, struct, "hazard")
     if keep_corpus_record(basename, filename):

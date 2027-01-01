@@ -8,6 +8,9 @@ source "$BIN_DIR/dir.conf"
 
 checked=0
 rm -f "$BIN_DIR/errors.pf2.npc.log"
+# Corpus records an AoN page left alone, one per line (pfsrd2-l6kg.1)
+export PFSRD2_CORPUS_KEPT="$BIN_DIR/corpus_kept.npcs"
+rm -f "$PFSRD2_CORPUS_KEPT"
 
 if test -f "$BIN_DIR/errors.pf2.npc"; then
 	cat "$BIN_DIR/errors.pf2.npc" | while read i
@@ -34,6 +37,9 @@ else
 	checked=$?
 fi
 
+kept=0
+test -f "$PFSRD2_CORPUS_KEPT" && kept=$(wc -l < "$PFSRD2_CORPUS_KEPT")
+echo "$kept corpus records kept, not overwritten (pfsrd2-l6kg.1): $PFSRD2_CORPUS_KEPT" >&2
 
 "$BIN_DIR/copy_schema.sh" creature || exit
 "$BIN_DIR/pf2_gear" --write "$PF2_DATA_DIR" "$PF2_WEB_DIR" npcs || exit
