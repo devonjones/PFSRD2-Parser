@@ -1,15 +1,17 @@
 """A record's errata level comes from the book, not the record's page (PFSRD2-Parser-xsuq)."""
 
 import glob
+import json
 import os
 import sqlite3
 from contextlib import closing
 
+import jsonschema
 import pytest
 
 from pfsrd2.source import extract_product_page_fields_pass
 from pfsrd2.sql import get_db_connection
-from pfsrd2.sql.sources import errata_from_book_pass, insert_source
+from pfsrd2.sql.sources import _book_levels, _set_errata, errata_from_book_pass, insert_source
 
 PARSERS = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "*.py")
 
@@ -31,6 +33,8 @@ def _record(*sources, **fields):
 
 @pytest.fixture
 def books(tmp_path, monkeypatch):
+    monkeypatch.setattr("pfsrd2.sql.sources._book_levels", _book_levels)
+    monkeypatch.setattr("pfsrd2.sql.sources._set_errata", _set_errata)
     monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda name: str(tmp_path / name))
     rows = [
         ("Core Rulebook", "4.0"),
@@ -42,7 +46,8 @@ def books(tmp_path, monkeypatch):
         for name, level in rows:
             errata = {"label": level, "errata_date": "2023-01-03"}
             insert_source(curs, {"game-id": name, "name": name, "license": {}, "errata": errata})
-        insert_source(curs, {"game-id": "b", "name": "Bestiary", "license": {}})
+        for name in ("Bestiary", "Treasure Vault"):
+            insert_source(curs, {"game-id": name, "name": name, "license": {}})
         conn.commit()
     return str(tmp_path / "pfsrd2.db")
 
@@ -99,10 +104,67 @@ def test_a_page_mark_the_books_contradict_fails(books, source):
         errata_from_book_pass(_record(source))
 
 
+def test_a_mark_with_another_cited_books_level_fails(books):
+    record = _record(_source("Core Rulebook", 1), _source("Bestiary", 2, _link(2, "4.0")))
+    with pytest.raises(AssertionError, match="the page marks errata 4.0 of Sources 2"):
+        errata_from_book_pass(record)
+
+
+def test_every_mark_is_checked(books):
+    good, bad = _link(1, "4.0"), _link(355, "1.0")
+    record = _record(_source("Core Rulebook", 1, good), _source("Impossible Magic", 355, bad))
+    with pytest.raises(AssertionError, match="the page marks errata 1.0 of Sources 355"):
+        errata_from_book_pass(record)
+
+
+def test_a_remastered_record_under_the_legacy_half_of_a_split_book_fails(books):
+    record = _record(_source("Treasure Vault", 191, _link(191, "2.0")), edition="remastered")
+    with pytest.raises(AssertionError, match="still called Treasure Vault"):
+        errata_from_book_pass(record)
+
+
+def test_a_book_the_store_does_not_know_fails(books):
+    record = _record(_source("Bestiary", 2), traits=[_source("Mwangi Expanse", 89)])
+    with pytest.raises(AssertionError, match="'Mwangi Expanse' is not a book"):
+        errata_from_book_pass(record)
+
+
+def test_an_empty_store_fails(books):
+    with closing(sqlite3.connect(books)) as conn, conn:
+        conn.execute("DELETE FROM sources")
+    with pytest.raises(AssertionError, match="no errata levels"):
+        errata_from_book_pass(_record(_source("Bestiary", 2)))
+
+
+def test_an_older_store_gets_the_column(books):
+    with closing(sqlite3.connect(books)) as conn, conn:
+        conn.execute("ALTER TABLE sources DROP COLUMN errata_label")
+        conn.execute("DELETE FROM database_version WHERE version = 16")
+    with closing(get_db_connection(books)) as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(sources)")}
+    assert "errata_label" in columns
+
+
+@pytest.mark.parametrize(
+    "errata, valid",
+    [
+        ({"label": "2.1", "version": 2.1, "errata_date": "2024-12-16"}, True),
+        ({"label": "Summer 2026, 1st Printing", "errata_date": "2026-07-30"}, True),
+        ({"version": 2.1, "errata_date": "2024-12-16"}, False),
+    ],
+    ids=["a number", "words", "no label"],
+)
+def test_the_source_schema_takes_a_level_in_words(errata, valid):
+    with open(os.path.join(os.path.dirname(PARSERS), "schema", "source.schema.json")) as fp:
+        schema = json.load(fp)
+    errors = list(jsonschema.Draft7Validator(schema["properties"]["errata"]).iter_errors(errata))
+    assert (errors == []) is valid
+
+
 def test_a_store_loaded_before_levels_fails(books):
     with closing(sqlite3.connect(books)) as conn, conn:
         conn.execute("UPDATE sources SET errata_label = NULL")
-    with pytest.raises(AssertionError, match="errata dates without levels"):
+    with pytest.raises(AssertionError, match="dates without levels"):
         errata_from_book_pass(_record(_source("Bestiary", 2)))
 
 

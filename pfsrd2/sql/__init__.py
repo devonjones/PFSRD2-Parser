@@ -237,7 +237,6 @@ def create_db_v_16(conn, curs, ver, source=None):
     if ver >= 16:
         return ver
     ver = 16
-    # Errata levels come from pf2_source_load, so rerun it after this migration.
     add_source_columns(curs)
     set_version(curs, ver)
     conn.commit()

@@ -27,25 +27,41 @@ def errata_from_book_pass(struct):
 
     AoN stopped printing the mark on record pages, so a page alone can't say.
     Where a page still has one on its own sources, it must name one of its books
-    and that book's level. Nested sources are only set: an embedded trait's came
-    from the store.
+    and that book's level. Nested sources are only set.
     """
+    _set_errata(struct, _book_levels())
+
+
+def _book_levels():
+    """Every book in the store with its errata level, None when it has none."""
+    # pfsrd2.sql imports this module
     from pfsrd2.sql import get_db_connection, get_db_path
 
     with get_db_connection(get_db_path("pfsrd2.db")) as conn:
         curs = conn.cursor()
-        curs.execute("SELECT name, errata_label FROM sources WHERE errata_date IS NOT NULL")
-        levels = {row["name"]: row["errata_label"] for row in curs.fetchall()}
-    assert all(levels.values()), (
-        "pfsrd2.db has errata dates without levels: run bin/pf2_run_sources.sh, which"
-        " parses the sources and loads them"
+        curs.execute("SELECT name, errata_date, errata_label FROM sources")
+        rows = curs.fetchall()
+    levels = {row["name"]: row["errata_label"] for row in rows}
+    assert any(levels.values()) and all(r["errata_label"] for r in rows if r["errata_date"]), (
+        "pfsrd2.db has no errata levels, or dates without levels: run"
+        " bin/pf2_run_sources.sh, which parses the sources and loads them"
     )
+    return levels
+
+
+def _set_errata(struct, levels):
     own = struct["sources"]
+    edition = struct.get("edition")
+    for source in own:
+        assert edition not in SPLIT_SOURCES.get(source["name"], {}), (
+            f"{struct['name']}: {edition}, but its source is still called"
+            f" {source['name']}: run source_edition_override_pass"
+        )
     for mark in [s["errata"] for s in own if "errata" in s]:
         books = {s["name"] for s in own if s["link"].get("aonid") == mark.get("aonid")}
         # AoN has one page, so one level, for both editions of Treasure Vault
         books |= {new for book in books for new in SPLIT_SOURCES.get(book, {}).values()}
-        found = {levels[book] for book in books if book in levels}
+        found = {levels.get(book) for book in books} - {None}
         assert found == {mark["name"]}, (
             f"{struct['name']}: the page marks errata {mark['name']} of Sources"
             f" {mark.get('aonid')}, but the record's books there are {sorted(books)}"
@@ -53,11 +69,13 @@ def errata_from_book_pass(struct):
         )
 
     def _set(source, _parent):
+        name = source["name"]
+        assert name in levels, f"{struct['name']}: {name!r} is not a book in pfsrd2.db"
         source.pop("errata", None)
-        level = levels.get(source["name"])
+        level = levels[name]
         if level:
             link = {"type": "link", "name": level, "alt": level, "game-obj": "Sources"}
-            if "aonid" in source.get("link", {}):
+            if "aonid" in source["link"]:
                 link["aonid"] = source["link"]["aonid"]
             source["errata"] = link
 

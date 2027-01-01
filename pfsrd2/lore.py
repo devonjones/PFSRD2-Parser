@@ -18,6 +18,7 @@ from universal.universal import (
     game_id_pass,
     get_links,
     image_clearance_pass,
+    source_edition_override_pass,
     test_key_is_value,
     walk,
 )
@@ -47,6 +48,7 @@ def finish_page(struct, filename, options):
     """Every pass after the page is read, up to a validated record."""
     kind = struct["type"]
     aon_pass(struct, filename.split("/")[-1])
+    source_edition_override_pass(struct)
     game_id_pass(struct)
     books = licensed_books(struct["sources"], credited_sources(struct[kind]))
     trait_db_pass(struct)

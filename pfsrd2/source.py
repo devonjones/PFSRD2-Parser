@@ -5,7 +5,7 @@ import sys
 from datetime import datetime
 from hashlib import md5
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 from dateutil import parser as dateparser
 
 from pfsrd2.license import get_orc_license, ogl_source_license, source_is_orc
@@ -21,7 +21,7 @@ from universal.universal import (
     restructure_pass,
     source_pass,
 )
-from universal.utils import bs_pop_spaces, content_filter, get_text
+from universal.utils import bs_pop_spaces, content_filter, get_text, nodes_after, nodes_to_text
 
 
 def _details(filename):
@@ -158,11 +158,7 @@ def link_pass(struct):
 def _latest_errata(label):
     """A book's errata level and date from "4.0 - 1/3/2023", linked or not. The
     level can be words ("Summer 2026, 1st Printing"): then there is no version."""
-    line = ""
-    for node in label.next_siblings:
-        if node.name == "br":
-            break
-        line += get_text(node) if isinstance(node, Tag) else str(node)
+    line = nodes_to_text(nodes_after(label, stop_at_br=True))
     match = re.fullmatch(r"(.+) - (\d+/\d+/\d{4})", " ".join(line.split()))
     assert match, f"Latest Errata is not '<level> - <m/d/yyyy>': {line!r}"
     level, day = match.groups()
