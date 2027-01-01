@@ -132,6 +132,22 @@ def test_a_book_the_store_does_not_know_fails(books):
         errata_from_book_pass(record)
 
 
+def test_our_own_text_has_no_errata(books):
+    own = {"type": "source", "name": "Masterwork Tools", "link": {"name": "Masterwork Tools"}}
+    trait = {"type": "trait", "sources": [own]}
+    record = _record(_source("Core Rulebook", 1), traits=[trait])
+    errata_from_book_pass(record)
+    assert "errata" not in own
+    assert record["sources"][0]["errata"]["name"] == "4.0"
+
+
+def test_only_our_exact_name_is_let_through(books):
+    own = {"type": "source", "name": "Masterwork Tools LLC", "link": {"name": "x"}}
+    record = _record(_source("Bestiary", 2), traits=[{"type": "trait", "sources": [own]}])
+    with pytest.raises(AssertionError, match="'Masterwork Tools LLC' is not a book"):
+        errata_from_book_pass(record)
+
+
 def test_a_corpus_book_has_the_stores_level_or_none_before_the_store_has_it(books, monkeypatch):
     monkeypatch.setattr(universal, "_SOURCE_NAMES", universal._source_names())
     monkeypatch.setattr(universal, "CORPUS_BOOKS", corpus_books := set())
