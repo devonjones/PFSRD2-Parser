@@ -61,6 +61,7 @@ def test_every_credit_is_store_shaped_with_evidence():
     }
     for c in raw:
         assert set(c) == {"name", "type", "text", "evidence"} and c["type"] == "section"
+        assert lic.source_is_orc(c["name"])  # else the credit is never used
         if c["name"] == BLOG_POST:
             continue
         line = "Lost Omens " if c["name"] == "High Seas" else ""

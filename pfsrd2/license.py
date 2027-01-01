@@ -151,7 +151,7 @@ ORC_CREDITS = os.path.join(os.path.dirname(__file__), "..", "overrides", "orc_cr
 
 
 def load_orc_credits():
-    """Printed ORC credits for sources the store lacks, as store-shaped sections."""
+    """ORC credits for sources the store lacks, as store-shaped sections."""
     with open(ORC_CREDITS, encoding="utf-8") as f:
         credits = json.load(f)["credits"]
     return [{k: c[k] for k in ("name", "type", "text")} for c in credits]
