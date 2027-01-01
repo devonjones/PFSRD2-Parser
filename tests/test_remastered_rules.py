@@ -2,13 +2,14 @@
 
 import sqlite3
 from contextlib import closing
-from functools import partial
 
 import pytest
 
 from pfsrd2 import creatures
 from pfsrd2.sql import get_db_connection, traits
+from pfsrd2.sql.monster_abilities import insert_monster_ability
 from pfsrd2.sql.traits import insert_trait, insert_trait_link
+from universal import monster_ability
 
 NAMES = ("Medium", "[Magical Tradition]")
 
@@ -79,18 +80,30 @@ def test_a_record_without_an_edition_fails(store):
 
 
 @pytest.mark.parametrize("edition", ["legacy", "remastered"])
-def test_our_magical_tradition_text_comes_from_the_creatures_edition(store, edition):
-    rule = {"traits": [{"type": "trait_template", "name": "magical tradition"}]}
-    fill = partial(creatures._handle_trait_template, edition)
+def test_our_magical_tradition_text_comes_from_the_creatures_edition(store, monkeypatch, edition):
+    monkeypatch.setattr(monster_ability, "get_db_path", lambda name: store)
+    rule = {
+        "name": "Change Shape",
+        "game-id": "change-shape",
+        "edition": "legacy",
+        "traits": [{"type": "trait_template", "name": "magical tradition"}],
+    }
     with closing(get_db_connection(store)) as conn:
-        fill(conn.cursor(), {"name": "Spell Shield"}, rule)
-    assert [t["game-id"] for t in rule["traits"]] == [f"[Magical Tradition] {edition}"]
+        insert_monster_ability(conn.cursor(), rule)
+        conn.commit()
+    ability = {"subtype": "ability", "name": "Change Shape"}
+    monster_ability.monster_ability_db_pass(
+        {"edition": edition, "stat_block": {"abilities": [ability]}},
+        fxn_handle_trait_template=creatures._handle_trait_template,
+    )
+    found = ability["universal_monster_ability"]["traits"]
+    assert [t["game-id"] for t in found] == [f"[Magical Tradition] {edition}"]
 
 
 def test_an_abilitys_own_tradition_replaces_our_magical_tradition_text():
     arcane = {"type": "trait", "name": "Arcane"}
     rule = {"traits": [{"type": "trait_template", "name": "magical tradition"}]}
-    creatures._handle_trait_template("remastered", None, {"traits": [arcane]}, rule)
+    creatures._handle_trait_template(None, {"traits": [arcane]}, rule, "remastered")
     assert rule["traits"] == [arcane]
 
 
@@ -111,7 +124,9 @@ def test_a_remastered_creature_drops_only_the_older_sneak_attack(creature, name,
         "text": "1d6",
         "universal_monster_ability": {"name": name, "edition": rule},
     }
-    creatures.drop_legacy_sneak_attack_pass({"edition": creature, "abilities": [ability]})
+    creatures.drop_legacy_sneak_attack_pass(
+        {"edition": creature, "stat_block": {"offense": {"abilities": [ability]}}}
+    )
     assert ("universal_monster_ability" in ability) is kept
     assert ability["text"] == "1d6"
 

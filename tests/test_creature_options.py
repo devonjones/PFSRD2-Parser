@@ -707,8 +707,7 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
     monkeypatch.setattr(co, "options_pass", lambda s: calls.append("options_pass"))
     monkeypatch.setattr(co, "stash_family_sources", lambda s: calls.append("stash"))
     creatures._finish_creature(
-        {"name": "T", "edition": "legacy", "stat_block": {}, "sections": []},
-        types.SimpleNamespace(skip_schema=False),
+        {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
     )
     # link_edition_pass last, so links in everything embedded follow the creature's edition
     assert calls[-4:] == [

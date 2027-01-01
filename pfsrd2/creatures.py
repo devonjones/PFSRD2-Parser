@@ -3,7 +3,6 @@ import json
 import os
 import re
 import sys
-from functools import partial
 from pprint import pprint
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -360,9 +359,7 @@ def _finish_creature(struct, options):
     section_pass(struct)
     universal_trait_db_pass(struct, pre_process=_creature_trait_pre_process)
 
-    universal_monster_ability_db_pass(
-        struct, fxn_handle_trait_template=partial(_handle_trait_template, struct["edition"])
-    )
+    universal_monster_ability_db_pass(struct, fxn_handle_trait_template=_handle_trait_template)
     ability_enrichment_pass(struct)
     drop_legacy_sneak_attack_pass(struct)  # enrichment attaches ability rules too
     breath_dc_pass(struct)
@@ -1031,7 +1028,7 @@ def drop_legacy_sneak_attack_pass(struct):
     walk(struct, test_key_is_value("subtype", "ability"), _drop)
 
 
-def _get_magical_tradition_trait(edition, curs, ability):
+def _get_magical_tradition_trait(curs, ability, edition):
     """Get the magical tradition trait for a creature's ability.
 
     Checks if the creature's ability already has a tradition trait
@@ -1047,7 +1044,7 @@ def _get_magical_tradition_trait(edition, curs, ability):
     return json.loads(data["trait"])
 
 
-def _handle_trait_template(edition, curs, ability, db_ability):
+def _handle_trait_template(curs, ability, db_ability, edition):
     """Substitute trait templates in a UMA's DB record with actual traits.
 
     Called by monster_ability_db_pass via fxn_handle_trait_template callback.
@@ -1064,7 +1061,7 @@ def _handle_trait_template(edition, curs, ability, db_ability):
 
     db_ability["traits"].remove(deltrait)
     if deltrait["name"] == "magical tradition":
-        newtrait = _get_magical_tradition_trait(edition, curs, ability)
+        newtrait = _get_magical_tradition_trait(curs, ability, edition)
         db_ability["traits"].append(newtrait)
         return
     assert False, f"Unknown trait template: {deltrait['name']}"

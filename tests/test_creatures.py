@@ -478,25 +478,6 @@ def test_parse_creature_runs_action_glyph_pass(monkeypatch):
     assert seen == [struct]
 
 
-@needs_site
-@pytest.mark.usefixtures("store")
-@pytest.mark.parametrize(
-    "page, edition", [(_CREATURE.name, "legacy"), ("Monsters.aspx.ID_4619.html", "remastered")]
-)
-def test_parse_creature_picks_ability_rules_by_its_edition(monkeypatch, page, edition):
-    seen = []
-
-    def rules_pass(struct, fxn_handle_trait_template):
-        seen.append(fxn_handle_trait_template.args)
-
-    monkeypatch.setattr(creatures, "universal_monster_ability_db_pass", rules_pass)
-    monkeypatch.setattr(creatures, "ability_enrichment_pass", lambda _: seen.append("enrichment"))
-    monkeypatch.setattr(creatures, "drop_legacy_sneak_attack_pass", lambda _: seen.append("drop"))
-    creatures.parse_creature(str(_CREATURE.with_name(page)), _options(True))
-    # Enrichment attaches rules too, so the drop comes after it
-    assert seen == [(edition,), "enrichment", "drop"]
-
-
 def _with(name, **fields):
     ability = _ability(name)
     ability.update(fields)
