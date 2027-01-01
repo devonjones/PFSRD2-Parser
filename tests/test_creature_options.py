@@ -717,9 +717,10 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
         "validate_against_schema",
     ]
     assert calls.index("stash") + 1 == calls.index("monster_family_db_pass")
-    # Enrichment attaches ability rules too, so the drop comes after it
-    enrichment = calls.index("ability_enrichment_pass")
-    assert enrichment < calls.index("drop_legacy_sneak_attack_pass")
+    # Enrichment attaches ability rules too, so the drop comes after it, and before
+    # the licences of the rules still attached are collected
+    drop = calls.index("drop_legacy_sneak_attack_pass")
+    assert calls.index("ability_enrichment_pass") < drop < calls.index("license_consolidation_pass")
 
 
 def test_each_change_carries_its_category():

@@ -58,9 +58,16 @@ def test_a_trait_with_one_edition_serves_both(store):
 
 
 @pytest.mark.parametrize(
-    "edition, name, other", [("legacy", "Void", "Negative"), ("remastered", "Negative", "Void")]
+    "edition, name, other",
+    [
+        ("legacy", "Void", "Negative"),
+        ("remastered", "Negative", "Void"),
+        # Already in the record's edition: the link to the other one is not followed
+        ("legacy", "Negative", "Negative"),
+        ("remastered", "Void", "Void"),
+    ],
 )
-def test_a_renamed_trait_follows_its_link_to_the_records_edition(store, edition, name, other):
+def test_a_renamed_trait_ends_in_the_records_edition(store, edition, name, other):
     with closing(get_db_connection(store)) as conn:
         curs = conn.cursor()
         ids = [
@@ -117,18 +124,23 @@ def test_an_abilitys_own_tradition_replaces_our_magical_tradition_text():
     ],
 )
 def test_a_remastered_creature_drops_only_the_older_sneak_attack(creature, name, rule, kept):
-    ability = {
-        "type": "stat_block_section",
-        "subtype": "ability",
-        "name": name,
-        "text": "1d6",
-        "universal_monster_ability": {"name": name, "edition": rule},
-    }
+    abilities = [
+        {
+            "type": "stat_block_section",
+            "subtype": "ability",
+            "name": name,
+            "text": "1d6",
+            "universal_monster_ability": {"name": name, "edition": rule},
+        }
+        for _ in range(2)
+    ]
+    offense, defense = ({"abilities": [ability]} for ability in abilities)
     creatures.drop_legacy_sneak_attack_pass(
-        {"edition": creature, "stat_block": {"offense": {"abilities": [ability]}}}
+        {"edition": creature, "stat_block": {"offense": offense, "defense": defense}}
     )
-    assert ("universal_monster_ability" in ability) is kept
-    assert ability["text"] == "1d6"
+    for ability in abilities:
+        assert ("universal_monster_ability" in ability) is kept
+        assert ability["text"] == "1d6"
 
 
 @pytest.mark.parametrize(
