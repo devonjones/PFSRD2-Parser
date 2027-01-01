@@ -56,7 +56,11 @@ def parse_citations(text):
     """
     text = re.sub(r"\*\s+\*", " ", text.replace(" ", " "))
     out = []
-    pattern = r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)|\bPages (\d+) ?([–&]) ?(\d+)"
+    pattern = (
+        r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)"
+        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*\d)"
+    )
+    pages_cited = len(re.findall(r"\bpages\b", text, re.I))
     for m in re.finditer(pattern, text):
         if m[1] is not None:
             label, run = _volume_outside(m[1].strip(), m[2])
@@ -71,9 +75,12 @@ def parse_citations(text):
             out.append((None, [int(m[3])]))
         elif m[5] is not None:  # "Pages 92–93" (PZO90149), "Pages 27 & 31" (PZOPFS0103)
             first, last = int(m[5]), int(m[7])
+            assert first < last, f"pages out of order: {m[0]!r}"
             out.append((None, list(range(first, last + 1)) if m[6] == "–" else [first, last]))
+            pages_cited -= 1
         else:
             out.append((None, []))
+    assert not pages_cited, f"unparsed pages cite: {text!r}"
     return out
 
 
@@ -224,7 +231,7 @@ def parse_count(text):
 
 REF_LINE = re.compile(
     r"^(?!\*\*)(.*(\bpages? \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
-)  # pfsrd2-corpus tools/health.py REFERENCE: the citation line of a reference block
+)  # the citation line of a reference block
 _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
 
 
@@ -568,8 +575,8 @@ _BLOCK_LABEL = re.compile(r" \((?:Subtier|Encounter) [^)]*\)$")
 
 def _in_book_block(ctx, citations, index):
     """(book, page, record, []) for a reference that prints only a page of its
-    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of its own
-    name on that page, which tells same-named blocks apart (PZOPFS0103's level
+    own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of that name
+    on that page, which tells same-named blocks apart (PZOPFS0103's level
     2 and level 4 Ralthiss; PM 2026-12-18). None if there is none."""
     pages = [p for label, ps in citations if label is None for p in ps]
     want = _words(ctx["name"])
@@ -584,6 +591,8 @@ def _in_book_block(ctx, citations, index):
     found = list(found.values())
     if not found:
         return None
+    exact = [f for f in found if len(_words(_BLOCK_LABEL.sub("", f[1]["name"]))) == len(want)]
+    found = exact or found  # "SKULKER / Page 9" is the Skulker, not the Fen Skulker
     assert (
         len(found) == 1
     ), f"in-book base on page {pages}: {len(found)} blocks named {ctx['name']!r}"

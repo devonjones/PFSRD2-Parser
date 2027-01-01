@@ -86,6 +86,34 @@ def test_an_in_book_page_cite_finds_the_books_block_on_aon_by_a_longer_name():
     assert [row["base"] for _, _, row in out] == ["k" * 32]
 
 
+def test_an_in_book_page_cite_by_the_whole_name_beats_a_longer_name():
+    # nmx1b: a short name may cite a longer block, but not over its own exact name
+    blocks = [
+        _creature("Skulker", "s" * 32, 9, book="Battlecry!"),
+        _creature("Fen Skulker", "f" * 32, 9, book="Battlecry!"),
+    ]
+    out, failures = _classify(_ref("SKULKER CREATURE 1", "Page 9\n**Items** a whip"), blocks)
+    assert failures == []
+    assert [row["base"] for _, _, row in out] == ["s" * 32]
+
+
+def test_an_in_book_page_cite_finds_a_block_named_for_its_encounter():
+    # nmx1b, 9j9k: blocks a book prints per encounter carry the encounter label
+    blocks = [_creature("Prefect (Encounter A2, Subtier 3–4)", "p" * 32, 10, book="Battlecry!")]
+    out, failures = _classify(_ref("PREFECT CREATURE 1", "Page 10\n**Items** a whip"), blocks)
+    assert failures == []
+    assert [row["base"] for _, _, row in out] == ["p" * 32]
+
+
+def test_an_in_book_page_cite_takes_the_books_new_block_before_aon():
+    # nmx1b: the book's own new block wins over an AoN block on the same page
+    own = [_creature("Kharostan", "o" * 32, 88, book="Battlecry!")]
+    aon = _index(_creature("War Champion Kharostan", "k" * 32, 88, book="Battlecry!"))
+    out, failures = _classify(_ref("KHAROSTAN CREATURE 1", "Page 88\n**Items** a whip"), own, aon)
+    assert failures == []
+    assert [row["base"] for _, _, row in out] == ["o" * 32]
+
+
 def test_an_in_book_page_with_no_block_of_that_name_fails():
     out, [(name, error)] = _classify(
         _ref("RALTHISS CREATURE 2", "Page 29"),
@@ -638,12 +666,24 @@ def test_page_six_inside_the_italics_is_a_page(cite, want):
 
 @pytest.mark.parametrize(
     "cite, want",
-    [("Pages 92–93", [(None, [92, 93])]), ("Pages 27 & 31", [(None, [27, 31])])],
+    [
+        ("Pages 92–93", [(None, [92, 93])]),
+        ("Pages 27 & 31", [(None, [27, 31])]),
+        ("pages 92–93", [(None, [92, 93])]),
+    ],
 )
 def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
     # nmx1b: PZO90149 Uri Zandivar, PZOPFS0103 Larraz Virtanne
     assert tr.parse_citations(cite) == want
     assert is_reference_block(["URI ZANDIVAR CREATURE 19", cite, "**Initiative** Perception +35"])
+
+
+@pytest.mark.parametrize(
+    "cite", ["Pages 92-93", "Pages 27 and 31", "Pages 27, 31", "Pages 93–92", "Pages 27 & 31 & 35"]
+)
+def test_a_pages_cite_read_in_part_fails(cite):
+    with pytest.raises(AssertionError, match="pages"):
+        tr.parse_citations(cite)
 
 
 def test_a_page_six_cite_resolves_the_base_on_the_cited_page():
@@ -685,10 +725,12 @@ def test_a_cite_printed_in_the_initiative_line_is_the_references_cite():
         "ANIMATED STATUE CREATURE 3",
         "[N] [MEDIUM] [CONSTRUCT]",
         "**Initiative** Perception +9 (*Pathfinder Bestiary* 21, see page 12)",
+        "**Items** a whip",
     ]
     assert is_reference_block(lines)
     assert tr.reference_lines(lines) == [
         "ANIMATED STATUE CREATURE 3",
         "*Pathfinder Bestiary* 21, see page 12",
         "**Initiative** Perception +9",
+        "**Items** a whip",
     ]

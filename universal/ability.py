@@ -274,6 +274,18 @@ def parse_abilities_from_nodes(
 # --------------------------------------------------------------------------- #
 
 
+def _extract_action(ability, bs):
+    """bs without a leading action glyph, which becomes the ability's action_type;
+    bs unchanged if the ability has one already."""
+    if "action_type" in ability:
+        return bs
+    remaining_html, action = extract_action_type(str(bs))
+    if not action:
+        return bs
+    ability["action_type"] = action
+    return BeautifulSoup(remaining_html, "html.parser")
+
+
 def parse_ability_from_html(
     name,
     html_text,
@@ -318,13 +330,7 @@ def parse_ability_from_html(
 
     bs = BeautifulSoup(html_text, "html.parser")
 
-    # Extract action type if not pre-supplied
-    if not action_type:
-        remaining_html = str(bs)
-        remaining_html, extracted_action = extract_action_type(remaining_html)
-        if extracted_action:
-            ability["action_type"] = extracted_action
-            bs = BeautifulSoup(remaining_html, "html.parser")
+    bs = _extract_action(ability, bs)
 
     # Extract span traits
     _extract_span_traits(bs, ability)
@@ -337,13 +343,8 @@ def parse_ability_from_html(
             ability.setdefault("traits", []).extend(extracted_traits)
             bs = BeautifulSoup(text, "html.parser")
 
-    # The glyph printed after the traits: "**Follow Trespasser** (move) [reaction]"
-    # (PZOPFS0106 guardian statues)
-    if "action_type" not in ability:
-        remaining_html, extracted_action = extract_action_type(str(bs))
-        if extracted_action:
-            ability["action_type"] = extracted_action
-            bs = BeautifulSoup(remaining_html, "html.parser")
+    # again for a glyph after the traits: "**Follow Trespasser** (move) [reaction]" (PZOPFS0106)
+    bs = _extract_action(ability, bs)
 
     # Extract bold fields (addons)
     page_end = next((s for s in reversed(list(bs.strings)) if s.strip()), None)

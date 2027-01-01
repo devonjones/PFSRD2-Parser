@@ -376,7 +376,11 @@ _PRINTED_SHAPES = [
     ),
     # "1d8 piercing or bola bolt" -> "1d8 piercing (or bola bolt)", as AoN has it
     # (Duergar Sharpshooter, Bestiary; PZOPFQ0013): the other ammunition, not a type
-    ("damage-or-bola-bolt", r"(\*\*Damage\*\* \d+d\d+(?:[+–-]\d+)? \w+) or bola bolt$", r"\1 (or bola bolt)"),
+    (
+        "damage-or-bola-bolt",
+        r"(\*\*Damage\*\* \d+d\d+(?:[+–-]\d+)? \w+) or bola bolt$",
+        r"\1 (or bola bolt)",
+    ),
     # "modular prosthesis +20 (see below), **Damage**" (Dynamo): a pointer where
     # the traits go, which AoN drops
     ("strike-see-below", r" \(see below\)(?=, \*\*Damage\*\*)", ""),
@@ -686,22 +690,23 @@ def _printed_to_aon(line, counts):
 
 
 # Where a book prints a section's rule instead, by the section it stands for: above
-# the attributes or the hit points (PZOPFS0106), or under the Speed line, above the
-# Strikes or the first ability (PZOPF1001, PZOPFS0104).
-_MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP", "Melee")}
+# the attributes or the hit points (PZOPFS0106), or above the hit points for Speed.
+# Under an unruled Speed line (PZOPF1001, PZOPFS0104) is handled in _section_rules.
+_MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP",)}
 
 
 def _section_rules(lines, counts):
     """AoN rules off defense (from **AC**) and offense (from **Speed**). Some books
     print no rule there (PZO9555 Mangy Wolves, Orc Alchemists), so add it, and drop
-    the one they print in its place. A rule anywhere else stays, for the creature
-    parser to fail on (the hazard parser skips every rule)."""
+    the one they print in its place, and a rule under the top stats (PZOPFS0106).
+    A rule anywhere else stays, for the creature parser to fail on (the hazard
+    parser skips every rule)."""
     keys = [line.split("**")[1] if line.startswith("**") else line for line in lines] + [None]
     unruled = {
         k for i, k in enumerate(keys) if k in _MISPLACED_RULES and i and keys[i - 1] != "---"
     }
     misplaced = {k for section in unruled for k in _MISPLACED_RULES[section]}
-    above_abilities = _rule_above_abilities(keys) if "AC" in unruled else None
+    above_abilities = _rule_above_abilities(lines, keys) if "AC" in unruled else None
     out = []
     for i, line in enumerate(lines):
         below = keys[i + 1]
@@ -710,7 +715,7 @@ def _section_rules(lines, counts):
             and (
                 # PZOPFS0106 rules under the top stats even when AC has its own
                 (below == "Str" and i and keys[i - 1] in _TOP_STATS)
-                or (below in misplaced and below != "Melee")
+                or below in misplaced
                 or (keys[i - 1] == "Speed" and "Speed" in unruled)  # PZOPFS0104 Frog Swarm
             )
         ):
@@ -723,19 +728,20 @@ def _section_rules(lines, counts):
     return out
 
 
-# The stats above the attributes' rule; a bold label that is none of these is an ability.
+# The stats a book prints above the attributes.
 _TOP_STATS = {"Perception", "Languages", "Skills", "Str", "Items"}
 
 
-def _rule_above_abilities(keys):
+def _rule_above_abilities(lines, keys):
     """Index of a rule printed above abilities that stand just before an unruled
     **AC**, or None. The book's defense rule, printed above the abilities AoN
     lists with the stats (PZOPFB0001 Ssalarn printed 7: "---", **Natural
     Camouflage**, **AC**): the abilities stay with the stats."""
-    i = keys.index("AC") - 1
-    while i > 0 and keys[i] not in _TOP_STATS and keys[i] not in ("---", None):
+    ac = keys.index("AC")
+    i = ac - 1
+    while i > 0 and _is_hanging(lines[i]):
         i -= 1
-    return i if keys[i] == "---" and i < keys.index("AC") - 1 else None
+    return i if lines[i] == "---" and i < ac - 1 else None
 
 
 def _label_skills(lines, counts):

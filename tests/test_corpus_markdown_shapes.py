@@ -5,7 +5,7 @@ import collections
 import pytest
 
 from pfsrd2.corpus_creatures import ledger_creature_skill_names
-from pfsrd2.corpus_markdown import _printed_to_aon, join_wrapped, statblock_html
+from pfsrd2.corpus_markdown import _printed_to_aon, _section_rules, join_wrapped, statblock_html
 from pfsrd2.creatures import process_grafts, process_skills
 from universal.creatures import universal_handle_special_senses
 
@@ -287,8 +287,6 @@ def test_a_graft_without_a_letter_fails(text):
 
 def test_a_rule_printed_above_an_ability_before_ac_moves_below_it():
     # nmx1b, PZOPFB0001 Ssalarn: the book's rule stands above the ability, not AC
-    from pfsrd2.corpus_markdown import _section_rules
-
     counts = collections.Counter()
     lines = ["**Str** +4", "---", "**Natural Camouflage** Hides.", "**AC** 18", "**HP** 30"]
     lines += ["---", "**Speed** 30 feet"]
@@ -307,8 +305,6 @@ def test_a_rule_printed_above_an_ability_before_ac_moves_below_it():
 
 
 def test_a_block_with_no_rule_above_its_abilities_gets_one_before_ac_only():
-    from pfsrd2.corpus_markdown import _section_rules
-
     counts = collections.Counter()
     lines = [
         "**Items** a net",
@@ -345,8 +341,6 @@ def test_a_damage_printed_in_another_shape_reads_as_aon_has_it(printed, aon, rul
 
 def test_a_rule_above_the_attributes_goes_when_ac_has_its_own():
     # nmx1b, PZOPFS0106 Soulbound Dolls printed 21: rules above Str and above AC
-    from pfsrd2.corpus_markdown import _section_rules
-
     counts = collections.Counter()
     lines = [
         "**Skills** Stealth +8",
@@ -369,8 +363,6 @@ def test_a_rule_above_the_attributes_goes_when_ac_has_its_own():
 
 def test_a_rule_under_the_speed_line_goes_before_an_ability_too():
     # nmx1b, PZOPFS0104 Frog Swarm printed 18: rules above HP and under Speed, no Strike
-    from pfsrd2.corpus_markdown import _section_rules
-
     counts = collections.Counter()
     lines = ["**Str** –2", "---", "**AC** 13", "---", "**HP** 12", "**Speed** 30 feet", "---"]
     lines += ["**Distraction** [two-actions] Text."]
@@ -379,3 +371,19 @@ def test_a_rule_under_the_speed_line_goes_before_an_ability_too():
         "**Distraction** [two-actions] Text."
     ]
     assert counts["section-rule-dropped"] == 2 and counts["section-rule-added"] == 1
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # nmx1b: a rule above Str that no top stat stands over is no PZOPFS0106 rule
+        "**Initiative** Perception +5|---|**Str** +1|---|**AC** 15|**HP** 8|---|**Speed** 35 feet",
+        # a plain line between the rule and an unruled AC is no ability (Ssalarn)
+        "**Str** +1|---|a plain line|**AC** 15|**HP** 8|---|**Speed** 35 feet",
+    ],
+)
+def test_a_rule_the_book_rules_dont_cover_stays(printed):
+    counts = collections.Counter()
+    ruled = "|".join(_section_rules(printed.split("|"), counts))
+    assert ruled.startswith(printed.split("|---|")[0] + "|---|")
+    assert counts["section-rule-dropped"] == 0
