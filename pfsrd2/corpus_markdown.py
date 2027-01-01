@@ -6,6 +6,7 @@ writes each block in AoN's shape and hands it to the same pipeline, schema
 and validation as every AoN page.
 """
 
+import bisect
 import collections
 import functools
 import html
@@ -1109,6 +1110,29 @@ def _statblocks(md):
         else:
             out.append((body, page, m.start()))
             last = len(out) - 1
+    return out
+
+
+_ENTRY_HEADING = re.compile(r"^# (.+)$", re.M)
+_PAGE_MARK = re.compile(r"<!-- page pdf=\d+ printed=([^ ]*) -->")
+
+
+def entry_headings(md):
+    """Per block (as statblocks), (text, printed page) of the nearest "# NAME"
+    heading before it, or None. An entry's heading can be a page ahead of its
+    stat block, and AoN and the book's own references cite the heading's page
+    (Emaliza Zandivar, PZO90150: heading p86, block p87)."""
+    heads = [(m.start(), m[1].strip()) for m in _ENTRY_HEADING.finditer(md)]
+    marks = [(m.start(), m[1]) for m in _PAGE_MARK.finditer(md)]
+    out = []
+    for _, _, at in _statblocks(md):
+        i = bisect.bisect(heads, (at,)) - 1
+        if i < 0:
+            out.append(None)
+            continue
+        pos, text = heads[i]
+        j = bisect.bisect(marks, (pos,)) - 1
+        out.append((text, marks[j][1] if j >= 0 else None))
     return out
 
 

@@ -376,6 +376,38 @@ def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
     assert counts["full-present"] == 1 and counts["full"] == 0
 
 
+@pytest.mark.parametrize("heading, present", [("WOLF", 1), ("JACKAL", 0)])
+def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, heading, present):
+    # AoN cites the page of the entry's heading; the block can start a page later
+    from pfsrd2.corpus_creatures import convert_book
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = (
+        f"<!-- page pdf=335 printed=334 -->\n# {heading}\n\nprose\n"
+        "<!-- page pdf=336 printed=335 -->\n```statblock\nWOLF CREATURE 1\nnot a stat block\n```\n"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    assert counts["full-present"] == present and len(failures) == 1 - present
+
+
+def test_aons_record_at_another_level_fails_the_block(tmp_path, monkeypatch):
+    from pfsrd2.corpus_creatures import convert_book
+
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = "<!-- page pdf=335 printed=334 -->\n```statblock\nWOLF CREATURE 2\nnot a stat block\n```\n"
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    ((name, error),) = failures
+    assert name == "WOLF" and "at level 1, printed 2" in error and counts["full-present"] == 0
+
+
 _FEN = """<!-- page pdf={pdf} printed={page} -->
 ```statblock
 FEN SKULKERS (2) CREATURE 1
@@ -843,7 +875,9 @@ def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
     (corpus / "PZO99995").mkdir(parents=True)
     tsv = _TSV + "PZO99995\tlegacy\tFirst printing\tx\tx\tx\tx\tbestiary_2\tlegacy\tx\tyes\tx\n"
     (corpus / "printings.tsv").write_text(tsv)
-    md = _SMALL.format(pdf=77, page=76, hp=20).replace("FEN SKULKER", "CORNUGON")
+    md = _SMALL.format(pdf=77, page=76, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "CORNUGON CREATURE 16"
+    )
     (corpus / "PZO99995" / "PZO99995.md").write_text(md)
     out = tmp_path / "json"
     failures, counts, _ = convert_book("PZO99995", str(corpus), _DATA, str(out), layer=True)

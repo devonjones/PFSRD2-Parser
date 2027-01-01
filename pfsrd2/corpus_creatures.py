@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from pfsrd2.corpus_markdown import (
     HEAD,
     copyright_entries,
+    entry_headings,
     statblock_html,
     statblocks,
     subtiers,
@@ -895,10 +896,12 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     aliased = _aliased_ids(data_dir)
     # the book prints names in capitals, so its casing is not evidence: same
     # source, page and name in any case is AoN's record ("Dance of Death")
-    present = {
-        _page_key(rec["sources"][0]["name"], rec["sources"][0].get("page"), rec["name"]): rec
-        for rec in index.all
-    }
+    # every printing of a record: a reprint lists the newer book first
+    # (Witchwyrd: Monster Core 2, then PZO90149 p90)
+    present = collections.defaultdict(dict)
+    for rec in index.all:
+        for src in rec["sources"]:
+            present[_page_key(src["name"], src.get("page"), rec["name"])][rec["game-id"]] = rec
     # one count per record: a reprint can be loaded more than once
     in_book = {r["game-id"]: r for r in index.all if r["sources"][0]["name"] == meta["source"]}
     book_slugs = _book_slugs(in_book.values())
@@ -921,6 +924,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     )
     refs, based = [], []
     blocks = statblocks(md)
+    headings = entry_headings(md)
     folds = block_labels(md, blocks, kind, ledger, code)
     walk, stale = ruled_blocks(blocks, kind, ledger, code)
     failures += stale
@@ -948,7 +952,10 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             )
             # the AoN record this block prints, if any: a twin, which layer
             # mode keeps apart from the book's own blocks
-            twin = by_id.get(probe["game-id"]) or present.get(key)
+            twin = _present_twin(by_id, present, key, probe, headings[k], spec.level, head)
+            if isinstance(twin, str):
+                failures.append((name, twin))
+                continue
             if twin:
                 counts["full-present"] += 1
             elif row := _aliased_row(code, page, probe, aliased):
@@ -1052,6 +1059,49 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     ]
     review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures)
     return failures, counts, review
+
+
+def _present_twin(by_id, present, key, probe, heading, level, head):
+    """The AoN record a block prints, or None; a str says why the match fails.
+
+    By the block's game-id, else by source, page and name. Also tried: the
+    page of the entry's "# NAME" heading, when it names the block; then, for
+    a printed count only ("ENFORCERS (2)"), the singular. The level must
+    agree (a name can be printed at two levels), and more than one record is
+    never picked from.
+    """
+    source, page, ident = key
+    name = head[1].strip()
+    bare = _COUNT.sub("", name)
+    pages = [page]
+    if heading and heading[0].lower() == bare.lower() and heading[1] not in (None, str(page)):
+        pages.append(int(heading[1]))
+    if probe["game-id"] in by_id:
+        found = {probe["game-id"]: by_id[probe["game-id"]]}
+    else:
+        found = {g: r for p in pages for g, r in present.get((source, p, ident), {}).items()}
+    if not found and bare != name:
+        for sing in _singulars(ident):
+            for p in pages:
+                found.update(present.get((source, p, sing), {}))
+    if not found:
+        return None
+    if len(found) > 1:
+        return f"source, page and name match {len(found)} AoN records: {sorted(found)}"
+    ((gid, rec),) = found.items()
+    if level(rec) != parse_number(head[3]):
+        return f"matches AoN {gid} ({rec['name']}) at level {level(rec)}, printed {head[3]}"
+    return rec
+
+
+def _singulars(name):
+    """Singular spellings of a plural last word ("Enforcers" -> "Enforcer")."""
+    # ponytail: suffix rules only; irregular plurals ("Guardsmen") go to the ledger's corpus names
+    head, _, last = name.rpartition(" ")
+    words = [last[:-3] + "y"] if last.endswith("ies") else []
+    words += [last[:-2]] if last.endswith("es") else []
+    words += [last[:-1]] if last.endswith("s") else []
+    return [f"{head} {w}".strip() for w in words]
 
 
 def _without_base(lines, body, name):
