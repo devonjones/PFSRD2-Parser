@@ -147,6 +147,15 @@ def test_a_remastered_treasure_vault_page_stays_orc():
     assert not lic.source_is_orc("Treasure Vault")
 
 
+def test_dark_archive_remastered_and_high_seas_are_orc_with_a_credit():
+    # t4hn: each prints the ORC Notice; the 2022 Dark Archive prints the OGL
+    lic.source_licenses.cache_clear()
+    credited = {credit["name"] for credit in lic.load_orc_credits()}
+    for name in ("Dark Archive (Remastered)", "High Seas"):
+        assert lic.source_is_orc(name) and name in credited
+    assert not lic.source_is_orc("Dark Archive")
+
+
 def test_every_registered_source_has_a_license():
     # unknown fails at parse time; this catches it when a source is registered
     with open(os.path.join(os.path.dirname(lic.__file__), "data", "source_names.json")) as f:

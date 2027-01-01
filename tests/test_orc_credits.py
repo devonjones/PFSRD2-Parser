@@ -52,8 +52,14 @@ def test_a_source_in_neither_still_warns(store, capsys):
 def test_every_credit_is_store_shaped_with_evidence():
     with open(lic.ORC_CREDITS, encoding="utf-8") as f:
         raw = json.load(f)["credits"]
-    assert {c["name"] for c in raw} == {"Feybound", "Impossible Magic"}
+    assert {c["name"] for c in raw} == {
+        "Dark Archive (Remastered)",
+        "Feybound",
+        "High Seas",
+        "Impossible Magic",
+    }
     for c in raw:
         assert set(c) == {"name", "type", "text", "evidence"} and c["type"] == "section"
-        assert c["text"].startswith(f"<b><i>Pathfinder {c['name']}</i></b> © ")
+        line = "Lost Omens " if c["name"] == "High Seas" else ""
+        assert c["text"].startswith(f"<b><i>Pathfinder {line}{c['name']}</i></b> © ")
         assert "Reserved Material" not in c["text"]

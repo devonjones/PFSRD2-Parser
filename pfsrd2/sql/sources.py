@@ -3,6 +3,9 @@ from contextlib import closing
 
 from universal.universal import CORPUS_BOOKS, SPLIT_SOURCES, test_key_is_value, walk
 
+# The source of text we wrote ourselves, such as [Magical Tradition]. It is not a book.
+OWN_SOURCE = "Masterwork Tools"
+
 
 def set_edition_from_db_pass(struct):
     """Set struct edition based on source book edition from DB."""
@@ -32,7 +35,7 @@ def errata_from_book_pass(struct):
     """
     # A corpus book's source record has no errata, and its first conversion runs
     # before the store has the book.
-    _set_errata(struct, {**dict.fromkeys(CORPUS_BOOKS), **_book_levels()})
+    _set_errata(struct, {OWN_SOURCE: None, **dict.fromkeys(CORPUS_BOOKS), **_book_levels()})
 
 
 def _book_levels():
