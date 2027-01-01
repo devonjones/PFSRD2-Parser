@@ -64,7 +64,8 @@ def additional_sections_pass(ogl):
         assert section["name"] not in section_names, "Section 8 conflict: {}".format(
             section["name"]
         )
-        ogl["sections"].append(section)
+        # "evidence" stays here: the licence file is published
+        ogl["sections"].append({k: section[k] for k in ("name", "type", "text")})
 
 
 def write_license(jsondir, struct):

@@ -1,0 +1,70 @@
+"""pfsrd2/data/additional_ogl.json: OGL credits that AoN's Licenses page lacks (mckg)."""
+
+import pytest
+
+import pfsrd2.license as lic
+from pfsrd2.data import get_data
+
+ENTRIES = {e["name"]: e for e in get_data("additional_ogl.json")}
+
+
+def _added():
+    ogl = {"sections": [{"name": "Core Rulebook", "type": "section", "text": "x"}]}
+    lic.additional_sections_pass(ogl)
+    return ogl["sections"]
+
+
+def test_the_licence_file_gets_every_credit_without_its_evidence():
+    first, *added = _added()
+    assert first["name"] == "Core Rulebook"
+    assert [s["name"] for s in added] == list(ENTRIES)
+    for section in added:
+        entry = {k: v for k, v in ENTRIES[section["name"]].items() if k != "evidence"}
+        assert section == entry
+
+
+def test_a_credit_the_page_already_has_is_an_error():
+    ogl = {"sections": [{"name": "Tomorrow's Feast"}]}
+    with pytest.raises(AssertionError, match="Section 8 conflict: Tomorrow's Feast"):
+        lic.additional_sections_pass(ogl)
+
+
+@pytest.mark.parametrize(
+    "name, line",
+    [
+        ("GM's Toolkit: Secret Keeper's Mask", "© 2021, Paizo Inc.; Author: Ron Lundeen."),
+        ("PFS Character Options", "© 2020, Paizo Inc.; Author: Tonya Woldridge."),
+        (
+            "Pathfinder Society Year 4 Rule Updates",
+            "© 2022, Paizo Inc.; Authors: Mike Kimmel, Alex Speidel.",
+        ),
+    ],
+)
+def test_the_blog_credits(name, line):
+    assert ENTRIES[name]["text"] == f"<b><i>Pathfinder Blog</i></b> {line}"
+    assert ENTRIES[name]["evidence"]
+    assert not lic.source_is_orc(name)  # an ORC source never reads these
+
+
+def test_tomorrows_feast_has_dark_archives_credit():
+    entry = ENTRIES["Tomorrow's Feast"]
+    assert "Pathfinder Dark Archive</b></i> © 2022, Paizo Inc.; Authors: Rigby" in entry["text"]
+    assert "Pathfinder Core Rulebook (Second Edition)</b></i> © 2019" in entry["text"]
+    assert entry["evidence"]
+    assert not lic.source_is_orc("Tomorrow's Feast")
+
+
+def test_organized_play_has_both_guides_credits():
+    """The guide's legal page lists the guides of 2019 and 2020; not its Starfinder line."""
+    entry = ENTRIES["Organized Play Foundation"]
+    guide_authors = "Authors: John Compton, Michael Sayre, Tonya Woldridge, and Linda Zayas-Palmer."
+    assert entry["text"].split("<br/> ") == [
+        "<b><i>Pathfinder Core Rulebook (Second Edition)</i></b> © 2019, Paizo Inc.; Authors:"
+        " Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.",
+        "<b><i>Pathfinder Society Guide to Play (Second Edition)</i></b> © 2019, Paizo Inc.; "
+        + guide_authors,
+        "<b><i>Pathfinder Society (Second Edition) Guide to Organized Play</i></b> © 2020,"
+        " Paizo Inc.; " + guide_authors,
+    ]
+    assert entry["evidence"]
+    assert not lic.source_is_orc("Organized Play Foundation")
