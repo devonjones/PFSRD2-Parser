@@ -460,8 +460,7 @@ def ghost_fly_speed_pass(struct):
         for i, e in enumerate(change.get("effects", []))
         if isinstance(e.get("item"), dict) and e["item"].get("name") == "Fly Speed"
     ]
-    if not found:
-        return  # the store has not read this change yet
+    assert len(found) == 1, f"{struct['name']}: {len(found)} Fly Speed abilities, not one"
     ((effects, i),) = found
     assert effects[i]["item"]["text"] == "equal to its Speed", effects[i]["item"]
     item = {"type": "stat_block_section", "subtype": "speed", "movement_type": "fly"}

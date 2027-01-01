@@ -586,11 +586,13 @@ def test_a_fly_speed_in_other_words_fails():
         ghost_fly_speed_pass(_ghost_abilities(51, "half its Speed"))
 
 
-def test_a_ghost_without_the_abilities_read_yet_is_left_alone():
-    struct = _ghost()
-    before = str(struct)
-    ghost_fly_speed_pass(struct)
-    assert str(struct) == before
+def test_a_ghost_without_one_fly_speed_fails():
+    with pytest.raises(AssertionError, match="0 Fly Speed abilities"):
+        ghost_fly_speed_pass(_ghost())
+    twice = _ghost_abilities(51)
+    twice["monster_family"]["changes"] *= 2
+    with pytest.raises(AssertionError, match="2 Fly Speed abilities"):
+        ghost_fly_speed_pass(twice)
 
 
 def test_another_familys_fly_speed_is_left_alone():
