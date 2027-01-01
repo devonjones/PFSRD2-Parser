@@ -845,7 +845,6 @@ def _aliased_row(code, page, probe, aliased):
 
 
 def _book_slugs(recs):
-    """How many of the book's AoN records share each file name _twin_file gives."""
     return collections.Counter(char_replace(rec["name"]) for rec in recs)
 
 
