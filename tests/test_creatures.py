@@ -478,6 +478,20 @@ def test_parse_creature_runs_action_glyph_pass(monkeypatch):
     assert seen == [struct]
 
 
+@needs_site
+@pytest.mark.usefixtures("store")
+def test_parse_creature_picks_ability_rules_by_its_edition(monkeypatch):
+    seen = []
+
+    def rules_pass(struct, fxn_handle_trait_template):
+        seen.append(fxn_handle_trait_template.args)
+
+    monkeypatch.setattr(creatures, "universal_monster_ability_db_pass", rules_pass)
+    monkeypatch.setattr(creatures, "drop_legacy_sneak_attack_pass", seen.append)
+    struct = creatures.parse_creature(str(_CREATURE), _options(True))
+    assert seen == [(struct["edition"],), struct]
+
+
 def _with(name, **fields):
     ability = _ability(name)
     ability.update(fields)
