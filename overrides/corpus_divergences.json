@@ -2754,7 +2754,7 @@
       "printed": "Jack-O’-Lantern",
       "aon": "Jack-o'-Lantern",
       "evidence": "PZO12015 p124 titles the block 'JACK-O’-LANTERN', which titlecases to 'Jack-O’-Lantern'; AoN (Monsters 5031, Feybound pg. 124) names the creature 'Jack-o'-Lantern'. Only the o's case differs once the straight-apostrophe rule applies, so the two are one creature (PM, 2026-12-27).",
-      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity. Which file name to publish is Devon's decision (PM asks when the book is ready)."
+      "encoding": "The printed name stays the record's name; game-id is computed from the AoN name so both sources share one identity. File name: jack-o-lantern.json, the one naming rule gives it for both sources (Devon, 2027-01-01, PFSRD2-Parser-569z)."
     },
     {
       "id": "pzo12015-jack-o-lantern-spit-summons-citation",

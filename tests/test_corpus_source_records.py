@@ -241,7 +241,7 @@ def test_a_book_not_on_aon_gets_a_source_record_from_its_copyright_page(tmp_path
     assert record["corpus"] == {"book": "PZOPFS9999", "printing": "unknown"}
     assert "aonid" not in record and meta["source_aonid"] == ""
     assert record["release_date"] == "2019-08-01" and record["edition"] == "legacy"
-    assert meta["slug"] == "pathfinder_society_scenario_999_the_invented_vault"
+    assert meta["slug"] == "pathfinder_society_scenario_9-99_the_invented_vault"
     # the book's entries after the OGL and SRD ones, Core Rulebook line included
     (section,) = meta["license_sections"]
     assert section["name"] == _TITLE
@@ -396,7 +396,7 @@ def test_the_bin_script_writes_the_source_record_of_a_book_not_on_aon(tmp_path, 
         runpy.run_path(script, run_name="__main__")
 
     assert done.value.code == 0
-    slug = "pathfinder_society_scenario_999_the_invented_vault"
+    slug = "pathfinder_society_scenario_9-99_the_invented_vault"
     record = json.loads((tmp_path / "out" / "sources" / f"{slug}.json").read_text())
     assert record == book_meta("PZOPFS9999", corpus, _DATA)["record"]
     assert (tmp_path / "out" / "hazards" / slug / "clatter_grinder.json").exists()
@@ -520,7 +520,7 @@ def test_the_bin_script_in_layer_mode_reads_the_aon_layer_and_writes_the_corpus_
         runpy.run_path(script, run_name="__main__")
 
     assert done.value.code == 0
-    slug = "pathfinder_society_scenario_999_the_invented_vault"
+    slug = "pathfinder_society_scenario_9-99_the_invented_vault"
     assert (layer / "sources" / f"{slug}.json").exists()
     assert (layer / "hazards" / slug / "clatter_grinder.json").exists()
 

@@ -4,8 +4,14 @@ import os
 import re
 import unicodedata
 
+from universal.utils import normalize_dashes
+
 
 def char_replace(instr):
+    """A record's file or directory name. Every writer uses it, the corpus one
+    too (PFSRD2-Parser-569z). A dash becomes "-" so a range keeps its break: "Subtier 1–2" is subtier_1-2, never 12.
+    pfsrd2-automation's book_dir mirrors this for folder names: change both."""
+    instr = normalize_dashes(instr)
     for char in {
         "(",
         ")",

@@ -310,8 +310,8 @@ def test_an_encounter_is_in_the_name_the_file_and_the_id(tmp_path, monkeypatch):
     failures, written, ids, _ = _convert(tmp_path, monkeypatch, md, _ENCOUNTER)
     assert failures == []
     assert {f: r["name"] for f, r in written.items()} == {
-        "mire_lurker_subtier_1_2.json": f"Mire Lurker ({_LOW})",
-        "mire_lurker_encounter_a2_subtier_1_2.json": f"Mire Lurker (Encounter A2, {_LOW})",
-        "mire_lurker_subtier_3_4.json": f"Mire Lurker ({_HIGH})",
+        "mire_lurker_subtier_1-2.json": f"Mire Lurker ({_LOW})",
+        "mire_lurker_encounter_a2_subtier_1-2.json": f"Mire Lurker (Encounter A2, {_LOW})",
+        "mire_lurker_subtier_3-4.json": f"Mire Lurker ({_HIGH})",
     }
     assert ids == {r["game-id"] for r in written.values()} and len(ids) == 3
