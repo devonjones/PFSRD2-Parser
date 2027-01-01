@@ -52,14 +52,15 @@ def parse_citations(text):
     Italic spans are book labels; adjacent spans are one label ("*Pathfinder
     Monster* *Core*"); a page number printed inside the span is split off
     ("*Pathfinder Monster Core 349*"). "page N", "Pages N–M", "Pages N & M" and
-    "see sidebar" cite the citing book itself; a "pages" cite read only in
-    part fails.
+    "see sidebar" cite the citing book itself. A "pages" not read as such a
+    pair fails, and so does a pair followed by one more page, bare or after one
+    joining word ("Pages 27 & 31 or 35").
     """
     text = re.sub(r"\*\s+\*", " ", text.replace(" ", " "))
     out = []
     pattern = (
         r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)"
-        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*(?:[a-z]+ )?\d)"
+        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,;&–-]*(?:[a-z]+ )?\d)"
     )
     pages_cited = len(re.findall(r"\bpages\b", text, re.I))
     for m in re.finditer(pattern, text):
@@ -574,16 +575,18 @@ def _assert_no_tie(phrase, rec, recs, book, page):
 _BLOCK_LABEL = re.compile(r" \((?:Subtier|Encounter) [^)]*\)$")
 
 
-def _in_book_block(ctx, citations, index):
+def _in_book_block(ctx, citations, *indexes):
     """(book, page, record, []) for a reference that prints only a page of its
     own book ("RALTHISS CREATURE 2 / Page 29"): the book's block of that name
     on that page, which tells same-named blocks apart (PZOPFS0103's level
-    2 and level 4 Ralthiss; PM 2026-12-18). None if there is none."""
+    2 and level 4 Ralthiss; PM 2026-12-18), looked up in every index at once
+    so no index hides a block as good in another. None if there is none."""
     pages = [p for label, ps in citations if label is None for p in ps]
     want = _words(ctx["name"])
     found = {
         rec["game-id"]: (p, rec)
         for p in pages
+        for index in indexes
         for rec in index.by_page.get((ctx["source"], p), [])
         for have in [_words(_BLOCK_LABEL.sub("", rec["name"]))]
         if len(have) >= len(want) and _tail_match(want, have[len(have) - len(want) :])
@@ -640,9 +643,7 @@ def build_reference(raw, shape, ctx, index, own=None):
     if not found and own is not None and not raw["descriptor"]:
         # the book's block may be on AoN under a longer name: "KHAROSTAN / Page
         # 88" is AoN's War Champion Kharostan (PZO90155)
-        found = _in_book_block(ctx, raw["citations"], own) or _in_book_block(
-            ctx, raw["citations"], index
-        )
+        found = _in_book_block(ctx, raw["citations"], own, index)
     base_rec = None
     ruled = not raw["descriptor"] or self_cited
     if found:

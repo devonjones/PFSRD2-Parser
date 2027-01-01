@@ -106,6 +106,15 @@ def test_an_in_book_page_cite_finds_a_block_named_for_its_encounter():
     assert [row["base"] for _, _, row in out] == ["p" * 32]
 
 
+def test_an_in_book_short_name_matching_a_new_and_an_aon_block_fails():
+    # nmx1b: both indexes are one lookup, so neither hides a match in the other
+    own = [_creature("Fen Skulker", "f" * 32, 9, book="Battlecry!")]
+    aon = _index(_creature("Marsh Skulker", "m" * 32, 9, book="Battlecry!"))
+    out, failures = _classify(_ref("SKULKER CREATURE 1", "Page 9\n**Items** a whip"), own, aon)
+    assert [name for name, _ in failures] == ["Skulker"]
+    assert "2 blocks named" in failures[0][1]
+
+
 def test_an_in_book_page_cite_strips_only_subtier_and_encounter_labels():
     # nmx1b: "(Elite)" is part of the block's name, not a label to strip
     blocks = [_creature("Prefect (Elite)", "p" * 32, 10, book="Battlecry!")]
@@ -699,6 +708,8 @@ def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
         "Pages 27 & 31 and 35",
         "Pages 27 & 31 or 35",
         "Pages 92–93 to 95",
+        "Pages 92–93; 95",
+        "Pages 92–92",
     ],
 )
 def test_a_pages_cite_read_in_part_fails(cite):
@@ -756,11 +767,14 @@ def test_a_cite_printed_in_the_initiative_line_is_the_references_cite():
     ]
 
 
-def test_text_after_a_cite_in_the_initiative_line_leaves_the_line_alone():
-    # nmx1b: only a cite that ends the Initiative line is the reference's cite
-    lines = [
-        "ANIMATED STATUE CREATURE 3",
-        "[N] [MEDIUM] [CONSTRUCT]",
+@pytest.mark.parametrize(
+    "initiative",
+    [
         "**Initiative** Perception +9 (*Pathfinder Bestiary* 21) or Stealth +12",
-    ]
+        "**Initiative** Perception +9 (*Pathfinder Bestiary* 21) (see page 12)",
+    ],
+)
+def test_text_after_a_cite_in_the_initiative_line_leaves_the_line_alone(initiative):
+    # nmx1b: only a cite that ends the Initiative line is the reference's cite
+    lines = ["ANIMATED STATUE CREATURE 3", "[N] [MEDIUM] [CONSTRUCT]", initiative]
     assert tr.reference_lines(lines) == lines

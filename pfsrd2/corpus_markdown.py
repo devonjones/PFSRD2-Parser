@@ -740,7 +740,7 @@ def _rule_above_abilities(lines, keys):
     i = ac - 1
     while i > 0 and _is_hanging(lines[i]):
         i -= 1
-    return i if lines[i] == "---" and i < ac - 1 else None
+    return i if lines[i] == "---" else None
 
 
 def _label_skills(lines, counts):

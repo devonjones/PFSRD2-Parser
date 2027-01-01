@@ -32,11 +32,19 @@ def test_a_strike_wrapped_with_no_punctuation_still_gets_a_comma():
     assert lines == ["**Melee** [one-action] fist +9 (agile), **Damage** 1d6 fire"]
 
 
-@pytest.mark.parametrize("before", ["torch +7 (fire)", "torch +7"])
-def test_a_strike_printed_with_no_comma_before_damage_gets_one(before):
+@pytest.mark.parametrize(
+    "strike, before, entry",
+    [
+        ("Melee", "torch +7 (fire)", "**Damage** 1d4 fire"),
+        ("Melee", "torch +7", "**Damage** 1d4 fire"),
+        ("Ranged", "sling +8 (range 50 feet)", "**Damage** 1d4 bludgeoning"),
+        ("Melee", "pincer +9 (agile)", "**Effect** Grab"),
+    ],
+)
+def test_a_strike_printed_with_no_comma_before_damage_gets_one(strike, before, entry):
     counts = collections.Counter()
-    line = _printed_to_aon(f"**Melee** [one-action] {before} **Damage** 1d4 fire", counts)
-    assert line == f"**Melee** [one-action] {before}, **Damage** 1d4 fire"
+    line = _printed_to_aon(f"**{strike}** [one-action] {before} {entry}", counts)
+    assert line == f"**{strike}** [one-action] {before}, {entry}"
     assert counts["strike-no-comma"] == 1
 
 
@@ -334,6 +342,11 @@ def test_a_block_with_no_rule_above_its_abilities_gets_one_before_ac_only():
             "**Damage** 1d8 piercing (or bola bolt)",
             "damage-or-bola-bolt",
         ),
+        (
+            "**Damage** 1d8+2 piercing or bola bolt",
+            "**Damage** 1d8+2 piercing (or bola bolt)",
+            "damage-or-bola-bolt",
+        ),
     ],
 )
 def test_a_damage_printed_in_another_shape_reads_as_aon_has_it(printed, aon, rule):
@@ -348,6 +361,8 @@ def test_a_damage_printed_in_another_shape_reads_as_aon_has_it(printed, aon, rul
     [
         # the types in another order outside a Damage entry are prose, not a shape
         "**Effect** it deals bludgeoning, slashing, or piercing damage",
+        # nor in a later entry after a Damage entry on the same line
+        "**Damage** 1d6 fire, **Effect** it deals bludgeoning, slashing, or piercing damage",
         # bola bolt in the middle of a Damage entry is no ammunition note
         "**Damage** 1d8 piercing or bola bolt plus 1d6 fire",
     ],
