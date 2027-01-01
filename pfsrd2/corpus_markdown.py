@@ -729,7 +729,7 @@ def _section_rules(lines, counts):
 
 
 # The stats a book prints above the attributes.
-_TOP_STATS = {"Perception", "Languages", "Skills", "Str", "Items"}
+_TOP_STATS = {"Perception", "Languages", "Skills"}
 
 
 def _rule_above_abilities(lines, keys):

@@ -268,6 +268,16 @@ class TestParseAbilityFromHtml:
         ability = parse_ability_from_html("Shield Block", html)
         assert ability["action_type"]["name"] == "Reaction"
 
+    def test_a_pre_supplied_action_type_is_kept_over_a_glyph_after_the_traits(self):
+        # nmx1b: the glyph pass after the traits doesn't override a given action_type
+        action = {"type": "stat_block_section", "subtype": "action_type", "name": "One Action"}
+        html = (
+            '(<a href="Traits.aspx?ID=110" game-obj="Traits" aonid="110">move</a>) '
+            '<span class="action" title="Reaction">[reaction]</span> It moves.'
+        )
+        ability = parse_ability_from_html("Step", html, action_type=action)
+        assert ability["action_type"]["name"] == "One Action"
+
     def test_action_glyph_printed_after_the_traits(self):
         # nmx1b: "**Follow Trespasser** (move) [reaction]" (PZOPFS0106)
         html = (

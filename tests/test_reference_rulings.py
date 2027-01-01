@@ -86,11 +86,12 @@ def test_an_in_book_page_cite_finds_the_books_block_on_aon_by_a_longer_name():
     assert [row["base"] for _, _, row in out] == ["k" * 32]
 
 
-def test_an_in_book_page_cite_by_the_whole_name_beats_a_longer_name():
+@pytest.mark.parametrize("label", ["", " (Subtier 1–2)"])
+def test_an_in_book_page_cite_by_the_whole_name_beats_a_longer_name(label):
     # nmx1b: a short name may cite a longer block, but not over its own exact name
     blocks = [
-        _creature("Skulker", "s" * 32, 9, book="Battlecry!"),
-        _creature("Fen Skulker", "f" * 32, 9, book="Battlecry!"),
+        _creature(f"Skulker{label}", "s" * 32, 9, book="Battlecry!"),
+        _creature(f"Fen Skulker{label}", "f" * 32, 9, book="Battlecry!"),
     ]
     out, failures = _classify(_ref("SKULKER CREATURE 1", "Page 9\n**Items** a whip"), blocks)
     assert failures == []
@@ -679,7 +680,16 @@ def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
 
 
 @pytest.mark.parametrize(
-    "cite", ["Pages 92-93", "Pages 27 and 31", "Pages 27, 31", "Pages 93–92", "Pages 27 & 31 & 35"]
+    "cite",
+    [
+        "Pages 92-93",
+        "Pages 27 and 31",
+        "Pages 27, 31",
+        "Pages 93–92",
+        "Pages 27 & 31 & 35",
+        "Pages 92–93 and 95",
+        "Pages 27 & 31 and 35",
+    ],
 )
 def test_a_pages_cite_read_in_part_fails(cite):
     with pytest.raises(AssertionError, match="pages"):
@@ -734,3 +744,13 @@ def test_a_cite_printed_in_the_initiative_line_is_the_references_cite():
         "**Initiative** Perception +9",
         "**Items** a whip",
     ]
+
+
+def test_text_after_a_cite_in_the_initiative_line_leaves_the_line_alone():
+    # nmx1b: only a cite that ends the Initiative line is the reference's cite
+    lines = [
+        "ANIMATED STATUE CREATURE 3",
+        "[N] [MEDIUM] [CONSTRUCT]",
+        "**Initiative** Perception +9 (*Pathfinder Bestiary* 21) or Stealth +12",
+    ]
+    assert tr.reference_lines(lines) == lines

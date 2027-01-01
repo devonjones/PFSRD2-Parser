@@ -51,14 +51,15 @@ def parse_citations(text):
 
     Italic spans are book labels; adjacent spans are one label ("*Pathfinder
     Monster* *Core*"); a page number printed inside the span is split off
-    ("*Pathfinder Monster Core 349*"). "page N" and "see sidebar" cite the
-    citing book itself.
+    ("*Pathfinder Monster Core 349*"). "page N", "Pages N–M", "Pages N & M" and
+    "see sidebar" cite the citing book itself; a "pages" cite read only in
+    part fails.
     """
     text = re.sub(r"\*\s+\*", " ", text.replace(" ", " "))
     out = []
     pattern = (
         r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)"
-        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*\d)"
+        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*(?:and )?\d)"
     )
     pages_cited = len(re.findall(r"\bpages\b", text, re.I))
     for m in re.finditer(pattern, text):
@@ -231,7 +232,7 @@ def parse_count(text):
 
 REF_LINE = re.compile(
     r"^(?!\*\*)(.*(\bpages? \d|(?<!\*)\*[^*]+\*(?!\*))|(?!\[).*\(see sidebar\)$)", re.I
-)  # the citation line of a reference block
+)
 _HEADER = re.compile(r"^(.+?)(?: \(([^)]*)\))? CREATURE ([–-]?\d+)$")
 
 

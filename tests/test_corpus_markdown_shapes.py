@@ -285,15 +285,19 @@ def test_a_graft_without_a_letter_fails(text):
         process_grafts({"creature_type": {}}, [("Graft", text, None, None)])
 
 
-def test_a_rule_printed_above_an_ability_before_ac_moves_below_it():
-    # nmx1b, PZOPFB0001 Ssalarn: the book's rule stands above the ability, not AC
+@pytest.mark.parametrize(
+    "abilities",
+    [["**Natural Camouflage** Hides."], ["**Natural Camouflage** Hides.", "**Slither** Slides."]],
+)
+def test_a_rule_printed_above_an_ability_before_ac_moves_below_it(abilities):
+    # nmx1b, PZOPFB0001 Ssalarn: the book's rule stands above the abilities, not AC
     counts = collections.Counter()
-    lines = ["**Str** +4", "---", "**Natural Camouflage** Hides.", "**AC** 18", "**HP** 30"]
+    lines = ["**Str** +4", "---", *abilities, "**AC** 18", "**HP** 30"]
     lines += ["---", "**Speed** 30 feet"]
     out = _section_rules(lines, counts)
     assert out == [
         "**Str** +4",
-        "**Natural Camouflage** Hides.",
+        *abilities,
         "---",
         "**AC** 18",
         "**HP** 30",
@@ -355,11 +359,14 @@ def test_a_damage_shape_reads_only_where_it_is_printed(printed):
     assert not counts["damage-bps-order"] and not counts["damage-or-bola-bolt"]
 
 
-def test_a_rule_above_the_attributes_goes_when_ac_has_its_own():
+@pytest.mark.parametrize(
+    "top", ["**Skills** Stealth +8", "**Languages** Tien", "**Perception** +8; darkvision"]
+)
+def test_a_rule_above_the_attributes_goes_when_ac_has_its_own(top):
     # nmx1b, PZOPFS0106 Soulbound Dolls printed 21: rules above Str and above AC
     counts = collections.Counter()
     lines = [
-        "**Skills** Stealth +8",
+        top,
         "---",
         "**Str** –2",
         "**Fragments** Text.",
@@ -368,7 +375,7 @@ def test_a_rule_above_the_attributes_goes_when_ac_has_its_own():
     ]
     lines += ["**HP** 23", "**Speed** 20 feet"]
     out = _section_rules(lines, counts)
-    assert out == ["**Skills** Stealth +8", "**Str** –2", "**Fragments** Text.", "---"] + [
+    assert out == [top, "**Str** –2", "**Fragments** Text.", "---"] + [
         "**AC** 20",
         "**HP** 23",
         "---",
