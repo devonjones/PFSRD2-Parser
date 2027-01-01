@@ -22,7 +22,7 @@ def _section(name, **extra):
 
 def _creature(sections, family_aonid=96):
     ct = {"family": {"name": "Troll", "link": {"aonid": family_aonid}}}
-    return {"stat_block": {"creature_type": ct}, "sections": sections}
+    return {"edition": "legacy", "stat_block": {"creature_type": ct}, "sections": sections}
 
 
 def _family_db(monkeypatch, family):
@@ -39,7 +39,7 @@ def _family_db(monkeypatch, family):
 
 @pytest.fixture
 def family_db(monkeypatch):
-    _family_db(monkeypatch, {"name": "Troll", "schema_version": 1})
+    _family_db(monkeypatch, {"name": "Troll", "edition": "legacy", "schema_version": 1})
 
 
 def test_marks_only_a_heading_that_is_one_family_link():

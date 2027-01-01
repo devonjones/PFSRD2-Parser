@@ -69,12 +69,7 @@ def trait_db_pass(struct, pre_process=None):
             return trait
         if "alternate_link" not in trait:
             return trait
-        kwargs = {}
-        if edition == "legacy":
-            kwargs["legacy_trait_id"] = db_trait["trait_id"]
-        else:
-            kwargs["remastered_trait_id"] = db_trait["trait_id"]
-        data = fetch_trait_by_link(curs, **kwargs)
+        data = fetch_trait_by_link(curs, **{f"{edition}_trait_id": db_trait["trait_id"]})
         assert (
             data
         ), f"Trait has alternate_link but linked trait not found in DB: {trait['name']} (id={db_trait['trait_id']})"

@@ -8,7 +8,7 @@ import pytest
 
 from pfsrd2 import creatures
 from pfsrd2.sql import get_db_connection, traits
-from pfsrd2.sql.traits import insert_trait
+from pfsrd2.sql.traits import insert_trait, insert_trait_link
 
 NAMES = ("Medium", "[Magical Tradition]")
 
@@ -26,7 +26,7 @@ def _row(name, edition):
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    """Both editions of each trait, not linked to each other, as in traits/custom."""
+    """Both editions of each trait, not linked to each other."""
     path = str(tmp_path / "pfsrd2.db")
     monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda name: path)
     with closing(get_db_connection(path)) as conn:
@@ -56,6 +56,28 @@ def test_a_trait_with_one_edition_serves_both(store):
     assert struct["traits"][0]["edition"] == "legacy"
 
 
+@pytest.mark.parametrize(
+    "edition, name, other", [("legacy", "Void", "Negative"), ("remastered", "Negative", "Void")]
+)
+def test_a_renamed_trait_follows_its_link_to_the_records_edition(store, edition, name, other):
+    with closing(get_db_connection(store)) as conn:
+        curs = conn.cursor()
+        ids = [
+            insert_trait(curs, {**_row(trait, row_edition), "alternate_link": {}})
+            for trait, row_edition in (("Negative", "legacy"), ("Void", "remastered"))
+        ]
+        insert_trait_link(curs, *ids)
+        conn.commit()
+    struct = {"edition": edition, "traits": [{"subtype": "trait", "type": "x", "name": name}]}
+    traits.trait_db_pass(struct)
+    assert struct["traits"][0]["game-id"] == f"{other} {edition}"
+
+
+def test_a_record_without_an_edition_fails(store):
+    with pytest.raises(AssertionError, match="struct missing 'edition'"):
+        traits.trait_db_pass({"traits": [{"subtype": "trait", "type": "x", "name": "Medium"}]})
+
+
 @pytest.mark.parametrize("edition", ["legacy", "remastered"])
 def test_our_magical_tradition_text_comes_from_the_creatures_edition(store, edition):
     rule = {"traits": [{"type": "trait_template", "name": "magical tradition"}]}
@@ -63,6 +85,13 @@ def test_our_magical_tradition_text_comes_from_the_creatures_edition(store, edit
     with closing(get_db_connection(store)) as conn:
         fill(conn.cursor(), {"name": "Spell Shield"}, rule)
     assert [t["game-id"] for t in rule["traits"]] == [f"[Magical Tradition] {edition}"]
+
+
+def test_an_abilitys_own_tradition_replaces_our_magical_tradition_text():
+    arcane = {"type": "trait", "name": "Arcane"}
+    rule = {"traits": [{"type": "trait_template", "name": "magical tradition"}]}
+    creatures._handle_trait_template("remastered", None, {"traits": [arcane]}, rule)
+    assert rule["traits"] == [arcane]
 
 
 @pytest.mark.parametrize(
@@ -88,15 +117,20 @@ def test_a_remastered_creature_drops_only_the_older_sneak_attack(creature, name,
 
 
 @pytest.mark.parametrize(
-    "creature, name, text",
-    [("remastered", "Golem", False), ("legacy", "Golem", True), ("remastered", "Wight", True)],
+    "creature, name, edition, text",
+    [
+        ("remastered", "Golem", "legacy", False),
+        ("legacy", "Golem", "legacy", True),
+        ("remastered", "Golem", "remastered", True),
+        ("remastered", "Wight", "legacy", True),
+    ],
 )
 def test_a_remastered_golem_names_the_older_family_without_its_text(
-    store, monkeypatch, creature, name, text
+    store, monkeypatch, creature, name, edition, text
 ):
     monkeypatch.setattr(creatures, "get_db_path", lambda name: store)
     rules = {"text": "old", "links": [], "sections": [], "monster_family": {}}
-    family = {"name": name, "edition": "legacy", "aonid": 57}
+    family = {"name": name, "edition": edition, "aonid": 57}
     monkeypatch.setattr(
         creatures, "_fetch_edition_matched_family", lambda *args: {**family, **rules}
     )

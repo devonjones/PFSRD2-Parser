@@ -707,7 +707,8 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
     monkeypatch.setattr(co, "options_pass", lambda s: calls.append("options_pass"))
     monkeypatch.setattr(co, "stash_family_sources", lambda s: calls.append("stash"))
     creatures._finish_creature(
-        {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
+        {"name": "T", "edition": "legacy", "stat_block": {}, "sections": []},
+        types.SimpleNamespace(skip_schema=False),
     )
     # link_edition_pass last, so links in everything embedded follow the creature's edition
     assert calls[-4:] == [
@@ -717,6 +718,9 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
         "validate_against_schema",
     ]
     assert calls.index("stash") + 1 == calls.index("monster_family_db_pass")
+    # Enrichment attaches ability rules too, so the drop comes after it
+    enrichment = calls.index("ability_enrichment_pass")
+    assert enrichment < calls.index("drop_legacy_sneak_attack_pass")
 
 
 def test_each_change_carries_its_category():

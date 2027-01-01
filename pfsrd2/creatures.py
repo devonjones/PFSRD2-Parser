@@ -363,8 +363,8 @@ def _finish_creature(struct, options):
     universal_monster_ability_db_pass(
         struct, fxn_handle_trait_template=partial(_handle_trait_template, struct["edition"])
     )
-    drop_legacy_sneak_attack_pass(struct)
     ability_enrichment_pass(struct)
+    drop_legacy_sneak_attack_pass(struct)  # enrichment attaches ability rules too
     breath_dc_pass(struct)
     dc_place_pass(struct)
     license_pass(
