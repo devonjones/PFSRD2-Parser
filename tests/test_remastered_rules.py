@@ -172,3 +172,31 @@ def test_a_remastered_golem_names_the_older_family_without_its_text(
     result = struct["stat_block"]["creature_type"]["family"]
     assert result == {**family, **(rules if text else {}), "link": link}
     assert struct["sections"] == [own]
+
+
+@pytest.mark.parametrize(
+    "pages, edition, page",
+    [
+        ({"legacy": 12, "remastered": 34}, "remastered", 34),
+        ({"legacy": 12, "remastered": 34}, "legacy", 12),
+        ({"legacy": 12, "remastered": None}, "remastered", 12),  # ours: the other edition's page
+        ({"legacy": None, "remastered": 34}, "legacy", 34),
+        ({"legacy": 12}, "remastered", 12),
+        ({}, "remastered", None),
+    ],
+)
+def test_a_trait_link_has_a_page_even_when_the_record_is_ours(store, pages, edition, page):
+    with closing(get_db_connection(store)) as conn:
+        curs = conn.cursor()
+        for row_edition, aonid in pages.items():
+            row = _row("Brutal", row_edition)
+            insert_trait(curs, {**row, "aonid": aonid} if aonid else row)
+        assert traits.fetch_trait_page(curs, "Brutal", edition) == page
+
+
+def test_a_trait_link_without_a_page_in_any_edition_fails(store):
+    with closing(get_db_connection(store)) as conn:
+        curs = conn.cursor()
+        insert_trait(curs, _row("Brutal", "remastered"))
+        with pytest.raises(AssertionError, match="'Brutal': no edition"):
+            traits.fetch_trait_page(curs, "Brutal", "remastered")

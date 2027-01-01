@@ -32,7 +32,7 @@ from pfsrd2.license import ogl_source_license
 from pfsrd2.schema import validate_against_schema
 from pfsrd2.source import game_id_pass_source
 from pfsrd2.sql import get_db_connection, get_db_path
-from pfsrd2.sql.traits import fetch_trait_by_name_preferring_edition
+from pfsrd2.sql.traits import fetch_trait_page
 from pfsrd2.templated_references import (
     REF_LINE,
     Index,
@@ -901,8 +901,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     counts = collections.Counter()
 
     def trait_aonid(name):
-        row = fetch_trait_by_name_preferring_edition(curs, name, edition)
-        return row and json.loads(row["trait"])["aonid"]
+        return fetch_trait_page(curs, name, edition)
 
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
