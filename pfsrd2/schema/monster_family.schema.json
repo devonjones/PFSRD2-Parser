@@ -1834,6 +1834,7 @@
     },
     "source": {
       "$comment": "A book citation has a page. Masterwork Tools is the source of our own text, which has none.",
+      "additionalProperties": false,
       "anyOf": [
         {
           "required": [
@@ -1848,7 +1849,6 @@
           }
         }
       ],
-      "additionalProperties": false,
       "properties": {
         "errata": {
           "$ref": "#/definitions/link"
