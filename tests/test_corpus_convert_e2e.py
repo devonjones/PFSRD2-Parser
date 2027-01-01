@@ -571,7 +571,9 @@ def test_a_book_rewrites_its_own_record_whatever_another_book_prints(tmp_path, m
 def test_a_new_block_named_like_another_books_record_still_goes_to_review(tmp_path, monkeypatch):
     (failures, _, _), first = _convert(tmp_path / "a", monkeypatch, "FEN SKULKER")
     own = json.loads((first / "fen_skulker.json").read_text())
-    _with_records(monkeypatch, _other_book(own))
+    # the book has published another record, so the skip must be per block
+    published = {**own, "name": "Bog Lurker", "game-id": "e" * 32}
+    _with_records(monkeypatch, published, _other_book(own))
     (failures, _, review), out = _convert(tmp_path / "b", monkeypatch, "FEN SKULKER")
     assert failures == [] and not out.exists()
     [row] = review
