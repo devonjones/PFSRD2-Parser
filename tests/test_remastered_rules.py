@@ -91,7 +91,7 @@ def test_our_magical_tradition_text_comes_from_the_creatures_edition(store, monk
     with closing(get_db_connection(store)) as conn:
         insert_monster_ability(conn.cursor(), rule)
         conn.commit()
-    ability = {"subtype": "ability", "name": "Change Shape"}
+    ability = {"type": "x", "subtype": "ability", "name": "Change Shape"}
     monster_ability.monster_ability_db_pass(
         {"edition": edition, "stat_block": {"abilities": [ability]}},
         fxn_handle_trait_template=creatures._handle_trait_template,
