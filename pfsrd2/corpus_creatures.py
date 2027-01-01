@@ -844,6 +844,11 @@ def _aliased_row(code, page, probe, aliased):
     return _review(code, page, probe["name"], "full", reason, target)
 
 
+def _book_slugs(recs):
+    """How many of the book's AoN records share each file name _twin_file gives."""
+    return collections.Counter(char_replace(rec["name"]) for rec in recs)
+
+
 def _twin_file(rec, book_slugs):
     """A twin's file name in the corpus layer: its AoN record's name, plus the
     aonid where AoN has two records of that name in the book
@@ -893,7 +898,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     }
     # one count per record: a reprint can be loaded more than once
     in_book = {r["game-id"]: r for r in index.all if r["sources"][0]["name"] == meta["source"]}
-    book_slugs = collections.Counter(char_replace(rec["name"]) for rec in in_book.values())
+    book_slugs = _book_slugs(in_book.values())
     counts = collections.Counter()
 
     def trait_aonid(name):

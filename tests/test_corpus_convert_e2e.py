@@ -619,6 +619,15 @@ def test_a_reprint_loaded_twice_gets_no_aonid_suffix():
     assert _twin_file(wolf, collections.Counter({"wolf": 2})) == "wolf_1"
 
 
+def test_a_punctuated_twin_pair_is_counted_and_named_by_one_rule():
+    from pfsrd2.corpus_creatures import _book_slugs, _twin_file
+
+    wards = [{"name": "Pharaoh's Ward", "aonid": n} for n in (1, 2)]
+    counts = _book_slugs(wards)
+    assert counts == {"pharaohs_ward": 2}
+    assert [_twin_file(w, counts) for w in wards] == ["pharaohs_ward_1", "pharaohs_ward_2"]
+
+
 _WOLF_REFS = {
     "in-book": "WOLF CREATURE 1\nPage 334",
     "cited": "OLD FANG CREATURE 1\nWolf (*Pathfinder Bestiary* 334)",
