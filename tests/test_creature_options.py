@@ -710,9 +710,10 @@ def test_finish_creature_builds_options_after_the_passes_and_before_validation(m
         {"name": "T", "stat_block": {}, "sections": []}, types.SimpleNamespace(skip_schema=False)
     )
     # link_edition_pass last, so links in everything embedded follow the creature's edition
-    assert calls[-4:] == [
+    assert calls[-5:] == [
         "options_pass",
         "license_consolidation_pass",
+        "errata_from_book_pass",
         "link_edition_pass",
         "validate_against_schema",
     ]

@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.license import license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from universal.creatures import universal_handle_alignment
 from universal.files import char_replace, makedirs
 from universal.link_edition import link_edition_pass
@@ -68,6 +69,7 @@ def parse_trait(filename, options):
     license_pass(struct)
     markdown_pass(struct, struct["name"], "")
     basename.split("_")
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

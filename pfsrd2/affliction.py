@@ -30,6 +30,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.creatures import parse_save_dc
 from universal.files import char_replace, disambiguated_filename, makedirs
@@ -118,6 +119,7 @@ def parse_affliction(filename, options):
     if not options.stdout:
         sys.stderr.write(f"{basename}\n")
     struct = affliction_struct(filename, options.subtype)
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

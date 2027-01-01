@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 
 from pfsrd2.license import license_pass
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from universal.markdown import markdown_pass as universal_markdown_pass
 from universal.supersede import parse_and_write
 from universal.universal import (
@@ -56,6 +56,7 @@ def _deity_category_struct(filename, options):
     license_pass(struct)
     universal_markdown_pass(struct, struct["name"], "")
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "deity_category.schema.json")

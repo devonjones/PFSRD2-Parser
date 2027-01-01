@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 from pfsrd2.action import extract_action_type
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
-from pfsrd2.sql.sources import set_edition_from_db_pass
+from pfsrd2.sql.sources import errata_from_book_pass, set_edition_from_db_pass
 from pfsrd2.sql.traits import trait_db_pass
 from universal.ability import is_ability_label
 from universal.casting import (
@@ -107,6 +107,7 @@ def _spell_struct(filename, options):
     strip_block_tags(struct, extra_tags=["u", "h2", "h3"])
     universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=_spell_valid_tags)
     remove_empty_fields(struct)
+    errata_from_book_pass(struct)
     if not options.skip_schema:
         struct["schema_version"] = 1.0
         validate_against_schema(struct, "spell.schema.json")

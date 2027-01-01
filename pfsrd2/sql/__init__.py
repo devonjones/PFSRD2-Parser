@@ -17,7 +17,7 @@ from pfsrd2.sql.monster_families import (
     create_monster_family_link_table,
 )
 from pfsrd2.sql.sources import (
-    add_source_date_columns,
+    add_source_columns,
     create_sources_index,
     create_sources_table,
 )
@@ -193,7 +193,7 @@ def create_db_v_12(conn, curs, ver, source=None):
         return ver
     ver = 12
     # Dates come from pf2_source_load, so rerun it after this migration.
-    add_source_date_columns(curs)
+    add_source_columns(curs)
     set_version(curs, ver)
     conn.commit()
     return ver
@@ -233,6 +233,17 @@ def create_db_v_15(conn, curs, ver, source=None):
     return ver
 
 
+def create_db_v_16(conn, curs, ver, source=None):
+    if ver >= 16:
+        return ver
+    ver = 16
+    # Errata levels come from pf2_source_load, so rerun it after this migration.
+    add_source_columns(curs)
+    set_version(curs, ver)
+    conn.commit()
+    return ver
+
+
 def dict_factory(cursor, row):
     d = {}
     for idx, col in enumerate(cursor.description):
@@ -255,6 +266,7 @@ _MIGRATIONS = (
     create_db_v_13,
     create_db_v_14,
     create_db_v_15,
+    create_db_v_16,
 )
 DB_VERSION = len(_MIGRATIONS) + 1
 

@@ -30,6 +30,7 @@ from pfsrd2.sql.monster_families import (
     fetch_monster_family_by_aonid,
     fetch_monster_family_by_link,
 )
+from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import (
     EXPECTED_TRAIT_SCHEMA_VERSION,
     fetch_trait_by_name,
@@ -381,6 +382,7 @@ def _finish_creature(struct, options):
     creature_options.options_pass(struct)
     # An option's trait comes from the trait DB with its license, to merge as the record's.
     license_consolidation_pass(struct)
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the creature's edition too.
     link_edition_pass(struct)
     if not options.skip_schema:

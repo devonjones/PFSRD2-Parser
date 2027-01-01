@@ -1811,7 +1811,7 @@ def edition_from_alternate_link(struct):
 # Sources where AoN shares one page for legacy + remastered editions.
 # The source name in item HTML is always the base name (e.g. "Treasure Vault"),
 # so remastered items must be renamed programmatically.
-_SOURCE_EDITION_OVERRIDES = {
+SPLIT_SOURCES = {
     "Treasure Vault": {
         "remastered": "Treasure Vault (Remastered)",
     }
@@ -1827,7 +1827,7 @@ def source_edition_override_pass(struct):
     if not edition:
         return
     for source in struct.get("sources", []):
-        overrides = _SOURCE_EDITION_OVERRIDES.get(source["name"])
+        overrides = SPLIT_SOURCES.get(source["name"])
         if overrides and edition in overrides:
             source["name"] = overrides[edition]
             if "link" in source:

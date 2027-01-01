@@ -158,7 +158,7 @@ def corpus_source(code, corpus_dir, row):
         "corpus": {"book": code, "printing": row["printing"]},
         "edition": "legacy",
         "release_date": row["release_date"],
-        "schema_version": 1.0,
+        "schema_version": 1.1,
     }
     sections = [
         {"name": record["name"], "type": "section", "text": "<br/>".join(t for _, t in entries[2:])}

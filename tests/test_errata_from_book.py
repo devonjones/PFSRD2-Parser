@@ -1,0 +1,157 @@
+"""A record's errata level comes from the book, not the record's page (PFSRD2-Parser-xsuq)."""
+
+import glob
+import os
+import sqlite3
+from contextlib import closing
+
+import pytest
+
+from pfsrd2.source import extract_product_page_fields_pass
+from pfsrd2.sql import get_db_connection
+from pfsrd2.sql.sources import errata_from_book_pass, insert_source
+
+PARSERS = os.path.join(os.path.dirname(__file__), "..", "pfsrd2", "*.py")
+
+
+def _link(aonid, name):
+    return {"type": "link", "name": name, "alt": name, "game-obj": "Sources", "aonid": aonid}
+
+
+def _source(name, aonid, errata=None):
+    source = {"type": "source", "name": name, "link": _link(aonid, f"{name} pg. 1")}
+    if errata:
+        source["errata"] = errata
+    return source
+
+
+def _record(*sources, **fields):
+    return {"name": "Test", "type": "x", "sources": list(sources), **fields}
+
+
+@pytest.fixture
+def books(tmp_path, monkeypatch):
+    monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda name: str(tmp_path / name))
+    rows = [
+        ("Core Rulebook", "4.0"),
+        ("Impossible Magic", "Summer 2026, 1st Printing"),
+        ("Treasure Vault (Remastered)", "2.0"),
+    ]
+    with closing(get_db_connection(str(tmp_path / "pfsrd2.db"))) as conn:
+        curs = conn.cursor()
+        for name, level in rows:
+            errata = {"label": level, "errata_date": "2023-01-03"}
+            insert_source(curs, {"game-id": name, "name": name, "license": {}, "errata": errata})
+        insert_source(curs, {"game-id": "b", "name": "Bestiary", "license": {}})
+        conn.commit()
+    return str(tmp_path / "pfsrd2.db")
+
+
+def test_a_page_without_the_mark_gets_the_books_level(books):
+    record = _record(_source("Core Rulebook", 1), _source("Impossible Magic", 355))
+    errata_from_book_pass(record)
+    assert [s["errata"] for s in record["sources"]] == [
+        _link(1, "4.0"),
+        _link(355, "Summer 2026, 1st Printing"),
+    ]
+
+
+def test_another_books_mark_is_removed(books):
+    """creatures.py puts a page's one mark on every source of the page."""
+    mark = _link(1, "4.0")
+    record = _record(_source("Bestiary", 2, mark), _source("Core Rulebook", 1, mark))
+    errata_from_book_pass(record)
+    assert "errata" not in record["sources"][0]
+    assert record["sources"][1]["errata"] == mark
+
+
+def test_the_legacy_half_of_a_split_book_loses_the_remastered_level(books):
+    record = _record(_source("Treasure Vault", 191, _link(191, "2.0")))
+    errata_from_book_pass(record)
+    assert "errata" not in record["sources"][0]
+
+
+def test_nested_sources_are_set_and_an_embedded_old_level_is_replaced(books):
+    trait = {"type": "trait", "sources": [_source("Core Rulebook", 1, _link(1, "2.0"))]}
+    record = _record(_source("Bestiary", 2), traits=[trait])
+    errata_from_book_pass(record)
+    assert trait["sources"][0]["errata"] == _link(1, "4.0")
+
+
+def test_a_book_cited_without_an_aonid(books):
+    source = {"type": "source", "name": "Core Rulebook", "link": {"href": "https://paizo.com"}}
+    record = _record(_source("Bestiary", 2), traits=[{"type": "trait", "sources": [source]}])
+    errata_from_book_pass(record)
+    assert source["errata"]["name"] == "4.0" and "aonid" not in source["errata"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        _source("Core Rulebook", 1, _link(1, "3.0")),
+        _source("Bestiary", 2, _link(2, "2.0")),
+        _source("Bestiary", 2, _link(1, "4.0")),
+    ],
+    ids=["another level", "a book without errata", "a book the record does not cite"],
+)
+def test_a_page_mark_the_books_contradict_fails(books, source):
+    with pytest.raises(AssertionError, match="the page marks errata"):
+        errata_from_book_pass(_record(source))
+
+
+def test_a_store_loaded_before_levels_fails(books):
+    with closing(sqlite3.connect(books)) as conn, conn:
+        conn.execute("UPDATE sources SET errata_label = NULL")
+    with pytest.raises(AssertionError, match="errata dates without levels"):
+        errata_from_book_pass(_record(_source("Bestiary", 2)))
+
+
+def _errata(html):
+    struct = {
+        "sections": [{"text": f"<b>Latest Errata</b> {html}<br/><b>Release Date</b> 1/1/2020"}]
+    }
+    extract_product_page_fields_pass(struct)
+    return struct["errata"]
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        (
+            '<a href="https://paizo.com/pathfinder/faq"><u>\n4.0</u>\n</a> - 1/3/2023',
+            {"label": "4.0", "version": 4.0, "errata_date": "2023-01-03"},
+        ),
+        ("2.1 - 12/16/2024", {"label": "2.1", "version": 2.1, "errata_date": "2024-12-16"}),
+        (
+            "Summer 2026, 1st Printing - 7/30/2026",
+            {"label": "Summer 2026, 1st Printing", "errata_date": "2026-07-30"},
+        ),
+    ],
+    ids=["linked", "plain", "words"],
+)
+def test_latest_errata_on_a_source_page(html, expected):
+    assert _errata(html) == expected
+
+
+def test_latest_errata_in_another_form_fails():
+    with pytest.raises(AssertionError, match="Latest Errata is not"):
+        _errata("2.0, soon")
+
+
+def test_every_parser_runs_the_pass_after_all_that_add_sources():
+    """Only the link edition and empty-field passes may come between it and the schema."""
+    may_follow = {"link_edition_pass(struct)", "remove_empty_fields(struct)"}
+    checked = 0
+    for path in glob.glob(PARSERS):
+        if path.endswith(("source.py", "license.py", "blog_images.py")):
+            continue
+        with open(path) as fp:
+            lines = [line.strip() for line in fp if not line.strip().startswith("#")]
+        lines = [line for line in lines if line]
+        for end in [i for i, line in enumerate(lines) if line == "if not options.skip_schema:"]:
+            start = end - 1
+            while lines[start] in may_follow:
+                start -= 1
+            assert lines[start] == "errata_from_book_pass(struct)", path
+            checked += 1
+    assert checked == 22

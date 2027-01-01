@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup, Tag
 
 from pfsrd2.license import license_consolidation_pass, license_pass
 from pfsrd2.schema import validate_against_schema
+from pfsrd2.sql.sources import errata_from_book_pass
 from universal.creatures import write_creature
 from universal.files import char_replace, makedirs
 from universal.link_edition import link_edition_pass
@@ -87,6 +88,7 @@ def parse_item_group(filename, options):
     markdown_pass(struct, struct["name"], "")
     remove_empty_sections_pass(struct)
 
+    errata_from_book_pass(struct)
     # Last, so links in everything embedded above follow the record's edition too.
     link_edition_pass(struct)
     # Schema validation and file output
