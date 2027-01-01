@@ -34,6 +34,7 @@ LOADERS = {
 STUB = (
     '#!/bin/bash\necho "$(basename "$0") $*" >> "$CALLS"\n'
     '[[ -n "$FAIL_ARG" && " $* " == *" $FAIL_ARG "* ]] && exit 1\n'
+    '[[ -n "$KEEP" && "$0" == *_parse ]] && echo "$KEEP $*" >> "$PFSRD2_CORPUS_KEPT"\n'
     'exit "${{FAIL_{name}:-0}}"\n'
 )
 CHECKS = {
@@ -63,7 +64,7 @@ def _run(tmp_path, script, seeded=True, args=(), **env):
     if seed:
         (tmp_path / seed[1]).unlink(missing_ok=True)
         if seeded:
-            (tmp_path / seed[1]).write_text("done\n")
+            (tmp_path / seed[1]).write_text(seeded if isinstance(seeded, str) else "done\n")
     calls = tmp_path / "calls"
     calls.unlink(missing_ok=True)
     proc = subprocess.run(
@@ -72,6 +73,7 @@ def _run(tmp_path, script, seeded=True, args=(), **env):
         env={**os.environ, "HOME": str(tmp_path), "CALLS": str(calls), **env},
         capture_output=True,
     )
+    (tmp_path / "stderr").write_bytes(proc.stderr)
     lines = calls.read_text().splitlines() if calls.exists() else []
     return proc.returncode, [line.split(" ", 1)[0] for line in lines], lines
 
@@ -120,6 +122,19 @@ def test_a_failed_check_fails_the_run_after_its_last_step(tmp_path, run, check):
     assert code != 0
     assert calls == steps  # the schema copy and the loader still ran
     assert _run(tmp_path, script, seeded=False, FAIL_copy_schema_sh="1")[0] != 0
+
+
+@pytest.mark.parametrize("run", ["creatures", "npcs", "hazards"])
+def test_a_run_counts_the_corpus_records_its_parser_kept(tmp_path, run):
+    # pfsrd2-l6kg.1: a kept record is never silent; a stale list from an earlier run is dropped
+    kept = tmp_path / f"corpus_kept.{run}"
+    kept.write_text("stale\tlist\n")
+    code, _, _ = _run(tmp_path, f"pf2_run_{run}.sh", "page1\npage2\ndone\n", KEEP="x.html")
+    assert code == 0
+    assert len(kept.read_text().splitlines()) == 2
+    assert f"2 corpus records kept, not overwritten (pfsrd2-l6kg.1): {kept}" in (
+        (tmp_path / "stderr").read_text()
+    )
 
 
 @pytest.mark.parametrize("run", ["creatures", "npcs"])

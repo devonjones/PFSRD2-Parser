@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import pytest
 
 import pfsrd2.creatures as creatures
+import pfsrd2.hazard as hazard
 import universal.supersede as supersede
+from pfsrd2.hazard import write_hazard
 from pfsrd2.sql import create_db_v_12, dict_factory
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR, get_enrichment_db_connection
 from pfsrd2.sql.sources import add_source_date_columns, create_sources_table, insert_source
@@ -452,3 +454,152 @@ def test_each_parser_writes_a_current_page_and_removes_it_once_superseded(
     superseded.append(True)
     getattr(mod, parse)("page", options)
     assert list(tmp_path.rglob("*.json")) == []
+
+
+def _held(tmp_path, record):
+    path = tmp_path / "out" / "book" / "x.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record))
+    return path
+
+
+def _write_x(tmp_path, **kwargs):
+    struct = {"name": "X", "game-obj": "Monsters", "aonid": 7, "sources": [_source("Book")]}
+    supersede.write_unless_superseded(struct, _options(tmp_path), "x.html", None, "Out", **kwargs)
+
+
+@pytest.mark.parametrize("unique", [False, True])
+def test_a_corpus_record_is_kept_listed_and_announced(tmp_path, monkeypatch, capsys, unique):
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    path = _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    _write_x(tmp_path, unique=unique)
+    assert json.loads(path.read_text()) == {"name": "X", "corpus": {"book": "PZO1"}}
+    assert f"x.html: kept {path}, a corpus record" in capsys.readouterr().err
+    assert kept.read_text() == f"x.html\t{path}\n"
+
+
+def test_a_corpus_record_is_announced_without_a_list(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("PFSRD2_CORPUS_KEPT", raising=False)
+    _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    _write_x(tmp_path)
+    assert "a corpus record" in capsys.readouterr().err
+
+
+def test_the_kept_list_gathers_every_kept_record(tmp_path, monkeypatch):
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    path = _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    _write_x(tmp_path)
+    _write_x(tmp_path)
+    assert kept.read_text() == f"x.html\t{path}\n" * 2
+
+
+def test_a_corpus_record_in_one_sources_folder_leaves_the_others_written(tmp_path):
+    path = _held(tmp_path, {"name": "X", "corpus": {"book": "PZO1"}})
+    struct = {
+        "name": "X",
+        "game-obj": "Monsters",
+        "aonid": 7,
+        "sources": [_source("Book"), _source("Other")],
+    }
+    supersede.write_unless_superseded(struct, _options(tmp_path), "x.html", None, "Out")
+    assert "corpus" in json.loads(path.read_text())
+    assert json.loads((tmp_path / "out" / "other" / "x.json").read_text())["aonid"] == 7
+
+
+def test_a_record_with_an_aonid_is_overwritten(tmp_path):
+    path = _held(tmp_path, {"name": "X", "game-obj": "Monsters", "aonid": 7, "corpus": {}})
+    _write_x(tmp_path)
+    assert "corpus" not in json.loads(path.read_text())
+
+
+def test_a_record_with_neither_an_aonid_nor_a_corpus_field_fails(tmp_path):
+    _held(tmp_path, {"name": "X"})
+    with pytest.raises(AssertionError, match="neither an aonid nor a corpus field"):
+        _write_x(tmp_path)
+
+
+def _hazard_folder(tmp_path, files):
+    folder = tmp_path / "hazards" / "book"
+    folder.mkdir(parents=True)
+    for name, record in files.items():
+        (folder / name).write_text(json.dumps(record))
+    return folder
+
+
+def _write_hazard(folder):
+    struct = {"name": "X", "game-obj": "Hazards", "aonid": 7, "game-id": "g7"}
+    write_hazard(str(folder), struct, "book", "x.html")
+
+
+_CORPUS = {"name": "X", "corpus": {"book": "PZO1"}}
+
+
+def test_a_hazard_page_keeps_a_corpus_record_at_its_name(tmp_path, monkeypatch, capsys):
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    folder = _hazard_folder(tmp_path, {"x.json": _CORPUS})
+    _write_hazard(folder)
+    assert [p.name for p in folder.iterdir()] == ["x.json"]
+    assert json.loads((folder / "x.json").read_text()) == _CORPUS
+    assert f"x.html: kept {folder / 'x.json'}, a corpus record" in capsys.readouterr().err
+    assert kept.read_text() == f"x.html\t{folder / 'x.json'}\n"
+
+
+def test_a_hazard_page_keeps_a_corpus_twin_at_its_name_and_aonid(tmp_path, capsys):
+    # A twin is the corpus copy of one of two same-named AoN hazards: x_7.json (l6kg.1)
+    folder = _hazard_folder(tmp_path, {"x_7.json": _CORPUS})
+    _write_hazard(folder)
+    assert json.loads((folder / "x_7.json").read_text()) == _CORPUS
+    assert "a corpus record" in capsys.readouterr().err
+
+
+def test_a_hazard_that_would_move_another_onto_a_corpus_twin_fails(tmp_path):
+    # x.json is AoN hazard 5; moving it aside to x_5.json would overwrite the corpus twin
+    folder = _hazard_folder(tmp_path, {"x.json": {"name": "X", "aonid": 5}, "x_5.json": _CORPUS})
+    with pytest.raises(AssertionError, match=r"x\.json would move onto .*x_5\.json, a corpus"):
+        _write_hazard(folder)
+    assert json.loads((folder / "x_5.json").read_text()) == _CORPUS
+
+
+def test_a_hazard_moves_an_aon_record_onto_an_aon_twin(tmp_path):
+    # x.json is AoN hazard 5 and x_5.json an older copy of it: the move replaces that copy
+    moved = {"name": "X", "aonid": 5, "game-id": "g5"}
+    folder = _hazard_folder(tmp_path, {"x.json": moved, "x_5.json": {"name": "X", "aonid": 5}})
+    _write_hazard(folder)
+    assert sorted(p.name for p in folder.iterdir()) == ["x_5.json", "x_7.json"]
+    assert json.loads((folder / "x_5.json").read_text()) == moved
+    assert json.loads((folder / "x_7.json").read_text())["game-id"] == "g7"
+
+
+def test_parse_hazard_keeps_a_corpus_record_under_its_page_name(tmp_path, monkeypatch):
+    # every other call in parse_hazard is stubbed: the struct goes straight to the writer
+    struct = {"name": "X", "game-obj": "Hazards", "aonid": 7, "hazard": {}, "sections": []}
+    struct["sources"] = [{"name": "Book"}]
+    real = {"write_hazard", "makedirs", "char_replace"}
+    for name in hazard.parse_hazard.__code__.co_names:
+        if name not in real and callable(getattr(hazard, name, None)):
+            monkeypatch.setattr(hazard, name, lambda *a, **k: None)
+    stubs = {"parse_universal": [], "entity_pass": [], "restructure_hazard_pass": struct}
+    for name, value in stubs.items():
+        monkeypatch.setattr(hazard, name, lambda *a, _v=value, **k: _v)
+    kept = tmp_path / "kept.tsv"
+    monkeypatch.setenv("PFSRD2_CORPUS_KEPT", str(kept))
+    folder = _hazard_folder(tmp_path, {"x.json": _CORPUS})
+    options = SimpleNamespace(stdout=True, dryrun=False, skip_schema=True, output=str(tmp_path))
+    hazard.parse_hazard("site/Hazards.aspx.ID_7.html", options)
+    assert json.loads((folder / "x.json").read_text()) == _CORPUS
+    assert kept.read_text().split("\t")[0] == "Hazards.aspx.ID_7.html"
+
+
+def test_a_hazard_page_overwrites_its_own_record(tmp_path):
+    folder = _hazard_folder(tmp_path, {"x.json": {"name": "X", "aonid": 7}})
+    _write_hazard(folder)
+    assert json.loads((folder / "x.json").read_text())["game-id"] == "g7"
+
+
+def test_a_hazard_file_with_neither_an_aonid_nor_a_corpus_field_fails(tmp_path):
+    folder = _hazard_folder(tmp_path, {"x.json": {"name": "X"}})
+    with pytest.raises(AssertionError, match="neither an aonid nor a corpus field"):
+        _write_hazard(folder)

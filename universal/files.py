@@ -96,7 +96,13 @@ def disambiguated_filename(jsondir, struct, label):
         # later one rather than shipping two documents under one game-id.
         return base
     # Move the squatter aside under its own aonid, then take a suffix too.
-    os.rename(base, f"{stem}_{existing['aonid']}.json")
+    moved = f"{stem}_{existing['aonid']}.json"
+    if os.path.exists(moved):
+        with open(moved) as fp:
+            assert "aonid" in json.load(
+                fp
+            ), f"{base} would move onto {moved}, a corpus record (pfsrd2-l6kg.1)"
+    os.rename(base, moved)
     return suffixed
 
 

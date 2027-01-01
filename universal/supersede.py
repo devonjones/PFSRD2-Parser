@@ -84,9 +84,35 @@ def write_unless_superseded(struct, options, basename, newer, subdir, *, unique=
         if newer:
             _remove_own_output(path, struct)
             continue
+        if keep_corpus_record(basename, path):
+            continue
         if unique:
             _assert_no_other_output(path, struct)
         write_creature(makedirs(options.output, subdir, name), struct, name)
+
+
+def keep_corpus_record(basename, path):
+    """Whether path holds a record converted from a book, which an AoN page doesn't overwrite.
+
+    A corpus record has no aonid and has a corpus field. It stays until reconcile merges the
+    two (pfsrd2-l6kg.1). A record with neither field is nobody's, and stops the parse.
+    A kept record is reported on stderr, and listed when the run names a list in
+    PFSRD2_CORPUS_KEPT. write_source and write_affliction do not call this yet, so
+    sources/, curses/ and diseases/ are unguarded (PFSRD2-Parser-pkvuc).
+    """
+    if not os.path.exists(path):
+        return False
+    with open(path) as fp:
+        record = json.load(fp)
+    if "aonid" in record:
+        return False
+    assert "corpus" in record, f"{path} has neither an aonid nor a corpus field"
+    sys.stderr.write(f"{basename}: kept {path}, a corpus record (pfsrd2-l6kg.1)\n")
+    kept = os.environ.get("PFSRD2_CORPUS_KEPT")
+    if kept:
+        with open(kept, "a") as fp:
+            fp.write(f"{basename}\t{path}\n")
+    return True
 
 
 def _is_same_page(record, struct):
