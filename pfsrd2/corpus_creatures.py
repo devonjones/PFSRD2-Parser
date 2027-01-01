@@ -886,7 +886,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     aliases = ledger_identity_aliases(ledger, code)
     names = ledger_corpus_names(ledger, code)
     spec = KINDS[kind]
-    index = _without_own_output(spec.index(data_dir), code, meta["record"])
+    full_index = spec.index(data_dir)
+    # a block with an id this book already published is its own record, so
+    # another book's same name and level never holds it back (6z25y)
+    own_ids = {r["game-id"] for r in full_index.all if r.get("corpus", {}).get("book") == code}
+    index = _without_own_output(full_index, code, meta["record"])
     by_id = {rec["game-id"]: rec for rec in index.all}
     aliased = _aliased_ids(data_dir)
     # the book prints names in capitals, so its casing is not evidence: same
@@ -1011,7 +1015,11 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 counts["full"] += 1
                 book_recs.append(struct)
                 based.append((page, struct, base))
-            match = not twinned and existing_match(struct, index, spec.level)
+            match = (
+                not twinned
+                and struct["game-id"] not in own_ids
+                and existing_match(struct, index, spec.level)
+            )
             if match:
                 review.append(_review(code, page, struct["name"], "full", match[0], match[1]))
                 if not layer:

@@ -530,6 +530,54 @@ def test_a_remastered_printing_of_a_legacy_aon_book_that_prints_no_license_fails
         convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
 
 
+def _with_records(monkeypatch, *extra):
+    """The creature index with extra records in it, as if pfsrd2-data held them."""
+    import pfsrd2.corpus_creatures as cc
+    from pfsrd2.templated_references import Index
+
+    real = cc.KINDS["CREATURE"].index
+
+    def index(data_dir):
+        idx = real(data_dir)
+        templates = [t for ts in idx.templates.values() for t in ts]
+        return Index([*idx.all, *extra], templates, idx.sources.values())
+
+    monkeypatch.setattr(cc.KINDS["CREATURE"], "index", index)
+
+
+def _other_book(rec):
+    """rec as another book prints it: same name and level, its own source and id."""
+    src = {**rec["sources"][0], "name": "Pathfinder Invented Bounty", "page": 9}
+    return {
+        **rec,
+        "game-id": "f" * 32,
+        "sources": [src],
+        "corpus": {**rec["corpus"], "book": "PZO88888", "page": 9},
+    }
+
+
+def test_a_book_rewrites_its_own_record_whatever_another_book_prints(tmp_path, monkeypatch):
+    # 6z25y: PFS 1-06 and Bounty 8 each print a Skeleton Guards of one level,
+    # both published; each block was held as a match of the other book's
+    # record, so neither file was ever rewritten
+    (failures, _, _), first = _convert(tmp_path / "a", monkeypatch, "FEN SKULKER")
+    own = json.loads((first / "fen_skulker.json").read_text())
+    _with_records(monkeypatch, own, _other_book(own))
+    (failures, _, review), out = _convert(tmp_path / "b", monkeypatch, "FEN SKULKER")
+    assert failures == [] and review == []
+    assert json.loads((out / "fen_skulker.json").read_text())["game-id"] == own["game-id"]
+
+
+def test_a_new_block_named_like_another_books_record_still_goes_to_review(tmp_path, monkeypatch):
+    (failures, _, _), first = _convert(tmp_path / "a", monkeypatch, "FEN SKULKER")
+    own = json.loads((first / "fen_skulker.json").read_text())
+    _with_records(monkeypatch, _other_book(own))
+    (failures, _, review), out = _convert(tmp_path / "b", monkeypatch, "FEN SKULKER")
+    assert failures == [] and not out.exists()
+    [row] = review
+    assert row["reason"] == "same name and level" and row["base"] == "f" * 32
+
+
 def test_layer_mode_writes_a_block_already_in_pfsrd2_data(tmp_path, monkeypatch):
     # Bestiary's Wolf on its own page 334: AoN's game-id from the header
     (failures, counts, review), out = _convert(tmp_path, monkeypatch, "WOLF", page=334, layer=True)
