@@ -59,7 +59,7 @@ def parse_citations(text):
     out = []
     pattern = (
         r"\*([^*]+)\*\s*([\d, –-]*)|\b[Pp]age (\d+)|(see sidebar)"
-        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*(?:and )?\d)"
+        r"|\b[Pp]ages (\d+) ?([–&]) ?(\d+)(?![ ,&–-]*(?:[a-z]+ )?\d)"
     )
     pages_cited = len(re.findall(r"\bpages\b", text, re.I))
     for m in re.finditer(pattern, text):

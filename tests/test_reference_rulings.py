@@ -106,6 +106,13 @@ def test_an_in_book_page_cite_finds_a_block_named_for_its_encounter():
     assert [row["base"] for _, _, row in out] == ["p" * 32]
 
 
+def test_an_in_book_page_cite_strips_only_subtier_and_encounter_labels():
+    # nmx1b: "(Elite)" is part of the block's name, not a label to strip
+    blocks = [_creature("Prefect (Elite)", "p" * 32, 10, book="Battlecry!")]
+    out, failures = _classify(_ref("PREFECT CREATURE 1", "Page 10\n**Items** a whip"), blocks)
+    assert [name for name, _ in failures] == ["Prefect"]
+
+
 def test_an_in_book_page_cite_takes_the_books_new_block_before_aon():
     # nmx1b: the book's own new block wins over an AoN block on the same page
     own = [_creature("Kharostan", "o" * 32, 88, book="Battlecry!")]
@@ -671,6 +678,7 @@ def test_page_six_inside_the_italics_is_a_page(cite, want):
         ("Pages 92–93", [(None, [92, 93])]),
         ("Pages 27 & 31", [(None, [27, 31])]),
         ("pages 92–93", [(None, [92, 93])]),
+        ("Pages 92–94", [(None, [92, 93, 94])]),
     ],
 )
 def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
@@ -689,6 +697,8 @@ def test_a_reference_citing_two_of_its_books_pages_is_one(cite, want):
         "Pages 27 & 31 & 35",
         "Pages 92–93 and 95",
         "Pages 27 & 31 and 35",
+        "Pages 27 & 31 or 35",
+        "Pages 92–93 to 95",
     ],
 )
 def test_a_pages_cite_read_in_part_fails(cite):

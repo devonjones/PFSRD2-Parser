@@ -691,7 +691,6 @@ def _printed_to_aon(line, counts):
 
 # Where a book prints a section's rule instead, by the section it stands for: above
 # the attributes or the hit points (PZOPFS0106), or above the hit points for Speed.
-# Under an unruled Speed line (PZOPF1001, PZOPFS0104) is handled in _section_rules.
 _MISPLACED_RULES = {"AC": ("Str", "HP"), "Speed": ("HP",)}
 
 

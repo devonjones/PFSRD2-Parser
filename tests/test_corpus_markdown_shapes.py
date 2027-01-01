@@ -410,3 +410,18 @@ def test_a_rule_the_book_rules_dont_cover_stays(printed):
     ruled = "|".join(_section_rules(printed.split("|"), counts))
     assert ruled.startswith(printed.split("|---|")[0] + "|---|")
     assert counts["section-rule-dropped"] == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # a semicolon after words, not a modifier, stays
+        "**Str** +1, **Dex** +2 (see below); **Con** +3, **Int** +0, **Wis** +1, **Cha** +0",
+        # a Strike named inside another entry is no Strike line
+        "**Effect** it makes a **Melee** jaws +9 **Damage** 1d6 piercing",
+    ],
+)
+def test_a_separator_form_reads_only_where_it_is_printed(line):
+    counts = collections.Counter()
+    assert _printed_to_aon(line, counts) == line
+    assert not counts["attribute-semicolon"] and not counts["strike-no-comma"]
