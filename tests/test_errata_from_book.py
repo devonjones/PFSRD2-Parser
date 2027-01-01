@@ -5,11 +5,12 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
 
-from pfsrd2.source import extract_product_page_fields_pass
+from pfsrd2.source import extract_product_page_fields_pass, parse_source
 from pfsrd2.sql import get_db_connection
 from pfsrd2.sql.sources import _book_levels, _set_errata, errata_from_book_pass, insert_source
 from universal import universal
@@ -131,11 +132,12 @@ def test_a_book_the_store_does_not_know_fails(books):
         errata_from_book_pass(record)
 
 
-def test_a_corpus_book_the_store_does_not_have_yet_has_no_level(books, monkeypatch):
+def test_a_corpus_book_has_the_stores_level_or_none_before_the_store_has_it(books, monkeypatch):
     monkeypatch.setattr(universal, "_SOURCE_NAMES", universal._source_names())
     monkeypatch.setattr(universal, "CORPUS_BOOKS", corpus_books := set())
     monkeypatch.setattr("pfsrd2.sql.sources.CORPUS_BOOKS", corpus_books)
-    universal.register_source_name("The Invented Vault")
+    for name in ("The Invented Vault", "Core Rulebook"):
+        universal.register_source_name(name)
     record = _record(_source("The Invented Vault", 1), _source("Core Rulebook", 1))
     errata_from_book_pass(record)
     assert [s.get("errata", {}).get("name") for s in record["sources"]] == [None, "4.0"]
@@ -218,6 +220,26 @@ def test_latest_errata_on_a_source_page(html, expected):
 def test_latest_errata_in_another_form_fails():
     with pytest.raises(AssertionError, match="Latest Errata is not"):
         _errata("2.0, soon")
+
+
+def test_a_source_page_becomes_a_valid_record_with_its_level(tmp_path, monkeypatch):
+    def license_pass_source(struct):  # the real one needs ~/.pfsrd2
+        struct["license"] = {"type": "section", "name": "License", "sections": []}
+
+    monkeypatch.setattr("pfsrd2.source.license_pass_source", license_pass_source)
+    page = tmp_path / "Sources.aspx.ID_12.html"
+    page.write_text(
+        '<html><body><div id="main" class="main"><span></span><hr><span>'
+        '<h1 class="title"><a href="Sources.aspx?ID=12">Character Guide</a></h1>'
+        '<b>Product Page</b> <u><a href="https://paizo.com">Paizo Store</a></u><br>'
+        "<b>Latest Errata</b> 2.0 - 7/9/2021<br><b>Release Date</b> 10/16/2019<br>"
+        "</span></div></body></html>"
+    )
+    options = SimpleNamespace(output=str(tmp_path), dryrun=False, stdout=False, skip_schema=False)
+    parse_source(str(page), options)
+    record = json.loads((tmp_path / "sources" / "character_guide.json").read_text())
+    assert record["schema_version"] == 1.1
+    assert record["errata"] == {"label": "2.0", "version": 2.0, "errata_date": "2021-07-09"}
 
 
 def test_every_parser_runs_the_pass_after_all_that_add_sources():
