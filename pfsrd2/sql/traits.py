@@ -206,6 +206,21 @@ SELECT t.*
     return curs.fetchone()
 
 
+def fetch_trait_page(curs, name, edition):
+    """The AoN page of the trait, the given edition's if it has one, or None for an unknown trait.
+
+    The traits we wrote ourselves (traits/custom) have no page, so the other
+    edition's stands in: good for a link that only marks the trait by name."""
+    first = fetch_trait_by_name_preferring_edition(curs, name, edition)
+    if not first:
+        return None
+    other = {"legacy": "remastered", "remastered": "legacy"}[edition]
+    second = fetch_trait_by_name_preferring_edition(curs, name, other)
+    pages = [t["aonid"] for t in (json.loads(r["trait"]) for r in (first, second)) if "aonid" in t]
+    assert pages, f"{name!r}: no edition of this trait has an AoN page"
+    return pages[0]
+
+
 def fetch_trait_by_id(curs, trait_id):
     sql = """
 SELECT *
