@@ -1,5 +1,5 @@
 {
-  "_doc": "ORC Attribution credits for sources the licence store (built from AoN's Licenses page) lacks, word for word from each book's printed ORC Notice. get_orc_license uses an entry only when the store has none of that name (PFSRD2-Parser-p30f).",
+  "_doc": "ORC Attribution credits for sources the licence store (built from AoN's Licenses page) lacks, word for word from each book's printed ORC Notice. The one exception is Foolish Housekeeping and Other Articles, a blog post that prints no notice: Devon decided its credit (bd_521Studios-dlqo9). get_orc_license uses an entry only when the store has none of that name (PFSRD2-Parser-p30f).",
   "credits": [
     {
       "name": "Feybound",
@@ -24,6 +24,12 @@
       "type": "section",
       "text": "<b><i>Pathfinder Lost Omens High Seas</i></b> © 2026, Authors: Logan Bonner, Luis Castro, Carlos Cisco, Amber M. Davies, Alice Grizzle, Laura Lynn Horst, Jason Keeley, Aaron Lascano, Monte Lin, Stephanie Lundeen, Derry Luttrell, Jacob W. Michaels, Jaime Reyes Mondragon, Zac Moran, Daniel “Drakoniques” Oleh, Jessica Redekop, and Erin Tierney",
       "evidence": "PZO13009 printed ORC Notice, printed page 127 (PDF page 128); author list checked against the PDF text"
+    },
+    {
+      "name": "Foolish Housekeeping and Other Articles",
+      "type": "section",
+      "text": "<b><i>Pathfinder Blog</i></b> © 2025, Paizo Inc.; Authors: Felix Dritz, Eleanor Ferron, Ivis Flanagan, Maryssa Mari, Shay Snow.",
+      "evidence": "The post (paizo.com/blog/foolish-housekeeping-and-other-articles, 2025-04-01) prints no ORC Notice. This credit is put together from the bylines on its articles, in the form of our other blog credits (pfsrd2/data/additional_ogl.json). Devon's decision, 2027-01-01, bd_521Studios-dlqo9"
     }
   ]
 }
