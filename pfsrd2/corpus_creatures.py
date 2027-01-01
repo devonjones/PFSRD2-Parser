@@ -330,10 +330,6 @@ def load_ledger():
         return json.load(fp)
 
 
-def _slug(name):
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
-
-
 # An encounter count printed in a header ("ICY RATS (2)", "ORC BRUTES (2 OR 4)")
 # is encounter data, not part of the creature's name.
 _COUNT = re.compile(r"\s*\(\d+(?:(?:,|,? or) \d+)*\)$", re.I)
@@ -853,7 +849,7 @@ def _twin_file(rec, book_slugs):
     aonid where AoN has two records of that name in the book
     (summoning_rune_372, summoning_rune_373). Reconcile pairs by game-id, so
     the name need only be unique, not AoN's own."""
-    slug = _slug(rec["name"])
+    slug = char_replace(rec["name"])
     return f"{slug}_{rec['aonid']}" if book_slugs[slug] > 1 else slug
 
 
@@ -897,7 +893,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     }
     # one count per record: a reprint can be loaded more than once
     in_book = {r["game-id"]: r for r in index.all if r["sources"][0]["name"] == meta["source"]}
-    book_slugs = collections.Counter(_slug(rec["name"]) for rec in in_book.values())
+    book_slugs = collections.Counter(char_replace(rec["name"]) for rec in in_book.values())
     counts = collections.Counter()
 
     def trait_aonid(name):
@@ -989,7 +985,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             ) as e:  # noqa: BLE001 - every failure is reported, none is skipped silently
                 failures.append((name, _traceback(e)))
                 continue
-            slug = _slug(struct["name"])
+            slug = char_replace(struct["name"])
             # the same block may be printed again on another page (an
             # encounter and an appendix): one record, if the blocks agree. The
             # printed name counts the encounter's creatures ("SKELETON GUARDS (2)")
