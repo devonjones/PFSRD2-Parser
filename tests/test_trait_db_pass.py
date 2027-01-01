@@ -27,7 +27,11 @@ def trait_db(monkeypatch):
 
     monkeypatch.setattr(pfsrd2.sql, "get_db_path", lambda name: name)
     monkeypatch.setattr(pfsrd2.sql, "get_db_connection", fake_connection)
-    monkeypatch.setattr(traits, "fetch_trait_by_name", lambda curs, name: rows.get(name.lower()))
+    monkeypatch.setattr(
+        traits,
+        "fetch_trait_by_name_preferring_edition",
+        lambda curs, name, edition: rows.get(name.lower()),
+    )
 
 
 def _add_item(name):

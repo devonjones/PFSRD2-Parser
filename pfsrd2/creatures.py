@@ -34,6 +34,7 @@ from pfsrd2.sql.sources import errata_from_book_pass
 from pfsrd2.sql.traits import (
     EXPECTED_TRAIT_SCHEMA_VERSION,
     fetch_trait_by_name,
+    fetch_trait_by_name_preferring_edition,
     strip_nested_metadata,
 )
 from pfsrd2.sql.traits import (
@@ -361,6 +362,7 @@ def _finish_creature(struct, options):
 
     universal_monster_ability_db_pass(struct, fxn_handle_trait_template=_handle_trait_template)
     ability_enrichment_pass(struct)
+    drop_legacy_sneak_attack_pass(struct)  # enrichment attaches ability rules too
     breath_dc_pass(struct)
     dc_place_pass(struct)
     license_pass(
@@ -962,6 +964,11 @@ def monster_family_db_pass(struct):
     family.pop("schema_version", None)
     if "link" not in family:
         family["link"] = link
+    # Monster Core 2's golem is another creature than the older books' golems:
+    # it names their family, without the text.
+    if (family["name"], struct["edition"], family["edition"]) == ("Golem", "remastered", "legacy"):
+        for field in ("text", "links", "sections", "monster_family"):
+            family.pop(field, None)
     ct["family"] = family
     if marked:
         assert marked_aonids[0] == aonid, f"Family section {marked_aonids[0]} is not family {aonid}"
@@ -1006,7 +1013,23 @@ def _fetch_edition_matched_family(curs, struct, aonid):
     return family
 
 
-def _get_magical_tradition_trait(curs, ability):
+def drop_legacy_sneak_attack_pass(struct):
+    """Take the Bestiary's Sneak Attack rule off a remastered creature (Devon 2027-01-01).
+
+    Its own line states the rule.
+    """
+    if struct["edition"] != "remastered":
+        return
+
+    def _drop(ability, _parent):
+        rule = ability.get("universal_monster_ability", {})
+        if rule.get("name") == "Sneak Attack" and rule["edition"] == "legacy":
+            del ability["universal_monster_ability"]
+
+    walk(struct, test_key_is_value("subtype", "ability"), _drop)
+
+
+def _get_magical_tradition_trait(curs, ability, edition):
     """Get the magical tradition trait for a creature's ability.
 
     Checks if the creature's ability already has a tradition trait
@@ -1017,12 +1040,12 @@ def _get_magical_tradition_trait(curs, ability):
         for trait in ability["traits"]:
             if trait["name"] in ["Arcane", "Divine", "Occult", "Primal"]:
                 return trait
-    data = fetch_trait_by_name(curs, "[Magical Tradition]")
+    data = fetch_trait_by_name_preferring_edition(curs, "[Magical Tradition]", edition)
     assert data is not None, "Required trait '[Magical Tradition]' not found in database"
     return json.loads(data["trait"])
 
 
-def _handle_trait_template(curs, ability, db_ability):
+def _handle_trait_template(curs, ability, db_ability, edition):
     """Substitute trait templates in a UMA's DB record with actual traits.
 
     Called by monster_ability_db_pass via fxn_handle_trait_template callback.
@@ -1039,7 +1062,7 @@ def _handle_trait_template(curs, ability, db_ability):
 
     db_ability["traits"].remove(deltrait)
     if deltrait["name"] == "magical tradition":
-        newtrait = _get_magical_tradition_trait(curs, ability)
+        newtrait = _get_magical_tradition_trait(curs, ability, edition)
         db_ability["traits"].append(newtrait)
         return
     assert False, f"Unknown trait template: {deltrait['name']}"

@@ -27,7 +27,7 @@ def monster_ability_db_pass(struct, edition=None, fxn_handle_trait_template=None
         struct: The parsed structure to walk
         edition: Target edition ("legacy" or "remastered") for picking
                  the best match. If None, uses struct.get("edition").
-        fxn_handle_trait_template: Optional callback(curs, ability, db_ability)
+        fxn_handle_trait_template: Optional callback(curs, ability, db_ability, edition)
             for substituting trait templates. If None, trait templates are
             simply stripped. Creatures pass a function that replaces
             [Magical Tradition] with the creature's actual tradition trait.
@@ -59,7 +59,7 @@ def monster_ability_db_pass(struct, edition=None, fxn_handle_trait_template=None
                 # Handle trait templates — either substitute or strip
                 if "traits" in db_ability:
                     if fxn_handle_trait_template:
-                        fxn_handle_trait_template(curs, ability, db_ability)
+                        fxn_handle_trait_template(curs, ability, db_ability, target_edition)
                     else:
                         # Strip trait templates with warning for unknown types
                         templates = [
