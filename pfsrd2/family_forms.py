@@ -244,17 +244,28 @@ def _no_revulsion(own):
 _ALSO = {"Fly Speed": _flies, "Dark Enlightenment": _no_revulsion}
 
 
+def _without_trait_record(effect):
+    """The effect with its trait as a name: a stored trait keeps the errata level of its day."""
+    item = effect.get("item")
+    return {**effect, "item": item["name"]} if isinstance(item, dict) and "name" in item else effect
+
+
 def _may_become_change(struct, becomes, printed):
     evil = becomes == "Evil"
     effects = [becomes_evil_effect()] if evil else trait_add_effects(becomes)
+    picked = [_without_trait_record(e) for e in effects]
+
+    def is_picked(effect):
+        return _without_trait_record(effect) in picked
+
     changes = struct["monster_family"]["changes"]
     texts = [s["text"] for s in (*walk_sections(struct["sections"]), *changes) if "text" in s]
     sentence = sentence_with(printed, map(plain_text, texts), struct["name"])
     # The extractor reads "usually the unholy trait" as always: the pick takes that over
     for change in changes:
         if "effects" in change and plain_text(change["text"]).endswith(printed):
-            change["effects"] = [e for e in change["effects"] if e not in effects]
-    always = [c["text"] for c in changes if any(e in effects for e in c.get("effects", []))]
+            change["effects"] = [e for e in change["effects"] if not is_picked(e)]
+    always = [c["text"] for c in changes if any(map(is_picked, c.get("effects", [])))]
     assert not always, f"{struct['name']}: also becomes {becomes} without the pick: {always}"
     notes = f'Print says "{sentence}" Pick {becomes} to follow that.'
     return select_change(
