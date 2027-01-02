@@ -144,7 +144,9 @@ def _widest(srcset):
         parts = candidate.split()
         if not parts:
             continue
-        n = float(parts[1][:-1]) if len(parts) > 1 and parts[1][-1] in "wx" else 1.0
+        if len(parts) > 1:
+            assert parts[1][-1] in "wx", f"srcset {candidate.strip()!r}: {parts[1]!r} is not w or x"
+        n = float(parts[1][:-1]) if len(parts) > 1 else 1.0
         if n > size:
             best, size = parts[0], n
     return best

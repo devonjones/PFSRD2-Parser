@@ -1,6 +1,7 @@
 """blog_crawl and nuxt_payload on invented payloads (no Paizo text)."""
 
 import json
+import os
 import re
 import urllib.error
 
@@ -134,6 +135,12 @@ def test_img_links_belong_to_their_first_image_and_x_descriptors_rank():
     ]
 
 
+def test_a_srcset_size_other_than_w_or_x_fails_rather_than_ranking_as_1x():
+    body = extract(_page(_post("o", legacy="<img srcset='/a.jpg 100h'>")), "o")
+    with pytest.raises(AssertionError, match="srcset '/a.jpg 100h'"):
+        images(body)
+
+
 def test_an_img_with_no_source_fails_rather_than_vanishing():
     body = extract(_page(_post("o", legacy="<img alt='lost'>")), "o")
     with pytest.raises(AssertionError, match="<img> with no source"):
@@ -218,8 +225,25 @@ def test_run_crawls_sidecar_and_cached_slugs_and_deletes_html_only_when_ok(tmp_p
     assert seen == ["cached-bad", "cached-ok", "side"]
     assert sorted(p.name for p in out.iterdir()) == ["cached-bad.html"]
     assert status == 1 and lines[0] == "2 ok, 1 not"
+    assert lines[1] == "  'cached-bad': http 500"
     with pytest.raises(AssertionError, match="no blog_images sidecars"):
         blog_crawl.run(str(tmp_path / "empty"), str(out), crawl=fake_crawl, log=lines.append)
+
+
+def test_run_creates_the_output_directory_before_crawling(tmp_path):
+    sidecar = tmp_path / "data" / "blog_images" / "2020"
+    sidecar.mkdir(parents=True)
+    (sidecar / "x.json").write_text(json.dumps({"provenance": {"post_slug": "side"}}))
+    existed = []
+
+    def fake_crawl(slugs, out_dir, log):
+        existed.append(os.path.isdir(out_dir))
+        return {s: {"status": "ok"} for s in slugs}
+
+    status = blog_crawl.run(
+        str(tmp_path / "data"), str(tmp_path / "web"), crawl=fake_crawl, log=lambda *_: None
+    )
+    assert existed == [True] and status == 0
 
 
 def test_the_listing_counts_posts_outside_the_crawl_set_by_year():
