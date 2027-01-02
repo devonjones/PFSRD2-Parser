@@ -31,6 +31,12 @@ def test_the_entry_headings_page_finds_aons_record():
     )
 
 
+def test_the_headings_case_does_not_matter():
+    # books print the header in capitals and the heading in title case
+    heading = ("Emaliza Zandivar", "86")
+    assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87, heading) is _EMALIZA
+
+
 def test_an_unrelated_heading_on_the_previous_page_finds_nothing():
     assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87, ("RINNARV", "86")) is None
     assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87) is None
@@ -104,3 +110,6 @@ def test_entry_headings_give_the_headings_page():
     )
     assert entry_headings(md) == [("EMALIZA ZANDIVAR", "86"), ("EMALIZA ZANDIVAR", "86")]
     assert entry_headings("```statblock\nWOLF CREATURE 1\n```\n") == [None]
+    # a heading before the first page mark has no page, so it is no key
+    assert entry_headings("# WOLF\n```statblock\nWOLF CREATURE 1\n```\n") == [("WOLF", None)]
+    assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87, ("EMALIZA ZANDIVAR", None)) is None

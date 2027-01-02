@@ -948,6 +948,25 @@ def test_the_alias_gate_never_twins_a_block_with_its_own_books_output(tmp_path, 
     assert (twin is rec) is twinned and (twin is None) is not twinned
 
 
+@pytest.mark.parametrize(
+    "header", ["GOBLIN’S WRANGLERS (2) CREATURE –1", "GOBLIN'S WRANGLERS (2) CREATURE –1"]
+)
+def test_the_alias_gate_keys_a_block_by_its_identity_name(tmp_path, header):
+    # the key's name goes through identity_name as in convert_book, so a
+    # printed curly apostrophe finds AoN's straight one
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace("FEN SKULKER CREATURE 1", header)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin's Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": -1}}}
+    ledger = {"standing_rules": [], "entries": []}
+    ((*_, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert twin is rec
+
+
 def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):
     """convert_book on `md` with one ledger misprint of `creature`, "Stealth+8"."""
     import pfsrd2.corpus_creatures as corpus_creatures

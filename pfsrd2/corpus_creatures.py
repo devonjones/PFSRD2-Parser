@@ -329,7 +329,7 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger, records=None):
         if label is None:
             continue
         probe = block_probe(head[1].strip(), page, label, source, names=names, aliases=aliases)
-        key = _page_key(source, int(page), identity_name(probe["name"], collections.Counter()))
+        key = _block_key(source, page, probe["name"])
         level = KINDS["CREATURE"].level
         twin = _present_twin(by_id, present, key, probe, headings[k], level, head)
         out.append((probe["name"], page, parse_number(head[3]), probe["game-id"], twin))
@@ -571,6 +571,11 @@ def existing_match(struct, index, level=_level):
 
 def _page_key(source, page, name):
     return source, page, name.lower()
+
+
+def _block_key(source, page, name):
+    """A block's twin key: its printed page and its AoN identity name."""
+    return _page_key(source, int(page), identity_name(name, collections.Counter()))
 
 
 def is_hazard_reference(lines):
@@ -954,9 +959,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # mode its corpus copy is not parsed (field differences are pfsrd2-5wt's)
             probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
             printed_names.add(probe["name"])
-            key = _page_key(
-                meta["source"], int(page), identity_name(probe["name"], collections.Counter())
-            )
+            key = _block_key(meta["source"], page, probe["name"])
             # the AoN record this block prints, if any: a twin, which layer
             # mode keeps apart from the book's own blocks
             twin = _present_twin(by_id, present, key, probe, headings[k], spec.level, head)
