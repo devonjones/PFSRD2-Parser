@@ -130,7 +130,8 @@ Two records have that on purpose, because the text is ours:
   `license_consolidation_pass` merges top-level sections by name. Both notices call
   theirs "Attribution", so the second one is dropped (rego).
 - **Mixed records don't carry the second licence's text**, only its credits (rego, 1j4ph).
-- **Item variants can name the wrong edition of Treasure Vault** (7pcqm).
+- **Published item variants can name the wrong edition of Treasure Vault.** The parser
+  is fixed (7pcqm, PR #505); the data is right after the next equipment run (km794).
 - **Guns & Gears is one source on AoN but two books**, 2021 (OGL) and 2025 (ORC) (yvvc).
 - Some entries of `traits/custom` have no licence (frvh).
 
@@ -145,7 +146,7 @@ Two records have that on purpose, because the text is ours:
 
 ## Tickets
 
-Open: 1j4ph (mark each piece's licence), rego, 7pcqm, yvvc, frvh, 32xq (the ORC
+Open: 1j4ph (mark each piece's licence), rego, km794, yvvc, frvh, 32xq (the ORC
 notice's wording is not the final one).
 Each ticket has its own state.
 
