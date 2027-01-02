@@ -866,11 +866,11 @@ _SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”’)*_]*\s+(?=\S)")
 
 
 def sentences(text):
-    return len([s for s in _SENTENCE_END.split(text.strip()) if s])
+    return len(_SENTENCE_END.split(text.strip()))
 
 
 def limit_description(struct, stat, code, counts):
-    """Empty a description longer than DESCRIPTION_SENTENCES, and print it.
+    """Empty a description longer than DESCRIPTION_SENTENCES.
 
     Only for a record convert_book writes to pfsrd2-data, which AoN does not
     have (its twins are not written there), so the text is the book's alone.

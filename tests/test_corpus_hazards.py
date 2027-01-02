@@ -5,6 +5,7 @@ The hazards are invented (no book prose in this repo). The bases the references
 cite (Core Rulebook 526 Quicksand, GM Core 106 Dance of Death) are pfsrd2-data's.
 """
 
+import collections
 import csv
 import json
 import os
@@ -133,9 +134,7 @@ def test_a_long_book_only_description_is_left_out_and_printed(
     hazard = json.loads((out / "clatter_grinder.json").read_text())["hazard"]
     assert hazard["description"] == (text if kept else "")
     assert counts["description-left-out"] == (0 if kept else 1)
-    printed = capsys.readouterr().err
-    assert ("left out Clatter Grinder" in printed and "4 sentences" in printed) != kept
-    # ability and rules text are never touched
+    assert ("left out Clatter Grinder" in capsys.readouterr().err) != kept
     assert hazard["disable"].startswith("Thievery DC 22")
     (lurch,) = hazard["abilities"]
     assert lurch["effect"] == "The grinder rolls initiative."
@@ -145,9 +144,13 @@ def test_a_long_book_only_description_is_left_out_and_printed(
     "text, count",
     [
         ("It waits. It strikes.", 2),
+        ("Does it wait? It strikes.", 2),
         ('It says "Stop!" Then it strikes.', 2),
+        ("It says “Stop!” Then it strikes.", 2),
+        ("It says ‘Stop!’ Then it strikes.", 2),
         ("It says 'Stop!' Then it strikes.", 2),
         ("It sings *come closer.* Then it strikes.", 2),
+        ("It sings _come closer._ Then it strikes.", 2),
         ("It waits… Then it strikes.", 2),
         ("It waits (in the dark.)\n\nIt strikes.", 2),
         ("It deals 2.5 times the damage.", 1),
@@ -156,6 +159,40 @@ def test_a_long_book_only_description_is_left_out_and_printed(
 def test_sentences_ends_one_at_quotes_italics_and_ellipses(text, count):
     # a missed end undercounts, and so publishes text that should stay local
     assert cc.sentences(text) == count
+
+
+@pytest.mark.parametrize("text, left_out", [(_LONG, True), (_LONG.rsplit(" Dust", 1)[0], False)])
+def test_limit_description_empties_and_prints_only_a_long_one(capsys, text, left_out):
+    # needs no pfsrd2-data, so CI runs it
+    struct = {"name": "Clatter Grinder", "game-id": "abc", "hazard": {"description": text}}
+    counts = collections.Counter()
+    cc.limit_description(struct, "hazard", "PZO99999", counts)
+    assert struct["hazard"]["description"] == ("" if left_out else text)
+    assert counts == ({"description-left-out": 1} if left_out else {})
+    assert capsys.readouterr().err == (
+        "PZO99999: left out Clatter Grinder (abc) hazard.description:"
+        f" 4 sentences, {len(_LONG)} chars\n"
+        if left_out
+        else ""
+    )
+
+
+def test_limit_description_passes_a_creature_which_has_none():
+    struct = {"name": "Mire Lurker", "game-id": "abc", "stat_block": {}}
+    cc.limit_description(struct, "stat_block", "PZO99999", collections.Counter())
+    assert struct["stat_block"] == {}
+
+
+@_needs_data
+def test_two_printings_with_different_long_descriptions_still_fail(tmp_path, monkeypatch):
+    # compared as printed: emptied first, they would read as alike
+    md = (
+        f"<!-- page pdf=11 printed=10 -->\n{_described(_LONG)}\n"
+        f"<!-- page pdf=13 printed=12 -->\n{_described(_LONG + ' Then it stops.')}\n"
+    )
+    _, _, _, failures = _convert(tmp_path, monkeypatch, md, failures_ok=True)
+    ((_, error),) = failures
+    assert "printed twice with different stat blocks" in error
 
 
 @_needs_data
@@ -243,7 +280,7 @@ def test_a_hazard_printed_twice_alike_is_one_record_and_unlike_fails(tmp_path, m
 @_needs_data
 def test_a_hazard_named_like_one_in_another_book_goes_to_review(tmp_path, monkeypatch):
     # Core Rulebook and GM Core print a Spear Launcher at level 2
-    md = _GRINDER.replace("CLATTER GRINDER HAZARD 5", "SPEAR LAUNCHER HAZARD 2")
+    md = _described(_LONG).replace("CLATTER GRINDER HAZARD 5", "SPEAR LAUNCHER HAZARD 2")
     counts, review, out, _ = _convert(
         tmp_path, monkeypatch, f"<!-- page pdf=11 printed=10 -->\n{md}"
     )
@@ -251,6 +288,7 @@ def test_a_hazard_named_like_one_in_another_book_goes_to_review(tmp_path, monkey
     (row,) = review
     assert row["reason"] == "same name and level" and row["base"]
     assert not out.exists()
+    assert counts["description-left-out"] == 0  # not written, so nothing is left out
 
 
 @_needs_data
