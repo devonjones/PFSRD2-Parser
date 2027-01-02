@@ -94,6 +94,9 @@ treats it as OGL and reads its printed credits.
    that pfsrd2-data has its source record. `bin/pf2_run_sources.sh` does this for all
    books, but it also loads the live store.
 6. Rebuild the list of source names from that data. See "The source list" below.
+7. Load the book into `pfsrd2.db` with `bin/pf2_source_load -o <data folder>`, another
+   live write. Until then, every page that cites the book stops with "is not a book in
+   pfsrd2.db".
 
 ## The source list
 

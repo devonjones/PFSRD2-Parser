@@ -81,7 +81,7 @@ in a ticket or PR beyond a few words.
 
 **Only on ares, in `~/pfsrd2-corpus-data/errata/`. It is in no git repo.**
 
-| File | Status |
+| File | What it is |
 |---|---|
 | `faq.txt` | Paizo's whole page, saved 2026-12-24. It was the same on 2027-01-01. |
 | `faq.json`, `errata-ggr.txt` | The same page as JSON, and its Guns & Gears (Remastered) part. Not needed. |
