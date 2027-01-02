@@ -572,3 +572,13 @@ def test_a_spoiler_warning_after_a_heading_with_another_icon_fails():
     )
     with pytest.raises(AssertionError, match="not right after a sidebar heading"):
         drop_spoiler_warnings(soup.find(id="main"))
+
+
+def test_only_the_spoiler_warning_goes_when_other_tags_surround_it():
+    soup = BeautifulSoup(
+        f'<div id="main"><b>Before</b>{_SIDEBAR_HEAD}<b>{_SPOILER_LINE}</b><i>After</i></div>',
+        "html.parser",
+    )
+    drop_spoiler_warnings(soup.find(id="main"))
+    assert "Warning" not in str(soup)
+    assert "<b>Before</b>" in str(soup) and "<i>After</i>" in str(soup)
