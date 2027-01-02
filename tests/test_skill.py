@@ -876,7 +876,8 @@ class TestActionLinks:
         self._linked(tmp_path, monkeypatch, ("Treat Wounds", "legacy"))
         monkeypatch.setattr("pfsrd2.sql.get_db_path", lambda name: str(tmp_path / name))
         monkeypatch.setattr("pfsrd2.license.get_db_path", lambda name: str(tmp_path / name))
-        ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": []}
+        credit = {"name": "Core Rulebook", "type": "section", "text": "credit"}
+        ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": [credit]}
         (tmp_path / "open_game_license_version_10a.json").write_text(json.dumps(ogl))
         with closing(get_db_connection(str(tmp_path / "pfsrd2.db"))) as conn:
             book = {"game-id": "crb", "name": "Core Rulebook", "edition": "legacy", "license": _OGL}

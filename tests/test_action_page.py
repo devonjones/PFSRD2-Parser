@@ -427,7 +427,11 @@ def stores(tmp_path, monkeypatch):
 
     for module in ("pfsrd2.sql", "pfsrd2.license"):
         monkeypatch.setattr(f"{module}.get_db_path", path)
-    ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": []}
+    credits = [
+        {"name": name, "type": "section", "text": "credit"}
+        for name in ("Core Rulebook", "Treasure Vault (Remastered)")
+    ]
+    ogl = {"name": "OPEN GAME LICENSE Version 1.0a", "type": "section", "sections": credits}
     (tmp_path / "open_game_license_version_10a.json").write_text(json.dumps(ogl))
     with closing(get_db_connection(path("pfsrd2.db"))) as conn:
         curs = conn.cursor()
