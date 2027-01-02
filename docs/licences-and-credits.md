@@ -82,11 +82,11 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
    copy it from print into `additional_ogl.json` or `orc_credits.json`, with `evidence`.
    Include every line the book prints, third-party ones too. A converted OGL book that
    is not on AoN needs no entry: the corpus import reads its printed credits.
-4. For an OGL credit, load the licence store now. That is a live write: ask the PM,
-   who asks Devon. Without it, the next step gives the book's record no credit, and on
-   this commit it only prints a warning. An ORC credit needs no load.
-5. Parse the book's page with `bin/pf2_source_parse`, so that pfsrd2-data has its
-   source record. `bin/pf2_run_sources.sh` does this for all books, but it also
+4. Load the licence store now, unless the credit is in `orc_credits.json`. That is a
+   live write: ask the PM, who asks Devon. Without it, the next step gives the book's
+   record no credit, and on this commit it only prints a warning.
+5. Parse the book's page with `bin/pf2_source_parse -o <data folder> <Sources page>`, so
+   that pfsrd2-data has its source record. `bin/pf2_run_sources.sh` does this for all books, but it also
    loads the live store.
 6. Rebuild the list of source names from that data. See "The source list" below.
 

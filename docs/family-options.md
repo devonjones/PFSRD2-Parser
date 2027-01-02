@@ -78,8 +78,9 @@ Each ruling is on its ticket, with the label `rules-ruling`.
    is in neither place stops the parser.
 4. Try it on a real creature in both engines (see below), alone and with Elite. Include a
    creature that lacks what the option changes.
-5. Parse all families before and after, on copies, and compare the two folders with
-   `diff -rq`. Only yours should differ.
+5. Parse all families before and after, each into its own folder, with the recipe
+   below in a loop over `MonsterFamilies.aspx.ID_*`. Compare the two folders with
+   `diff -rq`. Only yours should differ. This is a heavy job: take `ares.lock`.
 
 ## Code that is merged but not published
 
