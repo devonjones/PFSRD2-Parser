@@ -793,7 +793,7 @@ def sidebar_filter(soup):
         div.unwrap()
 
 
-SPOILER_WARNING = re.compile(
+_SPOILER_WARNING = re.compile(
     r"Warning - this sidebar contains spoilers for the [^.]+ adventure path\."
 )
 
@@ -806,7 +806,7 @@ def drop_spoiler_warnings(main):
     family pages it leaked into the sidebar text (PFSRD2-Parser-wvuu).
     """
     for b in main.find_all("b"):
-        if not SPOILER_WARNING.fullmatch(get_text(b).strip()):
+        if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
             continue
         heading = previous_content_sibling(b)
         assert getattr(heading, "name", None) == "h3" and heading.find(

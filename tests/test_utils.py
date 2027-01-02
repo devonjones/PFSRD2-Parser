@@ -551,3 +551,24 @@ def test_a_spoiler_warning_anywhere_else_fails():
     )
     with pytest.raises(AssertionError, match="not right after a sidebar heading"):
         drop_spoiler_warnings(soup.find(id="main"))
+
+
+def test_every_spoiler_warning_on_a_page_is_dropped():
+    soup = BeautifulSoup(
+        f'<div id="main">{_SIDEBAR_HEAD}<b>{_SPOILER_LINE}</b><br/>First'
+        f"{_SIDEBAR_HEAD}<b>{_SPOILER_LINE}</b><br/>Second</div>",
+        "html.parser",
+    )
+    drop_spoiler_warnings(soup.find(id="main"))
+    assert "Warning" not in str(soup)
+    assert "First" in str(soup) and "Second" in str(soup)
+
+
+def test_a_spoiler_warning_after_a_heading_with_another_icon_fails():
+    soup = BeautifulSoup(
+        f'<div id="main"><h3 class="title"><img alt="Trained"/> Lore</h3><b>{_SPOILER_LINE}</b>'
+        " text</div>",
+        "html.parser",
+    )
+    with pytest.raises(AssertionError, match="not right after a sidebar heading"):
+        drop_spoiler_warnings(soup.find(id="main"))

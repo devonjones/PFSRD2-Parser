@@ -51,7 +51,7 @@ variants, PFSRD2-Parser-coo2.
 In `creatures.py`, the passes that matter run in this order:
 
 1. `_content_filter` drops AoN's spoiler warning, which otherwise hid sidebar text
-   (`_drop_spoiler_warnings`, 8n3f).
+   (`drop_spoiler_warnings` in `universal/utils.py`, 8n3f).
 2. `creature_options.stash_family_sources` keeps head blocks from the page's family
    copy for the one page that needs them (Greater Chimera), before
    `monster_family_db_pass` drops that copy.
