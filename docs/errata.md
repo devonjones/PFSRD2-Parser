@@ -137,7 +137,7 @@ changed, or whose file moved. Updating the results file is part of nw5i0.
 
 ## Tickets
 
-Open: tflmd (this work; its data is merged, and the live store load is left),
+Open: tflmd (this work; its data is merged), udmsu (the live store load that is left),
 nw5i0 (check errata at every build), cys5 (held conditions, needs the level from
 the book), w52z3 (general refresh from AoN).
 

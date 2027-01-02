@@ -89,9 +89,9 @@ run without checking this list**.
 
 | Families | Why they wait |
 |---|---|
-| 52, 97, 159, 273, 286, 311, 314, 419, 480, 564, 630 | Next set (t1k6) |
-| 100, 151, 161, 221, 339, 468, 484, 540, 563, 668 | Next set (from plug) |
-| 91, 471, 489 | Later set (1o5z) |
+| 52, 97, 159, 273, 286, 311, 314, 419, 480, 564, 630 | Set 1 (5qq3b) |
+| 100, 151, 161, 221, 339, 468, 484, 540, 563, 668 | Set 1 (5qq3b) |
+| 91, 471, 489 | Set 2 (137kl) |
 | 315 | A store step (isof) |
 | 183, 306, 534 | **Held.** Publishing the sample deities now would fix positions that the free deity choice needs (ubpw) |
 
@@ -130,7 +130,8 @@ These were tested in December 2026. Ask pm-521-studios whether they still hold.
 
 ## Tickets
 
-Open: t1k6, 1o5z, isof, ubpw, znpz, et5b, b3sf, eqy0 (nosferatu thrall), 4xjv
-(options on single creatures). d6lx is the audit that started this.
+Open: 5qq3b and 137kl (the two data sets; t1k6, 1o5z, znpz and parts of et5b and
+b3sf close with them), isof, ubpw, eqy0 (nosferatu thrall), 4xjv (options on single
+creatures). d6lx is the audit that started this.
 
 Closed: plug, qgrz, 7m5a, 5sr2 (Omen dragon, in the 521 store).

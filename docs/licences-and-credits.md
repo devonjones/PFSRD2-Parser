@@ -137,7 +137,8 @@ Two records have that on purpose, because the text is ours:
 
 ## Tickets
 
-Open: mckg (credits required, PR #495), 1j4ph (mark each piece's licence), rego,
+Open: mckg (credits required, PR #495), udmsu (publishing 30 more credits), 2q5jh (two
+names missing from the source list), 1j4ph (mark each piece's licence), rego,
 7pcqm, yvvc, axy6u, frvh, 32xq (the ORC notice's wording is not the final one).
 Each ticket has its own state.
 
