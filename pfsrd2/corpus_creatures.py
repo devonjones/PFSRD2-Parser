@@ -862,7 +862,7 @@ def _twin_file(rec, book_slugs):
 # published; a longer one stays in the corpus layer. Three, not two: three of
 # the public hazards print three (PFS 1-01's crowds, 1-06's Vengeful Spirits).
 DESCRIPTION_SENTENCES = 3
-_SENTENCE_END = re.compile(r"(?<=[.!?])[\"”’)]*\s+(?=\S)")
+_SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”’)*_]*\s+(?=\S)")
 
 
 def sentences(text):

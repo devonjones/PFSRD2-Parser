@@ -141,6 +141,23 @@ def test_a_long_book_only_description_is_left_out_and_printed(
     assert lurch["effect"] == "The grinder rolls initiative."
 
 
+@pytest.mark.parametrize(
+    "text, count",
+    [
+        ("It waits. It strikes.", 2),
+        ('It says "Stop!" Then it strikes.', 2),
+        ("It says 'Stop!' Then it strikes.", 2),
+        ("It sings *come closer.* Then it strikes.", 2),
+        ("It waits… Then it strikes.", 2),
+        ("It waits (in the dark.)\n\nIt strikes.", 2),
+        ("It deals 2.5 times the damage.", 1),
+    ],
+)
+def test_sentences_ends_one_at_quotes_italics_and_ellipses(text, count):
+    # a missed end undercounts, and so publishes text that should stay local
+    assert cc.sentences(text) == count
+
+
 @_needs_data
 def test_a_hazard_that_prints_no_description_still_fails(tmp_path, monkeypatch):
     # "" comes only from the limit: a block with no Description is not published
