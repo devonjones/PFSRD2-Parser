@@ -147,6 +147,12 @@ def test_a_srcset_size_other_than_w_or_x_fails_rather_than_ranking_as_1x():
         images(body)
 
 
+def test_a_srcset_missing_a_comma_fails_rather_than_dropping_an_image():
+    body = extract(_page(_post("o", legacy="<img srcset='/a.jpg 300w /b.jpg 900w'>")), "o")
+    with pytest.raises(AssertionError, match="srcset '/a.jpg 300w /b.jpg 900w'"):
+        images(body)
+
+
 def test_an_img_with_no_source_fails_rather_than_vanishing():
     body = extract(_page(_post("o", legacy="<img alt='lost'>")), "o")
     with pytest.raises(AssertionError, match="<img> with no source"):
