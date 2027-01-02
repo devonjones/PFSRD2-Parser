@@ -378,6 +378,35 @@ def test_a_change_that_still_gives_it_outright_fails(becomes, aonid):
         family_forms_pass(struct)
 
 
+def _at_an_older_errata_level(effects):
+    """The effects as stored before their trait's book moved to another errata level."""
+    stored = copy.deepcopy(effects)
+    for item in (e["item"] for e in stored if "item" in e):
+        item["sources"] = [{"type": "source", "name": "Player Core", "errata": {"name": "0.1"}}]
+    assert stored != effects
+    return stored
+
+
+def test_a_stored_trait_at_another_errata_level_is_still_the_picks():
+    struct, text = _becoming(438, "change")
+    change = struct["monster_family"]["changes"][-1]
+    change["effects"] = _at_an_older_errata_level(change["effects"])
+    undead = _at_an_older_errata_level(trait_add_effects("Undead"))
+    _select, effects = _run(struct)[-1]
+    assert effects == trait_add_effects("Unholy")
+    assert change["effects"] == undead
+
+
+@pytest.mark.parametrize("becomes, aonid", [("Unholy", 438), ("Evil", 51)])
+def test_a_stored_trait_given_outright_fails_at_any_errata_level(becomes, aonid):
+    struct, _text = _becoming(aonid, "section")
+    outright = [becomes_evil_effect()] if becomes == "Evil" else trait_add_effects(becomes)
+    stored = _at_an_older_errata_level(outright)
+    struct["monster_family"]["changes"].append({"text": "It becomes so.", "effects": stored})
+    with pytest.raises(AssertionError, match=f"also becomes {becomes} without the pick"):
+        family_forms_pass(struct)
+
+
 def test_a_page_that_no_longer_says_usually_fails():
     struct, _text = _becoming(419, "section")
     struct["sections"][0]["text"] = "It becomes unholy."
