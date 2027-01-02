@@ -101,6 +101,7 @@ from universal.universal import (
 )
 from universal.utils import (
     clean_html_fields,
+    drop_spoiler_warnings,
     get_text,
     has_name,
     is_unfilled_template_tag,
@@ -260,6 +261,8 @@ def _content_filter(soup):
     for a in main.find_all("a"):
         if not a.string and not a.contents:
             a.decompose()
+    # Before _unbold_lore_sidebars (turns <b> into <strong>) and img removal (needed by the heading check).
+    drop_spoiler_warnings(main)
     _unbold_lore_sidebars(main)
     # Decompose sidebar images in headings (icons).
     # Thumbnail artwork (<img class="thumbnail">) is inside an <a> wrapper;
