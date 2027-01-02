@@ -4,7 +4,8 @@ Checked against PFSRD2-Parser main `11cedaa8` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log 11cedaa8..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py universal/supersede.py
+git log 11cedaa8..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py \
+    universal/supersede.py universal/universal.py
 ```
 
 If you change how this works, update this file and that line in the same PR.
@@ -37,9 +38,10 @@ without the other, so judge a record by its words.
 It works this way because AoN stopped printing the mark on most record pages.
 
 Where a page still prints a mark, the pass checks it against the store and stops
-if they differ. So the pages and the store **must move together**: after a level
-changes in pfsrd2-web, no parser for that book runs until the store is loaded,
-and the other way round.
+if they differ. **A page without a mark doesn't stop: it takes the store's level,
+even an old one.** So the pages and the store must move together. After a level
+changes in pfsrd2-web, don't parse that book until the store is loaded, and the
+other way round. Nothing enforces this.
 
 The pass also stops if a book is not in the store, or if the store has no levels.
 
@@ -99,6 +101,7 @@ file in `by-round/`. The evidence is a string that is in the record, or
 | `clarification` | Paizo explains a rule and changes no text. |
 | `superseded` | A later round changed the same text again. |
 | `remark` | A heading or a comment. |
+| `unsure` | The reader could not decide. No line has it now. |
 
 ## How to check
 
@@ -138,4 +141,4 @@ Open: tflmd (this work; its data is merged, and the live store load is left),
 nw5i0 (check errata at every build), cys5 (held conditions, needs the level from
 the book), w52z3 (general refresh from AoN).
 
-History: xsuq took the level from the book. All are PFSRD2-Parser tickets.
+Closed: xsuq took the level from the book. All are PFSRD2-Parser tickets.

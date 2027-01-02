@@ -16,13 +16,15 @@ Many monster families print choices: "most zombies have one of these abilities",
 a chimera's other heads, a lich's alternate powers. Devon's rule is that **every
 printed option is offered, and applies as printed.**
 
-The apps offer only what is in `monster_family.changes`. They ignore `subtypes`.
+The apps (Monster Lab and Encounter Builder) offer only what is in `monster_family.changes`. They ignore `subtypes`.
 So an option that is only in `subtypes` is never offered. This work turns each one
 into a **pick**: an effect with the operation `select`, whose options hold the effects.
 
 ## Where each kind is built
 
-`_parse_monster_family` in `pfsrd2/monster_family.py` runs the passes in order.
+`_parse_monster_family` in `pfsrd2/monster_family.py` runs the passes in order. These
+build the printed options. Earlier passes also make a few picks from the page's
+creation rules.
 
 | Pass | What it adds | Where |
 |---|---|---|
@@ -54,8 +56,8 @@ Shared helpers for building effects are in `family_effects.py`.
   value is our reading.
 - A printed limit goes on the `select` only, not on each effect. Exceptions are
   marked in the code.
-- "Usually evil" and "usually unholy" are picks. "Becomes evil", without "usually",
-  is automatic.
+- "Becomes evil" is automatic. A hedged wording is a pick: "usually", "almost always"
+  or "many become" evil or unholy. `_MAY_BECOME` in `family_forms.py` lists them.
 - What the creature had itself stays. A swap takes away only what the family gave.
 
 **Because saved picks are stored by position:**
@@ -74,9 +76,10 @@ Each ruling is on its ticket, with the label `rules-ruling`.
    parser stops if the page no longer has it.
 3. List what the page prints beside its options in `_NOT_OFFERED`. An ability that
    is in neither place stops the parser.
-4. Try it on a real creature in both engines, alone and with Elite. Include a
+4. Try it on a real creature in both engines (see below), alone and with Elite. Include a
    creature that lacks what the option changes.
-5. Compare all families before and after. Only yours should differ.
+5. Parse all families before and after, on copies, and compare the two folders with
+   `diff -rq`. Only yours should differ.
 
 ## Code that is merged but not published
 
@@ -105,11 +108,17 @@ bin/pf2_check_ability_pools /path/to/pfsrd2-data/monster_families
 The second command finds abilities that no effect uses. The engine would drop them
 without a message.
 
-Creatures embed their family. After a family changes, its row in `pfsrd2.db` must be
-loaded (a live write, which needs Devon's yes), and the creatures that carry the
-family parsed again.
+Creatures embed their family, and they read it from `pfsrd2.db`. So after a family
+changes, its row is loaded there and the creatures that carry it are parsed again.
+
+**`bin/pf2_run_monster_families.sh` does that load itself, at the end of every run.**
+It is a live write, which needs Devon's yes. To try something, run
+`bin/pf2_monster_family_parse` alone, or use a copied `HOME`.
 
 ## What the engines can't do
+
+Two engines apply our data to a creature: one in Go (pfsrd2-data-api) and one in
+JavaScript (521-engine, used by the apps). Both must give the same result.
 
 - A condition works on a whole pick, not on one option.
 - They don't enforce `min`, or `same_count`.

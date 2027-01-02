@@ -62,6 +62,8 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
 
 - The licence follows what the book prints, not its edition.
 - Credits are copied word for word from the book, or from an official Paizo page.
+  A few sources, such as blog posts, print none. We composed those credits, and
+  their `evidence` says so.
 
 **In the code:**
 
@@ -80,8 +82,11 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
    copy it from print into `additional_ogl.json` or `orc_credits.json`, with `evidence`.
    Include every line the book prints, third-party ones too. A converted OGL book that
    is not on AoN needs no entry: the corpus import reads its printed credits.
-4. Register the name. See "The source list" below.
-5. For an OGL credit, the licence store must be loaded. That is a live write: ask
+4. Parse the book's page with `bin/pf2_source_parse`, so that pfsrd2-data has its
+   source record. `bin/pf2_run_sources.sh` does this for all books, but it also
+   loads the live store.
+5. Rebuild the list of source names from that data. See "The source list" below.
+6. For an OGL credit, the licence store must be loaded. That is a live write: ask
    the PM, who asks Devon.
 
 ## The source list
@@ -107,8 +112,8 @@ pytest tests/test_license_from_book.py tests/test_orc_credits.py \
 
 After a data run, compare licences before and after. Only the records you meant
 to change should differ. Also check for a `license` whose credit list is empty.
-One record has that on purpose: `traits/custom/magical_tradition_remastered.json`,
-which is our own text.
+Two records have that on purpose, because the text is ours:
+`traits/custom/magical_tradition.json` and `magical_tradition_remastered.json`.
 
 ## Known faults
 
@@ -136,5 +141,5 @@ Open: mckg (credits required, PR #495), 1j4ph (mark each piece's licence), rego,
 7pcqm, yvvc, axy6u, frvh, 32xq (the ORC notice's wording is not the final one).
 Each ticket has its own state.
 
-History: vzq2 is the table, t4hn is older OGL text in remastered records, p30f is
-the ORC credits. All are PFSRD2-Parser tickets.
+Closed: vzq2 made the table, t4hn dealt with older OGL text in remastered records.
+p30f (ORC credits) looks done but is still open. All are PFSRD2-Parser tickets.
