@@ -71,6 +71,19 @@ def test_two_records_under_one_key_fail():
     assert error == "source, page and name match 2 AoN records: ['e', 'f']"
 
 
+def test_two_records_on_the_blocks_and_the_headings_page_fail():
+    other = _rec("f", "Emaliza Zandivar", 20, {"name": _SRC, "page": 87})
+    heading = ("EMALIZA ZANDIVAR", "86")
+    error = _twin([_EMALIZA, other], "EMALIZA ZANDIVAR CREATURE 20", 87, heading)
+    assert error == "source, page and name match 2 AoN records: ['e', 'f']"
+
+
+def test_two_records_for_two_singular_spellings_fail():
+    recs = [_rec(g, n, 1, {"name": _SRC, "page": 41}) for g, n in (("a", "Axe"), ("b", "Ax"))]
+    error = _twin(recs, "AXES (2) CREATURE 1", 41)
+    assert error == "source, page and name match 2 AoN records: ['a', 'b']"
+
+
 _ENFORCER = _rec("s", "Scarlet Triad Enforcer", 15, {"name": _SRC, "page": 41})
 
 
@@ -119,7 +132,7 @@ def test_entry_headings_give_the_headings_page():
         "```statblock\nRINNARV CREATURE 18\n```\n"
     )
     assert entry_headings(md) == [("EMALIZA ZANDIVAR", "86"), ("EMALIZA ZANDIVAR", "86")]
-    md += "# ULTHADAR\n\n## TACTICS\n\n```statblock\nULTHADAR CREATURE 19\n```\n"
+    md += "# ULTHADAR \n\n## TACTICS\n\n```statblock\nULTHADAR CREATURE 19\n```\n"
     assert entry_headings(md)[1:] == [("EMALIZA ZANDIVAR", "86"), ("ULTHADAR", "87")]
     assert entry_headings("```statblock\nWOLF CREATURE 1\n```\n") == [None]
     # a heading before the first page mark has no page, so it is no key

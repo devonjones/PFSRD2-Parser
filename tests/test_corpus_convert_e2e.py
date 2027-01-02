@@ -396,6 +396,23 @@ def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, h
     assert counts["full-present"] == present and len(failures) == 2 - present
 
 
+def test_convert_book_keys_a_block_by_its_identity_name(tmp_path, monkeypatch):
+    # printed with a curly apostrophe, a page after its heading, so only the
+    # key finds AoN's D'ziriak (Bestiary 2 p104), not the game-id
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV.replace("\tbestiary\t", "\tbestiary_2\t"))
+    md = (
+        "<!-- page pdf=105 printed=104 -->\n# D’ZIRIAK\n"
+        "<!-- page pdf=106 printed=105 -->\n"
+        "```statblock\nD’ZIRIAK CREATURE 3\nnot a stat block\n```\n"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    assert failures == [] and counts["full-present"] == 1
+
+
 def test_aons_record_at_another_level_fails_the_block(tmp_path, monkeypatch):
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     corpus = tmp_path / "corpus"
