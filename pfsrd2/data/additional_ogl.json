@@ -119,5 +119,185 @@
 		"type": "section",
 		"text": "<div> <i><b>Pathfinder Core Rulebook (Second Edition)</b></i> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/> <i><b>Pathfinder Dark Archive</b></i> \u00a9 2022, Paizo Inc.; Authors: Rigby Bendele, Logan Bonner, James Case, Dan Cascone, Jessica Catalan, Banana Chan, Kay Hashimoto, Sen H.H.S., Patrick Hurley, Joshua Kim, Avi Kool, Daniel Kwan, Kendra Leigh Speedling, Luis Loza, Ron Lundeen, Liane Merciel, Jacob W. Michaels, Andrew Mullen, Quinn Murphy, K. Tessa Newton, Mikhail Rekun, Patrick Renie, Solomon St. John, Michael Sayre, Mark Seifter, Shay Snow, Alex Speidel, Geoffrey Suthers, Ruvaid Virk, Jabari Weathers, and Isis Wozniakowska.    </div>",
 		"evidence": "The adventure on p. 190 of Dark Archive (PZO2111, 2022-07-27). This is the text of AoN's licence entry \"Dark Archive\"; its words match that book's printed section 15 (PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #10: Hillcross Roundup",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #10: Hillcross Roundup</b> \u00a9 2021, Paizo Inc.; Author: Nicole Heits.",
+		"evidence": "The book's printed section 15 (PZOPFB0010; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #11: Forged Facade",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #11: Forged Facade</b> \u00a9 2021, Paizo Inc.; Author: Randal Meyer.",
+		"evidence": "The book's printed section 15 (PZOPFB0011; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #1: The Whitefang Wyrm",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #1: The Whitefang Wyrm</b> \u00a9 2020, Paizo Inc.; Author: Michael Sayre.",
+		"evidence": "The book's printed section 15 (PZOPFB0001; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #2: Blood of the Beautiful",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #2: Blood of the Beautiful</b> \u00a9 2020, Paizo Inc.; Author: Thurston Hillman.",
+		"evidence": "The book's printed section 15 (PZOPFB0002; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #4: Cat\u2019s Cradle",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #4: Cat\u2019s Cradle</b> \u00a9 2020, Paizo Inc.; Author: Hilary Moon Murphy.",
+		"evidence": "The book's printed section 15 (PZOPFB0004; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #6: The Road from Otari",
+		"type": "section",
+		"text": "<b>Blindheim from the Tome of Horrors Complete</b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Roger Musson.<br/><b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #6: The Road from Otari</b> \u00a9 2021, Paizo Inc.; Author: Ron Lundeen.",
+		"evidence": "The book's printed section 15 (PZOPFB0006; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Bounty #9: Fishing in Anthusis",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Bounty #9: Fishing in Anthusis</b> \u00a9 2021, Paizo Inc.; Author: Letterio Mammoliti.",
+		"evidence": "The book's printed section 15 (PZOPFB0009; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder One-Shot: Dinner at Lionlodge",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder One-Shot: Dinner at Lionlodge</b> \u00a9 2021, Paizo Inc.; Author: James Jacobs.",
+		"evidence": "The book's printed section 15 (PZOPF1002; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder One-Shot: Sundered Waves",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder One-Shot: Sundered Waves</b> \u00a9 2021, Paizo Inc.; Author: Jason Bulmahn.",
+		"evidence": "The book's printed section 15 (PZOPF1001; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Bounty #5: Witch\u2019s Winter Holiday",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Bounty #5: Witch\u2019s Winter Holiday</b> \u00a9 2020, Paizo Inc.; Author: Patrick Hurley.",
+		"evidence": "The book's printed section 15 (PZOPFB0005; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Bounty #7: Cleanup Duty",
+		"type": "section",
+		"text": "<b>Blindheim from the Tome of Horrors Complete</b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Roger Musson.<br/><b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Bounty #7: Cleanup Duty</b> \u00a9 2021, Paizo Inc.; Author: Elizabeth V Nold.",
+		"evidence": "The book's printed section 15 (PZOPFB0007; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Bounty #8: The Tireless Path",
+		"type": "section",
+		"text": "<b>Blindheim from the Tome of Horrors Complete</b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Roger Musson.<br/><b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Bounty #8: The Tireless Path</b> \u00a9 2021, Paizo Inc.; Author: Ivis K. Flanagan.",
+		"evidence": "The book's printed section 15 (PZOPFB0008; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #10: The Broken Scales",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #10: The Broken Scales</b> \u00a9 2020, Paizo Inc.; Amber Stewart.",
+		"evidence": "The book's printed section 15 (PZOPFQ0010; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #11: A Parchment Tree",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #11: A Parchment Tree</b> \u00a9 2020, Paizo Inc.; Carlos Cabrera.",
+		"evidence": "The book's printed section 15 (PZOPFQ0011; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #12: Putrid Seeds",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #12: Putrid Seeds</b> \u00a9 2020, Paizo Inc.; Authors: Cass Reyfield and James Case.",
+		"evidence": "The book's printed section 15 (PZOPFQ0012; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #13: Falcon\u2019s Descent",
+		"type": "section",
+		"text": "<b>Vegepygmy from the Tome of Horrors Complete</b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Gary Gygax.<br/><b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #13: Falcon\u2019s Descent</b> \u00a9 2020, Paizo Inc.; Authors: Joshua Hennington.",
+		"evidence": "The book's printed section 15 (PZOPFQ0013; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #3: Grehunde\u2019s Gorget",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #3: Grehunde\u2019s Gorget</b> \u00a9 2019, Paizo Inc.; Author: Kate Baker.",
+		"evidence": "The book's printed section 15 (PZOPFQ0003; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #4: Port Peril Pub Crawl",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #4: Port Peril Pub Crawl</b> \u00a9 2019, Paizo Inc.; Author: James Case.",
+		"evidence": "The book's printed section 15 (PZOPFQ0004; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #5: The Dragon Who Stole Evoking Day",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #5: The Dragon Who Stole Evoking Day</b> \u00a9 2019, Paizo Inc.; Author: Luis Loza.",
+		"evidence": "The book's printed section 15 (PZOPFQ0005; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #6: Archaeology in Aspenthar",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #6: Archaeology in Aspenthar</b> \u00a9 2020, Paizo Inc.; Author: Quinn Murphy.",
+		"evidence": "The book's printed section 15 (PZOPFQ0006; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #7: A Curious Claim",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #7: A Curious Claim</b> \u00a9 2020, Paizo Inc.; Author: Dennis Muldoon.",
+		"evidence": "The book's printed section 15 (PZOPFQ0007; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #8: Shadows of the Black Sovereign",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #8: Shadows of the Black Sovereign</b> \u00a9 2020, Paizo Inc.; Author: Alexandria Bustion.",
+		"evidence": "The book's printed section 15 (PZOPFQ0008; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Quest #9: Wayfinder Origins",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Quest #9: Wayfinder Origins</b> \u00a9 2020, Paizo Inc.; Author: Dustin Knight.",
+		"evidence": "The book's printed section 15 (PZOPFQ0009; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1-02: The Mosquito Witch",
+		"type": "section",
+		"text": "<b>Mite from the Tome of Horrors Complete</b> \u00a9 2011, Necromancer Games, Inc., published and distributed by Frog God Games; Author: Scott Greene, based on original material by Ian Livingstone and Mark Barnes.<br/><b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1-02: The Mosquito Witch</b> \u00a9 2019, Paizo Inc.; Author: Eleanor Ferron.",
+		"evidence": "The book's printed section 15 (PZOPFS0102; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1A: The Sandstone Secret",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1A: The Sandstone Secret</b> \u00a9 2019, Paizo Inc.; Author: Linda Zayas-Palmer.",
+		"evidence": "The book's printed section 15 (PZOPFQ0001; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1\u201300: Origin of the Open Road",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1\u201300: Origin of the Open Road</b> \u00a9 2019, Paizo Inc.; Author: Ron Lundeen.",
+		"evidence": "The book's printed section 15 (PZOPFS0100; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1\u201301: The Absalom Initiation",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1\u201301: The Absalom Initiation</b> \u00a9 2019, Paizo Inc.; Author: Lyz Liddell.",
+		"evidence": "The book's printed section 15 (PZOPFS0101; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1\u201304: Bandits of Immenwood",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1\u201304: Bandits of Immenwood</b> \u00a9 2019, Paizo Inc.; Author: Scott D. Young.",
+		"evidence": "The book's printed section 15 (PZOPFS0104; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1\u201305: Trailblazer\u2019s Bounty",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1\u201305: Trailblazer\u2019s Bounty</b>\u00a9 2019, Paizo Inc.; Author: Tineke Bolleman.",
+		"evidence": "The book's printed section 15 (PZOPFS0105; PFSRD2-Parser-mckg)"
+	},
+	{
+		"name": "Pathfinder Society Scenario #1\u201306: Lost on the Spirit Road",
+		"type": "section",
+		"text": "<b>Pathfinder Core Rulebook (Second Edition)</b> \u00a9 2019, Paizo Inc.; Authors: Logan Bonner, Jason Bulmahn, Stephen Radney-MacFarland, and Mark Seifter.<br/><b>Pathfinder Society Scenario #1\u201306: Lost on the Spirit Road</b>\u00a9 2019, Paizo Inc.; Author: Christopher Wasko.",
+		"evidence": "The book's printed section 15 (PZOPFS0106; PFSRD2-Parser-mckg)"
 	}
 ]
