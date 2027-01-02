@@ -135,6 +135,12 @@ def test_img_links_belong_to_their_first_image_and_x_descriptors_rank():
     ]
 
 
+def test_a_srcset_url_with_no_size_ranks_as_1x():
+    legacy = "<img srcset='/a.jpg 0.5x, /b.jpg'><img srcset='/c.jpg, /d.jpg 2x'>"
+    body = extract(_page(_post("o", legacy=legacy)), "o")
+    assert [i["url"].rsplit("/", 1)[-1] for i in images(body)] == ["b.jpg", "d.jpg"]
+
+
 def test_a_srcset_size_other_than_w_or_x_fails_rather_than_ranking_as_1x():
     body = extract(_page(_post("o", legacy="<img srcset='/a.jpg 100h'>")), "o")
     with pytest.raises(AssertionError, match="srcset '/a.jpg 100h'"):
