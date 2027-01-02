@@ -27,8 +27,8 @@ These rules override the `pr-review-loop` skill where the two differ.
 8. **Data checks go stale.** If a fix changes code that someone had already checked against real data, name that check in the merge request. Whoever made it runs it again on the final commit before the merge.
 9. **Merging.** The PM merges. A clean round leads to a merge request, not a merge.
 10. **Rebase** only for a conflict, not because `main` moved.
-11. **Gemini reviewer.** `config.json` runs `code-reviewer` on Gemini through Antigravity, with Claude as the fallback. Devon allowed this on 2027-01-02, for any reviewer here: "any public repo can use gemini for any reviewers it wishes". What it reads goes to Google, and it runs on the host, where it can read the home folder.
+11. **Gemini reviewer.** `config.json` runs `code-reviewer` on Gemini through Antigravity, with Claude as the fallback. Devon allowed this on 2027-01-02, for any reviewer here: "any public repo can use gemini for any reviewers it wishes". What it reads goes to Google, and it runs on the host, where it, and any PR code it runs, can read and write the home folder.
     - Use it only on PRs that Devon or their Claudes wrote. On any other PR, such as a dependency bot's, run `code-reviewer` as a Claude Task.
     - Never give it book text, a PDF or a path to either. If a review needs one, use Claude.
-    - It gets its brief from the skill's `pi-review.sh`, not from rule 3, so it doesn't see rule 4. Cap the whole run instead: start `pi-review.sh` inside `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 -p CPUQuota=100%`, with `TMPDIR` in a folder under `~/.cache`.
-    - In the round report, say which model ran and which of its findings were real, so the two can be compared.
+    - It gets its brief from the skill's `pi-review.sh`, not from rule 3, so it doesn't see rules 4 and 5. Cap the whole run instead: in the recorder Task's prompt, start `pi-review.sh` inside `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 -p CPUQuota=100%`, with `TMPDIR` in a folder under `~/.cache`. If a finding rests on code it ran, repeat that run as rule 5 says: its copy may have imported the main checkout.
+    - In the round report, say which model ran and which of its findings were real, so Gemini can be compared with Claude.
