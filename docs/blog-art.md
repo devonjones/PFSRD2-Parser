@@ -30,7 +30,7 @@ file to add newer posts, or to change a rule.
 | 3. Download the images | `pf2_blog_images` | step 2 | `pfsrd2-data/blog_images/`: each image and its `.json` sidecar |
 | 4. Find our art in them | `pf2_blog_match` | step 3, `pfsrd2-web/2e.aonprd.com/Images/` | a JSON Lines file you name |
 | 5. Check by eye | none | step 4 | `pfsrd2/data/blog_match_verdicts.json`, by hand |
-| 6. Build the cleared list | `pf2_image_clearance` | steps 3 and 5 | `pfsrd2/data/image_clearance.json`, cleared files in `pfsrd2-data/images/` |
+| 6. Build the cleared list | `pf2_image_clearance` | steps 3 and 5, `Images/` | `pfsrd2/data/image_clearance.json`, cleared files in `pfsrd2-data/images/` |
 | 7. Mark the data | the normal parsers | step 6 | `blog_clearance` on each cleared image |
 
 - A **sidecar** is the JSON file beside a blog image. It holds the image's
@@ -97,7 +97,8 @@ These are Devon's decisions. Take a new kind of case to Devon; don't settle it y
 - **Ask the PM first.** Crawling and matching are long jobs on a shared machine.
 - **Python.** The usual `pfsrd2` environment has no OpenCV, so use
   `~/.cache/blog-match/venv`. To rebuild it, make a new venv and install the
-  packages that `.github/workflows/lint.yml` lists.
+  packages that `.github/workflows/lint.yml` lists, plus `pillow` for the
+  eye-check scripts.
 - **Paths.** `bin/dir.conf` sets `PF2_DATA_DIR` and `PF2_WEB_DIR`. Source the one
   in the main checkout. In a worktree it points at folders that don't exist.
 - **Don't try `--help`** on `pf2_blog_list` or `pf2_blog_images`. They take it as
@@ -165,8 +166,8 @@ run it again. Short runs let other jobs have the lock.
 A new output file starts from nothing and matches **every** blog image, which
 takes hours. The old `matches.jsonl` can't be continued, because it was made
 before the matcher looked at flipped images; the script refuses it. To match only
-new images, first write one line per image already done, using the sha256 values
-in `mirrored.jsonl`:
+new images, first fill the new output file with one line per image already done,
+using the sha256 values in `mirrored.jsonl`:
 
 ```json
 {"sha256": "...", "both_ways": true, "matches": []}
@@ -180,9 +181,10 @@ against those too.
 
 Look at every match with 20 or more `inliers`, and answer two questions: is it
 the same painting, and what kind of blog image is it? Use the helper scripts to
-put the pictures side by side. They read the old match files by name and convert
-the old file's coordinates, so they need changes for new output: new rows are
-already in full-size pixels.
+put the pictures side by side. Copy and adapt them first. They read the old match
+files by name, `sheet.py` and `precision.py` each show only part of the images,
+and all but `zoomm.py` convert the coordinates of `matches.jsonl`. New output
+needs no converting: its coordinates are already in full-size pixels.
 
 Look at doubtful pairs at full size. A small sheet made one right match look wrong.
 
@@ -203,8 +205,8 @@ $PY bin/pf2_image_clearance
 
 This also copies newly cleared files into `pfsrd2-data/images/`. Open a PR here
 for the two JSON files. After it merges, rerun the parsers that call
-`image_clearance_pass`. In `pfsrd2-data`, the only change should be new
-`blog_clearance` fields. Leave that change uncommitted and report it to the PM.
+`image_clearance_pass`. In `pfsrd2-data`, the only changes should be new
+`blog_clearance` fields and the copied images. Leave that change uncommitted and report it to the PM.
 
 `IMAGE_FOLDERS` in `pfsrd2/constants.py` says which folders each parser looks in.
 Cleared art in a folder no parser lists, such as `Archetypes`, marks nothing yet.
