@@ -53,6 +53,11 @@ def test_a_game_id_match_checks_the_level_too():
     assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 99, gid="e") is _EMALIZA
 
 
+def test_the_game_id_wins_over_the_page_key():
+    other = _rec("f", "Emaliza Zandivar", 20, {"name": "Monster Core 2", "page": 99})
+    assert _twin([_EMALIZA, other], "EMALIZA ZANDIVAR CREATURE 20", 86, gid="f") is other
+
+
 def test_every_printing_of_a_reprint_is_a_key():
     witchwyrd = _rec(
         "w", "Witchwyrd", 6, {"name": "Monster Core 2", "page": 355}, {"name": _SRC, "page": 90}
@@ -114,8 +119,7 @@ def test_entry_headings_give_the_headings_page():
         "```statblock\nRINNARV CREATURE 18\n```\n"
     )
     assert entry_headings(md) == [("EMALIZA ZANDIVAR", "86"), ("EMALIZA ZANDIVAR", "86")]
-    # each block gets the nearest heading before it
-    md += "# ULTHADAR\n```statblock\nULTHADAR CREATURE 19\n```\n"
+    md += "# ULTHADAR\n\n## TACTICS\n\n```statblock\nULTHADAR CREATURE 19\n```\n"
     assert entry_headings(md)[1:] == [("EMALIZA ZANDIVAR", "86"), ("ULTHADAR", "87")]
     assert entry_headings("```statblock\nWOLF CREATURE 1\n```\n") == [None]
     # a heading before the first page mark has no page, so it is no key
