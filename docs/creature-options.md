@@ -56,18 +56,22 @@ In `creatures.py`, the passes that matter run in this order:
    copy for the one page that needs them (Greater Chimera), before
    `monster_family_db_pass` drops that copy.
 3. `empty_sidebar_pass` fails on an empty sidebar.
-4. `sidebar_abilities_pass`:
-   - an ordinary sidebar gets `abilities`;
+4. `sidebar_spells_pass` takes printed spell lists out of sidebar text. The
+   `spells()` helper reads them.
+5. `sidebar_abilities_pass`:
+   - an ordinary sidebar gets `abilities` if every bold block in it (colon labels
+     aside) is an ability; otherwise it keeps only its text;
    - a section that `TABLE` names is taken as the option's source instead
      (`_take_option_source`): Strikes first, then abilities.
    `find_source` finds a sidebar by exact name at any depth, otherwise a plain
    section. It must find exactly one.
-5. `options_pass` builds each option (`build_options`, a `_Builder` per option):
+6. `options_pass` builds each option (`build_options`, a `_Builder` per option):
    - `_structure` reads damage, save, area and recharge from ability text by
      pattern, with no model call;
    - `_assert_ids` checks the ids;
    - `_assert_options_combine` checks that any two options apply in either order.
-   A page with an option-like section that `TABLE` doesn't decide fails the parse.
+   A page with a section holding `abilities` that none of `TABLE`,
+   `NOT_AN_OPTION` or `DEFERRED` decides fails the parse.
 
 Only Monsters and NPCs pages with an aonid in `TABLE` get options.
 
@@ -132,7 +136,8 @@ To try a parse, follow "Trying something without touching live data" in
 - **`bin/pf2_run_creatures.sh` writes to pfsrd2-data beside the repo and to the live
   stores.**
 - The undecided-page check only sees sections that ended up with `abilities`. A
-  sidebar that is only text is invisible to it.
+  sidebar that kept only its text, because it is all text or holds other bold
+  blocks such as a spell rank, is invisible to it.
 - A filter path in `remove_item` would remove nothing, silently. That is why the
   contract forbids it.
 - The engines skip an added ability or Strike whose name is already there. The

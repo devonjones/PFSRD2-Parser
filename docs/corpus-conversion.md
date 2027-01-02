@@ -75,7 +75,8 @@ For each book, in order:
      On this commit only the AoN record's first source is a key. PR #493 widens
      the match (below).
 
-   A block on a page that `game_id_aliases.json` aliases goes to review instead.
+   A block with no twin, whose game-id is an alias in `game_id_aliases.json`,
+   goes to review instead. `--layers` also writes it, as the alias target's twin.
 5. **The parse.** The block is turned into AoN-shaped HTML, then parsed by the same
    `parse_creature` / `parse_hazard` the AoN pages use:
    - `_correct_misprints` applies `statblock.line` entries;
@@ -86,8 +87,8 @@ For each book, in order:
    Then `identity_pass` sets the game-id from the creature's AoN identity.
 6. **Repeats.** A block printed twice (an encounter and an appendix) is one record
    if the stats agree. If they don't, the block fails.
-7. **Elsewhere in the data.** `existing_match` looks for the same name and level in
-   another book. A match goes to review and, in `-o` mode, is not written. A book's
+7. **Elsewhere in the data.** `existing_match` looks for an AoN record with the same
+   name and level, in any source. A match goes to review and, in `-o` mode, is not written. A book's
    own earlier records don't count (`own_ids`, `_without_own_output`).
 8. **The write and the review.** Each record is written to
    `<out>/<monsters|hazards>/<book slug>/<name>.json`, with the file name made by
@@ -96,8 +97,9 @@ For each book, in order:
    with changes, a mismatch or an unresolved base goes to the review TSV. **No
    adjusted stats are computed.**
 
-A block that fails is reported with its name and traceback, and the book goes on.
-A book that can't be read at all is a BOOK FAIL. Either way the exit code is 1.
+A block that fails is reported with its name and the last line of its error, and
+the book goes on. A book that can't be read at all is a BOOK FAIL, printed with its
+traceback. Either way the exit code is 1.
 
 These run separately:
 
@@ -115,9 +117,10 @@ Data PRs built in scratch.
 
 ## The ledger: `overrides/corpus_divergences.json`
 
-`standing_rules` applies to a whole book: printed names mapped to AoN's, for
-skills and traits. Each item in `entries` has an `id`, `book`, `creature`,
-`field`, the `printed` text, `evidence`, and the `encoding` that says what to do.
+`standing_rules` applies to a whole book: printed names mapped to AoN's for skills
+and traits, and one rule for spell lists printed without ranks. Each item in
+`entries` has an `id`, `book`, `creature`, `field`, `evidence`, and the `encoding`
+that says what to do. Most kinds also keep the `printed` text.
 The kinds that matter most:
 
 | `field` | What it does |
@@ -132,17 +135,24 @@ The kinds that matter most:
 | `reference.base` | Which base a reference block means |
 | Entries with a `path` and `class` | Reconcile rulings (Feybound only): `real_difference`, `aon_error` or `converter_bug`. A value over 333 characters is stored as a sha256. |
 
-An entry that the book no longer needs is an error. A misprint that is gone or
-already fixed, a base that resolves anyway, an unmatched creature that now matches,
-and a stale ruling all fail.
+For some kinds, an entry the book no longer needs is an error: a `statblock.line`
+misprint that is gone or already fixed, an unused `reference.base`, a stale
+`corpus.printing` or `corpus.encounter` ruling, an `identity.unmatched` creature
+that now matches, and a stale reconcile ruling. An unused `identity.page`,
+`identity.name`, `corpus.name`, skill or trait entry is only counted, not caught.
 
 ## The alias gate
 
 When a corpus block's game-id isn't AoN's, something published may have moved, so
-`game_id_aliases.json` has to say where. `corpus_aliases.generate` converts every
-wave book's headers (`corpus_game_ids`). A block is a **miss** (`is_miss`) if its id
-is not AoN's, not a permanent alias and not a published corpus record. Every miss
-needs an `identity.unmatched` entry, and every entry must still be a miss. Rows with
+`game_id_aliases.json` has to say where. `corpus_aliases.generate` reads the
+headers of every wave book that is on AoN (`corpus_game_ids`). A block is a **miss**
+(`is_miss`) when its id is neither AoN's nor a permanent alias, and:
+- for a published corpus record, only if its entry says `not_on_aon` or
+  `combined_block`;
+- for any other block, if it has an entry, or if no AoN record has its name and
+  level. A same-name, same-level reprint with no entry is reviewed, not aliased.
+
+Every miss needs an `identity.unmatched` entry, and every entry must still be a miss. Rows with
 reason `aon_id_changed` are permanent: they are never regenerated, only kept.
 
 Run it on a copy of the data folder, because it rewrites the file in place.
