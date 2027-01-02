@@ -12,7 +12,7 @@ If you change how this works, update this file and that line in the same PR.
 
 ## What it is for
 
-Every record we publish has a `license` field: the OGL or the ORC notice, with a
+Every record we publish should have a `license` field: the OGL or the ORC notice, with a
 credit for each book the record comes from. Both licences require those credits,
 so a wrong licence or a missing credit is a legal fault, not a display fault.
 
@@ -67,12 +67,18 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
 
 **In the code:**
 
-- A source missing from the table stops the parse. Nothing is guessed from the edition.
+- If a record's **first** source is missing from the table, the parse stops. Nothing is
+  guessed from the edition. A later source is not looked up in the table; if it has no
+  credit, this commit only prints a warning.
 - `evidence` stays in this repo. It is never written to the published file.
 - "Masterwork Tools" is the source of text we wrote ourselves. It is not a book
   and is not in the table.
 
 ## Adding a book
+
+These steps are for a book that AoN has. A converted book that is not on AoN has no
+Sources page and isn't in the table: the corpus import (`pfsrd2/corpus_creatures.py`)
+treats it as OGL and reads its printed credits.
 
 1. Find the page in the book that prints the licence. Look for "Open Game License"
    or "ORC Notice" in the converted copy, `~/pfsrd2-corpus-data/full/<code>/`.
@@ -80,14 +86,13 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
    or `decision`.
 3. Check whether AoN's page has the credit, under exactly our source name. If not,
    copy it from print into `additional_ogl.json` or `orc_credits.json`, with `evidence`.
-   Include every line the book prints, third-party ones too. A converted OGL book that
-   is not on AoN needs no entry: the corpus import reads its printed credits.
+   Include every line the book prints, third-party ones too.
 4. Load the licence store now, unless the credit is in `orc_credits.json`. That is a
    live write: ask the PM, who asks Devon. Without it, the next step gives the book's
    record no credit, and on this commit it only prints a warning.
 5. Parse the book's page with `bin/pf2_source_parse -o <data folder> <Sources page>`, so
-   that pfsrd2-data has its source record. `bin/pf2_run_sources.sh` does this for all books, but it also
-   loads the live store.
+   that pfsrd2-data has its source record. `bin/pf2_run_sources.sh` does this for all
+   books, but it also loads the live store.
 6. Rebuild the list of source names from that data. See "The source list" below.
 
 ## The source list

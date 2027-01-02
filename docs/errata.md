@@ -84,6 +84,7 @@ in a ticket or PR beyond a few words.
 | File | Status |
 |---|---|
 | `faq.txt` | Paizo's whole page, saved 2026-12-24. It was the same on 2027-01-01. |
+| `faq.json`, `errata-ggr.txt` | The same page as JSON, and its Guns & Gears (Remastered) part. Not needed. |
 | `by-round/` | The same text, split into 49 rounds. |
 | `results/NN.tsv` | Our result for every entry of round NN. **Final.** |
 | `results/check.py` | Checks that every line of a round has a result, and that the evidence still fits pfsrd2-data. |

@@ -138,8 +138,8 @@ env HOME=$T/home PFSRD2_ENRICHMENT_DB=$T/home/.pfsrd2/enrichment.db \
 
 Give Python's full path, because a changed `HOME` hides pyenv. The Ollama address is a
 dead one on purpose: a page that needs a model call fails instead of making it. Don't
-use the `pf2_run_*.sh` scripts for this. They write to the main pfsrd2-data checkout
-whatever `HOME` is.
+use the `pf2_run_*.sh` scripts for this. Whatever `HOME` is, they write to the
+pfsrd2-data folder beside their own checkout.
 
 ## What the engines can't do
 
