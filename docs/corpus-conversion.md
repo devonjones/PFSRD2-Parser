@@ -52,7 +52,7 @@ bin/pf2_corpus_creatures --layers AON_DIR CORPUS_DIR --review review.tsv PZO9014
 ```
 
 - `-o` is today's publishing path. It writes only the blocks AoN doesn't have.
-- `--layers` writes every block into the corpus layer, twins included, for
+- `--layers` writes every full block into the corpus layer, twins included, for
   `pf2_reconcile` to compare (the superrepo's `docs/source-layers.md`).
 
 For each book, in order:
@@ -68,11 +68,13 @@ For each book, in order:
    creature the book prints twice. Reference blocks, which cite a base creature
    instead of printing one, are set aside for step 8.
 4. **The twin check, from the header alone.** `block_probe` builds the block's name
-   and game-id. If AoN already has that creature (a **twin**), the block is skipped
-   in `-o` mode and written in `--layers` mode. It is a twin when either:
-   - its game-id is an AoN record's, or
-   - the AoN index has a record with the same source, page and name, in any case.
-     On this commit only the AoN record's first source is a key. PR #493 widens
+   and game-id. If the data folder already has that creature (a **twin**), the block
+   is skipped in `-o` mode and written in `--layers` mode. The data folder means
+   AoN's records plus other books' corpus records; only this book's own earlier
+   output is left out. It is a twin when either:
+   - its game-id is a record's, or
+   - a record has the same source, page and name, in any case. On this commit only
+     the record's first source is a key. PR #493 widens
      the match (below).
 
    A block with no twin, whose game-id is an alias in `game_id_aliases.json`,
@@ -87,8 +89,8 @@ For each book, in order:
    Then `identity_pass` sets the game-id from the creature's AoN identity.
 6. **Repeats.** A block printed twice (an encounter and an appendix) is one record
    if the stats agree. If they don't, the block fails.
-7. **Elsewhere in the data.** `existing_match` looks for an AoN record with the same
-   name and level, in any source. A match goes to review and, in `-o` mode, is not written. A book's
+7. **Elsewhere in the data.** `existing_match` looks for a record with the same
+   name and level, in any source: AoN's, or another book's corpus record. A match goes to review and, in `-o` mode, is not written. A book's
    own earlier records don't count (`own_ids`, `_without_own_output`).
 8. **The write and the review.** Each record is written to
    `<out>/<monsters|hazards>/<book slug>/<name>.json`, with the file name made by
@@ -132,7 +134,7 @@ The kinds that matter most:
 | `corpus.printing` | Which printing wins when a book prints a creature twice differently. It pins a digest of each printing, so a change to the corpus fails the book until someone rules again. |
 | `corpus.encounter` | A label that tells apart blocks with the same name, level and subtier |
 | `statblock.line` | One misprinted line, read as corrected, for that creature only |
-| `statistics.skills[].name`, `traits[].name` | A printed skill or trait with no AoN page, kept unlinked, or a misprint for one creature |
+| `statistics.skills[].name`, `traits[].name` | A printed skill or trait with no AoN page, kept unlinked. For skills, also a misprint for one creature. |
 | `reference.base` | Which base a reference block means |
 | Entries with a `path` and `class` | Reconcile rulings (Feybound only): `real_difference`, `aon_error` or `converter_bug`. A value over 333 characters is stored as a sha256. |
 
@@ -140,7 +142,7 @@ For some kinds, an entry the book no longer needs is an error: a `statblock.line
 misprint that is gone or already fixed, an unused `reference.base`, a stale
 `corpus.printing` or `corpus.encounter` ruling, an `identity.unmatched` creature
 that now matches, and a stale reconcile ruling. An unused `identity.page`,
-`identity.name`, `corpus.name`, skill or trait entry is only counted, not caught.
+`identity.name`, `corpus.name`, skill or trait entry is not caught.
 
 ## The alias gate
 
