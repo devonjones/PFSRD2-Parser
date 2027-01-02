@@ -79,11 +79,16 @@ def _run(tmp_path, script, seeded=True, args=(), **env):
         stub = tmp_path / name
         stub.write_text(STUB.format(name=re.sub(r"\W", "_", name)))
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
-    seed = re.search(r'test -f "\$BIN_DIR/(errors\.[\w.]+)"', body)
+    seed = re.search(r'test -f "\$BIN_DIR/(errors\.[^"]+)"', body)
+    assert seed or "errors.pf2" not in body, f"{script}: no seed file found, would run in full"
     if seed:
-        (tmp_path / seed[1]).unlink(missing_ok=True)
+        run = " ".join([script[len("pf2_run_") : -len(".sh")], *args])
+        # $ERROR_SUFFIX is the folder the run writes
+        name = seed[1].replace("${ERROR_SUFFIX}", STAMPS[run])
+        assert "$" not in name, f"{script}: unresolved seed file {name}"
+        (tmp_path / name).unlink(missing_ok=True)
         if seeded:
-            (tmp_path / seed[1]).write_text(seeded if isinstance(seeded, str) else "done\n")
+            (tmp_path / name).write_text(seeded if isinstance(seeded, str) else "done\n")
     calls = tmp_path / "calls"
     calls.unlink(missing_ok=True)
     proc = subprocess.run(
@@ -219,6 +224,15 @@ def _run_type(tmp_path, run, seeded=True, **env):
         (tmp_path / "web" / folder).mkdir(parents=True, exist_ok=True)
         (tmp_path / "web" / folder / f"{folder}.aspx.ID_1").touch()
     return _run(tmp_path, f"pf2_run_{name}.sh", seeded, args, **env)
+
+
+@pytest.mark.parametrize("run", STAMPS)
+def test_a_seeded_run_parses_only_its_seed(tmp_path, run):
+    # else a "seeded" test id is really a full run
+    code, _, lines = _run_type(tmp_path, run, "page1\ndone\npage2\n")
+    assert code == 0
+    assert [line.split()[-1] for line in lines if "_parse " in line] == ["page1"]
+    assert not any(line.startswith("pf2_check_game_ids ") for line in lines)
 
 
 @pytest.mark.parametrize("run", ID_RUNS)
