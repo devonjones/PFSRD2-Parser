@@ -95,7 +95,8 @@ def get_license(license, attribution_section, sec_8, sources):
             missing_sources.append(source["name"])
     assert not missing_sources, (
         f"no credit for {missing_sources}: add what the book prints to"
-        " pfsrd2/data/additional_ogl.json (OGL) or overrides/orc_credits.json (ORC)"
+        " pfsrd2/data/additional_ogl.json (OGL; then run bin/pf2_run_licenses.sh)"
+        " or overrides/orc_credits.json (ORC)"
     )
     attribution_section["sections"] = new_sec_8
     return license
