@@ -115,7 +115,9 @@ def disambiguated_filename(jsondir, struct, label):
 def duplicate_game_ids(paths):
     """({game-id: identities} shared by more than one object, [paths with no game-id]).
 
-    An object is its aonid, or its corpus citation. A reprint writes one object
+    An object is its aonid, or its corpus citation, or, with neither, its path:
+    a hand-made record (traits/custom) can have neither, and two such files
+    under one game-id are still two objects. A reprint writes one object
     under two file names, which is designed and not a duplicate; two objects
     sharing a game-id is a parser bug (PFSRD2-Parser-odnx). After a full run
     a file with no game-id was not regenerated: a page that no longer exists.
@@ -127,7 +129,9 @@ def duplicate_game_ids(paths):
         if "game-id" not in obj:
             missing.append(path)
             continue
-        identity = obj.get("aonid") or json.dumps(obj["corpus"], sort_keys=True)
+        identity = obj.get("aonid") or (
+            json.dumps(obj["corpus"], sort_keys=True) if "corpus" in obj else path
+        )
         seen.setdefault(obj["game-id"], set()).add(identity)
     return {gid: ids for gid, ids in seen.items() if len(ids) > 1}, missing
 
