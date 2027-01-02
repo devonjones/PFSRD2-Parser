@@ -169,11 +169,10 @@ Open:
 - x8pk: chimera family heads.
 - scna: Rotbomber's damage shape.
 - hq3m: junk notes in the shipboard spell lists.
-- wvuu: the family parser keeps the spoiler warning.
 - txcdx, rrfyo.
 - Small clean-ups in `creature_options.py`: p4kf, 359q, 12pm, 4pls, ighs, and cijv /
   r99r (one Speed problem filed twice).
 
 Closed: h3yf (sidebar add-on abilities), 4xjv (the first set, Data #104), 8n3f
-(spoiler warnings, Data #109), pnrr (the second set, Data #116 and #118). All are
-PFSRD2-Parser tickets.
+(spoiler warnings, Data #109), wvuu (the same on family pages), pnrr (the second set,
+Data #116 and #118). All are PFSRD2-Parser tickets.
