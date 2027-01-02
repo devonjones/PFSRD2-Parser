@@ -136,6 +136,11 @@ def test_a_clean_run_exits_0(tmp_path, run, seeded):
     assert _run_type(tmp_path, run, seeded)[0] == 0
 
 
+@pytest.mark.parametrize("run", CHECKS)
+def test_an_exported_checked_does_not_fail_a_seeded_run(tmp_path, run):
+    assert _run_type(tmp_path, run, checked="1")[0] == 0
+
+
 @pytest.mark.parametrize("run,check", CHECKS.items())
 def test_a_failed_check_fails_the_run_after_its_last_step(tmp_path, run, check):
     _, steps, _ = _run_type(tmp_path, run, seeded=False)

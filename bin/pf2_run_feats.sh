@@ -2,6 +2,7 @@
 BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$BIN_DIR/dir.conf"
 
+checked=0
 rm -f "$BIN_DIR/errors.pf2.feat.log"
 
 "$BIN_DIR/copy_schema.sh" feat || exit

@@ -44,6 +44,7 @@ esac
 
 source "$BIN_DIR/dir.conf"
 
+checked=0
 rm -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}.log"
 
 if test -f "$BIN_DIR/errors.pf2.${ERROR_SUFFIX}"; then
