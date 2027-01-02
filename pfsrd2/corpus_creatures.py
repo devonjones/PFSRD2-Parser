@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from pfsrd2.corpus_markdown import (
     HEAD,
     copyright_entries,
+    entry_headings,
     statblock_html,
     statblocks,
     subtiers,
@@ -47,6 +48,7 @@ from pfsrd2.templated_references import (
     load_records,
     parse_citations,
     parse_reference_block,
+    plural_stems,
     printed_name,
     reference_lines,
     rule_base,
@@ -295,19 +297,26 @@ def block_probe(name, page, label, source, *, names, aliases):
     return probe
 
 
-def corpus_game_ids(code, corpus_dir, data_dir, ledger):
-    """[(name, page, level, game-id)] per creature block convert_book would id:
-    not a reference block, a subtier block with no label, nor a printing the
-    ledger passes over.
+def corpus_game_ids(code, corpus_dir, data_dir, ledger, records=None):
+    """[(name, page, level, game-id, twin)] per creature block convert_book
+    would id: not a reference block, a subtier block with no label, nor a
+    printing the ledger passes over. twin is _present_twin's answer, as
+    convert_book gets it: the AoN record the block prints, a str when the
+    match fails, else None.
 
     Header-only: no parse, so it is cheap enough to rerun as a gate.
+    `records`: pfsrd2-data's creature records, loaded from data_dir if None.
     """
     source = book_meta(code, corpus_dir, data_dir)["source"]
+    if records is None:
+        records = KINDS["CREATURE"].index(data_dir).all
+    by_id, present = twin_index(_not_own_output(records, code))
     aliases = ledger_identity_aliases(ledger, code)
     names = ledger_corpus_names(ledger, code)
     with open(os.path.join(corpus_dir, code, code + ".md")) as fp:
         md = fp.read()
     blocks = statblocks(md)
+    headings = entry_headings(md)
     folds = block_labels(md, blocks, "CREATURE", ledger, code)
     walk, stale = ruled_blocks(blocks, "CREATURE", ledger, code)
     assert not stale, stale
@@ -320,7 +329,10 @@ def corpus_game_ids(code, corpus_dir, data_dir, ledger):
         if label is None:
             continue
         probe = block_probe(head[1].strip(), page, label, source, names=names, aliases=aliases)
-        out.append((probe["name"], page, parse_number(head[3]), probe["game-id"]))
+        key = _block_key(source, page, probe["name"])
+        level = KINDS["CREATURE"].level
+        twin = _present_twin(by_id, present, key, probe, headings[k], level, head)
+        out.append((probe["name"], page, parse_number(head[3]), probe["game-id"], twin))
     return out
 
 
@@ -559,6 +571,11 @@ def existing_match(struct, index, level=_level):
 
 def _page_key(source, page, name):
     return source, page, name.lower()
+
+
+def _block_key(source, page, name):
+    """A block's twin key: its printed page and its AoN identity name."""
+    return _page_key(source, int(page), identity_name(name, collections.Counter()))
 
 
 def is_hazard_reference(lines):
@@ -815,12 +832,16 @@ def _record_repeat(first_printing, stats, struct_name, name, page, failures, boo
     book_recs.append({**first, "sources": [{**first["sources"][0], "page": int(page)}]})
 
 
+def _not_own_output(records, code):
+    return [rec for rec in records if "corpus" not in rec or rec["corpus"]["book"] != code]
+
+
 def _without_own_output(index, code, own_source=None):
     """The index less this book's earlier corpus output, which a regen
     rewrites: left in, it would make every block "present" and skip it, or
     tie with its fresh copy (PFSRD2-Parser-1uuo). A book not on AoN brings
     its own_source, the record built from it, so it can cite itself (cuy3)."""
-    keep = [rec for rec in index.all if "corpus" not in rec or rec["corpus"]["book"] != code]
+    keep = _not_own_output(index.all, code)
     templates = [rec for recs in index.templates.values() for rec in recs]
     sources = {**index.sources, **({own_source["name"]: own_source} if own_source else {})}
     return Index(keep, templates, sources.values())
@@ -891,14 +912,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     # another book's same name and level never holds it back (6z25y)
     own_ids = {r["game-id"] for r in full_index.all if r.get("corpus", {}).get("book") == code}
     index = _without_own_output(full_index, code, meta["record"])
-    by_id = {rec["game-id"]: rec for rec in index.all}
+    by_id, present = twin_index(index.all)
     aliased = _aliased_ids(data_dir)
-    # the book prints names in capitals, so its casing is not evidence: same
-    # source, page and name in any case is AoN's record ("Dance of Death")
-    present = {
-        _page_key(rec["sources"][0]["name"], rec["sources"][0].get("page"), rec["name"]): rec
-        for rec in index.all
-    }
     # one count per record: a reprint can be loaded more than once
     in_book = {r["game-id"]: r for r in index.all if r["sources"][0]["name"] == meta["source"]}
     book_slugs = _book_slugs(in_book.values())
@@ -921,6 +936,7 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     )
     refs, based = [], []
     blocks = statblocks(md)
+    headings = entry_headings(md)
     folds = block_labels(md, blocks, kind, ledger, code)
     walk, stale = ruled_blocks(blocks, kind, ledger, code)
     failures += stale
@@ -943,12 +959,13 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
             # mode its corpus copy is not parsed (field differences are pfsrd2-5wt's)
             probe = block_probe(name, page, label, meta["source"], names=names, aliases=aliases)
             printed_names.add(probe["name"])
-            key = _page_key(
-                meta["source"], int(page), identity_name(probe["name"], collections.Counter())
-            )
+            key = _block_key(meta["source"], page, probe["name"])
             # the AoN record this block prints, if any: a twin, which layer
             # mode keeps apart from the book's own blocks
-            twin = by_id.get(probe["game-id"]) or present.get(key)
+            twin = _present_twin(by_id, present, key, probe, headings[k], spec.level, head)
+            if isinstance(twin, str):
+                failures.append((name, twin))
+                continue
             if twin:
                 counts["full-present"] += 1
             elif row := _aliased_row(code, page, probe, aliased):
@@ -1052,6 +1069,63 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
     ]
     review += spec.reference_rows(code, md, meta, index, counts, book_recs, names, refs, failures)
     return failures, counts, review
+
+
+def twin_index(records):
+    """(by_id, present) for _present_twin: records by game-id, and by (source,
+    page, name) of every printing. The book prints names in capitals, so its
+    casing is not evidence: same source, page and name in any case is AoN's
+    record ("Dance of Death"). A reprint lists the newer book first
+    (Witchwyrd: Monster Core 2, then PZO90149 p90)."""
+    by_id = {rec["game-id"]: rec for rec in records}
+    present = collections.defaultdict(dict)
+    for rec in records:
+        for src in rec["sources"]:
+            present[_page_key(src["name"], src.get("page"), rec["name"])][rec["game-id"]] = rec
+    return by_id, present
+
+
+def _present_twin(by_id, present, key, probe, heading, level, head):
+    """The AoN record a block prints, or None; a str says why the match fails.
+
+    By the block's game-id, else by source, page and name. Also tried: the
+    page of the entry's "# NAME" heading, when it names the block; then, for
+    a printed count only ("ENFORCERS (2)"), the singular. The level must
+    agree (a name can be printed at two levels), and more than one record is
+    never picked from.
+    """
+    source, page, ident = key
+    name = head[1].strip()
+    bare = _COUNT.sub("", name)
+    pages = [page]
+    if heading and heading[0].lower() == bare.lower() and heading[1] and heading[1] != str(page):
+        pages.append(int(heading[1]))
+    if probe["game-id"] in by_id:
+        found = {probe["game-id"]: by_id[probe["game-id"]]}
+    else:
+        found = {g: r for p in pages for g, r in present.get((source, p, ident), {}).items()}
+    if not found and bare != name:
+        found = {
+            g: r
+            for sing in _singulars(ident)
+            for p in pages
+            for g, r in present.get((source, p, sing), {}).items()
+        }
+    if not found:
+        return None
+    if len(found) > 1:
+        return f"source, page and name match {len(found)} AoN records: {sorted(found)}"
+    ((gid, rec),) = found.items()
+    if level(rec) != parse_number(head[3]):
+        return f"matches AoN {gid} ({rec['name']}) at level {level(rec)}, printed {head[3]}"
+    return rec
+
+
+def _singulars(name):
+    """Singular spellings of a plural last word ("Enforcers" -> "Enforcer")."""
+    # ponytail: suffix rules only; irregular plurals ("Guardsmen") go to the ledger's corpus names
+    head, _, last = name.rpartition(" ")
+    return [f"{head} {w}".strip() for w in plural_stems(last)]
 
 
 def _without_base(lines, body, name):

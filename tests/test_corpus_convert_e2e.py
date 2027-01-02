@@ -12,7 +12,8 @@ from contextlib import closing
 
 import pytest
 
-from pfsrd2.corpus_creatures import convert_book
+from pfsrd2.corpus_aliases import is_miss, published
+from pfsrd2.corpus_creatures import book_meta, convert_book, corpus_game_ids
 from pfsrd2.entry_ids import dump
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -374,6 +375,54 @@ def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
     failures, counts, review = convert_book("PZO99999", str(corpus), _DATA, str(out))
     assert failures == [] and review == [] and not out.exists()
     assert counts["full-present"] == 1 and counts["full"] == 0
+
+
+@pytest.mark.parametrize("heading, present", [("WOLF", 1), ("JACKAL", 0)])
+def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, heading, present):
+    # AoN cites the page of the entry's heading; the block can start a page later
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    # an earlier entry, whose heading must not stand in for this one's
+    md = (
+        "<!-- page pdf=11 printed=10 -->\n# FEN SKULKER\n"
+        "```statblock\nFEN SKULKER CREATURE 1\nnot a stat block\n```\n"
+        f"<!-- page pdf=335 printed=334 -->\n# {heading}\n\nprose\n"
+        "<!-- page pdf=336 printed=335 -->\n```statblock\nWOLF CREATURE 1\nnot a stat block\n```\n"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    assert counts["full-present"] == present and len(failures) == 2 - present
+
+
+def test_convert_book_keys_a_block_by_its_identity_name(tmp_path, monkeypatch):
+    # printed with a curly apostrophe, a page after its heading, so only the
+    # key finds AoN's D'ziriak (Bestiary 2 p104), not the game-id
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV.replace("\tbestiary\t", "\tbestiary_2\t"))
+    md = (
+        "<!-- page pdf=105 printed=104 -->\n# D’ZIRIAK\n"
+        "<!-- page pdf=106 printed=105 -->\n"
+        "```statblock\nD’ZIRIAK CREATURE 3\nnot a stat block\n```\n"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    assert failures == [] and counts["full-present"] == 1
+
+
+def test_aons_record_at_another_level_fails_the_block(tmp_path, monkeypatch):
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = "<!-- page pdf=335 printed=334 -->\n```statblock\nWOLF CREATURE 2\nnot a stat block\n```\n"
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
+    ((name, error),) = failures
+    assert name == "WOLF" and "at level 1, printed 2" in error and counts["full-present"] == 0
 
 
 _FEN = """<!-- page pdf={pdf} printed={page} -->
@@ -843,12 +892,118 @@ def test_layer_mode_names_a_reprint_loaded_twice_once(tmp_path, monkeypatch):
     (corpus / "PZO99995").mkdir(parents=True)
     tsv = _TSV + "PZO99995\tlegacy\tFirst printing\tx\tx\tx\tx\tbestiary_2\tlegacy\tx\tyes\tx\n"
     (corpus / "printings.tsv").write_text(tsv)
-    md = _SMALL.format(pdf=77, page=76, hp=20).replace("FEN SKULKER", "CORNUGON")
+    md = _SMALL.format(pdf=77, page=76, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "CORNUGON CREATURE 16"
+    )
     (corpus / "PZO99995" / "PZO99995.md").write_text(md)
     out = tmp_path / "json"
     failures, counts, _ = convert_book("PZO99995", str(corpus), _DATA, str(out), layer=True)
     assert failures == [] and counts["full-present"] == 1
     assert [p.name for p in out.iterdir()] == ["cornugon.json"]
+
+
+@pytest.mark.parametrize("layer", [False, True])
+def test_a_counted_plural_twin_is_written_only_to_the_corpus_layer(tmp_path, monkeypatch, layer):
+    # Bestiary's Goblin Warrior (p180), printed as an encounter's "GOBLIN WARRIORS (2)":
+    # AoN's twin, so pfsrd2-data gets nothing, but the corpus layer keeps the book's copy
+    monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "GOBLIN WARRIORS (2) CREATURE –1"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    out = tmp_path / "json"
+    failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(out), layer=layer)
+    assert failures == [] and counts["full-present"] == 1
+    assert (sorted(p.name for p in out.iterdir()) if out.exists() else []) == (
+        ["goblin_warrior.json"] if layer else []
+    )
+
+
+@pytest.mark.parametrize(
+    "header, miss",
+    [
+        ("GOBLIN WARRIORS (2) CREATURE –1", False),  # AoN's Goblin Warrior, p180
+        ("GOBLIN WARRIORS (2) CREATURE 3", True),  # the level disagrees
+        ("GOBLIN WRANGLERS (2) CREATURE –1", True),  # no such record on the page
+    ],
+)
+def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(tmp_path, header, miss):
+    # is_miss gets corpus_game_ids' twin, so a counted plural convert_book
+    # leaves to AoN needs no identity.unmatched entry (nmx1b)
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace("FEN SKULKER CREATURE 1", header)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    ledger = {"standing_rules": [], "entries": []}
+    ((name, _, level, gid, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger)
+    aon, corpus_ids, aon_name_levels = published(_DATA)
+    sets = {"ids": {g for _, g, _ in aon.values()}, "permanent": set()}
+    sets |= {"corpus_ids": corpus_ids, "aon_name_levels": aon_name_levels}
+    assert is_miss(gid, name, level, None, twin, **sets) is miss
+
+
+@pytest.mark.parametrize("own, twinned", [(True, False), (False, True)])
+def test_the_alias_gate_never_twins_a_block_with_its_own_books_output(tmp_path, own, twinned):
+    # a regen rewrites the book's own corpus records, so they are not AoN's
+    # twins, as in convert_book (_without_own_output)
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "GOBLIN WRANGLERS (2) CREATURE –1"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": -1}}}
+    rec |= {"corpus": {"book": "PZO99999"}} if own else {}
+    ledger = {"standing_rules": [], "entries": []}
+    ((*_, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert (twin is rec) is twinned and (twin is None) is not twinned
+
+
+def test_the_alias_gate_uses_each_blocks_own_entry_heading(tmp_path):
+    # the second block's heading is a page ahead of it, where AoN cites it
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    block = _SMALL.format(pdf=182, page=181, hp=20).replace("FEN SKULKER", "GOBLIN WRANGLER")
+    md = (
+        "<!-- page pdf=11 printed=10 -->\n# FEN SKULKER\n"
+        + _SMALL.format(pdf=12, page=11, hp=20)
+        + "\n<!-- page pdf=181 printed=180 -->\n# GOBLIN WRANGLER\n"
+        + block
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": 1}}}
+    ledger = {"standing_rules": [], "entries": []}
+    ids = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert [twin for *_, twin in ids] == [None, rec]
+
+
+@pytest.mark.parametrize(
+    "header", ["GOBLIN’S WRANGLERS (2) CREATURE –1", "GOBLIN'S WRANGLERS (2) CREATURE –1"]
+)
+def test_the_alias_gate_keys_a_block_by_its_identity_name(tmp_path, header):
+    # the key's name goes through identity_name as in convert_book, so a
+    # printed curly apostrophe finds AoN's straight one
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace("FEN SKULKER CREATURE 1", header)
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin's Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": -1}}}
+    ledger = {"standing_rules": [], "entries": []}
+    ((*_, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert twin is rec
 
 
 def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):

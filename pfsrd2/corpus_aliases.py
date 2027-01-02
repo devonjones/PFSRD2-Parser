@@ -87,10 +87,14 @@ def merge(existing, generated):
     return kept + generated
 
 
-def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_levels):
+def is_miss(gid, name, level, entry, twin, *, ids, permanent, corpus_ids, aon_name_levels):
     """Does this block need an identity.unmatched entry (pfsrd2-ejt4)?
 
-    Not if its id is AoN's or a permanent alias key. Not if it was published
+    Not if its id is AoN's or a permanent alias key. Not if it has an AoN
+    twin (corpus_game_ids' twin, a record) and no entry: convert_book keeps
+    AoN's record ("ENFORCERS (2)" is the Enforcer on its page). An entry
+    still holds, so it is not stale: its alias is published (Shredskins,
+    Boggard Scout). Not if it was published
     as a corpus record: convert_book wrote it only after finding no AoN record
     by id, page, or name and level (qz6). A NO_PAIR entry for one still
     holds, so it stays a miss. Not if it is a same-name, same-level reprint of
@@ -98,6 +102,8 @@ def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_lev
     with an entry is never a reprint: its entry says what it is.
     """
     if gid in ids or gid in permanent:
+        return False
+    if entry is None and isinstance(twin, dict):
         return False
     if gid in corpus_ids:
         return entry is not None and entry["reason"] in NO_PAIR
@@ -107,6 +113,7 @@ def is_miss(gid, name, level, entry, *, ids, permanent, corpus_ids, aon_name_lev
 
 def generate(corpus_dir, data_dir, ledger, existing):
     aon, corpus_ids, aon_name_levels = published(data_dir)
+    records = KINDS["CREATURE"].index(data_dir).all
     sets = {
         "ids": {gid for _, gid, _ in aon.values()},
         "permanent": {a["alias"] for a in existing if a["reason"] == PERMANENT},
@@ -118,11 +125,11 @@ def generate(corpus_dir, data_dir, ledger, existing):
     misses = {}
     for code in wave_books(corpus_dir):
         try:
-            book = corpus_game_ids(code, corpus_dir, data_dir, ledger)
+            book = corpus_game_ids(code, corpus_dir, data_dir, ledger, records)
         except Exception as e:  # still fail-fast, the checks span every book; name it (9qvq)
             raise RuntimeError(f"{code}: {type(e).__name__}: {e}") from e
-        for name, _page, level, gid in book:
+        for name, _page, level, gid, twin in book:
             key = (code, name)
-            if is_miss(gid, name, level, entries.get(key), **sets):
+            if is_miss(gid, name, level, entries.get(key), twin, **sets):
                 misses[key] = gid
     return merge(existing, corpus_aliases(misses, unmatched, aon))

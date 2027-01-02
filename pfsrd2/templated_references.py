@@ -125,16 +125,21 @@ def _words(name):
     return name.lower().replace("’", "'").split()
 
 
+def plural_stems(word):
+    """The singulars a plural word can stand for ("harpies" -> harpy, harpi, harpie)."""
+    stems = [word[:-3] + "y"] if word.endswith("ies") else []
+    stems += [word[:-2]] if word.endswith("es") else []
+    stems += [word[:-1]] if word.endswith("s") else []
+    # -us/-i and -ys/-yes: "Weak Violet Fungi" (Violet Fungus), "Erinyes"
+    # (Erinys); AV1/AV2, pfsrd2-1yr
+    stems += [word[:-1] + "us"] if word.endswith("i") else []
+    stems += [word[:-3] + "ys"] if word.endswith("yes") else []
+    return stems
+
+
 def _same_word(printed, name):
     """A printed word matches a record's word, allowing the plural."""
-    return (
-        printed in (name, name + "s", name + "es")
-        or (name.endswith("y") and printed == name[:-1] + "ies")
-        # -us/-i and -ys/-yes: "Weak Violet Fungi" (Violet Fungus), "Erinyes"
-        # (Erinys); AV1/AV2, pfsrd2-1yr
-        or (name.endswith("us") and printed == name[:-2] + "i")
-        or (name.endswith("ys") and printed == name[:-2] + "yes")
-    )
+    return printed == name or name in plural_stems(printed)
 
 
 def _tail_match(words, cand):
