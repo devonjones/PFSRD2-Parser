@@ -12,6 +12,7 @@ from pfsrd2 import ancestry as ancestry_module
 from pfsrd2 import lore as lore_module
 from pfsrd2.life_traits import assert_sorted_traits
 from pfsrd2.schema import get_schema
+from universal import universal
 
 _INTRODUCTION = (
     '<a target="_blank" href="Images\\Ancestries\\Imp01.png"><img class="thumbnail" '
@@ -127,9 +128,6 @@ def test_a_page_becomes_a_valid_record(run, tmp_path):
         "name": "Imp",
         "summary": "Imps are small.",
         "text": "They burn.  \n  \nThey laugh.",
-        "images": [
-            {"type": "image", "name": "Imp", "game-obj": "Ancestries", "image": "Imp01.png"}
-        ],
         "you_might": ["Burn things.", "Laugh."],
         "others_probably": ["Run."],
         "sections": [{"type": "section", "name": "Society", "text": "Imps gather."}],
@@ -188,7 +186,10 @@ def test_the_other_edition_is_linked(run):
     }
 
 
-def test_every_image_is_kept(run):
+def test_every_cleared_image_is_kept(run, monkeypatch):
+    post = {"type": "blog_post", "name": "Imps", "url": "https://x", "date": "2026-01-01"}
+    index = {"Ancestries/Imp01.png": [post], "Ancestries/Imp02.png": [post]}
+    monkeypatch.setattr(universal, "_IMAGE_CLEARANCE", index)
     second = _INTRODUCTION[: _INTRODUCTION.index("<span")].replace("Imp01", "Imp02")
     (record,) = run(introduction=second + _INTRODUCTION.format(note=""))
     images = record["ancestry"]["images"]
