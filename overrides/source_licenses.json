@@ -1753,12 +1753,10 @@
     "license": "ORC"
   },
   "Tomorrow's Feast": {
-    "date": "2026-12-29",
-    "decided_by": "Devon",
     "evidence": {
-      "kind": "decision",
-      "note": "Not proven: no converted copy or public PDF checked. Dated before the ORC (2023-08).",
-      "ref": "PFSRD2-Parser-vzq2"
+      "kind": "print",
+      "note": "The adventure on p. 190 of Dark Archive, which prints the OGL.",
+      "ref": "PZO2111"
     },
     "license": "OGL"
   },

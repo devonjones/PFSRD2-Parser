@@ -1399,8 +1399,45 @@ def find_source_name_for_label(label):
 _IMAGE_CLEARANCE = None
 
 
+_is_image = test_key_is_value("type", "image")
+
+
+def _is_uncleared_image(obj):
+    return _is_image(obj) and "blog_clearance" not in obj
+
+
+def remove_uncleared_images(struct):
+    """Remove each image without blog_clearance, and a list that held nothing else.
+
+    Everything else stays as it is, so this also cleans a record that is already published.
+    """
+    if isinstance(struct, list):
+        for item in struct:
+            remove_uncleared_images(item)
+    elif isinstance(struct, dict):
+        for key, value in list(struct.items()):
+            if _is_uncleared_image(value):
+                del struct[key]
+            elif isinstance(value, list) and any(map(_is_uncleared_image, value)):
+                value[:] = [item for item in value if not _is_uncleared_image(item)]
+                if not value:
+                    del struct[key]
+            remove_uncleared_images(value)
+
+
+def assert_only_cleared_images(struct):
+    """The records are public, so an image that no parser cleared or removed stops the parse."""
+
+    def _fail(image, _):
+        # Not an assert, which python -O strips
+        raise AssertionError(f"{image.get('image')} has no blog_clearance: see docs/blog-art.md")
+
+    walk(struct, _is_uncleared_image, _fail)
+
+
 def image_clearance_pass(struct, parser):
-    """Add blog_clearance to each image whose own art appeared on the Paizo blog.
+    """Add blog_clearance to each image whose own art appeared on the Paizo blog, and remove
+    every other image. It must run after everything that can add one.
 
     An image names only its file, so only the folders in IMAGE_FOLDERS for this
     parser are looked in: Treerazer.webp is a monster and a deity.
@@ -1417,7 +1454,8 @@ def image_clearance_pass(struct, parser):
             posts = [dict(post) for post in _IMAGE_CLEARANCE[paths[0]]]
             image["blog_clearance"] = {"type": "blog_clearance", "posts": posts}
 
-    walk(struct, test_key_is_value("type", "image"), _clear)
+    walk(struct, _is_image, _clear)
+    remove_uncleared_images(struct)
 
 
 def game_id_pass(struct):
@@ -1821,21 +1859,36 @@ SPLIT_SOURCES = {
 }
 
 
-def source_edition_override_pass(struct):
-    """Rename source names for split sources based on detected edition.
+def sources_with_edition(node, edition=None):
+    """Each source in the tree, with the edition of the piece that names it.
 
-    Must be called AFTER edition and sources are set, BEFORE game_id_pass.
+    A piece without an edition, such as an item's variant, has its record's. One that
+    has its own, such as a trait from the store, covers everything inside it.
     """
-    edition = struct.get("edition")
-    if not edition:
-        return
-    for source in struct.get("sources", []):
-        overrides = SPLIT_SOURCES.get(source["name"])
-        if overrides and edition in overrides:
-            source["name"] = overrides[edition]
+    if isinstance(node, dict):
+        edition = node.get("edition", edition)
+        if node.get("type") == "source":
+            yield node, edition
+        for value in node.values():
+            yield from sources_with_edition(value, edition)
+    elif isinstance(node, list):
+        for value in node:
+            yield from sources_with_edition(value, edition)
+
+
+def source_edition_override_pass(struct):
+    """Rename split sources, nested ones included, to the book of their edition.
+
+    Must be called AFTER the edition and every source read from the page are set,
+    BEFORE game_id_pass.
+    """
+    for source, edition in sources_with_edition(struct):
+        name = SPLIT_SOURCES.get(source["name"], {}).get(edition)
+        if name:
+            source["name"] = name
             if "link" in source:
-                source["link"]["name"] = overrides[edition]
-                source["link"]["alt"] = overrides[edition]
+                source["link"]["name"] = name
+                source["link"]["alt"] = name
 
 
 def extract_span_traits(section, bs):

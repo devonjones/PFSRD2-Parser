@@ -126,6 +126,25 @@ def test_a_remastered_record_under_the_legacy_half_of_a_split_book_fails(books, 
         errata_from_book_pass(record)
 
 
+@pytest.mark.parametrize(
+    "record, piece",
+    [("remastered", {}), ("legacy", {"edition": "remastered"})],
+    ids=["a variant", "a piece with its own edition"],
+)
+def test_a_remastered_piece_under_the_legacy_half_of_a_split_book_fails(books, record, piece):
+    nested = {"type": "stat_block", "sources": [_source("Treasure Vault", 191)], **piece}
+    record = _record(_source("Core Rulebook", 1), edition=record, variants=[nested])
+    with pytest.raises(AssertionError, match="still called Treasure Vault"):
+        errata_from_book_pass(record)
+
+
+def test_a_legacy_piece_of_a_remastered_record_keeps_the_old_book(books):
+    nested = {"type": "trait", "edition": "legacy", "sources": [_source("Treasure Vault", 191)]}
+    record = _record(_source("Core Rulebook", 1), edition="remastered", traits=[nested])
+    errata_from_book_pass(record)
+    assert nested["sources"][0]["name"] == "Treasure Vault"
+
+
 def test_a_book_the_store_does_not_know_fails(books):
     record = _record(_source("Bestiary", 2), traits=[_source("Mwangi Expanse", 89)])
     with pytest.raises(AssertionError, match="'Mwangi Expanse' is not a book"):

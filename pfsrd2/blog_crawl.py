@@ -144,7 +144,11 @@ def _widest(srcset):
         parts = candidate.split()
         if not parts:
             continue
-        n = float(parts[1][:-1]) if len(parts) > 1 and parts[1][-1] in "wx" else 1.0
+        if len(parts) > 1:
+            assert (
+                len(parts) == 2 and parts[1][-1] in "wx"
+            ), f"srcset {candidate.strip()!r} is not a url and one w or x size"
+        n = float(parts[1][:-1]) if len(parts) > 1 else 1.0
         if n > size:
             best, size = parts[0], n
     return best

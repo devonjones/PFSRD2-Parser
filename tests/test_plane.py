@@ -220,7 +220,9 @@ def test_parse_plane_writes_a_valid_record(run, tmp_path):
     assert record["edition"] == "legacy" and record["schema_version"] == 1.0
     assert record["alternate_link"]["aonid"] == 43
     assert record["plane"]["text"] == "Home of demons.  \n  \nIt drifts."
-    assert record["plane"]["sections"][0]["text"] == "A city in the Maelstrom."
+    (sidebar,) = record["plane"]["sections"]
+    assert sidebar["text"] == "A city in the Maelstrom."
+    assert sidebar["sidebar_type"] == "additional_lore" and "image" not in sidebar
     assert "link" not in record["plane"]["divinities"][1]
     assert record["license"]["name"] == "**License**"
     assert [s["name"] for s in record["license"]["sections"]] == ["Plane book", "Trait book"]

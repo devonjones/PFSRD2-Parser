@@ -1,7 +1,13 @@
 import json
 from contextlib import closing
 
-from universal.universal import CORPUS_BOOKS, SPLIT_SOURCES, test_key_is_value, walk
+from universal.universal import (
+    CORPUS_BOOKS,
+    SPLIT_SOURCES,
+    sources_with_edition,
+    test_key_is_value,
+    walk,
+)
 
 # The source of text we wrote ourselves, such as [Magical Tradition]. It is not a book.
 OWN_SOURCE = "Masterwork Tools"
@@ -31,7 +37,8 @@ def errata_from_book_pass(struct):
 
     AoN stopped printing the mark on record pages, so a page alone can't say.
     Where a page still has one on its own sources, it must name one of its books
-    and that book's level. Nested sources are only set.
+    and that book's level. Nested sources are only set. No source, nested or not, may
+    have a split book's old name in a piece of the new edition.
     """
     # A corpus book's source record has no errata, and its first conversion runs
     # before the store has the book.
@@ -57,10 +64,9 @@ def _book_levels():
 
 def _check_page_marks(struct, levels):
     own = struct["sources"]
-    edition = struct.get("edition")
-    for source in own:
+    for source, edition in sources_with_edition(struct):
         assert edition not in SPLIT_SOURCES.get(source["name"], {}), (
-            f"{struct['name']}: {edition}, but its source is still called"
+            f"{struct['name']}: {edition}, but a source is still called"
             f" {source['name']}: run source_edition_override_pass"
         )
     for mark in [s["errata"] for s in own if "errata" in s]:
