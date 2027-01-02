@@ -90,8 +90,10 @@ For each book, in order:
 6. **Repeats.** A block printed twice (an encounter and an appendix) is one record
    if the stats agree. If they don't, the block fails.
 7. **Elsewhere in the data.** `existing_match` looks for a record with the same
-   name and level, in any source: AoN's, or another book's corpus record. A match goes to review and, in `-o` mode, is not written. A book's
-   own earlier records don't count (`own_ids`, `_without_own_output`).
+   name and level, in any source: AoN's, or another book's corpus record. A match
+   goes to review and, in `-o` mode, is not written. The book's own earlier output
+   is left out of the index (`_without_own_output`), and a block whose game-id this
+   book already published is never held back (`own_ids`).
 8. **The write and the review.** Each record is written to
    `<out>/<monsters|hazards>/<book slug>/<name>.json`, with the file name made by
    `char_replace`. NPCs go under `monsters/` too. Reference blocks become review
@@ -244,7 +246,7 @@ the blocks you meant to change may differ. Also compare the failures, block by b
   (PFSRD2-Parser-mj1xj).
 - The alias generator has no layer mode (tc2p).
 - `convert_book` is too complex (u1jlj, spsy: the same job).
-- Corpus spell entries have no links. Only traits, skills and abilities are linked.
+- Corpus spell entries have no links.
 
 ## Tickets
 

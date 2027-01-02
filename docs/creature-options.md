@@ -86,8 +86,9 @@ Only Monsters and NPCs pages with an aonid in `TABLE` get options.
 5. Read the finished stat block for base text that still relies on something the
    option removed (the PM's "leftover check").
 6. Apply every choice in the engines, alone and with Elite and Weak, and every pair
-   of options in both orders. The only harness that does all three engines is
-   scratch on ares: `~/.cache/pnrr/eng/chain.mjs`.
+   of options in both orders, in the Go engine (pfsrd2-data-api), the JS engine
+   (521-engine) and on staging. The only harness that runs all three is scratch on
+   ares: `~/.cache/pnrr/eng/chain.mjs`.
 7. Ship the data in its own Data PR. pfsrd2-data's copy of the schema changes only
    with the data set that needs it.
 
