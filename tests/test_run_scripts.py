@@ -51,7 +51,6 @@ CHECKS = {
     "monster_families": "pf2_check_ability_pools",
     "monster_templates": "pf2_check_ability_pools",
 }
-# the runs whose full run checks game-ids against a snapshot of their own (fyvn)
 ID_RUNS = [
     "feats",
     "spells",
@@ -172,7 +171,7 @@ def test_a_failed_id_snapshot_stops_the_run(tmp_path, run):
     _, steps, _ = _run_type(tmp_path, run, seeded=False)
     code, calls, _ = _run_type(tmp_path, run, seeded=False, FAIL_ARG="--save")
     assert code != 0
-    assert calls == steps[: steps.index("pf2_check_game_ids") + 1]  # nothing after it runs
+    assert calls == steps[: steps.index("pf2_check_game_ids") + 1]
 
 
 STAMPS = {
@@ -243,12 +242,22 @@ def test_a_seeded_run_parses_only_its_seed(tmp_path, run):
 @pytest.mark.parametrize("run", ID_RUNS)
 def test_the_id_check_reads_the_types_own_folder_and_snapshot(tmp_path, run):
     # two types sharing one snapshot would overwrite each other's ids
-    folder = STAMPS[run]  # the folder this run writes
+    folder = STAMPS[run]
     data, snapshot = tmp_path / folder, tmp_path / f"game_ids.before.{folder}"
     aliases = tmp_path / "game_id_aliases.json"
-    _, _, lines = _run_type(tmp_path, run, seeded=False)
-    checks = [line for line in lines if line.startswith("pf2_check_game_ids ")]
-    assert checks == [
+    pages = folder.title().replace("_", "")
+    page = tmp_path / "web" / pages / f"{pages}.aspx.ID_1.html"
+    page.parent.mkdir(parents=True)
+    page.touch()
+    msort = tmp_path / "msort"  # CI has none
+    msort.write_text("#!/bin/bash\ncat\n")
+    msort.chmod(0o755)
+    path = f"{tmp_path}:{os.environ['PATH']}"
+    _, _, lines = _run_type(tmp_path, run, seeded=False, PATH=path)
+    steps = [line for line in lines if "_parse " in line or line.startswith("pf2_check_game_ids ")]
+    parsed = steps.pop(1)
+    assert "_parse " in parsed and parsed.endswith(f" {page}")
+    assert steps == [
         f"pf2_check_game_ids --save {snapshot} {data}",
         f"pf2_check_game_ids --before {snapshot} --aliases {aliases} {data}",
     ]
