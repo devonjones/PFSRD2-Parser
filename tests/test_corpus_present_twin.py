@@ -12,13 +12,13 @@ def _rec(gid, name, level, *sources):
 
 def _twin(recs, header, page, heading=None, gid="none"):
     head = HEAD.match(header)
-    name = _COUNTLESS(head[1])
+    name = _countless(head[1])
     key = _page_key(_SRC, page, name)
     by_id, present = twin_index(recs)
     return _present_twin(by_id, present, key, {"game-id": gid}, heading, lambda r: r["level"], head)
 
 
-def _COUNTLESS(name):
+def _countless(name):
     return name.split(" (")[0].title()
 
 
@@ -32,7 +32,6 @@ def test_the_entry_headings_page_finds_aons_record():
 
 
 def test_the_headings_case_does_not_matter():
-    # books print the header in capitals and the heading in title case
     heading = ("Emaliza Zandivar", "86")
     assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87, heading) is _EMALIZA
 
@@ -74,6 +73,12 @@ def test_a_counted_plural_finds_the_singular():
     assert _twin([_ENFORCER], "SCARLET TRIAD ENFORCERS (2) CREATURE 15", 41) is _ENFORCER
 
 
+def test_every_singular_spelling_is_tried():
+    zombie = _rec("z", "Plague Zombie", 1, {"name": _SRC, "page": 41})
+    assert _singulars("plague zombies")[0] != "plague zombie"
+    assert _twin([zombie], "PLAGUE ZOMBIES (2) CREATURE 1", 41) is zombie
+
+
 def test_a_counted_plural_finds_the_singular_on_the_headings_page():
     enforcer = _rec("s", "Scarlet Triad Enforcer", 15, {"name": _SRC, "page": 40})
     heading = ("SCARLET TRIAD ENFORCERS", "40")
@@ -109,6 +114,9 @@ def test_entry_headings_give_the_headings_page():
         "```statblock\nRINNARV CREATURE 18\n```\n"
     )
     assert entry_headings(md) == [("EMALIZA ZANDIVAR", "86"), ("EMALIZA ZANDIVAR", "86")]
+    # each block gets the nearest heading before it
+    md += "# ULTHADAR\n```statblock\nULTHADAR CREATURE 19\n```\n"
+    assert entry_headings(md)[1:] == [("EMALIZA ZANDIVAR", "86"), ("ULTHADAR", "87")]
     assert entry_headings("```statblock\nWOLF CREATURE 1\n```\n") == [None]
     # a heading before the first page mark has no page, so it is no key
     assert entry_headings("# WOLF\n```statblock\nWOLF CREATURE 1\n```\n") == [("WOLF", None)]

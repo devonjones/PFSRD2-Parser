@@ -384,13 +384,16 @@ def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, h
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
+    # an earlier entry, whose heading must not stand in for this one's
     md = (
+        "<!-- page pdf=11 printed=10 -->\n# FEN SKULKER\n"
+        "```statblock\nFEN SKULKER CREATURE 1\nnot a stat block\n```\n"
         f"<!-- page pdf=335 printed=334 -->\n# {heading}\n\nprose\n"
         "<!-- page pdf=336 printed=335 -->\n```statblock\nWOLF CREATURE 1\nnot a stat block\n```\n"
     )
     (corpus / "PZO99999" / "PZO99999.md").write_text(md)
     failures, counts, _ = convert_book("PZO99999", str(corpus), _DATA, str(tmp_path / "json"))
-    assert counts["full-present"] == present and len(failures) == 1 - present
+    assert counts["full-present"] == present and len(failures) == 2 - present
 
 
 def test_aons_record_at_another_level_fails_the_block(tmp_path, monkeypatch):
@@ -910,9 +913,7 @@ def test_a_counted_plural_twin_is_written_only_to_the_corpus_layer(tmp_path, mon
         ("GOBLIN WRANGLERS (2) CREATURE –1", True),  # no such record on the page
     ],
 )
-def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(
-    tmp_path, monkeypatch, header, miss
-):
+def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(tmp_path, header, miss):
     # is_miss gets corpus_game_ids' twin, so a counted plural convert_book
     # leaves to AoN needs no identity.unmatched entry (nmx1b)
     corpus = tmp_path / "corpus"
@@ -946,6 +947,27 @@ def test_the_alias_gate_never_twins_a_block_with_its_own_books_output(tmp_path, 
     ledger = {"standing_rules": [], "entries": []}
     ((*_, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
     assert (twin is rec) is twinned and (twin is None) is not twinned
+
+
+def test_the_alias_gate_uses_each_blocks_own_entry_heading(tmp_path):
+    # the second block's heading is a page ahead of it, where AoN cites it
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    block = _SMALL.format(pdf=182, page=181, hp=20).replace("FEN SKULKER", "GOBLIN WRANGLER")
+    md = (
+        "<!-- page pdf=11 printed=10 -->\n# FEN SKULKER\n"
+        + _SMALL.format(pdf=12, page=11, hp=20)
+        + "\n<!-- page pdf=181 printed=180 -->\n# GOBLIN WRANGLER\n"
+        + block
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": 1}}}
+    ledger = {"standing_rules": [], "entries": []}
+    ids = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert [twin for *_, twin in ids] == [None, rec]
 
 
 @pytest.mark.parametrize(
