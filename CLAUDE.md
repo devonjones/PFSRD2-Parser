@@ -851,6 +851,8 @@ The iterative approach means we chip away at this over time, progressively expos
 11. **Order matters** - Normalization after extraction, edition before cleanup, validation last
 
 ### PR Review Feedback
+Before running a review loop, read "Running a review round" in `.reviewers/README.md`.
+
 12. **Evaluate each suggestion on its merits** - Don't blanket-dismiss reviewer feedback as "out of scope." Every PR should leave the codebase better off.
 13. **Tests are never out of scope** - Unit tests for changed code are part of the PR, not a follow-up ticket.
 14. **Quick wins over tickets** - If a reviewer suggestion can be addressed with a small, focused change (redundant imports, extracting a helper, fixing a bug), do it now. Only create follow-up tickets for changes that would genuinely expand the PR's scope into a different concern.
