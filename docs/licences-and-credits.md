@@ -1,10 +1,10 @@
 # Licences and credits: which licence a record has, and whom it credits
 
-Checked against PFSRD2-Parser main `11cedaa8` on 2027-01-02. To see what has
+Checked against PFSRD2-Parser main `f7d5def7` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log 11cedaa8..origin/main -- pfsrd2/license.py pfsrd2/source.py \
+git log f7d5def7..origin/main -- pfsrd2/license.py pfsrd2/source.py \
     overrides/*licenses.json overrides/orc_credits.json pfsrd2/data/additional_ogl.json
 ```
 
@@ -145,11 +145,11 @@ Two records have that on purpose, because the text is ours:
 
 ## Tickets
 
-Open: udmsu (publishing 30 more credits), 1j4ph (mark each piece's licence), rego,
-7pcqm, yvvc, frvh, 32xq (the ORC notice's wording is not the final one).
+Open: 1j4ph (mark each piece's licence), rego, 7pcqm, yvvc, frvh, 32xq (the ORC
+notice's wording is not the final one).
 Each ticket has its own state.
 
 Closed: vzq2 made the table, t4hn dealt with older OGL text in remastered records,
-mckg (credits required, PR #495), 2q5jh (two names missing from the source list),
-axy6u (Tomorrow's Feast's licence has print evidence). p30f (ORC credits) looks done
-but is still open. All are PFSRD2-Parser tickets.
+mckg (credits required, PR #495), udmsu (30 more credits published), 2q5jh (two names
+missing from the source list), axy6u (Tomorrow's Feast's licence has print evidence).
+p30f (ORC credits) looks done but is still open. All are PFSRD2-Parser tickets.

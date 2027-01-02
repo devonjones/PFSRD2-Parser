@@ -236,9 +236,6 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 
 ## Known faults
 
-- **`test_the_registry_matches_pfsrd2_data_sources` fails against today's data.**
-  Data #148 added two sources, and `source_names.json` hasn't been rebuilt (see
-  [licences-and-credits.md](licences-and-credits.md)).
 - **16 blocks of the 44 published books still fail** once #493 is in. They are
   waiting for the PM's print rulings (PFSRD2-Parser-vw049) or for corpus hand fixes.
 - **23 published corpus records duplicate an AoN record** (counted plurals). #493
