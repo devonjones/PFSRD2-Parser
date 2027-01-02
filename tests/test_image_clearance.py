@@ -282,10 +282,12 @@ def test_a_published_record_keeps_its_cleared_images_as_they_are():
     # Troll.png is not in the index: what the record says counts
     cleared_image = {**_image("Troll.png"), "blog_clearance": {"type": "blog_clearance"}}
     record = {"b": [], "a": {"image": cleared_image, "sections": []}, "images": [cleared_image]}
+    record["mixed"] = [{"name": "y"}]
     before = json.dumps(record)
     dirty = json.loads(before)
     dirty["a"]["sections"].append({"name": "x", "image": _image("Ogre.png")})
     dirty["images"].insert(0, _image("Ogre.png"))
+    dirty["mixed"].append(_image("Ogre.png"))
     remove_uncleared_images(record)
     remove_uncleared_images(dirty)
     assert json.dumps(record) == before

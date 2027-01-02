@@ -26,8 +26,7 @@ def validate_against_schema(data, schema_name):
     They stay together because the invariant is only worth anything if EVERY
     parser runs it, and a second function each caller must remember to call is
     a guard that gets dropped -- the exact failure it exists to catch. The same
-    goes for an image that may not be shown: a parser that never calls
-    image_clearance_pass fails here.
+    goes for an image that may not be shown.
 
     The degree check runs first so its message is what a developer sees.
     """
