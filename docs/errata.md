@@ -143,5 +143,5 @@ Open: nw5i0 (check errata at every build), cys5 (held conditions, needs the leve
 the book), w52z3 (general refresh from AoN).
 
 Closed: xsuq took the level from the book, tflmd brought every book to its newest
-errata except the legacy Dark Archive (see above), udmsu loaded that into the live
-store. All are PFSRD2-Parser tickets.
+errata except the legacy Dark Archive (see [The rules](#the-rules)), udmsu loaded that
+into the live store. All are PFSRD2-Parser tickets.
