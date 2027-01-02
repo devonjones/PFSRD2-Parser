@@ -53,12 +53,11 @@ These are Devon's decisions. Take a new kind of case to Devon; don't settle it y
   partner ads, game cards, book pages and concept sheets do not.
 - **Flat promotional art with a product logo is `product`**, even when no box is shown.
 - **A weak match clears nothing**, even if it looks right.
-- **Nothing is removed from `pfsrd2-data/images/`.** That is a separate ticket,
-  PFSRD2-Parser-hnky, and it is on hold.
+- **This work never deletes files from `pfsrd2-data/images/`.**
 - **Crawling:** public pages only, one request every 10 seconds (what Paizo's
-  robots.txt asks for), and never keep full HTML. Don't use archive.org. The one
-  exception to public pages is the key `pf2_blog_list` reads from Paizo's own
-  page script. Devon approved it. Never print or save it.
+  robots.txt asks for), never keep full HTML, and don't use archive.org.
+  `pf2_blog_list` uses the delivery key paizo.com ships in its own JS bundle
+  (Devon approved, 2026-12-11), read at run time and never written or printed.
 
 ## Where the results are
 
@@ -128,8 +127,7 @@ $PY bin/pf2_blog_list "$OUT/posts.json"
 
 This prints how many posts per year we have not crawled, and saves every post's
 slug. We have no record that it was ever run, so older posts may be missing too.
-The safety check in auto mode blocked Claude from running it, because it uses
-Paizo's key. If that happens again, ask Devon.
+Ask the PM before running it.
 
 **No script passes these slugs to the crawler.** The crawler takes its slugs from
 the sidecars, plus any `<slug>.html` in `pfsrd2-web/paizo.com/blog/`. To add a
@@ -263,7 +261,7 @@ Artist credit is not recorded. It appears only in captions, as free text.
 ## Tickets
 
 Open: PFSRD2-Parser-1z5i (small crawler fixes, only if we crawl again) and
-PFSRD2-Parser-hnky (removing uncleared images, on hold). Each has its own handoff.
+PFSRD2-Parser-hnky (on hold). Each has its own handoff.
 
 Closed, with the history: ncr7 (crawl and download), t2ix (matcher), i0nj (flipped
 art), 2dul (threshold and rules), tioq (clearance), bxxn and tc4y (book pictures),
