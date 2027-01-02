@@ -98,8 +98,9 @@ For each book, in order:
    adjusted stats are computed.**
 
 A block that fails is reported with its name and the last line of its error, and
-the book goes on. A book that can't be read at all is a BOOK FAIL, printed with its
-traceback. Either way the exit code is 1.
+the book goes on. A failure for the whole book, such as a book that can't be read
+or a book-level check like an unused `reference.base`, is a BOOK FAIL, printed with
+its traceback. Either way the exit code is 1.
 
 These run separately:
 
@@ -204,8 +205,9 @@ section.
 ## How to check
 
 ```bash
-pytest tests/test_corpus_*.py tests/test_templated_references.py tests/test_game_id_aliases.py \
-    tests/test_reconcile.py tests/test_reconcile_books.py
+pytest tests/test_corpus_*.py tests/test_templated_references.py \
+    tests/test_templated_reference_schema.py tests/test_game_id_aliases.py \
+    tests/test_reconcile.py tests/test_reconcile_books.py tests/test_reconciled_schema_versions.py
 ```
 
 Run them capped, as in `.reviewers/README.md` rule 4.
@@ -219,7 +221,8 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 
 - **Pass a clean copy of pfsrd2-data.** The data folder is compared against, so
   another lane's uncommitted regen changes what counts as a twin.
-- `-o` into a scratch folder still needs `--data`. Without it `$PF2_DATA_DIR` is used.
+- `-o` doesn't set the folder compared against. Pass `--data`, or `$PF2_DATA_DIR`
+  is used.
 - Model-cache keys follow the text. A punctuation change in the converter, such as
   an en dash, causes new model calls.
 - The books print names in capitals, so the case of a name is no evidence.
