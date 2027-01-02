@@ -86,7 +86,7 @@ in a ticket or PR beyond a few words.
 | `faq.txt` | Paizo's whole page, saved 2026-12-24. It was the same on 2027-01-01. |
 | `by-round/` | The same text, split into 49 rounds. |
 | `results/NN.tsv` | Our result for every entry of round NN. **Final.** |
-| `results/check.py` | Checks that each result still matches pfsrd2-data. |
+| `results/check.py` | Checks that every line of a round has a result, and that the evidence still fits pfsrd2-data. |
 
 Each line of a results file has eight columns, separated by tabs: first line, last
 line, page, entry, status, record path, evidence, note. The lines refer to the
@@ -96,7 +96,7 @@ file in `by-round/`. The evidence is a string that is in the record, or
 | Status | Meaning |
 |---|---|
 | `in` | Our record already had the correction. |
-| `add` | Our record had the old text. The evidence shows the **old** text. |
+| `add` | Our record lacked the correction. The evidence describes the record **before** it: the old text, or `ABSENT:` and the new text. |
 | `norecord` | We have no such record, for example a rules chapter. |
 | `clarification` | Paizo explains a rule and changes no text. |
 | `superseded` | A later round changed the same text again. |
@@ -113,7 +113,7 @@ python3 check.py $(ls [0-9]*.tsv | sed 's/.tsv//')
 
 `check.py` reads the main pfsrd2-data checkout. **Today it reports problems, and
 most are expected.** The `add` corrections have been published since the results
-were written, so their old text is gone. On Data `88f9ecb1` it reports 164: 152 are
+were written, so their evidence no longer fits. On Data `88f9ecb1` it reports 164: 152 are
 `add` lines. The other 12 are `in` lines whose evidence a later correction
 changed, or whose file moved. Updating the results file is part of nw5i0.
 

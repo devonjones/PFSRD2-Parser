@@ -112,8 +112,29 @@ Creatures embed their family, and they read it from `pfsrd2.db`. So after a fami
 changes, its row is loaded there and the creatures that carry it are parsed again.
 
 **`bin/pf2_run_monster_families.sh` does that load itself, at the end of every run.**
-It is a live write, which needs Devon's yes. To try something, run
-`bin/pf2_monster_family_parse` alone, or use a copied `HOME`.
+It is a live write, which needs Devon's yes. Even a single
+`bin/pf2_monster_family_parse` opens the live `enrichment.db` for writing, or stops if
+`PFSRD2_LIVE_STORES=1` is not set.
+
+### Trying something without touching live data
+
+Copy the stores, and write the output to a folder of your own:
+
+```bash
+T=~/.cache/mytrial; mkdir -p $T/home/.pfsrd2 $T/data
+for d in pfsrd2 enrichment llm_cache; do
+  sqlite3 -readonly ~/.pfsrd2/$d.db ".backup $T/home/.pfsrd2/$d.db"
+done
+cp ~/.pfsrd2/*.json $T/home/.pfsrd2/
+env HOME=$T/home PFSRD2_ENRICHMENT_DB=$T/home/.pfsrd2/enrichment.db \
+  PFSRD2_LLM_CACHE_DB=$T/home/.pfsrd2/llm_cache.db PFSRD2_OLLAMA_URL=http://127.0.0.1:9 \
+  /path/to/python bin/pf2_monster_family_parse -o $T/data /path/to/MonsterFamilies.aspx.ID_480.html
+```
+
+Give Python's full path, because a changed `HOME` hides pyenv. The Ollama address is a
+dead one on purpose: a page that needs a model call fails instead of making it. Don't
+use the `pf2_run_*.sh` scripts for this. They write to the main pfsrd2-data checkout
+whatever `HOME` is.
 
 ## What the engines can't do
 
@@ -134,4 +155,5 @@ Open: 5qq3b and 137kl (the two data sets; t1k6, 1o5z, znpz and parts of et5b and
 b3sf close with them), isof, ubpw, eqy0 (nosferatu thrall), 4xjv (options on single
 creatures). d6lx is the audit that started this.
 
-Closed: plug, qgrz, 7m5a, 5sr2 (Omen dragon, in the 521 store).
+Closed: plug, qgrz, 7m5a. The first family done this way was the Omen dragon
+(bd_521Studios-5sr2, in the 521 ticket store).

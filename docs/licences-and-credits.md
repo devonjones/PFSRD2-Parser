@@ -25,7 +25,7 @@ evidence for each book.
 | Part | What it holds |
 |---|---|
 | `overrides/source_licenses.json` | OGL or ORC for each AoN source, and the evidence |
-| `overrides/corpus_licenses.json` | The same for books we converted from PDF, where print settles nothing |
+| `overrides/corpus_licenses.json` | Books converted from PDF that print no licence and that Devon decided are ORC |
 | `pfsrd2-web/2e.aonprd.com/Licenses.aspx.html` | AoN's list of credits. Most credits come from here. |
 | `pfsrd2/data/additional_ogl.json` | OGL credits AoN lacks |
 | `overrides/orc_credits.json` | ORC credits AoN lacks |
@@ -82,12 +82,13 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
    copy it from print into `additional_ogl.json` or `orc_credits.json`, with `evidence`.
    Include every line the book prints, third-party ones too. A converted OGL book that
    is not on AoN needs no entry: the corpus import reads its printed credits.
-4. Parse the book's page with `bin/pf2_source_parse`, so that pfsrd2-data has its
+4. For an OGL credit, load the licence store now. That is a live write: ask the PM,
+   who asks Devon. Without it, the next step gives the book's record no credit, and on
+   this commit it only prints a warning. An ORC credit needs no load.
+5. Parse the book's page with `bin/pf2_source_parse`, so that pfsrd2-data has its
    source record. `bin/pf2_run_sources.sh` does this for all books, but it also
    loads the live store.
-5. Rebuild the list of source names from that data. See "The source list" below.
-6. For an OGL credit, the licence store must be loaded. That is a live write: ask
-   the PM, who asks Devon.
+6. Rebuild the list of source names from that data. See "The source list" below.
 
 ## The source list
 
@@ -130,7 +131,8 @@ Two records have that on purpose, because the text is ours:
 ## Traps
 
 - `pf2_run_licenses.sh` and `pf2_run_sources.sh` write to the live stores. So does
-  `pf2_run_deps.sh`, which also deletes `pfsrd2.db` first. Use a copied `HOME` to try something.
+  `pf2_run_deps.sh`, which also deletes `pfsrd2.db` first. To try something, see
+  "Trying something without touching live data" in [family-options.md](family-options.md).
 - A book can change licence between printings. Check which printing we hold.
 - `license_pass(orc=...)` skips the table. It exists for a remastered printing that
   AoN files under the legacy source, and for corpus books.
