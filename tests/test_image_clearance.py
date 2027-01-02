@@ -16,9 +16,9 @@ import pfsrd2.data
 from pfsrd2 import creatures, image_clearance, monster_family
 from pfsrd2.data import get_data
 from pfsrd2.image_clearance import build_index, cleared, copy_images, original_file, run
-from pfsrd2.schema import get_schema
+from pfsrd2.schema import get_schema, validate_against_schema
 from universal import universal
-from universal.universal import image_clearance_pass
+from universal.universal import image_clearance_pass, remove_uncleared_images
 
 POST = {"type": "blog_post", "name": "New Monsters", "url": "https://x/new", "date": "2024-05-01"}
 
@@ -251,10 +251,53 @@ def test_the_pass_decodes_a_quoted_name(index):
 
 
 @pytest.mark.parametrize("name", ["Treerazer.webp", "Troll.png", "Sidebar_2_AdditionalLore.png"])
-def test_the_pass_leaves_an_image_from_another_folder_or_not_cleared(index, name):
-    image = _image(name)
-    image_clearance_pass(image, "creature")
-    assert image == _image(name)
+def test_the_pass_removes_an_image_from_another_folder_or_not_cleared(index, name):
+    struct = {"stat_block": {"name": "Ogre", "image": _image(name)}}
+    image_clearance_pass(struct, "creature")
+    assert struct == {"stat_block": {"name": "Ogre"}}
+
+
+def test_the_pass_removes_the_image_of_a_nested_section_and_keeps_the_section(index):
+    sidebar = {"type": "section", "name": "Ogre Food", "text": "Meat.", "sidebar_type": "lore"}
+    section = {"type": "section", "name": "Ogre", "sections": [sidebar]}
+    struct = {"sections": [copy.deepcopy(section)]}
+    struct["sections"][0]["sections"][0]["image"] = _image("Sidebar_2_AdditionalLore.png")
+    image_clearance_pass(struct, "creature")
+    assert struct == {"sections": [section]}
+
+
+def test_a_list_keeps_only_its_cleared_images_and_goes_when_none_is_left(index):
+    names = ["Troll.png", "Ogre.png", "Giant.png"]
+    struct = {
+        "some": {"images": [_image(name) for name in names]},
+        "none": {"name": "Troll", "images": [_image("Troll.png"), _image("Giant.png")]},
+    }
+    image_clearance_pass(struct, "creature")
+    (kept,) = struct["some"]["images"]
+    assert kept["image"] == "Ogre.png" and kept["blog_clearance"]["posts"] == [POST]
+    assert struct["none"] == {"name": "Troll"}
+
+
+def test_a_published_record_keeps_its_cleared_images_as_they_are():
+    # Troll.png is not in the index: what the record says counts
+    cleared_image = {**_image("Troll.png"), "blog_clearance": {"type": "blog_clearance"}}
+    record = {"b": [], "a": {"image": cleared_image, "sections": []}, "images": [cleared_image]}
+    before = json.dumps(record)
+    dirty = json.loads(before)
+    dirty["a"]["sections"].append({"name": "x", "image": _image("Ogre.png")})
+    dirty["images"].insert(0, _image("Ogre.png"))
+    remove_uncleared_images(record)
+    remove_uncleared_images(dirty)
+    assert json.dumps(record) == before
+    assert dirty["a"]["sections"].pop() == {"name": "x"}
+    assert json.dumps(dirty) == before
+
+
+@pytest.mark.parametrize("schema", ["action", "creature", "equipment", "plane"])
+def test_no_parser_can_publish_an_uncleared_image(schema):
+    struct = {"sections": [{"image": _image("Ogre.png")}]}
+    with pytest.raises(AssertionError, match="Ogre.png has no blog_clearance"):
+        validate_against_schema(struct, f"{schema}.schema.json")
 
 
 def test_the_pass_fails_when_a_name_is_cleared_in_two_folders(index):

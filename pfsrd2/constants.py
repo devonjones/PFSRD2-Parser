@@ -1,4 +1,4 @@
-# Parser -> the AoN Images folders its pages link to
+# Parser -> the AoN Images folders its pages link to. A plane's only image is a sidebar's icon.
 IMAGE_FOLDERS = {
     "ancestry": ("Ancestries",),
     "class": ("Classes",),
@@ -7,6 +7,7 @@ IMAGE_FOLDERS = {
     "equipment": ("Treasure", "Weapons", "Armor", "Shields", "SiegeEngines"),
     "heritage": ("Ancestries",),
     "monster_family": ("Monsters",),
+    "plane": (),
 }
 
 CREATURE_ABILITY_ADDON_NAMES = [

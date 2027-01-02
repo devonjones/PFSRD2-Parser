@@ -10,6 +10,7 @@ from jsonschema import ValidationError
 
 from pfsrd2 import character_class
 from pfsrd2 import lore as lore_module
+from universal import universal
 
 _SOURCE = '<b>Source</b> <a href="Sources.aspx?ID=1"><i>Core Rulebook pg. 5</i></a><br />'
 _ICON = (
@@ -179,7 +180,9 @@ def test_any_other_heading_in_the_opening_fails(run, tag, legacy):
         run(after_title=legacy, statistics=_KEY + _HIT_POINTS + naps)
 
 
-def test_a_legacy_page_with_an_image_a_rarity_and_another_edition(run):
+def test_a_legacy_page_with_an_image_a_rarity_and_another_edition(run, monkeypatch):
+    post = {"type": "blog_post", "name": "Imps", "url": "https://x", "date": "2026-01-01"}
+    monkeypatch.setattr(universal, "_IMAGE_CLEARANCE", {"Classes/Imp.png": [post]})
     banner = (
         '<div class="siderbarlook">There is a Remastered version <a href="Classes.aspx?ID=5">here'
         "</a>.</div>"

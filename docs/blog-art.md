@@ -1,11 +1,13 @@
 # Blog art: which AoN images may be shown
 
-Checked against PFSRD2-Parser main `393b38f1` on 2027-01-02. To see what has
+Checked against PFSRD2-Parser main `77278f77` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log 393b38f1..origin/main -- bin/pf2_blog_* bin/pf2_image_clearance \
+git log 77278f77..origin/main -- bin/pf2_blog_* bin/pf2_image_clearance \
     pfsrd2/blog_*.py pfsrd2/image_clearance.py pfsrd2/data/blog_* pfsrd2/data/image_clearance.json
+git log 77278f77..origin/main -G 'uncleared_image|image_clearance_pass|only_cleared_images|IMAGE_FOLDERS' \
+    -- pfsrd2 universal
 ```
 
 If you change how this work is done, update this file and that line in the same PR.
@@ -15,8 +17,13 @@ If you change how this work is done, update this file and that line in the same 
 Paizo's Community Use Policy lets a free fan project show art that Paizo has
 published on its blog. Our images come from Archives of Nethys (AoN), and most
 have never been on the blog. This work finds the ones that have, and marks them
-in the data with a `blog_clearance` field that lists the posts. An image without
-the field must not be shown.
+in the data with a `blog_clearance` field that lists the posts.
+
+`pfsrd2-data` is public, so its records name only the cleared images (Devon,
+2027-01-02). For any other image the whole entry is removed, its file name
+included. That also covers AoN's sidebar icons: the sidebar keeps its
+`sidebar_type`, `sidebar_heading` and text. A record without an image therefore
+doesn't mean that AoN has none.
 
 The work is finished for every post we have crawled. You need the rest of this
 file to add newer posts, or to change a rule.
@@ -31,7 +38,7 @@ file to add newer posts, or to change a rule.
 | 4. Find our art in them | `pf2_blog_match` | step 3, `pfsrd2-web/2e.aonprd.com/Images/` | a JSON Lines file you name |
 | 5. Check by eye | none | step 4 | `pfsrd2/data/blog_match_verdicts.json`, by hand |
 | 6. Build the cleared list | `pf2_image_clearance` | steps 3 and 5, `Images/` | `pfsrd2/data/image_clearance.json`, cleared files in `pfsrd2-data/images/` |
-| 7. Mark the data | the normal parsers | step 6 | `blog_clearance` on each cleared image |
+| 7. Mark the data | the normal parsers | step 6 | `blog_clearance` on each cleared image; the others are removed |
 
 - A **sidecar** is the JSON file beside a blog image. It holds the image's
   sha256, its URL and the post it came from.
@@ -203,11 +210,20 @@ $PY bin/pf2_image_clearance
 
 This also copies newly cleared files into `pfsrd2-data/images/`. Open a PR here
 for the two JSON files. After it merges, rerun the parsers that call
-`image_clearance_pass`. In `pfsrd2-data`, the only changes should be new
-`blog_clearance` fields and the copied images. Leave that change uncommitted and report it to the PM.
+`image_clearance_pass`. In `pfsrd2-data`, the only changes should be new image
+entries with `blog_clearance`, new posts on entries that had it, and the copied
+images. Leave that change uncommitted and report it to the PM.
 
 `IMAGE_FOLDERS` in `pfsrd2/constants.py` says which folders each parser looks in.
 Cleared art in a folder no parser lists, such as `Archetypes`, marks nothing yet.
+
+**In the code** (`universal/universal.py`): `image_clearance_pass` marks the
+cleared images, then calls `remove_uncleared_images`, which removes the others and
+any list this leaves empty. That function also works on a record that is already
+published: it goes by the `blog_clearance` in the record and changes nothing else.
+A new parser whose records can hold an image must call the pass after everything that
+can add one. If it doesn't, `validate_against_schema` stops the parse at the first
+uncleared image, unless the run skips the schema.
 
 ## How matching works, and how far to trust it
 

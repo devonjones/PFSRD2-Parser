@@ -24,6 +24,7 @@ from universal.universal import (
     find_section,
     game_id_pass,
     handle_alternate_link,
+    image_clearance_pass,
     parse_universal,
     restructure_pass,
     sidebar_fields,
@@ -69,6 +70,7 @@ def _plane_struct(filename, options):
     license_consolidation_pass(struct)
     strip_block_tags(struct)
     universal_markdown_pass(struct, struct["name"], "", fxn_valid_tags=forbid_labels)
+    image_clearance_pass(struct, "plane")
     remove_empty_fields(struct)
     errata_from_book_pass(struct)
     if not options.skip_schema:
