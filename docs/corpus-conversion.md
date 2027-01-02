@@ -1,10 +1,10 @@
 # Corpus conversion: records from the books we own
 
-Checked against PFSRD2-Parser main `e0bc3358` on 2027-01-02. To see what has
+Checked against PFSRD2-Parser main `1d08cb64` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log e0bc3358..origin/main -- pfsrd2/corpus_*.py pfsrd2/templated_references.py \
+git log 1d08cb64..origin/main -- pfsrd2/corpus_*.py pfsrd2/templated_references.py \
     pfsrd2/reconcile*.py overrides/corpus_divergences.json bin/pf2_corpus_* \
     bin/pf2_templated_references bin/pf2_reconcile
 ```
@@ -71,11 +71,17 @@ For each book, in order:
    and game-id. If the data folder already has that creature (a **twin**), the block
    is skipped in `-o` mode and written in `--layers` mode. The data folder means
    AoN's records plus other books' corpus records; only this book's own earlier
-   output is left out. It is a twin when either:
-   - its game-id is a record's, or
-   - a record has the same source, page and name, in any case. On this commit only
-     the record's first source is a key. PR #493 widens
-     the match (below).
+   output is left out. `_present_twin` tries, in order:
+   - the game-id;
+   - source, page and name, in any case. Every source of a record is a key, not only
+     the first. Besides the block's own page, the page of the entry's `# NAME`
+     heading counts, if the heading names the block;
+   - for a header with a printed count ("ENFORCERS (2)"), the same with the singular.
+     The suffix rules are `plural_stems`, shared with `templated_references`; an
+     irregular plural needs a `corpus.name` entry.
+
+   The printed level must be the record's. Another level, or more than one record
+   found, fails the block, in `--layers` mode too.
 
    A block with no twin, whose game-id is an alias in `game_id_aliases.json`,
    goes to review instead. `--layers` also writes it, as the alias target's twin.
@@ -131,7 +137,7 @@ The kinds that matter most:
 | `field` | What it does |
 |---|---|
 | `identity.page`, `identity.name` | Changes only the input to the game-id, so the record shares AoN's id. The printed name and page stay. |
-| `identity.unmatched` | A block with no AoN twin, with a reason (`not_on_aon`, `aon_title`, `reprint_override`, `combined_block`). The alias gate reads these. |
+| `identity.unmatched` | A block whose game-id isn't AoN's, with a reason (`not_on_aon`, `aon_title`, `reprint_override`, `combined_block`). The alias gate reads these. |
 | `corpus.name` | The singular name for a plural header ("MANGY WOLVES") |
 | `corpus.printing` | Which printing wins when a book prints a creature twice differently. It pins a digest of each printing, so a change to the corpus fails the book until someone rules again. |
 | `corpus.encounter` | A label that tells apart blocks with the same name, level and subtier |
@@ -143,7 +149,7 @@ The kinds that matter most:
 For some kinds, an entry the book no longer needs is an error: a `statblock.line`
 misprint that is gone or already fixed, an unused `reference.base`, a stale
 `corpus.printing` or `corpus.encounter` ruling, an `identity.unmatched` creature
-that now matches, and a stale reconcile ruling. An unused `identity.page`,
+that is no longer a miss (below), and a stale reconcile ruling. An unused `identity.page`,
 `identity.name`, `corpus.name`, skill or trait entry is not caught.
 
 ## The alias gate
@@ -157,23 +163,14 @@ headers of every wave book that is on AoN (`corpus_game_ids`). A block is a **mi
 - for any other block, if it has an entry, or if no AoN record has its name and
   level. A same-name, same-level reprint with no entry is reviewed, not aliased.
 
+The gate uses the same twin match as `convert_book`. A block with a twin and no entry
+is not a miss. A twin doesn't cancel an entry: under the rules above, a block with one
+is still a miss (Shredskins, Boggard Scout).
+
 Every miss needs an `identity.unmatched` entry, and every entry must still be a miss. Rows with
 reason `aon_id_changed` are permanent: they are never regenerated, only kept.
 
 Run it on a copy of the data folder, because it rewrites the file in place.
-
-## The twin match after PR #493
-
-PR #493 (open on 2027-01-02) widens step 4:
-
-- every source of an AoN record is a key, not only the first;
-- the page of the entry's `# NAME` heading is a key, if the heading names the block;
-- a header with a printed count ("ENFORCERS (2)") tries the singular when the exact
-  name finds nothing.
-
-The level must agree, and a key that finds more than one record fails. The alias
-gate then uses the same match. Once #493 merges, rewrite step 4 and delete this
-section.
 
 ## The rules
 
@@ -204,7 +201,7 @@ section.
   keep the words (2027-01-01).
 - No value is invented: Ulthadar prints no attack bonus, so its block fails rather
   than getting one (2027-01-01).
-- The twin match described above (2027-01-01).
+- The twin match in step 4 (2027-01-01).
 
 ## How to check
 
@@ -236,11 +233,15 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 
 ## Known faults
 
-- **16 blocks of the 44 published books still fail** once #493 is in. They are
-  waiting for the PM's print rulings (PFSRD2-Parser-vw049) or for corpus hand fixes.
-- **23 published corpus records duplicate an AoN record** (counted plurals). #493
-  stops rewriting them. Removing them, with alias rows, needs Devon's yes
+- **16 blocks of the 44 published books still fail.** They are
+  waiting for the PR that carries out the PM's print rulings (PFSRD2-Parser-vw049) or
+  for corpus hand fixes.
+- **23 published corpus records duplicate an AoN record** (counted plurals). The
+  converter no longer rewrites them. Removing them, with alias rows, needs Devon's yes
   (PFSRD2-Parser-mj1xj).
+- An AoN name with a parenthesis or a curly apostrophe doesn't match by source,
+  page and name, so unless the game-id matches, the block isn't seen as a twin (55vhf).
+- Three PZO12009 blocks match an AoN record at another level, so they fail (hyrg6).
 - The alias generator has no layer mode (tc2p).
 - `convert_book` is too complex (u1jlj, spsy: the same job).
 - Corpus spell entries have no links.
@@ -248,13 +249,12 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 ## Tickets
 
 Open:
-- nmx1b: PR #493.
 - qb69b: PR #496.
-- vw049: the print rulings.
+- vw049: carry out the print rulings.
 - m4ie0: the Data PR for newly converting blocks.
 - mj1xj: the 23 duplicates.
 - rnjpz: other records that double another.
-- jwt7u, tc2p, u1jlj, spsy, uc7j.
+- 55vhf, hyrg6, jwt7u, tc2p, u1jlj, spsy, uc7j.
 - The superrepo's pfsrd2-rb0, pfsrd2-l6kg.6 (first reconcile) and pfsrd2-l6kg.7
   (the merge step under the 2027-01-02 repo plan).
 
