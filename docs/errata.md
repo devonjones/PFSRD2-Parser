@@ -91,7 +91,8 @@ in a ticket or PR beyond a few words.
 Each line of a results file has eight columns, separated by tabs: first line, last
 line, page, entry, status, record path, evidence, note. The lines refer to the
 file in `by-round/`. The evidence is a string that is in the record, or
-`ABSENT:` and a string that is not.
+`ABSENT:` and a string that is not. One `clarification` has `CONTRADICTS:` and the text
+of ours that disagrees with Paizo's explanation.
 
 | Status | Meaning |
 |---|---|

@@ -96,7 +96,11 @@ run without checking this list**.
 | 315 | A store step (isof) |
 | 183, 306, 534 | **Held.** Publishing the sample deities now would fix positions that the free deity choice needs (ubpw) |
 
-Two of them change what users get today: 480 and 564 always add Unholy now, and
+The same run also changes families that are published already: paired picks get
+`same_count`, spell counts printed as "×2" become numbers, links move to the record's
+own edition, and "+N to DCs" reaches more DCs. Ticket 137kl has that list.
+
+Two families in the table change what users get today: 480 and 564 always add Unholy now, and
 will offer it as a pick. The PM tells Devon before that goes out.
 
 ## How to check
