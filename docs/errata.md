@@ -1,10 +1,10 @@
 # Errata: bringing each book to its newest published text
 
-Checked against PFSRD2-Parser main `11cedaa8` on 2027-01-02. To see what has
+Checked against PFSRD2-Parser main `064d41de` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log 11cedaa8..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py \
+git log 064d41de..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py \
     universal/supersede.py universal/universal.py
 ```
 
@@ -132,7 +132,7 @@ changed, or whose file moved. Updating the results file is part of nw5i0.
 
 - **Treasure Vault has two editions and one AoN page.** `SPLIT_SOURCES` in
   `universal/universal.py` gives the remastered one its own name. The pass fails if
-  a remastered record still has the old name.
+  a remastered record, or a remastered piece of any record, still has the old name.
 - **A level can be words.** Then the source has no `version` number.
 - The errata date also decides which of two printings is newer
   (`effective_date` in `universal/supersede.py`). A new date can change that answer.
