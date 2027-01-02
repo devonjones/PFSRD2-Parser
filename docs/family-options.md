@@ -8,7 +8,8 @@ git log 11cedaa8..origin/main -- pfsrd2/family_*.py pfsrd2/monster_family.py
 ```
 
 If you change how this works, update this file and that line in the same PR. For
-the rest of the family parser, see [monster-families.md](monster-families.md).
+the rest of the family parser, see [monster-families.md](monster-families.md). For
+options a creature's own page prints, see [creature-options.md](creature-options.md).
 
 ## What it is for
 
@@ -157,8 +158,9 @@ These were tested in December 2026. Ask pm-521-studios whether they still hold.
 ## Tickets
 
 Open: 5qq3b and 137kl (the two data sets; t1k6, 1o5z, znpz and parts of et5b and
-b3sf close with them), isof, ubpw, eqy0 (nosferatu thrall), 4xjv (options on single
-creatures). d6lx is the audit that started this.
+b3sf close with them), isof, ubpw, eqy0 (nosferatu thrall). d6lx is the audit that
+started this. Options printed on a single creature's page are in
+[creature-options.md](creature-options.md) (4xjv, now closed).
 
 Closed: plug, qgrz, 7m5a. The first family done this way was the Omen dragon
 (bd_521Studios-5sr2, in the 521 ticket store).
