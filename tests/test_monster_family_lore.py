@@ -48,6 +48,24 @@ def test_a_b_outside_lore_sidebars_is_left_for_ability_extraction():
     assert [b.get_text() for b in soup.find_all("b")] == ["Shadow Hop", "Breath"]
 
 
+def test_a_sidebar_spoiler_warning_is_dropped():
+    soup = BeautifulSoup(
+        '<div id="main"><span>nav</span><hr/><span><h1>Fetch</h1>'
+        '<h3 class="title"><img alt="Sidebar - Additional Lore"/> Freed Fetches</h3>'
+        "<b>Warning - this sidebar contains spoilers for the Kingmaker adventure path.</b>"
+        "<br/>If a fetch replaces its source, it can become a freed fetch.</span></div>",
+        "html.parser",
+    )
+    _content_filter(soup)
+    main = soup.find(id="main")
+    h3 = main.find("h3", class_="title")
+    assert h3.get_text(strip=True) == "Freed Fetches"
+    after = "".join(str(s) for s in h3.next_siblings)
+    assert "Warning" not in str(main)
+    assert "<br/>" not in after
+    assert "If a fetch replaces its source, it can become a freed fetch." in after
+
+
 def test_only_b_tags_are_abilities_so_lore_labels_yield_none():
     struct = {
         "sections": [

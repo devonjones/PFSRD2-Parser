@@ -793,6 +793,31 @@ def sidebar_filter(soup):
         div.unwrap()
 
 
+_SPOILER_WARNING = re.compile(
+    r"Warning - this sidebar contains spoilers for the [^.]+ adventure path\."
+)
+
+
+def drop_spoiler_warnings(main):
+    """Drop AoN's spoiler line after a sidebar heading (PFSRD2-Parser-8n3f).
+
+    It is AoN's, not print's. On creature pages, as a bold line it split the
+    sidebar's text off into an offensive action, leaving the sidebar empty; on
+    family pages it leaked into the sidebar text (PFSRD2-Parser-wvuu).
+    """
+    for b in main.find_all("b"):
+        if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
+            continue
+        heading = previous_content_sibling(b)
+        assert getattr(heading, "name", None) == "h3" and heading.find(
+            "img", alt=re.compile("^Sidebar")
+        ), f"Spoiler warning not right after a sidebar heading: {b}"
+        nxt = next_content_sibling(b)
+        if getattr(nxt, "name", None) == "br":
+            nxt.decompose()
+        b.decompose()
+
+
 def plain_text(value):
     """Markup in, visible text out."""
     return get_text(BeautifulSoup(value, "html.parser")).strip()

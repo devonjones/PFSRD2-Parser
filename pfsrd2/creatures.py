@@ -109,6 +109,7 @@ from universal.utils import (
     clear_tags,
     collapse_breaks,
     dos_filter,
+    drop_spoiler_warnings,
     extract_modifier,
     extract_pfs_availability,
     extract_pfs_note,
@@ -116,14 +117,12 @@ from universal.utils import (
     is_one_paren_group,
     is_tag_named,
     log_element,
-    next_content_sibling,
     normalize_pfs_to_object,
     parens_balanced,
     parse_defense_line,
     parse_section_modifiers,
     parse_section_value,
     plain_text,
-    previous_content_sibling,
     rebuilt_split_modifiers,
     split_maintain_parens,
     split_on_tag,
@@ -174,30 +173,6 @@ def _current_markup_filter(soup, main):
             bold.replace_with("regeneration")
 
 
-_SPOILER_WARNING = re.compile(
-    r"Warning - this sidebar contains spoilers for the [^.]+ adventure path\."
-)
-
-
-def _drop_spoiler_warnings(main):
-    """Drop AoN's spoiler line after a sidebar heading (PFSRD2-Parser-8n3f).
-
-    It is AoN's, not print's, and as a bold line it split the sidebar's text
-    off into an offensive action, leaving the sidebar empty.
-    """
-    for b in main.find_all("b"):
-        if not _SPOILER_WARNING.fullmatch(get_text(b).strip()):
-            continue
-        heading = previous_content_sibling(b)
-        assert getattr(heading, "name", None) == "h3" and heading.find(
-            "img", alt=re.compile("^Sidebar")
-        ), f"Spoiler warning not right after a sidebar heading: {b}"
-        nxt = next_content_sibling(b)
-        if getattr(nxt, "name", None) == "br":
-            nxt.decompose()
-        b.decompose()
-
-
 def _content_filter(soup):
     """Remove navigation elements before <hr> and unwrap the content span."""
     main = soup.find(id="main")
@@ -212,7 +187,7 @@ def _content_filter(soup):
     for hr in main.find_all("hr", recursive=False):
         hr.extract()
     _current_markup_filter(soup, main)
-    _drop_spoiler_warnings(main)
+    drop_spoiler_warnings(main)
     for span in main.find_all("span", recursive=False):
         if span.find("h1"):
             span.unwrap()

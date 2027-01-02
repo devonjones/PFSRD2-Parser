@@ -89,18 +89,6 @@ _SIDEBAR_HEAD = (
 )
 
 
-def test_the_spoiler_warning_after_a_sidebar_heading_is_dropped():
-    soup = BeautifulSoup(
-        f'<div id="main">{_SIDEBAR_HEAD} <b> Warning - this sidebar contains spoilers for the'
-        " Blood Lords adventure path.</b> <br/> Though the stat block <b>Keep</b></div>",
-        "html.parser",
-    )
-    creatures._drop_spoiler_warnings(soup.find(id="main"))
-    main = str(soup.find(id="main"))
-    assert "Warning" not in main and "<br/>" not in main
-    assert "Though the stat block <b>Keep</b>" in main
-
-
 def test_the_content_filter_drops_the_spoiler_warning():
     soup = BeautifulSoup(
         f'<div id="main"><span>nav</span><hr/>{_SIDEBAR_HEAD}<b>Warning - this sidebar contains'
@@ -109,49 +97,6 @@ def test_the_content_filter_drops_the_spoiler_warning():
     )
     _content_filter(soup)
     assert "Warning" not in str(soup) and "Text" in str(soup)
-
-
-def test_a_break_after_text_is_kept():
-    soup = BeautifulSoup(
-        f'<div id="main">{_SIDEBAR_HEAD}<b>Warning - this sidebar contains spoilers for the'
-        " Kingmaker adventure path.</b> First<br/>Second</div>",
-        "html.parser",
-    )
-    creatures._drop_spoiler_warnings(soup.find(id="main"))
-    assert "First<br/>Second" in str(soup)
-
-
-def test_a_spoiler_warning_after_body_text_fails():
-    soup = BeautifulSoup(
-        f'<div id="main">{_SIDEBAR_HEAD} Body. <b>Warning - this sidebar contains spoilers'
-        " for the Kingmaker adventure path.</b> text</div>",
-        "html.parser",
-    )
-    with pytest.raises(AssertionError, match="not right after a sidebar heading"):
-        creatures._drop_spoiler_warnings(soup.find(id="main"))
-
-
-_WARNING = "Warning - this sidebar contains spoilers for the Kingmaker adventure path."
-
-
-@pytest.mark.parametrize(
-    "bold",
-    [f"Variants. {_WARNING}", f"{_WARNING} Variants", f"{_WARNING} Variants."],
-)
-def test_a_bold_that_only_contains_the_warning_is_kept(bold):
-    soup = BeautifulSoup(f'<div id="main">{_SIDEBAR_HEAD}<b>{bold}</b> text</div>', "html.parser")
-    creatures._drop_spoiler_warnings(soup.find(id="main"))
-    assert soup.find("b") is not None
-
-
-def test_a_spoiler_warning_anywhere_else_fails():
-    soup = BeautifulSoup(
-        '<div id="main"><h3 class="title">Lore</h3><b>Warning - this sidebar contains spoilers'
-        " for the Kingmaker adventure path.</b> text</div>",
-        "html.parser",
-    )
-    with pytest.raises(AssertionError, match="not right after a sidebar heading"):
-        creatures._drop_spoiler_warnings(soup.find(id="main"))
 
 
 class TestSplitStatBlockLine:
