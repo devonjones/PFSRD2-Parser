@@ -245,8 +245,7 @@ _ALSO = {"Fly Speed": _flies, "Dark Enlightenment": _no_revulsion}
 
 
 def _without_trait_record(effect):
-    """The effect with its trait as a name. A stored effect holds the trait as it was when
-    it was stored: an errata level that has moved since is no other effect."""
+    """The effect with its trait as a name: a stored trait keeps the errata level of its day."""
     item = effect.get("item")
     return {**effect, "item": item["name"]} if isinstance(item, dict) and "name" in item else effect
 
