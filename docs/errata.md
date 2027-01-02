@@ -132,7 +132,7 @@ changed, or whose file moved. Updating the results file is part of nw5i0.
 
 - **Treasure Vault has two editions and one AoN page.** `SPLIT_SOURCES` in
   `universal/universal.py` gives the remastered one its own name. The pass fails if
-  a remastered record still has the old name.
+  a remastered record, or a remastered piece of any record, still has the old name.
 - **A level can be words.** Then the source has no `version` number.
 - The errata date also decides which of two printings is newer
   (`effective_date` in `universal/supersede.py`). A new date can change that answer.

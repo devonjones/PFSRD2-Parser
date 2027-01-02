@@ -1821,21 +1821,36 @@ SPLIT_SOURCES = {
 }
 
 
-def source_edition_override_pass(struct):
-    """Rename source names for split sources based on detected edition.
+def sources_with_edition(node, edition=None):
+    """Each source in the tree, with the edition of the piece that names it.
 
-    Must be called AFTER edition and sources are set, BEFORE game_id_pass.
+    A piece without an edition, such as an item's variant, has its record's. One that
+    has its own, such as a trait from the store, covers everything inside it.
     """
-    edition = struct.get("edition")
-    if not edition:
-        return
-    for source in struct.get("sources", []):
-        overrides = SPLIT_SOURCES.get(source["name"])
-        if overrides and edition in overrides:
-            source["name"] = overrides[edition]
+    if isinstance(node, dict):
+        edition = node.get("edition", edition)
+        if node.get("type") == "source":
+            yield node, edition
+        for value in node.values():
+            yield from sources_with_edition(value, edition)
+    elif isinstance(node, list):
+        for value in node:
+            yield from sources_with_edition(value, edition)
+
+
+def source_edition_override_pass(struct):
+    """Rename split sources, nested ones included, to the book of their edition.
+
+    Must be called AFTER the edition and every source read from the page are set,
+    BEFORE game_id_pass.
+    """
+    for source, edition in sources_with_edition(struct):
+        name = SPLIT_SOURCES.get(source["name"], {}).get(edition)
+        if name:
+            source["name"] = name
             if "link" in source:
-                source["link"]["name"] = overrides[edition]
-                source["link"]["alt"] = overrides[edition]
+                source["link"]["name"] = name
+                source["link"]["alt"] = name
 
 
 def extract_span_traits(section, bs):
