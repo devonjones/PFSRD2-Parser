@@ -93,9 +93,10 @@ def get_license(license, attribution_section, sec_8, sources):
                 break
         if not found:
             missing_sources.append(source["name"])
-    if missing_sources:
-        for name in missing_sources:
-            print(f"Warning: Source not found in license: {name}")
+    assert not missing_sources, (
+        f"no credit for {missing_sources}: add what the book prints to"
+        " pfsrd2/data/additional_ogl.json (OGL) or overrides/orc_credits.json (ORC)"
+    )
     attribution_section["sections"] = new_sec_8
     return license
 
@@ -169,18 +170,12 @@ def get_orc_license(sources):
     sec_8 = _get_sec_8()
     # after the store's, so the store wins (get_license takes the first match)
     sec_8 = sec_8 + load_orc_credits()
-    result = get_license(license, license["sections"][0], sec_8, sources)
-    for source in sources:
-        found = any(sec["name"] == source["name"] for sec in sec_8)
-        if not found:
-            print(f"Could not find source in license: {source['name']}")
-    return result
+    return get_license(license, license["sections"][0], sec_8, sources)
 
 
 def get_ogl_license(sources, fallback=None):
     """The OGL with each source's section 15 entry from the store. `fallback`
-    is a book's own printed entries, used for a source the store lacks: with
-    it, a source neither has is an error."""
+    is a book's own printed entries, used for a source the store lacks."""
     path = get_db_path("open_game_license_version_10a.json")
     with open(path) as f:
         license_data = json.load(f)
@@ -191,15 +186,7 @@ def get_ogl_license(sources, fallback=None):
     if fallback is not None:
         # after the store's, so the store wins; copied, as later passes write into it
         sec_8 = sec_8 + copy.deepcopy(fallback)
-        named = {sec["name"] for sec in sec_8}
-        missing = [s["name"] for s in sources if s["name"] not in named]
-        assert not missing, f"no section 15 entry for {missing}"
-    result = get_license(license, license, sec_8, sources)
-    for source in sources:
-        found = any(sec["name"] == source["name"] for sec in sec_8)
-        if not found:
-            print(f"Could not find source in license: {source['name']}")
-    return result
+    return get_license(license, license, sec_8, sources)
 
 
 POR_SECTION = {

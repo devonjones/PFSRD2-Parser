@@ -1,11 +1,24 @@
 """pfsrd2/data/additional_ogl.json: OGL credits that AoN's Licenses page lacks (mckg)."""
 
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 from bs4 import BeautifulSoup
 
 import pfsrd2.license as lic
 from pfsrd2.data import get_data
 
+# pfsrd2-web sits beside the parser checkout (or above a worktree of it)
+_SITE = next(
+    (
+        p / "pfsrd2-web" / "2e.aonprd.com"
+        for p in Path(__file__).resolve().parents
+        if (p / "pfsrd2-web").is_dir()
+    ),
+    None,
+)
 ENTRIES = {e["name"]: e for e in get_data("additional_ogl.json")}
 
 
@@ -92,3 +105,27 @@ def test_the_beginner_box_credits_its_seven_writers():
     )
     assert entry["evidence"]
     assert not lic.source_is_orc("Pathfinder Beginner Box: Game Master's Guide")
+
+
+PRINTED = [e for e in ENTRIES.values() if "printed section 15 (PZO" in e.get("evidence", "")[:40]]
+
+
+@pytest.mark.parametrize("entry", PRINTED, ids=lambda e: e["name"])
+def test_a_printed_credit_ends_with_the_core_rulebook_and_its_own_book(entry):
+    *_, core, own = entry["text"].split("<br/>")
+    assert core.startswith("<b>Pathfinder Core Rulebook (Second Edition)</b> © 2019, Paizo Inc.;")
+    assert own.startswith(f"<b>{entry['name']}</b>")
+    assert not lic.source_is_orc(entry["name"])
+
+
+@pytest.mark.skipif(_SITE is None, reason="needs pfsrd2-web beside the parser")
+def test_every_ogl_source_has_a_credit(tmp_path):
+    """AoN's Licenses page and additional_ogl.json together cover the licence table."""
+    options = SimpleNamespace(stdout=True, dryrun=False, output=str(tmp_path))
+    lic.parse_license(str(_SITE / "Licenses.aspx.html"), options)
+    (written,) = tmp_path.glob("license/*.json")
+    credited = {s["name"] for s in json.loads(written.read_text())["sections"]}
+    table = lic.source_licenses()
+    assert {n for n, e in table.items() if e["license"] == "OGL"} <= credited
+    orc = credited | {c["name"] for c in lic.load_orc_credits()}
+    assert {n for n, e in table.items() if e["license"] == "ORC"} <= orc

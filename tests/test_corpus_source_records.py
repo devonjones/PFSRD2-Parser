@@ -47,7 +47,10 @@ def _license_store(request, tmp_path, monkeypatch):
     store = {
         "name": "OPEN GAME LICENSE Version 1.0a",
         "text": "ogl",
-        "sections": [{"name": "Core Rulebook", "type": "section", "text": "store"}],
+        "sections": [
+            {"name": name, "type": "section", "text": "store"}
+            for name in ("Core Rulebook", "Dark Archive", "Player Core")
+        ],
     }
     path = tmp_path / "open_game_license_version_10a.json"
     path.write_text(json.dumps(store))
@@ -300,10 +303,10 @@ def test_the_store_entry_wins_over_a_printed_one():
     assert section["text"] == "store"
 
 
-def test_a_source_neither_has_fails_only_when_a_book_prints_its_own():
-    with pytest.raises(AssertionError, match="no section 15 entry for \\['Nowhere'\\]"):
-        get_ogl_license([{"name": "Nowhere"}], [_ENTRY])
-    assert get_ogl_license([{"name": "Nowhere"}])["sections"] == []  # AoN: unchanged
+@pytest.mark.parametrize("printed", [None, [_ENTRY]])
+def test_a_source_without_an_entry_fails(printed):
+    with pytest.raises(AssertionError, match=r"no credit for \['Nowhere'\]"):
+        get_ogl_license([{"name": "Core Rulebook"}, {"name": "Nowhere"}], printed)
 
 
 def test_license_pass_hands_a_printed_entry_to_the_ogl():

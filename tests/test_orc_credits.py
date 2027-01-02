@@ -41,12 +41,10 @@ def test_the_store_wins_when_it_has_the_source(store):
     assert credit["text"] == "from the store"
 
 
-def test_a_source_in_neither_still_warns(store, capsys):
+def test_a_source_in_neither_fails(store):
     store()
-    assert _credits(lic.get_orc_license([{"name": "No Such Book"}])) == []
-    out = capsys.readouterr().out
-    assert "Source not found in license: No Such Book" in out
-    assert "Could not find source in license: No Such Book" in out
+    with pytest.raises(AssertionError, match=r"no credit for \['No Such Book'\]"):
+        lic.get_orc_license([{"name": "Feybound"}, {"name": "No Such Book"}])
 
 
 def test_every_credit_is_store_shaped_with_evidence():
