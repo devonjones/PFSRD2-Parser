@@ -164,7 +164,8 @@ headers of every wave book that is on AoN (`corpus_game_ids`). A block is a **mi
   level. A same-name, same-level reprint with no entry is reviewed, not aliased.
 
 The gate uses the same twin match as `convert_book`. A block with a twin and no entry
-is not a miss. A block with an entry still is, twin or not (Shredskins, Boggard Scout).
+is not a miss. A twin doesn't cancel an entry: under the rules above, a block with one
+is still a miss (Shredskins, Boggard Scout).
 
 Every miss needs an `identity.unmatched` entry, and every entry must still be a miss. Rows with
 reason `aon_id_changed` are permanent: they are never regenerated, only kept.
@@ -200,7 +201,7 @@ Run it on a copy of the data folder, because it rewrites the file in place.
   keep the words (2027-01-01).
 - No value is invented: Ulthadar prints no attack bonus, so its block fails rather
   than getting one (2027-01-01).
-- The twin match described above (2027-01-01).
+- The twin match in step 4 (2027-01-01).
 
 ## How to check
 
@@ -233,12 +234,13 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 ## Known faults
 
 - **16 blocks of the 44 published books still fail.** They are
-  waiting for the PM's print rulings (PFSRD2-Parser-vw049) or for corpus hand fixes.
+  waiting for the PR that carries out the PM's print rulings (PFSRD2-Parser-vw049) or
+  for corpus hand fixes.
 - **23 published corpus records duplicate an AoN record** (counted plurals). The
   converter no longer rewrites them. Removing them, with alias rows, needs Devon's yes
   (PFSRD2-Parser-mj1xj).
-- An AoN name with a parenthesis or a curly apostrophe isn't found by page, so such a
-  block isn't seen as a twin (55vhf).
+- An AoN name with a parenthesis or a curly apostrophe doesn't match by source,
+  page and name, so unless the game-id matches, the block isn't seen as a twin (55vhf).
 - Three PZO12009 blocks match an AoN record at another level, so they fail (hyrg6).
 - The alias generator has no layer mode (tc2p).
 - `convert_book` is too complex (u1jlj, spsy: the same job).
@@ -248,7 +250,7 @@ the blocks you meant to change may differ. Also compare the failures, block by b
 
 Open:
 - qb69b: PR #496.
-- vw049: the print rulings.
+- vw049: carry out the print rulings.
 - m4ie0: the Data PR for newly converting blocks.
 - mj1xj: the 23 duplicates.
 - rnjpz: other records that double another.
