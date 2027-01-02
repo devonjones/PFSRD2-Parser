@@ -69,7 +69,7 @@ and `additional_ogl.json` both have it, step 1 fails: remove ours.
 
 - If a record's **first** source is missing from the table, the parse stops. Nothing is
   guessed from the edition. A later source is not looked up in the table; if it has no
-  credit, this commit only prints a warning.
+  credit, the parse stops too.
 - `evidence` stays in this repo. It is never written to the published file.
 - "Masterwork Tools" is the source of text we wrote ourselves. It is not a book
   and is not in the table.
@@ -88,8 +88,8 @@ treats it as OGL and reads its printed credits.
    copy it from print into `additional_ogl.json` or `orc_credits.json`, with `evidence`.
    Include every line the book prints, third-party ones too.
 4. Load the licence store now, unless the credit is in `orc_credits.json`. That is a
-   live write: ask the PM, who asks Devon. Without it, the next step gives the book's
-   record no credit, and on this commit it only prints a warning.
+   live write: ask the PM, who asks Devon. Without it, the next step stops with
+   "no credit for" and the book's name, and writes no source record.
 5. Parse the book's page with `bin/pf2_source_parse -o <data folder> <Sources page>`, so
    that pfsrd2-data has its source record. `bin/pf2_run_sources.sh` does this for all
    books, but it also loads the live store.
@@ -126,8 +126,6 @@ Two records have that on purpose, because the text is ours:
 
 ## Known faults
 
-- **A missing credit only prints a warning.** On this commit a record can be
-  published without its book's credit. PR #495 makes it an error.
 - **Credits are lost when an ORC record takes in an ORC piece from another book.**
   `license_consolidation_pass` merges top-level sections by name. Both notices call
   theirs "Attribution", so the second one is dropped (rego).
@@ -147,10 +145,11 @@ Two records have that on purpose, because the text is ours:
 
 ## Tickets
 
-Open: mckg (credits required, PR #495), udmsu (publishing 30 more credits), 2q5jh (two
-names missing from the source list), 1j4ph (mark each piece's licence), rego,
-7pcqm, yvvc, axy6u, frvh, 32xq (the ORC notice's wording is not the final one).
+Open: udmsu (publishing 30 more credits), 1j4ph (mark each piece's licence), rego,
+7pcqm, yvvc, frvh, 32xq (the ORC notice's wording is not the final one).
 Each ticket has its own state.
 
-Closed: vzq2 made the table, t4hn dealt with older OGL text in remastered records.
-p30f (ORC credits) looks done but is still open. All are PFSRD2-Parser tickets.
+Closed: vzq2 made the table, t4hn dealt with older OGL text in remastered records,
+mckg (credits required, PR #495), 2q5jh (two names missing from the source list),
+axy6u (Tomorrow's Feast's licence has print evidence). p30f (ORC credits) looks done
+but is still open. All are PFSRD2-Parser tickets.
