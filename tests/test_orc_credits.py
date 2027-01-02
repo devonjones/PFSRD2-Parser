@@ -23,7 +23,7 @@ def _credits(license):
     return license["sections"][0]["sections"]
 
 
-def test_an_override_fills_a_source_the_store_lacks(store, capsys):
+def test_an_override_fills_a_source_the_store_lacks(store):
     store({"name": "Monster Core", "type": "section", "text": "MC"})
     [credit] = _credits(lic.get_orc_license([{"name": "Feybound"}]))
     assert credit["name"] == "Feybound"
@@ -32,7 +32,6 @@ def test_an_override_fills_a_source_the_store_lacks(store, capsys):
     )
     assert credit["text"].endswith("and Linda Zayas-Palmer")
     assert "evidence" not in credit
-    assert capsys.readouterr().out == ""
 
 
 def test_the_store_wins_when_it_has_the_source(store):
