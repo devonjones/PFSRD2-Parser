@@ -1,10 +1,10 @@
 # Errata: bringing each book to its newest published text
 
-Checked against PFSRD2-Parser main `11cedaa8` on 2027-01-02. To see what has
+Checked against PFSRD2-Parser main `064d41de` on 2027-01-02. To see what has
 changed since:
 
 ```bash
-git log 11cedaa8..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py \
+git log 064d41de..origin/main -- pfsrd2/sql/sources.py pfsrd2/source.py \
     universal/supersede.py universal/universal.py
 ```
 

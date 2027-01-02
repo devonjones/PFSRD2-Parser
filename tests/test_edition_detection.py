@@ -73,10 +73,10 @@ class TestSourceEditionOverridePass:
         assert struct["sources"][0]["name"] == "Treasure Vault"
 
     def test_remastered_treasure_vault_renamed(self):
-        """Remastered Treasure Vault items get renamed source."""
+        """Remastered Treasure Vault items get renamed source, even one without a link."""
         struct = {
             "edition": "remastered",
-            "sources": [_source("Treasure Vault")],
+            "sources": [{"type": "source", "name": "Treasure Vault"}],
         }
         source_edition_override_pass(struct)
         assert struct["sources"][0]["name"] == "Treasure Vault (Remastered)"
@@ -154,3 +154,8 @@ class TestSourceEditionOverridePass:
             struct = {"edition": record, "sources": [_source("Player Core")], "traits": [trait]}
             source_edition_override_pass(struct)
             assert trait["sources"][0]["name"] == inner["sources"][0]["name"] == name
+
+    def test_only_sources_are_renamed(self):
+        section = {"type": "section", "name": "Treasure Vault"}
+        source_edition_override_pass({"edition": "remastered", "sections": [section]})
+        assert section["name"] == "Treasure Vault"
