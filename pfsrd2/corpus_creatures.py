@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import traceback
 from types import SimpleNamespace
@@ -878,6 +879,37 @@ def _twin_file(rec, book_slugs):
     return f"{slug}_{rec['aonid']}" if book_slugs[slug] > 1 else slug
 
 
+# Devon 2027-01-01 (PFSRD2-Parser-qb69b): a short book-only description may be
+# published; a longer one stays in the corpus layer. Three, not two: three of
+# the public hazards print three (PFS 1-01's crowds, 1-06's Vengeful Spirits).
+DESCRIPTION_SENTENCES = 3
+_SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”’)*_]*\s+(?=\S)")
+
+
+def sentences(text):
+    return len(_SENTENCE_END.split(text.strip()))
+
+
+def limit_description(struct, stat, code, counts):
+    """Empty a description longer than DESCRIPTION_SENTENCES.
+
+    Only for a record convert_book writes to pfsrd2-data, which AoN does not
+    have (its twins are not written there), so the text is the book's alone.
+    The schema requires the field, so it is left "", never dropped. Ability
+    and rules text are other fields, never touched.
+    """
+    text = struct[stat].get("description")
+    if text is None or sentences(text) <= DESCRIPTION_SENTENCES:
+        return
+    struct[stat]["description"] = ""
+    counts["description-left-out"] += 1
+    print(
+        f"{code}: left out {struct['name']} ({struct['game-id']}) {stat}.description:"
+        f" {sentences(text)} sentences, {len(text)} chars",
+        file=sys.stderr,
+    )
+
+
 def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=False):
     """Write out_dir/<slug>.json per new block of this kind (KINDS).
 
@@ -1053,6 +1085,8 @@ def convert_book(code, corpus_dir, data_dir, out_dir, kind="CREATURE", *, layer=
                 slug = f"{slug}_p{page}"
             else:
                 plain_files[slug] = page
+            if not layer:  # the corpus layer keeps every word
+                limit_description(struct, spec.stat, code, counts)
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, slug + ".json"), "w") as fp:
                 fp.write(dump(struct))
