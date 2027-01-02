@@ -40,9 +40,28 @@ STUB = (
 CHECKS = {
     "creatures": "pf2_check_game_ids",
     "npcs": "pf2_check_game_ids",
+    "feats": "pf2_check_game_ids",
+    "spells": "pf2_check_game_ids",
+    "equipment armor": "pf2_check_game_ids",
+    "equipment equipment": "pf2_check_game_ids",
+    "equipment shield": "pf2_check_game_ids",
+    "equipment siege_weapon": "pf2_check_game_ids",
+    "equipment vehicle": "pf2_check_game_ids",
+    "equipment weapon": "pf2_check_game_ids",
     "monster_families": "pf2_check_ability_pools",
     "monster_templates": "pf2_check_ability_pools",
 }
+# the runs whose full run checks game-ids against a snapshot of their own (fyvn)
+ID_RUNS = [
+    "feats",
+    "spells",
+    "equipment armor",
+    "equipment equipment",
+    "equipment shield",
+    "equipment siege_weapon",
+    "equipment vehicle",
+    "equipment weapon",
+]
 
 
 def _run(tmp_path, script, seeded=True, args=(), **env):
@@ -93,13 +112,14 @@ def test_a_run_ends_by_reloading_its_table(tmp_path, run, loader, seeded):
 
 
 @pytest.mark.parametrize("run", LOADERS)
-def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
+@pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
+def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run, seeded):
     name, *args = run.split()
     script = f"pf2_run_{name}.sh"
-    _, steps, _ = _run(tmp_path, script, args=args)
+    _, steps, _ = _run(tmp_path, script, seeded, args)
     for step in sorted(set(steps) - set(CHECKS.values())):
         code, calls, _ = _run(
-            tmp_path, script, args=args, **{"FAIL_" + re.sub(r"\W", "_", step): "1"}
+            tmp_path, script, seeded, args, **{"FAIL_" + re.sub(r"\W", "_", step): "1"}
         )
         assert code != 0, step
         assert calls[-1] == step, step  # nothing after a failed step runs
@@ -108,20 +128,19 @@ def test_any_failed_step_after_parsing_fails_the_run(tmp_path, run):
 @pytest.mark.parametrize("run", CHECKS)
 @pytest.mark.parametrize("seeded", [True, False], ids=["seeded", "full"])
 def test_a_clean_run_exits_0(tmp_path, run, seeded):
-    assert _run(tmp_path, f"pf2_run_{run}.sh", seeded)[0] == 0
+    assert _run_type(tmp_path, run, seeded)[0] == 0
 
 
 @pytest.mark.parametrize("run,check", CHECKS.items())
 def test_a_failed_check_fails_the_run_after_its_last_step(tmp_path, run, check):
-    script = f"pf2_run_{run}.sh"
-    _, steps, _ = _run(tmp_path, script, seeded=False)
+    _, steps, _ = _run_type(tmp_path, run, seeded=False)
     assert check in steps
     # the game-id check also snapshots ids first (--save); fail only the check
     fail = {"FAIL_ARG": "--before"} if check == "pf2_check_game_ids" else {"FAIL_" + check: "1"}
-    code, calls, _ = _run(tmp_path, script, seeded=False, **fail)
+    code, calls, _ = _run_type(tmp_path, run, seeded=False, **fail)
     assert code != 0
     assert calls == steps  # the schema copy and the loader still ran
-    assert _run(tmp_path, script, seeded=False, FAIL_copy_schema_sh="1")[0] != 0
+    assert _run_type(tmp_path, run, seeded=False, FAIL_copy_schema_sh="1")[0] != 0
 
 
 @pytest.mark.parametrize("run", ["creatures", "npcs", "hazards"])
@@ -137,12 +156,13 @@ def test_a_run_counts_the_corpus_records_its_parser_kept(tmp_path, run):
     )
 
 
-@pytest.mark.parametrize("run", ["creatures", "npcs"])
+@pytest.mark.parametrize("run", ["creatures", "npcs", *ID_RUNS])
 def test_a_failed_id_snapshot_stops_the_run(tmp_path, run):
     # else --before would compare against an earlier run's snapshot
-    code, calls, _ = _run(tmp_path, f"pf2_run_{run}.sh", seeded=False, FAIL_ARG="--save")
+    _, steps, _ = _run_type(tmp_path, run, seeded=False)
+    code, calls, _ = _run_type(tmp_path, run, seeded=False, FAIL_ARG="--save")
     assert code != 0
-    assert calls == ["pf2_check_game_ids"]
+    assert calls == steps[: steps.index("pf2_check_game_ids") + 1]  # nothing after it runs
 
 
 STAMPS = {
@@ -192,13 +212,27 @@ def test_every_run_script_is_listed_as_stamping():
     assert {run.split()[0] for run in STAMPS} == runs - {"deps", "licenses"}
 
 
-def _run_type(tmp_path, run, **env):
-    """_run for a key of STAMPS, with the source pages that the afflictions script looks for."""
+def _run_type(tmp_path, run, seeded=True, **env):
+    """_run for a key of STAMPS or CHECKS, with the source pages that the afflictions script looks for."""
     name, *args = run.split()
     for folder in ("Curses", "Diseases"):
         (tmp_path / "web" / folder).mkdir(parents=True, exist_ok=True)
         (tmp_path / "web" / folder / f"{folder}.aspx.ID_1").touch()
-    return _run(tmp_path, f"pf2_run_{name}.sh", args=args, **env)
+    return _run(tmp_path, f"pf2_run_{name}.sh", seeded, args, **env)
+
+
+@pytest.mark.parametrize("run", ID_RUNS)
+def test_the_id_check_reads_the_types_own_folder_and_snapshot(tmp_path, run):
+    # two types sharing one snapshot would overwrite each other's ids
+    folder = STAMPS[run]  # the folder this run writes
+    data, snapshot = tmp_path / folder, tmp_path / f"game_ids.before.{folder}"
+    aliases = tmp_path / "game_id_aliases.json"
+    _, _, lines = _run_type(tmp_path, run, seeded=False)
+    checks = [line for line in lines if line.startswith("pf2_check_game_ids ")]
+    assert checks == [
+        f"pf2_check_game_ids --save {snapshot} {data}",
+        f"pf2_check_game_ids --before {snapshot} --aliases {aliases} {data}",
+    ]
 
 
 @pytest.mark.parametrize("run,types", STAMPS.items())
