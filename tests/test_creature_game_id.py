@@ -36,6 +36,19 @@ def test_two_objects_sharing_a_game_id_are_reported(tmp_path):
     assert len(ids) == 2
 
 
+def test_a_hand_made_record_with_neither_aonid_nor_corpus_passes(tmp_path):
+    a = _write(tmp_path, "a.json", **{"game-id": "x"})
+    assert duplicate_game_ids([a]) == ({}, [])
+
+
+def test_two_hand_made_records_sharing_a_game_id_are_reported(tmp_path):
+    a = _write(tmp_path, "a.json", **{"game-id": "x"})
+    b = _write(tmp_path, "b.json", **{"game-id": "x"})
+    dupes, _ = duplicate_game_ids([a, b])
+    (ids,) = dupes.values()
+    assert ids == {a, b}
+
+
 def test_a_file_without_a_game_id_is_reported_not_raised(tmp_path):
     a = _write(tmp_path, "a.json", aonid=1)
     assert duplicate_game_ids([a]) == ({}, [a])
