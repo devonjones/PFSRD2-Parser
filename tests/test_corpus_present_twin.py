@@ -1,8 +1,6 @@
 """How a corpus block finds the AoN record it prints (_present_twin)."""
 
-import collections
-
-from pfsrd2.corpus_creatures import _page_key, _present_twin, _singulars
+from pfsrd2.corpus_creatures import _page_key, _present_twin, _singulars, twin_index
 from pfsrd2.corpus_markdown import HEAD, entry_headings
 
 _SRC = "Pathfinder #150: Broken Promises"
@@ -12,22 +10,12 @@ def _rec(gid, name, level, *sources):
     return {"game-id": gid, "name": name, "level": level, "sources": list(sources)}
 
 
-def _present(*recs):
-    present = collections.defaultdict(dict)
-    for rec in recs:
-        for src in rec["sources"]:
-            present[_page_key(src["name"], src.get("page"), rec["name"])][rec["game-id"]] = rec
-    return present
-
-
 def _twin(recs, header, page, heading=None, gid="none"):
     head = HEAD.match(header)
     name = _COUNTLESS(head[1])
     key = _page_key(_SRC, page, name)
-    by_id = {r["game-id"]: r for r in recs}
-    return _present_twin(
-        by_id, _present(*recs), key, {"game-id": gid}, heading, lambda r: r["level"], head
-    )
+    by_id, present = twin_index(recs)
+    return _present_twin(by_id, present, key, {"game-id": gid}, heading, lambda r: r["level"], head)
 
 
 def _COUNTLESS(name):
@@ -80,6 +68,17 @@ def test_a_counted_plural_finds_the_singular():
     assert _twin([_ENFORCER], "SCARLET TRIAD ENFORCERS (2) CREATURE 15", 41) is _ENFORCER
 
 
+def test_a_counted_plural_finds_the_singular_on_the_headings_page():
+    enforcer = _rec("s", "Scarlet Triad Enforcer", 15, {"name": _SRC, "page": 40})
+    heading = ("SCARLET TRIAD ENFORCERS", "40")
+    assert _twin([enforcer], "SCARLET TRIAD ENFORCERS (2) CREATURE 15", 41, heading) is enforcer
+
+
+def test_a_heading_on_an_unnumbered_page_is_no_key():
+    # "printed=" with no number: nothing to look up, and no crash on int("")
+    assert _twin([_EMALIZA], "EMALIZA ZANDIVAR CREATURE 20", 87, ("EMALIZA ZANDIVAR", "")) is None
+
+
 def test_a_plural_without_a_count_stays_plural():
     assert _twin([_ENFORCER], "SCARLET TRIAD ENFORCERS CREATURE 15", 41) is None
 
@@ -93,6 +92,8 @@ def test_singulars():
     assert _singulars("scarlet triad enforcers") == ["scarlet triad enforcer"]
     assert _singulars("harpies") == ["harpy", "harpi", "harpie"]
     assert _singulars("ooze") == []
+    assert "weak violet fungus" in _singulars("weak violet fungi")  # as templated_references
+    assert "erinys" in _singulars("erinyes")
 
 
 def test_entry_headings_give_the_headings_page():

@@ -203,6 +203,18 @@ def test_a_book_that_fails_stops_the_aliases_run_by_name(tmp_path):
         generate(str(tmp_path), str(tmp_path / "data"), {"entries": []}, [])
 
 
+@pytest.mark.parametrize("twin, miss", [({"game-id": "aon-enforcer"}, False), (None, True)])
+def test_generate_gives_is_miss_each_blocks_twin(tmp_path, monkeypatch, twin, miss):
+    (tmp_path / "monsters").mkdir()
+    monkeypatch.setattr(ca, "wave_books", lambda _: ["PZO1"])
+    monkeypatch.setattr(ca, "corpus_game_ids", lambda *_: [("Enforcers", 10, 1, "book-e", twin)])
+    if miss:
+        with pytest.raises(AssertionError, match=r"\('PZO1', 'Enforcers'\)"):
+            generate(str(tmp_path), str(tmp_path), {"entries": []}, [])
+    else:
+        assert generate(str(tmp_path), str(tmp_path), {"entries": []}, []) == []
+
+
 def test_generate_counts_only_real_misses(tmp_path, monkeypatch):
     def rec(name, gid, level=1, **extra):
         return {"game-id": gid, "name": name, "stat_block": _sb(level), "sources": [], **extra}

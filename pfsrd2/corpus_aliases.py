@@ -87,7 +87,7 @@ def merge(existing, generated):
     return kept + generated
 
 
-def is_miss(gid, name, level, entry, twin=None, *, ids, permanent, corpus_ids, aon_name_levels):
+def is_miss(gid, name, level, entry, twin, *, ids, permanent, corpus_ids, aon_name_levels):
     """Does this block need an identity.unmatched entry (pfsrd2-ejt4)?
 
     Not if its id is AoN's or a permanent alias key. Not if it has an AoN

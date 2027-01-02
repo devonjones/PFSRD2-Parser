@@ -12,7 +12,8 @@ from contextlib import closing
 
 import pytest
 
-from pfsrd2.corpus_creatures import convert_book
+from pfsrd2.corpus_aliases import is_miss, published
+from pfsrd2.corpus_creatures import book_meta, convert_book, corpus_game_ids
 from pfsrd2.entry_ids import dump
 from pfsrd2.sql import get_db_path
 from pfsrd2.sql.enrichment import DB_PATH_ENV_VAR
@@ -379,8 +380,6 @@ def test_a_block_already_in_pfsrd2_data_is_not_parsed(tmp_path, monkeypatch):
 @pytest.mark.parametrize("heading, present", [("WOLF", 1), ("JACKAL", 0)])
 def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, heading, present):
     # AoN cites the page of the entry's heading; the block can start a page later
-    from pfsrd2.corpus_creatures import convert_book
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
@@ -395,8 +394,6 @@ def test_a_block_a_page_after_its_entry_heading_is_aons(tmp_path, monkeypatch, h
 
 
 def test_aons_record_at_another_level_fails_the_block(tmp_path, monkeypatch):
-    from pfsrd2.corpus_creatures import convert_book
-
     monkeypatch.setenv(DB_PATH_ENV_VAR, str(tmp_path / "enrichment.db"))
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
@@ -918,9 +915,6 @@ def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(
 ):
     # is_miss gets corpus_game_ids' twin, so a counted plural convert_book
     # leaves to AoN needs no identity.unmatched entry (nmx1b)
-    from pfsrd2.corpus_aliases import is_miss, published
-    from pfsrd2.corpus_creatures import corpus_game_ids
-
     corpus = tmp_path / "corpus"
     (corpus / "PZO99999").mkdir(parents=True)
     (corpus / "printings.tsv").write_text(_TSV)
@@ -932,6 +926,26 @@ def test_the_alias_gate_finds_a_counted_plurals_twin_as_convert_book_does(
     sets = {"ids": {g for _, g, _ in aon.values()}, "permanent": set()}
     sets |= {"corpus_ids": corpus_ids, "aon_name_levels": aon_name_levels}
     assert is_miss(gid, name, level, None, twin, **sets) is miss
+
+
+@pytest.mark.parametrize("own, twinned", [(True, False), (False, True)])
+def test_the_alias_gate_never_twins_a_block_with_its_own_books_output(tmp_path, own, twinned):
+    # a regen rewrites the book's own corpus records, so they are not AoN's
+    # twins, as in convert_book (_without_own_output)
+    corpus = tmp_path / "corpus"
+    (corpus / "PZO99999").mkdir(parents=True)
+    (corpus / "printings.tsv").write_text(_TSV)
+    md = _SMALL.format(pdf=181, page=180, hp=20).replace(
+        "FEN SKULKER CREATURE 1", "GOBLIN WRANGLERS (2) CREATURE –1"
+    )
+    (corpus / "PZO99999" / "PZO99999.md").write_text(md)
+    source = book_meta("PZO99999", str(corpus), _DATA)["source"]
+    rec = {"game-id": "w", "name": "Goblin Wrangler", "sources": [{"name": source, "page": 180}]}
+    rec |= {"stat_block": {"creature_type": {"level": -1}}}
+    rec |= {"corpus": {"book": "PZO99999"}} if own else {}
+    ledger = {"standing_rules": [], "entries": []}
+    ((*_, twin),) = corpus_game_ids("PZO99999", str(corpus), _DATA, ledger, [rec])
+    assert (twin is rec) is twinned and (twin is None) is not twinned
 
 
 def _convert_with_misprint(tmp_path, monkeypatch, md, creature, kind="CREATURE"):

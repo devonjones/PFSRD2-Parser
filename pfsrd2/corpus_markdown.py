@@ -1086,8 +1086,9 @@ def statblock_html(
     return '<div class="main" id="main"><hr><span>' + "".join(out) + "</span></div>"
 
 
+_PAGE_MARK = re.compile(r"<!-- page pdf=\d+ printed=([^ ]*) -->")
 _FENCE = re.compile(
-    r"<!-- page pdf=\d+ printed=([^ ]*) -->|```statblock( continued(?: ([^\n]+))?)?\n(.*?)\n```",
+    _PAGE_MARK.pattern + r"|```statblock( continued(?: ([^\n]+))?)?\n(.*?)\n```",
     re.S,
 )
 
@@ -1114,7 +1115,6 @@ def _statblocks(md):
 
 
 _ENTRY_HEADING = re.compile(r"^# (.+)$", re.M)
-_PAGE_MARK = re.compile(r"<!-- page pdf=\d+ printed=([^ ]*) -->")
 
 
 def entry_headings(md):

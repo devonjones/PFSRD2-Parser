@@ -48,6 +48,7 @@ from pfsrd2.templated_references import (
     load_records,
     parse_citations,
     parse_reference_block,
+    plural_stems,
     printed_name,
     reference_lines,
     rule_base,
@@ -1094,16 +1095,19 @@ def _present_twin(by_id, present, key, probe, heading, level, head):
     name = head[1].strip()
     bare = _COUNT.sub("", name)
     pages = [page]
-    if heading and heading[0].lower() == bare.lower() and heading[1] not in (None, str(page)):
+    if heading and heading[0].lower() == bare.lower() and heading[1] and heading[1] != str(page):
         pages.append(int(heading[1]))
     if probe["game-id"] in by_id:
         found = {probe["game-id"]: by_id[probe["game-id"]]}
     else:
         found = {g: r for p in pages for g, r in present.get((source, p, ident), {}).items()}
     if not found and bare != name:
-        for sing in _singulars(ident):
-            for p in pages:
-                found.update(present.get((source, p, sing), {}))
+        found = {
+            g: r
+            for sing in _singulars(ident)
+            for p in pages
+            for g, r in present.get((source, p, sing), {}).items()
+        }
     if not found:
         return None
     if len(found) > 1:
@@ -1118,10 +1122,7 @@ def _singulars(name):
     """Singular spellings of a plural last word ("Enforcers" -> "Enforcer")."""
     # ponytail: suffix rules only; irregular plurals ("Guardsmen") go to the ledger's corpus names
     head, _, last = name.rpartition(" ")
-    words = [last[:-3] + "y"] if last.endswith("ies") else []
-    words += [last[:-2]] if last.endswith("es") else []
-    words += [last[:-1]] if last.endswith("s") else []
-    return [f"{head} {w}".strip() for w in words]
+    return [f"{head} {w}".strip() for w in plural_stems(last)]
 
 
 def _without_base(lines, body, name):
